@@ -13,6 +13,7 @@ public final class com/ditchoom/sansio/testkit/ContractRule {
 }
 
 public final class com/ditchoom/sansio/testkit/ContractRule$Companion {
+	public final fun getFailureKindUnowned-Ef7lv5M ()I
 	public final fun getFailureNotInOneGroup-Ef7lv5M ()I
 	public final fun getHeldPastBound-Ef7lv5M ()I
 	public final fun getKeptPastOffered-Ef7lv5M ()I
@@ -32,7 +33,8 @@ public abstract class com/ditchoom/sansio/testkit/ContractSuite {
 	public fun <init> ()V
 	public final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader ()V
 	public final fun everyFailureIsInExactlyOneGroup ()V
-	public abstract fun getFailures ()Ljava/util/List;
+	public final fun everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix ()V
+	public abstract fun getFailures ()Lcom/ditchoom/sansio/testkit/Failures;
 	public abstract fun getFrameEnds ()[I
 	public abstract fun getOversizedHeader ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun getTranscript ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -43,6 +45,7 @@ public abstract class com/ditchoom/sansio/testkit/ContractSuite {
 	public final fun noRoomWritesNothingAndLosesNothing ()V
 	public final fun outputIsTheSameWhateverTheRoom ()V
 	public final fun theLinkLostAtEveryOffsetEndsOnceAsLost ()V
+	public final fun theOpeningSurvivesNoRoom ()V
 	public final fun theStreamFinishingAtEveryOffsetGivesATypedEnd ()V
 }
 
@@ -62,6 +65,16 @@ public final class com/ditchoom/sansio/testkit/EventLog {
 	public final fun piece-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
 	public final fun piece-N9xIxOM (Lcom/ditchoom/sansio/Kept;I)V
 	public final fun transcript ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Failures {
+	public static final field Companion Lcom/ditchoom/sansio/testkit/Failures$Companion;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Failures$Companion {
+	public final fun getNone ()Lcom/ditchoom/sansio/testkit/Failures;
+	public final fun of (Lcom/ditchoom/sansio/Failure;[Lcom/ditchoom/sansio/Failure;)Lcom/ditchoom/sansio/testkit/Failures;
 }
 
 public final class com/ditchoom/sansio/testkit/MachineHarness {
@@ -95,11 +108,48 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun writtenHex ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/NoDialWaiting : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
+public final class com/ditchoom/sansio/testkit/NoLinkOpened : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
+public final class com/ditchoom/sansio/testkit/SessionStillRunning : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
 public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansio/Clock {
 	public fun <init> ()V
 	public final fun advance (J)V
 	public final fun advanceTo-H1eA7l0 (J)V
 	public fun now-KZdvzcA ()J
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/sansio/testkit/VirtualRun {
+	public final fun getClosed ()Lcom/ditchoom/sansio/SessionClosed;
+	public final fun isOver ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/sansio/Transport {
+	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;)V
+	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;I)V
+	public final fun advance (J)V
+	public synthetic fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun getClock ()Lcom/ditchoom/sansio/testkit/VirtualClock;
+	public final fun getDials ()I
+	public final fun getLink ()Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public final fun open ()Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public final fun open (I)Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public final fun refuse (Lcom/ditchoom/sansio/End;)V
+	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/VirtualTransportKt {
+	public static final fun startOn (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/testkit/VirtualTransport;)Lcom/ditchoom/sansio/testkit/VirtualRun;
 }
 

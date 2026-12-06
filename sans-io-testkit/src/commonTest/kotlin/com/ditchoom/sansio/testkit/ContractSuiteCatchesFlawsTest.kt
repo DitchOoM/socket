@@ -6,7 +6,6 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
@@ -30,7 +29,7 @@ import kotlin.test.assertFailsWith
 class ContractSuiteCatchesFlawsTest {
     /** The sample's suite, with the machine replaced by [flawed]. */
     private fun suite(
-        failures: List<Failure> = LengthPrefixedContractTest().failures,
+        failures: Failures = LengthPrefixedContractTest().failures,
         flawed: (EventLog) -> Machine,
     ): ContractSuite =
         object : ContractSuite() {
@@ -44,7 +43,7 @@ class ContractSuiteCatchesFlawsTest {
 
             override val oversizedHeader: ReadBuffer = good.oversizedHeader
 
-            override val failures: List<Failure> = failures
+            override val failures: Failures = failures
         }
 
     private fun sample(log: EventLog): Machine = LengthPrefixedMachine(LIMIT, IDLE.inWholeNanoseconds, LoggedEvents(log))
@@ -161,8 +160,119 @@ class ContractSuiteCatchesFlawsTest {
 
     @Test
     fun aFailureInTwoGroupsIsCaught() {
-        val s = suite(failures = listOf(BusyAndRefused())) { log -> sample(log) }
+        val s = suite(failures = Failures.of(BusyAndRefused())) { log -> sample(log) }
         assertBreaks(ContractRule.FailureNotInOneGroup) { s.everyFailureIsInExactlyOneGroup() }
+    }
+
+    /** A protocol's own failure whose kind id sits in sans-io's range without being one of sans-io's kinds. */
+    private class SquattingKind : NeverThis {
+        override val kind: FailureKind get() = FailureKind(0x123)
+    }
+
+    /** The same leaf with the protocol's prefix in the upper half, as the id rule asks. */
+    private class PrefixedKind : NeverThis {
+        override val kind: FailureKind get() = FailureKind(0x7_0001)
+    }
+
+    @Test
+    fun aFailureKindInSansIosRangeThatIsNotSansIosIsCaught() {
+        val s = suite(failures = Failures.of(SquattingKind())) { log -> sample(log) }
+        assertBreaks(ContractRule.FailureKindUnowned) { s.everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix() }
+        suite(failures = Failures.of(PrefixedKind(), BusyNow())) { log -> sample(log) }
+            .everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix()
+    }
+
+    private class BusyNow : NotNow {
+        override val kind: FailureKind get() = FailureKind.Busy
+    }
+
+    /** Speaks first ("HI" on opening) and loses it when opened with no room: the opening is owed, not dropped. */
+    @Test
+    fun anOpeningDroppedForLackOfRoomIsCaught() {
+        val s =
+            suite { log ->
+                object : Machine {
+                    private val inner = SpeaksFirst(sample(log))
+                    private var opened = false
+
+                    override fun onBytes(
+                        input: Inlet,
+                        mark: Mark,
+                        now: Nanos,
+                    ): Want = inner.onBytes(input, mark, now)
+
+                    override fun onFlush(
+                        out: Outlet,
+                        now: Nanos,
+                    ): Next {
+                        if (!opened) {
+                            opened = true
+                            if (out.buffer().remaining() < 2) return inner.onFlushAfterGreeting(out, now)
+                        }
+                        return inner.onFlush(out, now)
+                    }
+
+                    override fun onEnd(
+                        end: End<*>,
+                        now: Nanos,
+                    ) = inner.onEnd(end, now)
+                }
+            }
+        assertBreaks(ContractRule.ZeroRoomChangedResult) { s.theOpeningSurvivesNoRoom() }
+    }
+
+    @Test
+    fun aMachineThatSpeaksFirstPassesTheWholeSuite() {
+        val s = suite { log -> SpeaksFirst(sample(log)) }
+        s.theOpeningSurvivesNoRoom()
+        s.noRoomWritesNothingAndLosesNothing()
+        s.outputIsTheSameWhateverTheRoom()
+        s.inboundIsReadForwardAtEverySplit()
+        s.theStreamFinishingAtEveryOffsetGivesATypedEnd()
+        s.theLinkLostAtEveryOffsetEndsOnceAsLost()
+    }
+
+    /**
+     * The sample with a greeting: "HI" owed from the opening, written once there is room, before anything else. Its
+     * peer would answer only after reading it, so the suite's transcript is fed after the opening went out.
+     */
+    private class SpeaksFirst(
+        private val inner: Machine,
+    ) : Machine {
+        private var greeted = false
+
+        fun onFlushAfterGreeting(
+            out: Outlet,
+            now: Nanos,
+        ): Next {
+            greeted = true
+            return inner.onFlush(out, now)
+        }
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want = inner.onBytes(input, mark, now)
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next {
+            if (!greeted) {
+                val b = out.buffer()
+                if (b.remaining() < 2) return Next.Idle
+                b.writeByte('H'.code.toByte())
+                b.writeByte('I'.code.toByte())
+                greeted = true
+            }
+            return inner.onFlush(out, now)
+        }
+
+        override fun onEnd(
+            end: End<*>,
+            now: Nanos,
+        ) = inner.onEnd(end, now)
     }
 
     /** Answers `Want.atLeast(1)` while a byte sits unread: the host would offer it forever. */

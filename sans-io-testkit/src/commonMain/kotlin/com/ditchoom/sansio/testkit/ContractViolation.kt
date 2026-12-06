@@ -22,6 +22,7 @@ public value class ContractRule private constructor(
             UntypedEnd -> "UntypedEnd"
             ZeroRoomChangedResult -> "ZeroRoomChangedResult"
             FailureNotInOneGroup -> "FailureNotInOneGroup"
+            FailureKindUnowned -> "FailureKindUnowned"
             else -> "ContractRule($id)"
         }
 
@@ -64,6 +65,9 @@ public value class ContractRule private constructor(
 
         /** A failure implements more than one of `NotNow`, `Gone`, `NeverThis`. */
         public val FailureNotInOneGroup: ContractRule = ContractRule(13)
+
+        /** A failure's kind is in sans-io's id range but is not one of sans-io's kinds. */
+        public val FailureKindUnowned: ContractRule = ContractRule(14)
     }
 }
 
