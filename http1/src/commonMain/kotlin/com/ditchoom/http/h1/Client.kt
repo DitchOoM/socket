@@ -66,8 +66,10 @@ public class H1Client(
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
     private val continueNanos = settings.continueWait.inWholeNanoseconds
-    private val finished = End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty)
-    private val finishedWithTrailers = End.ByPeer.Finished(Unit, PeerReason.None, chunks.trailers.fields)
+    private val endComplete = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, Fields.Empty)
+    private val endCompleteTrailers = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, chunks.trailers.fields)
+    private val endUntilClose = End.ByPeer.Finished(H1Code.UntilClose, PeerReason.None, Fields.Empty)
+    private val endSwitched = End.ByPeer.Finished(H1Code.Switched, PeerReason.None, Fields.Empty)
 
     // ── the exchange in flight ───────────────────────────────────────────────────────────────────────────────────
     private var request: RequestHead = NoRequest.head
@@ -125,8 +127,8 @@ public class H1Client(
 
     /**
      * As [send], for a request that may switch protocols (an Upgrade field, or CONNECT). On the switch [events] get the
-     * 101 (or 2xx) head and `End.ByPeer.Finished`, and [then] gets every later byte and call, opening at the next
-     * flush. Any other final response is an ordinary exchange, and [then] is never called.
+     * 101 (or 2xx) head and `End.ByPeer.Finished` with [H1Code.Switched], and [then] gets every later byte and call,
+     * opening at the next flush. Any other final response is an ordinary exchange, and [then] is never called.
      *
      * @throws UpgradeMismatch when [request] cannot switch.
      * @throws ContentFramingMismatch when [request]'s framing fields and [content] disagree.
@@ -194,7 +196,7 @@ public class H1Client(
                     events.piece(input.keep(n))
                     responseBytes += n
                     bodyLeft -= n
-                    if (bodyLeft == 0L) complete(finished)
+                    if (bodyLeft == 0L) complete(endComplete)
                 }
                 S_CHUNKED -> {
                     val at = b.position()
@@ -205,7 +207,7 @@ public class H1Client(
                         }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> return fail(failed) })
                     responseBytes += b.position() - at
                     if (step == STEP_MORE) break
-                    if (step == STEP_DONE) complete(finishedWithTrailers)
+                    if (step == STEP_DONE) complete(endCompleteTrailers)
                 }
                 else -> {
                     val n = b.remaining()
@@ -301,12 +303,12 @@ public class H1Client(
         responseCloses = if (head.persistence == Persistence.Close) CLOSE else KEEP
         return head.framing.fold(
             none = {
-                complete(finished)
+                complete(endComplete)
                 STEP_ON
             },
             length = { bytes ->
                 if (bytes == 0L) {
-                    complete(finished)
+                    complete(endComplete)
                 } else {
                     bodyLeft = bytes
                     expectedTotal = responseBytes + bytes
@@ -327,7 +329,7 @@ public class H1Client(
                 // What was not written of the request is the switched protocol's to send: it is dropped here.
                 requestPhase = R_NONE
                 conn = C_SWITCH_OWED
-                endExchange(finished)
+                endExchange(endSwitched)
                 STEP_SWITCH
             },
         )
@@ -336,7 +338,7 @@ public class H1Client(
     private fun peerFinished(unread: Long): Want {
         when (responsePhase) {
             S_NONE -> if (conn == C_OPEN) conn = C_CLOSE_OWED
-            S_UNTIL_CLOSE -> complete(finished)
+            S_UNTIL_CLOSE -> complete(endUntilClose)
             S_HEAD ->
                 if (responseBytes + unread == 0L) {
                     // A boundary: the connection ended in order, the request was never answered.

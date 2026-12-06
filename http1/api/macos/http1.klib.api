@@ -6,6 +6,18 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:http1>
+final enum class com.ditchoom.http.h1/H1Code : kotlin/Enum<com.ditchoom.http.h1/H1Code> { // com.ditchoom.http.h1/H1Code|null[0]
+    enum entry Complete // com.ditchoom.http.h1/H1Code.Complete|null[0]
+    enum entry Switched // com.ditchoom.http.h1/H1Code.Switched|null[0]
+    enum entry UntilClose // com.ditchoom.http.h1/H1Code.UntilClose|null[0]
+
+    final val entries // com.ditchoom.http.h1/H1Code.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h1/H1Code> // com.ditchoom.http.h1/H1Code.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.h1/H1Code // com.ditchoom.http.h1/H1Code.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.h1/H1Code> // com.ditchoom.http.h1/H1Code.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.h1/Persistence : kotlin/Enum<com.ditchoom.http.h1/Persistence> { // com.ditchoom.http.h1/Persistence|null[0]
     enum entry Close // com.ditchoom.http.h1/Persistence.Close|null[0]
     enum entry KeepAlive // com.ditchoom.http.h1/Persistence.KeepAlive|null[0]

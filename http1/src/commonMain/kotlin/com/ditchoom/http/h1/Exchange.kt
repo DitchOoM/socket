@@ -25,12 +25,31 @@ public interface ResponseEvents {
     public fun piece(content: Kept)
 
     /**
-     * The exchange is over. `End.ByPeer.Finished` when the response was read whole, its trailers valid only inside this
-     * call; `End.Failed.Protocol.Truncated` when the connection finished inside it (`receivedBytes == 0` with nothing
-     * read: the server never answered); `End.Failed.Protocol.Violation` with an [H1Violation] code; otherwise the
-     * link's own end. Codes of an orderly end are [Unit].
+     * The exchange is over. `End.ByPeer.Finished` with an [H1Code] when the response was read whole, its trailers valid
+     * only inside this call; `End.Failed.Protocol.Truncated` when the connection finished inside it (`receivedBytes == 0`
+     * with nothing read: the server never answered); `End.Failed.Protocol.Violation` with an [H1Violation] code;
+     * otherwise the link's own end.
      */
     public fun ended(end: End<*>)
+}
+
+/**
+ * Why an HTTP/1.1 exchange finished in order: the code of its `End.ByPeer.Finished`. HTTP/1.1 sends no such code, so
+ * these are what delimited the response (RFC 9112 §6.3). Closed: a `when` over them needs no `else`.
+ */
+@ExperimentalHttpApi
+public enum class H1Code {
+    /** The response's own framing ended it: no content (HEAD, 204, 304), its Content-Length, or the last chunk. */
+    Complete,
+
+    /**
+     * The response had no length and the server finished the connection, which is what ends such content (§6.3 rule 8).
+     * HTTP/1.1 cannot tell this from a cut connection.
+     */
+    UntilClose,
+
+    /** The server switched protocols (101 to an Upgrade, 2xx to CONNECT): later bytes are the next protocol's. */
+    Switched,
 }
 
 /**

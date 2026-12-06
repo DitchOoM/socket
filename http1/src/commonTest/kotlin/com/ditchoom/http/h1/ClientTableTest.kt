@@ -113,6 +113,7 @@ class ClientTableTest {
             )
         assertTrue(out.contains("message(57696b69706564696120696e0d0a0d0a6368756e6b732e)"), out)
         assertTrue(out.contains("trailers=[expires=Wed, 21 Oct 2015 07:28:00 GMT]"), out)
+        assertTrue(out.contains("exchange Finished End.ByPeer.Finished(Complete, PeerReason.None, trailers=1)"), out)
     }
 
     @Test
@@ -142,6 +143,7 @@ class ClientTableTest {
             )
         assertTrue(out.startsWith("written: CONNECT www.example.com:80 HTTP/1.1\r\nhost: www.example.com\r\n\r\n"), out)
         assertTrue(out.contains("above opened;"), out)
+        assertTrue(out.contains("exchange Finished End.ByPeer.Finished(Switched,"), out)
     }
 
     @Test
@@ -150,7 +152,7 @@ class ClientTableTest {
             assertSameAtEverySplit(
                 Case("rule 8", get("/", "Host" to "h"), "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nto the end"),
             )
-        assertTrue(out.contains("Framing.UntilClose;message(746f2074686520656e64);exchange Finished"), out)
+        assertTrue(out.contains("Framing.UntilClose;message(746f2074686520656e64);exchange Finished End.ByPeer.Finished(UntilClose,"), out)
     }
 
     @Test
@@ -159,12 +161,12 @@ class ClientTableTest {
             assertSameAtEverySplit(
                 Case("1.0 keep-alive", get("/", "Host" to "h"), "HTTP/1.0 200 OK\r\nConnection: keep-alive\r\nContent-Length: 1\r\n\r\nx"),
             )
-        assertTrue(keep.contains("exchange Finished"), keep)
+        assertTrue(keep.contains("exchange Finished End.ByPeer.Finished(Complete,"), keep)
         val close =
             assertSameAtEverySplit(
                 Case("close", get("/", "Host" to "h"), "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 1\r\n\r\nx"),
             )
-        assertTrue(close.contains("exchange Finished"), close)
+        assertTrue(close.contains("exchange Finished End.ByPeer.Finished(Complete,"), close)
     }
 
     @Test
