@@ -143,11 +143,17 @@ final class com.ditchoom.http/FieldList : com.ditchoom.sansio/Fields, com.ditcho
     final val size // com.ditchoom.http/FieldList.size|{}size[0]
         final fun <get-size>(): kotlin/Int // com.ditchoom.http/FieldList.size.<get-size>|<get-size>(){}[0]
 
+    final var arena // com.ditchoom.http/FieldList.arena|{}arena[0]
+        final fun <get-arena>(): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.http/FieldList.arena.<get-arena>|<get-arena>(){}[0]
+        final fun <set-arena>(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.http/FieldList.arena.<set-arena>|<set-arena>(com.ditchoom.buffer.PlatformBuffer){}[0]
+
     final fun add(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http/FieldList.add|add(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
     final fun addBinary(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http/FieldList.addBinary|addBinary(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer){}[0]
     final fun name(kotlin/Int): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldList.name|name(kotlin.Int){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http/FieldList.toString|toString(){}[0]
     final fun value(kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http/FieldList.value|value(kotlin.Int){}[0]
+    final fun valueEnd(kotlin/Int): kotlin/Int // com.ditchoom.http/FieldList.valueEnd|valueEnd(kotlin.Int){}[0]
+    final fun valueStart(kotlin/Int): kotlin/Int // com.ditchoom.http/FieldList.valueStart|valueStart(kotlin.Int){}[0]
 }
 
 final class com.ditchoom.http/HeadLimits { // com.ditchoom.http/HeadLimits|null[0]
@@ -706,6 +712,7 @@ final fun com.ditchoom.http/unquote(com.ditchoom.buffer/ReadBuffer, kotlin/Int, 
 final fun com.ditchoom.http/viewOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http/viewOf|viewOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final inline fun (com.ditchoom.sansio/Fields).com.ditchoom.http/forEachNamed(com.ditchoom.sansio/FieldName, kotlin/Function1<kotlin/Int, kotlin/Unit>) // com.ditchoom.http/forEachNamed|forEachNamed@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName;kotlin.Function1<kotlin.Int,kotlin.Unit>){}[0]
 final inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Fields).com.ditchoom.http/first(com.ditchoom.sansio/FieldName, kotlin/Function1<kotlin/Int, #A>, kotlin/Function0<#A>): #A // com.ditchoom.http/first|first@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName;kotlin.Function1<kotlin.Int,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+final inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Fields).com.ditchoom.http/valueBytes(kotlin/Int, kotlin/Function3<com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, #A>): #A // com.ditchoom.http/valueBytes|valueBytes@com.ditchoom.sansio.Fields(kotlin.Int;kotlin.Function3<com.ditchoom.buffer.ReadBuffer,kotlin.Int,kotlin.Int,0:0>){0§<kotlin.Any?>}[0]
 final inline fun com.ditchoom.http/authority(kotlin/Int, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Boolean // com.ditchoom.http/authority|authority(kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
 final inline fun com.ditchoom.http/forEachListElement(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/Function2<kotlin/Int, kotlin/Int, kotlin/Unit>): com.ditchoom.http/Scan // com.ditchoom.http/forEachListElement|forEachListElement(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.Function2<kotlin.Int,kotlin.Int,kotlin.Unit>){}[0]
 final inline fun com.ditchoom.http/formOf(com.ditchoom.http/Method, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Int // com.ditchoom.http/formOf|formOf(com.ditchoom.http.Method;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
