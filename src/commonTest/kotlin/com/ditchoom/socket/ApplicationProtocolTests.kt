@@ -30,8 +30,9 @@ class ApplicationProtocolTests {
 
     @Test
     fun anUnpairedSurrogateIsRefused() {
-        assertEquals(InvalidApplicationProtocol.UnpairedSurrogate(1), refusal { ApplicationProtocol("h" + '\uD83D') })
-        assertEquals(InvalidApplicationProtocol.UnpairedSurrogate(0), refusal { ApplicationProtocol('\uDE00' + "h") })
+        // From char codes: Kotlin/JS can compile a lone-surrogate literal to "?".
+        assertEquals(InvalidApplicationProtocol.UnpairedSurrogate(1), refusal { ApplicationProtocol("h" + Char(0xD83D)) })
+        assertEquals(InvalidApplicationProtocol.UnpairedSurrogate(0), refusal { ApplicationProtocol(Char(0xDE00) + "h") })
     }
 
     @Test
