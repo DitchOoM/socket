@@ -18,11 +18,14 @@ import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
 import com.ditchoom.socket.withinDeadline
 import com.ditchoom.socket.wrapJvmException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -76,8 +79,8 @@ internal abstract class SeatClientSocket(
 
     private fun eof(): Throwable = endOfStream("Received -1 from server indicating a socket close.")
 
-    /** Bytes the seat read that TLS's raw read has not taken yet. Under [readMutex]. */
-    private var carry: Carry = Carry.Empty
+    /** Bytes the seat read that TLS's raw read has not taken yet: taken and kept under [readMutex], freed by [close]. */
+    private val carry = AtomicReference<Carry>(Carry.Empty)
 
     /** TLS's raw read: copies what the seat read into [buffer] (TLS decrypts out of it anyway), keeping the rest. */
     override suspend fun read(
@@ -87,9 +90,11 @@ internal abstract class SeatClientSocket(
         readMutex.withLock {
             offTheAndroidMainThread {
                 val bytes =
-                    when (val held = carry) {
-                        is Carry.Held -> held.bytes
+                    when (val held = carry.get()) {
+                        // Only a close moves it from under the read mutex, and the close freed the bytes.
+                        is Carry.Held -> if (carry.compareAndSet(held, Carry.Empty)) held.bytes else throw closed()
                         Carry.Empty -> awaitBytes(timeout)
+                        Carry.Closed -> throw closed()
                     }
                 val from = (bytes.unwrapFully() as BaseJvmBuffer).byteBuffer
                 val into = buffer.byteBuffer
@@ -98,15 +103,13 @@ internal abstract class SeatClientSocket(
                 from.limit(from.position() + n)
                 into.put(from)
                 from.limit(limit)
-                if (from.hasRemaining()) {
-                    carry = Carry.Held(bytes)
-                } else {
-                    carry = Carry.Empty
-                    bytes.freeNativeMemory()
-                }
+                // Kept for the next raw read, unless a close came meanwhile: then nobody will take them.
+                if (!from.hasRemaining() || !carry.compareAndSet(Carry.Empty, Carry.Held(bytes))) bytes.freeNativeMemory()
                 n
             }
         }
+
+    private fun closed() = SocketClosedException.General("Socket is closed.")
 
     override suspend fun write(
         buffer: ReadBuffer,
@@ -132,9 +135,21 @@ internal abstract class SeatClientSocket(
         }
     }
 
+    /**
+     * The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel,
+     * whatever the seat did; bytes TLS kept are freed.
+     */
     override suspend fun close() {
-        offTheAndroidMainThread { super.close() }
-        if (::seat.isInitialized) seat.close()
+        try {
+            if (::seat.isInitialized) seat.close()
+            when (val kept = carry.getAndSet(Carry.Closed)) {
+                is Carry.Held -> kept.bytes.freeNativeMemory()
+                Carry.Empty, Carry.Closed -> Unit
+            }
+        } finally {
+            // A caller already cancelled (a close in its finally) still closes the channel.
+            withContext(NonCancellable) { offTheAndroidMainThread { super.close() } }
+        }
     }
 }
 
@@ -144,4 +159,7 @@ private sealed interface Carry {
     class Held(
         val bytes: PlatformBuffer,
     ) : Carry
+
+    /** The socket closed: bytes kept were freed, and nothing is kept from now. */
+    data object Closed : Carry
 }

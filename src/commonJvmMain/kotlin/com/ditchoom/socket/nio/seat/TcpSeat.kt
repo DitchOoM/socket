@@ -165,7 +165,12 @@ internal class TcpSeat(
     private fun apply() {
         when (val k = key) {
             Key.Unregistered -> key = Key.Registered(loop.attach(channel, interest, this))
-            is Key.Registered -> if (k.key.interestOps() != interest) k.key.interestOps(interest)
+            is Key.Registered ->
+                when {
+                    // The channel closed under the loop (its key with it): nothing will be ready again.
+                    !k.key.isValid -> failAll(closedCause())
+                    k.key.interestOps() != interest -> k.key.interestOps(interest)
+                }
             Key.Detached -> Unit
         }
     }
@@ -219,7 +224,11 @@ internal class TcpSeat(
 
         override fun handOff() = submit(Job.Gather)
 
-        override fun closeLink() = channel.blockingClose()
+        /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
+        override fun closeLink() {
+            close(SocketClosedException.General("A write was cancelled with its bytes in flight: the socket closed"))
+            channel.blockingClose()
+        }
     }
 
     companion object {
