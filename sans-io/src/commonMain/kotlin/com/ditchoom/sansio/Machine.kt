@@ -34,7 +34,8 @@ public interface Machine {
 
     /**
      * Write what you owe. Called first when the stream opens, then after every turn, when room appears, when an operation
-     * ran, when a place settled, and at the time you last answered. The only place output is written.
+     * ran, when a place settled, when a slice kept with a [Credit] was released, and at the time you last answered. The
+     * only place output is written.
      */
     public fun onFlush(
         out: Outlet,
@@ -60,9 +61,22 @@ public interface Inlet {
      * against the session's held-bytes bound until it is released.
      */
     public fun keep(length: Int): Kept
+
+    /**
+     * As [keep], and when the slice is released its [length] is added to [credit] and the lane is woken, so the next
+     * [Machine.onFlush] can `take` it: for flow control that follows what the holder let go of, not what it was handed.
+     */
+    public fun keep(
+        length: Int,
+        credit: Credit,
+    ): Kept
 }
 
-/** A slice kept past the call that lent it. Whoever holds it releases it exactly once; releasing gives the link its room back. */
+/**
+ * A slice kept past the call that lent it. Whoever holds it releases it exactly once, on any thread; releasing gives the
+ * link its room back, and the flow its [Credit] when it was kept with one. A second release is the holder's bug and
+ * throws.
+ */
 @ExperimentalSansIoApi
 public interface Kept {
     /** The kept bytes. Valid until [release]. */

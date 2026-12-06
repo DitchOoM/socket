@@ -17,6 +17,7 @@ import com.ditchoom.http.forEachListElement
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueBytes
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.Fields
@@ -626,6 +627,11 @@ internal object NoBytes : Inlet {
     override val bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
     override fun keep(length: Int): Kept = throw KeptFromNoBytes()
+
+    override fun keep(
+        length: Int,
+        credit: Credit,
+    ): Kept = throw KeptFromNoBytes()
 }
 
 internal object NoMachine : Machine {

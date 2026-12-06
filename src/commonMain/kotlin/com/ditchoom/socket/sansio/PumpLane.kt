@@ -6,12 +6,14 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -111,6 +113,8 @@ internal class PumpLane(
     private val bounds: PumpBounds,
     stagingA: PlatformBuffer,
     stagingB: PlatformBuffer,
+    /** Wakes the lane: what a release of a slice kept with a credit calls. Any thread. */
+    private val wake: LaneWake,
 ) {
     // ── how the link ended, once it has ────────────────────────────────────────────────────────────────────────────
     var phase: LanePhase = LanePhase.Open
@@ -180,12 +184,23 @@ internal class PumpLane(
             override val bytes: ReadBuffer get() = rxView
 
             override fun keep(length: Int): Kept {
+                val at = keepAt(length)
+                return rx!!.keep(at, length).also { rxView.position(at + length) }
+            }
+
+            override fun keep(
+                length: Int,
+                credit: Credit,
+            ): Kept {
+                val at = keepAt(length)
+                return rx!!.keep(at, length, credit, wake).also { rxView.position(at + length) }
+            }
+
+            private fun keepAt(length: Int): Int {
                 val at = rxView.position()
                 val unread = rxView.limit() - at
                 if (length < 0 || length > unread) throw KeptPastOffered(length, unread)
-                val kept = rx!!.keep(at, length)
-                rxView.position(at + length)
-                return kept
+                return at
             }
         }
 

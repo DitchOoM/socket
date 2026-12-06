@@ -70,6 +70,7 @@ abstract interface com.ditchoom.sansio/Inlet { // com.ditchoom.sansio/Inlet|null
         abstract fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio/Inlet.bytes.<get-bytes>|<get-bytes>(){}[0]
 
     abstract fun keep(kotlin/Int): com.ditchoom.sansio/Kept // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int){}[0]
+    abstract fun keep(kotlin/Int, com.ditchoom.sansio/Credit): com.ditchoom.sansio/Kept // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int;com.ditchoom.sansio.Credit){}[0]
 }
 
 abstract interface com.ditchoom.sansio/Kept { // com.ditchoom.sansio/Kept|null[0]
@@ -498,6 +499,13 @@ final class com.ditchoom.sansio/CapacityOutOfRange : kotlin/IllegalArgumentExcep
 
     final val capacity // com.ditchoom.sansio/CapacityOutOfRange.capacity|{}capacity[0]
         final fun <get-capacity>(): kotlin/Int // com.ditchoom.sansio/CapacityOutOfRange.capacity.<get-capacity>|<get-capacity>(){}[0]
+}
+
+final class com.ditchoom.sansio/Credit { // com.ditchoom.sansio/Credit|null[0]
+    constructor <init>() // com.ditchoom.sansio/Credit.<init>|<init>(){}[0]
+
+    final fun released(kotlin/Int, com.ditchoom.sansio/LaneWake) // com.ditchoom.sansio/Credit.released|released(kotlin.Int;com.ditchoom.sansio.LaneWake){}[0]
+    final fun take(): kotlin/Long // com.ditchoom.sansio/Credit.take|take(){}[0]
 }
 
 final class com.ditchoom.sansio/Fallback : com.ditchoom.sansio/Transport { // com.ditchoom.sansio/Fallback|null[0]
