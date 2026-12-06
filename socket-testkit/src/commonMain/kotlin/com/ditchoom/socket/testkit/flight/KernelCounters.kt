@@ -10,7 +10,7 @@ import kotlin.time.TimeSource
 
 /** The kernel's system-wide UDP and IP counters at one moment: every process's traffic, not one test's. */
 internal sealed interface KernelCounters {
-    /** [values] by name ([NAMED_COUNTERS] spells the ones that mean a drop), read at [at]. */
+    /** [values] by name ([DropCounter] lists the ones that mean a drop), read at [at]. */
     class Read(
         val at: TimeSource.Monotonic.ValueTimeMark,
         val values: Map<String, Long>,
@@ -93,34 +93,63 @@ internal expect fun offTestThread(task: () -> Unit)
 /** What else ran beside the test as the counters moved: this process, the other test workers, the load. */
 internal expect fun concurrentContext(): String
 
-/** The counters whose change means a datagram was dropped, written first and whatever they moved by. */
-internal val NAMED_COUNTERS: List<String> =
-    listOf(
-        // macOS, `netstat -s -p udp` and `-p ip`.
-        "udp: datagrams received / dropped due to full socket buffers",
-        "udp: datagrams received / dropped due to no socket",
-        "udp: datagrams received / with bad checksum",
-        "udp: datagrams received / with incomplete header",
-        "udp: datagrams received / with bad data length field",
-        "ip: packets sent from this host / output packet dropped due to no bufs, etc.",
-        // Windows, `netstat -s -p UDP` and `-p UDPv6`: a buffer-full drop counts as a receive error.
-        "UDP IPv4: Receive Errors",
-        "UDP IPv4: No Ports",
-        "UDP IPv6: Receive Errors",
-        "UDP IPv6: No Ports",
-        // Linux, `/proc/net/snmp`, `/proc/net/snmp6` and `/proc/net/softnet_stat`.
-        "Udp: RcvbufErrors",
-        "Udp: SndbufErrors",
-        "Udp: InErrors",
-        "Udp: NoPorts",
-        "Udp: InCsumErrors",
-        "Udp6: RcvbufErrors",
-        "Udp6: SndbufErrors",
-        "Udp6: InErrors",
-        "Udp6: NoPorts",
-        "softnet: dropped",
-        "softnet: time_squeeze",
-    )
+/**
+ * The kernel counters whose change means a datagram was dropped or refused, in the order the counter file writes them,
+ * each with the name every platform family gives it. Newer macOS prints the singular `datagram received`, older the
+ * plural, so a macOS name is spelled both ways. A counter not listed here is only ever written as one that moved.
+ */
+internal enum class DropCounter(
+    val names: List<String>,
+) {
+    /** The receive buffer was full: the drop a too-small `SO_RCVBUF` causes, the one these tests chase. */
+    FullSocketBuffer(macUdp("dropped due to full socket buffers") + linuxUdp("RcvbufErrors")),
+
+    /** Receive errors the platform does not split by cause; Windows counts a buffer-full drop here. */
+    ReceiveErrors(windowsUdp("Receive Errors") + linuxUdp("InErrors")),
+
+    /** No socket listened on the port: the datagram went nowhere, which a test that sends early or late reads as loss. */
+    NoSocket(macUdp("dropped due to no socket") + windowsUdp("No Ports") + linuxUdp("NoPorts")),
+
+    /** The checksum failed, so the datagram was corrupt, not lost to a full queue. */
+    BadChecksum(macUdp("with bad checksum") + linuxUdp("InCsumErrors")),
+
+    /** The datagram was shorter than a UDP header: malformed, discarded. */
+    IncompleteHeader(macUdp("with incomplete header")),
+
+    /** The UDP length field disagreed with the datagram's size: malformed, discarded. */
+    BadLength(macUdp("with bad data length field")),
+
+    /** A unicast datagram matched no connection in the kernel's hash: discarded the way no socket is. */
+    NotForHashedPcb(macUdp("not for hashed pcb")),
+
+    /** The send side ran out of buffers (macOS IP output) or the socket's send buffer was full (Linux). */
+    SendNoBuffers(
+        listOf("ip: packet sent from this host / output packet dropped due to no bufs, etc.") +
+            listOf("ip: packets sent from this host / output packet dropped due to no bufs, etc.") +
+            linuxUdp("SndbufErrors"),
+    ),
+
+    /** The Linux per-CPU input backlog was full: a drop before UDP sees the datagram. */
+    SoftnetBacklog(listOf("softnet: dropped")),
+
+    /** The Linux softirq ran out of budget with packets waiting: delay that precedes a backlog drop, not a drop itself. */
+    SoftnetSqueeze(listOf("softnet: time_squeeze")),
+    ;
+
+    companion object {
+        private val BY_NAME: Map<String, DropCounter> = entries.flatMap { kind -> kind.names.map { it to kind } }.toMap()
+
+        /** The kind of the counter written as [name], or null when it is not one that means a drop. */
+        fun of(name: String): DropCounter? = BY_NAME[name]
+    }
+}
+
+/** `netstat -s -p udp` on macOS nests these under `datagram received`; macOS 27 prints it singular, older plural. */
+private fun macUdp(what: String): List<String> = listOf("datagram", "datagrams").map { "udp: $it received / $what" }
+
+private fun windowsUdp(what: String): List<String> = listOf("UDP IPv4", "UDP IPv6").map { "$it: $what" }
+
+private fun linuxUdp(what: String): List<String> = listOf("Udp", "Udp6").map { "$it: $what" }
 
 /** The counters read when the running test began, read off its thread. */
 internal sealed interface Baseline {
@@ -172,7 +201,7 @@ internal object KernelBaseline {
 }
 
 /**
- * The counter file: the start and end reads, what else ran, every [NAMED_COUNTERS] entry either read has, then every
+ * The counter file: the start and end reads, what else ran, every [DropCounter] either read has, then every
  * other counter that moved.
  */
 internal fun kernelCountersFile(
@@ -204,15 +233,17 @@ private fun deltas(
         append("start read ").append(first.at - began).append(" after the test began; end read ")
         append(last.at - began).append(" after it began, at the failure\n")
         append("drop counters:\n")
-        for (name in NAMED_COUNTERS) {
-            val before = first.values[name]
-            val after = last.values[name]
-            if (before != null && after != null) append("  ").append(line(name, before, after)).append('\n')
+        for (kind in DropCounter.entries) {
+            for (name in kind.names) {
+                val before = first.values[name]
+                val after = last.values[name]
+                if (before != null && after != null) append("  ").append(line(name, before, after)).append('\n')
+            }
         }
         append("every other counter that moved:\n")
         for ((name, after) in last.values) {
             val before = first.values[name] ?: continue
-            if (after != before && name !in NAMED_COUNTERS) append("  ").append(line(name, before, after)).append('\n')
+            if (after != before && DropCounter.of(name) == null) append("  ").append(line(name, before, after)).append('\n')
         }
     }
 

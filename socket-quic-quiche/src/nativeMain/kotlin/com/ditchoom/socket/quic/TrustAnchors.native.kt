@@ -3,7 +3,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.nativeMemoryAccess
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -91,7 +91,7 @@ private inline fun withNativePath(
     use: (Long) -> Int,
 ): Int? {
     val name = bufferFactory.allocate(path.length + 1)
-    name.writeString(path, Charset.UTF8)
+    name.writeText(path, Utf8.Strict)
     name.writeByte(0)
     name.resetForRead()
     val result =

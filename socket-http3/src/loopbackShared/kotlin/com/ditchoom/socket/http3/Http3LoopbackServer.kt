@@ -2,6 +2,7 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
@@ -377,7 +378,7 @@ internal class Http3LoopbackServer(
         // sequence (RFC 9114 §4.1) the client must treat as a connection error.
         if (response.dataBeforeHeaders) {
             val stray = config.bufferFactory.allocate(4)
-            stray.writeString("oops", Charset.UTF8)
+            stray.writeText("oops", Utf8.Strict)
             stray.resetForRead()
             try {
                 writeFrame(stream, Http3Frame.Data(stray))
@@ -410,7 +411,7 @@ internal class Http3LoopbackServer(
             // Test bodies are ASCII, so byte length == char length; allocate exactly that.
             val bodyBuffer = config.bufferFactory.allocate(response.body.length)
             try {
-                bodyBuffer.writeString(response.body, Charset.UTF8)
+                bodyBuffer.writeText(response.body, Utf8.Strict)
                 bodyBuffer.resetForRead()
                 writeFrame(stream, Http3Frame.Data(bodyBuffer))
             } finally {

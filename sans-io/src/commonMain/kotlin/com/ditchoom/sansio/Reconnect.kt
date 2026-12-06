@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
-public class Reconnect<C> private constructor(
+public class Reconnect<in C> private constructor(
     private val decider: ReconnectDecide<C>,
     /** At most this many dials within [per]. */
     public val dials: Int,
@@ -51,18 +51,18 @@ public class Reconnect<C> private constructor(
         /** [decide] with the default budget (30 dials a minute) and a link stable after 10 s. */
         public fun <C> with(decide: ReconnectDecide<C>): Reconnect<C> = Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable)
 
-        /** Never dials again: the first end is the session's. */
-        public val Never: Reconnect<Any> = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
+        /** Never dials again: the first end is the session's. Fits a session of any code type. */
+        public val Never: Reconnect<Any?> = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
 
         /**
          * The generic default: gives up on a protocol violation and on our own orderly end; otherwise dials again after
          * 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
-         * Each protocol ships its own default over its spec codes.
+         * Each protocol ships its own default over its spec codes. Fits a session of any code type.
          */
-        public val Exponential: ReconnectDecide<Any> = ExponentialBackoff
+        public val Exponential: ReconnectDecide<Any?> = ExponentialBackoff
 
-        /** [Exponential] with the default budget. */
-        public val Default: Reconnect<Any> = with(Exponential)
+        /** [Exponential] with the default budget. Fits a session of any code type. */
+        public val Default: Reconnect<Any?> = with(Exponential)
     }
 }
 
@@ -83,13 +83,13 @@ public class BudgetSpent(
     override fun toString(): String = "BudgetSpent($dials dials per $per, last $last)"
 }
 
-private object ExponentialBackoff : ReconnectDecide<Any> {
+private object ExponentialBackoff : ReconnectDecide<Any?> {
     private val First = 250.milliseconds.inWholeNanoseconds
     private val Cap = 30.seconds.inWholeNanoseconds
     private const val MAX_DOUBLINGS = 7
 
     override fun decide(
-        end: End<Any>,
+        end: End<Any?>,
         attempt: Int,
         now: Nanos,
     ): ReconnectDecision =

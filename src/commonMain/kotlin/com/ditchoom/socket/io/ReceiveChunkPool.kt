@@ -5,8 +5,10 @@ package com.ditchoom.socket.io
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicIntArray
 import kotlin.concurrent.atomics.AtomicLong
@@ -55,6 +57,8 @@ internal class ReceiveChunkPool(
     val chunkSize: Int,
     val capacity: Int,
     private val memory: ChunkMemory,
+    /** Runs on the releasing thread each time a chunk comes back to the stack: how a link starved of chunks wakes. */
+    private val recycled: () -> Unit = {},
 ) {
     init {
         require(chunkSize > 0) { "chunkSize must be positive, was $chunkSize" }
@@ -140,7 +144,10 @@ internal class ReceiveChunkPool(
                 return
             }
             below.storeAt(index, (h and LOW).toInt())
-            if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) return
+            if (head.compareAndSet(h, (h and TAG) + TAG_ONE or (index + 1).toLong())) {
+                recycled()
+                return
+            }
         }
     }
 
@@ -225,10 +232,18 @@ internal class ReceiveChunk internal constructor(
     fun keep(
         offset: Int,
         length: Int,
+    ): Kept = keep(offset, length, Uncounted, NoWake)
+
+    /** As [keep], and its release adds [length] to [credit] and, when that was empty, calls [wake]. */
+    fun keep(
+        offset: Int,
+        length: Int,
+        credit: Credit,
+        wake: LaneWake,
     ): Kept {
         retain()
         val slice = popSpare() ?: KeptSlice(this, wholeView())
-        slice.open(offset, length)
+        slice.open(offset, length, credit, wake)
         return slice
     }
 
@@ -276,6 +291,11 @@ internal class KeptSlice(
 ) : Kept {
     private val open = AtomicInt(0)
 
+    // Set by the lane before the release that reads them can see the slice (its open store publishes them).
+    private var length = 0
+    private var credit: Credit = Uncounted
+    private var wake: LaneWake = NoWake
+
     /** The next spare slice of [chunk]; meaningful only while this one is spare. */
     internal var nextSpare: KeptSlice? = null
 
@@ -284,15 +304,30 @@ internal class KeptSlice(
     internal fun open(
         offset: Int,
         length: Int,
+        credit: Credit,
+        wake: LaneWake,
     ) {
         view.setLimit(offset + length)
         view.position(offset)
+        this.length = length
+        this.credit = credit
+        this.wake = wake
         open.store(1)
     }
 
     override fun release() {
         if (!open.compareAndSet(1, 0)) throw ReleasedTwice(chunk.index)
+        // Read before the push: once spare, the lane may open this slice again for another flow.
+        val bytes = length
+        val to = credit
+        val wakes = wake
         chunk.pushSpare(this)
         chunk.release()
+        if (to !== Uncounted) to.released(bytes, wakes)
     }
 }
+
+/** The credit of a slice kept without one: never added to. */
+private val Uncounted = Credit()
+
+private val NoWake = LaneWake { }

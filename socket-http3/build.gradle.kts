@@ -34,21 +34,20 @@ repositories {
 // `api`-depends on :socket-quic, both modules must expose the SAME target set per host
 // or dependency resolution fails. So Apple targets are declared only when `appleTargets` and the
 // Linux-native targets only when `linuxTargets` — the same guards :socket-quic uses.
+
+/** HTTP/3's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
+val http3AllocationGateClass = "com.ditchoom.socket.http3.Http3AllocationGates"
+
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
         publishLibraryVariants("release")
     }
     jvm {
-        // Java 17 bytecode, the JVM floor shared by every module (the toolchain is 21).
+        // Java 17 bytecode, the JVM floor shared by every module; the root build adds -Xjdk-release to match.
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
-        // jvmTarget only stamps the class-file version; -Xjdk-release=17 also limits the visible JDK API to 17,
-        // so a newer java.* call fails to compile instead of failing on a JDK 17 runtime. Main compilation only.
-        compilations.named("main").configure {
-            compileTaskProvider.configure { compilerOptions.freeCompilerArgs.add("-Xjdk-release=17") }
-        }
     }
     js {
         browser()
@@ -82,7 +81,15 @@ kotlin {
         // frameworks in its manifest linkerOpts, so the live H3 loopback test.kexe links quiche +
         // frameworks straight from that klib. tvOS/watchOS have no quiche target
         // (UnsupportedQuicEngine), so they link no quiche.
-        macosArm64()
+        macosArm64 {
+            // The allocation gates (src/allocationGateTest) on an optimized test binary, the code that ships:
+            // macosArm64AllocationGateTest. Every other native test task leaves them out.
+            binaries { test(listOf(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE)) }
+            testRuns.create("allocationGate") {
+                setExecutionSourceFrom(binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.RELEASE))
+                filter { includeTestsMatching(http3AllocationGateClass) }
+            }
+        }
         iosArm64()
         iosSimulatorArm64()
         tvosArm64()
@@ -137,6 +144,16 @@ kotlin {
             }
         }
         // The 0-RTT tests bind the server's UDP socket themselves, to drop the client's Handshake packets.
+        // HTTP/3's send of a body chunk with no transport under it, which every platform's allocation gate counts.
+        jvmTest.get().kotlin.srcDir("src/http3SendRig/kotlin")
+        // The allocation gates on Kotlin/Native, counted by the collector's heap account; the counting is shared with
+        // socket-quic-quiche's gates.
+        findByName("nativeTest")?.kotlin?.apply {
+            srcDir("src/allocationGateTest/kotlin")
+            srcDir("src/http3SendRig/kotlin")
+            srcDir("../socket-quic-quiche/src/allocationCountTest/kotlin")
+            srcDir("../socket-quic-quiche/src/allocationCountNativeTest/kotlin")
+        }
         jvmTest.dependencies {
             implementation(project(":socket-udp"))
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
@@ -151,6 +168,11 @@ kotlin {
         // AndroidJUnit runner are explicit because androidInstrumentedTest does NOT dependsOn commonTest.
         val androidInstrumentedTest by getting {
             kotlin.srcDir("src/loopbackShared/kotlin")
+            // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
+            kotlin.srcDir("src/allocationGateTest/kotlin")
+            kotlin.srcDir("src/http3SendRig/kotlin")
+            kotlin.srcDir("../socket-quic-quiche/src/allocationCountTest/kotlin")
+            kotlin.srcDir("../socket-quic-quiche/src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
@@ -173,6 +195,8 @@ android {
     defaultConfig {
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The allocation gates measure one device at a time, run alone with `am instrument -e class`, never in connectedAndroidTest.
+        testInstrumentationRunnerArguments["notClass"] = http3AllocationGateClass
     }
     namespace = "com.ditchoom.socket.http3"
 
@@ -180,6 +204,23 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+// The allocation gates (src/allocationGateTest) count what HTTP/3's send of one body chunk allocates: on Kotlin/Native
+// with the collector's heap account, on ART with its allocation counter. Their pins are measured on one platform at a
+// time, so they run in a task of their own, never in a native test lane.
+tasks
+    .withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>()
+    .matching { it.name != "macosArm64AllocationGateTest" }
+    .configureEach { filter.excludeTestsMatching(http3AllocationGateClass) }
+tasks.matching { it.name == "macosArm64AllocationGateTest" }.configureEach {
+    doNotTrackState("an allocation gate measures the run it is in; a cached result is not a measurement")
+}
+
+tasks.register("nativeAllocationGate") {
+    group = "verification"
+    description = "Runs HTTP/3's allocation gates on the macOS arm64 release test binary"
+    dependsOn("macosArm64AllocationGateTest")
 }
 
 // The live HTTP/3 interop test (Http3PublicEndpointInteropTests) needs :socket-quic's quiche
@@ -562,6 +603,9 @@ val http3AllocationTest by tasks.registering(org.gradle.api.tasks.testing.Test::
     doFirst { environment(jvmTestTask.get().environment) }
     // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
     systemProperty("kotlinx.coroutines.debug", "off")
+    // Compiled on the calling thread (settledRounds requires it): the code a gate measures is set by its calls, not by
+    // how busy the host's compiler threads are. A loaded runner's C2 queue once held a gate's caller in C1 for every round.
+    jvmArgs("-Xbatch")
     filter { includeTestsMatching(http3AllocationGates) }
     testLogging {
         events("passed", "skipped", "failed")

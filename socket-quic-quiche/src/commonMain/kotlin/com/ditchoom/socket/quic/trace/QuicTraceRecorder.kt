@@ -107,7 +107,7 @@ class QuicTraceRecorder(
         val detail =
             when (state) {
                 is ConnectionPhase.Handshaking -> null
-                is ConnectionPhase.Established -> state.negotiatedAlpn
+                is ConnectionPhase.Established -> state.applicationProtocol.name
                 // The end itself, side first: the trace is the artifact someone reads after the fact.
                 is ConnectionPhase.Closed -> state.end.describe()
             }

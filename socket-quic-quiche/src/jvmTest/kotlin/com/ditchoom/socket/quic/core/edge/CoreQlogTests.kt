@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.Tracing
@@ -139,7 +140,7 @@ class CoreQlogTests {
                                     loops = loops,
                                     options =
                                         coreTestOptions.copy(
-                                            alpnProtocols = listOf(UNSERVED_ALPN),
+                                            applicationProtocols = listOf(UNSERVED_ALPN),
                                             trace = Tracing.Captured(capture),
                                         ),
                                     wrapIo = { CloseAfter(it, read) },
@@ -220,7 +221,7 @@ class CoreQlogTests {
         const val HOLD_SECONDS = 1L
         const val PACKET_SENT = "\"name\":\"quic:packet_sent\""
         const val PACKET_RECEIVED = "\"name\":\"quic:packet_received\""
-        const val UNSERVED_ALPN = "not-served"
+        val UNSERVED_ALPN = ApplicationProtocol("not-served")
         const val CONNECTION_CLOSE = "\"frame_type\":\"connection_close\""
     }
 }

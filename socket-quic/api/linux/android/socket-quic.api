@@ -516,6 +516,13 @@ public final class com/ditchoom/socket/quic/InvalidQuicOption$KeepAliveNotPositi
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/InvalidQuicOption$NoApplicationProtocol : com/ditchoom/socket/quic/InvalidQuicOption {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/InvalidQuicOption$NoApplicationProtocol;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/quic/InvalidQuicOptionException : java/lang/IllegalArgumentException {
 	public fun <init> (Lcom/ditchoom/socket/quic/InvalidQuicOption;)V
 	public final fun getReason ()Lcom/ditchoom/socket/quic/InvalidQuicOption;
@@ -1818,14 +1825,14 @@ public abstract interface class com/ditchoom/socket/quic/QuicEarlyDataChange {
 }
 
 public final class com/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol : com/ditchoom/socket/quic/QuicEarlyDataChange {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-RHkhRig ()Ljava/lang/String;
+	public final fun component2-RHkhRig ()Ljava/lang/String;
+	public final fun copy-ki7fvXs (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol;
+	public static synthetic fun copy-ki7fvXs$default (Lcom/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicEarlyDataChange$ApplicationProtocol;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getNegotiated ()Ljava/lang/String;
-	public final fun getRemembered ()Ljava/lang/String;
+	public final fun getNegotiated-RHkhRig ()Ljava/lang/String;
+	public final fun getRemembered-RHkhRig ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2390,8 +2397,8 @@ public final class com/ditchoom/socket/quic/QuicFullHandshakeReason$TicketUnusab
 }
 
 public final class com/ditchoom/socket/quic/QuicHandshakeFacts {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicResumptionOutcome;Lcom/ditchoom/socket/quic/QuicPeerLeaf;)V
-	public final fun getNegotiatedAlpn ()Ljava/lang/String;
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/quic/QuicResumptionOutcome;Lcom/ditchoom/socket/quic/QuicPeerLeaf;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getApplicationProtocol-RHkhRig ()Ljava/lang/String;
 	public final fun getPeerLeaf ()Lcom/ditchoom/socket/quic/QuicPeerLeaf;
 	public final fun getResumption ()Lcom/ditchoom/socket/quic/QuicResumptionOutcome;
 }
@@ -2487,8 +2494,8 @@ public final class com/ditchoom/socket/quic/QuicOptions {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAbortCodes ()Lcom/ditchoom/socket/quic/QuicAbortCodes;
 	public final fun getActiveConnectionIdLimit ()J
-	public final fun getAlpnProtocols ()Ljava/util/List;
 	public final fun getAppleTrustSource ()Lcom/ditchoom/socket/quic/AppleTrustSource;
+	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getCertificateHashVerification ()Lcom/ditchoom/socket/quic/CertificateHashVerification;
 	public final fun getCloseLinger ()Lcom/ditchoom/socket/quic/QuicCloseLinger;
 	public final fun getCongestionControl ()Lcom/ditchoom/socket/quic/CongestionControl;
@@ -2700,14 +2707,14 @@ public abstract interface class com/ditchoom/socket/quic/QuicRefusal$Option$Earl
 }
 
 public final class com/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered : com/ditchoom/socket/quic/QuicRefusal$Option$EarlyData {
-	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
-	public final fun component1 ()Ljava/lang/String;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-RHkhRig ()Ljava/lang/String;
 	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
+	public final fun copy-CxV7fu0 (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
+	public static synthetic fun copy-CxV7fu0$default (Lcom/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicRefusal$Option$EarlyData$ProtocolNotOffered;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOffered ()Ljava/util/List;
-	public final fun getSessionProtocol ()Ljava/lang/String;
+	public final fun getSessionProtocol-RHkhRig ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2995,7 +3002,7 @@ public final class com/ditchoom/socket/quic/QuicSessionId {
 public final class com/ditchoom/socket/quic/QuicSessionKey {
 	public static final field Companion Lcom/ditchoom/socket/quic/QuicSessionKey$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAlpnProtocols ()Ljava/util/List;
+	public final fun getApplicationProtocols ()Ljava/util/List;
 	public final fun getPort ()I
 	public final fun getServerName ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -3062,14 +3069,14 @@ public final class com/ditchoom/socket/quic/QuicSessionStore$Supplied : com/ditc
 public final class com/ditchoom/socket/quic/QuicSessionTicket {
 	public static final field Companion Lcom/ditchoom/socket/quic/QuicSessionTicket$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getProtocol ()Ljava/lang/String;
+	public final fun getProtocol-RHkhRig ()Ljava/lang/String;
 	public fun hashCode ()I
 	public final fun serialized ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/quic/QuicSessionTicket$Companion {
-	public final fun restore (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicSessionTicket;
+	public final fun restore-kQxeB10 (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicSessionTicket;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicSessionTicketKeys {
@@ -3425,6 +3432,10 @@ public final class com/ditchoom/socket/quic/QuicStreamSide$Write : com/ditchoom/
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuicStreamTransportKt {
+	public static final fun streamTransport (Lcom/ditchoom/socket/quic/QuicConnection;)Lcom/ditchoom/sansio/Transport;
 }
 
 public final class com/ditchoom/socket/quic/QuicStreamsAlreadyHandledException : java/lang/IllegalStateException {

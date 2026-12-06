@@ -10,9 +10,6 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.quic.core.pool.FixedPool
-import com.ditchoom.socket.quic.core.pool.Pooled
-import com.ditchoom.socket.quic.core.pool.Taken
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -39,12 +36,26 @@ internal enum class LoopHold {
     SendingClose,
 }
 
-/** Memory a datagram that arrives while a caller is inside is copied into, with its length, where it came from and on which socket. */
-@Confined
+/**
+ * Memory a datagram that arrives while a caller is inside is copied into, made once for its place in [CopySlots], and
+ * the [fill] that says what it holds now.
+ */
 internal class CopySlot(
-    index: Int,
+    val index: Int,
     val bytes: NativeBytes,
-) : Pooled(index) {
+    val memory: CopyMemory,
+    slots: CopySlots,
+) : CopyPlace,
+    CopyTake {
+    val fill = CopyFill()
+
+    /** The work that hands this slot's datagram to quiche, made once: a slot is in at most one connection's inbox at a time. */
+    val work = SlotRecv(slots, this)
+}
+
+/** What a [CopySlot] holds now: the datagram's length, where it came from and on which socket. Only the slot's holder touches it. */
+@Confined
+internal class CopyFill {
     var length = 0
         private set
     var from = NO_SOURCE
@@ -78,8 +89,9 @@ internal sealed class CopiedWork :
 
 /**
  * Datagrams in: the only file that hands quiche a datagram. The thread inside hands it over at once; a datagram that
- * reaches the loop while a caller is inside is copied into a slot its loop's connections share (or, with every slot
- * in use, into memory from the caller's factory) and runs as work, on that caller before it leaves or else on the loop.
+ * reaches the loop while a caller is inside is copied into a slot its loop's connections share ([CopySlots], made once
+ * and reused; past their cap, into memory from the caller's factory) and runs as work, on that caller before it leaves
+ * or else on the loop.
  * While a copy waits to run, every later datagram is copied behind it, so quiche reads them in the order they arrived.
  */
 @Published
@@ -151,30 +163,42 @@ internal class Ingress(
         from: PathKey,
         on: SocketTicket,
     ): Copy {
-        when (val slot = shared.slots.tryTake()) {
-            is Pooled -> {
-                val held = shared.slots[slot.index]
-                held.bytes.copyFrom(bytes, 0, 0, length)
-                held.filled(length, from, on)
+        when (val slot = shared.slots.take()) {
+            is CopySlot -> {
+                slot.bytes.copyFrom(bytes, 0, 0, length)
+                slot.fill.filled(length, from, on)
                 counts.datagramCopied()
                 queued.incrementAndFetch()
-                return shared.workFor(slot.index)
+                return slot.work
             }
-            is Taken.Empty ->
-                when (val fresh = NativeBytes.of(factory.allocate(length))) {
-                    is Addressed.Native -> {
-                        fresh.bytes.copyFrom(bytes, 0, 0, length)
-                        counts.datagramCopied()
-                        queued.incrementAndFetch()
-                        return FreshRecv(fresh.bytes, length, from, on)
-                    }
-                    is Addressed.NotAddressable -> {
-                        counts.datagramDropped()
-                        return Copy.Dropped
-                    }
-                }
+            is CopyTake.Empty, is CopyTake.NoMemory -> return fresh(bytes, length, from, on)
         }
     }
+
+    /**
+     * Past the loop's [CopySlots.cap] slots, or when a slot's memory cannot be made: the datagram is copied into memory
+     * of its own from the connection's factory, made here and freed by whoever runs it, so each such copy allocates on
+     * the loop and frees on the thread inside. Freed into the network factory's pool, that free allocates a node of the
+     * pool's free list (24 B) while the pool holds fewer than its cap, until buffer's pool releases without allocating.
+     */
+    private fun fresh(
+        bytes: NativeBytes,
+        length: Int,
+        from: PathKey,
+        on: SocketTicket,
+    ): Copy =
+        when (val fresh = NativeBytes.of(factory.allocate(length))) {
+            is Addressed.Native -> {
+                fresh.bytes.copyFrom(bytes, 0, 0, length)
+                counts.datagramCopied()
+                queued.incrementAndFetch()
+                FreshRecv(fresh.bytes, length, from, on)
+            }
+            is Addressed.NotAddressable -> {
+                counts.datagramDropped()
+                Copy.Dropped
+            }
+        }
 
     /** A datagram copied into memory of its own, because every slot was in use. */
     private inner class FreshRecv(
@@ -197,12 +221,12 @@ internal class Ingress(
 
 /** A datagram copied into a shared slot: whichever connection took the slot runs it, then gives the slot back. */
 internal class SlotRecv(
-    private val slots: FixedPool<CopySlot>,
+    private val slots: CopySlots,
     private val slot: CopySlot,
 ) : CopiedWork() {
     override fun run(inside: Inside) {
         try {
-            inside.receiveCopy(slot.bytes, slot.length, slot.from, slot.on)
+            inside.receiveCopy(slot.bytes, slot.fill.length, slot.fill.from, slot.fill.on)
         } finally {
             slots.give(slot)
         }

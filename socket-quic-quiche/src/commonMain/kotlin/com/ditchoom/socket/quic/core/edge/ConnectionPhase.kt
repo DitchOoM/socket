@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 
@@ -8,9 +9,9 @@ internal sealed interface ConnectionPhase {
     /** The handshake is in progress. */
     data object Handshaking : ConnectionPhase
 
-    /** The handshake completed with [negotiatedAlpn]; [resumption] is how it used a session ticket. */
+    /** The handshake completed with [applicationProtocol]; [resumption] is how it used a session ticket. */
     data class Established(
-        val negotiatedAlpn: String,
+        val applicationProtocol: ApplicationProtocol,
         val resumption: QuicResumptionOutcome,
     ) : ConnectionPhase
 

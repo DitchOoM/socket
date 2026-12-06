@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
@@ -62,7 +63,7 @@ class DatagramValueAllocationTests {
         const val GATE = 0.0
         val options =
             QuicOptions(
-                alpnProtocols = listOf("test"),
+                applicationProtocols = listOf(ApplicationProtocol("test")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(30.seconds),
                 enablePmtuDiscovery = false,

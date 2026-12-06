@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.harness.QuicHarnessConfig
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -53,8 +54,8 @@ class QuicHarnessIntegrationTests {
     private val quicOptions =
         QuicOptions(
             // ALPN must match what QuicEchoTestServer advertises — see
-            // QuicEchoTestServer.kt's `alpnProtocols = listOf("test")`.
-            alpnProtocols = listOf(QuicHarnessConfig.alpn),
+            // QuicEchoTestServer.kt's `applicationProtocols = listOf(ApplicationProtocol("test"))`.
+            applicationProtocols = listOf(ApplicationProtocol(QuicHarnessConfig.alpn)),
             verifyPeer = applePinnedTrust,
             // Pin the harness CA on Apple (no-op elsewhere). caCertPem is null when
             // the cert matrix wasn't generated — then Apple falls back to default
@@ -100,7 +101,7 @@ class QuicHarnessIntegrationTests {
         recordedTest(timeout = 60.seconds) {
             withContext(Dispatchers.Default) {
                 withHarness { connection ->
-                    assertEquals(QuicHarnessConfig.alpn, connection.handshake.negotiatedAlpn)
+                    assertEquals(ApplicationProtocol(QuicHarnessConfig.alpn), connection.handshake.applicationProtocol)
                 }
             }
         }

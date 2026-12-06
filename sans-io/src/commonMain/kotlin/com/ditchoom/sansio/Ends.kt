@@ -204,10 +204,56 @@ public sealed interface PeerReason {
     public class Text(
         public val bytes: ReadBuffer,
     ) : PeerReason {
-        /** Decodes the bytes; each call decodes again. */
+        /**
+         * Decodes the bytes; each call decodes again. A peer's text is untrusted: what is not well-formed UTF-8 reads as
+         * U+FFFD, one per maximal bad subpart (Unicode §3.9), so a diagnostic never throws.
+         */
         public fun text(): String {
             val view = bytes.slice()
-            return view.readString(view.remaining())
+            val n = view.remaining()
+            val out = StringBuilder(n)
+            var i = 0
+            while (i < n) {
+                val b0 = view[i].toInt() and 0xFF
+                if (b0 < 0x80) {
+                    out.append(b0.toChar())
+                    i++
+                    continue
+                }
+                // The sequence's length, its first value bits, and the range its second octet must fall in.
+                val (len, lo, hi) =
+                    when (b0) {
+                        in 0xC2..0xDF -> Triple(2, 0x80, 0xBF)
+                        0xE0 -> Triple(3, 0xA0, 0xBF)
+                        in 0xE1..0xEC, 0xEE, 0xEF -> Triple(3, 0x80, 0xBF)
+                        0xED -> Triple(3, 0x80, 0x9F)
+                        0xF0 -> Triple(4, 0x90, 0xBF)
+                        in 0xF1..0xF3 -> Triple(4, 0x80, 0xBF)
+                        0xF4 -> Triple(4, 0x80, 0x8F)
+                        else -> Triple(0, 0, 0)
+                    }
+                var cp = b0 and (0x7F shr len)
+                var k = 1
+                while (k < len && i + k < n) {
+                    val b = view[i + k].toInt() and 0xFF
+                    if (b < (if (k == 1) lo else 0x80) || b > (if (k == 1) hi else 0xBF)) break
+                    cp = (cp shl 6) or (b and 0x3F)
+                    k++
+                }
+                if (len == 0 || k < len) {
+                    out.append('\uFFFD')
+                    i += maxOf(1, k)
+                    continue
+                }
+                if (cp >= 0x10000) {
+                    out.append((0xD800 + ((cp - 0x10000) shr 10)).toChar())
+                    out.append((0xDC00 + ((cp - 0x10000) and 0x3FF)).toChar())
+                } else {
+                    out.append(cp.toChar())
+                }
+                i += len
+            }
+            return out.toString()
         }
 
         override fun toString(): String = "PeerReason.Text(${text()})"
@@ -229,29 +275,29 @@ private fun refuseNamed(kind: FailureKind) {
 }
 
 /**
- * Why a call did not happen, answered as what the caller may do next. Exactly three groups, frozen: [NotNow], [Gone],
- * [NeverThis]. Each protocol's failure leaves implement exactly one of them; nothing outside sans-io can implement
- * [Failure] directly, so a `when` over the three groups is exhaustive in every module.
+ * Why a call did not happen, answered as what the caller may do next. Exactly three groups, frozen: [Unavailable],
+ * [Closed], [Rejected]. Each protocol's failure leaves implement exactly one of them; nothing outside sans-io can
+ * implement [Failure] directly, so a `when` over the three groups is exhaustive in every module.
  */
 @ExperimentalSansIoApi
 public sealed interface Failure {
     /** The flat projection generic code (metrics, interceptors) branches on. */
     public val kind: FailureKind
+
+    /** Might work later on this connection: overloaded, rate-limited, reconnecting. */
+    @ExperimentalSansIoApi
+    public interface Unavailable : Failure
+
+    /** This session or connection has ended, as [end] says: a new one might work. */
+    @ExperimentalSansIoApi
+    public interface Closed : Failure {
+        public val end: End<*>
+    }
+
+    /** This request will never succeed as asked: refused, unauthorized, malformed, unsupported. */
+    @ExperimentalSansIoApi
+    public interface Rejected : Failure
 }
-
-/** Nothing is wrong with what was asked: the same call on the same object can succeed later. */
-@ExperimentalSansIoApi
-public interface NotNow : Failure
-
-/** The object the call was made on is over, as [end] says: the same call needs a new one. */
-@ExperimentalSansIoApi
-public interface Gone : Failure {
-    public val end: End<*>
-}
-
-/** What was asked cannot succeed as asked: do not repeat it unchanged. */
-@ExperimentalSansIoApi
-public interface NeverThis : Failure
 
 /**
  * The one open set of causes, for [End.Failed] and [Failure] alike. A later release may add kinds, so a `when` on it

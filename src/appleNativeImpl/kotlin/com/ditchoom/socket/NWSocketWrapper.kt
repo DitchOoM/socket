@@ -16,6 +16,7 @@ import com.ditchoom.socket.nwhelpers.nw_helper_cancel
 import com.ditchoom.socket.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.socket.nwhelpers.nw_helper_local_port
 import com.ditchoom.socket.nwhelpers.nw_helper_remote_port
+import com.ditchoom.socket.nwhelpers.nw_helper_send_tcp_final
 import com.ditchoom.socket.nwhelpers.nw_helper_tcp_receive
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
@@ -174,10 +175,8 @@ open class NWSocketWrapper(
                     closeInternal()
                     deferred.completeExceptionally(mapSocketException(errorDomain, errorDesc, errorCode = errorCode))
                 }
-                isComplete?.boolValue == true -> {
-                    closeInternal()
-                    deferred.completeExceptionally(SocketClosedException.EndOfStream())
-                }
+                // The peer's end ends reads only: this side may still write, until it closes.
+                isComplete?.boolValue == true -> deferred.completeExceptionally(SocketClosedException.EndOfStream())
                 else -> {
                     deferred.complete(EMPTY_BUFFER)
                 }
@@ -231,6 +230,23 @@ open class NWSocketWrapper(
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return BytesWritten(written)
+    }
+
+    /**
+     * Ends our direction with the final send (a FIN) after every earlier one; reads go on. Not under TLS: there the
+     * final send does carry close_notify, but Network.framework then delivers nothing more, not even the peer's end
+     * (measured against a Node TLS server), so a TLS connection's direction ends only when it closes.
+     */
+    internal suspend fun shutdownWrite(): WriteShutdown {
+        if (config.handshakeTls != null) return WriteShutdown.Unsupported
+        if (closedLocally) throw SocketClosedException.General("Socket is closed")
+        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        val sent = CompletableDeferred<Unit>()
+        nw_helper_send_tcp_final(conn) { domain, code, description ->
+            if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
+        }
+        sent.await()
+        return WriteShutdown.Sent
     }
 
     internal fun closeInternal() {

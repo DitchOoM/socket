@@ -1,8 +1,9 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.udp.SocketAddressCodec
 import kotlin.time.Duration.Companion.milliseconds
@@ -24,7 +25,7 @@ internal fun simNullTerminated(
     factory: BufferFactory,
 ): PlatformBuffer {
     val buf = factory.allocate(path.length + 1)
-    buf.writeString(path, Charset.UTF8)
+    buf.writeText(path, Utf8.Strict)
     buf.writeByte(0)
     buf.resetForRead()
     return buf
@@ -45,7 +46,7 @@ internal fun migrationSimOptions(
     trace: Tracing = Tracing.Off,
 ): QuicOptions =
     QuicOptions(
-        alpnProtocols = listOf("migsim"),
+        applicationProtocols = listOf(ApplicationProtocol("migsim")),
         verifyPeer = false,
         idleTimeout = idleTimeout,
         keepAlive = keepAlive,

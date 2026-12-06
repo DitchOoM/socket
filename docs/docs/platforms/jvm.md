@@ -23,7 +23,7 @@ TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO sock
 
 - **JVM**: Java 17+ (bytecode target)
 - **Android**: API 28+ (minSdk)
-- **Build**: JDK 21 (Gradle toolchain)
+- **Build**: JDK 25 (Gradle toolchain); bytecode stays Java 17, plus the Java 21 FFM tier
 
 ## Source Sets
 

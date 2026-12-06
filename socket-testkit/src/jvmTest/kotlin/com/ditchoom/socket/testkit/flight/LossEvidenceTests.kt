@@ -91,8 +91,9 @@ class LossEvidenceTests {
         val sockets = File("$prefix.sockets.txt").readText()
         assertTrue(Regex("receiver :\\d+: receive buffer asked $SMALL_BUFFER B, granted \\d+ B").containsMatchIn(sockets), sockets)
         val kernel = File("$prefix.kernel-udp.txt").readText()
-        val delta = Regex("^  ${Regex.escape(dropCounter())}: \\+(\\d+) ", RegexOption.MULTILINE).find(kernel)
-        assertTrue(delta != null && delta.groupValues[1].toLong() > 0, "the full-buffer drops moved:\n$kernel")
+        val names = DropCounter.FullSocketBuffer.names.joinToString("|") { Regex.escape(it) }
+        val delta = Regex("^  ($names): \\+(\\d+) ", RegexOption.MULTILINE).find(kernel)
+        assertTrue(delta != null && delta.groupValues[2].toLong() > 0, "the full-buffer drops moved:\n$kernel")
         assertTrue("other Gradle test workers alive at the failure" in kernel, "the file says what else ran:\n$kernel")
     }
 
@@ -233,10 +234,6 @@ class LossEvidenceTests {
             }
         }
     }
-
-    /** The kernel counter a full receive buffer moves on this platform. */
-    private fun dropCounter(): String =
-        if (File("/proc/net/snmp").canRead()) "Udp: RcvbufErrors" else "udp: datagrams received / dropped due to full socket buffers"
 
     private fun readOf(
         granted: Int,

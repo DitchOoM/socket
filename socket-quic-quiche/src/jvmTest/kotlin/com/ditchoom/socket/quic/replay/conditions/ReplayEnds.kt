@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
 import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.IdleTimeout
@@ -80,6 +81,7 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
+import com.ditchoom.socket.quic.core.udp.nativeBytes
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.testScid
@@ -111,7 +113,7 @@ internal val REPLAY_DEADLINE = 1.hours
 
 internal fun replayOptions(conditions: Conditions): QuicOptions =
     QuicOptions(
-        alpnProtocols = listOf(ALPN),
+        applicationProtocols = listOf(ALPN),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(conditions.idleTimeout),
         handshakePacing = conditions.handshakePacing,
@@ -289,7 +291,7 @@ private fun replayLoopMemory(memory: EdgeMemory): LoopMemory =
         List(LoopMemory.COPY_SLOTS) { memory.native(DATAGRAM) },
         List(LoopMemory.DRAIN_SLOTS) { memory.native(LoopMemory.DRAIN_BYTES) },
         FlightArena(memory.native(LoopMemory.ARENA_BYTES)),
-    )
+    ) { memory.factory().nativeBytes(DATAGRAM) }.also { shared -> memory.alsoReleases(shared::close) }
 
 private fun encoded(
     address: InetSocketAddress,
@@ -301,7 +303,7 @@ private fun encoded(
 
 /** The host every replayed socket binds: the link, not the kernel, carries the datagrams. */
 internal const val LOCALHOST = "127.0.0.1"
-private const val ALPN = "test"
+private val ALPN = ApplicationProtocol("test")
 private const val SERVER_NAME = "localhost"
 private const val QUIC_V1 = 1
 private const val BATCH = 64

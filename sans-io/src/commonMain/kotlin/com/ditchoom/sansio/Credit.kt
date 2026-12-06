@@ -1,0 +1,31 @@
+package com.ditchoom.sansio
+
+import kotlin.concurrent.atomics.AtomicLong
+
+/**
+ * The bytes of kept slices their holders have released, counted for the machine that kept them: how a flow-controlled
+ * protocol learns, without a lock, that its credit is back. The machine owns one per flow (an HTTP/2 or QUIC stream, a
+ * WebSocket link) and passes it to [Inlet.keep]; the layer below calls [released] when such a slice is released, on
+ * whatever thread released it; the machine [take]s the sum in its next [Machine.onFlush], which the wake guarantees.
+ *
+ * Lock-free and allocation-free: one atomic add per release, one exchange per take.
+ */
+@ExperimentalSansIoApi
+public class Credit {
+    private val sum = AtomicLong(0L)
+
+    /**
+     * Adds [bytes] released, then calls [wake] when the sum was empty, so the lane runs a flush that [take]s it. Any
+     * thread. A sum already waiting needs no wake of its own: the release that made it non-empty woke the lane, and a
+     * take after that wake takes this too.
+     */
+    public fun released(
+        bytes: Int,
+        wake: LaneWake,
+    ) {
+        if (sum.fetchAndAdd(bytes.toLong()) == 0L) wake.wake()
+    }
+
+    /** The bytes released since the last take, and zero again. Lane only. */
+    public fun take(): Long = if (sum.load() == 0L) 0L else sum.exchange(0L)
+}

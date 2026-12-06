@@ -1,7 +1,10 @@
 package com.ditchoom.socket.nio.util
 
+import com.ditchoom.socket.WriteShutdown
+import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.net.SocketAddress
 import java.nio.channels.AsynchronousSocketChannel
 import java.nio.channels.NetworkChannel
@@ -23,6 +26,20 @@ suspend fun NetworkChannel.aClose() =
             cont.resume(Unit)
         }
     }
+
+/** Ends our direction with a FIN after what was written; reads go on. [WriteShutdown.Unsupported] for a channel with no TCP. */
+internal fun NetworkChannel.shutdownOutputNow(): WriteShutdown {
+    try {
+        when (this) {
+            is SocketChannel -> shutdownOutput()
+            is AsynchronousSocketChannel -> shutdownOutput()
+            else -> return WriteShutdown.Unsupported
+        }
+    } catch (e: IOException) {
+        throw wrapJvmException(e)
+    }
+    return WriteShutdown.Sent
+}
 
 internal fun NetworkChannel.blockingClose() {
     try {

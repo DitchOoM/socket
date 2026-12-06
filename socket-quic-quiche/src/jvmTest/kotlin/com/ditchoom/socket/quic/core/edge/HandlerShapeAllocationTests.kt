@@ -226,14 +226,14 @@ class HandlerShapeAllocationTests {
         suspend fun download(label: String) {
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             val before = stats()
-            val count = ReadCount(WARM_READS) { snapshot() }
+            val count = ReadCount(WarmCount(WARM_READS * CHUNK) { snapshot() })
             if (stream.send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("not written")
             when (shape) {
                 is Shape.Suspend -> stream.receive.readEach { count.onData(it) }
                 is Shape.Registered -> register(stream, count).awaitEnd()
             }
             // Bytes and hand-offs are counted past the warm-up reads; the wire over the whole transfer.
-            rows += count.from.row(label, before, stats(), count.reads - WARM_READS, wireOps = count.reads)
+            rows += count.warm.from.row(label, before, stats(), count.warm.readsPastWarmUp, wireOps = count.warm.reads)
         }
 
         suspend fun newStreams(label: String) {
@@ -333,18 +333,11 @@ class HandlerShapeAllocationTests {
         override fun onEnd() = Unit
     }
 
-    /** Counts reads, and takes the counters' snapshot once [warm] reads went by. */
+    /** Counts reads through [warm], which takes the counters' snapshot once the warm-up's bytes went by. */
     private class ReadCount(
-        private val warm: Long,
-        private val take: () -> Snapshot,
+        val warm: WarmCount<Snapshot>,
     ) : Handler {
-        var reads = 0L
-        lateinit var from: Snapshot
-
-        override fun onData(bytes: ReadBuffer) {
-            reads++
-            if (reads == warm) from = take()
-        }
+        override fun onData(bytes: ReadBuffer) = warm.onRead(bytes.remaining())
 
         override fun onEnd() = Unit
     }

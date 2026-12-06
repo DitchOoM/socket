@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.use
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
 import com.ditchoom.socket.quic.QuicConfigCalls
 import com.ditchoom.socket.quic.QuicOptions
@@ -59,7 +60,7 @@ internal data class ConfigCall(
  */
 internal data class ClientConfigPlan(
     val calls: List<ConfigCall>,
-    val alpn: List<String>,
+    val alpn: List<ApplicationProtocol>,
     val pinnedCas: List<String>,
     val initialRttNanos: Long,
 )
@@ -170,8 +171,8 @@ private const val QUIC_V1 = 1
  * The application protocols a client offers: its ticket's alone when it sends 0-RTT, so early bytes are read under the
  * protocol they were written for ([verdictOn] refused a connect whose options do not list it), and its options' otherwise.
  */
-internal fun offeredAlpn(options: QuicOptions): List<String> =
+internal fun offeredAlpn(options: QuicOptions): List<ApplicationProtocol> =
     when (val resumption = options.resumption) {
-        is QuicResumption.None, is QuicResumption.Resume -> options.alpnProtocols
+        is QuicResumption.None, is QuicResumption.Resume -> options.applicationProtocols
         is QuicResumption.ResumeWithEarlyData -> listOf(resumption.ticket.protocol)
     }

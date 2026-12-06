@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicStreamId
@@ -121,7 +122,7 @@ internal class EarlyRecord(
     private val q: QuicheConnRef,
     /** Memory with an address, from the connection's factory, which answers nothing else. */
     private val allocate: (Int) -> NativeBytes,
-    private val protocol: String,
+    private val protocol: ApplicationProtocol,
     private val remembered: TicketParams,
 ) {
     private val kept = ArrayList<Kept>()

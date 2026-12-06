@@ -13,7 +13,7 @@ import kotlin.test.assertFailsWith
 /**
  * The session's in-flight table, model checked: **linearizable against the table run sequentially**. Callers on any
  * thread reserve, submit and abandon places for two ops; the lane drains (only when woken, as a pump does), settles and
- * sweeps. Every op callback runs on the lane, so each lane answer carries what the ops have seen (`r`un, `s`ettled,
+ * sweeps. Every op callback runs on the lane, so each lane answer carries what the ops have seen (`r`un, `m`ilestone, `s`ettled,
  * `e`nded): a place decided twice (an abandoned op settled anyway, an op ended and also handed a place, an op run twice
  * or never) has no sequential order and fails.
  *
@@ -40,6 +40,10 @@ abstract class TableModel {
         override fun ended(end: End<*>) {
             seen[id].append('e')
         }
+
+        override fun reached(milestone: Outcome) {
+            seen[id].append('m')
+        }
     }
 
     protected val ops = arrayOf(Seen(0), Seen(1))
@@ -55,6 +59,8 @@ abstract class TableModel {
     protected abstract fun settleOp(id: Int): String
 
     protected abstract fun sweepAll()
+
+    protected open fun reachOp(id: Int): String = throw UnsupportedOperationException()
 
     @Operation
     fun reserve(
@@ -92,6 +98,12 @@ abstract class TableModel {
     fun settle(
         @Param(name = "op") id: Int,
     ): String = settleOp(id) + seen[id]
+
+    /** A milestone for the op's place, on the lane; answers what the op has seen so far. */
+    @Operation(nonParallelGroup = LANE)
+    fun reach(
+        @Param(name = "op") id: Int,
+    ): String = reachOp(id) + seen[id]
 
     @Operation(nonParallelGroup = LANE)
     fun sweep(): String {
@@ -135,6 +147,13 @@ open class InFlightTableModel(
     }
 
     override fun sweepAll() = table.sweep(End.ByUs.Finished)
+
+    override fun reachOp(id: Int): String =
+        try {
+            table.reach(seqs.get(id), Outcome(1)).toString() + " "
+        } catch (e: PlaceNotRun) {
+            "notRun "
+        }
 }
 
 /** One place: a reserve on another thread gets it only once the lane has settled or a caller abandoned the holder. */
@@ -165,6 +184,43 @@ class CheckThenFreeModel : TableModel() {
     }
 
     override fun sweepAll() = Unit
+}
+
+/**
+ * The control for milestones: a reach that tells the op and then writes the place's word back with a plain store (to
+ * record the milestone, say), so an abandon in between is lost and the settle that follows calls the abandoned op.
+ */
+class StoreBackModel : TableModel() {
+    private val words = AtomicLongArray(2) // per op: 0 free, 1 ran, 2 ran + abandoned
+
+    override fun reserveOp(id: Int): String {
+        words.set(id, 1)
+        ops[id].run(Nanos(0))
+        return "reserved "
+    }
+
+    override fun submitOp(id: Int): String = "Submit.Queued "
+
+    override fun abandonOp(id: Int): String = if (words.compareAndSet(id, 1, 2)) "Settled " else "AlreadySettled "
+
+    override fun drainQueue() = Unit
+
+    override fun settleOp(id: Int): String {
+        val w = words.getAndSet(id, 0)
+        if (w == 0L) return "AlreadySettled "
+        if (w == 1L) ops[id].settled(Outcome(0))
+        return "Settled "
+    }
+
+    override fun sweepAll() = Unit
+
+    override fun reachOp(id: Int): String {
+        val w = words.get(id)
+        if (w == 0L) return "AlreadySettled "
+        if (w == 1L) ops[id].reached(Outcome(1))
+        words.set(id, w)
+        return "Settled "
+    }
 }
 
 // Only the scenarios below: a generated one may reserve one op twice at once, which no protocol client does and which
@@ -238,7 +294,31 @@ private fun onePlaceOptions(): ModelCheckingOptions =
         }
     }
 
+// A milestone told on the lane while the caller abandons, then another once both are done: the op is told the first
+// only if the milestone came before the abandon, and never the second.
+private fun reachAbandonOptions(): ModelCheckingOptions =
+    options().addCustomScenario {
+        initial {
+            actor(TableModel::reserve, 0)
+            actor(TableModel::submit, 0)
+            actor(TableModel::drainIfWoken)
+        }
+        parallel {
+            thread { actor(TableModel::reach, 0) }
+            thread { actor(TableModel::abandon, 0) }
+        }
+        post {
+            actor(TableModel::reach, 0)
+            actor(TableModel::settle, 0)
+        }
+    }
+
 class InFlightLincheckTest {
+    @Test
+    fun aMilestoneAndAnAbandonDecideWhetherTheOpIsToldOnce() {
+        reachAbandonOptions().check(InFlightTableModel::class.java)
+    }
+
     @Test
     fun abandonAndSettleDecideAPlaceOnce() {
         abandonSettleOptions().check(InFlightTableModel::class.java)
@@ -252,6 +332,13 @@ class InFlightLincheckTest {
     @Test
     fun aPlaceFreedOnTheLaneIsTakenFromAnotherThreadOnce() {
         onePlaceOptions().check(OnePlaceModel::class.java)
+    }
+}
+
+class StoreBackLincheckTest {
+    @Test
+    fun aMilestoneThatLosesARacingAbandonIsCaught() {
+        assertFailsWith<LincheckAssertionError> { reachAbandonOptions().check(StoreBackModel::class.java) }
     }
 }
 

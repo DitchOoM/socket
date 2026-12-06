@@ -435,7 +435,7 @@ val generateIoUringTest by tasks.registering(Sync::class) {
 
 kotlin {
     // Ensure consistent JDK version across all developer machines and CI
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         publishLibraryVariants("release")
@@ -493,6 +493,15 @@ kotlin {
                     // These two bind TCP listeners / dial TCP; the range check beside them runs everywhere.
                     "RefusedPortTests.noEphemeralListenerIsHandedTheRefusedPort",
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
+                    // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
+                    "sansio.SocketTransportTests",
+                    // Serves HTTP/1.1 over accepted TCP connections and dials them.
+                    "sansio.H1ServerOverTcpTests",
+                    "NodeServerCloseEndsReadsTests",
+                    // Serves TLS over a Node `tls` server and connects to it.
+                    "TlsAlpnTests",
+                    // Ends one direction of loopback TCP and TLS connections and reads on.
+                    "HalfCloseTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
         }
@@ -554,8 +563,9 @@ kotlin {
             // shared(), InterfaceIndex), re-exported from the same packages as before.
             api(project(":network-monitor"))
             implementation(libs.buffer)
-            // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
-            implementation(project(":sans-io"))
+            // The sans-io contract the transports implement: `ClientSocket.transport(…)` is a sans-io `Transport`, and
+            // the receive-chunk pool lends its chunks as `Kept`.
+            api(project(":sans-io"))
             api(libs.buffer.flow)
             api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)
@@ -571,6 +581,10 @@ kotlin {
             // api(project(":")), so this is a test→testkit→main chain, not a cycle (main has no
             // back-edge to test). RFC_UNIFIED_NETWORK_TEST_HARNESS.md §3: TCP Tier-A builds on testkit.
             implementation(project(":socket-testkit"))
+            // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
+            implementation(project(":sans-io-testkit"))
+            // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).
+            implementation(project(":http1"))
         }
         jsMain.dependencies {
             implementation(libs.kotlin.js)
@@ -845,7 +859,7 @@ afterEvaluate {
     }
 }
 
-// The transport pool's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
+// The transport pool's and the pump lane's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns (a value
 // class returned through a suspend call, a short-lived holder) shows here as bytes, as it would on a cold JVM, on
 // Android's interpreter, or under a profiler. Part of `check`.
 tasks.register<Test>("jvmAllocationC1Test") {
@@ -863,6 +877,7 @@ afterEvaluate {
         filter {
             includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
         }
     }
 }
@@ -1192,6 +1207,9 @@ project(":socket-quic-quiche") {
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             // Assertions turn on coroutine debug mode, which names each coroutine's thread per step: not the production path.
             systemProperty("kotlinx.coroutines.debug", "off")
+            // Each method is compiled on the thread whose calls crossed its threshold, which waits for the code: what a
+            // gate measures after a warm-up is then set by the calls made, never by how busy the host's compiler threads are.
+            jvmArgs("-Xbatch")
             // Extra JVM flags for a diagnostic run, e.g. -PallocTestJvmArgs=-XX:-UseTLAB for an exact per-object breakdown
             // or -PallocTestJvmArgs=-XX:-DoEscapeAnalysis to see what the JIT removes.
             providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
@@ -1204,6 +1222,7 @@ project(":socket-quic-quiche") {
             jvmArgumentProviders.add(CommandLineArgumentProvider { jvmTestTask.jvmArgs.orEmpty() })
             doFirst { environment(jvmTestTask.environment - "QUIC_RECVINFO_GUARD") }
             systemProperty("kotlinx.coroutines.debug", "off")
+            jvmArgs("-Xbatch") // as coreAllocationTest: some of these are allocation gates
             filter { includeTestsMatching("com.ditchoom.socket.quic.*.Pending*") }
         }
         // jvmTest's own conditions but the recv_info guard, a diagnostic wrapper whose own work would be timed with the core's;
@@ -1492,11 +1511,26 @@ if (jvmLogs) {
     }
 }
 
+// ─── Built on JDK 25, run on JDK 17+ ───────────────────────────────────────────────────────────
+//
+// Every module compiles with the JDK 25 toolchain, but published bytecode stays where consumers are: Java 17
+// for the base classes, Java 21 for the multi-release FFM tier (META-INF/versions/21). jvmTarget stamps only
+// the class-file version, so each production JVM compilation also compiles against its target's API
+// (-Xjdk-release): a JDK 22+ call, or a JDK 21 preview FFM name renamed since (#287), fails to compile here
+// instead of failing on a consumer's JVM.
+allprojects {
+    tasks
+        .withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>()
+        .matching { it.name in setOf("compileKotlinJvm", "compileJava21KotlinJvm", "compileKotlin") }
+        .configureEach {
+            compilerOptions.freeCompilerArgs.addAll(compilerOptions.jvmTarget.map { listOf("-Xjdk-release=${it.target}") })
+        }
+}
+
 // ─── -PjvmTestLauncher=<n>: every module's jvmTest runs on a JDK <n> launcher ──────────────────
 //
-// The build and the toolchain stay on JDK 21 (the FFM bindings are compiled with it); only the forked
-// test worker moves. CI uses it to run the suites on the newest LTS, because a consumer of the
-// multi-release jar on JDK 25 runs code no JDK 21 lane has executed there.
+// The build, the toolchain and the default test launcher are JDK 25; only the forked test worker moves.
+// CI uses it to keep the suites running on the JDKs consumers are still on (21, and 17 for the JNI base).
 //
 // ONE owner of the property. :socket-quic-quiche's Test task is the one exception to the launcher
 // assignment: its own build script already assigns the launcher, and additionally strips
@@ -1666,6 +1700,23 @@ allprojects {
             device.set(bootedUdid)
             standalone.set(false)
             environment("SIMCTL_CHILD_QUIC_SIM_BOOTED", "1")
+        }
+    }
+}
+
+// ─── The test time scale, into the instrumented process ───────────────────────────────────
+//
+// The Android analog of the simulator forwarding above (#291). An instrumented test process is forked from zygote and
+// inherits the device's environment, so a QUIC_TEST_TIME_SCALE set beside the build never reaches it. Every Android
+// library's runner is handed the host's value as the instrumentation argument of the variable's name, which testkit's
+// testTimeScale() reads first, whatever started the run (the emulator script, androidHarness, a bare connectedCheck).
+// Unset on the host, the runner is handed 1, the scale an unset variable means, so InstrumentedTimeScaleTests can
+// require the argument: a run that was never handed it fails instead of passing at scale 1.
+val instrumentedTimeScale = providers.environmentVariable("QUIC_TEST_TIME_SCALE").orElse("1")
+allprojects {
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            defaultConfig.testInstrumentationRunnerArguments["QUIC_TEST_TIME_SCALE"] = instrumentedTimeScale.get()
         }
     }
 }

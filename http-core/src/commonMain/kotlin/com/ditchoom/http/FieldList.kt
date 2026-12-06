@@ -18,16 +18,18 @@ public class FieldList(
     private val factory: BufferFactory,
 ) : Fields,
     FieldsWriter {
-    private val names = ArrayList<FieldName>()
+    // The names' text: a FieldName stored in a list would be boxed, one object per field added.
+    private val names = ArrayList<String>()
     private var starts = IntArray(8)
     private var ends = IntArray(8)
-    private var arena: PlatformBuffer = factory.allocate(256)
+
+    @PublishedApi internal var arena: PlatformBuffer = factory.allocate(256)
 
     override val size: Int get() = names.size
 
     override fun name(index: Int): FieldName {
         if (index !in 0 until names.size) throw FieldIndexOutOfRange(index, names.size)
-        return names[index]
+        return FieldName(names[index])
     }
 
     /** The value at [index], a view of this list's own bytes. */
@@ -45,9 +47,7 @@ public class FieldList(
         name: FieldName,
         value: CharSequence,
     ) {
-        checkName(name)
-        val bad = invalidValueAt(value.length) { if (value[it].code < 0x80) value[it].code else -1 }
-        if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
+        checkField(name, value)
         val start = reserve(value.length)
         for (c in value) arena.writeByte(c.code.toByte())
         append(name, start)
@@ -72,24 +72,25 @@ public class FieldList(
         append(name, start)
     }
 
+    /** Removes every field, keeping the storage for the next head: a pooled exchange reuses one list. */
+    public fun clear() {
+        names.clear()
+        arena.position(0)
+        arena.setLimit(arena.capacity)
+    }
+
+    /** Where the value at [index] starts in [arena]. */
+    @PublishedApi
+    internal fun valueStart(index: Int): Int {
+        if (index !in 0 until names.size) throw FieldIndexOutOfRange(index, names.size)
+        return starts[index]
+    }
+
+    /** Where the value at [index] ends in [arena]. */
+    @PublishedApi
+    internal fun valueEnd(index: Int): Int = ends[index]
+
     override fun toString(): String = "FieldList(size=$size)"
-
-    private fun checkName(name: FieldName) {
-        if (!Syntax.isToken(name.text)) throw InvalidSyntax(SyntaxKind.FieldName, firstNonToken(name.text))
-    }
-
-    // The first offset that breaks the field-value grammar, or -1. [octet] answers -1 for a char that is not an octet.
-    private inline fun invalidValueAt(
-        length: Int,
-        octet: (Int) -> Int,
-    ): Int {
-        for (i in 0 until length) {
-            val o = octet(i)
-            if (o < 0 || !Syntax.isFieldValueOctet(o)) return i
-            if ((i == 0 || i == length - 1) && (o == Syntax.SP || o == Syntax.HTAB)) return i
-        }
-        return -1
-    }
 
     private fun reserve(length: Int): Int {
         val used = arena.position()
@@ -114,6 +115,38 @@ public class FieldList(
         }
         starts[index] = start
         ends[index] = arena.position()
-        names.add(name)
+        names.add(name.text)
     }
+}
+
+/**
+ * What [FieldList.add] checks of [name] and the text [value], with nothing stored.
+ *
+ * @throws InvalidSyntax when [name] is not a token or [value] is not a field value.
+ */
+@InternalHttpApi
+public fun checkField(
+    name: FieldName,
+    value: CharSequence,
+) {
+    checkName(name)
+    val bad = invalidValueAt(value.length) { if (value[it].code < 0x80) value[it].code else -1 }
+    if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
+}
+
+private fun checkName(name: FieldName) {
+    if (!Syntax.isToken(name.text)) throw InvalidSyntax(SyntaxKind.FieldName, firstNonToken(name.text))
+}
+
+// The first offset that breaks the field-value grammar, or -1. [octet] answers -1 for a char that is not an octet.
+private inline fun invalidValueAt(
+    length: Int,
+    octet: (Int) -> Int,
+): Int {
+    for (i in 0 until length) {
+        val o = octet(i)
+        if (o < 0 || !Syntax.isFieldValueOctet(o)) return i
+        if ((i == 0 || i == length - 1) && (o == Syntax.SP || o == Syntax.HTAB)) return i
+    }
+    return -1
 }

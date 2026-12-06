@@ -1,0 +1,46 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.sansio
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** A peer's reason text is untrusted bytes: it decodes as UTF-8 where well-formed and U+FFFD where not, never throwing. */
+class PeerReasonTests {
+    private fun text(vararg octets: Int): String {
+        val b = BufferFactory.managed().allocate(maxOf(1, octets.size))
+        for (o in octets) b.writeByte(o.toByte())
+        b.resetForRead()
+        return PeerReason.Text(b).text()
+    }
+
+    @Test
+    fun wellFormedTextDecodesAsSent() {
+        assertEquals("bye", text(0x62, 0x79, 0x65))
+        assertEquals("é€😀", text(0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80))
+        assertEquals("", text())
+    }
+
+    @Test
+    fun eachMaximalBadSubpartIsOneReplacement() {
+        // Unicode §3.9 table 3-8's examples: lone continuation, truncated sequences, overlong, surrogate, beyond U+10FFFF.
+        assertEquals("�a", text(0x80, 0x61))
+        assertEquals("�a", text(0xE2, 0x82, 0x61))
+        assertEquals("��", text(0xC0, 0xAF))
+        assertEquals("���", text(0xED, 0xA0, 0x80))
+        assertEquals("����", text(0xF4, 0x90, 0x80, 0x80))
+        assertEquals("�", text(0xF0, 0x9F, 0x98))
+        assertEquals(
+            "PeerReason.Text(�)",
+            PeerReason
+                .Text(
+                    BufferFactory.managed().allocate(1).also {
+                        it.writeByte(0xFB.toByte())
+                        it.resetForRead()
+                    },
+                ).toString(),
+        )
+    }
+}

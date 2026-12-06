@@ -1,5 +1,6 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.NioClientSocket
 import com.ditchoom.socket.nio.NioServerSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
@@ -80,3 +81,12 @@ internal fun serverSocketFor(
 internal val nio2Available: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
     runCatching { Class.forName("java.nio.channels.AsynchronousServerSocketChannel") }.isSuccess
 }
+
+internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
+    checkNotNull((this as ByteBufferClientSocket<*>).tlsHandler) { "No TLS handshake on $this" }.settled
+
+internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
+    when (this) {
+        is ByteBufferClientSocket<*> -> shutdownWrite()
+        else -> WriteShutdown.Unsupported
+    }

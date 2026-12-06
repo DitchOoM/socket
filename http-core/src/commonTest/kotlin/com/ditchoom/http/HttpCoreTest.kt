@@ -176,12 +176,12 @@ class HttpCoreTest {
 
     @Test
     fun failuresLandInSansIosThreeGroups() {
-        val ended = HttpFailure.Gone.Ended(End.Failed.Link.Lost(EndDetail.None))
-        assertIs<com.ditchoom.sansio.Gone>(ended)
-        assertIs<com.ditchoom.sansio.NotNow>(HttpFailure.NotNow.NotProcessed)
-        assertIs<com.ditchoom.sansio.NeverThis>(HttpFailure.NeverThis.Unsupported(HttpVersion.Http10))
+        val ended = HttpFailure.Closed.Ended(End.Failed.Link.Lost(EndDetail.None))
+        assertIs<com.ditchoom.sansio.Failure.Closed>(ended)
+        assertIs<com.ditchoom.sansio.Failure.Unavailable>(HttpFailure.Unavailable.NotProcessed)
+        assertIs<com.ditchoom.sansio.Failure.Rejected>(HttpFailure.Rejected.Unsupported(HttpVersion.Http10))
         assertEquals(FailureKind.Ended, ended.kind)
-        assertEquals(FailureKind.NotProcessed, HttpFailure.NotNow.NotProcessed.kind)
+        assertEquals(FailureKind.NotProcessed, HttpFailure.Unavailable.NotProcessed.kind)
     }
 
     @Test

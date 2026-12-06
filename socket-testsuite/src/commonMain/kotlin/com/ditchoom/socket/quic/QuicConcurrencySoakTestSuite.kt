@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -41,7 +42,7 @@ abstract class QuicConcurrencySoakTestSuite {
 
     private val options =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
             // legitimately takes longer under load must not trip an idle timeout mid-transfer.

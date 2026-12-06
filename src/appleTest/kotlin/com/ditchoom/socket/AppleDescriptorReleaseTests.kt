@@ -268,12 +268,10 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(holdThenClose) { port ->
                 assertReleased("tls connect timeout", cycles = 10) {
-                    val socket = ClientSocket.allocate(TransportConfig.tlsDefault().copy(connectTimeout = 1.seconds))
                     try {
-                        socket.open(port, "127.0.0.1")
+                        ClientSocket.connectTls(port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 1.seconds)).close()
                     } catch (_: SocketException) {
                     }
-                    socket.close()
                 }
             }
         }
@@ -283,12 +281,10 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(readOnceThenClose) { port ->
                 assertReleased("tls against plain tcp listener", cycles = 50) {
-                    val socket = ClientSocket.allocate(TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds))
                     try {
-                        socket.open(port, "127.0.0.1")
+                        ClientSocket.connectTls(port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 5.seconds)).close()
                     } catch (_: SocketException) {
                     }
-                    socket.close()
                 }
             }
         }

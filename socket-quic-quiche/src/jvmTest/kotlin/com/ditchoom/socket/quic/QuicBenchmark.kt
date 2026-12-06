@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -50,7 +51,7 @@ fun main(args: Array<String>) {
     val scale = (System.getenv("QUIC_BENCH_SCALE")?.toDoubleOrNull() ?: 1.0).coerceIn(0.01, 10.0)
     val options =
         QuicOptions(
-            alpnProtocols = listOf("bench"),
+            applicationProtocols = listOf(ApplicationProtocol("bench")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(60.seconds),
             migration = MigrationPolicy.Forbidden,

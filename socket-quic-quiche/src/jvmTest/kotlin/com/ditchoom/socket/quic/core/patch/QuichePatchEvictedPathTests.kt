@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.patch
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DEFAULT_PATH_LATENCY
 import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.ProbeOutcome
@@ -244,4 +245,4 @@ private val SETTLE_STEP = 250.milliseconds
  * per-platform suites — this sim runs on virtual time, so exercising whatever the library
  * actually ships costs nothing and one fewer constant can drift.
  */
-private val SPARE_POOL: Long = QuicOptions(alpnProtocols = listOf("migsim")).activeConnectionIdLimit - 1
+private val SPARE_POOL: Long = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("migsim"))).activeConnectionIdLimit - 1

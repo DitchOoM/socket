@@ -39,7 +39,7 @@ repositories {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -139,6 +139,8 @@ afterEvaluate {
             excludeTestsMatching("*Lincheck*")
             isFailOnNoMatchingTests = false
         }
+        // settledRounds needs the JIT to compile on the calling thread, as the allocation gates' JVMs do.
+        jvmArgs("-Xbatch")
     }
 }
 

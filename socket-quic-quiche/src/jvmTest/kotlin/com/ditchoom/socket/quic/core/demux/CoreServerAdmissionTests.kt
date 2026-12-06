@@ -12,6 +12,8 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
+import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -103,14 +105,52 @@ class CoreServerAdmissionTests {
                 assertEquals(peers, api.recvInfos.get(), "recv_infos quiche was asked for: none for a datagram")
                 println("[recv_info] $peers short-lived peers, ${api.recvInfos.get()} recv_infos")
                 // Every connection ended, so every route and every connection is gone.
-                var waited = 0
-                while (server.parts.connections > 0 && waited < 150) {
-                    delay(100.milliseconds)
-                    waited++
-                }
+                awaitRoutesLeft(server)
                 assertEquals(0, server.parts.connections, "connections still routed after every peer left: ${routedEvidence(server.parts)}")
             }
         }
+
+    @Test
+    fun aServerWhoseHandshakeStalledDrainsItsPeersCloseForThreeOfItsOwnPtosAndThenRoutesNothing() =
+        recordedBlocking {
+            val stall = StallAfterFirstFlight()
+            withCoreEchoServer(wrapIo = stall::around) { server ->
+                val client = connectCore(server.port, loops = loops)
+                try {
+                    val payload = Random(1).nextBytes(200)
+                    assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
+                } finally {
+                    client.connection.closeNow(QuicError.NoError)
+                }
+                // The stall is the server's first RTT sample, so its drain of three PTOs outlasts any fixed wait.
+                awaitRoutesLeft(server)
+                assertEquals(0, server.parts.connections, "connections still routed after the peer left: ${routedEvidence(server.parts)}")
+            }
+        }
+
+    /**
+     * Stalls the server's loop once, for [STALL_MS], at the first receive after its first flight went out: the peer's
+     * answer waits, as on an emulator whose process stalled, and quiche samples the stall as the path's RTT.
+     */
+    private class StallAfterFirstFlight {
+        @Volatile private var at = Stall.BeforeFirstFlight
+
+        fun around(real: DatagramBatchIo): DatagramBatchIo =
+            object : DatagramBatchIo by real {
+                override fun send(batch: SendBatch): SendBatchResult =
+                    real.send(batch).also { if (at == Stall.BeforeFirstFlight) at = Stall.Owed }
+
+                override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+                    if (at == Stall.Owed) {
+                        at = Stall.Done
+                        Thread.sleep(STALL_MS)
+                    }
+                    return real.receive(into)
+                }
+            }
+
+        private enum class Stall { BeforeFirstFlight, Owed, Done }
+    }
 
     /** Holds back what the socket has received until [open], so a burst is taken in one pass. */
     private class GatedIo {
@@ -149,3 +189,6 @@ class CoreServerAdmissionTests {
         ): Int = real.connRecv(conn, buf, bufLen, recvInfo)
     }
 }
+
+/** How long the server's loop stalls in the handshake: its PTO then puts the drain well past fifteen seconds. */
+private const val STALL_MS = 3_000L

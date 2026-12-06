@@ -12,8 +12,6 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.UdpBatching
-import com.ditchoom.socket.quic.core.conn.FlightArena
-import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.conn.SlotRules
 import com.ditchoom.socket.quic.core.demux.Admission
@@ -234,11 +232,7 @@ internal class ServerSetup(
                 ),
                 factory,
                 config.flight,
-                LoopMemory(
-                    List(LoopMemory.COPY_SLOTS) { memory.native(MAX_DATAGRAM) },
-                    List(LoopMemory.DRAIN_SLOTS) { memory.native(LoopMemory.DRAIN_BYTES) },
-                    FlightArena(memory.native(config.flightArenaBytes)),
-                ),
+                memory.loopMemory(config.flightArenaBytes),
                 loop.port,
                 sendPort,
                 clock,

@@ -207,7 +207,13 @@ fi
 # every lane (see scripts/android-lane-inputs.sh). This job `needs` both, so here they are only
 # downloaded, in seconds; no wait for them counts against the step's deadline. The quic-echo container
 # needs the jar, so it comes up here too.
-if [ "$NETWORK_READY" = "1" ]; then
+# ANDROID_LANE_INPUTS=caller (scripts/prepush.sh): the caller built the natives in this tree and
+# runs the quic-echo harness itself, so nothing is downloaded and no container is started here.
+case "${ANDROID_LANE_INPUTS:-download}" in
+  download | caller) ;;
+  *) echo "::error::ANDROID_LANE_INPUTS must be download or caller, got '${ANDROID_LANE_INPUTS}'"; exit 2 ;;
+esac
+if [ "$NETWORK_READY" = "1" ] && [ "${ANDROID_LANE_INPUTS:-download}" = download ]; then
   # shellcheck source=scripts/android-lane-inputs.sh
   source "$(dirname "${BASH_SOURCE[0]}")/android-lane-inputs.sh"
   lane_inputs_fetch with-build-cache
@@ -264,8 +270,8 @@ TEST_BUDGET_S=$((SECONDS + TEST_BUDGET_S))
 HANG_FILE="emulator-diagnostics/test-run-hang-api${API_LEVEL}.txt"
 GRADLE_OUT_FILE="emulator-diagnostics/gradle-connected-api${API_LEVEL}.txt"
 TEST_RUN_HUNG=0
-# When the lane inputs were taken, for the capture's time split; empty until then.
-LANE_INPUTS_TAKEN_S=""
+# When the lane inputs were taken (set above), for the capture's time split; empty if they were not.
+LANE_INPUTS_TAKEN_S="${LANE_INPUTS_TAKEN_S:-}"
 
 # "<seconds> <command line>" of each APK install adb is running, oldest first. Only processes that
 # ARE adb (or the adb install guard script, run by bash) count: a shell whose own command line
@@ -527,13 +533,8 @@ if [ "$NETWORK_READY" = "1" ]; then
   if [ -n "${SOCKET_REQUIRE_ALL_TESTS:-}" ]; then
     REQUIRE_ALL_ARG="-Pandroid.testInstrumentationRunnerArguments.SOCKET_REQUIRE_ALL_TESTS=${SOCKET_REQUIRE_ALL_TESTS}"
   fi
-  # The time scale the workflow sets crosses the same way: testkit's `testTimeScale()` reads the instrumentation
-  # argument of the variable's name first (the androidMain actual of `testkitEnv`), so a loaded emulator gets the
-  # scaled deadlines the host's lanes get. Unset, the suites run unscaled, as on a workstation.
-  TIME_SCALE_ARG=""
-  if [ -n "${QUIC_TEST_TIME_SCALE:-}" ]; then
-    TIME_SCALE_ARG="-Pandroid.testInstrumentationRunnerArguments.QUIC_TEST_TIME_SCALE=${QUIC_TEST_TIME_SCALE}"
-  fi
+  # QUIC_TEST_TIME_SCALE crosses the same way, but the build hands it to every Android library's runner itself
+  # (build.gradle.kts, "The test time scale, into the instrumented process"), so it needs nothing here.
 
   # Keep going past a test failure so the logcat dump below still happens: the emulator is torn down
   # at the end of this script, so a later workflow step cannot reach it. The test outcome is
@@ -542,12 +543,26 @@ if [ "$NETWORK_READY" = "1" ]; then
   # The run is watched rather than waited on (see WATCHDOG above), so a hang is recorded and ended
   # by this script instead of by the step timeout. Gradle's output is also kept in a file, so the
   # capture can list the connected-test tasks it had started.
+  # The h2 TLS server AlpnInstrumentedTest dials on the host (10.0.2.2 from the emulator). A lane that
+  # cannot start it fails here, not in a skip. CI also makes the test itself fail without the arguments.
+  # shellcheck source=scripts/android-alpn-host.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/android-alpn-host.sh"
+  trap alpn_host_stop EXIT
+  ALPN_REQUIRED=0
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then ALPN_REQUIRED=1; fi
+  if ! alpn_host_start; then
+    echo "::error::the ALPN host server did not start" >&2
+    exit 1
+  fi
+
   set +e
+  # shellcheck disable=SC2046  # alpn_host_args prints separate -P words
   ./gradlew connectedAndroidTest :socket-quic-quiche:connectedAndroidTest \
+    $(alpn_host_args) \
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlPort="$NET_CTRL_PORT" \
-    ${REQUIRE_ALL_ARG} ${TIME_SCALE_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
+    ${REQUIRE_ALL_ARG} > >(tee "$GRADLE_OUT_FILE") 2>&1 &
   GRADLE_PID=$!
   watch_test_run "$GRADLE_PID"
   wait "$GRADLE_PID"

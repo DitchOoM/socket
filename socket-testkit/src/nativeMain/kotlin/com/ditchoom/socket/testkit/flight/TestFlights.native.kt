@@ -69,27 +69,30 @@ internal actual fun repoRelative(path: String): String {
 
 internal actual fun flightLane(): String = setting("CORE_FLIGHT_LANE").ifEmpty { setting("GITHUB_JOB") }.ifEmpty { "local" }
 
-internal actual fun platformTracesSince(epochMillis: Long): List<String> {
-    val written = ArrayList<String>()
+internal actual fun platformTraces(): PlatformTraces {
+    val paths = ArrayList<String>()
     val qlog = setting("QUIC_QLOG_DIR")
     val dir = if (qlog.isEmpty()) null else opendir(qlog)
     if (dir != null) {
         while (true) {
             val entry = readdir(dir) ?: break
             val name = entry.pointed.d_name.toKString()
-            if (name.startsWith(".")) continue
-            val path = "$qlog/$name"
-            if (modifiedMillis(path) >= epochMillis) written += path
+            if (!name.startsWith(".")) paths += "$qlog/$name"
         }
         closedir(dir)
     }
     val keyLog = setting("SSLKEYLOGFILE")
-    if (keyLog.isNotEmpty() && modifiedMillis(keyLog) >= epochMillis) written += keyLog
-    return written.sorted()
+    if (keyLog.isNotEmpty()) paths += keyLog
+    val stamps = HashMap<String, FileStamp.Present>()
+    for (path in paths) {
+        val stamp = fileStamp(path)
+        if (stamp is FileStamp.Present) stamps[path] = stamp
+    }
+    return PlatformTraces(stamps)
 }
 
-/** When the file at [path] was last written, in epoch milliseconds; -1 when there is no such file. */
-internal expect fun modifiedMillis(path: String): Long
+/** How the file at [path] looks now: when it was last written and its size, or [FileStamp.Missing]. */
+internal expect fun fileStamp(path: String): FileStamp
 
 /** Kotlin/Native's test runner has no skip exception: a skipped test returns. */
 internal actual fun isTestAbort(failure: Throwable): Boolean = false

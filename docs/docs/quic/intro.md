@@ -43,7 +43,7 @@ owns the connection's lifetime: the handshake completes before your block runs, 
 closes when the block exits — on normal return, exception, or cancellation.
 
 ```kotlin
-connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
+connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
     // open streams, send datagrams…
     connection.openStream { stream ->
         // …
@@ -51,7 +51,7 @@ connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { con
 } // connection closed here
 ```
 
-`QuicOptions.alpnProtocols` is the one required field — QUIC always negotiates an application
+`QuicOptions.applicationProtocols` is the one required field — QUIC always negotiates an application
 protocol during the TLS handshake.
 
 ## Who closes what
@@ -66,7 +66,7 @@ in a **long-lived** connection that opens many.
 rather than a global, so your buffers match the connection's allocation strategy:
 
 ```kotlin
-connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
+connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
     connection.openStream { stream ->
         connection.bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
             out.writeString("hello quic!", Charset.UTF8)

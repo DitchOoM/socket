@@ -97,10 +97,8 @@ open class LinuxSocketWrapper : ClientSocket {
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         handleReadError(-bytesRead)
                     }
@@ -122,10 +120,8 @@ open class LinuxSocketWrapper : ClientSocket {
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         handleReadError(-bytesRead)
                     }
@@ -215,6 +211,13 @@ open class LinuxSocketWrapper : ClientSocket {
         // Otherwise use the cached SO_RCVBUF value
         return cachedReadBufferSize
     }
+
+    /** Ends our direction with a FIN after every byte written; reads go on. */
+    internal suspend fun shutdownWrite(): WriteShutdown =
+        descriptor.withOpen { fd ->
+            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            WriteShutdown.Sent
+        }
 
     /** Refuses further reads and writes and cancels any parked one; the last one out closes the descriptor. */
     private fun closeInternal() {

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
@@ -47,7 +48,7 @@ class EarlyDataReplayVirtualTests {
         early: Boolean = true,
         uni: Long = 100,
     ) = QuicOptions(
-        alpnProtocols = listOf("test"),
+        applicationProtocols = listOf(ApplicationProtocol("test")),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,

@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.LimitExceeded
 import com.ditchoom.sansio.Machine
@@ -42,7 +41,7 @@ class LengthPrefixedContractTest : ContractSuite() {
     override val oversizedHeader: ReadBuffer = frames(LIMIT + 1).also { it.setLimit(LengthPrefixed.HEADER_BYTES) }
 
     // The sample has no failure type of its own; the one sans-io failure it relates to is a too-large local limit.
-    override val failures: List<Failure> = listOf(LimitExceeded(Limit.MessageBytes, LIMIT + 1L, LIMIT.toLong()))
+    override val failures: Failures = Failures.of(LimitExceeded(Limit.MessageBytes, LIMIT + 1L, LIMIT.toLong()))
 }
 
 /** The sample's own behaviour, beyond the contract. */

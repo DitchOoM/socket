@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
@@ -39,7 +40,7 @@ import kotlin.time.TestTimeSource
 class CoreReconnectTests {
     private val base =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,

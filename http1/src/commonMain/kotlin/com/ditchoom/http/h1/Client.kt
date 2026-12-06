@@ -1,0 +1,680 @@
+package com.ditchoom.http.h1
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.ContentLength
+import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.FieldNames
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestContent
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.Scan
+import com.ditchoom.http.Syntax
+import com.ditchoom.http.count
+import com.ditchoom.http.forEachListElement
+import com.ditchoom.http.nameIs
+import com.ditchoom.http.valueBytes
+import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.FrameKind
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.PeerReason
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.ResetCode
+import com.ditchoom.sansio.Want
+
+/** The parts of an HTTP/1.1 message a truncation names (`End.Failed.Protocol.Truncated.frame`). */
+@ExperimentalHttpApi
+public object H1Frame {
+    /**
+     * A head: a request's, or a response's with the interim heads before it. Its `expectedBytes` is the least it still
+     * needed: one more.
+     */
+    public val Head: FrameKind = FrameKind(0x4831_0001)
+
+    /** Content framed by Content-Length: `expectedBytes` is the head plus that length. */
+    public val Content: FrameKind = FrameKind(0x4831_0002)
+
+    /** Chunked content: `expectedBytes` is the least it still needed: one more. */
+    public val Chunked: FrameKind = FrameKind(0x4831_0003)
+}
+
+/**
+ * The client role of one HTTP/1.1 connection, a sans-io [Machine]: one exchange at a time (RFC 9112 §9.3, no
+ * pipelining), the connection kept for the next one unless either side asked to close. Its commands run on the lane
+ * (from an operation's `run`); they only record what is owed, and [onFlush] writes it.
+ *
+ * - [send] begins an exchange; its request content is pulled from [RequestContent] as room allows, framed by the
+ *   head's Content-Length or chunked (`transfer-encoding: chunked` is added when the head declares neither). A head
+ *   with `Expect: 100-continue` holds its content until the interim 100, a final response, or [H1Settings.continueWait].
+ * - The response goes to [ResponseEvents]: interim heads, the final head, its content as kept pieces (no copy; holding
+ *   them is the backpressure), then the end. HEAD, 1xx, 204 and 304 responses have no content (RFC 9112 §6.3).
+ * - [upgrade] begins an exchange that may switch protocols (an Upgrade field, or CONNECT): on 101, or 2xx to CONNECT,
+ *   every later byte and call goes to the machine it was given, which opens at the next flush.
+ * - A response byte with no request written to answer is [H1Violation.UnexpectedResponse]: never attributed to the
+ *   next request. Any failure is sticky and ends the connection.
+ *
+ * Steady state allocates nothing: a head written from a [com.ditchoom.http.FieldList], a response read in place.
+ */
+@ExperimentalHttpApi
+public class H1Client(
+    settings: H1Settings,
+) : Machine {
+    private val parser = ResponseParser(settings.headLimits)
+    private val chunks = ChunkedDecoder(settings.headLimits)
+    private val continueNanos = settings.continueWait.inWholeNanoseconds
+    private val endComplete = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, Fields.Empty)
+    private val endCompleteTrailers = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, chunks.trailers.fields)
+    private val endUntilClose = End.ByPeer.Finished(H1Code.UntilClose, PeerReason.None, Fields.Empty)
+    private val endSwitched = End.ByPeer.Finished(H1Code.Switched, PeerReason.None, Fields.Empty)
+
+    // ── the exchange in flight ───────────────────────────────────────────────────────────────────────────────────
+    private var request: RequestHead = NoRequest.head
+    private var method: Method = Method.Get
+    private var content: RequestContent = RequestContent.None
+    private var events: ResponseEvents<ReceivedResponse> = NoEvents
+    private var above: Machine = NoMachine
+    private var switching = SWITCH_NONE
+
+    // What the delivery that carried the switching head ended with, for the machine above: the mark, and the bytes
+    // after the head that it ends. The mark is offered once, so it is passed on with the held bytes, or alone.
+    private var switchMark: Mark = Mark.None
+    private var switchUnread = 0
+    private var requestPhase = R_NONE
+    private var responsePhase = S_NONE
+    private var outFraming = OUT_NONE
+    private var addedLine = H1Writer.NO_LINE
+    private var expects = EXPECT_NONE
+    private var continueAt = 0L
+    private var declared = 0L
+    private var offered = 0L
+    private var chunkEndOwed = 0
+    private var pending: ChainedBytes = ReadBuffer.EMPTY_BUFFER
+    private var hasPending = 0
+    private var requestCloses = KEEP
+    private var responseCloses = KEEP
+    private var responseBytes = 0L
+    private var bodyLeft = 0L
+    private var expectedTotal = 0L
+
+    // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────
+    private var conn = C_OPEN
+    private var failure: End<*> = End.ByUs.Finished
+    private var out: Outlet = NoOutlet
+
+    private val contentOutlet =
+        object : ContentOutlet {
+            override fun piece(piece: ChainedBytes): Put = offerPiece(piece)
+
+            override fun finish(trailers: Fields): Put = offerFinish(trailers)
+        }
+
+    /**
+     * Begins an exchange of [request] with [content] ([RequestContent.None] for none), its response to [events].
+     * [Begun.Busy] while another exchange is in flight; [Begun.Closed] once the connection takes no more.
+     *
+     * @throws UpgradeMismatch when [request] may switch protocols (CONNECT, or an Upgrade field): use [upgrade].
+     * @throws ContentFramingMismatch when [request]'s framing fields and [content] disagree.
+     */
+    public fun send(
+        request: RequestHead,
+        content: RequestContent,
+        events: ResponseEvents<ReceivedResponse>,
+    ): Begun = begin(request, content, events, NoMachine, SWITCH_NONE)
+
+    /**
+     * As [send], for a request that may switch protocols (an Upgrade field, or CONNECT). On the switch [events] get the
+     * 101 (or 2xx) head and `End.ByPeer.Finished` with [H1Code.Switched], and [then] gets every later byte and call,
+     * opening at the next flush. Any other final response is an ordinary exchange, and [then] is never called.
+     *
+     * @throws UpgradeMismatch when [request] cannot switch.
+     * @throws ContentFramingMismatch when [request]'s framing fields and [content] disagree.
+     */
+    public fun upgrade(
+        request: RequestHead,
+        content: RequestContent,
+        events: ResponseEvents<ReceivedResponse>,
+        then: Machine,
+    ): Begun = begin(request, content, events, then, SWITCH_ASKED)
+
+    /**
+     * What [send] would answer now, starting nothing. On the lane, inside [ResponseEvents.ended] it is the reuse verdict:
+     * [Begun.Started] when the connection may carry the next exchange (the response was read to its framing end and
+     * neither side asked to close), [Begun.Closed] when it may not.
+     */
+    public fun readiness(): Begun =
+        when {
+            conn != C_OPEN -> Begun.Closed
+            responsePhase != S_NONE -> Begun.Busy
+            else -> Begun.Started
+        }
+
+    /** Closes the connection in order: now when idle, else once the exchange in flight ends. */
+    public fun close() {
+        if (conn != C_OPEN) return
+        if (responsePhase == S_NONE) conn = C_CLOSE_OWED else requestCloses = CLOSE
+    }
+
+    /**
+     * How the connection ended, given [link], the end its link reported: a failure this side recorded (a violation, a
+     * truncation, a bound passed) when there was one, else [link] itself. What a session's `verdict` answers.
+     */
+    public fun verdict(link: End<*>): End<*> = if (conn == C_FAILED || conn == C_ENDED_FAILED) failure else link
+
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want {
+        if (conn == C_SWITCHED) {
+            val carried = switchMark
+            switchMark = Mark.None
+            return above.onBytes(input, if (mark == Mark.None) carried else mark, now)
+        }
+        if (conn == C_SWITCH_OWED) return Want.Hold
+        if (conn == C_FAILED) return Want.stop(ABORT)
+        val b = input.bytes
+        while (true) {
+            when (responsePhase) {
+                S_NONE -> {
+                    if (b.hasRemaining()) return fail(violation(V.UNEXPECTED_RESPONSE))
+                    break
+                }
+                S_HEAD -> {
+                    if (requestPhase == R_HEAD) {
+                        if (b.hasRemaining()) return fail(violation(V.UNEXPECTED_RESPONSE))
+                        break
+                    }
+                    val at = b.position()
+                    val step =
+                        parser.parse(b, method, { STEP_MORE }, { head ->
+                            responseBytes += b.position() - at
+                            onHead(head)
+                        }, { failed -> return fail(failed) })
+                    if (step == STEP_MORE) break
+                    if (step == STEP_FAILED) return Want.stop(ABORT)
+                    if (step == STEP_SWITCH) {
+                        switchMark = mark
+                        switchUnread = b.remaining()
+                        return Want.Hold
+                    }
+                }
+                S_LENGTH -> {
+                    val n = if (bodyLeft < b.remaining()) bodyLeft.toInt() else b.remaining()
+                    if (n == 0) break
+                    events.piece(input.keep(n))
+                    responseBytes += n
+                    bodyLeft -= n
+                    if (bodyLeft == 0L) complete(endComplete)
+                }
+                S_CHUNKED -> {
+                    val at = b.position()
+                    val step =
+                        chunks.decode(b, { length ->
+                            events.piece(input.keep(length))
+                            STEP_ON
+                        }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> return fail(failed) })
+                    responseBytes += b.position() - at
+                    if (step == STEP_MORE) break
+                    if (step == STEP_DONE) complete(endCompleteTrailers)
+                }
+                else -> {
+                    val n = b.remaining()
+                    if (n == 0) break
+                    events.piece(input.keep(n))
+                    responseBytes += n
+                }
+            }
+        }
+        if (mark == Mark.Finished) return peerFinished(b.remaining().toLong())
+        return Want.More
+    }
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next {
+        when (conn) {
+            C_SWITCH_OWED -> {
+                conn = C_SWITCHED
+                val next = above.onFlush(out, now)
+                if (switchMark != Mark.None && switchUnread == 0) {
+                    // Nothing is held to offer the mark with: it goes alone, once the machine above has opened.
+                    val ended = switchMark
+                    switchMark = Mark.None
+                    above.onBytes(NoBytes, ended, now).fold({}, {}, {}, {})
+                }
+                return next
+            }
+            C_SWITCHED -> return above.onFlush(out, now)
+            C_FAILED -> return Next.abort(ABORT)
+            C_OPEN, C_CLOSE_OWED -> Unit
+            else -> return Next.Idle
+        }
+        var next = Next.Idle
+        if (requestPhase == R_HEAD) {
+            if (H1Writer.writeRequest(request, addedLine, out.buffer()) == Put.Full) return next
+            requestPhase =
+                when {
+                    content === RequestContent.None -> R_DONE
+                    expects == EXPECT_CONTINUE -> {
+                        continueAt = now.raw + continueNanos
+                        R_CONTINUE
+                    }
+                    else -> R_CONTENT
+                }
+        }
+        if (requestPhase == R_CONTINUE) {
+            if (now.raw >= continueAt) requestPhase = R_CONTENT else next = Next.wakeAt(Nanos(continueAt))
+        }
+        if (requestPhase == R_CONTENT) {
+            this.out = out
+            if (hasPending == 0 || out.link(pending, Mark.None) == Put.Taken) {
+                hasPending = 0
+                pending = ReadBuffer.EMPTY_BUFFER
+                content.writeTo(contentOutlet)
+            }
+            this.out = NoOutlet
+        }
+        if (conn == C_CLOSE_OWED && (requestPhase == R_NONE || requestPhase == R_DONE)) {
+            out.cut(Mark.Finished)
+            conn = C_CLOSED
+        }
+        return next
+    }
+
+    override fun onEnd(
+        end: End<*>,
+        now: Nanos,
+    ) {
+        if (conn == C_SWITCHED || conn == C_SWITCH_OWED) {
+            conn = C_ENDED
+            above.onEnd(end, now)
+            return
+        }
+        conn = if (conn == C_FAILED) C_ENDED_FAILED else C_ENDED
+        if (responsePhase != S_NONE) endExchange(end)
+    }
+
+    override fun toString(): String = "H1Client(conn=$conn, request=$requestPhase, response=$responsePhase)"
+
+    // ── inbound ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun onHead(head: ReceivedResponse): Int {
+        val code = head.status.code
+        if (code == 101 && switching != SWITCH_ASKED) return failStep(violation(V.UNREQUESTED_SWITCH))
+        if (code in 100..199 && code != 101) {
+            events.head(head)
+            if (code == 100 && requestPhase == R_CONTINUE) requestPhase = R_CONTENT
+            return STEP_ON
+        }
+        events.head(head)
+        responseCloses = if (head.persistence == Persistence.Close) CLOSE else KEEP
+        return head.framing.fold(
+            none = {
+                complete(endComplete)
+                STEP_ON
+            },
+            length = { bytes ->
+                if (bytes == 0L) {
+                    complete(endComplete)
+                } else {
+                    bodyLeft = bytes
+                    expectedTotal = responseBytes + bytes
+                    responsePhase = S_LENGTH
+                }
+                STEP_ON
+            },
+            chunked = {
+                responsePhase = S_CHUNKED
+                STEP_ON
+            },
+            untilClose = {
+                responsePhase = S_UNTIL_CLOSE
+                STEP_ON
+            },
+            switched = {
+                if (switching != SWITCH_ASKED) return failStep(violation(V.UNREQUESTED_SWITCH))
+                // What was not written of the request is the switched protocol's to send: it is dropped here.
+                requestPhase = R_NONE
+                conn = C_SWITCH_OWED
+                endExchange(endSwitched)
+                STEP_SWITCH
+            },
+        )
+    }
+
+    private fun peerFinished(unread: Long): Want {
+        when (responsePhase) {
+            S_NONE -> if (conn == C_OPEN) conn = C_CLOSE_OWED
+            S_UNTIL_CLOSE -> complete(endUntilClose)
+            S_HEAD ->
+                if (responseBytes + unread == 0L) {
+                    // A boundary: the connection ended in order, the request was never answered.
+                    endExchange(End.Failed.Protocol.Truncated(H1Frame.Head, 1, 0))
+                    if (conn == C_OPEN) conn = C_CLOSE_OWED
+                } else {
+                    val received = responseBytes + unread
+                    return fail(End.Failed.Protocol.Truncated(H1Frame.Head, received + 1, received))
+                }
+            S_LENGTH -> return fail(End.Failed.Protocol.Truncated(H1Frame.Content, expectedTotal, responseBytes))
+            else -> {
+                val received = responseBytes + unread
+                return fail(End.Failed.Protocol.Truncated(H1Frame.Chunked, received + 1, received))
+            }
+        }
+        return Want.More
+    }
+
+    /** The response was read whole: the exchange ends with [end]; the connection closes if either side asked. */
+    private fun complete(end: End<*>) {
+        if (requestPhase != R_DONE || responseCloses == CLOSE || requestCloses == CLOSE) {
+            if (conn == C_OPEN) conn = C_CLOSE_OWED
+        }
+        endExchange(end)
+    }
+
+    private fun endExchange(end: End<*>) {
+        val to = events
+        responsePhase = S_NONE
+        requestPhase = R_NONE
+        events = NoEvents
+        content = RequestContent.None
+        if (conn != C_SWITCH_OWED) above = NoMachine
+        request = NoRequest.head
+        hasPending = 0
+        pending = ReadBuffer.EMPTY_BUFFER
+        to.ended(end)
+    }
+
+    private fun failStep(failed: End.Failed<*>): Int {
+        fail(failed)
+        return STEP_FAILED
+    }
+
+    private fun fail(failed: End.Failed<*>): Want {
+        failure = failed
+        conn = C_FAILED
+        if (responsePhase != S_NONE) endExchange(failed)
+        return Want.stop(ABORT)
+    }
+
+    // ── outbound ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun begin(
+        head: RequestHead,
+        body: RequestContent,
+        to: ResponseEvents<ReceivedResponse>,
+        then: Machine,
+        asked: Int,
+    ): Begun {
+        if (conn != C_OPEN) return Begun.Closed
+        if (responsePhase != S_NONE) return Begun.Busy
+        val fields = head.fields
+        val mayUpgrade = head.method == Method.Connect || fields.count(FieldNames.Upgrade) > 0
+        if (mayUpgrade != (asked == SWITCH_ASKED)) throw UpgradeMismatch()
+        var lengths = 0
+        var codings = 0
+        var length = -1L
+        var chunkedOnly = 0
+        var expectContinue = EXPECT_NONE
+        var closes = if (head.version.minor == 0) CLOSE else KEEP
+        for (i in 0 until fields.size) {
+            when {
+                fields.nameIs(i, FieldNames.ContentLength) -> {
+                    lengths++
+                    val one = fields.valueBytes(i) { b, from, to -> ContentLength.read(b, from, to).fold({ it }, { -1L }) }
+                    if (one < 0 || (length >= 0 && one != length)) throw ContentFramingMismatch()
+                    length = one
+                }
+                fields.nameIs(i, FieldNames.TransferEncoding) -> {
+                    codings++
+                    if (fields.valueBytes(i) { b, from, to -> tokenIs(b, from, to, CHUNKED) }) chunkedOnly++
+                }
+                fields.nameIs(i, FieldNames.Expect) ->
+                    if (fields.valueBytes(i) { b, from, to -> tokenIs(b, from, to, CONTINUE) }) expectContinue = EXPECT_CONTINUE
+                fields.nameIs(i, FieldNames.Connection) -> closes = connectionAsks(fields, i, closes)
+            }
+        }
+        val framing: Int
+        var added = H1Writer.NO_LINE
+        if (body === RequestContent.None) {
+            if (codings > 0 || length > 0) throw ContentFramingMismatch()
+            framing = OUT_NONE
+        } else if (codings > 0) {
+            if (lengths > 0 || codings != 1 || chunkedOnly != 1 || head.version.minor == 0) throw ContentFramingMismatch()
+            framing = OUT_CHUNKED
+        } else if (lengths > 0) {
+            framing = OUT_LENGTH
+        } else {
+            if (head.version.minor == 0) throw ContentFramingMismatch()
+            framing = OUT_CHUNKED
+            added = H1Writer.CHUNKED_LINE
+        }
+        request = head
+        method = head.method
+        content = body
+        events = to
+        above = then
+        switching = asked
+        outFraming = framing
+        addedLine = added
+        expects = expectContinue
+        declared = if (framing == OUT_LENGTH) length else 0
+        offered = 0
+        chunkEndOwed = 0
+        requestCloses = closes
+        responseCloses = KEEP
+        responseBytes = 0
+        requestPhase = R_HEAD
+        responsePhase = S_HEAD
+        return Begun.Started
+    }
+
+    private fun offerPiece(piece: ChainedBytes): Put {
+        if (hasPending != 0 || requestPhase != R_CONTENT) return Put.Full
+        val n = piece.remaining()
+        if (outFraming == OUT_LENGTH) {
+            if (offered + n > declared) throw ContentLengthMismatch(declared, offered + n)
+            if (n == 0) return Put.Taken
+            if (out.link(piece, Mark.None) == Put.Full) return Put.Full
+            offered += n
+            return Put.Taken
+        }
+        if (n == 0) return Put.Taken
+        val room = out.buffer()
+        if (room.remaining() < chunkEndOwed * 2 + H1Writer.chunkSizeLineSize(n.toLong())) return Put.Full
+        if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
+        H1Writer.writeChunkSizeLine(n.toLong(), room).discard()
+        chunkEndOwed = 1
+        // The size line is out, so the piece is the connection's now; a link without room waits for the next flush.
+        if (out.link(piece, Mark.None) == Put.Full) {
+            pending = piece
+            hasPending = 1
+        }
+        return Put.Taken
+    }
+
+    private fun offerFinish(trailers: Fields): Put {
+        if (hasPending != 0 || requestPhase != R_CONTENT) return Put.Full
+        if (outFraming == OUT_LENGTH) {
+            if (trailers.size > 0) throw TrailersNeedChunked()
+            if (offered != declared) throw ContentLengthMismatch(declared, offered)
+            requestPhase = R_DONE
+            return Put.Taken
+        }
+        val room = out.buffer()
+        if (room.remaining() < chunkEndOwed * 2 + H1Writer.lastChunkSize(trailers)) return Put.Full
+        if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
+        H1Writer.writeLastChunk(trailers, room).discard()
+        chunkEndOwed = 0
+        requestPhase = R_DONE
+        return Put.Taken
+    }
+
+    private companion object {
+        val ABORT = ResetCode(0)
+        const val CHUNKED = "chunked"
+        const val CONTINUE = "100-continue"
+
+        // Request phases.
+        const val R_NONE = 0
+        const val R_HEAD = 1
+        const val R_CONTINUE = 2
+        const val R_CONTENT = 3
+        const val R_DONE = 4
+
+        // Response phases.
+        const val S_NONE = 0
+        const val S_HEAD = 1
+        const val S_LENGTH = 2
+        const val S_CHUNKED = 3
+        const val S_UNTIL_CLOSE = 4
+
+        // Connection states.
+        const val C_OPEN = 0
+        const val C_CLOSE_OWED = 1
+        const val C_CLOSED = 2
+        const val C_FAILED = 3
+        const val C_SWITCH_OWED = 4
+        const val C_SWITCHED = 5
+        const val C_ENDED = 6
+        const val C_ENDED_FAILED = 7
+
+        const val OUT_NONE = 0
+        const val OUT_LENGTH = 1
+        const val OUT_CHUNKED = 2
+
+        const val SWITCH_NONE = 0
+        const val SWITCH_ASKED = 1
+
+        const val EXPECT_NONE = 0
+        const val EXPECT_CONTINUE = 1
+
+        const val KEEP = 0
+        const val CLOSE = 1
+
+        const val STEP_MORE = 0
+        const val STEP_ON = 1
+        const val STEP_DONE = 2
+        const val STEP_FAILED = 3
+        const val STEP_SWITCH = 4
+
+        fun violation(code: Int): End.Failed<H1Violation> = End.Failed.Protocol.Violation(violations[code], EndDetail.None)
+
+        fun Put.discard() = Unit
+    }
+}
+
+/**
+ * RFC 9112 §9.3 for a request this side sends, one Connection line at a time: `close` closes after it, `keep-alive`
+ * keeps an HTTP/1.0 one open; a value that is not a list closes.
+ */
+internal fun connectionAsks(
+    fields: Fields,
+    index: Int,
+    current: Int,
+): Int {
+    var asks = current
+    fields.valueBytes(index) { b, from, to ->
+        val scan =
+            forEachListElement(b, from, to) { start, end ->
+                if (tokenIs(b, start, end, "close")) asks = CLOSE_ASKED
+                if (tokenIs(b, start, end, "keep-alive") && asks != CLOSE_ASKED) asks = 0
+            }
+        if (scan == Scan.Malformed) asks = CLOSE_ASKED
+    }
+    return if (asks == CLOSE_ASKED) 1 else asks
+}
+
+private const val CLOSE_ASKED = 2
+
+internal fun tokenIs(
+    b: ReadBuffer,
+    from: Int,
+    to: Int,
+    token: String,
+): Boolean {
+    if (to - from != token.length) return false
+    for (i in token.indices) if (Syntax.lower(b[from + i].toInt() and 0xFF) != token[i].code) return false
+    return true
+}
+
+private object NoEvents : ResponseEvents<ReceivedResponse> {
+    override fun head(response: ReceivedResponse) = Unit
+
+    override fun piece(content: Kept) = content.release()
+
+    override fun ended(end: End<*>) = Unit
+}
+
+/** A machine asked to keep bytes from a delivery that is only a mark: there are none. */
+internal class KeptFromNoBytes : IllegalArgumentException()
+
+/** The bytes of a delivery that is only a mark. */
+internal object NoBytes : Inlet {
+    override val bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
+    override fun keep(length: Int): Kept = throw KeptFromNoBytes()
+
+    override fun keep(
+        length: Int,
+        credit: Credit,
+    ): Kept = throw KeptFromNoBytes()
+}
+
+internal object NoMachine : Machine {
+    override fun onBytes(
+        input: Inlet,
+        mark: Mark,
+        now: Nanos,
+    ): Want = Want.More
+
+    override fun onFlush(
+        out: Outlet,
+        now: Nanos,
+    ): Next = Next.Idle
+
+    override fun onEnd(
+        end: End<*>,
+        now: Nanos,
+    ) = Unit
+}
+
+internal object NoOutlet : Outlet {
+    override fun buffer(): com.ditchoom.buffer.WriteBuffer = throw NoExchangeOutlet()
+
+    override fun cut(mark: Mark): Unit = throw NoExchangeOutlet()
+
+    override fun link(
+        body: ChainedBytes,
+        mark: Mark,
+    ): Put = throw NoExchangeOutlet()
+}
+
+/** A [ContentOutlet] was used outside the [RequestContent.writeTo] call that lent it. */
+@ExperimentalHttpApi
+public class NoExchangeOutlet : IllegalStateException() {
+    override fun toString(): String = "NoExchangeOutlet"
+}
+
+private object NoRequest {
+    val head: RequestHead =
+        RequestHead(
+            Method.Get,
+            com.ditchoom.http.RequestTarget.Root,
+            com.ditchoom.http.HttpVersion.Http11,
+            Fields.Empty,
+        )
+}

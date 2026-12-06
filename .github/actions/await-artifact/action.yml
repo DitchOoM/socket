@@ -17,6 +17,10 @@ inputs:
   github-token:
     description: "A token that can read this run's artifacts and jobs (actions: read)."
     required: true
+  poll-seconds:
+    description: "Seconds between polls. Each poll is an API request on the repository's shared token budget."
+    required: false
+    default: "30"
 runs:
   using: "composite"
   steps:
@@ -27,4 +31,5 @@ runs:
         NAME: ${{ inputs.name }}
         PRODUCER: ${{ inputs.producer }}
         TIMEOUT_MIN: ${{ inputs.timeout-minutes }}
-      run: bash "${GITHUB_WORKSPACE}/.github/scripts/await-artifact.sh" "$NAME" "$PRODUCER" "$TIMEOUT_MIN"
+        POLL_SECONDS: ${{ inputs.poll-seconds }}
+      run: bash "${GITHUB_WORKSPACE}/.github/scripts/await-artifact.sh" "$NAME" "$PRODUCER" "$TIMEOUT_MIN" "$POLL_SECONDS"

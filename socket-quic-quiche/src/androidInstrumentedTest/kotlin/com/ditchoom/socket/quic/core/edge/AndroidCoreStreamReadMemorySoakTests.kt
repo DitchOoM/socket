@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
@@ -40,7 +41,11 @@ class AndroidCoreStreamReadMemorySoakTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
     private val options =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(5.minutes))
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(5.minutes),
+        )
 
     @After
     fun closeLoops() = loops.close()

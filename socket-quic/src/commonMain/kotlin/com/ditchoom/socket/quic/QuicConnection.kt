@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.socket.ApplicationProtocol
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -173,7 +174,7 @@ suspend inline fun <T> QuicDatagrams.receiveEach(
 /** What a connection's completed handshake settled. */
 class QuicHandshakeFacts(
     /** The one protocol both sides agreed on (RFC 7301). */
-    val negotiatedAlpn: String,
+    val applicationProtocol: ApplicationProtocol,
     /** How the handshake used a session ticket. */
     val resumption: QuicResumptionOutcome,
     /** The certificate the peer presented, by the SHA-256 of its leaf. */

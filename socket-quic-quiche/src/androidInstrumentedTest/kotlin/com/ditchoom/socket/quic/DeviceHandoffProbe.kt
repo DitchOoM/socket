@@ -24,6 +24,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CellularStandby
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.TransportConfig
@@ -353,7 +354,7 @@ class DeviceHandoffProbe {
             val laneEmit = probe.emit
             val options =
                 QuicOptions(
-                    alpnProtocols = listOf("test"),
+                    applicationProtocols = listOf(ApplicationProtocol("test")),
                     verifyPeer = false,
                     trace =
                         Tracing.Captured(
@@ -419,7 +420,7 @@ class DeviceHandoffProbe {
                                 IDLE_TIMEOUT,
                             ) { connection ->
                                 laneEmit(
-                                    "CONNECTED session=${connection.identity.session} wire=${connection.identity.wire} alpn=${connection.handshake.negotiatedAlpn}",
+                                    "CONNECTED session=${connection.identity.session} wire=${connection.identity.wire} alpn=${connection.handshake.applicationProtocol}",
                                 )
                                 // What is still owed when it ends is what failed on it, and how long it went
                                 // without an answered echo is its own verdict.

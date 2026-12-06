@@ -71,21 +71,21 @@ public class Session<C> internal constructor(
     private val machines: MachineFactory<C>,
     /** The federal limits; [Limits.maxInFlightOps] bounds the places. */
     public val limits: Limits,
-    private val reconnect: Reconnect<in C>,
+    private val reconnect: Reconnect<C>,
     private val watch: SessionWatch,
     pause: Interleave,
 ) {
     public constructor(
         machines: MachineFactory<C>,
         limits: Limits,
-        reconnect: Reconnect<in C>,
+        reconnect: Reconnect<C>,
     ) : this(machines, limits, reconnect, SessionWatch.None, Interleave.None)
 
     /** As the other constructor, and [watch] sees every lifecycle change, on the lane. */
     public constructor(
         machines: MachineFactory<C>,
         limits: Limits,
-        reconnect: Reconnect<in C>,
+        reconnect: Reconnect<C>,
         watch: SessionWatch,
     ) : this(machines, limits, reconnect, watch, Interleave.None)
 
@@ -144,13 +144,24 @@ public class Session<C> internal constructor(
             else -> End.ByUs.Finished
         }
 
+    /** How many slots the places are numbered in: at least [Limits.maxInFlightOps], under twice it. */
+    public val slots: Int get() = table.size
+
+    /**
+     * [seq]'s slot: a number in `0 until `[slots] that no other held place has, fixed while the place is held, the
+     * protocol's own name for it (an MQTT packet identifier is the slot plus one). Known at [reserve], before anything
+     * is stored or sent. Any thread.
+     */
+    public fun slot(seq: Seq): Int = table.slotOf(seq.raw)
+
     /** Queues the reserved place for the lane and wakes it. */
     public fun submit(seq: Seq): Submit = table.submit(seq.raw, laneWake)
 
     /**
      * The caller stopped waiting. A place not yet submitted is freed now; a submitted one stays until the protocol
      * settles it, and the op is not called again ([Op.settled] and [Op.ended] are skipped; `run` may still be running or
-     * to come, so an abandoned op goes back to no pool). [Settle.AlreadySettled] means the op was or is being called.
+     * to come, so an abandoned op goes back to no pool; a milestone being told as the caller leaves may finish its one
+     * call). [Settle.AlreadySettled] means the op was or is being called.
      */
     public fun abandon(seq: Seq): Settle = table.abandon(seq.raw)
 
@@ -180,6 +191,18 @@ public class Session<C> internal constructor(
         seq: Seq,
         outcome: Outcome,
     ): Settle = table.settle(seq.raw, outcome)
+
+    /**
+     * [seq]'s place reached [milestone], short of settling (MQTT QoS 2's PUBREC): [Op.reached] runs unless the caller
+     * abandoned it, and the place stays held until [settle]. [Settle.Settled] while the place is held;
+     * [Settle.AlreadySettled] once it was freed; [Settle.Superseded] for a number that is not this place's.
+     *
+     * @throws PlaceNotRun when the place's operation has not run.
+     */
+    public fun reach(
+        seq: Seq,
+        milestone: Outcome,
+    ): Settle = table.reach(seq.raw, milestone)
 
     /** The first layer of the link's stack that is a [T]: the protocol machine, then each carrier down to the link. */
     public inline fun <reified T : Any, R> capability(
@@ -343,7 +366,8 @@ public class Session<C> internal constructor(
         }
         val next = m.onFlush(out, now)
         if (closeAt == Long.MAX_VALUE) return next
-        return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next })
+        // A re-offer is always followed by another flush, which comes back here for the deadline.
+        return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next }, { next })
     }
 
     internal fun topEnd(

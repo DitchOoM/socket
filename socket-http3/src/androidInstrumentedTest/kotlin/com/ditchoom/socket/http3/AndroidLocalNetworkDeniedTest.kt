@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.socket.AndroidLocalNetworkAccess
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.NetworkAccess
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.androidLocalNetworkAccess
@@ -43,7 +44,7 @@ class AndroidLocalNetworkDeniedTest {
                     connectQuic(
                         neighbours.first(),
                         4433,
-                        QuicOptions(alpnProtocols = listOf("test")),
+                        QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))),
                         timeout = 10.seconds,
                     )
                 }

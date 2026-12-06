@@ -48,19 +48,15 @@ repositories {
 // Linux-native only on Linux — both modules must expose the same per-host target set or the
 // :socket-http3 dependency fails to resolve.
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
         publishLibraryVariants("release")
     }
     jvm {
-        // Java 17 bytecode, the JVM floor shared by every module (the toolchain is 21).
+        // Java 17 bytecode, the JVM floor shared by every module; the root build adds -Xjdk-release to match.
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
-        // -Xjdk-release=17 limits the visible JDK API to 17 on the main compilation. See :socket-http3.
-        compilations.named("main").configure {
-            compileTaskProvider.configure { compilerOptions.freeCompilerArgs.add("-Xjdk-release=17") }
-        }
     }
     js {
         browser {

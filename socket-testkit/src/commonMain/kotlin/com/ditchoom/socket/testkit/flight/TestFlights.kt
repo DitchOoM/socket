@@ -28,18 +28,15 @@ import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.ExperimentalTime
 import kotlin.time.TimeSource
 
 /** The test a failure's recordings are filed under: a directory per [testClass], a file prefix per [method]. */
@@ -385,13 +382,13 @@ internal sealed interface Entry {
 object TestFlights {
     private val open = AtomicInt(0)
     private val unnamed = AtomicInt(0)
-    private val begunAt = AtomicLong(0L)
+    private val begunWith = AtomicReference<PlatformTraces>(PlatformTraces.None)
     private val running = AtomicReference<Recorded>(Recorded.Idle)
 
     /** A test runner's hook: starts keeping for the test about to run. */
     fun begin() {
         FlightEvidence.keep()
-        begunAt.store(epochMillis())
+        begunWith.store(platformTraces())
         KernelBaseline.ask()
     }
 
@@ -427,7 +424,7 @@ object TestFlights {
         val kept = FlightEvidence.release()
         val ended = kept.filterIsInstance<EndedFlight>()
         val loops = kept.filterIsInstance<EndedLoop>()
-        val platform = platformTracesSince(begunAt.load()).map { WrittenFile.Platform(it) }
+        val platform = platformTraces().changedSince(begunWith.load()).map { WrittenFile.Platform(it) }
         val written =
             writeCoroutines(test, coroutines)
                 .then { writeJobs(test, jobs) }
@@ -549,7 +546,7 @@ object TestFlights {
         val kept = FlightEvidence.kept()
         val ended = kept.filterIsInstance<EndedFlight>()
         val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) } + liveTraces()
-        val platform = platformTracesSince(begunAt.load()).map { WrittenFile.Platform(it) }
+        val platform = platformTraces().changedSince(begunWith.load()).map { WrittenFile.Platform(it) }
         val written =
             writeState(test, moment.header, stem)
                 .then { writeCoroutines(test, headed(dumpCoroutines(), moment), stem) }
@@ -907,7 +904,7 @@ object TestFlights {
         if (open.fetchAndIncrement() == 0) {
             val start = FlightEvidence.keep()
             if (start == KeepStart.Started) {
-                begunAt.store(epochMillis())
+                begunWith.store(platformTraces())
                 KernelBaseline.ask()
             }
             val now = Recorded.Running(capture)
@@ -1070,9 +1067,6 @@ internal expect fun repoRelative(path: String): String
 /** The CI lane and test task this process runs for (`core.flight.lane` / `CORE_FLIGHT_LANE`, else `GITHUB_JOB`). */
 internal expect fun flightLane(): String
 
-/** The qlog files and TLS key log this process wrote since [epochMillis]: the per-connection traces a lane switched on. */
-internal expect fun platformTracesSince(epochMillis: Long): List<String>
-
 /** Whether [failure] is the test framework's skip (an assumption that did not hold), which is not a failure. */
 internal expect fun isTestAbort(failure: Throwable): Boolean
 
@@ -1101,6 +1095,3 @@ internal fun outermostTestFrame(frames: List<Pair<String, String>>): SiteName {
 
 private val TEST_CLASS = listOf("Test", "Tests", "Suite")
 private val FRAMEWORK = listOf("kotlin.", "kotlinx.", "java.", "jdk.", "sun.", "org.junit.", "junit.", "org.gradle.", "androidx.test.")
-
-@OptIn(ExperimentalTime::class)
-private fun epochMillis(): Long = Clock.System.now().toEpochMilliseconds()

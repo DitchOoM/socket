@@ -9,6 +9,7 @@ import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramMaxAge
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
@@ -47,7 +48,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreDatagramSendTests {
     private fun options(datagrams: DatagramOptions) =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,

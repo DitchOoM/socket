@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
 import com.ditchoom.socket.quic.LeafCert
@@ -54,11 +55,11 @@ class EdgeEndOrderTests {
     @Test
     fun anEndThatCarriesACompletedHandshakeStartsItsHandlerAndKeepsWhatTheHandshakeSettled() {
         val edge = EdgeState(BufferFactory.network().allocate(ALPN), TraceCapture.Off, TicketHome.NotKept, ChainHome.NotKept)
-        val facts = HandshakeFacts("test", NOT_OFFERED, LeafCert.NotPresented)
+        val facts = HandshakeFacts(ApplicationProtocol("test"), NOT_OFFERED, LeafCert.NotPresented)
         val end = ConnEnd.ByPeerApplication(QuicAppErrorCode(7L))
         edge.ended(end, HeldReads(emptyMap(), emptyMap()), CloseOutcome.NotAsked, HandshakeFate.Completed(facts))
         assertEquals<HandlerStart>(HandlerStart.Now, edge.start.value, "a server offers a connection whose handshake completed")
-        assertEquals("test", assertIs<HandshakeRecord.Settled>(edge.handshake.value).negotiatedAlpn)
+        assertEquals(ApplicationProtocol("test"), assertIs<HandshakeRecord.Settled>(edge.handshake.value).applicationProtocol)
     }
 
     @Test

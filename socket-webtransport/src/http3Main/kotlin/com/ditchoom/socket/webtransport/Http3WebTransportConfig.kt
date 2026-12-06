@@ -18,8 +18,8 @@ import com.ditchoom.socket.quic.QuicOptions
  * `serverCertificateHashes`); native code that needs more reaches for this.
  *
  * @property quicOptions full QUIC transport configuration. When null, a default is used
- *   (`h3` ALPN + DATAGRAM support). When provided, it is used **as given** — so it MUST keep `"h3"` in
- *   [QuicOptions.alpnProtocols] (WebTransport requires HTTP/3) and should enable
+ *   (`h3` ALPN + DATAGRAM support). When provided, it is used **as given** — so it MUST keep `ApplicationProtocol.H3` in
+ *   [QuicOptions.applicationProtocols] (WebTransport requires HTTP/3) and should enable
  *   [QuicOptions.datagrams] if the session will use datagrams.
  * @property connectionOptions HTTP/3 connection options (buffer factory, read/write policies). The
  *   buffer factory matters on Kotlin/Native, where QUIC stream I/O reads each buffer's native address,

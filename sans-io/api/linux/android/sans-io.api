@@ -31,6 +31,12 @@ public abstract interface class com/ditchoom/sansio/Clock {
 	public abstract fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/sansio/Credit {
+	public fun <init> ()V
+	public final fun released (ILcom/ditchoom/sansio/LaneWake;)V
+	public final fun take ()J
+}
+
 public abstract class com/ditchoom/sansio/Driven : com/ditchoom/sansio/Machine {
 	public abstract fun attempt ()Lcom/ditchoom/sansio/Driven;
 	public abstract fun opened-Lu0fVzo (Lcom/ditchoom/sansio/LinkInfo;Lcom/ditchoom/sansio/LaneWake;J)V
@@ -180,6 +186,16 @@ public abstract interface class com/ditchoom/sansio/Failure {
 	public abstract fun getKind-pDjNLQc ()I
 }
 
+public abstract interface class com/ditchoom/sansio/Failure$Closed : com/ditchoom/sansio/Failure {
+	public abstract fun getEnd ()Lcom/ditchoom/sansio/End;
+}
+
+public abstract interface class com/ditchoom/sansio/Failure$Rejected : com/ditchoom/sansio/Failure {
+}
+
+public abstract interface class com/ditchoom/sansio/Failure$Unavailable : com/ditchoom/sansio/Failure {
+}
+
 public final class com/ditchoom/sansio/FailureKind {
 	public static final field Companion Lcom/ditchoom/sansio/FailureKind$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/FailureKind;
@@ -273,13 +289,10 @@ public final class com/ditchoom/sansio/FrameKind {
 	public final synthetic fun unbox-impl ()I
 }
 
-public abstract interface class com/ditchoom/sansio/Gone : com/ditchoom/sansio/Failure {
-	public abstract fun getEnd ()Lcom/ditchoom/sansio/End;
-}
-
 public abstract interface class com/ditchoom/sansio/Inlet {
 	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun keep (I)Lcom/ditchoom/sansio/Kept;
+	public abstract fun keep (ILcom/ditchoom/sansio/Credit;)Lcom/ditchoom/sansio/Kept;
 }
 
 public abstract interface class com/ditchoom/sansio/Kept {
@@ -320,7 +333,7 @@ public final class com/ditchoom/sansio/Limit$Companion {
 	public final fun getQueuedSendBytes-lqRNqZ4 ()I
 }
 
-public final class com/ditchoom/sansio/LimitExceeded : com/ditchoom/sansio/NeverThis {
+public final class com/ditchoom/sansio/LimitExceeded : com/ditchoom/sansio/Failure$Rejected {
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAllowed ()J
 	public final fun getAsked ()J
@@ -440,12 +453,10 @@ public final class com/ditchoom/sansio/Nanos {
 	public final synthetic fun unbox-impl ()J
 }
 
-public abstract interface class com/ditchoom/sansio/NeverThis : com/ditchoom/sansio/Failure {
-}
-
 public final class com/ditchoom/sansio/Next {
 	public static final field CASE_ABORT I
 	public static final field CASE_IDLE I
+	public static final field CASE_REOFFER I
 	public static final field CASE_WAKE I
 	public static final field Companion Lcom/ditchoom/sansio/Next$Companion;
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/sansio/Next;
@@ -454,10 +465,12 @@ public final class com/ditchoom/sansio/Next {
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getRaw ()J
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
+	public static final fun kind-impl (J)I
 	public static final fun time-KZdvzcA (J)J
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
@@ -467,15 +480,14 @@ public final class com/ditchoom/sansio/Next {
 public final class com/ditchoom/sansio/Next$Companion {
 	public final fun abort-2k-Yhxs (J)J
 	public final fun getIdle--kZ-g1s ()J
+	public final fun getReoffer--kZ-g1s ()J
 	public final fun wakeAt-2XoZkX4 (J)J
-}
-
-public abstract interface class com/ditchoom/sansio/NotNow : com/ditchoom/sansio/Failure {
 }
 
 public abstract class com/ditchoom/sansio/Op {
 	public fun <init> ()V
 	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public fun reached-xN6yaKs (J)V
 	public abstract fun run-H1eA7l0 (J)V
 	public abstract fun settled-xN6yaKs (J)V
 }
@@ -703,13 +715,16 @@ public final class com/ditchoom/sansio/Session {
 	public final fun getDriven ()Lcom/ditchoom/sansio/Driven;
 	public final fun getLaneWake ()Lcom/ditchoom/sansio/LaneWake;
 	public final fun getLimits ()Lcom/ditchoom/sansio/Limits;
+	public final fun getSlots ()I
 	public final fun isFull (J)Z
 	public final fun layer (I)Ljava/lang/Object;
 	public final fun layerCount ()I
+	public final fun reach-ZMrGEQM (JJ)I
 	public final fun reserve (Lcom/ditchoom/sansio/Op;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun reservePlace (Lcom/ditchoom/sansio/Op;)J
 	public final fun runOn (Lcom/ditchoom/sansio/Transport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun settle-ZMrGEQM (JJ)I
+	public final fun slot-KmzA5Kg (J)I
 	public final fun submit-eaLv0VM (J)I
 }
 

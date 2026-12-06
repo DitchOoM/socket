@@ -251,9 +251,22 @@ class TestFlightsTests {
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
-                    launch(Dispatchers.Default + CoroutineName("stuck-reader")) { neverArrives(CompletableDeferred()) }
-                    launch(Dispatchers.Default + CoroutineName("ticker")) { while (true) delay(1) }
-                    withTimeout(300.milliseconds) { awaitCancellation() }
+                    // The ticker resumes a counted number of times after the stuck one started, then the body hangs: how
+                    // many resumes the trail holds is set by the count, not by how many ticks a slow host fits in a window.
+                    val stuckStarted = CompletableDeferred<Unit>()
+                    val ticked = CompletableDeferred<Unit>()
+                    launch(Dispatchers.Default + CoroutineName("stuck-reader")) {
+                        stuckStarted.complete(Unit)
+                        neverArrives(CompletableDeferred())
+                    }
+                    launch(Dispatchers.Default + CoroutineName("ticker")) {
+                        stuckStarted.await()
+                        repeat(TICKS) { delay(1) }
+                        ticked.complete(Unit)
+                        awaitCancellation()
+                    }
+                    ticked.await()
+                    withTimeout(50.milliseconds) { awaitCancellation() }
                 }
             }
         val method = "aHungBodysFailureListsEachCoroutinesResumesWithTheStuckOneLastSuspendedAndNeverResumed"
@@ -271,7 +284,7 @@ class TestFlightsTests {
         val stuckAt = secondsOf(stuck.dropLast(1).last())
         val later = ticker.dropLast(1).filter { " RESUMED on " in it && secondsOf(it) > stuckAt }
         assertTrue(later.size > 10, "the ticker kept resuming after the stuck one suspended: ${ticker.takeLast(5)}")
-        // The 300 ms the body hung fit in the ring: nothing it recorded was dropped.
+        // The ticker's counted resumes fit in the ring: nothing the body recorded was dropped.
         assertTrue(text.lines().first().contains("none dropped"), "the ring covered the whole hang: ${text.lines().first()}")
     }
 
@@ -484,5 +497,73 @@ class TestFlightsTests {
             ),
             File(directory, "manifest.jsonl").readLines(),
         )
+    }
+
+    @Test
+    fun aQlogWrittenInTheBlockIsCollectedWhateverClockStampedItsModifiedTime() {
+        val manifest =
+            failedBlockLeaving(
+                before = {},
+                during = { qlog ->
+                    File(qlog, "new.sqlog").apply {
+                        writeText("{}")
+                        setLastModified(1_000L)
+                    }
+                },
+            )
+        assertTrue("qlog/new.sqlog" in manifest, manifest)
+    }
+
+    @Test
+    fun aQlogPresentBeforeTheBlockAndUnchangedIsNotCollected() {
+        val manifest =
+            failedBlockLeaving(
+                before = { qlog -> File(qlog, "old.sqlog").writeText("{}") },
+                during = { qlog -> File(qlog, "new.sqlog").writeText("{}") },
+            )
+        assertTrue("qlog/new.sqlog" in manifest, manifest)
+        assertTrue("qlog/old.sqlog" !in manifest, manifest)
+    }
+
+    @Test
+    fun aQlogPresentBeforeTheBlockAndGrownInItIsCollectedEvenWithAnOlderModifiedTime() {
+        val manifest =
+            failedBlockLeaving(
+                before = { qlog -> File(qlog, "old.sqlog").writeText("{}") },
+                during = { qlog ->
+                    File(qlog, "old.sqlog").apply {
+                        appendText("{}")
+                        setLastModified(1_000L)
+                    }
+                },
+            )
+        assertTrue("qlog/old.sqlog" in manifest, manifest)
+    }
+
+    /** Runs a failing recorded block with a qlog directory: [before] fills it first, [during] inside the block. Returns the manifest. */
+    private fun failedBlockLeaving(
+        before: (File) -> Unit,
+        during: (File) -> Unit,
+    ): String {
+        val qlog = File(directory, "qlog").apply { mkdirs() }
+        before(qlog)
+        System.setProperty("quic.qlog.dir", qlog.path)
+        try {
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    during(qlog)
+                    ended(FlightSide.Client, "closed")
+                    throw IllegalStateException("planted")
+                }
+            }
+        } finally {
+            System.clearProperty("quic.qlog.dir")
+        }
+        return File(directory, "manifest.jsonl").readText()
+    }
+
+    private companion object {
+        /** The ticker's resumes after the stuck coroutine started: the trail must show more than ten of them. */
+        const val TICKS = 100
     }
 }

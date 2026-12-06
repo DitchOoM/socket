@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.TransportConfig
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  * `hq-interop`: a request is `GET /<path>\r\n` on a fresh bidirectional stream, sent with FIN; the response is
  * the file.
  */
-internal const val HQ = "hq-interop"
+internal val HQ = ApplicationProtocol("hq-interop")
 
 /** The exit code the runner reads as "this endpoint does not implement the test". */
 internal const val UNSUPPORTED = 127
@@ -123,7 +124,7 @@ internal class InteropUrl(
 
 internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit.Standard) =
     QuicOptions(
-        alpnProtocols = listOf(HQ),
+        applicationProtocols = listOf(HQ),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout (and, for the

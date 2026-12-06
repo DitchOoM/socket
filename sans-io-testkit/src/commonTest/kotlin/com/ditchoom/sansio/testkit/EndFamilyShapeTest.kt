@@ -7,13 +7,10 @@ import com.ditchoom.sansio.Failure
 import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.FrameKind
-import com.ditchoom.sansio.Gone
 import com.ditchoom.sansio.KindHasItsOwnLeaf
 import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.LimitExceeded
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.NeverThis
-import com.ditchoom.sansio.NotNow
 import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
@@ -54,21 +51,21 @@ sealed interface AppCode {
  */
 class EndFamilyShapeTest {
     /** A protocol's own failure leaf, declared outside sans-io. */
-    private class QueueFull : NotNow {
+    private class QueueFull : Failure.Unavailable {
         override val kind: FailureKind get() = FailureKind.Busy
     }
 
     private class SessionOver(
         override val end: End<*>,
-    ) : Gone {
+    ) : Failure.Closed {
         override val kind: FailureKind get() = FailureKind.Ended
     }
 
     private fun next(failure: Failure): String =
         when (failure) {
-            is NotNow -> "later"
-            is Gone -> "new object"
-            is NeverThis -> "never"
+            is Failure.Unavailable -> "later"
+            is Failure.Closed -> "new object"
+            is Failure.Rejected -> "never"
         }
 
     private fun who(end: End<*>): String =

@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.udp.UdpSocket
@@ -130,7 +131,7 @@ internal class QuichePairByHand private constructor(
     init {
         listOf(serverCfg to QuicRole.Server, clientCfg to QuicRole.Client).forEach { (cfg, role) ->
             val sideOptions = if (role == QuicRole.Server) serverOptions else options
-            val alpn = encodeAlpnList(sideOptions.alpnProtocols, bufferFactory)
+            val alpn = encodeAlpnList(sideOptions.applicationProtocols, bufferFactory)
             api.configSetApplicationProtos(cfg, alpn.nativeMemoryAccess!!.nativeAddress.toLong(), alpn.remaining())
             alpn.freeNativeMemory()
             applyQuicOptions(sideOptions, SimQuicConfigCalls(api, cfg), role)
@@ -611,7 +612,7 @@ internal class QuichePairByHand private constructor(
     ): Int {
         val buf = bufferFactory.allocate(maxOf(text.length, 1))
         return try {
-            buf.writeString(text, Charset.UTF8)
+            buf.writeText(text, Utf8.Strict)
             buf.resetForRead()
             at(lead(conn)) { api.connStreamSend(conn, stream, buf.nativeMemoryAccess!!.nativeAddress.toLong(), text.length, fin).result }
         } finally {

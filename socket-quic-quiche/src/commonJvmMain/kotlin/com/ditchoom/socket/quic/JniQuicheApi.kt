@@ -630,6 +630,14 @@ object JniQuicheApi : QuicheApi {
         peerLen: Int,
     ): Int = nConnRequeuePath(conn.handle, localAddr, localLen, peerAddr, peerLen).toInt()
 
+    override fun connRetirePathDcid(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int = nConnRetirePathDcid(conn.handle, localAddr, localLen, peerAddr, peerLen)
+
     override fun configSetInitialRtt(
         config: QuicheConfig,
         nanos: Long,
@@ -1342,6 +1350,14 @@ object JniQuicheApi : QuicheApi {
         peerAddr: Long,
         peerLen: Int,
     ): Long
+
+    @JvmStatic private external fun nConnRetirePathDcid(
+        conn: Long,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int
 
     @JvmStatic private external fun nConfigSetInitialRtt(
         config: Long,

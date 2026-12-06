@@ -1,0 +1,69 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.socket.sansio
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.ResetCode
+import com.ditchoom.socket.InternalSocketApi
+
+/**
+ * One dialed link as the pump drives it: an ordered byte stream in each direction. A socket module adapts its own
+ * stream to this (a `ClientSocket`, a QUIC stream) and hands it to [pumpSession]; the pump does the rest.
+ *
+ * The pump calls [read] from one coroutine and [write]/[finish] from another, each one call at a time; [stop] and
+ * [abort] from its lane; [close] once, last, after every other call returned.
+ */
+@InternalSocketApi
+interface PumpLink {
+    /** What this link offers its session. */
+    val info: LinkInfo
+
+    /**
+     * Reads the next bytes into [into], from its position up to its limit (at least one byte of room), and tells [to]
+     * exactly once: how many bytes it wrote, that the peer finished its direction, or how the link ended.
+     */
+    suspend fun read(
+        into: WriteBuffer,
+        to: LinkReads,
+    )
+
+    /** Writes every remaining byte of [segments], in order, then tells [to] once: written, or how the link ended. */
+    suspend fun write(
+        segments: List<ReadBuffer>,
+        to: LinkWrites,
+    )
+
+    /** Ends our direction after everything written (FIN where the link can half-close). Tells [to] once. */
+    suspend fun finish(to: LinkWrites)
+
+    /** The machine reads no more: tells the peer with [code] where the link can (STOP_SENDING). Never suspends. */
+    fun stop(code: ResetCode)
+
+    /** The machine tore the stream down with [code]: reset both directions where the link can, else close. */
+    suspend fun abort(code: ResetCode)
+
+    /** Releases the link. Called once, last; a read or write still waiting ends. */
+    suspend fun close()
+}
+
+/** Where a [PumpLink.read] reports. Exactly one call per read. */
+@InternalSocketApi
+interface LinkReads {
+    fun bytes(count: Int)
+
+    fun finished()
+
+    fun ended(end: End<*>)
+}
+
+/** Where a [PumpLink.write] or [PumpLink.finish] reports. Exactly one call per write. */
+@InternalSocketApi
+interface LinkWrites {
+    fun written()
+
+    fun ended(end: End<*>)
+}

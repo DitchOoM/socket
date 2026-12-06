@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.replay
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -262,7 +263,7 @@ internal fun TransportSetup.toOptions(alpn: String): QuicOptions =
                 ActiveMigration.Disabled -> MigrationPolicy.Forbidden
             },
     ).copy(
-        alpnProtocols = listOf(alpn),
+        applicationProtocols = listOf(ApplicationProtocol(alpn)),
         activeConnectionIdLimit = activeConnectionIdLimit,
         flowControl =
             FlowControl(

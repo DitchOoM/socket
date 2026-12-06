@@ -57,10 +57,10 @@ inputs:
     default: "not-needed"
   test-launcher-jdk:
     description: >-
-      A second JDK to install alongside 21, for a quiche lane whose Test task runs on another launcher:
-      `17` for `JDK 17 / JNI`, `25` for `JDK 25 / FFM`. Empty (the default) installs 21 alone, because
-      only those matrix legs run a Test task on another launcher and each extra JDK is a download.
-      Gradle itself always runs on 21.
+      A second JDK to install alongside 25, for a lane whose Test task runs on another launcher: `17`
+      for `JDK 17 / JNI`, `21` for the JDK 21 lanes. Empty (the default) installs 25 alone, because only
+      those lanes run a Test task on another launcher and each extra JDK is a download. Gradle itself
+      always runs on 25.
     required: false
     default: ""
 
@@ -100,33 +100,32 @@ runs:
     # NO `cache: gradle` here — see the Gradle cache steps below. setup-java's gradle cache
     # points at ~/.gradle/caches, byte-for-byte the same directory the explicit step already
     # saves, so enabling both stored that tree TWICE per run under two different keys.
-    - name: Set up JDK 21
+    - name: Set up JDK 25
       if: inputs.test-launcher-jdk == ''
       uses: ./.github/actions/setup-jdk
       with:
-        java-version: '21'
+        java-version: '25'
 
-    # Install the test-launcher JDK and 21. The build/toolchain runs on 21 (the last entry
-    # becomes the default JAVA_HOME), which is required to compile the FFM bindings, while the
-    # other JDK (exposed as JAVA_HOME_<version>_X64) lets a quiche lane run
-    # :socket-quic-quiche:jvmTest on that launcher: 17 for the JNI backend on a JDK < 21, 25 for the
-    # FFM backend on the newest LTS.
+    # Install the test-launcher JDK and 25. Gradle and the toolchain run on 25 (the last entry
+    # becomes the default JAVA_HOME), while the other JDK (exposed as JAVA_HOME_<version>_X64) lets a
+    # lane run its Test tasks on that launcher: 17 for the JNI backend on a JDK < 21, 21 for the JDK
+    # consumers are still on.
     # ONE setup-java call, not two: the last entry of the multi-line java-version becomes
-    # JAVA_HOME, so two separate steps (21 then the other) would silently hand Gradle the other launcher.
+    # JAVA_HOME, so two separate steps (25 then the other) would silently hand Gradle the other launcher.
     - name: Refuse a test-launcher JDK this action does not know
-      if: inputs.test-launcher-jdk != '' && inputs.test-launcher-jdk != '17' && inputs.test-launcher-jdk != '25'
+      if: inputs.test-launcher-jdk != '' && inputs.test-launcher-jdk != '17' && inputs.test-launcher-jdk != '21'
       shell: bash
       run: |
-        echo "::error::test-launcher-jdk must be empty, 17 or 25; got '${{ inputs.test-launcher-jdk }}'"
+        echo "::error::test-launcher-jdk must be empty, 17 or 21; got '${{ inputs.test-launcher-jdk }}'"
         exit 1
 
-    - name: Set up JDKs (${{ inputs.test-launcher-jdk }} + 21)
+    - name: Set up JDKs (${{ inputs.test-launcher-jdk }} + 25)
       if: inputs.test-launcher-jdk != ''
       uses: ./.github/actions/setup-jdk
       with:
         java-version: |
           ${{ inputs.test-launcher-jdk }}
-          21
+          25
 
     # Yarn for the Kotlin/JS + Wasm npm installs, from the runner image (or the npm registry), never
     # from GitHub releases. Exports KOTLIN_JS_YARN, which build.gradle.kts reads to turn the Kotlin

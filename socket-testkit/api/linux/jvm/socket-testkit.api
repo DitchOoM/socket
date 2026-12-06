@@ -1271,6 +1271,27 @@ public final class com/ditchoom/socket/testkit/flight/TraceFile {
 	public final fun getLabel ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/jit/BackgroundCompilationException : java/lang/AssertionError {
+	public fun <init> ()V
+}
+
+public abstract interface class com/ditchoom/socket/testkit/jit/Compilation {
+}
+
+public final class com/ditchoom/socket/testkit/jit/Compilation$Background : com/ditchoom/socket/testkit/jit/Compilation {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/Compilation$Background;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/testkit/jit/Compilation$Synchronous : com/ditchoom/socket/testkit/jit/Compilation {
+	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/Compilation$Synchronous;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/testkit/jit/InstalledCode {
 	public fun <init> (Ljava/util/List;)V
 	public final fun component1 ()Ljava/util/List;
@@ -1286,6 +1307,7 @@ public final class com/ditchoom/socket/testkit/jit/Jit {
 	public static final field INSTANCE Lcom/ditchoom/socket/testkit/jit/Jit;
 	public final fun awaitIdle-LRDsOJo (J)Lcom/ditchoom/socket/testkit/jit/JitIdle;
 	public final fun code ()Lcom/ditchoom/socket/testkit/jit/InstalledCode;
+	public final fun compilation ()Lcom/ditchoom/socket/testkit/jit/Compilation;
 	public final fun roundSince (Lcom/ditchoom/socket/testkit/jit/InstalledCode;)Lcom/ditchoom/socket/testkit/jit/JitRound;
 }
 

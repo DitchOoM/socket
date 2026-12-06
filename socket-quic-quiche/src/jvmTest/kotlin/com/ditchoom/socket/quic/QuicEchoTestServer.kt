@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.walk.BuildRevision
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ fun main(args: Array<String>) {
     val requestedPort = if (args.size == 3) args[2].toInt() else 0
     val quicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(30.seconds),
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.

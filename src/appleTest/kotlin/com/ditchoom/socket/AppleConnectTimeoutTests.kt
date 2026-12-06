@@ -37,10 +37,15 @@ class AppleConnectTimeoutTests {
             try {
                 val connectTimeout = 1.seconds
                 val start = TimeSource.Monotonic.markNow()
-                val socket = ClientSocket.allocate(TransportConfig.tlsDefault().copy(connectTimeout = connectTimeout))
                 val error =
                     try {
-                        socket.open(server.port(), "127.0.0.1")
+                        val socket =
+                            ClientSocket.connectTls(
+                                server.port(),
+                                "127.0.0.1",
+                                TlsConfig.Default,
+                                TransportConfig(connectTimeout = connectTimeout),
+                            )
                         socket.close()
                         fail("a TLS connect to a server that never answers must not succeed")
                     } catch (e: SocketTimeoutException) {

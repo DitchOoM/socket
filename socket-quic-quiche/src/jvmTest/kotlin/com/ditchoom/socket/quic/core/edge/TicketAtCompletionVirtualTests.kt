@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionTicketState
@@ -34,6 +35,11 @@ class TicketAtCompletionVirtualTests {
         }
 
     private companion object {
-        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(30.seconds))
+        val options =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(30.seconds),
+            )
     }
 }

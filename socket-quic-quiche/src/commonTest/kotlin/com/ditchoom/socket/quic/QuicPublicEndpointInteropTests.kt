@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.core.edge.incomingStreamsOf
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -43,7 +44,7 @@ class QuicPublicEndpointInteropTests {
 
     private val quicOptions =
         QuicOptions(
-            alpnProtocols = listOf("h3"),
+            applicationProtocols = listOf(ApplicationProtocol.H3),
             verifyPeer = true, // exercise real CT-logged cert validation, the production path
             idleTimeout = IdleTimeout.After(10.seconds),
             // An h3 client lets the server open its control and QPACK streams (RFC 9114 §6.2); www.google.com closes the

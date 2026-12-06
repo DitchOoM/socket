@@ -1,5 +1,6 @@
 package com.ditchoom.socket.testkit.jit
 
+import com.sun.management.HotSpotDiagnosticMXBean
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryPoolMXBean
 import javax.management.ObjectName
@@ -12,16 +13,23 @@ import kotlin.time.TimeSource
  * Runs [round] until [quiet] rounds ran on settled code, and returns what those rounds measured.
  *
  * An allocation gate counts the code the JVM settles on: C2's escape analysis removes objects that C1 and the
- * interpreter allocate (a suspend function's continuation, a list's iterator). Where the compiler threads lag a fixed
- * warm-up (a busy JVM, a loaded host), rounds measured while a compile is queued count code about to be replaced. Before each
- * round this waits until HotSpot compiles nothing and has nothing queued; a round during which a compile was queued or
- * installed is not counted. A gate takes the least of the values, so a one-off charge in a quiet round still passes.
+ * interpreter allocate (a suspend function's continuation, a list's iterator). With compilation in the background, when
+ * C2 gets a method depends on how busy the host is: a loaded runner's queue held a gate's caller in C1 for all of its
+ * rounds, and HotSpot's tiered policy raises its thresholds as the queue grows. So the JVM must compile on the thread
+ * that crossed a threshold (`-Xbatch`), which makes the compiled state a function of the calls made, never of the host's
+ * load; without it this throws [BackgroundCompilationException]. A round during which code was compiled or installed
+ * is not counted, so the rounds counted ran on code their calls no longer change. A gate takes the least of the values,
+ * so a one-off charge in a quiet round still passes.
  */
 inline fun <T> settledRounds(
     quiet: Int,
     within: Duration = SETTLE_WITHIN,
     round: () -> T,
 ): List<T> {
+    when (Jit.compilation()) {
+        Compilation.Synchronous -> Unit
+        Compilation.Background -> throw BackgroundCompilationException()
+    }
     val started = TimeSource.Monotonic.markNow()
     val counted = ArrayList<T>(quiet)
     var ran = 0
@@ -63,6 +71,13 @@ object Jit {
             Thread.sleep(poll.inWholeMilliseconds)
         }
     }
+
+    /** Whether a method is compiled on the thread that crossed its threshold (`-Xbatch`) or on the compiler threads. */
+    fun compilation(): Compilation =
+        when (ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java).getVMOption("BackgroundCompilation").value) {
+            "false" -> Compilation.Synchronous
+            else -> Compilation.Background
+        }
 
     /** The code installed now, as each code heap's used bytes: a compile that lands changes them. */
     fun code(): InstalledCode = InstalledCode(codeHeaps.map { it.usage.used })
@@ -125,3 +140,19 @@ class JitNotSettledException(
     val within: Duration,
     val last: JitRound,
 ) : AssertionError("$quiet of $wanted rounds ran on settled code ($ran run) within $within; the JIT at the end: $last")
+
+/** How HotSpot compiles a method whose calls crossed a threshold. */
+sealed interface Compilation {
+    /** On the calling thread, which waits for the code (`-Xbatch`): the same calls reach the same code on any host. */
+    data object Synchronous : Compilation
+
+    /** On the compiler threads, while the caller runs on: when the code lands depends on how busy the host is. */
+    data object Background : Compilation
+}
+
+/** A gate ran in a JVM that compiles in the background, so what it measured would depend on the host's load. */
+class BackgroundCompilationException :
+    AssertionError(
+        "this JVM compiles in the background, so which code a round measures depends on the host's load; " +
+            "run allocation gates with -Xbatch (their Gradle tasks pass it)",
+    )

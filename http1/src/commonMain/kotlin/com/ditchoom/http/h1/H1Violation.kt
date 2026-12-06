@@ -196,18 +196,42 @@ public sealed interface H1Violation {
 
         override fun toString(): String = "MissingChunkDataEnd"
     }
+
+    /**
+     * Response bytes with no request written to answer: before the request went out, or after the response before them
+     * ended (RFC 9112 §9.3: responses answer requests in order). Attributing them to the next request is response
+     * queue poisoning, so the client closes.
+     */
+    public object UnexpectedResponse : H1Violation {
+        override val status: Status get() = Status.BadGateway
+
+        override fun toString(): String = "UnexpectedResponse"
+    }
+
+    /** 101 Switching Protocols to a request that asked for no upgrade (RFC 9110 §15.2.2). */
+    public object UnrequestedSwitch : H1Violation {
+        override val status: Status get() = Status.BadGateway
+
+        override fun toString(): String = "UnrequestedSwitch"
+    }
 }
 
 /**
- * What a server answers to a request that failed as [failed] says: the violation's own status, 431 for a head over its
- * bounds, 413 for a chunk line over its bound.
+ * What a server answers to a request that failed as [failed] says: the violation's own status; 414 for a request line
+ * over the head bound, 431 for a head over its bounds, 413 for a chunk line over its bound; 408 for a request not
+ * received in time.
  */
 @ExperimentalHttpApi
 public fun answerFor(failed: End.Failed<H1Violation>): Status =
     when (failed) {
         is End.Failed.Protocol.Violation -> failed.code.status
         is End.Failed.Bound.Overrun ->
-            if (failed.which == HttpLimit.ChunkLineBytes) Status.ContentTooLarge else Status.RequestHeaderFieldsTooLarge
+            when (failed.which) {
+                HttpLimit.ChunkLineBytes -> Status.ContentTooLarge
+                HttpLimit.RequestLineBytes -> Status.UriTooLong
+                else -> Status.RequestHeaderFieldsTooLarge
+            }
+        is End.Failed.Bound.Deadline -> Status.RequestTimeout
         else -> Status.BadRequest
     }
 
@@ -240,6 +264,8 @@ internal val violations: Array<H1Violation> =
         H1Violation.InvalidChunkSize,
         H1Violation.InvalidChunkExtension,
         H1Violation.MissingChunkDataEnd,
+        H1Violation.UnexpectedResponse,
+        H1Violation.UnrequestedSwitch,
     )
 
 internal object V {
@@ -269,6 +295,8 @@ internal object V {
     const val CHUNK_SIZE = 23
     const val CHUNK_EXT = 24
     const val CHUNK_DATA_END = 25
+    const val UNEXPECTED_RESPONSE = 26
+    const val UNREQUESTED_SWITCH = 27
 
     // Bound overruns, past the violations.
     const val OVER_HEAD_BYTES = 100

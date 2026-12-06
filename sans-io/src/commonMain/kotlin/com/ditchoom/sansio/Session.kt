@@ -83,6 +83,14 @@ public abstract class Op {
      * (run or not). Resume the waiter here; do nothing else.
      */
     public abstract fun ended(end: End<*>)
+
+    /**
+     * On the lane, for each milestone short of settling the protocol reports for this operation's place (MQTT QoS 2's
+     * PUBREC: Received), in order, before [settled]. Resume a waiter that asked for [milestone], or update a handle; do
+     * nothing else. Not called once the caller abandoned the place. Does nothing unless overridden.
+     */
+    public open fun reached(milestone: Outcome) {
+    }
 }
 
 /** How an [Op] ended, in the protocol's own encoding (a reason code, a milestone). */

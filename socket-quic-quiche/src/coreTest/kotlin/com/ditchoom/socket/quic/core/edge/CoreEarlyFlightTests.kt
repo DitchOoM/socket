@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
@@ -160,7 +161,7 @@ class CoreEarlyFlightTests {
         val WAIT = 10.seconds
         val options =
             QuicOptions(
-                alpnProtocols = listOf("test"),
+                applicationProtocols = listOf(ApplicationProtocol("test")),
                 verifyPeer = false,
                 idleTimeout = IdleTimeout.After(10.seconds),
                 sessionStore = QuicSessionStore.NotKept,

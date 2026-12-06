@@ -10,6 +10,7 @@ import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
+import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseHead
@@ -197,19 +198,19 @@ public class ReceivedRequest internal constructor(
 @ExperimentalHttpApi
 public class ReceivedResponse internal constructor(
     private val scanner: HeadScanner,
-) {
+) : ReceivedHead {
     private var framingRaw: Framing = Framing.None
     private var persistenceValue: Persistence = Persistence.KeepAlive
 
-    public val status: Status get() = Status(scanner.statusCode)
+    override val status: Status get() = Status(scanner.statusCode)
 
-    public val version: HttpVersion get() = HttpVersion.of(scanner.major, scanner.minor)
+    override val version: HttpVersion get() = HttpVersion.of(scanner.major, scanner.minor)
 
     /** The reason phrase, for logs only (RFC 9112 §4: a client ignores it); built on each call. */
     public fun reasonText(): String = latin1Of(scanner.buffer, scanner.base + scanner.reasonStart, scanner.base + scanner.reasonEnd)
 
     /** The field lines, in order; values are views of the bytes read. */
-    public val fields: NamedFields get() = scanner.fields
+    override val fields: NamedFields get() = scanner.fields
 
     /** How the body that follows is delimited, given the request's method. */
     public val framing: Framing get() = framingRaw
@@ -221,7 +222,7 @@ public class ReceivedResponse internal constructor(
     public val headBytes: Int get() = scanner.headLength
 
     /** A copy that outlives the call: values copied into one arena from [factory]. */
-    public fun toHead(factory: BufferFactory): ResponseHead = ResponseHead(status, version, copyFields(scanner.fields, factory))
+    override fun toHead(factory: BufferFactory): ResponseHead = ResponseHead(status, version, copyFields(scanner.fields, factory))
 
     override fun toString(): String = "ReceivedResponse($version $status, fields=${scanner.fields.count}, $framing, $persistence)"
 
@@ -295,6 +296,8 @@ internal object Ids {
     val CONTENT_LENGTH = FieldNames.idOf(FieldNames.ContentLength)
     val TRANSFER_ENCODING = FieldNames.idOf(FieldNames.TransferEncoding)
     val CONNECTION = FieldNames.idOf(FieldNames.Connection)
+    val EXPECT = FieldNames.idOf(FieldNames.Expect)
+    val UPGRADE = FieldNames.idOf(FieldNames.Upgrade)
 }
 
 // What transferCoding answers besides a violation code: chunked alone, or a list whose last coding is not chunked.

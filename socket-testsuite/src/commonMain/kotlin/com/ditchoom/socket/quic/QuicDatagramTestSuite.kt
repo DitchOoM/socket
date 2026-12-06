@@ -3,10 +3,12 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -35,7 +37,11 @@ abstract class QuicDatagramTestSuite {
 
     /** Datagrams disabled — the default. */
     private val noDgramOptions =
-        QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(10.seconds),
+        )
 
     /** Datagrams enabled on both ends. */
     private val dgramOptions = noDgramOptions.copy(datagrams = DatagramSupport.Enabled())
@@ -123,7 +129,7 @@ abstract class QuicDatagramTestSuite {
                         withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
                             val heap = BufferFactory.managed().allocate(4)
                             try {
-                                heap.writeString("heap", Charset.UTF8)
+                                heap.writeText("heap", Utf8.Strict)
                                 heap.resetForRead()
                                 assertTrue(
                                     heap.nativeMemoryAccess == null,

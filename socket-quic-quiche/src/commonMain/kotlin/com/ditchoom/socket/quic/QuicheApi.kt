@@ -561,8 +561,8 @@ interface QuicheApi {
     /**
      * Copy the negotiated ALPN protocol (`quiche_conn_application_proto`) into the native buffer at
      * [buf] (capacity [bufLen] bytes). Same snprintf-style contract as [connPeerCert]:
-     * - `0` — no protocol negotiated yet (handshake not far enough along), or the backend does not
-     *   expose it (the interface default — test doubles that don't model ALPN are automatically fine);
+     * - `0` — no protocol negotiated yet (handshake not far enough along). A completed handshake always
+     *   has one, so a double whose handshake completes must report it;
      * - `N in 1..bufLen` — the protocol name length; the first `N` bytes of [buf] hold it (ASCII);
      * - `N > bufLen` — the length, but **nothing was copied**; re-allocate and call again. (ALPN
      *   identifiers are at most 255 bytes per RFC 7301, so a 255-byte buffer never needs the retry.)
@@ -812,6 +812,20 @@ interface QuicheApi {
     fun connRetireDcid(
         conn: QuicheConn,
         dcidSeq: Long,
+    ): Int
+
+    /**
+     * Retire the destination connection ID quiche links to the path between the sockaddrs at [localAddr] and [peerAddr]
+     * now (`quiche_conn_retire_path_dcid`, a patched-in export): a peer's Retire Prior To may have moved the path onto
+     * another id since it was made. Returns 0, `QUICHE_ERR_DONE` when the path holds none, or a negative quiche error
+     * (`QUICHE_ERR_INVALID_STATE` for no path at the 4-tuple).
+     */
+    fun connRetirePathDcid(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
     ): Int
 
     /** Returns the number of source connection IDs that are still left to be provided to the peer. */

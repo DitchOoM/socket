@@ -65,16 +65,12 @@ abstract interface com.ditchoom.sansio/FieldsWriter { // com.ditchoom.sansio/Fie
     abstract fun addBinary(com.ditchoom.sansio/FieldName, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio/FieldsWriter.addBinary|addBinary(com.ditchoom.sansio.FieldName;com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
-abstract interface com.ditchoom.sansio/Gone : com.ditchoom.sansio/Failure { // com.ditchoom.sansio/Gone|null[0]
-    abstract val end // com.ditchoom.sansio/Gone.end|{}end[0]
-        abstract fun <get-end>(): com.ditchoom.sansio/End<*> // com.ditchoom.sansio/Gone.end.<get-end>|<get-end>(){}[0]
-}
-
 abstract interface com.ditchoom.sansio/Inlet { // com.ditchoom.sansio/Inlet|null[0]
     abstract val bytes // com.ditchoom.sansio/Inlet.bytes|{}bytes[0]
         abstract fun <get-bytes>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio/Inlet.bytes.<get-bytes>|<get-bytes>(){}[0]
 
     abstract fun keep(kotlin/Int): com.ditchoom.sansio/Kept // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int){}[0]
+    abstract fun keep(kotlin/Int, com.ditchoom.sansio/Credit): com.ditchoom.sansio/Kept // com.ditchoom.sansio/Inlet.keep|keep(kotlin.Int;com.ditchoom.sansio.Credit){}[0]
 }
 
 abstract interface com.ditchoom.sansio/Kept { // com.ditchoom.sansio/Kept|null[0]
@@ -89,10 +85,6 @@ abstract interface com.ditchoom.sansio/Machine { // com.ditchoom.sansio/Machine|
     abstract fun onEnd(com.ditchoom.sansio/End<*>, com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Machine.onEnd|onEnd(com.ditchoom.sansio.End<*>;com.ditchoom.sansio.Nanos){}[0]
     abstract fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.sansio/Machine.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
 }
-
-abstract interface com.ditchoom.sansio/NeverThis : com.ditchoom.sansio/Failure // com.ditchoom.sansio/NeverThis|null[0]
-
-abstract interface com.ditchoom.sansio/NotNow : com.ditchoom.sansio/Failure // com.ditchoom.sansio/NotNow|null[0]
 
 abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|null[0]
     abstract fun buffer(): com.ditchoom.buffer/WriteBuffer // com.ditchoom.sansio/Outlet.buffer|buffer(){}[0]
@@ -316,6 +308,15 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.sansio/LinkAttempt { // com.
 sealed interface com.ditchoom.sansio/Failure { // com.ditchoom.sansio/Failure|null[0]
     abstract val kind // com.ditchoom.sansio/Failure.kind|{}kind[0]
         abstract fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/Failure.kind.<get-kind>|<get-kind>(){}[0]
+
+    abstract interface Closed : com.ditchoom.sansio/Failure { // com.ditchoom.sansio/Failure.Closed|null[0]
+        abstract val end // com.ditchoom.sansio/Failure.Closed.end|{}end[0]
+            abstract fun <get-end>(): com.ditchoom.sansio/End<*> // com.ditchoom.sansio/Failure.Closed.end.<get-end>|<get-end>(){}[0]
+    }
+
+    abstract interface Rejected : com.ditchoom.sansio/Failure // com.ditchoom.sansio/Failure.Rejected|null[0]
+
+    abstract interface Unavailable : com.ditchoom.sansio/Failure // com.ditchoom.sansio/Failure.Unavailable|null[0]
 }
 
 sealed interface com.ditchoom.sansio/PeerReason { // com.ditchoom.sansio/PeerReason|null[0]
@@ -399,9 +400,10 @@ abstract class com.ditchoom.sansio/Op { // com.ditchoom.sansio/Op|null[0]
     abstract fun ended(com.ditchoom.sansio/End<*>) // com.ditchoom.sansio/Op.ended|ended(com.ditchoom.sansio.End<*>){}[0]
     abstract fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Op.run|run(com.ditchoom.sansio.Nanos){}[0]
     abstract fun settled(com.ditchoom.sansio/Outcome) // com.ditchoom.sansio/Op.settled|settled(com.ditchoom.sansio.Outcome){}[0]
+    open fun reached(com.ditchoom.sansio/Outcome) // com.ditchoom.sansio/Op.reached|reached(com.ditchoom.sansio.Outcome){}[0]
 }
 
-final class <#A: kotlin/Any?> com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|null[0]
+final class <#A: in kotlin/Any?> com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|null[0]
     final val dials // com.ditchoom.sansio/Reconnect.dials|{}dials[0]
         final fun <get-dials>(): kotlin/Int // com.ditchoom.sansio/Reconnect.dials.<get-dials>|<get-dials>(){}[0]
     final val per // com.ditchoom.sansio/Reconnect.per|{}per[0]
@@ -415,19 +417,19 @@ final class <#A: kotlin/Any?> com.ditchoom.sansio/Reconnect { // com.ditchoom.sa
 
     final object Companion { // com.ditchoom.sansio/Reconnect.Companion|null[0]
         final val Default // com.ditchoom.sansio/Reconnect.Companion.Default|{}Default[0]
-            final fun <get-Default>(): com.ditchoom.sansio/Reconnect<kotlin/Any> // com.ditchoom.sansio/Reconnect.Companion.Default.<get-Default>|<get-Default>(){}[0]
+            final fun <get-Default>(): com.ditchoom.sansio/Reconnect<kotlin/Any?> // com.ditchoom.sansio/Reconnect.Companion.Default.<get-Default>|<get-Default>(){}[0]
         final val Exponential // com.ditchoom.sansio/Reconnect.Companion.Exponential|{}Exponential[0]
-            final fun <get-Exponential>(): com.ditchoom.sansio/ReconnectDecide<kotlin/Any> // com.ditchoom.sansio/Reconnect.Companion.Exponential.<get-Exponential>|<get-Exponential>(){}[0]
+            final fun <get-Exponential>(): com.ditchoom.sansio/ReconnectDecide<kotlin/Any?> // com.ditchoom.sansio/Reconnect.Companion.Exponential.<get-Exponential>|<get-Exponential>(){}[0]
         final val Never // com.ditchoom.sansio/Reconnect.Companion.Never|{}Never[0]
-            final fun <get-Never>(): com.ditchoom.sansio/Reconnect<kotlin/Any> // com.ditchoom.sansio/Reconnect.Companion.Never.<get-Never>|<get-Never>(){}[0]
+            final fun <get-Never>(): com.ditchoom.sansio/Reconnect<kotlin/Any?> // com.ditchoom.sansio/Reconnect.Companion.Never.<get-Never>|<get-Never>(){}[0]
 
         final fun <#A2: kotlin/Any?> with(com.ditchoom.sansio/ReconnectDecide<#A2>): com.ditchoom.sansio/Reconnect<#A2> // com.ditchoom.sansio/Reconnect.Companion.with|with(com.ditchoom.sansio.ReconnectDecide<0:0>){0§<kotlin.Any?>}[0]
     }
 }
 
 final class <#A: kotlin/Any?> com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
-    constructor <init>(com.ditchoom.sansio/MachineFactory<#A>, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect<in #A>) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory<1:0>;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect<in|1:0>){}[0]
-    constructor <init>(com.ditchoom.sansio/MachineFactory<#A>, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect<in #A>, com.ditchoom.sansio/SessionWatch) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory<1:0>;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect<in|1:0>;com.ditchoom.sansio.SessionWatch){}[0]
+    constructor <init>(com.ditchoom.sansio/MachineFactory<#A>, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect<#A>) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory<1:0>;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect<1:0>){}[0]
+    constructor <init>(com.ditchoom.sansio/MachineFactory<#A>, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect<#A>, com.ditchoom.sansio/SessionWatch) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory<1:0>;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect<1:0>;com.ditchoom.sansio.SessionWatch){}[0]
 
     final val driven // com.ditchoom.sansio/Session.driven|{}driven[0]
         final fun <get-driven>(): com.ditchoom.sansio/Driven // com.ditchoom.sansio/Session.driven.<get-driven>|<get-driven>(){}[0]
@@ -435,6 +437,8 @@ final class <#A: kotlin/Any?> com.ditchoom.sansio/Session { // com.ditchoom.sans
         final fun <get-laneWake>(): com.ditchoom.sansio/LaneWake // com.ditchoom.sansio/Session.laneWake.<get-laneWake>|<get-laneWake>(){}[0]
     final val limits // com.ditchoom.sansio/Session.limits|{}limits[0]
         final fun <get-limits>(): com.ditchoom.sansio/Limits // com.ditchoom.sansio/Session.limits.<get-limits>|<get-limits>(){}[0]
+    final val slots // com.ditchoom.sansio/Session.slots|{}slots[0]
+        final fun <get-slots>(): kotlin/Int // com.ditchoom.sansio/Session.slots.<get-slots>|<get-slots>(){}[0]
 
     final fun abandon(com.ditchoom.sansio/Seq): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.abandon|abandon(com.ditchoom.sansio.Seq){}[0]
     final fun close(kotlin.time/Duration, com.ditchoom.sansio/ResetCode) // com.ditchoom.sansio/Session.close|close(kotlin.time.Duration;com.ditchoom.sansio.ResetCode){}[0]
@@ -442,8 +446,10 @@ final class <#A: kotlin/Any?> com.ditchoom.sansio/Session { // com.ditchoom.sans
     final fun isFull(kotlin/Long): kotlin/Boolean // com.ditchoom.sansio/Session.isFull|isFull(kotlin.Long){}[0]
     final fun layer(kotlin/Int): kotlin/Any // com.ditchoom.sansio/Session.layer|layer(kotlin.Int){}[0]
     final fun layerCount(): kotlin/Int // com.ditchoom.sansio/Session.layerCount|layerCount(){}[0]
+    final fun reach(com.ditchoom.sansio/Seq, com.ditchoom.sansio/Outcome): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.reach|reach(com.ditchoom.sansio.Seq;com.ditchoom.sansio.Outcome){}[0]
     final fun reservePlace(com.ditchoom.sansio/Op): kotlin/Long // com.ditchoom.sansio/Session.reservePlace|reservePlace(com.ditchoom.sansio.Op){}[0]
     final fun settle(com.ditchoom.sansio/Seq, com.ditchoom.sansio/Outcome): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.settle|settle(com.ditchoom.sansio.Seq;com.ditchoom.sansio.Outcome){}[0]
+    final fun slot(com.ditchoom.sansio/Seq): kotlin/Int // com.ditchoom.sansio/Session.slot|slot(com.ditchoom.sansio.Seq){}[0]
     final fun submit(com.ditchoom.sansio/Seq): com.ditchoom.sansio/Submit // com.ditchoom.sansio/Session.submit|submit(com.ditchoom.sansio.Seq){}[0]
     final inline fun <#A1: kotlin/Any?> reserve(com.ditchoom.sansio/Op, kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.sansio/End<#A>, #A1>, kotlin/Function1<com.ditchoom.sansio/Seq, #A1>): #A1 // com.ditchoom.sansio/Session.reserve|reserve(com.ditchoom.sansio.Op;kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.sansio.End<1:0>,0:0>;kotlin.Function1<com.ditchoom.sansio.Seq,0:0>){0§<kotlin.Any?>}[0]
     final inline fun <#A1: reified kotlin/Any, #B1: kotlin/Any?> capability(kotlin/Function1<#A1, #B1>, kotlin/Function0<#B1>): #B1 // com.ditchoom.sansio/Session.capability|capability(kotlin.Function1<0:0,0:1>;kotlin.Function0<0:1>){0§<kotlin.Any>;1§<kotlin.Any?>}[0]
@@ -495,6 +501,13 @@ final class com.ditchoom.sansio/CapacityOutOfRange : kotlin/IllegalArgumentExcep
         final fun <get-capacity>(): kotlin/Int // com.ditchoom.sansio/CapacityOutOfRange.capacity.<get-capacity>|<get-capacity>(){}[0]
 }
 
+final class com.ditchoom.sansio/Credit { // com.ditchoom.sansio/Credit|null[0]
+    constructor <init>() // com.ditchoom.sansio/Credit.<init>|<init>(){}[0]
+
+    final fun released(kotlin/Int, com.ditchoom.sansio/LaneWake) // com.ditchoom.sansio/Credit.released|released(kotlin.Int;com.ditchoom.sansio.LaneWake){}[0]
+    final fun take(): kotlin/Long // com.ditchoom.sansio/Credit.take|take(){}[0]
+}
+
 final class com.ditchoom.sansio/Fallback : com.ditchoom.sansio/Transport { // com.ditchoom.sansio/Fallback|null[0]
     final val clock // com.ditchoom.sansio/Fallback.clock|{}clock[0]
         final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.sansio/Fallback.clock.<get-clock>|<get-clock>(){}[0]
@@ -523,7 +536,7 @@ final class com.ditchoom.sansio/KindHasItsOwnLeaf : kotlin/IllegalArgumentExcept
         final fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/KindHasItsOwnLeaf.kind.<get-kind>|<get-kind>(){}[0]
 }
 
-final class com.ditchoom.sansio/LimitExceeded : com.ditchoom.sansio/NeverThis { // com.ditchoom.sansio/LimitExceeded|null[0]
+final class com.ditchoom.sansio/LimitExceeded : com.ditchoom.sansio/Failure.Rejected { // com.ditchoom.sansio/LimitExceeded|null[0]
     constructor <init>(com.ditchoom.sansio/Limit, kotlin/Long, kotlin/Long) // com.ditchoom.sansio/LimitExceeded.<init>|<init>(com.ditchoom.sansio.Limit;kotlin.Long;kotlin.Long){}[0]
 
     final val allowed // com.ditchoom.sansio/LimitExceeded.allowed|{}allowed[0]
@@ -778,8 +791,10 @@ final value class com.ditchoom.sansio/Next { // com.ditchoom.sansio/Next|null[0]
     final fun code(): com.ditchoom.sansio/ResetCode // com.ditchoom.sansio/Next.code|code(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Next.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Next.hashCode|hashCode(){}[0]
+    final fun kind(): kotlin/Int // com.ditchoom.sansio/Next.kind|kind(){}[0]
     final fun time(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio/Next.time|time(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Next.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.sansio/Nanos, #A1>, kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.sansio/ResetCode, #A1>): #A1 // com.ditchoom.sansio/Next.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.sansio.Nanos,0:0>;kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.sansio.ResetCode,0:0>){0§<kotlin.Any?>}[0]
     final inline fun <#A1: kotlin/Any?> fold(kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.sansio/Nanos, #A1>, kotlin/Function1<com.ditchoom.sansio/ResetCode, #A1>): #A1 // com.ditchoom.sansio/Next.fold|fold(kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.sansio.Nanos,0:0>;kotlin.Function1<com.ditchoom.sansio.ResetCode,0:0>){0§<kotlin.Any?>}[0]
 
     final object Companion { // com.ditchoom.sansio/Next.Companion|null[0]
@@ -787,11 +802,15 @@ final value class com.ditchoom.sansio/Next { // com.ditchoom.sansio/Next|null[0]
             final fun <get-CASE_ABORT>(): kotlin/Int // com.ditchoom.sansio/Next.Companion.CASE_ABORT.<get-CASE_ABORT>|<get-CASE_ABORT>(){}[0]
         final const val CASE_IDLE // com.ditchoom.sansio/Next.Companion.CASE_IDLE|{}CASE_IDLE[0]
             final fun <get-CASE_IDLE>(): kotlin/Int // com.ditchoom.sansio/Next.Companion.CASE_IDLE.<get-CASE_IDLE>|<get-CASE_IDLE>(){}[0]
+        final const val CASE_REOFFER // com.ditchoom.sansio/Next.Companion.CASE_REOFFER|{}CASE_REOFFER[0]
+            final fun <get-CASE_REOFFER>(): kotlin/Int // com.ditchoom.sansio/Next.Companion.CASE_REOFFER.<get-CASE_REOFFER>|<get-CASE_REOFFER>(){}[0]
         final const val CASE_WAKE // com.ditchoom.sansio/Next.Companion.CASE_WAKE|{}CASE_WAKE[0]
             final fun <get-CASE_WAKE>(): kotlin/Int // com.ditchoom.sansio/Next.Companion.CASE_WAKE.<get-CASE_WAKE>|<get-CASE_WAKE>(){}[0]
 
         final val Idle // com.ditchoom.sansio/Next.Companion.Idle|{}Idle[0]
             final fun <get-Idle>(): com.ditchoom.sansio/Next // com.ditchoom.sansio/Next.Companion.Idle.<get-Idle>|<get-Idle>(){}[0]
+        final val Reoffer // com.ditchoom.sansio/Next.Companion.Reoffer|{}Reoffer[0]
+            final fun <get-Reoffer>(): com.ditchoom.sansio/Next // com.ditchoom.sansio/Next.Companion.Reoffer.<get-Reoffer>|<get-Reoffer>(){}[0]
 
         final fun abort(com.ditchoom.sansio/ResetCode): com.ditchoom.sansio/Next // com.ditchoom.sansio/Next.Companion.abort|abort(com.ditchoom.sansio.ResetCode){}[0]
         final fun wakeAt(com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.sansio/Next.Companion.wakeAt|wakeAt(com.ditchoom.sansio.Nanos){}[0]

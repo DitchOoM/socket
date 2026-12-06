@@ -2,6 +2,7 @@ package consumer.smoke
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.InterfaceIndex
 import com.ditchoom.socket.MonitorCapability
 import com.ditchoom.socket.NetworkInterfaceInfo
@@ -30,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 object Smoke {
     fun apiSurface(): QuicOptions =
-        QuicOptions(alpnProtocols = listOf("h3"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
 
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */
     suspend fun connectAndGet(host: String, port: Int): Int =

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.NameResolution
 import com.ditchoom.socket.Resolution
@@ -57,10 +58,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class EarlyDataAlpnAndLimitVirtualTests {
     private fun options(
-        alpn: List<String> = listOf(PROTOCOL),
+        alpn: List<ApplicationProtocol> = listOf(PROTOCOL),
         bidirectional: Long = 100,
     ) = QuicOptions(
-        alpnProtocols = alpn,
+        applicationProtocols = alpn,
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
         enablePmtuDiscovery = false,
@@ -78,7 +79,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
             // Control: without early data the client offers both, and the handshake negotiates the server's.
             val control = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = QuicResumption.Resume(ticket)))
             pair.runUntil { control.connection.state.value is ConnectionPhase.Established }
-            assertEquals(OTHER_PROTOCOL, control.connection.negotiatedAlpn, "a client offering both negotiates this server's")
+            assertEquals(OTHER_PROTOCOL, control.connection.applicationProtocol, "a client offering both negotiates this server's")
 
             val resumption =
                 QuicResumption.ResumeWithEarlyData(
@@ -244,8 +245,8 @@ class EarlyDataAlpnAndLimitVirtualTests {
     }
 
     private companion object {
-        const val PROTOCOL = "resume-test"
-        const val OTHER_PROTOCOL = "other-proto"
+        val PROTOCOL = ApplicationProtocol("resume-test")
+        val OTHER_PROTOCOL = ApplicationProtocol("other-proto")
         const val REQUEST = "early-hello"
 
         /** The server's initial_max_streams_bidi, which the ticket remembers. */

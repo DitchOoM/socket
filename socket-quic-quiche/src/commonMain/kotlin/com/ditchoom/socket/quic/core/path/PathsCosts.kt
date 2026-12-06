@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.udp.SocketTicket
 @Confined
 internal class MoveCosts(
     private val q: QuicheConnRef,
+    private val peer: TowardPeer,
     ids: IdIssuer,
     random: SystemEntropy,
     factory: BufferFactory,
@@ -64,23 +65,20 @@ internal class MoveCosts(
     fun close(ticket: SocketTicket) = ask(SocketAsk.CloseSecond(ticket))
 
     /** The second endpoint [local] is left: its path's id retired, its socket closed (once the loop's own close: a no-op), spent. */
-    fun dropSecond(
-        local: LocalAddr,
-        id: LinkedId,
-    ) {
-        q.retire(id)
+    fun dropSecond(local: LocalAddr) {
+        peer.retire(local)
         close(local.socket)
         spend(local)
     }
 
     /** Ends [unfinished] ([dropSecond]): answers the endpoint the connection's path still leaves from. */
-    fun abandon(unfinished: Move.Unfinished): Linked =
+    fun abandon(unfinished: Move.Unfinished): LocalAddr =
         when (unfinished) {
             is Move.Asked -> unfinished.from.also { close(unfinished.ticket) }
             is Move.Probing ->
                 unfinished.from.also {
                     own.abandoned()
-                    dropSecond(unfinished.to.local, LinkedId.Seq(unfinished.to.dcidSeq))
+                    dropSecond(unfinished.to)
                 }
             is Move.Stranded ->
                 unfinished.from.also {
@@ -88,7 +86,7 @@ internal class MoveCosts(
                         Unprobed.ValidationFailed -> own.abandoned()
                         Unprobed.NoSpareId, Unprobed.MigrationRefused -> Unit
                     }
-                    dropSecond(unfinished.at, unfinished.id)
+                    dropSecond(unfinished.at)
                 }
         }
 

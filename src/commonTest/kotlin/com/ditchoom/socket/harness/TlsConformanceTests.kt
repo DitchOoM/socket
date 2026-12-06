@@ -4,11 +4,10 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.data.readBuffer
 import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
+import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.harnessHost
 import com.ditchoom.socket.isHarnessAvailable
 import com.ditchoom.socket.runTestNoTimeSkipping
@@ -31,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Skipped silently when the harness isn't running (see [isHarnessAvailable]).
  *
- * **Valid-path tests use `SocketOptions.tlsDefault()`** and exercise the
+ * **Valid-path tests use `TlsConfig.Default`** and exercise the
  * platform's default cert-validation path against the harness self-signed CA.
  * They **require the harness root CA** (`test-harness/tls/certs/ca.crt`) to be
  * trusted by the platform. Locally, no CA is injected, so these tests **fail**
@@ -55,7 +54,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * CI wires this automatically; see `.github/workflows/review.yaml`'s
  * "Trust harness CA" steps. The four *rejection* scenarios below have always
- * used `tlsDefault()` and don't depend on what's trusted.
+ * used `TlsConfig.Default` and don't depend on what's trusted.
  */
 class TlsConformanceTests {
     // ── valid ─────────────────────────────────────────────────────────────────
@@ -70,10 +69,11 @@ class TlsConformanceTests {
     fun tlsHarnessValidPassesWithDefault() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsValidPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Default,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
                 assertTrue(socket.isOpen, "TLS handshake against harness-valid should succeed")
             }
@@ -91,10 +91,11 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsValidPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { socket ->
                     val request =
                         "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
@@ -117,10 +118,11 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             assertFailsWith<SSLSocketException> {
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsSelfSignedPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { /* handshake must throw before lambda runs */ }
             }
         }
@@ -129,12 +131,13 @@ class TlsConformanceTests {
     fun tlsHarnessSelfSignedPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsSelfSignedPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsInsecure().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Insecure,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
-                assertTrue(socket.isOpen, "tlsInsecure() should accept the self-signed cert")
+                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the self-signed cert")
             }
         }
 
@@ -145,10 +148,11 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             assertFailsWith<SSLSocketException> {
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsExpiredPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { /* handshake must throw before lambda runs */ }
             }
         }
@@ -157,12 +161,13 @@ class TlsConformanceTests {
     fun tlsHarnessExpiredPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsExpiredPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsInsecure().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Insecure,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
-                assertTrue(socket.isOpen, "tlsInsecure() should accept the expired cert")
+                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the expired cert")
             }
         }
 
@@ -174,10 +179,11 @@ class TlsConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             // Cert SAN is `other.test`; we connect with `127.0.0.1` → hostname mismatch.
             assertFailsWith<SSLSocketException> {
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsWrongHostPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { /* handshake must throw before lambda runs */ }
             }
         }
@@ -189,13 +195,14 @@ class TlsConformanceTests {
             // Turning off only hostname verification still requires the cert to chain to a
             // trusted CA. Even after CI's CA-injection makes the harness root trusted, a
             // hostname-verify-only relaxation API isn't exposed on SocketOptions today;
-            // the full tlsInsecure() preset is the only available knob for this scenario.
-            ClientSocket.connect(
+            // the full TlsConfig.Insecure preset is the only available knob for this scenario.
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsWrongHostPort,
                 hostname = harnessHost(),
-                config = TransportConfig(tls = TlsConfig.INSECURE, io = IoTuning(tcpNoDelay = true), connectTimeout = 5.seconds),
+                tls = TlsConfig.Insecure,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
-                assertTrue(socket.isOpen, "tlsInsecure() should accept the wrong-host cert")
+                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the wrong-host cert")
             }
         }
 
@@ -206,10 +213,11 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             assertFailsWith<SSLSocketException> {
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = HarnessConfig.tlsUntrustedPort,
                     hostname = harnessHost(),
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
                 ) { /* handshake must throw before lambda runs */ }
             }
         }
@@ -218,12 +226,13 @@ class TlsConformanceTests {
     fun tlsHarnessUntrustedRootPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connect(
+            ClientSocket.connectTls(
                 port = HarnessConfig.tlsUntrustedPort,
                 hostname = harnessHost(),
-                config = TransportConfig.tlsInsecure().copy(connectTimeout = 5.seconds),
+                tls = TlsConfig.Insecure,
+                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
             ) { socket ->
-                assertTrue(socket.isOpen, "tlsInsecure() should accept the untrusted-root cert")
+                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the untrusted-root cert")
             }
         }
 }

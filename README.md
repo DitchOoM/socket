@@ -49,7 +49,7 @@ dependencies {
 }
 
 // Client — handshake completes before the block runs; connection closes on block exit.
-connectQuic("example.com", 443, QuicOptions(alpnProtocols = listOf("h3"))) { connection ->
+connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
     connection.openStream { stream ->
         stream.send.write(buf, SendEnd.Finish)          // read in place, never moved; you keep `buf` and free it
         // Scoped read: your block gets the bytes, the buffer is released on every exit path.
@@ -87,7 +87,7 @@ import com.ditchoom.socket.quic.trace.TraceSink
 
 val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions(
-    alpnProtocols = listOf("h3"),
+    applicationProtocols = listOf(ApplicationProtocol.H3),
     trace = Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
 )
 connectQuic("example.com", 443, opts) { connection -> /* … every packet is recorded … */ }

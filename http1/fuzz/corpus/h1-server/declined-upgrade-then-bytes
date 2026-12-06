@@ -1,0 +1,24 @@
+-PUT / HTTP/1.1
+Host: h
+Expect: 100.1 100 !ÿÿÿÿÿÿÿÿtinue
+
+```````````````````````102-contPUT / HTTP/1.1
+Host: ;h
+Con8tent-Lzength: HTHT*P/1.1 100 Contÿÿÿÿÿtinue
+
+```````````````````````102-contPUT / HTTP/1.1
+Host: ;h
+Con8tent-Lzength: HTHT*P/1.1 100 Continue
+
+`````````````````````UTG /ws, HTTP/1.1
+Host: h
+Upgrade: wgginue
+
+`````````````````````UTG /ws, HTTP/1.1
+Host: h
+Upgrade: wggth: 2
+
+ºade
+fra_____m / HTTP/1.1
+Host: ;h
+Con8t:````````10c

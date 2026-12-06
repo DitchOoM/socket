@@ -81,7 +81,7 @@ internal class MoveValidation(
         stranded: Move.Stranded,
     ): PathStep {
         if (stranded.why == Unprobed.ValidationFailed && events.verdict(stranded.at.key) == PathVerdict.Validated) {
-            return migrate(now, stranded.from, stranded.at, stranded.id, stranded.retry.failed, stranded.toward)
+            return migrate(now, stranded.from, stranded.at, stranded.retry.failed, stranded.toward)
         }
         if (now.value < stranded.retry.due.value) return PathStep.Steady
         if (stranded.retry.failed >= ABANDON_AFTER_FAILURES && state.carryingHeard == Answered.Yes) {
@@ -91,13 +91,12 @@ internal class MoveValidation(
         costs.topUp(PushTurn.Held)
         val hearing = ears.judge(now)
         return when (stranded.why) {
-            Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, LinkedId.None, stranded.retry.failed, stranded.toward)
+            Unprobed.MigrationRefused -> migrate(now, stranded.from, stranded.at, stranded.retry.failed, stranded.toward)
             Unprobed.NoSpareId, Unprobed.ValidationFailed -> {
                 when (val probed = peer.probe(stranded.at)) {
                     is ProbeOutcome.Probed -> {
                         state.validating()
-                        val linked = Linked(stranded.at, probed.dcidSeq)
-                        state.stands(Move.Probing(stranded.from, linked, stranded.retry.failed, q.cadenceFrom(now), stranded.toward))
+                        state.stands(Move.Probing(stranded.from, stranded.at, stranded.retry.failed, q.cadenceFrom(now), stranded.toward))
                     }
                     is ProbeOutcome.Rejected -> {
                         if (stranded.why == Unprobed.NoSpareId && probed.endsMove(hearing) && stranded.toward.need == Need.Required) {
@@ -115,9 +114,9 @@ internal class MoveValidation(
         now: Nanos,
         probing: Move.Probing,
     ): PathStep =
-        when (events.verdict(probing.to.local.key)) {
+        when (events.verdict(probing.to.key)) {
             PathVerdict.Validated ->
-                migrate(now, probing.from, probing.to.local, LinkedId.Seq(probing.to.dcidSeq), probing.failed, probing.toward)
+                migrate(now, probing.from, probing.to, probing.failed, probing.toward)
             PathVerdict.Failed -> giveUp(now, probing)
             PathVerdict.Undecided -> tend(now, probing)
             PathVerdict.Unreadable -> PathStep.Steady
@@ -130,7 +129,7 @@ internal class MoveValidation(
     ): PathStep {
         if (now.value >= probing.cadence.abandonAt.value) return giveUp(now, probing)
         if (now.value < probing.cadence.challengeDue.value) return PathStep.Steady
-        return when (peer.probe(probing.to.local)) {
+        return when (peer.probe(probing.to)) {
             is ProbeOutcome.Probed -> {
                 state.stands(Move.Probing(probing.from, probing.to, probing.failed, probing.cadence.challenged(now), probing.toward))
                 PathStep.Challenged
@@ -152,32 +151,30 @@ internal class MoveValidation(
             return PathStep.Abandoned
         }
         val retry = validationRetryAt(now, probing.failed + 1)
-        val id = LinkedId.Seq(probing.to.dcidSeq)
-        state.stands(Move.Stranded(probing.from, probing.to.local, Unprobed.ValidationFailed, retry, id, probing.toward))
+        state.stands(Move.Stranded(probing.from, probing.to, Unprobed.ValidationFailed, retry, probing.toward))
         return PathStep.ProbeFailed
     }
 
     /** quiche migrates to [to]'s validated path, and the loop is asked to promote its socket; one it refuses is retried. */
     private fun migrate(
         now: Nanos,
-        from: Linked,
+        from: LocalAddr,
         to: LocalAddr,
-        id: LinkedId,
         failed: Int,
         toward: MoveWanted,
     ): PathStep {
         // Read while the path the move leaves is still quiche's active one.
         val drain = q.leftDrain()
-        return when (val migrated = peer.migrate(to)) {
+        return when (peer.migrate(to)) {
             is MigrateOutcome.Migrated -> {
                 costs.promote(to.socket, drain)
-                state.stands(Move.Landing(from, Linked(to, migrated.dcidSeq), toward))
+                state.stands(Move.Landing(from, to, toward))
                 silence.newPath(now)
                 PathStep.Migrated
             }
             is MigrateOutcome.Rejected -> {
-                q.retire(id)
-                state.stands(Move.Stranded(from, to, Unprobed.MigrationRefused, q.retryAt(now, failed + 1), LinkedId.None, toward))
+                peer.retire(to)
+                state.stands(Move.Stranded(from, to, Unprobed.MigrationRefused, q.retryAt(now, failed + 1), toward))
                 PathStep.Steady
             }
         }

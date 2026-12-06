@@ -112,13 +112,18 @@ class WildcardBindPortOwnershipTests {
         sender.configureBlocking(false)
         sender.send(ByteBuffer.wrap(byteArrayOf(1, 2, 3, 4)), InetSocketAddress("127.0.0.1", port))
 
-        // The datagram is on loopback and already queued by the time send() returns; a single read of
-        // each non-blocking socket is enough to say which one the kernel chose.
+        // Both sockets are read until one of them has the datagram: which one the kernel chose is read once it
+        // delivered, however long a loaded host took to.
         val toThief = ByteBuffer.allocate(64)
         val toDualStack = ByteBuffer.allocate(64)
-        Thread.sleep(50)
-        val thiefGot = thief.receive(toThief) != null
-        val dualStackGot = dualStack.receive(toDualStack) != null
+        val deadline = System.nanoTime() + DELIVERY_GUARD_NANOS
+        var thiefGot = false
+        var dualStackGot = false
+        while (!thiefGot && !dualStackGot && System.nanoTime() < deadline) {
+            thiefGot = thief.receive(toThief) != null
+            dualStackGot = dualStack.receive(toDualStack) != null
+            if (!thiefGot && !dualStackGot) Thread.onSpinWait()
+        }
 
         assertTrue(
             thiefGot && !dualStackGot,
@@ -150,4 +155,9 @@ class WildcardBindPortOwnershipTests {
                 datagram.payload.readByteArray(datagram.payload.remaining()).decodeToString(),
             )
         }
+
+    private companion object {
+        /** A hang guard: a datagram on loopback reaches one of the two sockets long before this. */
+        const val DELIVERY_GUARD_NANOS = 5_000_000_000L
+    }
 }

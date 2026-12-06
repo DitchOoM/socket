@@ -1,5 +1,6 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.QuicConnection
@@ -33,14 +34,14 @@ class Http3Server internal constructor(
  * [qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions; 0 (default) is static-only.
  * With [QuicOptions.enableEarlyData], a request that arrived as 0-RTT runs at once when [replaySafety]
  * says replaying it is harmless, and after the handshake is confirmed otherwise.
- * [quicOptions] defaults to the `h3` ALPN — keep `"h3"` in [QuicOptions.alpnProtocols] for HTTP/3. The
+ * [quicOptions] defaults to the `h3` ALPN — keep [ApplicationProtocol.H3] in [QuicOptions.applicationProtocols] for HTTP/3. The
  * default host `::` binds both families.
  */
 suspend fun <R> withHttp3Server(
     port: Int = 0,
     tlsConfig: QuicTlsConfig,
     host: String = ANY_ADDRESS,
-    quicOptions: QuicOptions = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN)),
+    quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
     connectionOptions: TransportConfig = TransportConfig(),
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
@@ -60,7 +61,7 @@ suspend fun <R> withHttp3Server(
     port: Int = 0,
     certificate: PeerCertificate,
     host: String = ANY_ADDRESS,
-    quicOptions: QuicOptions = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN)),
+    quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
     connectionOptions: TransportConfig = TransportConfig(),
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
@@ -107,10 +108,10 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * serveQuic(tls, QuicOptions(listOf("h3", "my-proto"))) { listener ->
+ * serveQuic(tls, QuicOptions(listOf(ApplicationProtocol.H3, ApplicationProtocol("my-proto")))) { listener ->
  *     listener.handleConnections { connection ->
- *         when (connection.handshake.negotiatedAlpn) {
- *             "h3" -> connection.serveHttp3(onRequest = { /* … */ })
+ *         when (connection.handshake.applicationProtocol) {
+ *             ApplicationProtocol.H3 -> connection.serveHttp3(onRequest = { /* … */ })
  *             else -> { /* raw QUIC streams/datagrams */ }
  *         }
  *     }
@@ -120,7 +121,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * Bootstraps the server control + (optionally) QPACK streams and hands each request stream to [onRequest].
  * HTTP/3 handles every stream the client opens, so the connection is HTTP/3's from here. Returns how the
  * connection ended, once it has and every request handler has returned. Because the caller builds the
- * [QuicOptions], keep `"h3"` in the ALPN offer and let the client open unidirectional streams.
+ * [QuicOptions], keep [ApplicationProtocol.H3] in the ALPN offer and let the client open unidirectional streams.
  *
  * @throws com.ditchoom.socket.quic.QuicStreamsAlreadyHandledException when another call handles the
  *   connection's streams.

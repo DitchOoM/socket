@@ -1,0 +1,647 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.socket.sansio
+
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.End
+import com.ditchoom.sansio.EndDetail
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.Limit
+import com.ditchoom.sansio.Machine
+import com.ditchoom.sansio.Mark
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Outlet
+import com.ditchoom.sansio.PeerReason
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.ResetCode
+import com.ditchoom.sansio.Want
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.io.ChunkMemory
+import com.ditchoom.socket.io.ReceiveChunk
+import com.ditchoom.socket.io.ReceiveChunkPool
+
+/** The pump's bounds for one link. */
+internal class PumpBounds(
+    /** One receive chunk; what one read can fill. */
+    val chunkBytes: Int,
+    /** Receive chunks alive at once (read into, or held by kept slices): `chunks * chunkBytes` bounds held bytes. */
+    val chunks: Int,
+    /** The most bytes a machine can ask to see in one piece. */
+    val maxMessageBytes: Long,
+    /** Each of the two staging buffers small output is written into. */
+    val stagingBytes: Int,
+    /** Bodies linked by reference and not yet written. */
+    val maxQueuedSendBytes: Long,
+)
+
+/** A machine read outside the bytes it was offered. A bug in the machine, never the link's. */
+internal class ReadPastOffered(
+    val position: Int,
+    val head: Int,
+    val tail: Int,
+) : IllegalStateException()
+
+/** A machine kept more than was left of what it was offered. */
+internal class KeptPastOffered(
+    val length: Int,
+    val unread: Int,
+) : IllegalArgumentException()
+
+/** A machine wrote outside the room it was lent. */
+internal class WrotePastRoom(
+    val position: Int,
+    val start: Int,
+) : IllegalStateException()
+
+/** A machine wrote after cutting [Mark.Finished]. */
+internal class WroteAfterFinished : IllegalStateException()
+
+/**
+ * The sans-io contract's Spin rule, broken by `Next.Reoffer`: asked again after a re-offer that read no byte and was
+ * handed no mark, with [unread] bytes unread. The detail of the violation the lane ends with. A bug in the machine.
+ */
+internal class ReofferSpin(
+    val unread: Int,
+) : IllegalStateException(),
+    EndDetail {
+    override fun toString(): String = "ReofferSpin(unread=$unread)"
+}
+
+/**
+ * The sans-io contract's Spin rule, broken by `Want.Hold`: held and released [rounds] times in one turn, [unread]
+ * bytes still unread. The detail of the violation the lane ends with. A bug in the machine.
+ */
+internal class HoldSpin(
+    val rounds: Int,
+    val unread: Int,
+) : IllegalStateException(),
+    EndDetail {
+    override fun toString(): String = "HoldSpin(rounds=$rounds, unread=$unread)"
+}
+
+/**
+ * The pump's lane: everything that touches the session's machine, on one thread at a time and never suspending. It
+ * hosts the machine as `MachineHarness` does (the kit's reference host), over a real link: the driver ([pumpSession])
+ * runs a turn for each batch of events and does the I/O the lane asks for.
+ *
+ * Inbound: bytes are read into pooled receive chunks. What the machine leaves unread stays where it is and is offered
+ * again with the next bytes (or at once, after a flush that answers `Next.Reoffer`); when a chunk has no room left, the unread bytes move to the front of a fresh one (one
+ * copy, and only of a partial unit). A unit the machine wants whole that is larger than a chunk gets a one-off chunk of
+ * its size, up to [PumpBounds.maxMessageBytes]. No read is asked for while the machine holds its input, after it
+ * stopped, or while every chunk is held: the peer is then held back by the link's own flow control.
+ *
+ * Outbound: the machine writes into one of two staging buffers; while the other is being written, it fills this one,
+ * and when it is full the machine sees zero room. A linked body that fits the room is copied into it; a larger one is
+ * queued by reference behind what was written, up to [PumpBounds.maxQueuedSendBytes], and goes out in the same gather.
+ *
+ * Allocation-free per message once warm.
+ */
+@OptIn(InternalSocketApi::class)
+internal class PumpLane(
+    private val machine: Machine,
+    private val link: PumpLink,
+    private val pool: ReceiveChunkPool,
+    private val memory: ChunkMemory,
+    private val bounds: PumpBounds,
+    stagingA: PlatformBuffer,
+    stagingB: PlatformBuffer,
+    /** Wakes the lane: what a release of a slice kept with a credit calls. Any thread. */
+    private val wake: LaneWake,
+) {
+    // ── how the link ended, once it has ────────────────────────────────────────────────────────────────────────────
+    var phase: LanePhase = LanePhase.Open
+        private set
+
+    /** Meaningful once [phase] is not [LanePhase.Open]. */
+    lateinit var end: End<*>
+        private set
+
+    /** The code the machine aborted with; meaningful once [phase] is [LanePhase.Aborted]. */
+    var abortCode: ResetCode = ResetCode(0)
+        private set
+
+    /** The time the machine last asked to be called at, or [NEVER]. */
+    var wakeAt: Long = NEVER
+        private set
+
+    // ── inbound ────────────────────────────────────────────────────────────────────────────────────────────────────
+    private var rx: ReceiveChunk? = null
+    private lateinit var rxView: PlatformBuffer
+    private lateinit var rxReadView: PlatformBuffer
+    private val laneViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
+    private val readViews = arrayOfNulls<PlatformBuffer>(pool.capacity)
+    private val viewOwners = arrayOfNulls<ReceiveChunk>(pool.capacity)
+    private var head = 0
+    private var tail = 0
+    private var fresh = 0
+    private var want: Want = Want.More
+    private var holding = Holding.Offering
+    private var input = Input.Open
+
+    // Bytes read or kept plus marks handed over, ever: what a re-offer must move to be progress.
+    private var progress = 0L
+
+    // [progress] when the last flush answered `Next.Reoffer`, until the flush after it; else [NO_REOFFER].
+    private var reofferedAt = NO_REOFFER
+    private var reading = Io.Idle
+
+    /** Where the read now granted writes. Valid while a read is granted. */
+    val readInto: WriteBuffer get() = rxReadView
+
+    /** Reports of the read in flight; posted to the lane as [READ]. */
+    val reads: ReadResult = ReadResult()
+
+    // ── outbound ───────────────────────────────────────────────────────────────────────────────────────────────────
+    private var fill: Staging = Staging(stagingA)
+    private var spare: Staging = Staging(stagingB)
+    private var flight: Staging = spare
+    private var batch = ArrayList<ReadBuffer>()
+    private var inFlight = ArrayList<ReadBuffer>()
+    private var linkedQueued = 0L
+    private var linkedInFlight = 0L
+    private var writing = Io.Idle
+    private var ours = Ours.Open
+
+    /** The segments of the write now granted, in order. Valid while it is. */
+    val writeSegments: List<ReadBuffer> get() = inFlight
+
+    /** Whether the write now granted is our end ([PumpLink.finish]) rather than [writeSegments]. */
+    val writeIsFinish: Boolean get() = writing == Io.Finishing
+
+    /** Reports of the write in flight; posted to the lane as [WRITTEN]. */
+    val writes: WriteResult = WriteResult()
+
+    private val inlet =
+        object : Inlet {
+            override val bytes: ReadBuffer get() = rxView
+
+            override fun keep(length: Int): Kept {
+                val at = keepAt(length)
+                return rx!!.keep(at, length).also { rxView.position(at + length) }
+            }
+
+            override fun keep(
+                length: Int,
+                credit: Credit,
+            ): Kept {
+                val at = keepAt(length)
+                return rx!!.keep(at, length, credit, wake).also { rxView.position(at + length) }
+            }
+
+            private fun keepAt(length: Int): Int {
+                val at = rxView.position()
+                val unread = rxView.limit() - at
+                if (length < 0 || length > unread) throw KeptPastOffered(length, unread)
+                return at
+            }
+        }
+
+    private val outlet =
+        object : Outlet {
+            override fun buffer(): WriteBuffer {
+                if (ours != Ours.Open) throw WroteAfterFinished()
+                return fill.buffer
+            }
+
+            override fun cut(mark: Mark) {
+                if (ours != Ours.Open) throw WroteAfterFinished()
+                if (mark == Mark.Finished) ours = Ours.FinishOwed
+            }
+
+            override fun link(
+                body: ChainedBytes,
+                mark: Mark,
+            ): Put {
+                if (ours != Ours.Open) throw WroteAfterFinished()
+                val size = body.remaining()
+                val buffer = fill.buffer
+                if (size <= buffer.remaining()) {
+                    buffer.write(body)
+                } else {
+                    if (linkedQueued + linkedInFlight + size > bounds.maxQueuedSendBytes) return Put.Full
+                    fill.cutInto(batch)
+                    batch.add(body)
+                    linkedQueued += size
+                }
+                cut(mark)
+                return Put.Taken
+            }
+        }
+
+    // ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** The link is up and the session [Machine] was told: its first flush. */
+    fun start(now: Nanos) {
+        hostTurn(now)
+    }
+
+    /** One turn for the events in [bits] (see [READ] and its siblings). */
+    fun turn(
+        bits: Int,
+        now: Nanos,
+    ) {
+        if (bits and READ != 0) readDone(now)
+        if (bits and WRITTEN != 0) writeDone(now)
+        if (phase != LanePhase.Open) return
+        hostTurn(now)
+    }
+
+    /**
+     * Asks for the next read when one is due: answers [Grant.Go] with [readInto] ready, [Grant.Starved] when every
+     * chunk is held (a release posts [RECYCLED]), or [Grant.No]. May end the link with an overrun.
+     */
+    fun grantRead(now: Nanos): Grant {
+        if (phase != LanePhase.Open || reading != Io.Idle) return Grant.No
+        // Stopped: read on, dropping what comes, to see the peer finish.
+        val atLeast =
+            when (input) {
+                Input.Open -> if (holding == Holding.Held) return Grant.No else want.fold({ 1 }, { it }, { 1 }, { 1 })
+                Input.Stopped -> 1
+                else -> return Grant.No
+            }
+        val current = rx
+        if (current == null) {
+            adopt(acquire() ?: return Grant.Starved)
+        } else if (tail == rxView.capacity || head + atLeast > rxView.capacity) {
+            val unread = tail - head
+            val needed = maxOf(atLeast, unread + 1).toLong()
+            if (needed > bounds.maxMessageBytes) {
+                endWith(End.Failed.Bound.Overrun(Limit.MessageBytes, bounds.maxMessageBytes), now)
+                return Grant.No
+            }
+            val next =
+                if (needed <= bounds.chunkBytes) {
+                    acquire() ?: return Grant.Starved
+                } else {
+                    oversize(maxOf(needed, minOf(unread * 2L, bounds.maxMessageBytes)).toInt())
+                }
+            relocate(current, next, pooled = needed <= bounds.chunkBytes)
+        }
+        rxReadView.setLimit(rxReadView.capacity)
+        rxReadView.position(tail)
+        reading = Io.Busy
+        return Grant.Go
+    }
+
+    /** Asks for the next write: [Grant.Go] with [writeSegments] (or [writeIsFinish]) ready, or [Grant.No]. */
+    fun grantWrite(): Grant {
+        if (phase != LanePhase.Open || writing != Io.Idle) return Grant.No
+        if (fill.pending() || batch.isNotEmpty()) {
+            fill.cutInto(batch)
+            val list = inFlight
+            inFlight = batch
+            batch = list
+            linkedInFlight = linkedQueued
+            linkedQueued = 0
+            flight = fill
+            fill = spare
+            spare = flight
+            fill.reset()
+            writing = Io.Busy
+            return Grant.Go
+        }
+        if (ours == Ours.FinishOwed) {
+            ours = Ours.Finishing
+            writing = Io.Finishing
+            return Grant.Go
+        }
+        return Grant.No
+    }
+
+    /** Releases what the lane holds. Called once, after the link closed and every read and write returned. */
+    fun release() {
+        rx?.release()
+        rx = null
+    }
+
+    /** The bits the driver passes to [turn]. */
+    companion object {
+        const val READ = 1
+        const val WRITTEN = 2
+        const val WAKE = 4
+        const val TIMER = 8
+        const val RECYCLED = 16
+        const val NEVER = Long.MAX_VALUE
+    }
+
+    // ── the host's turn, as MachineHarness runs it ─────────────────────────────────────────────────────────────────
+
+    private fun hostTurn(now: Nanos) {
+        var rounds = 0
+        while (phase == LanePhase.Open) {
+            offer(now)
+            if (phase != LanePhase.Open) return
+            flushOnce(now)
+            val released = holding == Holding.Released
+            if (released) holding = Holding.Offering
+            // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
+            if (reofferedAt != NO_REOFFER) continue
+            if (!released || !(tail > head || input == Input.PeerFinished)) return
+            // A machine that holds and releases forever with bytes unread breaks the Spin rule, as the kit's harness says.
+            if (++rounds > MAX_ROUNDS) return spun(HoldSpin(MAX_ROUNDS, tail - head), now)
+        }
+    }
+
+    private fun offer(now: Nanos) {
+        while (phase == LanePhase.Open && holding == Holding.Offering) {
+            val unread = tail - head
+            val markPending = input == Input.PeerFinished
+            if (unread == 0 && !markPending) return
+            if (input == Input.Stopped || input == Input.StoppedPeerDone) return
+            val wanted = want.fold({ fresh > 0 || reofferedAt != NO_REOFFER }, { unread >= it }, { true }, { false })
+            if (!wanted && !markPending) return
+            if (rx == null) {
+                // Nothing was ever read: the peer finished at once. Offer the mark on an empty view.
+                adopt(acquire() ?: return)
+            }
+            rxView.setLimit(tail)
+            rxView.position(head)
+            fresh = 0
+            val mark = if (markPending) Mark.Finished else Mark.None
+            val answer = machine.onBytes(inlet, mark, now)
+            val at = rxView.position()
+            if (at < head || at > tail) throw ReadPastOffered(at, head, tail)
+            val consumed = at - head
+            head = at
+            if (consumed > 0 || markPending) progress++
+            if (markPending) input = Input.FinishOffered
+            want = answer
+            answer.fold({ }, { }, { holding = Holding.Held }, { code -> stopReading(code) })
+            val left = tail - head
+            val again = answer.fold({ false }, { it <= left }, { false }, { false })
+            // Asked again for bytes it was just shown and took none of: wait for more rather than spin.
+            if (!again || consumed == 0) return
+        }
+    }
+
+    private fun stopReading(code: ResetCode) {
+        input = Input.Stopped
+        head = tail
+        link.stop(code)
+    }
+
+    private fun flushOnce(now: Nanos) {
+        val start = fill.buffer.position()
+        val follows = reofferedAt
+        reofferedAt = NO_REOFFER
+        val next = machine.onFlush(outlet, now)
+        if (fill.buffer.position() < start) throw WrotePastRoom(fill.buffer.position(), start)
+        if (holding == Holding.Held) holding = Holding.Released
+        next.fold(
+            { wakeAt = NEVER },
+            { wakeAt = it.raw },
+            {
+                wakeAt = NEVER
+                // Asked again after a re-offer that moved nothing: the Spin rule, as the kit's harness says.
+                if (follows == progress) spun(ReofferSpin(tail - head), now) else reofferedAt = progress
+            },
+            { code ->
+                abortCode = code
+                endWith(End.ByUs.Reset(code), now, LanePhase.Aborted)
+            },
+        )
+        if (phase == LanePhase.Open) bothFinished(now)
+    }
+
+    /** The machine broke the Spin rule: end the lane with a violation naming it, and reset the link. */
+    private fun spun(
+        rule: EndDetail,
+        now: Nanos,
+    ) = endWith(End.Failed.Protocol.Violation(Unit, rule), now, LanePhase.Aborted)
+
+    private fun bothFinished(now: Nanos) {
+        if ((input == Input.FinishOffered || input == Input.StoppedPeerDone) && ours == Ours.Finished) {
+            endWith(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty), now)
+        }
+    }
+
+    private fun endWith(
+        how: End<*>,
+        now: Nanos,
+        phase: LanePhase = LanePhase.Ended,
+    ) {
+        if (this.phase != LanePhase.Open) return
+        this.phase = phase
+        end = how
+        machine.onEnd(how, now)
+    }
+
+    /** The link ended on its own with [how] (cancelled, or an end the driver found): ends the machine once. */
+    fun linkEnded(
+        how: End<*>,
+        now: Nanos,
+    ) = endWith(how, now)
+
+    // ── reads and writes done ──────────────────────────────────────────────────────────────────────────────────────
+
+    private fun readDone(now: Nanos) {
+        reading = Io.Idle
+        when (reads.kind) {
+            Outcome.Bytes -> {
+                val n = reads.count
+                if (input == Input.Stopped) {
+                    head = tail
+                } else {
+                    tail += n
+                    fresh += n
+                }
+            }
+            Outcome.Finished ->
+                input =
+                    when (input) {
+                        Input.Open -> Input.PeerFinished
+                        Input.Stopped -> Input.StoppedPeerDone
+                        else -> input
+                    }
+            Outcome.Ended -> endWith(reads.end, now)
+        }
+    }
+
+    private fun writeDone(now: Nanos) {
+        val was = writing
+        writing = Io.Idle
+        when (writes.kind) {
+            Outcome.Ended -> {
+                endWith(writes.end, now)
+                return
+            }
+            else -> Unit
+        }
+        if (was == Io.Finishing) {
+            ours = Ours.Finished
+            bothFinished(now)
+        } else {
+            inFlight.clear()
+            linkedInFlight = 0
+            flight.reset()
+        }
+    }
+
+    // ── receive chunks ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun acquire(): ReceiveChunk? = pool.acquire({ it }, { null }, { null })
+
+    /** A one-off chunk of [size] bytes, freed when its last holder lets go. */
+    private fun oversize(size: Int): ReceiveChunk {
+        val once = ReceiveChunkPool(size, 1, memory)
+        val chunk = once.acquire({ it }, { throw IllegalStateException() }, { throw IllegalStateException() })
+        once.close()
+        return chunk
+    }
+
+    /** Takes [chunk] (from the pool) as the current one, empty. */
+    private fun adopt(chunk: ReceiveChunk) {
+        rx = chunk
+        setViews(chunk, pooled = true)
+        head = 0
+        tail = 0
+    }
+
+    /** Moves the unread bytes of [from] to the front of [to] and lets go of [from]. */
+    private fun relocate(
+        from: ReceiveChunk,
+        to: ReceiveChunk,
+        pooled: Boolean,
+    ) {
+        val unread = tail - head
+        rxView.setLimit(tail)
+        rxView.position(head)
+        val target = to.buffer
+        target.position(0)
+        target.setLimit(target.capacity)
+        target.write(rxView)
+        rx = to
+        setViews(to, pooled)
+        head = 0
+        tail = unread
+        from.release()
+    }
+
+    /** Points the lane's and the reader's views at [chunk]; a pooled chunk's views are made once and reused. */
+    private fun setViews(
+        chunk: ReceiveChunk,
+        pooled: Boolean,
+    ) {
+        val i = chunk.index
+        if (pooled && viewOwners[i] === chunk) {
+            rxView = laneViews[i]!!
+            rxReadView = readViews[i]!!
+            return
+        }
+        rxView = wholeView(chunk.buffer)
+        rxReadView = wholeView(chunk.buffer)
+        if (pooled) {
+            laneViews[i] = rxView
+            readViews[i] = rxReadView
+            viewOwners[i] = chunk
+        }
+    }
+
+    /** A staging buffer and the segments of it already cut into a batch. */
+    private class Staging(
+        val buffer: PlatformBuffer,
+    ) {
+        private val views = ArrayList<PlatformBuffer>()
+        private var used = 0
+
+        /** Where the bytes not yet cut into a batch start. */
+        private var cutAt = 0
+
+        fun pending(): Boolean = buffer.position() > cutAt
+
+        /** Adds the bytes written since the last cut to [batch] as one segment. */
+        fun cutInto(batch: MutableList<ReadBuffer>) {
+            val end = buffer.position()
+            if (end == cutAt) return
+            if (used == views.size) views.add(wholeView(buffer))
+            val view = views[used++]
+            view.setLimit(end)
+            view.position(cutAt)
+            batch.add(view)
+            cutAt = end
+        }
+
+        fun reset() {
+            used = 0
+            cutAt = 0
+            buffer.position(0)
+            buffer.setLimit(buffer.capacity)
+        }
+    }
+
+    /** What a read reported. Written by the reading coroutine, read by the lane after [READ] is posted. */
+    class ReadResult : LinkReads {
+        var kind: Outcome = Outcome.Bytes
+        var count = 0
+        lateinit var end: End<*>
+
+        override fun bytes(count: Int) {
+            this.count = count
+            kind = Outcome.Bytes
+        }
+
+        override fun finished() {
+            kind = Outcome.Finished
+        }
+
+        override fun ended(end: End<*>) {
+            this.end = end
+            kind = Outcome.Ended
+        }
+    }
+
+    /** What a write reported. Written by the writing coroutine, read by the lane after [WRITTEN] is posted. */
+    class WriteResult : LinkWrites {
+        var kind: Outcome = Outcome.Bytes
+        lateinit var end: End<*>
+
+        override fun written() {
+            kind = Outcome.Bytes
+        }
+
+        override fun ended(end: End<*>) {
+            this.end = end
+            kind = Outcome.Ended
+        }
+    }
+
+    enum class Outcome { Bytes, Finished, Ended }
+
+    enum class Grant { Go, Starved, No }
+
+    private enum class Holding { Offering, Held, Released }
+
+    /** The peer's direction: open; finished with the mark not yet offered; offered; stopped by us; stopped and finished. */
+    private enum class Input { Open, PeerFinished, FinishOffered, Stopped, StoppedPeerDone }
+
+    private enum class Ours { Open, FinishOwed, Finishing, Finished }
+
+    private enum class Io { Idle, Busy, Finishing }
+}
+
+/** Where a lane is: open, ended by the link or the machine, or aborted by the machine (the link is reset). */
+internal enum class LanePhase { Open, Ended, Aborted }
+
+private const val MAX_ROUNDS = 10_000
+
+private const val NO_REOFFER = -1L
+
+/** A view over all of [buffer], sharing its memory. */
+internal fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
+    val position = buffer.position()
+    val limit = buffer.limit()
+    buffer.position(0)
+    buffer.setLimit(buffer.capacity)
+    val view = buffer.slice()
+    buffer.setLimit(limit)
+    buffer.position(position)
+    return view
+}

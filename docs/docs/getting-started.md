@@ -23,7 +23,7 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 
 ## Requirements
 
-- **JDK 21** for building (configured via Gradle toolchain)
+- **JDK 25** for building (configured via Gradle toolchain); the published JVM artifacts run on JDK 17+
 - **Kotlin 2.0+** (Kotlin Multiplatform)
 - **macOS** required for building Apple targets
 

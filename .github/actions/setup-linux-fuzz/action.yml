@@ -31,10 +31,10 @@ runs:
     # same directory the explicit restore below reads, so enabling both stored that tree a SECOND
     # time per run under a `setup-java-Linux-x64-gradle-*` key (measured 265MB). Same removal
     # build-linux.yaml / linux-quiche-env already made.
-    - name: Set up JDK 21
+    - name: Set up JDK 25
       uses: ./.github/actions/setup-jdk
       with:
-        java-version: '21'
+        java-version: '25'
 
     # RESTORE-ONLY, and the key is copied byte-for-byte from the `Restore Gradle build outputs` step
     # of build-linux.yaml's `natives` job. `natives` is the single writer; these lanes fan out to
@@ -130,9 +130,10 @@ runs:
     # not built binaries), so it is cached directly — turning a ~3-5 min `cargo install cargo-fuzz`
     # into a near-instant restore, which is what makes fanning the ASAN lanes out cheap.
     # NO restore-keys: a prefix fallback would hand back a binary built for a different pin.
-    - name: Cache cargo-fuzz binary
+    - name: Restore cargo-fuzz binary
+      id: restore_cargo_fuzz
       if: inputs.cargo-fuzz == 'true'
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cargo/bin/cargo-fuzz
         key: cargo-fuzz-bin-${{ runner.os }}-v1
@@ -144,3 +145,11 @@ runs:
         rustup toolchain install nightly --profile minimal
         # Skip the (slow) compile when the cache above restored the binary.
         command -v cargo-fuzz >/dev/null 2>&1 || cargo install cargo-fuzz --locked
+
+    # Never from a ci/** push: its entry would sit in a ref scope no other run reads.
+    - name: Save cargo-fuzz binary
+      if: inputs.cargo-fuzz == 'true' && steps.restore_cargo_fuzz.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/ci/')
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cargo/bin/cargo-fuzz
+        key: cargo-fuzz-bin-${{ runner.os }}-v1

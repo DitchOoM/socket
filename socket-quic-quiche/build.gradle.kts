@@ -509,6 +509,10 @@ fun downloadQuicheSource(
     // path had in flight now, from the active path. Applied after patchQuicheEvictedPathFramesRequeued, whose recovery
     // methods it uses. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheRequeuePathFfi(sourceDir)
+    // Export quiche_conn_retire_path_dcid: a client retires the destination id the path it left uses now, which a peer's
+    // Retire Prior To may have changed since the path was made. Applied after patchQuicheRetireDcidNoRelink, whose
+    // retire_dcid it calls. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheRetirePathDcidFfi(sourceDir)
     // Export quiche_conn_probe_path_with: a probe that seeds a new path's RTT from the caller's prior for its link and
     // sends its PATH_CHALLENGE past the congestion window. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheProbePathWithFfi(sourceDir)
@@ -2862,6 +2866,84 @@ fun patchQuicheRequeuePathFfi(sourceDir: File) {
             """.trimMargin() + "\n",
     )
     logger.lifecycle("Patched quiche source: quiche_conn_requeue_path FFI export")
+}
+
+/**
+ * Export `quiche_conn_retire_path_dcid`: retire the destination id quiche links to the path at a local/peer address
+ * pair now, whichever that is (RFC 9000 §5.1.2: "Endpoints SHOULD retire connection IDs when they are no longer
+ * actively using either the local or destination address for which the connection ID was used").
+ *
+ * **Why.** A peer's Retire Prior To retires ids a path uses, and quiche moves that path onto a spare the application is
+ * never told of. msquic does it at the handshake and after every move of its peer (interop run 47571001464), so the id a
+ * client knew its carrying path by was always gone by the time it left the path: retiring it was refused, the left path
+ * kept the spare quiche had given it, and after three moves no spare was left (`NoSpareConnectionId`). Asking quiche to
+ * retire what the path holds leaves nothing to fall out of step. Reproduced by `CoreMovesPeerRetiresVirtualTests`.
+ *
+ * Returns 0, `QUICHE_ERR_DONE` when the path holds no id, or a negative quiche error (`QUICHE_ERR_INVALID_STATE` for no
+ * path at the pair). Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream
+ * that exports the same throws.
+ */
+fun patchQuicheRetirePathDcidFfi(sourceDir: File) {
+    val marker = "socket-retire-path-dcid"
+    val src = sourceDir.resolve("quiche/src")
+    val ffiRs = src.resolve("ffi.rs")
+    val libRs = src.resolve("lib.rs")
+    if (!ffiRs.exists() || !libRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("quiche_conn_retire_path_dcid")) {
+        throw GradleException(
+            "$marker: quiche's ffi.rs already exports quiche_conn_retire_path_dcid. DELETE patchQuicheRetirePathDcidFfi " +
+                "and its call site, and check the upstream signature against libs/quiche/include/quiche.h.",
+        )
+    }
+    val anchor = "    pub fn send_ack_eliciting(&mut self) -> Result<()> {\n"
+    val text = libRs.readText()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: `${anchor.trim()}` not found exactly once in lib.rs: a quiche bump moved it. Re-fit " +
+                "patchQuicheRetirePathDcidFfi and re-verify with CoreMovesPeerRetiresVirtualTests.",
+        )
+    }
+    libRs.writeText(
+        text.replace(
+            anchor,
+            """
+            |    /// $marker: retires the destination id the path at `local`/`peer` uses now; a peer's
+            |    /// Retire Prior To may have moved the path onto another since it was made.
+            |    pub fn socket_retire_path_dcid(
+            |        &mut self, local: SocketAddr, peer: SocketAddr,
+            |    ) -> Result<()> {
+            |        let pid = self
+            |            .paths
+            |            .path_id_from_addrs(&(local, peer))
+            |            .ok_or(Error::InvalidState)?;
+            |        let seq = self.paths.get(pid)?.active_dcid_seq.ok_or(Error::Done)?;
+            |        self.retire_dcid(seq)
+            |    }
+            |
+            |
+            """.trimMargin() + anchor,
+        ),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: retire the destination id the path at local/peer uses now.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_retire_path_dcid(
+            |    conn: &mut Connection, local: &sockaddr, local_len: socklen_t,
+            |    peer: &sockaddr, peer_len: socklen_t,
+            |) -> c_int {
+            |    let local = std_addr_from_c(local, local_len);
+            |    let peer = std_addr_from_c(peer, peer_len);
+            |    match conn.socket_retire_path_dcid(local, peer) {
+            |        Ok(()) => 0,
+            |        Err(e) => e.to_c() as c_int,
+            |    }
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: quiche_conn_retire_path_dcid FFI export")
 }
 
 /**
@@ -7445,6 +7527,14 @@ tasks.register<Copy>("stageQuicheNativeResources") {
     }
 }
 
+/** The `libquiche` binding `:socket-quic-quiche:jvmTest` runs: `-PquicheJvmBackend`'s values. */
+enum class QuicheJvmBackend(
+    val id: String,
+) {
+    JNI("jni"),
+    FFM("ffm"),
+}
+
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources")
@@ -7496,69 +7586,66 @@ afterEvaluate {
             environment("QUIC_RECVINFO_GUARD", "1")
         }
 
-        // --- Backend selector ---------------------------------------------------
-        // By default this task resolves `loadQuicheApi()` to the base commonJvmMain
-        // JNI loader: the java21/FFM compilation output is deliberately NOT on the
-        // Test runtime classpath, so the base `QuicheApiLoaderKt` (→ JniQuicheApi)
-        // is the only one present. That means `:socket-quic-quiche:jvmTest` exercises the
-        // *JNI* backend on every JDK — including the JDK 21 CI job — NOT FFM.
-        //
-        // Passing `-PquicheJvmBackend=ffm` prepends the java21 (FFM) compilation
-        // output ahead of the base output, so its `QuicheApiLoaderKt` shadows the
-        // base one — the same multi-release-JAR class shadowing that production
-        // JDK 21+ consumers get, reproduced here via classpath order. FFM then
-        // loads the pure `libquiche.{so,dylib}` via Panama (falling back to JNI
-        // only if that lib is absent). Requires a JDK 21+ launcher (FFM bindings
-        // are JVM-21 bytecode). This is what gives CI an FFM-backed test run.
-        // #399: declare the INTENDED backend to the test JVM so a test can assert intent against
-        // reality. `dependsOn("compileJava21KotlinJvm")` is not usable as evidence — that task runs
-        // in the default JNI build too, so its presence in the log proves nothing. Selection here is
-        // pure classpath ordering, which leaves no trace; without this the FFM lane could silently
-        // run JNI a second time and still report green.
-        systemProperty(
-            "quiche.expectedJvmBackend",
-            if (providers.gradleProperty("quicheJvmBackend").orNull == "ffm") "ffm" else "jni",
-        )
-
-        if (providers.gradleProperty("quicheJvmBackend").orNull == "ffm") {
-            dependsOn("compileJava21KotlinJvm")
-            val ffmOutput =
-                kotlin
-                    .jvm()
-                    .compilations["java21"]
-                    .output.allOutputs
-            classpath = files(ffmOutput) + classpath
-        }
-
         // --- Launcher selector --------------------------------------------------
-        // The build/toolchain is JDK 21 (required to compile the FFM bindings),
-        // but the JNI backend (base loader + tests are JVM-8 bytecode) runs on
-        // older JVMs too. `-PjvmTestLauncher=17` points *this Test task* at a
-        // JDK 17 launcher so CI can exercise JNI on the runtime that Android /
-        // legacy-JVM consumers actually use, while the rest of the build stays on
-        // 21. The java21/FFM classes aren't on the JNI classpath, so there is no
-        // UnsupportedClassVersionError. A launcher newer than 21 (`-PjvmTestLauncher=25`)
-        // runs either backend, and with `quicheJvmBackend=ffm` it is how CI runs the
-        // FFM tier on the JDK a consumer of the multi-release jar may be on. A launcher
-        // older than 21 cannot load the FFM classes, so that pair is refused below.
+        // The test JVM is the build's JDK 25 unless `-PjvmTestLauncher=<n>` names another: CI keeps
+        // 21 (both backends) and 17 (JNI, the runtime Android / legacy-JVM consumers use) as
+        // compatibility lanes. The java21/FFM classes are only on the FFM classpath, so a JNI lane on
+        // 17 sees no UnsupportedClassVersionError.
         providers.gradleProperty("jvmTestLauncher").orNull?.let { version ->
-            val launcherVersion = version.toInt()
-            require(launcherVersion >= 21 || providers.gradleProperty("quicheJvmBackend").orNull != "ffm") {
-                "-PjvmTestLauncher=$launcherVersion cannot run -PquicheJvmBackend=ffm: the FFM bindings need JDK 21 or newer"
-            }
-            val toolchains = project.extensions.getByType<JavaToolchainService>()
             javaLauncher.set(
-                toolchains.launcherFor {
-                    languageVersion.set(JavaLanguageVersion.of(launcherVersion))
+                project.extensions.getByType<JavaToolchainService>().launcherFor {
+                    languageVersion.set(JavaLanguageVersion.of(version.toInt()))
                 },
             )
-            if (launcherVersion < 21) {
-                // `--enable-native-access` (added globally above for FFM/Panama) is
-                // pointless for the JNI backend and some older JVMs reject the
-                // unknown flag outright, which would kill the test worker at startup.
-                // Strip it; --add-opens java.base/java.nio stays (valid + harmless).
-                jvmArgs = jvmArgs.orEmpty().filterNot { it.contains("enable-native-access") }
+        }
+        val launcherFeature =
+            javaLauncher
+                .get()
+                .metadata
+                .languageVersion
+                .asInt()
+
+        // --- Backend selector ---------------------------------------------------
+        // The backend defaults to the one the published multi-release jar selects on this launcher:
+        // FFM on JDK 21+, JNI below. `-PquicheJvmBackend=jni|ffm` overrides it; `jni` on 21+ is the JNI
+        // lane CI keeps on JDK 21, and `ffm` below 21 is refused (the FFM bindings are JDK 21 bytecode).
+        //
+        // FFM prepends the java21 compilation output ahead of the base output, so its
+        // `QuicheApiLoaderKt` shadows the base JNI one — the class shadowing a JDK 21+ consumer of the
+        // multi-release jar gets, reproduced by classpath order. JNI leaves the java21 output off the
+        // Test runtime classpath, so the base loader (→ JniQuicheApi) is the only one present.
+        val backend =
+            when (val requested = providers.gradleProperty("quicheJvmBackend").orNull) {
+                null -> if (launcherFeature >= 21) QuicheJvmBackend.FFM else QuicheJvmBackend.JNI
+                else ->
+                    QuicheJvmBackend.entries.singleOrNull { it.id == requested }
+                        ?: error("-PquicheJvmBackend must be one of ${QuicheJvmBackend.entries.map { it.id }}, got '$requested'")
             }
+        require(backend == QuicheJvmBackend.JNI || launcherFeature >= 21) {
+            "A JDK $launcherFeature test launcher cannot run -PquicheJvmBackend=ffm: the FFM bindings need JDK 21 or newer"
+        }
+        // #399: declare the INTENDED backend to the test JVM so a test can assert intent against
+        // reality. Selection is pure classpath ordering, which leaves no trace; without this a lane
+        // could silently run the other backend and still report green.
+        systemProperty("quiche.expectedJvmBackend", backend.id)
+        when (backend) {
+            QuicheJvmBackend.FFM -> {
+                dependsOn("compileJava21KotlinJvm")
+                val ffmOutput =
+                    kotlin
+                        .jvm()
+                        .compilations["java21"]
+                        .output.allOutputs
+                classpath = files(ffmOutput) + classpath
+            }
+            QuicheJvmBackend.JNI -> Unit
+        }
+        if (launcherFeature < 21) {
+            // `--enable-native-access` (added globally above for FFM/Panama) is
+            // pointless for the JNI backend and some older JVMs reject the
+            // unknown flag outright, which would kill the test worker at startup.
+            // Strip it; --add-opens java.base/java.nio stays (valid + harmless).
+            jvmArgs = jvmArgs.orEmpty().filterNot { it.contains("enable-native-access") }
         }
     }
 }
@@ -8864,7 +8951,7 @@ val generateQuicHarnessConfig =
     }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -9359,6 +9446,9 @@ kotlin {
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
         // The core's allocation gates, counted by nativeTest's platformAllocationGate (the collector's heap account).
         findByName("nativeTest")?.kotlin?.srcDir("src/allocationGateTest/kotlin")
+        // The counting itself, shared with socket-http3's gates: Rig and Spread, and each platform's counter.
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationCountTest/kotlin")
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationCountNativeTest/kotlin")
         jvmTest.dependencies {
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -9399,6 +9489,8 @@ kotlin {
             // The core's allocation gates on ART, counted by this source set's platformAllocationGate; run by
             // androidAllocationGate, not by connectedAndroidTest.
             kotlin.srcDir("src/allocationGateTest/kotlin")
+            kotlin.srcDir("src/allocationCountTest/kotlin")
+            kotlin.srcDir("src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)

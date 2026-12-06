@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.MAX_CERT_CAPACITY
 import com.ditchoom.socket.quic.MAX_CHAIN_LENGTH
@@ -26,7 +27,7 @@ internal sealed interface HandshakeFate {
  * used a session ticket, and the peer's leaf certificate. Immutable; any thread reads it, the connection ended or not.
  */
 internal class HandshakeFacts(
-    val alpn: String,
+    val alpn: ApplicationProtocol,
     val resumption: QuicResumptionOutcome,
     val leaf: LeafCert,
 )

@@ -179,6 +179,7 @@ jobs:
       # ⚠️ These two were restore-ONLY, on the stated assumption that build-linux.yaml's `natives`
       # job writes them ("read the entry build-linux's `natives` job writes, add no bytes of our
       # own"). That writer has never once written them. Its save steps are gated
+      # NOTE:Note: merged.yaml now runs on `push` to main (was pull_request_target); the denial quoted here was measured under the old trigger and is unmeasured under `push`.
       # `github.ref == 'refs/heads/main'`, which on a `pull_request` run (review.yaml) is false, so
       # the only caller that reaches them is merged.yaml — and there the cache service refuses the
       # `pull_request_target` token outright:
@@ -201,10 +202,10 @@ jobs:
       # 2026-08-12 09:39 run saved gradle-macos-* and gradle-wrapper-macos-* successfully with an
       # even narrower token than merged.yaml's). Keys stay byte-identical to build-linux.yaml's, or
       # the warmed entry stops hitting on PR runs.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       - name: Cache Gradle build outputs
         uses: actions/cache@v6
@@ -267,13 +268,20 @@ jobs:
         uses: actions/cache@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-x64
-          key: quiche-linux-x64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Cache quiche Linux ARM64
         uses: actions/cache@v6
         with:
           path: socket-quic-quiche/libs/quiche/linux-arm64
-          key: quiche-linux-arm64-v9-${{ steps.qkey.outputs.digest }}
+          key: quiche-linux-arm64-v10-${{ steps.qkey.outputs.lib-digest }}
+
+      # Keyed on libquiche's inputs alone, so a restored entry's JNI shims may be another commit's.
+      - name: Scrub the JNI shims out of the restored Linux natives
+        run: >-
+          .github/scripts/quiche-cache-scrub-shims.sh
+          socket-quic-quiche/libs/quiche/linux-x64
+          socket-quic-quiche/libs/quiche/linux-arm64
 
       # Intermediate cargo target/ tree + cloned quiche source — the same entry
       # build-linux.yaml keeps so a quiche rebuild is incremental, not from zero.
@@ -281,8 +289,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: socket-quic-quiche/build/quiche
-          key: quiche-cargo-target-v4-${{ steps.qkey.outputs.digest }}
-          restore-keys: quiche-cargo-target-v4-
+          key: quiche-cargo-target-v5-${{ steps.qkey.outputs.lib-digest }}
+          restore-keys: quiche-cargo-target-v5-
 
       - name: Cache Cargo registry
         uses: actions/cache@v6
@@ -301,6 +309,7 @@ jobs:
       # ⚠️ THE SINGLE WRITER of the ubuntu-24.04 (noble) .deb cache; `apt-cache-warm-resolute` below
       # writes the ubuntu-26.04 one. `save: true` appears in those two jobs and nowhere else.
       #
+      # NOTE:Update 2026-12: merged.yaml now runs on `push` to main (ref refs/heads/main, writable), not `pull_request_target`; the 'cannot write' claim below describes the old trigger. Behaviour unchanged; follow-up: measure whether a release-run save works.
       # This job is the only one that qualifies. Cache scope follows the ref, so a PR run writes
       # into `refs/pull/N/merge` where no other PR can read it (#352), and merged.yaml runs on
       # `pull_request_target`, which cannot write caches at all (#351). This workflow runs on a
@@ -510,13 +519,14 @@ jobs:
       # No `cache: gradle` — see build-apple.yaml. setup-java's gradle cache points at the same
       # ~/.gradle/caches the explicit step below saves, so enabling both stores it twice, and this
       # repo is at the 10GB Actions cache cap.
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
-          java-version: '21'
+          java-version: '25'
 
       # The single writer of `konan-macos-*` and `gradle-macos-kn-*`, the two entries every Apple
       # Kotlin/Native job restores. Both used to be "written on main" by build-apple jobs that never
+      # NOTE:Update 2026-12: merged.yaml now runs on `push` to main, not `pull_request_target`; the denial below was measured under the old trigger, unmeasured since.
       # could: `natives` never compiles K/N (its Konan save always ended "Path Validation Error"), and
       # the K/N shard runs on main only from merged.yaml as `pull_request_target`, whose saves are
       # denied ("cache write denied: token has no writable scope", job 108256043120). This scheduled
@@ -571,6 +581,9 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: cargo-${{ runner.os }}-
 
+      # The SAME four directories build-apple.yaml's `natives` restores: the path list is part of the
+      # cache version, and this list once carried a fifth (ios-x64, no longer built), so the entry written
+      # here on main never served a single pull request.
       - name: Cache quiche Apple native libs
         uses: actions/cache@v6
         with:
@@ -579,17 +592,27 @@ jobs:
             socket-quic-quiche/libs/quiche/macos-x64/lib
             socket-quic-quiche/libs/quiche/ios-arm64/lib
             socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
-            socket-quic-quiche/libs/quiche/ios-x64/lib
-          key: quiche-apple-v4-${{ steps.qkey.outputs.digest }}
+          key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
+
+      # Keyed on libquiche's inputs alone, so a restored entry's JNI shims may be another commit's.
+      - name: Scrub the JNI shims out of the restored Apple natives
+        run: >-
+          .github/scripts/quiche-cache-scrub-shims.sh
+          socket-quic-quiche/libs/quiche/macos-arm64/lib
+          socket-quic-quiche/libs/quiche/macos-x64/lib
+          socket-quic-quiche/libs/quiche/ios-arm64/lib
+          socket-quic-quiche/libs/quiche/ios-simulator-arm64/lib
 
       # continue-on-error, like the Linux warm steps: this job is best-effort priming, never a
       # freshness gate. A partial warm still gets SAVED at post-job, and any entry that already hit
-      # on restore skips its build via the marker/up-to-date check.
-      - name: Warm quiche Apple cache (5 targets — macOS x2 + iOS device/sim-arm64/sim-x64)
+      # on restore skips its build via the marker/up-to-date check. The same tasks as build-apple's
+      # `natives`, so the entry holds every library that job would otherwise build (macos-x64 included).
+      - name: Warm quiche Apple cache (4 targets — macOS x2 + iOS device/sim-arm64)
         continue-on-error: true
         run: >-
           ./gradlew
           :socket-quic-quiche:buildQuicheAppleStaticLibs
+          :socket-quic-quiche:buildPublishedMacosQuicheNatives
           :socket-quic-quiche:prepareQuicheNativeLib
           --no-configuration-cache
 

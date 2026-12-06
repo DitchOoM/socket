@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ class AndroidQuicConnectivityTests {
 
     private val testQuicOptions =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
             idleTimeout = IdleTimeout.After(10.seconds),
         )
@@ -75,7 +76,7 @@ class AndroidQuicConnectivityTests {
     @Test
     fun connectToLocalServer() =
         recordedBlocking(Dispatchers.IO) {
-            val connect = connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { it.handshake.negotiatedAlpn }
+            val connect = connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { it.handshake.applicationProtocol }
             assertEquals("test", assertIs<QuicConnect.Connected<String>>(connect, "$connect").value)
         }
 

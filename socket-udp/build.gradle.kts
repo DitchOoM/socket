@@ -128,7 +128,7 @@ val generateIoUringTest by tasks.registering(Sync::class) {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)

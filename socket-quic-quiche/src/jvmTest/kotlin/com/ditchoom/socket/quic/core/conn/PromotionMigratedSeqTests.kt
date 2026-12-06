@@ -54,6 +54,6 @@ class PromotionMigratedSeqTests {
     fun aMigrationOnTheProbesIdRetiresNothing() {
         val f = PromotionFixture()
         f.migrate()
-        assertEquals(emptyList(), f.stub.retiredDcids, "an id in use was retired")
+        assertEquals(emptyList(), f.stub.retiredPaths, "an id in use was retired")
     }
 }

@@ -82,8 +82,8 @@ class CoreDatagramBatchTests {
     fun aCancelledParkedReceiveTakesNothingAndTheNextOneGetsTheDatagram() =
         recordedBlocking {
             withAccepted { client, server ->
-                val parked = async { server.coreDatagrams.receive { it.size } }
-                delay(SETTLE)
+                // Undispatched: it has parked by the time async returns, however slow the host.
+                val parked = async(start = CoroutineStart.UNDISPATCHED) { server.coreDatagrams.receive { it.size } }
                 parked.cancelAndJoin()
                 sent(client, payloadOf(2))
                 val next = withTimeout(WAIT) { server.coreDatagrams.receive { batch -> copied(batch) } }
@@ -99,7 +99,8 @@ class CoreDatagramBatchTests {
                 val reading = async { server.coreDatagrams.receiveEach { seen += it.readByteArray(it.remaining()) } }
                 repeat(HELD) { sent(client, payloadOf(it)) }
                 awaitReceived(server, HELD.toLong())
-                delay(SETTLE)
+                // The reader has taken every datagram before the close: counted, not waited for.
+                withTimeout(WAIT) { while (seen.size < HELD) delay(1) }
                 client.connection.close(QuicError.NoError)
                 val end = assertIs<DatagramReceive.NotReceived.Unavailable.ConnectionEnded>(withTimeout(WAIT) { reading.await() })
                 assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(end.end)

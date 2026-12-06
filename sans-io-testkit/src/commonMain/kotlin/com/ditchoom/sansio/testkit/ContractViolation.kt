@@ -22,11 +22,16 @@ public value class ContractRule private constructor(
             UntypedEnd -> "UntypedEnd"
             ZeroRoomChangedResult -> "ZeroRoomChangedResult"
             FailureNotInOneGroup -> "FailureNotInOneGroup"
+            FailureKindUnowned -> "FailureKindUnowned"
+            Stalled -> "Stalled"
             else -> "ContractRule($id)"
         }
 
     public companion object {
-        /** `Want.atLeast(n)` answered with `n` bytes already unread and nothing read: the host would offer forever. */
+        /**
+         * The host would offer forever: `Want.atLeast(n)` answered with `n` bytes already unread and nothing read, or
+         * `Next.Reoffer` answered after a re-offer that read no byte and was handed no mark.
+         */
         public val Spin: ContractRule = ContractRule(1)
 
         /** `onBytes` moved the lent buffer's position outside the offered bytes. */
@@ -62,8 +67,17 @@ public value class ContractRule private constructor(
         /** Output written under no or little room differed from output written with room. */
         public val ZeroRoomChangedResult: ContractRule = ContractRule(12)
 
-        /** A failure implements more than one of `NotNow`, `Gone`, `NeverThis`. */
+        /** A failure implements more than one of `Failure.Unavailable`, `Failure.Closed`, `Failure.Rejected`. */
         public val FailureNotInOneGroup: ContractRule = ContractRule(13)
+
+        /** A failure's kind is in sans-io's id range but is not one of sans-io's kinds. */
+        public val FailureKindUnowned: ContractRule = ContractRule(14)
+
+        /**
+         * Bytes the machine reads when they are offered again sat unread, waiting for new ones that may never come: it
+         * answered `Want.More` (or `Next.Idle`) where it could already read them, as `Next.Reoffer` says.
+         */
+        public val Stalled: ContractRule = ContractRule(15)
     }
 }
 

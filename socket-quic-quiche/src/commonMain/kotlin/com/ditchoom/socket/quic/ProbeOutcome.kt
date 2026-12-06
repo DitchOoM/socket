@@ -3,20 +3,13 @@ package com.ditchoom.socket.quic
 /**
  * Result of a `quiche_conn_probe_path` call.
  *
- * The sequence number is a value the caller owns, not a diagnostic: probing a new path **consumes a
- * spare destination connection ID**. quiche's
- * `create_path_on_client` takes `lowest_available_dcid_seq()` and links it to the path it just
- * created, so `available_dcids()` drops by one and stays down until that id is retired. When the
- * probe then fails validation, quiche's `on_failed_validation()` marks the path `Failed` and leaves
- * `active_dcid_seq` set — nothing gives the id back, and the path is not even evictable
- * (`Path::unused()` requires `active_dcid_seq.is_none()`).
- *
- * A driver that never reads the sequence number therefore has **no value to forget**: one
- * unanswered PATH_CHALLENGE permanently costs the connection one CID, and a handful of them park
- * migration for the rest of its life with `NoSpareConnectionId`.
- * Returning the sequence as a value rather than writing it into scratch memory is
- * what makes that leak impossible to write: a caller cannot open a path entry without the id
- * that path holds.
+ * Probing a new path **consumes a spare destination connection ID**: quiche's `create_path_on_client`
+ * links `lowest_available_dcid_seq()` to the path it creates, so `available_dcids()` drops by one and
+ * stays down until the path's id is retired. A path that fails validation keeps its id, and is not
+ * evictable (`Path::unused()` requires `active_dcid_seq.is_none()`): each path the driver stops using
+ * must have its id retired, or a handful park migration for the rest of the connection with
+ * `NoSpareConnectionId`. The driver retires it by the path, not by [Probed.dcidSeq]: a peer's Retire
+ * Prior To moves a path onto another id quiche never reports (interop run 47571001464, msquic).
  *
  * Each [QuicheApi] implementation decodes its platform-specific format into this hierarchy, so the
  * caller never deals with raw packed values.
@@ -24,8 +17,9 @@ package com.ditchoom.socket.quic
 sealed interface ProbeOutcome {
     /**
      * quiche armed a PATH_CHALLENGE on the path; [dcidSeq] is the destination CID sequence number it
-     * linked to that path, and which the driver owes a `quiche_conn_retire_dcid` the moment the path
-     * stops being used — whether it validates, fails, or is abandoned on the RFC 9000 §8.2.4 timer.
+     * linked to that path for now. A peer's Retire Prior To can move the path onto another, so the driver
+     * retires the path's id by the path (`quiche_conn_retire_path_dcid`) the moment it stops being used —
+     * whether it validates, fails, or is abandoned on the RFC 9000 §8.2.4 timer.
      */
     data class Probed(
         val dcidSeq: Long,

@@ -349,7 +349,7 @@
       "multiplexing": "pass",
       "rebind-addr": {
         "flaky": {
-          "why": "peer and simulator: at the address rebind msquic sends its one PATH_CHALLENGE to the new address 0.1 ms after the simulator creates the binding, and it is not delivered; msquic only retries challenges to the old address, which the simulator drops as an unknown binding, so the new address is never validated and msquic's anti-amplification limit stops the transfer (run 43553738743, both attempts; captures on both sides); or the transfer completes, our client exits 0 having closed with NO_ERROR, and the runner fails the test because msquic's first packets on the new paths carried no PATH_CHALLENGE, a check of the server's own packets (run 44974848777: 2 such paths, every download whole); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog)",
+          "why": "peer and simulator: at the address rebind msquic sends its one PATH_CHALLENGE to the new address 0.1 ms after the simulator creates the binding, and it is not delivered; msquic only retries challenges to the old address, which the simulator drops as an unknown binding, so the new address is never validated and msquic's anti-amplification limit stops the transfer (run 43553738743, both attempts; captures on both sides); or the transfer completes, our client exits 0 having closed with NO_ERROR, and the runner fails the test because msquic's first packets on the new paths carried no PATH_CHALLENGE, a check of the server's own packets (run 44974848777: 2 such paths, every download whole); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog); since our client reads a stateless reset against every peer id in use (27fcd6664), the same silence ends in msquic's reset instead: msquic, its new address never validated and its three challenge retries to the old address dropped, kept no state, sent nothing for 2 s and answered our next probe 0.14 ms after it arrived with a stateless reset bearing the token of its id 8, the id that probe was sent on (run 47509845532: server-side capture holds the challenge to the new address, the client-side one does not)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -365,6 +365,10 @@
                 "kind": "peer-packets-lost-while-we-probed-on-time",
                 "ended_by": "our-idle-timeout",
                 "idle_s": 30
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "peer-reset"
               }
             ]
           }
@@ -372,7 +376,7 @@
       },
       "rebind-port": {
         "flaky": {
-          "why": "peer and simulator: as rebind-addr; msquic's one PATH_CHALLENGE to the rebound port is not delivered and its retries go to the old port, which the simulator drops as an unknown binding (run 43556869462, both attempts; no challenge frame reaches the client); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog)",
+          "why": "peer and simulator: as rebind-addr; msquic's one PATH_CHALLENGE to the rebound port is not delivered and its retries go to the old port, which the simulator drops as an unknown binding (run 43556869462, both attempts; no challenge frame reaches the client); on the core our client's awaiting-peer probe keeps a PING in flight through that silence, so the same failure reads as probes on time until our idle timeout (run 46684214820: no PATH_CHALLENGE in our client's qlog); as rebind-addr, the same silence can end in msquic's stateless reset: in run 47585159990 its one challenge to the rebound port (on our id 2) is in the server-side capture and not the client-side one, its six retries went to the old port, it sent only 99-byte datagrams (three times our 33-byte acknowledgements) until 1.06 s, logged a failed send, and answered our probe at 3.06 s with a stateless reset bearing the token of its id 8, the id that probe was sent on",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -385,6 +389,10 @@
                 "kind": "peer-packets-lost-while-we-probed-on-time",
                 "ended_by": "our-idle-timeout",
                 "idle_s": 30
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
+                "ended_by": "peer-reset"
               }
             ]
           }
@@ -912,7 +920,12 @@
     },
     "msquic": {
       "active-migration": {
-        "known-failure": "unclassified: msquic stops answering after two moves (its PATH_RESPONSE never arrives for move 3, from the capture); evidence points at msquic, not confirmed"
+        "flaky": {
+          "why": "peer and simulator: msquic leaves our third move's PATH_CHALLENGEs unanswered, then either answers once its download is sent or resets us. In run 47563783496 our challenges on the move-3 port (4.61, 5.60, 6.60, 8.68 and 11.08 s) got no PATH_RESPONSE until 11.11 s, after the last of the download had come on the move-2 port (10.23 s): the transfer ended during move 3, so moves 4 to 6 were never made and three of three passed. In run 47509845532 move 3 was answered at 5.66 s, but msquic's first datagram to our new port (its PATH_CHALLENGE) never reached us (in the server-side capture, not the client-side one), it sent us nothing after 5.81 s and ended the connection with a stateless reset bearing the token of its id 19, as in its rebind-addr failure. Our client's challenges came at the same times in both runs (4.60 and 5.60 s); what changed of ours between them (6e4ef0daf to 7a3e415e1) is the loop's copy memory, tests and CI. Run 47571001464 failed otherwise, and that failure was ours, fixed since: moves 1 to 3 landed, then moves 4 to 6 were refused with NoSpareConnectionId. msquic issues ids whose Retire Prior To covers every id it issued before, at the handshake and after each move of ours; quiche moved each of our paths onto a spare, our client retired the id the path was made with (already retired), and every path it left kept a spare until none was left (CoreMovesPeerRetiresVirtualTests). The client now retires the id a path holds when it leaves it",
+          "signature": {
+            "kind": "peer-reset-after-its-challenge-to-our-last-port-was-lost"
+          }
+        }
       },
       "transfer": {
         "flaky": "unclassified: passed in one run, failed in the other"

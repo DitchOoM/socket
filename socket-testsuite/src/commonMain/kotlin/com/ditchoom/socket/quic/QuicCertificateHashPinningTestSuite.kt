@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CertificateHashPinningFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -75,7 +76,12 @@ abstract class QuicCertificateHashPinningTestSuite {
     private val memberName: String?
         get() = this::class.simpleName
 
-    private fun options() = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+    private fun options() =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            verifyPeer = false,
+            idleTimeout = IdleTimeout.After(10.seconds),
+        )
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
     private fun wrongHash(): CertificateHash {

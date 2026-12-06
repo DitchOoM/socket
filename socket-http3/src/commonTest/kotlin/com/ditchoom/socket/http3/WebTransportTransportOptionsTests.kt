@@ -1,5 +1,6 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IncomingStreams
@@ -10,7 +11,7 @@ import kotlin.test.assertEquals
 
 /** What WebTransport changes in the QUIC options HTTP/3 derives: datagrams on, and the client's bidirectional accept limit. */
 class WebTransportTransportOptionsTests {
-    private val base = QuicOptions(alpnProtocols = listOf(HTTP3_ALPN))
+    private val base = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
 
     @Test
     fun withoutWebTransportTheOptionsAreWhatTheyWere() {

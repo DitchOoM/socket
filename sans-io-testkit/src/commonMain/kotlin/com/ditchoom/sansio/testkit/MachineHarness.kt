@@ -7,11 +7,13 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.sansio.ChainedBytes
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Next
@@ -33,6 +35,9 @@ import com.ditchoom.sansio.Want
  * - A [feed] is one turn: the bytes are appended, offered as the last [Want] allows, then [Machine.onFlush] runs.
  *   `Want.More` waits for new bytes; `Want.atLeast(n)` for `n` unread; `Want.Hold` for the next `onFlush`;
  *   `Want.stop(code)` ends input (later bytes are discarded and counted). A mark is offered once, at its position.
+ * - `Next.Reoffer`: what is unread is offered again at once, as though it had just arrived, and `onFlush` runs again
+ *   whether or not anything was offered. Answering `Next.Reoffer` to that flush when the re-offer read no byte and was
+ *   handed no mark is [ContractRule.Spin].
  * - `Next.abort(code)` ends the link: [Machine.onEnd] gets `End.ByUs.Reset(code)`. The peer's `Finished` delivered and
  *   the machine's own `Mark.Finished` cut ends it as `End.ByPeer.Finished` (codes of a plain link are [Unit]). [end] ends it any other way. `onEnd` runs once.
  * - `Next.wakeAt(t)`: [advance] runs `onFlush` once the clock reaches `t`.
@@ -61,6 +66,12 @@ public class MachineHarness(
     private var want: Want = Want.More
     private var holding = HoldState.Offering
 
+    // Bytes read or kept plus marks handed over, ever: what a re-offer must move to be progress.
+    private var progress = 0L
+
+    // [progress] when the last flush answered `Next.Reoffer`, until the flush after it; else NO_REOFFER.
+    private var reofferedAt = NO_REOFFER
+
     // Marks queued at input positions; each is offered once, at its position.
     private val markAt = IntArray(MARKS)
     private val markOf = IntArray(MARKS)
@@ -87,6 +98,11 @@ public class MachineHarness(
     private var opened = false
     private var ended = false
     private var wake: Next = Next.Idle
+    private var busy = 0
+    private var wakePending = false
+
+    /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
+    internal var onEnded: (End<*>) -> Unit = NoOne
 
     /** The largest number of bytes the layer below held for the machine at once. */
     public var heldHighWater: Int = 0
@@ -125,7 +141,12 @@ public class MachineHarness(
         object : Inlet {
             override val bytes: ReadBuffer get() = inView
 
-            override fun keep(length: Int): Kept = keepSlice(length)
+            override fun keep(length: Int): Kept = keepSlice(length, Uncounted)
+
+            override fun keep(
+                length: Int,
+                credit: Credit,
+            ): Kept = keepSlice(length, credit)
         }
 
     private val outlet =
@@ -191,10 +212,13 @@ public class MachineHarness(
         feed(ReadBuffer.EMPTY_BUFFER, Mark.Finished)
     }
 
-    /** Sets the room the link has now to [bytes] and, as a host does when room appears, runs [Machine.onFlush]. */
+    /**
+     * Sets the room the link has now to [bytes] and, as a host does when room appears, runs [Machine.onFlush]. As the
+     * first action, it is the room the stream opens with.
+     */
     public fun room(bytes: Int) {
-        openOnce()
         roomNow = bytes.coerceAtLeast(0)
+        openOnce()
         if (!ended) turn()
     }
 
@@ -217,7 +241,7 @@ public class MachineHarness(
     public fun advance(nanos: Long) {
         clock.advance(nanos)
         if (ended || !opened) return
-        val due = wake.fold({ false }, { it.raw <= clock.now().raw }, { false })
+        val due = wake.fold({ false }, { it.raw <= clock.now().raw }, { false }, { false })
         if (due) turn()
     }
 
@@ -277,6 +301,18 @@ public class MachineHarness(
         outBuf.setLimit(outBuf.capacity)
     }
 
+    /**
+     * Offers what is unread again, as `Next.Reoffer` would, and answers whether the machine read any of it: if it did,
+     * it had left bytes it could read waiting for new ones ([ContractRule.Stalled]).
+     */
+    internal fun readsWhenOfferedAgain(): Boolean {
+        if (!opened || ended || tail == head) return false
+        val before = progress
+        reofferedAt = progress
+        turn()
+        return progress != before
+    }
+
     /** Throws [ContractViolation] ([ContractRule.Leaked]) when a kept slice is still outstanding. */
     public fun assertNothingKept() {
         if (keptCount != 0) violation(ContractRule.Leaked, "$keptCount kept slices ($keptBytes bytes) not released")
@@ -287,18 +323,44 @@ public class MachineHarness(
     private fun openOnce() {
         if (opened) return
         opened = true
-        flushOnce()
+        turn()
     }
 
+    /** Runs the host's turn, then one more for each lane wake that arrived during it. */
     private fun turn() {
+        busy++
+        try {
+            turnOnce()
+            while (wakePending && !ended) {
+                wakePending = false
+                turnOnce()
+            }
+        } finally {
+            busy--
+        }
+    }
+
+    /** A lane wake (an op submitted, a place settled): a turn now, or after the one running. Same thread only. */
+    internal fun wakeTurn() {
+        if (!opened || ended) return
+        if (busy > 0) {
+            wakePending = true
+        } else {
+            turn()
+        }
+    }
+
+    private fun turnOnce() {
         var rounds = 0
         while (!ended) {
             offer()
             if (ended) return
             flushOnce()
-            if (holding != HoldState.Released) return
-            holding = HoldState.Offering
-            if (!hasOfferable()) return
+            val released = holding == HoldState.Released
+            if (released) holding = HoldState.Offering
+            // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
+            if (reofferedAt != NO_REOFFER) continue
+            if (!released || !hasOfferable()) return
             if (++rounds > MAX_ROUNDS) violation(ContractRule.Spin, "Want.Hold answered $MAX_ROUNDS times in one turn")
         }
     }
@@ -310,7 +372,7 @@ public class MachineHarness(
             val unread = tail - head
             val markPending = marksCount > 0
             if (unread == 0 && !markPending) return
-            val wanted = want.fold({ freshBytes > 0 }, { unread >= it }, { true }, { false })
+            val wanted = want.fold({ freshBytes > 0 || reofferedAt != NO_REOFFER }, { unread >= it }, { true }, { false })
             if (!wanted && !markPending) return
             val limit = if (markPending) markAt[marksFirst] else tail
             val mark = if (markPending) markOfRaw(markOf[marksFirst]) else Mark.None
@@ -326,6 +388,7 @@ public class MachineHarness(
             }
             val consumed = at - head
             head = at
+            if (consumed > 0 || markPending) progress++
             if (markPending) dropMark()
             want = answer
             answer.fold({ }, { }, { holding = HoldState.Held }, { refuse() })
@@ -353,6 +416,8 @@ public class MachineHarness(
         outBuf.position(outLen)
         val room = minOf(roomNow, outBuf.capacity - outLen)
         outBuf.setLimit(outLen + room)
+        val follows = reofferedAt
+        reofferedAt = NO_REOFFER
         val next = machine.onFlush(outlet, clock.now())
         val at = outBuf.position()
         if (at < outLen || at > outLen + room) violation(ContractRule.WrotePastRoom, "wrote to $at with room [$outLen, ${outLen + room})")
@@ -362,7 +427,12 @@ public class MachineHarness(
         lastNext = next
         wake = next
         if (holding == HoldState.Held) holding = HoldState.Released
-        next.fold({ }, { }, { code ->
+        next.fold({ }, { }, {
+            if (follows == progress) {
+                violation(ContractRule.Spin, "Next.Reoffer answered after a re-offer that read no byte and was handed no mark")
+            }
+            reofferedAt = progress
+        }, { code ->
             refusedBy = REFUSED
             endOnce(End.ByUs.Reset(code))
         })
@@ -375,6 +445,7 @@ public class MachineHarness(
         if (ended) return
         ended = true
         machine.onEnd(end, clock.now())
+        onEnded(end)
     }
 
     // ── input storage ────────────────────────────────────────────────────────────────────────────────────────────
@@ -432,14 +503,17 @@ public class MachineHarness(
 
     // ── kept slices ──────────────────────────────────────────────────────────────────────────────────────────────
 
-    private fun keepSlice(length: Int): Kept {
+    private fun keepSlice(
+        length: Int,
+        credit: Credit,
+    ): Kept {
         val at = inView.position()
         if (length < 0 || length > inView.remaining()) {
             violation(ContractRule.KeptPastOffered, "keep($length) with ${inView.remaining()} unread")
         }
         if (poolFree == 0) grow()
         val k = pool[--poolFree]
-        k.lend(at, at + length)
+        k.lend(at, at + length, credit)
         inView.position(at + length)
         keptCount++
         keptBytes += length
@@ -452,6 +526,9 @@ public class MachineHarness(
         pool = Array(old.size * 2) { i -> if (i < old.size) PooledKept(this, wholeView(inBuf)) else old[i - old.size] }
         poolFree = old.size
     }
+
+    /** How a release of a slice kept with a [Credit] wakes the lane: a turn now, or after the one running. */
+    internal val releaseWake: LaneWake = LaneWake { wakeTurn() }
 
     internal fun released(k: PooledKept) {
         keptCount--
@@ -475,9 +552,11 @@ public class MachineHarness(
         const val DEFAULT_BOUND = 64 * 1024
         const val MARKS = 1024
         const val MAX_ROUNDS = 10_000
+        const val NO_REOFFER = -1L
         const val NOT_REFUSED = 0
         const val REFUSED = 1
         val HEX = "0123456789abcdef".toCharArray()
+        val NoOne: (End<*>) -> Unit = { }
 
         fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
             buffer.position(0)
@@ -496,6 +575,9 @@ public class MachineHarness(
     }
 }
 
+/** The credit of a slice kept without one: a release adds nothing to it and wakes nobody. */
+private val Uncounted = Credit()
+
 /** A kept slice from the harness's pool: a whole-buffer view narrowed to the kept bytes. */
 internal class PooledKept(
     private val harness: MachineHarness,
@@ -506,15 +588,18 @@ internal class PooledKept(
     var end = 0
         private set
     private var lent = 0
+    private var credit: Credit = Uncounted
 
     val isOut: Boolean get() = lent == 1
 
     fun lend(
         from: Int,
         to: Int,
+        credit: Credit,
     ) {
         start = from
         end = to
+        this.credit = credit
         lent = 1
         view.setLimit(to)
         view.position(from)
@@ -525,6 +610,10 @@ internal class PooledKept(
     override fun release() {
         if (lent == 0) harness.violation(ContractRule.ReleasedTwice, "a kept slice of ${end - start} bytes released twice")
         lent = 0
+        // Read before the slice goes back to the pool, where the next keep may lend it with another credit.
+        val to = credit
+        val length = end - start
         harness.released(this)
+        if (to !== Uncounted) to.released(length, harness.releaseWake)
     }
 }

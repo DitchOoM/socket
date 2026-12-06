@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
@@ -23,16 +24,13 @@ import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -46,7 +44,7 @@ class CoreServerClosesAfterHandshakeTests {
     fun theConnectReturnsTheConnectionAndItsHandshakeFactsOutliveTheServersClose() =
         recordedBlocking {
             mint().use { served ->
-                closingAtOnce(served) { listener, _ ->
+                closingAtOnce(served) { listener ->
                     val pinned = options.copy(serverCertificateHashes = listOf(served.hash))
                     val client = connected(connect(listener.port, pinned))
                     val end = withTimeout(WAIT) { client.awaitEnd() }
@@ -57,7 +55,7 @@ class CoreServerClosesAfterHandshakeTests {
                     )
                     assertIs<QuicConnectionLife.Ended>(client.life())
                     assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), client.handshake.resumption)
-                    assertEquals("test", client.handshake.negotiatedAlpn)
+                    assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                     assertEquals(served.hash, assertIs<QuicPeerLeaf.Presented>(client.handshake.peerLeaf).sha256)
                 }
             }
@@ -67,19 +65,20 @@ class CoreServerClosesAfterHandshakeTests {
     fun aCheckStillRunningWhenTheServersCloseLandsReadsTheWholeChain() =
         recordedBlocking {
             mint().use { served ->
-                closingAtOnce(served) { listener, returned ->
+                closingAtOnce(served) { listener ->
                     var read = ByteArray(0)
                     var chainLength = 0
-                    // The check answers only once the server's handler returned and its CONNECTION_CLOSE had time to land.
+                    val seen = EndSeen()
+                    // The check answers only once the client received the server's CONNECTION_CLOSE and ended.
                     val checking =
                         ServerCertVerifier { chain ->
-                            returned.await()
-                            delay(CLOSE_LANDS)
+                            seen.ended.await()
                             read = bytesOf(chain.leaf)
                             chainLength = chain.certificates.size
                             ServerCertVerdict.Trusted
                         }
-                    val client = connected(connect(listener.port, options.copy(serverCertVerifiers = listOf(checking))))
+                    val client =
+                        connected(connect(listener.port, options.copy(serverCertVerifiers = listOf(checking), trace = seen.tracing)))
                     assertIs<QuicConnectionLife.Ended>(client.life(), "the server's close landed while it was being checked")
                     assertContentEquals(bytesOf(served.der()), read, "the leaf the check read after the close")
                     assertEquals(1, chainLength, "a minted certificate is its own chain")
@@ -88,19 +87,18 @@ class CoreServerClosesAfterHandshakeTests {
             }
         }
 
-    /** Serves [served] with a handler that returns at once; [body] gets the listener and when the handler returned. */
+    /** Serves [served] with a handler that returns at once, and runs [body] with the listener. */
     private suspend fun closingAtOnce(
         served: PeerCertificate,
-        body: suspend (QuicListener, CompletableDeferred<Unit>) -> Unit,
+        body: suspend (QuicListener) -> Unit,
     ) {
-        val returned = CompletableDeferred<Unit>()
         val outcome =
             served.withPemFiles { tls ->
                 serveQuicOnCore(0, LOOPBACK, tls, options) { listener ->
                     coroutineScope {
-                        val serving = launch { listener.handleConnections { returned.complete(Unit) } }
+                        val serving = launch { listener.handleConnections { } }
                         try {
-                            body(listener, returned)
+                            body(listener)
                         } finally {
                             serving.cancel()
                         }
@@ -127,7 +125,11 @@ class CoreServerClosesAfterHandshakeTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val WAIT = 10.seconds
-        val CLOSE_LANDS = 300.milliseconds
-        val options = QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        val options =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                verifyPeer = false,
+                idleTimeout = IdleTimeout.After(10.seconds),
+            )
     }
 }

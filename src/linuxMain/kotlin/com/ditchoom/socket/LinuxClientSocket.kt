@@ -36,6 +36,10 @@ class LinuxClientSocket(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig = TransportConfig(),
 ) : ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
+
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage()
 
@@ -48,7 +52,7 @@ class LinuxClientSocket(
     private val closeRequested = CompletableDeferred<Unit>()
     private var sslCtx: CPointer<SSL_CTX>? = null
     private var ssl: CPointer<SSL>? = null
-    private var currentTlsConfig: TlsConfig = TlsConfig.DEFAULT
+    private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
     /**
      * Cached socket receive buffer size from SO_RCVBUF.
@@ -73,8 +77,8 @@ class LinuxClientSocket(
     ) {
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
-        val tlsConfig = config.tls
-        this.currentTlsConfig = tlsConfig ?: TlsConfig.DEFAULT
+        val tlsConfig = config.handshakeTls
+        this.currentTlsConfig = tlsConfig ?: TlsConfig.Default
 
         try {
             descriptor.adopt(connectUnlessClosed(host, port, timeout))
@@ -240,12 +244,51 @@ class LinuxClientSocket(
             }
         }
 
+        val offer = currentTlsConfig.applicationProtocols
+        if (offer.isNotEmpty() && setAlpnOffer(offer) != 0) {
+            throw SSLProtocolException("Failed to configure the ALPN offer $offer")
+        }
+
         // Attach socket to SSL
         SSL_set_fd(ssl, fd)
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, timeout)
+        handshake = TlsHandshake(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
     }
+
+    /** Offers [offer] in ALPN's wire form: each name's UTF-8 octets after one length octet. 0 on success. */
+    private fun setAlpnOffer(offer: List<ApplicationProtocol>): Int =
+        memScoped {
+            var total = 0
+            for (protocol in offer) total += 1 + protocol.octets
+            val wire = allocArray<UByteVar>(total)
+            var at = 0
+            for (protocol in offer) {
+                wire[at++] = protocol.octets.toUByte()
+                memcpy(wire + at, protocol.name.cstr.getPointer(this), protocol.octets.convert())
+                at += protocol.octets
+            }
+            SSL_set_alpn_protos(ssl, wire, total.convert())
+        }
+
+    /** The answer to the offer: the protocol the server picked, which OpenSSL has checked was offered. */
+    private fun alpnSettled(): ProtocolNegotiation =
+        memScoped {
+            val picked = alloc<CPointerVar<UByteVar>>()
+            val length = alloc<UIntVar>()
+            SSL_get0_alpn_selected(ssl, picked.ptr, length.ptr)
+            val octets = length.value.toInt()
+            val name = picked.value
+            if (octets == 0 || name == null) {
+                currentTlsConfig.noneAgreed()
+            } else {
+                val terminated = allocArray<ByteVar>(octets + 1)
+                memcpy(terminated, name, octets.convert())
+                terminated[octets] = 0
+                currentTlsConfig.agreedOn(terminated.toKString())
+            }
+        }
 
     /**
      * Non-blocking TLS handshake using io_uring poll.
@@ -283,6 +326,10 @@ class LinuxClientSocket(
                     waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining)
                 }
                 else -> {
+                    if (ssl_peer_refused_alpn() != 0) {
+                        val detail = getOpenSSLError()
+                        throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
+                    }
                     val errorStr = getOpenSSLError()
                     throw SSLHandshakeFailedException(Exception("SSL handshake failed: $errorStr (error=$error)"))
                 }
@@ -349,10 +396,8 @@ class LinuxClientSocket(
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         if (ssl != null) {
                             handleSslReadError(bytesRead, deadline)
@@ -383,10 +428,8 @@ class LinuxClientSocket(
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         if (ssl != null) {
                             handleSslReadError(bytesRead, deadline)
@@ -469,10 +512,8 @@ class LinuxClientSocket(
             SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
                 throw SocketTimeoutException(TimeoutContext.Read(deadline))
             }
-            SSL_ERROR_ZERO_RETURN -> {
-                closeInternal()
-                throw SocketClosedException.EndOfStream()
-            }
+            // The peer's close_notify ends reads only: this side may still write, until it closes.
+            SSL_ERROR_ZERO_RETURN -> throw SocketClosedException.EndOfStream()
             else -> {
                 throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
             }
@@ -697,6 +738,27 @@ class LinuxClientSocket(
         }
         // Otherwise use the cached SO_RCVBUF value
         return cachedReadBufferSize
+    }
+
+    /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
+    internal suspend fun shutdownWrite(): WriteShutdown =
+        descriptor.withOpen { fd ->
+            if (ssl != null) sslSendCloseNotify(fd)
+            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            WriteShutdown.Sent
+        }
+
+    /** Sends close_notify, waiting for the socket to take it; the peer's own is not awaited (reads see it). */
+    private suspend fun sslSendCloseNotify(fd: Int) {
+        while (true) {
+            val result = SSL_shutdown(ssl)
+            if (result >= 0) return
+            when (SSL_get_error(ssl, result)) {
+                SSL_ERROR_WANT_WRITE -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLOUT.toShort(), Duration.INFINITE)
+                SSL_ERROR_WANT_READ -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLIN.toShort(), Duration.INFINITE)
+                else -> throw SSLProtocolException("SSL shutdown error: ${getOpenSSLError()}")
+            }
+        }
     }
 
     /**

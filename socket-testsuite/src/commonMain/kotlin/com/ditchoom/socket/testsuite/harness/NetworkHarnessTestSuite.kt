@@ -1,17 +1,21 @@
 package com.ditchoom.socket.testsuite.harness
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
+import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.StreamWrite
@@ -141,7 +145,7 @@ abstract class NetworkHarnessTestSuite {
     /**
      * The [NetworkHarnessScope.tls] accessor resolves the cert-matrix vhosts: an EXPIRED cert is
      * rejected by default validation ([SSLSocketException], independent of whether the harness CA is
-     * trusted), and the same matrix's VALID cert completes a handshake under `tlsInsecure()`. Mirrors
+     * trusted), and the same matrix's VALID cert completes a handshake under `TlsConfig.Insecure`. Mirrors
      * the root module's `TlsConformanceTests` rejection/insecure pairs, driven through the accessor.
      *
      * Skip-safe: absent from the manifest (a fixture without the TLS vhosts) → the whole block no-ops.
@@ -160,20 +164,22 @@ abstract class NetworkHarnessTestSuite {
                     // Default validation must reject the backdated cert regardless of CA trust.
                     assertFailsWith<SSLSocketException> {
                         val ep = tls(TlsScenario.EXPIRED)
-                        ClientSocket.connect(
+                        ClientSocket.connectTls(
                             port = ep.port,
                             hostname = ep.host,
-                            config = TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds.scaled),
+                            tls = TlsConfig.Default,
+                            config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds.scaled),
                         ) { /* handshake must throw before the lambda runs */ }
                     }
-                    // The valid vhost speaks TLS; tlsInsecure() completes the handshake without CA setup.
+                    // The valid vhost speaks TLS; TlsConfig.Insecure completes the handshake without CA setup.
                     val validEp = tls(TlsScenario.VALID)
-                    ClientSocket.connect(
+                    ClientSocket.connectTls(
                         port = validEp.port,
                         hostname = validEp.host,
-                        config = TransportConfig.tlsInsecure().copy(connectTimeout = 5.seconds.scaled),
+                        tls = TlsConfig.Insecure,
+                        config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds.scaled),
                     ) { socket ->
-                        assertTrue(socket.isOpen, "tls(VALID) + tlsInsecure() should complete the handshake")
+                        assertTrue(socket.isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
                     }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — tlsAccessor test skipped")
@@ -209,15 +215,19 @@ abstract class NetworkHarnessTestSuite {
                         connectQuic(
                             ep.host,
                             ep.port,
-                            // ALPN must match QuicEchoTestServer.alpnProtocols ("test").
-                            QuicOptions(alpnProtocols = listOf("test"), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds)),
+                            // ALPN must match QuicEchoTestServer.applicationProtocols ("test").
+                            QuicOptions(
+                                applicationProtocols = listOf(ApplicationProtocol("test")),
+                                verifyPeer = false,
+                                idleTimeout = IdleTimeout.After(10.seconds),
+                            ),
                             timeout = 10.seconds.scaled,
                         ) { connection ->
                             connection
                                 .openStream { (send, receive) ->
                                     val sendBuf = connection.bufferFactory.allocate(payload.length)
                                     try {
-                                        sendBuf.writeString(payload, Charset.UTF8)
+                                        sendBuf.writeText(payload, Utf8.Strict)
                                         sendBuf.resetForRead()
                                         assertIs<StreamWrite.Written>(send.write(sendBuf, policy = WritePolicy.Bounded(5.seconds.scaled)))
                                     } finally {

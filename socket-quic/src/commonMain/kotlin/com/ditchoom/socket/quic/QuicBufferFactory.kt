@@ -39,7 +39,7 @@ import com.ditchoom.socket.TransportConfig
  * ```kotlin
  * connectQuic(host, port, quicOptions) { connection ->
  *     connection.bufferFactory.allocate(11).use { out ->
- *         out.writeString("hello quic!", Charset.UTF8)
+ *         out.writeText("hello quic!", Utf8.Strict)
  *         out.resetForRead()
  *         stream.send.write(out)
  *     }

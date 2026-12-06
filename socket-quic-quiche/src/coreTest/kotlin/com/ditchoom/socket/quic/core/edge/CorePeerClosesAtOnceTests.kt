@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.PlatformChainTrust
@@ -22,7 +23,6 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.platformChainTrust
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -65,7 +65,7 @@ class CorePeerClosesAtOnceTests {
                     assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(APP_CODE)), opened.end)
                     val accepted = assertFailsWith<QuicCloseException> { connection.acceptStream() }
                     assertEquals(opened.end, accepted.end)
-                    assertEquals("test", connection.negotiatedAlpn)
+                    assertEquals(ApplicationProtocol("test"), connection.applicationProtocol)
                     assertEquals(QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered), connection.resumption)
                 }
             }
@@ -111,19 +111,15 @@ class CorePeerClosesAtOnceTests {
         recordedBlocking {
             mint().use { served ->
                 for (verdict in listOf<ServerCertVerdict>(ServerCertVerdict.Trusted, ServerCertVerdict.Rejected("not ours"))) {
-                    val closed = CompletableDeferred<Unit>()
-                    // The verifier answers only once the server closed and its CONNECTION_CLOSE has had time to land.
+                    val seen = EndSeen()
+                    // The verifier answers only once the client received the server's CONNECTION_CLOSE and ended.
                     val waiting =
                         ServerCertVerifier {
-                            closed.await()
-                            delay(CLOSE_LANDS)
+                            seen.ended.await()
                             verdict
                         }
-                    val options = coreTestOptions.copy(serverCertVerifiers = listOf(waiting))
-                    withMintedCoreServer(served, onConnection = {
-                        it.close(QuicError.ApplicationError(APP_CODE))
-                        closed.complete(Unit)
-                    }) { port ->
+                    val options = coreTestOptions.copy(serverCertVerifiers = listOf(waiting), trace = seen.tracing)
+                    withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                         when (verdict) {
                             is ServerCertVerdict.Trusted -> {
                                 val connection = connectCore(port, loops = loops, options = options).connection
@@ -150,7 +146,11 @@ class CorePeerClosesAtOnceTests {
                 val streams = AtomicInt(0)
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
                 // Bytes that are not a ticket: quiche refuses them, so the block runs after the handshake, not as 0-RTT.
-                val unusable = QuicSessionTicket.restore(BufferFactory.network().allocate(8).also { it.resetForRead() }, "test")
+                val unusable =
+                    QuicSessionTicket.restore(
+                        BufferFactory.network().allocate(8).also { it.resetForRead() },
+                        ApplicationProtocol("test"),
+                    )
                 val options =
                     coreTestOptions.copy(
                         serverCertVerifiers = listOf(refusing),

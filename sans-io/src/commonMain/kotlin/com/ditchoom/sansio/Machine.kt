@@ -14,7 +14,8 @@ import com.ditchoom.buffer.WriteBuffer
  * 2. Payloads are pieces, handed up as they arrive. [Mark.Finished] inside a frame is
  *    [End.Failed.Protocol.Truncated].
  * 3. Output has one path: [onFlush] writes what is owed; everything else only records it.
- * 4. [Want.Hold] is only for waits that library code ends, never for user code.
+ * 4. [Want.Hold] is only for waits that library code ends, never for user code. A wait on user code answers
+ *    [Want.More], and the flush that sees it end answers [Next.Reoffer] when bytes were left unread.
  * 5. Time is an argument: deadlines are [Next.wakeAt] and the `now` of the next call. Any inbound byte is proof of life.
  * 6. Nothing allocates per byte, per frame, per turn or per operation in steady state.
  */
@@ -33,7 +34,8 @@ public interface Machine {
 
     /**
      * Write what you owe. Called first when the stream opens, then after every turn, when room appears, when an operation
-     * ran, when a place settled, and at the time you last answered. The only place output is written.
+     * ran, when a place settled, when a slice kept with a [Credit] was released, and at the time you last answered. The
+     * only place output is written.
      */
     public fun onFlush(
         out: Outlet,
@@ -59,9 +61,22 @@ public interface Inlet {
      * against the session's held-bytes bound until it is released.
      */
     public fun keep(length: Int): Kept
+
+    /**
+     * As [keep], and when the slice is released its [length] is added to [credit] and the lane is woken, so the next
+     * [Machine.onFlush] can `take` it: for flow control that follows what the holder let go of, not what it was handed.
+     */
+    public fun keep(
+        length: Int,
+        credit: Credit,
+    ): Kept
 }
 
-/** A slice kept past the call that lent it. Whoever holds it releases it exactly once; releasing gives the link its room back. */
+/**
+ * A slice kept past the call that lent it. Whoever holds it releases it exactly once, on any thread; releasing gives the
+ * link its room back, and the flow its [Credit] when it was kept with one. A second release is the holder's bug and
+ * throws.
+ */
 @ExperimentalSansIoApi
 public interface Kept {
     /** The kept bytes. Valid until [release]. */

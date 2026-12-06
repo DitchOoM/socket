@@ -6,6 +6,7 @@ import com.ditchoom.socket.SocketIOException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.candidatesFor
 import com.ditchoom.socket.connectRace
+import com.ditchoom.socket.handshakeTls
 import com.ditchoom.socket.nio.util.connect
 import com.ditchoom.socket.nio.util.openSocketChannel
 import com.ditchoom.socket.offTheAndroidMainThread
@@ -51,7 +52,7 @@ class NioClientSocket(
         this.socket = socketChannel
         try {
             applySocketOptions(config.io)
-            config.tls?.let { initTls(hostname, port, it, timeout) }
+            config.handshakeTls?.let { initTls(hostname, port, it, timeout) }
         } catch (e: Throwable) {
             runCatching { socketChannel.close() }
             throw e

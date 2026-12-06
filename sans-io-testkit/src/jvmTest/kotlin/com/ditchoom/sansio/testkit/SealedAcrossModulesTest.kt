@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /**
  * Compiles small sources against the built sans-io, as a module outside it would: a class may implement a group
- * (`NotNow`), never `Failure`, `End` or a group of `End` directly. The accepted source is the control: it proves the
+ * (`Failure.Unavailable`), never `Failure`, `End` or a group of `End` directly. The accepted source is the control: it proves the
  * refusals are the sealed rule and not a broken classpath.
  */
 class SealedAcrossModulesTest {
@@ -53,8 +53,8 @@ class SealedAcrossModulesTest {
             compile(
                 """
                 import com.ditchoom.sansio.*
-                class QueueFull : NotNow { override val kind: FailureKind get() = FailureKind.Busy }
-                fun next(f: Failure): Int = when (f) { is NotNow -> 0; is Gone -> 1; is NeverThis -> 2 }
+                class QueueFull : Failure.Unavailable { override val kind: FailureKind get() = FailureKind.Busy }
+                fun next(f: Failure): Int = when (f) { is Failure.Unavailable -> 0; is Failure.Closed -> 1; is Failure.Rejected -> 2 }
                 sealed interface Code { object A : Code; class Unrecognized(val raw: Int) : Code }
                 fun who(e: End<Code>): Int = when (e) { is End.ByPeer -> 0; is End.ByUs -> 1; is End.Failed -> 2 }
                 val policy = ReconnectDecide<Code> { end, _, now -> when (end) { is End.ByPeer.Reset -> when (end.code) { Code.A -> ReconnectDecision.GiveUp; is Code.Unrecognized -> ReconnectDecision.retryAt(now) }; else -> ReconnectDecision.GiveUp } }

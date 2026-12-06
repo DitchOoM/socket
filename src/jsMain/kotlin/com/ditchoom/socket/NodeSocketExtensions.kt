@@ -20,6 +20,14 @@ suspend fun connect(
     tls: Boolean,
     tcpOptions: Options,
     timeout: Duration? = null,
+): Socket = connect(tls, tcpOptions, timeout, emptyList())
+
+/** [connect], where a TLS server's `no_application_protocol` alert fails it with [NoApplicationProtocolException] naming [offered]. */
+internal suspend fun connect(
+    tls: Boolean,
+    tcpOptions: Options,
+    timeout: Duration?,
+    offered: List<ApplicationProtocol>,
 ): Socket {
     var netSocket: Socket? = null
     var throwable: Throwable? = null
@@ -64,7 +72,13 @@ suspend fun connect(
             socket.on("error") { e ->
                 if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                 if (!cont.isCompleted) {
-                    cont.resumeWithException(wrapNodeError(e, tcpOptions.host))
+                    cont.resumeWithException(
+                        if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
+                            NoApplicationProtocolException(offered)
+                        } else {
+                            wrapNodeError(e, tcpOptions.host)
+                        },
+                    )
                 }
             }
             netSocket = socket
@@ -108,12 +122,7 @@ internal fun wrapNodeError(
     host: String?,
 ): SocketException {
     val errorStr = e.toString() as String
-    val code =
-        try {
-            e.code as? String
-        } catch (_: Throwable) {
-            null
-        }
+    val code = errorCode(e)
 
     return when {
         code == "ECONNREFUSED" ->
@@ -154,6 +163,17 @@ internal fun wrapNodeError(
             SocketIOException("Failed to connect: $errorStr")
     }
 }
+
+/** Node's `code` for the error [e], when it has one. */
+private fun errorCode(e: dynamic): String? =
+    try {
+        e.code as? String
+    } catch (_: Throwable) {
+        null
+    }
+
+/** Node's code for a TLS server's `no_application_protocol` alert (RFC 7301 §3.2). */
+private const val NO_APPLICATION_PROTOCOL_ALERT = "ERR_SSL_TLSV1_ALERT_NO_APPLICATION_PROTOCOL"
 
 /**
  * OpenSSL X.509 error codes that Node.js surfaces verbatim via `error.code`

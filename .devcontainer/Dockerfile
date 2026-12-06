@@ -22,21 +22,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         liburing-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# --- JDK 17 + 21 (Temurin). Build/toolchain runs on 21 (FFM bindings); 17 lets
-#     the JNI test step run on a JDK < 21 launcher, as build-linux.yaml does. ---
+# --- JDK 17 + 21 + 25 (Temurin). Gradle, the toolchain and the default tests run on 25; 21 and 17
+#     are the compatibility launchers (-PjvmTestLauncher=21|17), as build-linux.yaml uses them. ---
 RUN mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public \
         | gpg --dearmor -o /etc/apt/keyrings/adoptium.gpg \
     && echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb $(. /etc/os-release && echo $VERSION_CODENAME) main" \
         > /etc/apt/sources.list.d/adoptium.list \
-    && apt-get update && apt-get install -y --no-install-recommends temurin-17-jdk temurin-21-jdk \
+    && apt-get update && apt-get install -y --no-install-recommends temurin-17-jdk temurin-21-jdk temurin-25-jdk \
     && rm -rf /var/lib/apt/lists/* \
     # Arch-independent symlinks so JAVA_HOME is stable across amd64/arm64.
     && ln -s /usr/lib/jvm/temurin-17-jdk-* /opt/java-17 \
-    && ln -s /usr/lib/jvm/temurin-21-jdk-* /opt/java-21
+    && ln -s /usr/lib/jvm/temurin-21-jdk-* /opt/java-21 \
+    && ln -s /usr/lib/jvm/temurin-25-jdk-* /opt/java-25
 
-# Default to JDK 21 (required to compile the FFM/Panama quiche bindings).
-ENV JAVA_HOME=/opt/java-21
+# Default to JDK 25, the build's JDK.
+ENV JAVA_HOME=/opt/java-25
 ENV PATH=${JAVA_HOME}/bin:${PATH}
 
 # --- Rust stable + cross targets + cargo-ndk (mirrors build-linux.yaml) ---
