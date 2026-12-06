@@ -18,6 +18,7 @@ public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
 	public final fun getWakes ()J
 	public final fun isRunning ()Z
 	public final fun lateness ()Lcom/ditchoom/socket/loop/LoopLateness;
+	public final fun now-QYiOA2Y ()J
 	public fun run ()V
 	public final fun start ()V
 	public final fun submit (Lcom/ditchoom/socket/loop/LoopTask;)V
