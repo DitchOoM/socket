@@ -10,13 +10,16 @@ import com.ditchoom.socket.quic.core.udp.PlannerAsk
 import com.ditchoom.socket.quic.core.udp.Retired
 import com.ditchoom.socket.quic.core.udp.SharedOnly
 import com.ditchoom.socket.quic.core.udp.Sibling
+import com.ditchoom.socket.quic.core.udp.SiblingHome
 import com.ditchoom.socket.quic.core.udp.Siblings
 import com.ditchoom.socket.quic.core.udp.SocketBounds
 import com.ditchoom.socket.quic.core.udp.SocketChoice
+import com.ditchoom.socket.quic.core.udp.SocketMaker
 import com.ditchoom.socket.quic.core.udp.SocketPlanner
 import com.ditchoom.socket.quic.core.udp.SocketScope
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.UnknownHostAddresses
+import com.ditchoom.socket.quic.core.udp.Watch
 import com.ditchoom.socket.quic.core.udp.plannerFor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -131,11 +134,9 @@ private class RecordingMaker : SocketMaker {
 
 /** A home for makers that watch nothing. */
 internal object NoHome : SiblingHome {
-    override fun watch(sibling: Sibling) = Unit
+    override fun watch(sibling: Sibling): Watch = Watch.Watched
 
     override fun unwatch(sibling: Sibling) = Unit
-
-    override fun readDry(sibling: Sibling) = Unit
 }
 
 /** Asks [asks] in order, then nothing, and keeps every answer. */

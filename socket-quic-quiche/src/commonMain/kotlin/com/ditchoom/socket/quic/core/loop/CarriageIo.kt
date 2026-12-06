@@ -15,7 +15,6 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.core.udp.Reopened
-import com.ditchoom.socket.quic.core.udp.Sibling
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.UdpError
@@ -270,53 +269,7 @@ internal class CarriageIo(
         counts.truncated(cut)
         return read
     }
-
-    /**
-     * Reads what waits on [sibling], a socket beside a server's listener, up to [MAX_PER_PASS] datagrams, handing each
-     * read to [route] as arrived on its ticket; nothing when [input] says it is drained. How the read left it: a failed
-     * read is the sibling's alone, and leaves it drained.
-     */
-    fun readSibling(
-        sibling: Sibling,
-        input: ReceiveInput,
-        route: Route,
-        batch: ReceiveBatch,
-        counts: LoopCounts,
-        clock: LoopClock,
-    ): ReceiveInput {
-        if (input == ReceiveInput.Drained && readiness == Readiness.Polled) return input
-        var left = input
-        var taken = 0
-        var cut = 0
-        while (taken + cut + batch.limits.maxDatagrams <= MAX_PER_PASS) {
-            val got = traced(TraceSection.ReceiveBatch) { io.receiveOn(sibling, batch) }
-            cut += batch.takeTruncated()
-            when (got) {
-                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
-                    left = if (got is ReceiveBatchResult.GotWithBacklog) ReceiveInput.Backlog else ReceiveInput.Maybe
-                    taken += batch.count
-                    route.deliver(batch, clock.now(), sibling.ticket)
-                }
-                is ReceiveBatchResult.Nothing -> {
-                    left = ReceiveInput.Drained
-                    break
-                }
-                is ReceiveBatchResult.Failed -> {
-                    taken += batch.count
-                    route.deliver(batch, clock.now(), sibling.ticket)
-                    counts.receiveFailed()
-                    left = ReceiveInput.Drained
-                    break
-                }
-            }
-        }
-        counts.received(taken)
-        counts.truncated(cut)
-        return left
-    }
-
-    private companion object {
-        /** Per socket and pass, so a flood starves no deadline: half a default receive queue, which holds two passes' reads. */
-        const val MAX_PER_PASS = 512
-    }
 }
+
+/** Per socket and pass, so a flood starves no deadline: half a default receive queue, which holds two passes' reads. */
+internal const val MAX_PER_PASS = 512

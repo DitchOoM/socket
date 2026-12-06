@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.core.loop.SocketMaker
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 
 /**

@@ -4,66 +4,15 @@ import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.core.udp.Leases
-import com.ditchoom.socket.quic.core.udp.OpenRefused
 import com.ditchoom.socket.quic.core.udp.PathSocket
 import com.ditchoom.socket.quic.core.udp.PlannerAnswer
 import com.ditchoom.socket.quic.core.udp.PlannerAsk
 import com.ditchoom.socket.quic.core.udp.Retired
-import com.ditchoom.socket.quic.core.udp.Sibling
+import com.ditchoom.socket.quic.core.udp.SiblingHome
+import com.ditchoom.socket.quic.core.udp.SocketMaker
 import com.ditchoom.socket.quic.core.udp.SocketPlanner
-import com.ditchoom.socket.quic.core.udp.SocketScope
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.ticket
-
-/**
- * Opens and retires the sockets beside a server's listener, for its [SocketSet]. Loop thread, in the serve phase, after
- * every ready socket of the pass was read: the poller's set never changes under a wait's reports.
- */
-internal interface SocketMaker {
-    /** Opens a socket of [scope], adds it to [home]'s poller, reads it dry and only then publishes it to senders. */
-    fun open(
-        scope: SocketScope,
-        parent: SocketTicket,
-        home: SiblingHome,
-    ): PlannerAnswer.ToOpen
-
-    /** Takes the socket [ticket] names off [home]'s poller, reads it dry, takes it out of the table and retires its descriptor. */
-    fun retire(
-        ticket: SocketTicket,
-        home: SiblingHome,
-    )
-
-    /** A stack that opens nothing beside its listener. */
-    object None : SocketMaker {
-        private val refused = PlannerAnswer.Refused(OpenRefused.NoSiblings)
-
-        override fun open(
-            scope: SocketScope,
-            parent: SocketTicket,
-            home: SiblingHome,
-        ): PlannerAnswer.ToOpen = refused
-
-        override fun retire(
-            ticket: SocketTicket,
-            home: SiblingHome,
-        ) = Unit
-    }
-}
-
-/**
- * Where a listener's siblings are watched and read: its endpoint's slots on its loop's poller. Only the loop thread, in
- * the serve phase, holds one: a socket joins or leaves the poller's set only there.
- */
-internal interface SiblingHome {
-    /** Watches [sibling] in a poller slot of its own, or throws what the poller refused (nothing is left watched). */
-    fun watch(sibling: Sibling)
-
-    /** Stops watching [sibling] and gives its slot back. */
-    fun unwatch(sibling: Sibling)
-
-    /** Reads what waits on [sibling] into the listener's demux. */
-    fun readDry(sibling: Sibling)
-}
 
 /**
  * The sockets a server's listener holds beside itself, as the loop records them: its [planner] decides, its [maker]

@@ -223,7 +223,7 @@ private fun seat(
     seats: Loop,
     endpoint: Endpoint,
 ): Step.Kept<Carriage> {
-    val token = seats.seat(endpoint)
+    val token = seats.seat(LoopSlot.Second(endpoint))
     io.seatBeside(poller, token)
     return Step.Moves(
         Carriage.Two(opening.carrying, opening.beside, token, local),

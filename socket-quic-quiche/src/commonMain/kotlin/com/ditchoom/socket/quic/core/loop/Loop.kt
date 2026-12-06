@@ -15,13 +15,11 @@ import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
-import com.ditchoom.socket.quic.core.pool.IntStack
 import com.ditchoom.socket.quic.core.sched.HandlerOutbox
 import com.ditchoom.socket.quic.core.sched.loopPort
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
-import com.ditchoom.socket.quic.core.udp.Sibling
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 
@@ -69,8 +67,7 @@ internal class Loop(
 
     /** Connections placed here, counted when placed and not when they end: what placement balances. */
     val connections = Counter()
-    private val slots = ArrayList<LoopSlot>()
-    private val free = IntStack()
+    private val slots = LoopSlots()
     private val ready = ReadyTokens(READY_TOKENS)
     private val budget = ReceiveBudget(clock)
     private var run: Run = Run.Running
@@ -170,20 +167,20 @@ internal class Loop(
         ready.clear()
         // The clock is read only after a socket read that returned datagrams: a pass's reads follow its work.
         budget.begin(now)
-        for (i in slots.indices) {
+        for (i in 0 until slots.size) {
             when (val slot = slots[i]) {
                 is LoopSlot.Taken -> {
                     settleOn(slot.endpoint)
                     receiveOn(slot.endpoint, Via.Carrying)
                 }
                 is LoopSlot.Second -> receiveOn(slot.endpoint, Via.Probing)
-                is LoopSlot.Member -> slot.seat.read(readSibling(slot.endpoint, slot.seat.sibling, slot.seat.input))
+                is LoopSlot.Member -> readSibling(slot.seat)
                 is LoopSlot.Empty -> Unit
             }
         }
         counts.ran(port.runWork())
         var backlog = false
-        for (i in slots.indices) {
+        for (i in 0 until slots.size) {
             when (val slot = slots[i]) {
                 is LoopSlot.Taken -> {
                     when (slot.endpoint.serve(poller, this, now, port)) {
@@ -201,52 +198,24 @@ internal class Loop(
     }
 
     internal fun attach(endpoint: Endpoint) {
-        val token = free.popOr { slots.size.also { slots.add(LoopSlot.Empty) } }
-        slots[token] = LoopSlot.Taken(endpoint)
+        val token = slots.take(LoopSlot.Taken(endpoint))
         endpoint.placed(token, poller, this)
         poller.add(endpoint.refs.carrying, token)
     }
 
-    /** A slot of [endpoint]'s second socket, which the poller reports as its [Via.Probing]; its token. */
-    internal fun seat(endpoint: Endpoint): Int {
-        val token = free.popOr { slots.size.also { slots.add(LoopSlot.Empty) } }
-        slots[token] = LoopSlot.Second(endpoint)
-        return token
-    }
+    /** A token naming [slot]: a second socket's, which the poller reports as its [Via.Probing], or a sibling's. */
+    internal fun seat(slot: LoopSlot): Int = slots.take(slot)
 
-    /** A token for a sibling of [endpoint]'s listener, empty until [member] seats it. */
-    internal fun seatSibling(endpoint: Endpoint): Int = free.popOr { slots.size.also { slots.add(LoopSlot.Empty) } }
+    internal fun unseat(token: Int) = slots.giveBack(token)
 
-    /** The poller now watches [seat]'s sibling as [token]: its reports are read for [endpoint]. */
-    internal fun member(
-        token: Int,
-        endpoint: Endpoint,
-        seat: SiblingSeat,
-    ) {
-        slots[token] = LoopSlot.Member(endpoint, seat)
-    }
-
-    /**
-     * Reads what waits on [sibling], a socket [endpoint]'s listener opened beside itself, as [input] says it may: what
-     * its io throws is the sibling's alone, never the listener's. How the read left it.
-     */
-    internal fun readSibling(
-        endpoint: Endpoint,
-        sibling: Sibling,
-        input: ReceiveInput,
-    ): ReceiveInput =
+    /** Reads [seat]'s sibling, beside a listener: what its io throws is the sibling's alone, never the listener's. */
+    internal fun readSibling(seat: SiblingSeat) {
         try {
-            endpoint.receiveSibling(sibling, input, receive, counts, clock)
+            seat.read(receive, counts, clock)
         } catch (failure: Exception) {
-            // The sibling's alone: the listener reads on, and the kernel hands the address's datagrams to it once retired.
             receive.release()
-            counts.receiveFailed()
-            ReceiveInput.Drained
+            seat.failed(counts)
         }
-
-    internal fun unseat(token: Int) {
-        slots[token] = LoopSlot.Empty
-        free.push(token)
     }
 
     internal fun beginClosing(then: Runnable) {
@@ -279,8 +248,7 @@ internal class Loop(
     }
 
     private fun vacate(endpoint: Endpoint) {
-        slots[endpoint.token] = LoopSlot.Empty
-        free.push(endpoint.token)
+        slots.giveBack(endpoint.token)
         connections.decrement()
     }
 
@@ -311,15 +279,12 @@ internal class Loop(
         val end = loopEnd.connEnd()
         // A pass that threw left its resumed lanes unclaimed; what the stop resumes is queued as from any thread.
         var outcome: StopOutcome = StopOutcome.Clean.then { handlers.end() }
-        for (i in slots.indices) {
-            val slot = slots[i]
-            slots[i] = LoopSlot.Empty
+        slots.clear { slot ->
             when (slot) {
                 is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }
                 is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
             }
         }
-        slots.clear()
         outcome = outcome.then { poller.close() }
         outcome = outcome.then { port.stop(end) }
         outcome = outcome.then { receive.disarm() }

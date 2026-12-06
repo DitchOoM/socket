@@ -1,8 +1,5 @@
 package com.ditchoom.socket.quic.core.udp
 
-import com.ditchoom.socket.quic.SocketRefusal
-import com.ditchoom.socket.quic.core.loop.SiblingHome
-import com.ditchoom.socket.quic.core.loop.SocketMaker
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 
 /**
@@ -43,16 +40,12 @@ internal class SiblingMaker(
             }
         val cell = slots.cellOf(opened.fd)
         val sibling = Sibling(ticket, cell, ArrivedOn.At(opened.bound))
-        try {
-            home.watch(sibling)
-        } catch (refused: Exception) {
-            // A sibling the poller cannot watch would hold its address's datagrams unread: the listener keeps them.
-            cell.retire()
-            slots.release(ticket)
-            return PlannerAnswer.Refused(OpenRefused.ByPlatform(refusalOf(refused)))
+        when (val watch = home.watch(sibling)) {
+            is Watch.Watched -> held.add(sibling)
+            // A sibling the poller cannot watch would hold its address's datagrams unread: it closes, the listener keeps them.
+            is Watch.Refused -> return unwatched(ticket, cell, PlannerAnswer.Refused(OpenRefused.ByPlatform(watch.refusal)))
+            is Watch.NoLoop -> return unwatched(ticket, cell, NOT_HERE)
         }
-        held.add(sibling)
-        home.readDry(sibling)
         slots.place(SocketSlot.Held(ticket, cell, SocketScope.Local(opened.bound), opened.bound.family))
         return PlannerAnswer.Opened(ticket)
     }
@@ -65,22 +58,25 @@ internal class SiblingMaker(
             val sibling = held[i]
             if (sibling.ticket != ticket) continue
             held.removeAt(i)
-            home.unwatch(sibling)
             // What reached it before it left the poller is the demux's; what arrives after goes to the listener.
-            home.readDry(sibling)
+            home.unwatch(sibling)
             slots.retire(ticket)
             return
         }
     }
 
+    private fun unwatched(
+        ticket: SocketTicket,
+        cell: DescriptorCell,
+        refused: PlannerAnswer.Refused,
+    ): PlannerAnswer.Refused {
+        cell.retire()
+        slots.release(ticket)
+        return refused
+    }
+
     private companion object {
         val NOT_HERE = PlannerAnswer.Refused(OpenRefused.NoSiblings)
         val FULL = PlannerAnswer.Refused(OpenRefused.SetFull)
-
-        fun refusalOf(thrown: Exception): SocketRefusal =
-            when (thrown) {
-                is com.ditchoom.socket.quic.NativeSocketRefusal -> thrown.refusal
-                else -> SocketRefusal.Unmapped
-            }
     }
 }

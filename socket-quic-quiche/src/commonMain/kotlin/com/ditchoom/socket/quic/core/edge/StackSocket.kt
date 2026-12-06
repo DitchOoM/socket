@@ -16,7 +16,6 @@ import com.ditchoom.socket.quic.core.udp.Granted
 import com.ditchoom.socket.quic.core.udp.GrantedBuffers
 import com.ditchoom.socket.quic.core.udp.GroRequest
 import com.ditchoom.socket.quic.core.udp.IoDrops
-import com.ditchoom.socket.quic.core.udp.KernelSiblings
 import com.ditchoom.socket.quic.core.udp.LentDrops
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.NativeIo
@@ -24,13 +23,9 @@ import com.ditchoom.socket.quic.core.udp.NativeOpened
 import com.ditchoom.socket.quic.core.udp.NativeSocket
 import com.ditchoom.socket.quic.core.udp.PeerKeys
 import com.ditchoom.socket.quic.core.udp.SendFrom
-import com.ditchoom.socket.quic.core.udp.Sibling
-import com.ditchoom.socket.quic.core.udp.Siblings
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.SocketReport
-import com.ditchoom.socket.quic.core.udp.SocketScope
-import com.ditchoom.socket.quic.core.udp.listenerScope
 import com.ditchoom.socket.quic.core.udp.listenerTable
 import com.ditchoom.socket.quic.isWildcard
 
@@ -143,24 +138,6 @@ internal sealed interface SocketRole {
         val slots: Int,
     ) : SocketRole
 }
-
-/** What this listening socket's stack offers beside it: a native kernel's siblings, within the descriptors left now. */
-internal fun StackSocket.siblings(): Siblings =
-    when (this) {
-        is StackSocket.Native ->
-            when (val kernel = socket.siblings) {
-                is KernelSiblings.None -> Siblings.None
-                is KernelSiblings.ByAddress -> Siblings.BySpecificity(kernel.kernel, loop.shim.fdBudget().coerceAtLeast(0))
-            }
-        is StackSocket.Jdk, is StackSocket.Network, is StackSocket.Lent -> Siblings.None
-    }
-
-/** Which datagrams this listening socket takes. */
-internal fun StackSocket.listenerScope(): SocketScope =
-    when (this) {
-        is StackSocket.Native -> socket.listenerScope()
-        is StackSocket.Jdk, is StackSocket.Network, is StackSocket.Lent -> SocketScope.Wildcard
-    }
 
 /** A socket's batch io and the handles its loop's poller watches. */
 internal class SocketIo(
@@ -285,9 +262,6 @@ internal expect fun descriptorRef(io: NativeIo): SocketRef
 
 /** The handle the poller watches for a native socket's second descriptor, read when it is added. */
 internal expect fun secondDescriptorRef(io: NativeIo): SocketRef
-
-/** What a poller watches for a socket a listener opened beside itself: its descriptor, fixed for its life. */
-internal expect fun siblingRef(sibling: Sibling): SocketRef
 
 /** A client's Network.framework connection: made only on Apple's Kotlin/Native targets. */
 internal expect class NwSocket

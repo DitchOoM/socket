@@ -45,9 +45,8 @@ internal sealed interface LoopSlot {
         val endpoint: Endpoint,
     ) : LoopSlot
 
-    /** A socket a server's listener, [endpoint]'s, opened beside itself: read here, served from its endpoint's own slot. */
+    /** A socket a server's listener opened beside itself: read here, served from its listener's own slot. */
     class Member(
-        val endpoint: Endpoint,
         val seat: SiblingSeat,
     ) : LoopSlot
 }

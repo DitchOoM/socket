@@ -156,7 +156,7 @@ class CarriageTableTests {
                     "$label: token $token's adds and removes differ: ${seen()}",
                 )
             }
-            val seated = tokens.map { rig.loop.seat(rig.endpoint) }
+            val seated = tokens.map { rig.loop.seat(LoopSlot.Second(rig.endpoint)) }
             assertEquals(tokens, seated.toSet(), "$label: a slot was kept or given back twice; seated again $seated: ${seen()}")
         }
     }

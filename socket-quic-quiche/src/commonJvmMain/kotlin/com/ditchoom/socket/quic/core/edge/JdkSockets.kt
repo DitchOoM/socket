@@ -17,7 +17,6 @@ import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.NioOneByOne
 import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SendView
-import com.ditchoom.socket.quic.core.udp.Sibling
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.applyTo
@@ -100,11 +99,6 @@ internal actual fun jdkSocketIo(
 internal actual fun descriptorRef(io: NativeIo): SocketRef = SocketRef(IntSupplier { io.descriptor() })
 
 internal actual fun secondDescriptorRef(io: NativeIo): SocketRef = SocketRef(IntSupplier { io.secondDescriptor() })
-
-internal actual fun siblingRef(sibling: Sibling): SocketRef {
-    val fd = sibling.cell.descriptor()
-    return SocketRef(IntSupplier { fd })
-}
 
 /** The JDK view a channel writes [bytes] through. */
 private fun jdkView(bytes: NativeBytes): JdkBytes =

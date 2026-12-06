@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.UdpBatching
-import com.ditchoom.socket.quic.core.loop.SiblingHome
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.loadNetShim
@@ -39,7 +38,8 @@ class SiblingMakerTests {
     fun aMemberIsWatchedAndReadDryBeforeASenderCanFindIt() {
         if (listener.siblings !is KernelSiblings.ByAddress) return
         val opened = assertIs<PlannerAnswer.Opened>(maker.open(SocketScope.Local(loopback), SocketTicket.FIRST, home))
-        assertEquals(listOf("watch", "readDry"), home.events)
+        assertEquals(listOf("watch"), home.events)
+        assertIs<SocketSlot.Empty>(home.published.single(), "watched and read dry before a sender can find it")
         val held = assertIs<SocketSlot.Held>(table.at(opened.ticket))
         assertEquals(loopback, assertIs<SocketScope.Local>(held.scope).address)
         assertEquals(SendSource.Bound, SendSource.of(held.scope))
@@ -92,7 +92,7 @@ class SiblingMakerTests {
             closed = { 0L },
         )
         assertEquals(listOf(fd), closed, "the sender leaving last closed it, once")
-        assertEquals(listOf("watch", "readDry", "unwatch", "readDry"), home.events)
+        assertEquals(listOf("watch", "unwatch"), home.events)
     }
 
     @Test
@@ -125,21 +125,22 @@ class SiblingMakerTests {
             is NativeOpened.LayoutMismatch -> throw AssertionError("spec layout ${opened.mismatch.reported}")
         }
 
-    private class RecordingHome : SiblingHome {
+    private inner class RecordingHome : SiblingHome {
         val events = ArrayList<String>()
         val watched = ArrayList<Sibling>()
+        val published = ArrayList<SocketSlot>()
 
-        override fun watch(sibling: Sibling) {
+        /** Records what the table held as each step ran, so the order of publish against watch is pinned. */
+        override fun watch(sibling: Sibling): Watch {
             events.add("watch")
             watched.add(sibling)
+            published.add(table.at(sibling.ticket))
+            return Watch.Watched
         }
 
         override fun unwatch(sibling: Sibling) {
             events.add("unwatch")
-        }
-
-        override fun readDry(sibling: Sibling) {
-            events.add("readDry")
+            published.add(table.at(sibling.ticket))
         }
     }
 }

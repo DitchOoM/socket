@@ -149,3 +149,13 @@ internal fun plannerFor(
                     }
             }
     }
+
+/**
+ * What a listener holds beside itself: the [bounds] its table is sized from, the [planner] that decides, and which
+ * datagrams the listener itself takes ([listener]), told to a planner that hears arrivals.
+ */
+internal class ListenerPlan(
+    val bounds: SocketBounds,
+    val planner: SocketPlanner,
+    val listener: SocketScope,
+)

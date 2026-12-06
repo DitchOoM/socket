@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.core.loop.SocketMaker
 
 /**
  * A socket owned by one loop, with at most one more beside it while a client moves: the carrying socket, and a second

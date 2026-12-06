@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.isWildcard
 
 /** Whether the host still has an address on an interface that is up. */
@@ -29,6 +30,7 @@ internal enum class HostHas {
  * up the set stays full ([OpenRefused.SetFull]), retried as a refusal is. Members live by their address, never by a
  * lease: [validated] and [gone] are not theirs. Loop thread.
  */
+@LoopOnly
 internal class PerLocalAddress(
     private val bounds: SocketBounds,
     private val host: HostAddresses,
@@ -199,6 +201,7 @@ internal class PerLocalAddress(
 }
 
 /** Opens a planner did not ask for, or asked for and was refused, by kind. Loop thread. */
+@LoopOnly
 internal class OpenRefusals {
     var byPlatform = 0
         private set
