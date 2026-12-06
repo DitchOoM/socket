@@ -18,16 +18,26 @@ class NodeServerSocket(
     /** Every accepted connection still open, so closing the server ends each one, its reads included. */
     private val acceptedConnections = mutableListOf<NodeSocket>()
 
+    /**
+     * Connections Node accepted that no collector of [bind]'s flow took. Half-open, they stay up after the client's end
+     * (nothing here ends them), so [close] destroys them: Node's `close` waits for every connection.
+     */
+    private val untaken = mutableSetOf<Socket>()
+
     override suspend fun bind(
         port: Int,
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
-        val server = Net.createServer()
+        val server = halfOpenServer()
         val connections = acceptedConnections
+        val untaken = untaken
+        // First of the listeners: a collector's, if one runs, takes the connection back out.
+        server.on<Socket>("connection") { clientSocket -> untaken.add(clientSocket) }
         val flow =
             callbackFlow {
                 server.on<Socket>("connection") { clientSocket ->
+                    untaken.remove(clientSocket)
                     val nodeSocket = NodeSocket(config)
                     connections.add(nodeSocket)
                     nodeSocket.isClosed = false
@@ -39,9 +49,12 @@ class NodeServerSocket(
                         buffer.resetForRead()
                         nodeSocket.received(clientSocket, buffer, result.length)
                     }
+                    // The client's end: reads drain what came before it, then end; this side may still write.
+                    clientSocket.on("end") { _ -> nodeSocket.endIncoming(SocketClosedException.EndOfStream()) }
                     clientSocket.on("close") { _ ->
                         connections.remove(nodeSocket)
                         clientSocket.removeAllListeners()
+                        clientSocket.on("error") { _ -> }
                         // No error came first, so the peer closed gracefully.
                         nodeSocket.endIncoming(SocketClosedException.EndOfStream())
                         nodeSocket.isClosed = true
@@ -49,6 +62,7 @@ class NodeServerSocket(
                     clientSocket.on("error") { e ->
                         connections.remove(nodeSocket)
                         clientSocket.removeAllListeners()
+                        clientSocket.on("error") { _ -> }
                         nodeSocket.hadTransmissionError = true
                         nodeSocket.endIncoming(wrapNodeError(e, null))
                         nodeSocket.isClosed = true
@@ -79,6 +93,8 @@ class NodeServerSocket(
     private fun destroyAllConnections() {
         acceptedConnections.forEach { connection -> connection.netSocket?.let(connection::cleanSocket) }
         acceptedConnections.clear()
+        untaken.forEach { it.destroy() }
+        untaken.clear()
     }
 
     @Suppress("MemberVisibilityCanBePrivate")
@@ -161,3 +177,6 @@ suspend fun Server.listenSuspend(
         }
     }
 }
+
+/** A `net` server whose connections stay half-open: a client's end ends reads only, and ours is sent separately. */
+private fun halfOpenServer(): Server = js("require('net').createServer({ allowHalfOpen: true })").unsafeCast<Server>()
