@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -36,7 +37,9 @@ class NioFullDuplexTests {
     private class Peer(
         body: (java.net.Socket) -> Unit,
     ) : AutoCloseable {
-        private val server = ServerSocket(0)
+        // Bound to loopback, not the wildcard: on macOS another process's bind of 127.0.0.1 to the same port is more
+        // specific and takes the connection, so the peer never sees it.
+        private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port = server.localPort
         private val thread =
             thread(isDaemon = true, name = "duplex-peer") {
