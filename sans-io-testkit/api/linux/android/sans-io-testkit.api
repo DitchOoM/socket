@@ -144,6 +144,7 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public fun getClock ()Lcom/ditchoom/sansio/testkit/VirtualClock;
 	public final fun getDials ()I
 	public final fun getLink ()Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public final fun getWaiting ()I
 	public final fun open ()Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun open (I)Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun refuse (Lcom/ditchoom/sansio/End;)V

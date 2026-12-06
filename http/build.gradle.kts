@@ -1,0 +1,193 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.maven.publish)
+    signing
+}
+
+// :http (com.ditchoom:http, package com.ditchoom.http.client): the HTTP client named after its protocol. `Http(transport)`:
+// pooled HTTP/1.1 connections (http1's machine, one sans-io Session each) on any sans-io Transport, typed results
+// (HttpResult, HttpException), body codecs, and the staged Exchange a KSP-generated API client (:http-ksp) drives.
+// Everything public is @ExperimentalHttpApi until the HTTP family's 1.0 bar.
+
+val appleTargets =
+    org.jetbrains.kotlin.konan.target.HostManager.hostIsMac &&
+        providers.gradleProperty("appleTargets").map(String::toBooleanStrict).getOrElse(true)
+val linuxTargets =
+    org.jetbrains.kotlin.konan.target.HostManager.hostIsLinux &&
+        providers.gradleProperty("linuxTargets").map(String::toBooleanStrict).getOrElse(true)
+val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+kotlin {
+    jvmToolchain(21)
+    explicitApi()
+
+    androidTarget {
+        compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+        publishLibraryVariants("release")
+    }
+    jvm {
+        compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
+    }
+    js {
+        browser()
+        nodejs()
+    }
+    wasmJs {
+        browser()
+        nodejs()
+    }
+
+    if (appleTargets) {
+        macosArm64()
+        iosArm64()
+        iosSimulatorArm64()
+        tvosArm64()
+        tvosSimulatorArm64()
+        watchosDeviceArm64()
+        watchosSimulatorArm64()
+    }
+
+    if (linuxTargets) {
+        linuxX64()
+        linuxArm64()
+    }
+
+    compilerOptions {
+        freeCompilerArgs.add("-Xreturn-value-checker=check")
+    }
+
+    applyDefaultHierarchyTemplate()
+    sourceSets {
+        all {
+            languageSettings.optIn("kotlin.concurrent.atomics.ExperimentalAtomicApi")
+            languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
+            languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
+            languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
+            languageSettings.optIn("com.ditchoom.http.client.HttpBindingApi")
+        }
+        commonMain.dependencies {
+            // api: http1's settings, sans-io-call's results and interceptors and buffer-flow's WritePolicy are in this
+            // module's signatures.
+            api(project(":http1"))
+            api(project(":sans-io-call"))
+            api(libs.buffer.flow)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(project(":sans-io-testkit"))
+        }
+    }
+}
+
+android {
+    compileSdk = 37
+    (this as com.android.build.api.dsl.LibraryExtension)
+        .sourceSets
+        .getByName("main")
+        .manifest
+        .srcFile("src/androidMain/AndroidManifest.xml")
+    defaultConfig {
+        minSdk = 28
+    }
+    namespace = "com.ditchoom.http.client"
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+            withJavadocJar()
+        }
+    }
+}
+
+// --- Publishing --- (coordinates from http/gradle.properties; signing as for the sibling modules)
+
+val publishedGroupId: String by project
+val libraryName: String by project
+val artifactName: String by project
+val libraryDescription: String by project
+val siteUrl: String by project
+val gitUrl: String by project
+val licenseName: String by project
+val licenseUrl: String by project
+val developerOrg: String by project
+val developerName: String by project
+val developerEmail: String by project
+val developerId: String by project
+
+project.group = publishedGroupId
+project.version = rootProject.version
+
+val signingInMemoryKey = project.findProperty("signingInMemoryKey")
+val signingInMemoryKeyPassword = project.findProperty("signingInMemoryKeyPassword")
+val shouldSignAndPublish = isMainBranchGithub && signingInMemoryKey is String && signingInMemoryKeyPassword is String
+
+if (shouldSignAndPublish) {
+    signing {
+        useInMemoryPgpKeys(signingInMemoryKey as String, signingInMemoryKeyPassword as String)
+        sign(publishing.publications)
+    }
+}
+
+mavenPublishing {
+    if (shouldSignAndPublish) {
+        publishToMavenCentral()
+        signAllPublications()
+    }
+
+    coordinates(publishedGroupId, artifactName, project.version.toString())
+
+    pom {
+        name.set(libraryName)
+        description.set(libraryDescription)
+        url.set(siteUrl)
+        licenses {
+            license {
+                name.set(licenseName)
+                url.set(licenseUrl)
+            }
+        }
+        developers {
+            developer {
+                id.set(developerId)
+                name.set(developerName)
+                email.set(developerEmail)
+            }
+        }
+        organization {
+            name.set(developerOrg)
+        }
+        scm {
+            connection.set(gitUrl)
+            developerConnection.set(gitUrl)
+            url.set(siteUrl)
+        }
+    }
+}
+
+// The call path's allocation gate (a generated GET, C2 and -XX:TieredStopAtLevel=1) runs in :http-json, where the
+// processor and a JSON codec are on the test classpath.
+
+ktlint {
+    verbose.set(true)
+    outputToConsole.set(true)
+    android.set(true)
+    filter {
+        exclude("**/generated/**")
+        exclude("**/build/**")
+    }
+}

@@ -21,6 +21,9 @@ import kotlin.coroutines.suspendCoroutine
  * on [clock], the next dial. A lane wake (an op submitted, a place settled) runs the link's next turn at once, or after
  * the turn under way.
  *
+ * Several sessions may share one transport (a client's pool of connections): their dials wait in the order they were
+ * made, and [open] and [refuse] answer the oldest.
+ *
  * Everything runs on the test's thread: start the session with [startOn], and every resume happens inside a call the
  * test makes. Confined to that thread; a wake from another thread is not supported.
  */
@@ -34,12 +37,15 @@ public class VirtualTransport(
     /** A transport of [LinkInfo.ByteStream] links with a 64 KiB bound. */
     public constructor(clock: VirtualClock) : this(clock, LinkInfo.ByteStream, DEFAULT_BOUND)
 
-    private var dialling: Dialling = Dialling.No
+    private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never
 
     /** How many times the session has dialled. */
     public var dials: Int = 0
         private set
+
+    /** How many dials wait for [open] or [refuse]. */
+    public val waiting: Int get() = dialling.size
 
     /**
      * The link the last [open] made, live or ended.
@@ -56,11 +62,11 @@ public class VirtualTransport(
     override suspend fun run(session: Driven): End<*> =
         suspendCoroutine { continuation ->
             dials++
-            dialling = Dial(session, continuation)
+            dialling.addLast(Dial(session, continuation))
         }
 
     /**
-     * Opens the waiting dial with ample room: the session's machine (or its carrier) is reached and its first `onFlush`
+     * Opens the oldest waiting dial with ample room: the session's machine (or its carrier) is reached and its first `onFlush`
      * runs. Answers the link.
      *
      * @throws NoDialWaiting when the session is not dialling.
@@ -79,7 +85,7 @@ public class VirtualTransport(
     }
 
     /**
-     * Ends the waiting dial with [end] before any link: refused, unreachable, a handshake that never completed.
+     * Ends the oldest waiting dial with [end] before any link: refused, unreachable, a handshake that never completed.
      *
      * @throws NoDialWaiting when the session is not dialling.
      */
@@ -96,23 +102,14 @@ public class VirtualTransport(
         if (o is Opened.Link && !o.harness.isEnded) o.harness.advance(nanos) else clock.advance(nanos)
     }
 
-    private fun take(): Dial =
-        when (val d = dialling) {
-            Dialling.No -> throw NoDialWaiting()
-            is Dial -> d.also { dialling = Dialling.No }
-        }
+    private fun take(): Dial = dialling.removeFirstOrNull() ?: throw NoDialWaiting()
 
     override fun toString(): String = "VirtualTransport($info, $dials dials)"
-
-    /** Whether the session waits on a dial. */
-    private sealed interface Dialling {
-        object No : Dialling
-    }
 
     private class Dial(
         val driven: Driven,
         val done: Continuation<End<*>>,
-    ) : Dialling
+    )
 
     /** The last link opened, if any. */
     private sealed interface Opened {

@@ -73,6 +73,13 @@ public class FieldList(
         append(name, start)
     }
 
+    /** Removes every field, keeping the storage for the next head: a pooled exchange reuses one list. */
+    public fun clear() {
+        names.clear()
+        arena.position(0)
+        arena.setLimit(arena.capacity)
+    }
+
     /** Where the value at [index] starts in [arena]. */
     @PublishedApi
     internal fun valueStart(index: Int): Int {

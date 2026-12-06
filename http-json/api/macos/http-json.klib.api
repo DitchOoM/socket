@@ -1,0 +1,15 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:http-json>
+final object com.ditchoom.http.json/JsonBody { // com.ditchoom.http.json/JsonBody|null[0]
+    final const val CONTENT_TYPE // com.ditchoom.http.json/JsonBody.CONTENT_TYPE|{}CONTENT_TYPE[0]
+        final fun <get-CONTENT_TYPE>(): kotlin/String // com.ditchoom.http.json/JsonBody.CONTENT_TYPE.<get-CONTENT_TYPE>|<get-CONTENT_TYPE>(){}[0]
+
+    final fun <#A1: kotlin/Any?> decoder(kotlinx.serialization.json/Json, kotlinx.serialization/DeserializationStrategy<#A1>): com.ditchoom.http.client/BodyDecoder<#A1> // com.ditchoom.http.json/JsonBody.decoder|decoder(kotlinx.serialization.json.Json;kotlinx.serialization.DeserializationStrategy<0:0>){0§<kotlin.Any?>}[0]
+    final fun <#A1: kotlin/Any?> encoder(kotlinx.serialization.json/Json, kotlinx.serialization/SerializationStrategy<#A1>): com.ditchoom.http.client/BodyEncoder<#A1> // com.ditchoom.http.json/JsonBody.encoder|encoder(kotlinx.serialization.json.Json;kotlinx.serialization.SerializationStrategy<0:0>){0§<kotlin.Any?>}[0]
+}

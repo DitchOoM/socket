@@ -140,6 +140,18 @@ public class H1Client(
         then: Machine,
     ): Begun = begin(request, content, events, then, SWITCH_ASKED)
 
+    /**
+     * What [send] would answer now, starting nothing. On the lane, inside [ResponseEvents.ended] it is the reuse verdict:
+     * [Begun.Started] when the connection may carry the next exchange (the response was read to its framing end and
+     * neither side asked to close), [Begun.Closed] when it may not.
+     */
+    public fun readiness(): Begun =
+        when {
+            conn != C_OPEN -> Begun.Closed
+            responsePhase != S_NONE -> Begun.Busy
+            else -> Begun.Started
+        }
+
     /** Closes the connection in order: now when idle, else once the exchange in flight ends. */
     public fun close() {
         if (conn != C_OPEN) return
