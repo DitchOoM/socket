@@ -139,8 +139,10 @@ class MigrationRefusedPeerForbids:
 
 class MigrationOutOfIdsPeerRetiredNothing:
     """Our client made one move fewer than the peer's active_connection_id_limit, then answered its next move with
-    NoSpareConnectionId: the peer never retired an id of ours unasked, so the client counts every path it left as
-    still held by the peer (the original one too) and the limit as reached."""
+    NoSpareConnectionId, on a connection whose peer retired no id of ours unasked. A fingerprint only, not a cause: run
+    47571001464 (msquic) ran out the same way after an unasked retirement. Its cause there was ours, fixed since: a peer's
+    Retire Prior To had moved each path onto another of its ids, and the client retired the id the path was made with,
+    so every path it left kept one."""
 
     kind = "migration-out-of-ids-peer-retired-nothing"
 
@@ -163,7 +165,7 @@ class MigrationOutOfIdsPeerRetiredNothing:
 
 class MigrationPeerRetiredUnasked:
     """A pass signature: every move succeeded on a connection whose peer retired an id of ours that no Retire Prior
-    To of ours asked for, which tells our client the peer frees the paths it leaves."""
+    To of ours asked for. A fingerprint only: an unasked retirement does not make the moves succeed (run 47571001464)."""
 
     kind = "migration-peer-retired-unasked"
 
@@ -910,12 +912,15 @@ class PeerStayedOnOldPathAfterItsChallengeWasLost:
 
 class EndedBy(enum.Enum):
     """How a connection whose peer went missing ended: our idle timer expired (RFC 9000 §10.1), the peer's own
-    report names the connection among those it gave up on (we then closed with the rest of the endpoint), or the
-    peer closed it with NO_ERROR (its own timeout; an error code would be a complaint about us)."""
+    report names the connection among those it gave up on (we then closed with the rest of the endpoint), the
+    peer closed it with NO_ERROR (its own timeout; an error code would be a complaint about us), or the peer had
+    dropped its state and answered us with a stateless reset bearing a token it gave the connection (RFC 9000
+    §10.3), which ended it with no close of either side."""
 
     OUR_IDLE_TIMEOUT = "our-idle-timeout"
     PEER_GAVE_UP = "peer-gave-up"
     PEER_CLOSED = "peer-closed"
+    PEER_RESET = "peer-reset"
 
 
 def nothing_reached_us_unread(c):
@@ -954,7 +959,7 @@ def idled_out(c, idle_ms):
 
 class Ending:
     """How the failing connection ended, from a signature's fields: {"ended_by": "our-idle-timeout", "idle_s": n},
-    {"ended_by": "peer-gave-up"} or {"ended_by": "peer-closed"}."""
+    {"ended_by": "peer-gave-up"}, {"ended_by": "peer-closed"} or {"ended_by": "peer-reset"}."""
 
     def __init__(self, kind, fields):
         try:
@@ -972,7 +977,34 @@ class Ending:
             return idled_out(c, self.idle_ms)
         if self.ended_by is EndedBy.PEER_CLOSED:
             return bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"]) and qlog_whole(c) and not c["local_closes"]
+        if self.ended_by is EndedBy.PEER_RESET:
+            reset = c.get("peer_stateless_resets", {}).get("datagrams", 0) > 0
+            return reset and qlog_whole(c) and not c["local_closes"] and not c["peer_closes"]
         return c.get("peer_gave_up_requests", 0) > 0 and quiet_close
+
+
+class PeerResetAfterItsChallengeToOurLastPortWasLost:
+    """Our client's last move: the peer server's first datagram to our new port (its PATH_CHALLENGE) never reached us,
+    and the connection ended with the peer's stateless reset bearing a token it gave the connection, no close of either
+    side: with our new address unvalidated, the peer dropped its state rather than fall back to an earlier path."""
+
+    kind = "peer-reset-after-its-challenge-to-our-last-port-was-lost"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+        self.ending = Ending(self.kind, {"ended_by": EndedBy.PEER_RESET.value})
+
+    def match(self, test_evidence, peer_role):
+        destinations = test_evidence.get("peer_new_destinations", [])
+        if peer_role != "server" or not destinations or destinations[-1]["first_delivered"]:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            if self.ending.ended(c):
+                return Matched(
+                    f"the peer's first datagram to our last port {destinations[-1]['to']} never reached us; {c['qlog']} "
+                    f"ended with its stateless reset bearing the token of its id(s) {c['peer_stateless_resets']['id_seqs']}"
+                )
+        return NotMatched()
 
 
 class PeerMoveNeverReachedUs:
@@ -1129,6 +1161,7 @@ SIGNATURES = {
         PeerChallengeNeverReachedOurOpenConnection,
         PeerChallengeToNewAddressLost,
         PeerStayedOnOldPathAfterItsChallengeWasLost,
+        PeerResetAfterItsChallengeToOurLastPortWasLost,
         PeerHandshakePacketsNeverArrived,
         PeerGoneWhileWeProbed,
         PeerClientHelloNeverCompleted,

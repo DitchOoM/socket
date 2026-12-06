@@ -17,6 +17,8 @@ import com.ditchoom.socket.quic.core.testing.testLoopMemory
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.MadeMemory
+import com.ditchoom.socket.quic.core.udp.MemoryNotAddressable
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
@@ -24,6 +26,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +35,8 @@ import kotlin.test.assertTrue
 /**
  * quiche reads a connection's datagrams in the order its socket received them, whoever is inside when each arrives: one
  * the loop copied for a caller inside reaches quiche before the next, even when that caller left before the loop could
- * hand it the copy, and the loop entered for the next.
+ * hand it the copy, and the loop entered for the next. The caller leaves while the loop makes the first copy's memory,
+ * on each path a copy takes it: a copy slot made on use, and memory of its own from the connection's factory.
  */
 class ReceiveOrderTests {
     /** Once [arm]ed, one receive returns a datagram of [FIRST] bytes then one of [SECOND]; nothing otherwise. */
@@ -47,20 +51,26 @@ class ReceiveOrderTests {
         }
     }
 
-    /** Network memory; the first allocation, the loop's copy of [FIRST], runs [during] before it returns. */
-    private class Hooked(
+    /** Runs [during] the first time it is [run], before that call returns; counts every [run]. */
+    private class Once(
         private val during: () -> Unit,
-    ) : BufferFactory by BufferFactory.Default {
-        @Volatile private var hooked = true
+    ) {
+        val runs = AtomicInteger()
 
+        fun run() {
+            if (runs.getAndIncrement() == 0) during()
+        }
+    }
+
+    /** Network memory; making the memory of its own a copy of [FIRST] takes runs [hook]. */
+    private class Hooked(
+        private val hook: Once,
+    ) : BufferFactory by BufferFactory.Default {
         override fun allocate(
             size: Int,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            if (hooked) {
-                hooked = false
-                during()
-            }
+            if (size == FIRST) hook.run()
             return BufferFactory.Default.allocate(size, byteOrder)
         }
     }
@@ -79,18 +89,42 @@ class ReceiveOrderTests {
     }
 
     @Test
-    fun aDatagramCopiedForACallerThatLeftReachesQuicheBeforeTheNextOne() {
+    fun aDatagramCopiedIntoASlotMadeForACallerThatLeftReachesQuicheBeforeTheNextOne() =
+        theCallerLeavesWhileTheLoopMakesTheFirstCopysMemory { hook ->
+            // No slot made with the loop: the first copy's slot is made on use, and the caller leaves while it is.
+            ConnMemory(
+                testLoopMemory(copies = 0, more = { hook.run().let { MadeMemory.Made(nativeBytes(1_500)) } }),
+                BufferFactory.Default,
+                nativeBytes(255),
+            )
+        }
+
+    @Test
+    fun aDatagramCopiedIntoMemoryOfItsOwnForACallerThatLeftReachesQuicheBeforeTheNextOne() =
+        theCallerLeavesWhileTheLoopMakesTheFirstCopysMemory { hook ->
+            // No slot's memory can be made: the first copy takes memory of its own, and the caller leaves while it does.
+            ConnMemory(
+                testLoopMemory(copies = 0, more = { MadeMemory.Failed(MemoryNotAddressable()) }),
+                Hooked(hook),
+                nativeBytes(255),
+            )
+        }
+
+    /**
+     * A caller is inside, then the loop reads [FIRST] and [SECOND] in one pass: it copies [FIRST] for the caller, which
+     * leaves while the loop makes that copy's memory ([memory]'s [Once] runs then), so the loop enters for [SECOND].
+     */
+    private fun theCallerLeavesWhileTheLoopMakesTheFirstCopysMemory(memory: (Once) -> ConnMemory) {
         val api = StubQuicheApi()
         val read = CopyOnWriteArrayList<Int>()
         api.onConnRecv = { length -> if (length == FIRST || length == SECOND) read += length }
         val inside = CountDownLatch(1)
         val letGo = CountDownLatch(1)
         val left = CountDownLatch(1)
-        // The loop copies the first datagram for the caller inside; while it makes the copy's memory, the caller leaves.
-        val factory =
-            Hooked {
+        val hook =
+            Once {
                 letGo.countDown()
-                assertTrue(left.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller left")
+                assertTrue(left.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller left while the loop made the copy's memory")
             }
         val io = TwoArrive()
         val rig =
@@ -101,7 +135,7 @@ class ReceiveOrderTests {
                     CallerLanes.Of(
                         FixedPool(1) { CallerSend(it, SendBatch(nativeBytes(1_500), BatchLimits(1, 1_500), lane = it + 1)) },
                     ),
-                memory = ConnMemory(testLoopMemory(copies = 0), factory, nativeBytes(255)),
+                memory = memory(hook),
             )
         val caller =
             thread {
@@ -112,14 +146,11 @@ class ReceiveOrderTests {
         io.armed = true
         rig.pass(START + STEP)
         caller.join(WAIT_SECONDS * MILLIS)
-        rig.pass(START + 2 * STEP)
-        assertEquals(
-            1L,
-            rig.counts.enteredInPlace,
-            "the caller entered in place: read $read, copied ${rig.counts.datagramsCopied}",
-        )
-        assertTrue(rig.counts.datagramsCopied >= 1L, "the first datagram was copied for the caller inside: read $read")
-        assertEquals(listOf(FIRST, SECOND), read.toList(), "quiche read the datagrams in the order they arrived")
+        assertEquals(false, caller.isAlive, "the caller left")
+        assertTrue(hook.runs.get() >= 1, "the loop made the first copy's memory while the caller was inside")
+        assertEquals(1L, rig.counts.enteredInPlace, "the caller entered in place: read $read")
+        assertEquals(listOf(FIRST, SECOND), read.toList(), "quiche read the datagrams in the order they arrived, in the pass")
+        assertEquals(2L, rig.counts.datagramsCopied, "the first was copied for the caller, the second behind it: read $read")
     }
 
     private companion object {

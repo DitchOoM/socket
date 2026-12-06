@@ -9,8 +9,18 @@ description: >-
 # executing none of them. The Kotlin side now always emits a marker; this step is what makes anyone
 # see it.
 #
-# Never fails the job. The gate that DOES fail is SOCKET_REQUIRE_ALL_TESTS=1, set per-lane once this
-# inventory shows the lane is clean — read the summary before setting it.
+# Fails the job only for a reason listed in `fail-on-reasons`. The broader gate is
+# SOCKET_REQUIRE_ALL_TESTS=1, set per-lane once this inventory shows the lane is clean — read the
+# summary before setting it.
+
+inputs:
+  fail-on-reasons:
+    description: >-
+      Space-separated SkipReason labels this lane provisions, so a marker carrying one is a failure,
+      not a skip. For lanes that cannot yet set SOCKET_REQUIRE_ALL_TESTS because other reasons still
+      legitimately skip there.
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -18,6 +28,8 @@ runs:
     - name: Inventory skipped tests
       shell: bash
       if: ${{ !cancelled() }}
+      env:
+        FAIL_ON_REASONS: ${{ inputs.fail-on-reasons }}
       run: |
         # `+e`, explicitly, and not just as a default: a composite `shell: bash` step is run as
         # `bash --noprofile --norc -e -o pipefail {0}`, so errexit is ON before the first line of
@@ -160,6 +172,15 @@ runs:
           echo "\`SIMCTL_CHILD_\` forwarding — \`simctl spawn\` drops the ambient environment.)"
         } >> "$GITHUB_STEP_SUMMARY"
 
-        # The step's status is the last command's, and the last command here is a redirect into a
-        # file the runner owns. Say the contract instead of inheriting it.
-        exit 0
+        # A reason the lane provisions is a failure. Matched against the whole label, so
+        # `simulator-lacks-fixtures` never matches a longer label that starts with it.
+        FORBIDDEN=0
+        for forbidden in ${FAIL_ON_REASONS:-}; do
+          HITS=$(printf '%s\n' "$MARKERS" | grep -cE " reason=${forbidden}\$")
+          if [ "$HITS" -gt 0 ]; then
+            echo "::error title=Forbidden skip: ${forbidden}::${HITS} test invocation(s) skipped as ${forbidden}, which this lane provisions. See the inventory above."
+            echo "**❌ ${HITS} \`${forbidden}\` skip(s): this lane provisions that, so they fail it.**" >> "$GITHUB_STEP_SUMMARY"
+            FORBIDDEN=$((FORBIDDEN + HITS))
+          fi
+        done
+        [ "$FORBIDDEN" -eq 0 ]

@@ -42,6 +42,15 @@ internal class TowardPeer(
         q.api.connRequeuePath(q.handle, local.address, local.length, first.peer.address, first.peer.length)
     }
 
+    /**
+     * The destination id the path from [left] holds now is retired (RFC 9000 §5.1.2), named by the path: a peer's Retire
+     * Prior To may have moved the path onto another id since it was made. A path that holds none is left as it is.
+     */
+    fun retire(left: LocalAddr) {
+        val local = sockAddrOf(left)
+        q.api.connRetirePathDcid(q.handle, local.address, local.length, first.peer.address, first.peer.length)
+    }
+
     /** The endpoint of the loop's socket [ticket], at [local], toward the peer over a network assumed [prior]. */
     fun endpointAt(
         local: PathKey,

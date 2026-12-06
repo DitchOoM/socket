@@ -1,6 +1,6 @@
 name: "quiche native cache key"
 description: >-
-  Digest of every input of a quiche native binary (see .github/scripts/quiche-native-inputs.sh), for
+  Digests of the inputs of a quiche native binary (see .github/scripts/quiche-native-inputs.sh), for
   the cache keys of the quiche natives. Every writer and reader of a quiche native cache takes its key
   from this one action, so two keys can never be computed from different sets of files: the orphan
   cache lineage of #338 was exactly that. Needs the repository checked out.
@@ -10,8 +10,13 @@ inputs:
     default: "false"
 outputs:
   digest:
-    description: "16 hex characters."
+    description: "16 hex characters: libquiche and the JNI shim (the Android cache, whose one task builds both)."
     value: ${{ steps.digest.outputs.digest }}
+  lib-digest:
+    description: >-
+      16 hex characters: libquiche alone (the Linux, Apple and simulation caches). A cache keyed on it must
+      run .github/scripts/quiche-cache-scrub-shims.sh right after every restore.
+    value: ${{ steps.digest.outputs.lib-digest }}
 runs:
   using: "composite"
   steps:
@@ -20,8 +25,14 @@ runs:
       env:
         WITH_RUST: ${{ inputs.rust }}
       run: |
-        if [ "$WITH_RUST" = true ]; then
-          bash "${GITHUB_WORKSPACE}/.github/scripts/quiche-native-inputs.sh" --rust
-        else
-          bash "${GITHUB_WORKSPACE}/.github/scripts/quiche-native-inputs.sh"
-        fi
+        set -euo pipefail
+        rust=""
+        if [ "$WITH_RUST" = true ]; then rust=--rust; fi
+        script="${GITHUB_WORKSPACE}/.github/scripts/quiche-native-inputs.sh"
+        # $rust unquoted on purpose: empty means no argument.
+        # shellcheck disable=SC2086
+        digest=$(GITHUB_OUTPUT='' bash "$script" $rust)
+        # shellcheck disable=SC2086
+        lib_digest=$(GITHUB_OUTPUT='' bash "$script" --lib $rust)
+        echo "digest=$digest lib-digest=$lib_digest"
+        { echo "digest=$digest"; echo "lib-digest=$lib_digest"; } >> "$GITHUB_OUTPUT"

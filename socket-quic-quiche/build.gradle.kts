@@ -509,6 +509,10 @@ fun downloadQuicheSource(
     // path had in flight now, from the active path. Applied after patchQuicheEvictedPathFramesRequeued, whose recovery
     // methods it uses. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheRequeuePathFfi(sourceDir)
+    // Export quiche_conn_retire_path_dcid: a client retires the destination id the path it left uses now, which a peer's
+    // Retire Prior To may have changed since the path was made. Applied after patchQuicheRetireDcidNoRelink, whose
+    // retire_dcid it calls. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheRetirePathDcidFfi(sourceDir)
     // Export quiche_conn_probe_path_with: a probe that seeds a new path's RTT from the caller's prior for its link and
     // sends its PATH_CHALLENGE past the congestion window. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheProbePathWithFfi(sourceDir)
@@ -2862,6 +2866,84 @@ fun patchQuicheRequeuePathFfi(sourceDir: File) {
             """.trimMargin() + "\n",
     )
     logger.lifecycle("Patched quiche source: quiche_conn_requeue_path FFI export")
+}
+
+/**
+ * Export `quiche_conn_retire_path_dcid`: retire the destination id quiche links to the path at a local/peer address
+ * pair now, whichever that is (RFC 9000 §5.1.2: "Endpoints SHOULD retire connection IDs when they are no longer
+ * actively using either the local or destination address for which the connection ID was used").
+ *
+ * **Why.** A peer's Retire Prior To retires ids a path uses, and quiche moves that path onto a spare the application is
+ * never told of. msquic does it at the handshake and after every move of its peer (interop run 47571001464), so the id a
+ * client knew its carrying path by was always gone by the time it left the path: retiring it was refused, the left path
+ * kept the spare quiche had given it, and after three moves no spare was left (`NoSpareConnectionId`). Asking quiche to
+ * retire what the path holds leaves nothing to fall out of step. Reproduced by `CoreMovesPeerRetiresVirtualTests`.
+ *
+ * Returns 0, `QUICHE_ERR_DONE` when the path holds no id, or a negative quiche error (`QUICHE_ERR_INVALID_STATE` for no
+ * path at the pair). Marker-guarded and loud in both directions: a re-run returns, a moved anchor throws, and an upstream
+ * that exports the same throws.
+ */
+fun patchQuicheRetirePathDcidFfi(sourceDir: File) {
+    val marker = "socket-retire-path-dcid"
+    val src = sourceDir.resolve("quiche/src")
+    val ffiRs = src.resolve("ffi.rs")
+    val libRs = src.resolve("lib.rs")
+    if (!ffiRs.exists() || !libRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("quiche_conn_retire_path_dcid")) {
+        throw GradleException(
+            "$marker: quiche's ffi.rs already exports quiche_conn_retire_path_dcid. DELETE patchQuicheRetirePathDcidFfi " +
+                "and its call site, and check the upstream signature against libs/quiche/include/quiche.h.",
+        )
+    }
+    val anchor = "    pub fn send_ack_eliciting(&mut self) -> Result<()> {\n"
+    val text = libRs.readText()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: `${anchor.trim()}` not found exactly once in lib.rs: a quiche bump moved it. Re-fit " +
+                "patchQuicheRetirePathDcidFfi and re-verify with CoreMovesPeerRetiresVirtualTests.",
+        )
+    }
+    libRs.writeText(
+        text.replace(
+            anchor,
+            """
+            |    /// $marker: retires the destination id the path at `local`/`peer` uses now; a peer's
+            |    /// Retire Prior To may have moved the path onto another since it was made.
+            |    pub fn socket_retire_path_dcid(
+            |        &mut self, local: SocketAddr, peer: SocketAddr,
+            |    ) -> Result<()> {
+            |        let pid = self
+            |            .paths
+            |            .path_id_from_addrs(&(local, peer))
+            |            .ok_or(Error::InvalidState)?;
+            |        let seq = self.paths.get(pid)?.active_dcid_seq.ok_or(Error::Done)?;
+            |        self.retire_dcid(seq)
+            |    }
+            |
+            |
+            """.trimMargin() + anchor,
+        ),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: retire the destination id the path at local/peer uses now.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_retire_path_dcid(
+            |    conn: &mut Connection, local: &sockaddr, local_len: socklen_t,
+            |    peer: &sockaddr, peer_len: socklen_t,
+            |) -> c_int {
+            |    let local = std_addr_from_c(local, local_len);
+            |    let peer = std_addr_from_c(peer, peer_len);
+            |    match conn.socket_retire_path_dcid(local, peer) {
+            |        Ok(()) => 0,
+            |        Err(e) => e.to_c() as c_int,
+            |    }
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: quiche_conn_retire_path_dcid FFI export")
 }
 
 /**
@@ -9355,6 +9437,9 @@ kotlin {
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
         // The core's allocation gates, counted by nativeTest's platformAllocationGate (the collector's heap account).
         findByName("nativeTest")?.kotlin?.srcDir("src/allocationGateTest/kotlin")
+        // The counting itself, shared with socket-http3's gates: Rig and Spread, and each platform's counter.
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationCountTest/kotlin")
+        findByName("nativeTest")?.kotlin?.srcDir("src/allocationCountNativeTest/kotlin")
         jvmTest.dependencies {
             // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
             implementation(libs.kotlinx.coroutines.debug)
@@ -9395,6 +9480,8 @@ kotlin {
             // The core's allocation gates on ART, counted by this source set's platformAllocationGate; run by
             // androidAllocationGate, not by connectedAndroidTest.
             kotlin.srcDir("src/allocationGateTest/kotlin")
+            kotlin.srcDir("src/allocationCountTest/kotlin")
+            kotlin.srcDir("src/allocationCountArtTest/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)

@@ -80,6 +80,7 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
+import com.ditchoom.socket.quic.core.udp.nativeBytes
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.testScid
@@ -289,7 +290,7 @@ private fun replayLoopMemory(memory: EdgeMemory): LoopMemory =
         List(LoopMemory.COPY_SLOTS) { memory.native(DATAGRAM) },
         List(LoopMemory.DRAIN_SLOTS) { memory.native(LoopMemory.DRAIN_BYTES) },
         FlightArena(memory.native(LoopMemory.ARENA_BYTES)),
-    )
+    ) { memory.factory().nativeBytes(DATAGRAM) }.also { shared -> memory.alsoReleases(shared::close) }
 
 private fun encoded(
     address: InetSocketAddress,

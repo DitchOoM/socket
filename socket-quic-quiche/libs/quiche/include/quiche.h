@@ -1377,6 +1377,14 @@ ssize_t quiche_conn_requeue_path(quiche_conn *conn,
                                  const struct sockaddr *local, socklen_t local_len,
                                  const struct sockaddr *peer, socklen_t peer_len);
 
+// socket-retire-path-dcid: retires the destination id quiche links to the path at local/peer now; a peer's Retire
+// Prior To may have moved the path onto another id since it was made. Returns 0, QUICHE_ERR_DONE when the path holds
+// none, or a negative quiche error (QUICHE_ERR_INVALID_STATE for no path at the 4-tuple). Added by the marker-guarded
+// source patch in socket-quic-quiche/build.gradle.kts (patchQuicheRetirePathDcidFfi).
+int quiche_conn_retire_path_dcid(quiche_conn *conn,
+                                 const struct sockaddr *local, socklen_t local_len,
+                                 const struct sockaddr *peer, socklen_t peer_len);
+
 // socket-probe-path-with: quiche_conn_probe_path, and the path's RTT estimate, while it has no sample, starts from
 // initial_rtt_ns (zero keeps the configured initial RTT); its next packet, the one carrying the PATH_CHALLENGE, is a
 // probe the congestion window does not hold. Returns 0 and the destination id sequence number in seq, or a negative

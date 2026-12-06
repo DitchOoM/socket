@@ -901,6 +901,18 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnRequeuePath)(
         (const struct sockaddr *)(uintptr_t)peer_addr, (socklen_t)peer_len);
 }
 
+JNIEXPORT jint JNICALL JNI_FN(nConnRetirePathDcid)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong local_addr, jint local_len,
+    jlong peer_addr, jint peer_len) {
+    /* Retires the destination id the path at local/peer uses now (patched-in export).
+       Returns 0, QUICHE_ERR_DONE when the path holds none, or a negative quiche error code. */
+    return (jint)quiche_conn_retire_path_dcid(
+        (quiche_conn *)(uintptr_t)conn,
+        (const struct sockaddr *)(uintptr_t)local_addr, (socklen_t)local_len,
+        (const struct sockaddr *)(uintptr_t)peer_addr, (socklen_t)peer_len);
+}
+
 JNIEXPORT jint JNICALL JNI_FN(nConnClose)(
     JNIEnv *env, jclass cls,
     jlong conn, jboolean app, jlong err, jlong reason_addr, jint reason_len) {

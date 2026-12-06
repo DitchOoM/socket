@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.path
 
 import com.ditchoom.socket.quic.MigrateOutcome
-import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.time.Nanos
 
@@ -43,7 +42,6 @@ internal sealed interface Back {
  */
 @Confined
 internal class MoveLandings(
-    private val q: QuicheConnRef,
     private val peer: TowardPeer,
     private val costs: MoveCosts,
     private val silence: PathSilence,
@@ -53,30 +51,28 @@ internal class MoveLandings(
      * is resent from the new one, the old path's id is retired, and its endpoint is kept for what still arrives there.
      */
     fun promoted(landing: Move.Landing): Move.Settled {
-        peer.requeue(landing.from.local)
-        q.retire(landing.from.dcidSeq)
-        costs.spend(landing.from.local)
+        peer.requeue(landing.from)
+        peer.retire(landing.from)
+        costs.spend(landing.from)
         costs.landed()
         return Move.Settled(landing.to)
     }
 
     /**
-     * The loop lost [landing]'s socket before it promoted it: quiche migrates back to the old path, on the id it kept,
+     * The loop lost [landing]'s socket before it promoted it: quiche migrates back to the old path, on the id it holds (a spare when it holds none),
      * what the lost path had in flight is resent there, and the lost path's id is retired.
      */
     fun back(
         now: Nanos,
         landing: Move.Landing,
     ): Back =
-        when (val back = peer.migrate(landing.from.local)) {
+        when (peer.migrate(landing.from)) {
             is MigrateOutcome.Migrated -> {
-                peer.requeue(landing.to.local)
-                q.retire(landing.to.dcidSeq)
-                // quiche names the id it came back on; one the old path held and no longer uses is left to no path.
-                if (back.dcidSeq != landing.from.dcidSeq) q.retire(landing.from.dcidSeq)
-                costs.spend(landing.to.local)
+                peer.requeue(landing.to)
+                peer.retire(landing.to)
+                costs.spend(landing.to)
                 silence.newPath(now)
-                Back.Home(Move.Settled(Linked(landing.from.local, back.dcidSeq)))
+                Back.Home(Move.Settled(landing.from))
             }
             is MigrateOutcome.Rejected -> Back.Refused
         }
@@ -86,7 +82,7 @@ internal class MoveLandings(
      * close goes out of the socket the loop carries on. The lost endpoint is kept for its release.
      */
     fun dropped(landing: Move.Landing): Move.Settled {
-        costs.spend(landing.to.local)
+        costs.spend(landing.to)
         return Move.Settled(landing.from)
     }
 }

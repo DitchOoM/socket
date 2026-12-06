@@ -1622,6 +1622,23 @@ allprojects {
     }
 }
 
+// ─── The test time scale, into the instrumented process ───────────────────────────────────
+//
+// The Android analog of the simulator forwarding above (#291). An instrumented test process is forked from zygote and
+// inherits the device's environment, so a QUIC_TEST_TIME_SCALE set beside the build never reaches it. Every Android
+// library's runner is handed the host's value as the instrumentation argument of the variable's name, which testkit's
+// testTimeScale() reads first, whatever started the run (the emulator script, androidHarness, a bare connectedCheck).
+// Unset on the host, the runner is handed 1, the scale an unset variable means, so InstrumentedTimeScaleTests can
+// require the argument: a run that was never handed it fails instead of passing at scale 1.
+val instrumentedTimeScale = providers.environmentVariable("QUIC_TEST_TIME_SCALE").orElse("1")
+allprojects {
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            defaultConfig.testInstrumentationRunnerArguments["QUIC_TEST_TIME_SCALE"] = instrumentedTimeScale.get()
+        }
+    }
+}
+
 // ─── Flight recordings of failed QUIC tests ───────────────────────────────────────────────
 //
 // A recorded body that runs past `core.flight.stall` seconds (180 by default) writes the same evidence while it still

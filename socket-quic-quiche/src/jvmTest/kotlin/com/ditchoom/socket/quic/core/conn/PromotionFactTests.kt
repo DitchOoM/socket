@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.core.conn.PromotionIds.DATAGRAM
 import com.ditchoom.socket.quic.core.conn.PromotionIds.ELSEWHERE
 import com.ditchoom.socket.quic.core.conn.PromotionIds.INVALID_STATE
 import com.ditchoom.socket.quic.core.conn.PromotionIds.NEW_ID
-import com.ditchoom.socket.quic.core.conn.PromotionIds.ORIGINAL_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER
 import com.ditchoom.socket.quic.core.conn.PromotionIds.OTHER_ID
 import com.ditchoom.socket.quic.core.conn.PromotionIds.PAST_DARK
@@ -41,7 +40,7 @@ class PromotionFactTests {
         assertEquals(1, f.asks.count { it is SocketAsk.Promote }, "precondition: the migration asked for its promotion: ${f.asks}")
         f.rig.pass(f.now + 2)
         assertEquals(0, f.stub.requeuePathCount, "the old path's flight was resent before the loop promoted the new socket")
-        assertTrue(ORIGINAL_ID !in f.stub.retiredDcids, "the old path's id was retired before the loop promoted: ${f.stub.retiredDcids}")
+        assertEquals(emptyList(), f.stub.retiredPaths, "a path's id was retired before the loop promoted")
     }
 
     /** The loop's promotion settles the connection on the new path: the old path's flight is resent and its id retired. */
@@ -54,7 +53,7 @@ class PromotionFactTests {
         val probesBefore = f.stub.probeNowCount
         f.work(PromotedWork(ticket))
         assertEquals(1, f.stub.requeuePathCount, "the old path's flight is resent from the new one")
-        assertEquals(listOf(ORIGINAL_ID), f.stub.retiredDcids, "the old path's id, and only it, is retired")
+        assertEquals(listOf(CONNECT_SOCKADDR), f.stub.retiredPaths, "the old path's id, and only it, is retired")
         assertTrue(f.stub.probeNowCount > probesBefore, "what was requeued waited for quiche's next timer")
         f.work(PromotedWork(ticket))
         assertEquals(1, f.stub.requeuePathCount, "a second promotion of the same socket changed something")
@@ -71,14 +70,14 @@ class PromotionFactTests {
         val (to, back) = f.api.migratedTo
         assertTrue(to != CONNECT_SOCKADDR, "precondition: the first migration named the new path")
         assertEquals(CONNECT_SOCKADDR, back, "the way back named the path the connection was opened on")
-        assertEquals(listOf(NEW_ID), f.stub.retiredDcids, "the lost path's id is retired, the old path's kept")
+        assertEquals(listOf(to), f.stub.retiredPaths, "the lost path's id is retired, the old path's kept")
         assertEquals(1, f.stub.requeuePathCount, "what the lost path had in flight is resent on the old one")
         assertTrue(f.stub.probeNowCount > probesBefore, "what was requeued waited for quiche's next timer")
         f.stub.connSendOnce = DATAGRAM
         f.work(TakeATurn())
         assertEquals(listOf(SocketTicket.FIRST), f.io.tickets, "a datagram after the way back left by another socket")
         f.work(PromotedWork(ticket))
-        assertEquals(listOf(NEW_ID), f.stub.retiredDcids, "a promotion after the loss settled the landing")
+        assertEquals(listOf(to), f.stub.retiredPaths, "a promotion after the loss settled the landing")
         assertEquals(emptyList(), f.rig.sink.ended, "a lost second socket ends no connection")
     }
 
@@ -146,15 +145,21 @@ class PromotionFactTests {
         )
     }
 
-    /** quiche migrates back on another id than the old path held: that id is retired too, so none is left linked to no path. */
+    /**
+     * quiche migrates back on another id than the old path was made with (a peer's Retire Prior To moved it): the id it
+     * came back on carries, and only the lost path's id is retired, named by its path.
+     */
     @Test
-    fun aWayBackOnAnotherIdRetiresTheOldPathsId() {
+    fun aWayBackOnAnotherIdRetiresOnlyTheLostPathsId() {
         val f = PromotionFixture()
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(NEW_ID))
         f.stub.connMigrateOutcomes.addLast(MigrateOutcome.Migrated(OTHER_ID))
         val ticket = f.migrate()
         f.work(SecondLostWork(ticket))
-        assertEquals(setOf(NEW_ID, ORIGINAL_ID), f.stub.retiredDcids.toSet(), "an id the way back left unused stayed linked")
+        val (to, back) = f.api.migratedTo
+        assertEquals(CONNECT_SOCKADDR, back, "precondition: the way back named the path the connection was opened on")
+        assertEquals(listOf(to), f.stub.retiredPaths, "the way back retired an id other than the lost path's")
+        assertEquals(emptyList(), f.stub.retiredDcids, "an id was retired by a number the client kept")
     }
 
     /** The new socket is lost after the application closed: the close stands, and quiche is not migrated back. */
@@ -168,7 +173,7 @@ class PromotionFactTests {
         f.work(SecondLostWork(ticket))
         assertEquals(1, f.api.migratedTo.size, "a closing connection was asked to migrate back")
         assertEquals(0, f.stub.requeuePathCount, "a closing connection resent the lost path's flight")
-        assertEquals(emptyList(), f.stub.retiredDcids, "a closing connection retired an id")
+        assertEquals(emptyList(), f.stub.retiredPaths, "a closing connection retired an id")
         assertTrue(ConnEnd.LocalAddressGone !in f.rig.sink.ended, "the loss replaced the application's close: ${f.rig.sink.ended}")
     }
 

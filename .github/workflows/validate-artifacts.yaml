@@ -30,6 +30,7 @@ jobs:
           java-version: '21'
 
       # cache-disabled — see docs.yaml for the full reasoning. This job and docs.yaml are the only
+      # NOTE:(merged.yaml now runs on `push` to main rather than pull_request_target; same ref scope, so the reasoning holds.)
       # two that run setup-gradle in the default branch's ref scope (via merged.yaml's
       # pull_request_target), so they are the only writers of the 1384MB `gradle-home-v2`
       # extraction family — a third copy of the modules-2 content the explicit `gradle-*` entries

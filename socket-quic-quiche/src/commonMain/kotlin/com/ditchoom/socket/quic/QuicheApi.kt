@@ -814,6 +814,20 @@ interface QuicheApi {
         dcidSeq: Long,
     ): Int
 
+    /**
+     * Retire the destination connection ID quiche links to the path between the sockaddrs at [localAddr] and [peerAddr]
+     * now (`quiche_conn_retire_path_dcid`, a patched-in export): a peer's Retire Prior To may have moved the path onto
+     * another id since it was made. Returns 0, `QUICHE_ERR_DONE` when the path holds none, or a negative quiche error
+     * (`QUICHE_ERR_INVALID_STATE` for no path at the 4-tuple).
+     */
+    fun connRetirePathDcid(
+        conn: QuicheConn,
+        localAddr: Long,
+        localLen: Int,
+        peerAddr: Long,
+        peerLen: Int,
+    ): Int
+
     /** Returns the number of source connection IDs that are still left to be provided to the peer. */
     fun connScidsLeft(conn: QuicheConn): Long
 
