@@ -182,6 +182,7 @@ lane_wt() { case "$1" in jni | ffm | jdk17 | jdk25-ffm) echo quiche ;; *) echo "
 
 # The non-jni legs skip these: server, timeout and scale logic above the native boundary, the same on
 # every backend and JDK, which jni has just run. 307 of the suite's 680 s on alpha02 (e0cad30cd).
+ALIAS_TEST="*.CoreActiveMoveEchoTests.aStreamEchoesAcrossAMoveToALoopbackAlias"
 SUBSET_SKIPPED="*.CoreServerAdmissionTests,*.QuicIdleTimeoutTests,*.CoreServerSlowHostHerdTests,*.SharedClientLoopTests,*.CoreServerEchoTests"
 
 # What jdk17 runs: the JNI tier on the JDK an Android or pre-21 consumer of the multi-release jar is on.
@@ -311,7 +312,6 @@ finish_lane() { # <root> <out> <lane> <pass|fail|stalled> <start epoch>
     [ "$status" != stalled ] || failed="silent ${STALL_SECONDS}s after: $(grep -E '^TEST START|^\[ RUN' "$out/$lane.log" | tail -1 | cut -c1-200 || true) ${failed}"
     [ -n "$failed" ] || failed="no failed test recorded; $(grep -m1 -A2 -E '^\* What went wrong' "$out/$lane.log" | tail -1 | cut -c1-160 || true)"
     [ "$ran" -gt 0 ] || failed="0 TESTS RAN: ${failed}"
-    case "$lane" in mac-jni|mac-ffm) [ -n "$LOOPBACK_ALIAS_ENV" ] || failed="[127.0.0.2 not provisioned here: sudo ifconfig lo0 alias 127.0.0.2 up] $failed" ;; esac
     collect_lane "$root/wt/$(lane_wt "$lane")" "$out" "$lane"
   fi
   # The count is read now: the quiche legs share a worktree, and the next leg's start clears its results.
@@ -644,16 +644,28 @@ mac_side() { # <root> <out> <sha> <lanes...>
   export JAVA_HOME PATH="$(dirname "$(rustup which cargo 2>/dev/null || echo /nonexistent/cargo)"):$JAVA_HOME/bin:$PATH"
   # build-apple.yaml workflow env.
   export QUIC_TEST_TIME_SCALE=3 HARNESS_DISABLED=true ORG_GRADLE_PROJECT_version="${PREPUSH_VERSION:-0.0.0-prepush}"
-  # jvm-tests provisions 127.0.0.2 with sudo; without it the alias-bound tests self-skip, which
-  # SOCKET_REQUIRE_ALL_TESTS then reports. Provision once: sudo ifconfig lo0 alias 127.0.0.2 up
+  # jvm-tests provisions 127.0.0.2 with sudo. A Mac without it (the laptop) excludes the one test that binds it,
+  # and says so in the run and in loopback-alias.info.
   if python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).bind(("127.0.0.2", 0))' 2>/dev/null; then
     LOOPBACK_ALIAS_ENV="QUIC_LOOPBACK_ALIAS_PROVISIONED=1"
+    ALIAS_ARGS=()
   else
-    LOOPBACK_ALIAS_ENV=""
-    echo "[mac] 127.0.0.2 is not bindable here (CI provisions it with sudo); the lanes that need it will say so"
+    # Owner 12-06: a Mac without the alias skips the one test that needs it, loudly; CI and the Studio still run it.
+    LOOPBACK_ALIAS_ENV="PREPUSH_ALIAS_SKIPPED='$ALIAS_TEST'"
+    cat > "$root/alias-skip.init.gradle" <<'GRADLE'
+allprojects {
+  tasks.withType(Test).configureEach { t ->
+    if (t.path == ':socket-quic-quiche:jvmTest') {
+      (System.getenv('PREPUSH_ALIAS_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
+    }
+  }
+}
+GRADLE
+    ALIAS_ARGS=(--init-script "$root/alias-skip.init.gradle")
+    mkdir -p "$out"; echo "SKIPPED on this Mac (127.0.0.2 is not bindable; CI and the Studio run it): $ALIAS_TEST" | tee "$out/loopback-alias.info"
   fi
   GRADLE_COMMON=(-Pkotlin.compiler.execution.strategy=in-process "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=4g" --no-daemon --console=plain
-    --init-script "$(write_run_tests_init "$root")")
+    --init-script "$(write_run_tests_init "$root")" ${ALIAS_ARGS[@]+"${ALIAS_ARGS[@]}"})
   export PREPUSH_SELF="$root/prepush.sh" PREPUSH_ROOT="$root"
   cp "$0" "$PREPUSH_SELF"
   run_lanes "$root" "$out" "$@"
