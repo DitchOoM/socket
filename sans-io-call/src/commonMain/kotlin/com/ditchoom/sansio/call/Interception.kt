@@ -8,9 +8,9 @@ import kotlin.jvm.JvmInline
  * The one interceptor, on client and server alike: it wraps a call and decides whether, when and how often the rest
  * of the chain ([attempt]) runs, and what the call answers. Interceptors are values; [Arounds] chains them.
  *
- * Cost (JVM, `CallAllocationTest`): a call through no interceptor allocates nothing. Each interceptor adds two coroutine
- * frames per call, 88 B without C2's escape analysis, because Kotlin compiles no suspend call returning a value class
- * as a tail call; [Step] is the allocation-free way to edit a head.
+ * Cost (JVM, `CallAllocationTest`): a call allocates its one [CallResult]. An interceptor that ends in `attempt.run()`
+ * is a tail call and adds nothing; one with work after it adds its own coroutine frame per call. [Step] is the
+ * allocation-free way to edit a head.
  */
 @ExperimentalSansIoApi
 public interface Around {

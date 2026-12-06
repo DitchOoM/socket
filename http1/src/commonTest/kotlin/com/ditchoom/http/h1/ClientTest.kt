@@ -35,7 +35,7 @@ class ClientTest {
         assertEquals("GET /a HTTP/1.1\r\nhost: h\r\n\r\n", h.written())
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
         assertEquals(
-            "head 200 [content-length=2] Framing.length(2);message(6869);exchange Finished End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0) trailers=;",
+            "head 200 [content-length=2] Framing.length(2);message(6869);exchange Finished End.ByPeer.Finished(Complete, PeerReason.None, trailers=0) trailers=;",
             log.transcript(),
         )
         assertEquals(Begun.Started, client.send(get("/b"), RequestContent.None, events), "the connection is reused")
@@ -71,7 +71,7 @@ class ClientTest {
         assertTrue(h.isEnded)
         assertEquals(
             "head 200  Framing.UntilClose;message(616c6c206f66206974);" +
-                "exchange Finished End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0) trailers=;" +
+                "exchange Finished End.ByPeer.Finished(UntilClose, PeerReason.None, trailers=0) trailers=;" +
                 "end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));",
             log.transcript(),
         )
@@ -90,7 +90,7 @@ class ClientTest {
             c.send(requestHead(method, "/", "Host" to "h"), RequestContent.None, LoggedResponse(l))
             hh.room(Int.MAX_VALUE)
             hh.feed(response)
-            assertTrue(l.transcript().contains("exchange Finished"), "$method $response: ${l.transcript()}")
+            assertTrue(l.transcript().contains("exchange Finished End.ByPeer.Finished(Complete,"), "$method $response: ${l.transcript()}")
             assertEquals(
                 Begun.Started,
                 c.send(get(), RequestContent.None, LoggedResponse(l)),
@@ -229,7 +229,7 @@ class ClientTest {
         h.lose()
         assertEquals(
             "head 101 [upgrade=websocket][connection=Upgrade] Framing.Switched;" +
-                "message();exchange Finished End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0) trailers=;" +
+                "message();exchange Finished End.ByPeer.Finished(Switched, PeerReason.None, trailers=0) trailers=;" +
                 "above opened;message(6672616d656d6f7265);above ended End.Failed.Link.Lost(EndDetail.None);" +
                 "end(End.Failed.Link.Lost(EndDetail.None));",
             log.transcript(),

@@ -107,6 +107,15 @@ public final class com/ditchoom/http/h1/H1Client : com/ditchoom/sansio/Machine {
 	public final fun verdict (Lcom/ditchoom/sansio/End;)Lcom/ditchoom/sansio/End;
 }
 
+public final class com/ditchoom/http/h1/H1Code : java/lang/Enum {
+	public static final field Complete Lcom/ditchoom/http/h1/H1Code;
+	public static final field Switched Lcom/ditchoom/http/h1/H1Code;
+	public static final field UntilClose Lcom/ditchoom/http/h1/H1Code;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h1/H1Code;
+	public static fun values ()[Lcom/ditchoom/http/h1/H1Code;
+}
+
 public final class com/ditchoom/http/h1/H1Frame {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Frame;
 	public final fun getChunked-svoQV4E ()I

@@ -54,6 +54,19 @@ class CallAllocationTest {
         override fun failure(kind: FailureKind): EchoFailure = EchoFailure.Refused(kind)
     }
 
+    /** As [Exchange], answering `Unit`: the shared success. */
+    private class UnitExchange :
+        CallInfo,
+        Attempt<Unit, EchoFailure> {
+        override var id: CallId = CallId(0)
+        override val replay: ReplaySafety get() = ReplaySafety.Safe
+        override val resume: Resume get() = Resume.FromStart
+
+        override suspend fun run(): CallResult<Unit, EchoFailure> = CallResult.ok(Unit)
+
+        override fun failure(kind: FailureKind): EchoFailure = EchoFailure.Refused(kind)
+    }
+
     private val steps =
         arrayOf(
             Step<StringBuilder> { h, _ -> h.setLength(0) },
@@ -100,29 +113,43 @@ class CallAllocationTest {
     }
 
     @Test
-    fun aCallWithNoInterceptorAndThreeStepsAllocatesNothing() {
-        assertEquals(0, chain(), "the bound attempt of a pooled exchange, three steps, a CallResult success")
+    fun aCallWithNoInterceptorAndThreeStepsAllocatesOnlyItsResult() {
+        val bytes = chain()
+        println("D18 B/call (${jit()}): no interceptor -> $bytes")
+        assertTrue(bytes <= RESULT_BYTES, "the bound attempt of a pooled exchange, three steps, one CallResult: $bytes B")
+    }
+
+    @Test
+    fun aSuccessOfUnitIsSharedAndAllocatesNothing() {
+        val exchange = UnitExchange()
+        var best = Long.MAX_VALUE
+        var sink = 0L
+        suspend {
+            repeat(WARMUPS + ROUNDS) {
+                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                for (i in 0 until CALLS) {
+                    exchange.id = CallId(i.toLong())
+                    sink += exchange.run().fold({ 1 }, { -1 })
+                }
+                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
+            }
+        }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+        check(sink != 0L)
+        assertEquals(0, best, "CallResult.ok(Unit) B/call")
     }
 
     /**
-     * Kotlin compiles no suspend call returning a value class as a tail call, so each interceptor layer costs two
-     * coroutine frames per call (the chain's link and the interceptor's own), 88 B with C1, whether or not the
-     * interceptor does work after the rest of the chain. C2's escape analysis removes some when the chain inlines (so
-     * the C2 numbers vary, 0 to 88 B); the C1 run is the bound.
+     * An interceptor whose last act is the rest of the chain is a tail call: no frame, so a chain of them allocates
+     * the call's one result and nothing per layer, with C1 as with C2 (a value-class result broke the tail call, 88 B a
+     * layer). An interceptor with work after the rest keeps one coroutine frame per call.
      */
     @Test
-    fun eachInterceptorCostsAtMostTwoFramesPerCall() {
-        val tail1 = chain(Tail)
-        val tail3 = chain(Tail, Tail, Tail)
-        val work1 = chain(Counting())
-        val work3 = chain(Counting(), Counting(), Counting())
-        println(
-            "D18 B/call (${System.getProperty(
-                "java.vm.name",
-            )} ${jit()}): tail 1 -> $tail1, tail 3 -> $tail3, work-after 1 -> $work1, work-after 3 -> $work3",
-        )
-        assertTrue(tail1 <= FRAME_BOUND && work1 <= FRAME_BOUND, "one layer: $tail1 / $work1 B")
-        assertTrue(tail3 <= 3 * FRAME_BOUND && work3 <= 3 * FRAME_BOUND, "three layers: $tail3 / $work3 B")
+    fun aTailInterceptorAddsNothingAndOneWithWorkAfterAddsOneFrame() {
+        val tail = intArrayOf(1, 3, 5).associateWith { n -> chain(*Array<Around>(n) { Tail }) }
+        val work = intArrayOf(1, 3, 5).associateWith { n -> chain(*Array<Around>(n) { Counting() }) }
+        println("D18 B/call (${System.getProperty("java.vm.name")} ${jit()}): tail $tail, work-after $work")
+        for ((n, bytes) in tail) assertTrue(bytes <= RESULT_BYTES, "$n tail layers: $bytes B, more than the one result")
+        for ((n, bytes) in work) assertTrue(bytes <= RESULT_BYTES + n * FRAME_BOUND, "$n work-after layers: $bytes B")
     }
 
     private fun jit(): String =
@@ -159,7 +186,8 @@ class CallAllocationTest {
         const val CALLS = 100_000
         const val ROUNDS = 8
         const val WARMUPS = 20
-        const val FRAME_BOUND = 96L
+        const val RESULT_BYTES = 16L
+        const val FRAME_BOUND = 48L
         const val VALUE_BOUND = 32L
     }
 }

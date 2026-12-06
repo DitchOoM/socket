@@ -1,5 +1,5 @@
 public abstract interface class com/ditchoom/sansio/call/Around {
-	public abstract fun around-YNCk19o (Lcom/ditchoom/sansio/call/CallInfo;Lcom/ditchoom/sansio/call/Attempt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun around (Lcom/ditchoom/sansio/call/CallInfo;Lcom/ditchoom/sansio/call/Attempt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/Arounds {
@@ -17,7 +17,7 @@ public final class com/ditchoom/sansio/call/Arounds$Companion {
 
 public abstract interface class com/ditchoom/sansio/call/Attempt {
 	public abstract fun failure-9Ibjm-c (I)Ljava/lang/Object;
-	public abstract fun run-h_RbbXU (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/sansio/call/CallException : java/lang/Exception {
@@ -45,26 +45,30 @@ public abstract interface class com/ditchoom/sansio/call/CallInfo {
 	public abstract fun getResume ()Lcom/ditchoom/sansio/call/Resume;
 }
 
-public final class com/ditchoom/sansio/call/CallResult {
+public abstract class com/ditchoom/sansio/call/CallResult {
 	public static final field Companion Lcom/ditchoom/sansio/call/CallResult$Companion;
-	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
-	public static final fun failure-impl (Ljava/lang/Object;)Ljava/lang/Object;
-	public static final fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public fun hashCode ()I
-	public static fun hashCode-impl (Ljava/lang/Object;)I
-	public static final fun isFailed-impl (Ljava/lang/Object;)Z
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Ljava/lang/Object;
-	public static final fun value-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public final fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/CallResult$Companion {
-	public final fun failed-h_RbbXU (Ljava/lang/Object;)Ljava/lang/Object;
-	public final fun ok-h_RbbXU (Ljava/lang/Object;)Ljava/lang/Object;
+	public final fun failed (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
+	public final fun ok (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
+}
+
+public final class com/ditchoom/sansio/call/CallResult$Failed : com/ditchoom/sansio/call/CallResult {
+	public fun <init> (Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/call/CallResult$Ok : com/ditchoom/sansio/call/CallResult {
+	public fun <init> (Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/call/CancellationIsNotAFailure : java/lang/IllegalArgumentException {
