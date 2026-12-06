@@ -2,7 +2,8 @@
 # The gate every alpha push goes through first: one commit, CI's Linux lanes on the private Linux box and CI's Apple
 # lanes on a second Mac, then one verdict with every lane's test count. Nothing is pushed to GitHub.
 #
-#   PREPUSH_HOST=<ssh alias> scripts/prepush-alpha.sh [--alien-only] <commit>
+#   PREPUSH_HOST=<ssh alias> [PREPUSH_APPLE=here] scripts/prepush-alpha.sh [--alien-only] <commit>
+#   (PREPUSH_APPLE=here: this Mac runs the Apple half itself instead of the laptop runner.)
 #
 # Linux half: scripts/prepush.sh --lanes checks,jni,ffm,jdk17,android (the release-candidate lanes), from this machine
 # over ssh, queued on the box's ~/prepush/lock (PREPUSH_LOCK_WAIT) instead of failing on a busy box.
@@ -177,15 +178,35 @@ run_linux() { # writes $out/linux.log and $out/linux/summary.tsv; prepush.sh's o
   return "$rc"
 }
 
+# ── Apple half on this Mac (PREPUSH_APPLE=here) ─────────────────────────────────────────────────────────────
+# A second gate can run while the laptop runner is busy: this Mac runs the same --mac-only lanes itself. One Mac-side
+# run at a time here (its worktrees under ~/git/socket-prepush are shared): an atomic mkdir lock, waited for.
+run_apple_here() { # writes $out/apple.log and $out/apple/summary.tsv
+  local lock="$HOME/git/socket-prepush/.mac-lock" rc=0 evid
+  mkdir -p "$HOME/git/socket-prepush"
+  until mkdir "$lock" 2>/dev/null; do
+    waited_out && { echo "INCOMPLETE: $lock stayed held for ${wait_limit}s" >&2; return 3; }
+    sleep 15
+  done
+  PREPUSH_VERSION=$APPLE_VERSION bash "$here/prepush.sh" --mac-only --lanes "$ALPHA_MAC_LANES" "$sha" > "$out/apple.log" 2>&1 || rc=$?
+  rmdir "$lock"
+  evid=$(sed -n 's/^evidence: //p' "$out/apple.log" | tail -1)
+  mkdir -p "$out/apple"
+  [ -z "$evid" ] || cp "$evid/summary.tsv" "$out/apple/summary.tsv" 2>/dev/null || true
+  return "$rc"
+}
+
 # ── both, side by side ──────────────────────────────────────────────────────────────────────────────────────
-send_pid=""
-if [ "$half" = both ]; then # waits for the runner's inbox while the Linux half runs
+send_pid="" here_pid=""
+if [ "$half" = both ] && [ "${PREPUSH_APPLE:-laptop}" = here ]; then
+  run_apple_here & here_pid=$!
+elif [ "$half" = both ]; then # waits for the runner's inbox while the Linux half runs
   send_apple_job > "$out/apple-job" & send_pid=$!
 fi
 : > "$out/linux.log"
 run_linux & linux_pid=$!
 tail -n +1 -F "$out/linux.log" 2>/dev/null & tail_pid=$!
-trap 'kill $linux_pid $tail_pid ${send_pid:-} 2>/dev/null; wait; exit 130' INT TERM
+trap 'kill $linux_pid $tail_pid ${send_pid:-} ${here_pid:-} 2>/dev/null; wait; exit 130' INT TERM
 linux_rc=0
 wait "$linux_pid" || linux_rc=$?
 kill "$tail_pid" 2>/dev/null || true
@@ -196,7 +217,11 @@ if [ -n "$send_pid" ]; then
   [ -z "$apple_job" ] || echo "[apple] job $apple_job was written to $mailbox/inbox"
 fi
 apple=not-run
-if [ -n "$apple_job" ]; then
+if [ -n "$here_pid" ]; then
+  wait "$here_pid" || true
+  apple_job="this Mac"
+  if [ -s "$out/apple/summary.tsv" ]; then apple=reported; else apple=never-reported; fi
+elif [ -n "$apple_job" ]; then
   if await_apple "$apple_job"; then apple=reported; else apple=never-reported; fi
 fi
 
