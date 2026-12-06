@@ -2,7 +2,9 @@ package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.delay
@@ -141,13 +143,44 @@ class HandlerPoolThreadTests {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-one", ::testContained)
             val baseline = ticksPerConnection(pool, blocked = 0)
             val withOne = ticksPerConnection(pool, blocked = 1)
-            val floor = baseline.average() / 2
-            val slowest = withOne.drop(1).min()
-            println("[handler pool] ticks per connection: baseline mean %.0f, one blocked: slowest %d".format(baseline.average(), slowest))
-            assertEquals(0L, withOne[0], "the blocked connection ran no step")
-            assertTrue(slowest >= floor, "a connection behind no blocked handler slowed to $slowest ticks (baseline ${baseline.average()})")
+            assertOnlyItsOwnHeldUp(baseline, withOne)
             pool.stop()
         }
+
+    /**
+     * The CI miss of run 47709946702: the timer every handler's `delay` resumes from ran slow in the second window only
+     * (each connection ticked once per 9 ms where the first window had 3 ms), and the check blamed the blocked handler.
+     * Here the timer is stalled for most of the second window: nothing the pool does.
+     */
+    @Test
+    fun aTimerStallInTheWindowIsNotBlamedOnTheBlockedHandler() =
+        recordedBlocking {
+            val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-stalled-timer", ::testContained)
+            val baseline = ticksPerConnection(pool, blocked = 0)
+            val withOne = ticksPerConnection(pool, blocked = 1, stallTheTimer = true)
+            assertOnlyItsOwnHeldUp(baseline, withOne)
+            pool.stop()
+        }
+
+    private fun assertOnlyItsOwnHeldUp(
+        baseline: List<Long>,
+        withOne: List<Long>,
+    ) {
+        val floor = baseline.average() / 2
+        val slowest = withOne.drop(1).min()
+        println("[handler pool] ticks per connection: baseline mean %.0f, one blocked: slowest %d".format(baseline.average(), slowest))
+        assertEquals(0L, withOne[0], "the blocked connection ran no step")
+        assertTrue(slowest >= floor, "a connection behind no blocked handler slowed to $slowest ticks (baseline ${baseline.average()})")
+    }
+
+    /** Holds the thread `delay` resumes from for [TIMER_STALL_MS], starting about now. */
+    @OptIn(DelicateCoroutinesApi::class)
+    private fun stallTheTimer() {
+        GlobalScope.launch(Dispatchers.Unconfined) {
+            delay(1)
+            Thread.sleep(TIMER_STALL_MS)
+        }
+    }
 
     @Test
     fun asManyBlockedHandlersAsThreadsStopEveryHandlerAndTheOthersQueueOneStepPerCoroutine() =
@@ -189,6 +222,7 @@ class HandlerPoolThreadTests {
     private suspend fun ticksPerConnection(
         pool: HandlerPool,
         blocked: Int,
+        stallTheTimer: Boolean = false,
     ): List<Long> =
         kotlinx.coroutines.coroutineScope {
             val outbox = HandlerOutbox()
@@ -199,6 +233,7 @@ class HandlerPoolThreadTests {
                 lanes.mapIndexed { i, lane ->
                     if (i < blocked) launch(lane) { release.await() } else ticker(lane, ticks[i])
                 }
+            if (stallTheTimer) stallTheTimer()
             Thread.sleep(WINDOW_MS)
             val counted = ticks.map { it.get() }
             release.countDown()
@@ -224,6 +259,7 @@ class HandlerPoolThreadTests {
         const val STREAMS = 8
         const val STEPS = 200
         const val WINDOW_MS = 500L
+        const val TIMER_STALL_MS = 400L
         const val LOOP_LANES = 16
         const val PASSES = 2_000
         const val PER_PASS = 3
