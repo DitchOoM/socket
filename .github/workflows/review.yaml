@@ -256,8 +256,18 @@ jobs:
             if [ "$bad" = 1 ]; then echo "::error::${mod} has non-Java-17 base classes"; FAIL=1; else echo "  OK v61: ${mod}"; fi
             rm -rf "$tmp"
           }
-          for mod in socket socket-quic socket-quic-quiche socket-quic-default socket-http3 socket-webtransport socket-udp; do
+          # Every jvm jar this build published (this version), not a hand-kept list: a module added later
+          # (sans-io, http, http2…) is checked without anyone remembering to list it. The named core set
+          # must still be among them, so a merge that lost the jars cannot pass by checking nothing.
+          found=" "
+          for dir in "$MERGED"/*-jvm/"$version"/; do
+            [ -d "$dir" ] || continue
+            mod=$(basename "$(dirname "$dir")"); mod="${mod%-jvm}"
+            found="$found$mod "
             assert_v61 "$mod"
+          done
+          for mod in socket socket-quic socket-quic-quiche socket-http3 socket-udp sans-io; do
+            case "$found" in *" $mod "*) ;; *) echo "::error::${mod}-jvm ${version} was not published to $MERGED"; FAIL=1 ;; esac
           done
           [ "$FAIL" = 0 ] || { echo "=== BYTECODE GUARD FAILED ==="; exit 1; }
           echo "=== bytecode guard passed ==="
