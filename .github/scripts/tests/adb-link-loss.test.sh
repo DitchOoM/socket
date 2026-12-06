@@ -196,6 +196,50 @@ else
   bad "the same drop made $captures capture(s), or the second command is missing" "$(head -3 "$diag2"/adb-link-loss-*.txt 2>/dev/null)"
 fi
 
+# The drop's lock holds whatever coreutils the runner ships. Ubuntu 26.04's mkdir (uutils before
+# 2026-08, uutils/coreutils#13970) exits 0 when another process created the directory first, so two
+# commands both "took" a mkdir lock and wrote over each other's capture (run 47686142295). The shims
+# below model that mkdir and hold the first opener inside its decision until a second one arrives
+# (2 s at most), so a lock that lets both in fails every time, not one run in many.
+shims="$tmp/shims"
+mkdir -p "$shims" "$tmp/barrier"
+real_mkdir=$(command -v mkdir)
+real_date=$(command -v date)
+cat >"$shims/mkdir" <<EOF2
+#!/usr/bin/env bash
+"$real_mkdir" "\$@" 2>/dev/null && exit 0
+rc=\$?
+[ -d "\${!#}" ] && exit 0
+exit "\$rc"
+EOF2
+cat >"$shims/date" <<EOF2
+#!/usr/bin/env bash
+if [ "\${2:-}" = "+%FT%TZ" ]; then
+  : >"$tmp/barrier/\$\$"
+  for _ in \$(seq 20); do [ "\$(ls "$tmp/barrier" | wc -l)" -ge 2 ] && break; sleep 0.1; done
+fi
+exec "$real_date" "\$@"
+EOF2
+chmod +x "$shims/mkdir" "$shims/date"
+diag5="$tmp/diag5"
+sed -e "s#@REAL_ADB@#$tmp/adb.real#" -e "s#@DIAG_DIR@#$diag5#" \
+  -e "s#@STALL_S@#20#" -e "s#@RETRY_S@#20#" "$guard_src" >"$tmp/adb5"
+chmod +x "$tmp/adb5"
+PATH="$shims:$PATH" "$tmp/adb5" -s emulator-5554 shell lose >/dev/null 2>&1 &
+PATH="$shims:$PATH" "$tmp/adb5" -s emulator-5554 shell lose second >/dev/null 2>&1 &
+wait
+for _ in $(seq 60); do
+  grep -q 'adb shell echo ok, traced' "$diag5/adb-link-loss-1.txt" 2>/dev/null && grep -q 'also ended' "$diag5/adb-link-loss-1.txt" && break
+  sleep 1
+done
+captures=$(find "$diag5" -name 'adb-link-loss-*.txt' | wc -l | tr -d ' ')
+if [ "$captures" = "1" ] && [ "$(grep -c '^adb ended with status 255' "$diag5/adb-link-loss-1.txt")" = "1" ] &&
+  grep -q 'also ended with status 255: adb -s emulator-5554 shell lose' "$diag5/adb-link-loss-1.txt"; then
+  ok "two commands racing for the drop's lock open one capture even where mkdir succeeds on an existing directory"
+else
+  bad "both racing commands took the drop's lock ($captures capture(s))" "$(head -3 "$diag5"/adb-link-loss-*.txt 2>/dev/null)"
+fi
+
 # A drop ends when the link is seen healthy again, not after some seconds: a command that succeeds
 # between two failures closes the first drop, however quickly the second follows.
 diag3="$tmp/diag3"

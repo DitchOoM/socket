@@ -1,6 +1,7 @@
 package com.ditchoom.socket.loop
 
 import com.ditchoom.socket.loop.edge.ReadinessSeat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -15,6 +16,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -177,6 +179,44 @@ class LoopStopAndClockTests {
             assertEquals(Readiness.Closed, incoming.await())
             assertEquals(Readiness.Closed, writable.await())
             assertEquals(1, told.get(), "onLoopStopped calls")
+        }
+
+    @Test
+    fun aSeatsOwnerHearsTheLoopStoppedBeforeAnyWaitEndsClosed() =
+        runBlocking {
+            val loop = ChannelLoop("heard-first-loop").also { it.start() }
+            // A waiter's resume is handed to its dispatcher on the thread that ends the wait, so this count says, at
+            // the moment the owner hears, how many waits have already ended: an ordering, not a timing.
+            val wakes = AtomicInteger()
+            val counting =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        wakes.incrementAndGet()
+                        Dispatchers.Default.dispatch(context, block)
+                    }
+                }
+            val wakesWhenTold = AtomicInteger(-1)
+            val seat = ReadinessSeat(pipe().source(), loop) { wakesWhenTold.set(wakes.get()) }
+            val hold = CountDownLatch(1)
+            loop.submit(
+                object : LoopTask() {
+                    override fun run(loop: ChannelLoop) {
+                        hold.await(10, TimeUnit.SECONDS)
+                        throw IllegalStateException("pass broke")
+                    }
+
+                    override fun gone(end: LoopStopped) = Unit
+                },
+            )
+            val incoming = async(counting, start = CoroutineStart.UNDISPATCHED) { seat.awaitIncoming() }
+            val writable = async(counting, start = CoroutineStart.UNDISPATCHED) { seat.awaitWritable() }
+            hold.countDown()
+            assertEquals(Readiness.Closed, incoming.await())
+            assertEquals(Readiness.Closed, writable.await())
+            assertEquals(0, wakesWhenTold.get(), "waits already ended Closed when the owner heard the loop stopped")
         }
 
     private object Silent : ChannelSeat {
