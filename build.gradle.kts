@@ -917,6 +917,25 @@ project(":socket-udp") {
     }
 }
 
+// :socket-udp's allocation gates again with C2 off, as the root module's (jvmAllocationC1Test above). Part of `check`.
+project(":socket-udp") {
+    tasks.register<Test>("jvmAllocationC1Test") {
+        description = "Runs the datagram seat's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+        group = "verification"
+        dependsOn("compileTestKotlinJvm")
+        jvmArgs("-XX:TieredStopAtLevel=1")
+    }
+    afterEvaluate {
+        val jvmTestTask = tasks.named<Test>("jvmTest").get()
+        tasks.named<Test>("jvmAllocationC1Test") {
+            testClassesDirs = jvmTestTask.testClassesDirs
+            classpath = jvmTestTask.classpath
+            filter { includeTestsMatching("com.ditchoom.socket.udp.*AllocationTest") }
+        }
+        tasks.named("check") { dependsOn("jvmAllocationC1Test") }
+    }
+}
+
 // :socket-quic-quiche gets the same isolated task, configured from here rather than in its own build
 // script: socket-quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make

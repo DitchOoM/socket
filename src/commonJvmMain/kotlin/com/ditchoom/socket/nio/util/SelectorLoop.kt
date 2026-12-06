@@ -1,9 +1,11 @@
+@file:OptIn(com.ditchoom.socket.loop.InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.util
 
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
-import com.ditchoom.socket.resumeOffThisThread
+import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred

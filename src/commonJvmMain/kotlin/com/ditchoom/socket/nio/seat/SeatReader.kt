@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.loop.InternalSocketLoopApi
-import com.ditchoom.socket.resumeOffThisThread
+import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine

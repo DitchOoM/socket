@@ -329,6 +329,8 @@ final value class com.ditchoom.socket.loop/Wanted { // com.ditchoom.socket.loop/
 
 final fun (com.ditchoom.socket.loop/Nanos).com.ditchoom.socket.loop/since(com.ditchoom.socket.loop/Nanos): com.ditchoom.socket.loop/Span // com.ditchoom.socket.loop/since|since@com.ditchoom.socket.loop.Nanos(com.ditchoom.socket.loop.Nanos){}[0]
 final fun (com.ditchoom.socket.loop/SocketRef).com.ditchoom.socket.loop/pollHandle(): com.ditchoom.socket.loop/PollHandle // com.ditchoom.socket.loop/pollHandle|pollHandle@com.ditchoom.socket.loop.SocketRef(){}[0]
+final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.socket.loop/resumeOffThisThread(#A, kotlin/Function1<#A, kotlin/Unit>) // com.ditchoom.socket.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(0:0;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
+final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.socket.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.socket.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
 final fun com.ditchoom.socket.loop/notPolledRef(): com.ditchoom.socket.loop/SocketRef // com.ditchoom.socket.loop/notPolledRef|notPolledRef(){}[0]
 final fun com.ditchoom.socket.loop/reportOnThisThread(kotlin/Throwable) // com.ditchoom.socket.loop/reportOnThisThread|reportOnThisThread(kotlin.Throwable){}[0]
 final inline fun com.ditchoom.socket.loop/runGuarded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.socket.loop/runGuarded|runGuarded(kotlin.Function0<kotlin.Unit>){}[0]

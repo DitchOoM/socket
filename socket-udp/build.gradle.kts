@@ -211,6 +211,8 @@ kotlin {
         // created commonJvmMain — the default hierarchy template has no such intermediate set.
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
+            // The owned selector loops a channel waits for readiness on, shared with TCP (JVM and Android only).
+            dependencies { implementation(project(":socket-loop")) }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)

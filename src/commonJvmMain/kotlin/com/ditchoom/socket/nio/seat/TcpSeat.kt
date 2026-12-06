@@ -11,8 +11,8 @@ import com.ditchoom.socket.loop.ChannelSeat
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
+import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.util.blockingClose
-import com.ditchoom.socket.resumeOffThisThread
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -223,7 +223,7 @@ internal class TcpSeat(
     }
 
     companion object {
-        /** The loops every seat of this process runs on. */
-        val loops: ChannelLoopGroup by lazy { ChannelLoopGroup(ChannelLoopGroup.defaultSize(), "socket-tcp-loop") }
+        /** The loops every seat of this process runs on, shared with UDP. */
+        val loops: ChannelLoopGroup get() = ChannelLoopGroup.shared
     }
 }

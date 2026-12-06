@@ -207,6 +207,9 @@ class ChannelLoopGroup(
         for (i in 0 until loops.length()) loops.set(i, Slot2.Empty)
     }
 
+    /** How many loops the group spreads over. */
+    val size: Int get() = loops.length()
+
     fun next(): ChannelLoop {
         // Masked, not floorMod: Math.floorMod(int, int) arrived in Android API 24.
         val index = (next.getAndIncrement() and Int.MAX_VALUE) % loops.length()
@@ -230,6 +233,9 @@ class ChannelLoopGroup(
     }
 
     companion object {
+        /** The loops every TCP and UDP channel of this process is seated on: one set of threads for both. */
+        val shared: ChannelLoopGroup by lazy { ChannelLoopGroup(defaultSize(), "socket-loop") }
+
         private const val MAX_LOOPS = 16
         private const val DEFAULT_MAX_LOOPS = 4
 

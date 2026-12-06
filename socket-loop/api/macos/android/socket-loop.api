@@ -15,11 +15,13 @@ public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
 public final class com/ditchoom/socket/loop/ChannelLoopGroup {
 	public static final field Companion Lcom/ditchoom/socket/loop/ChannelLoopGroup$Companion;
 	public fun <init> (ILjava/lang/String;)V
+	public final fun getSize ()I
 	public final fun next ()Lcom/ditchoom/socket/loop/ChannelLoop;
 }
 
 public final class com/ditchoom/socket/loop/ChannelLoopGroup$Companion {
 	public final fun defaultSize ()I
+	public final fun getShared ()Lcom/ditchoom/socket/loop/ChannelLoopGroup;
 }
 
 public final class com/ditchoom/socket/loop/ChannelLoopKt {
@@ -282,6 +284,11 @@ public final class com/ditchoom/socket/loop/Rearmables {
 
 public final class com/ditchoom/socket/loop/ReportOnThisThread_jvmKt {
 	public static final fun reportOnThisThread (Ljava/lang/Throwable;)V
+}
+
+public final class com/ditchoom/socket/loop/ResumeOffThreadKt {
+	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
+	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
 }
 
 public final class com/ditchoom/socket/loop/SelectedKeys : java/lang/Enum {

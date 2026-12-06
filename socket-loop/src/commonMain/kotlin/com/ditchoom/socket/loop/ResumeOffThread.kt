@@ -1,4 +1,4 @@
-package com.ditchoom.socket
+package com.ditchoom.socket.loop
 
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineDispatcher
@@ -18,7 +18,8 @@ import kotlin.coroutines.EmptyCoroutineContext
  * costs the one hand-off its own dispatcher costs. A dispatcher that throws when asked to dispatch loses only its
  * own caller's continuation: the throw stops here.
  */
-internal fun <T> CancellableContinuation<T>.resumeOffThisThread(result: Result<T>) {
+@InternalSocketLoopApi
+fun <T> CancellableContinuation<T>.resumeOffThisThread(result: Result<T>) {
     if (!isActive) return
     when (val interceptor = context[ContinuationInterceptor]) {
         is CoroutineDispatcher ->
@@ -43,7 +44,8 @@ private fun <T> CancellableContinuation<T>.resumeOnDefault(result: Result<T>) {
  * As [resumeOffThisThread], handing over [value] that its taker must release: if the caller was cancelled before it
  * took it, [release] gets it back instead (on whichever thread saw the cancellation), so it is never lost.
  */
-internal fun <T> CancellableContinuation<T>.resumeOffThisThread(
+@InternalSocketLoopApi
+fun <T> CancellableContinuation<T>.resumeOffThisThread(
     value: T,
     release: (T) -> Unit,
 ) {
