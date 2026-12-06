@@ -615,6 +615,35 @@ sealed interface com.ditchoom.socket/InvalidApplicationProtocol { // com.ditchoo
     }
 }
 
+sealed interface com.ditchoom.socket/LocalStall { // com.ditchoom.socket/LocalStall|null[0]
+    sealed interface Observed : com.ditchoom.socket/LocalStall { // com.ditchoom.socket/LocalStall.Observed|null[0]
+        final class Seen : com.ditchoom.socket/LocalStall.Observed { // com.ditchoom.socket/LocalStall.Observed.Seen|null[0]
+            constructor <init>(kotlin.time/Duration) // com.ditchoom.socket/LocalStall.Observed.Seen.<init>|<init>(kotlin.time.Duration){}[0]
+
+            final val worst // com.ditchoom.socket/LocalStall.Observed.Seen.worst|{}worst[0]
+                final fun <get-worst>(): kotlin.time/Duration // com.ditchoom.socket/LocalStall.Observed.Seen.worst.<get-worst>|<get-worst>(){}[0]
+
+            final fun component1(): kotlin.time/Duration // com.ditchoom.socket/LocalStall.Observed.Seen.component1|component1(){}[0]
+            final fun copy(kotlin.time/Duration = ...): com.ditchoom.socket/LocalStall.Observed.Seen // com.ditchoom.socket/LocalStall.Observed.Seen.copy|copy(kotlin.time.Duration){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/LocalStall.Observed.Seen.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket/LocalStall.Observed.Seen.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket/LocalStall.Observed.Seen.toString|toString(){}[0]
+        }
+
+        final object None : com.ditchoom.socket/LocalStall.Observed { // com.ditchoom.socket/LocalStall.Observed.None|null[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/LocalStall.Observed.None.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.socket/LocalStall.Observed.None.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.socket/LocalStall.Observed.None.toString|toString(){}[0]
+        }
+    }
+
+    final object Unsupported : com.ditchoom.socket/LocalStall { // com.ditchoom.socket/LocalStall.Unsupported|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/LocalStall.Unsupported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/LocalStall.Unsupported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/LocalStall.Unsupported.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket/NameResolution { // com.ditchoom.socket/NameResolution|null[0]
     final class Via : com.ditchoom.socket/NameResolution { // com.ditchoom.socket/NameResolution.Via|null[0]
         constructor <init>(com.ditchoom.socket/HostResolver) // com.ditchoom.socket/NameResolution.Via.<init>|<init>(com.ditchoom.socket.HostResolver){}[0]
@@ -1422,8 +1451,8 @@ final class com.ditchoom.socket/SocketIOException : com.ditchoom.socket/SocketEx
 }
 
 final class com.ditchoom.socket/SocketTimeoutException : com.ditchoom.socket/ConnectionFailure, com.ditchoom.socket/SocketException { // com.ditchoom.socket/SocketTimeoutException|null[0]
-    constructor <init>(com.ditchoom.socket/TimeoutContext, kotlin/String? = ..., kotlin/Int = ..., kotlin/Throwable? = ...) // com.ditchoom.socket/SocketTimeoutException.<init>|<init>(com.ditchoom.socket.TimeoutContext;kotlin.String?;kotlin.Int;kotlin.Throwable?){}[0]
-    constructor <init>(kotlin/String, kotlin/String? = ..., kotlin/Int = ..., kotlin/Throwable? = ...) // com.ditchoom.socket/SocketTimeoutException.<init>|<init>(kotlin.String;kotlin.String?;kotlin.Int;kotlin.Throwable?){}[0]
+    constructor <init>(com.ditchoom.socket/TimeoutContext, com.ditchoom.socket/LocalStall, kotlin/String? = ..., kotlin/Int = ..., kotlin/Throwable? = ...) // com.ditchoom.socket/SocketTimeoutException.<init>|<init>(com.ditchoom.socket.TimeoutContext;com.ditchoom.socket.LocalStall;kotlin.String?;kotlin.Int;kotlin.Throwable?){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.socket/LocalStall, kotlin/String? = ..., kotlin/Int = ..., kotlin/Throwable? = ...) // com.ditchoom.socket/SocketTimeoutException.<init>|<init>(kotlin.String;com.ditchoom.socket.LocalStall;kotlin.String?;kotlin.Int;kotlin.Throwable?){}[0]
 
     final val cause // com.ditchoom.socket/SocketTimeoutException.cause|{}cause[0]
         final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.socket/SocketTimeoutException.cause.<get-cause>|<get-cause>(){}[0]
@@ -1431,6 +1460,8 @@ final class com.ditchoom.socket/SocketTimeoutException : com.ditchoom.socket/Con
         final fun <get-context>(): com.ditchoom.socket/TimeoutContext // com.ditchoom.socket/SocketTimeoutException.context.<get-context>|<get-context>(){}[0]
     final val host // com.ditchoom.socket/SocketTimeoutException.host|{}host[0]
         final fun <get-host>(): kotlin/String? // com.ditchoom.socket/SocketTimeoutException.host.<get-host>|<get-host>(){}[0]
+    final val localStall // com.ditchoom.socket/SocketTimeoutException.localStall|{}localStall[0]
+        final fun <get-localStall>(): com.ditchoom.socket/LocalStall // com.ditchoom.socket/SocketTimeoutException.localStall.<get-localStall>|<get-localStall>(){}[0]
     final val message // com.ditchoom.socket/SocketTimeoutException.message|{}message[0]
         final fun <get-message>(): kotlin/String // com.ditchoom.socket/SocketTimeoutException.message.<get-message>|<get-message>(){}[0]
     final val port // com.ditchoom.socket/SocketTimeoutException.port|{}port[0]
@@ -1688,6 +1719,7 @@ final fun (kotlin/Byte).com.ditchoom.data/toBooleanArray(): kotlin/BooleanArray 
 final fun com.ditchoom.socket.transport/defaultTransportChain(com.ditchoom.socket.transport/TransportSet): kotlin.collections/List<com.ditchoom.socket.transport/Transport> // com.ditchoom.socket.transport/defaultTransportChain|defaultTransportChain(com.ditchoom.socket.transport.TransportSet){}[0]
 final fun com.ditchoom.socket/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.socket/ResolvedAddress>): kotlin.collections/List<com.ditchoom.socket/ResolvedAddress> // com.ditchoom.socket/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.socket.ResolvedAddress>){}[0]
 final fun com.ditchoom.socket/networkCapabilities(): com.ditchoom.socket/NetworkCapabilities // com.ditchoom.socket/networkCapabilities|networkCapabilities(){}[0]
+final fun com.ditchoom.socket/observedStall(kotlin.time/Duration): com.ditchoom.socket/LocalStall.Observed // com.ditchoom.socket/observedStall|observedStall(kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSink).com.ditchoom.data/writeString(kotlin/String, com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.data/writeString|writeString@com.ditchoom.buffer.flow.ByteSink(kotlin.String;com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readBuffer(kotlin.time/Duration = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.data/readBuffer|readBuffer@com.ditchoom.buffer.flow.ByteSource(kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readInto(com.ditchoom.buffer/WriteBuffer, kotlin.time/Duration = ...): kotlin/Int // com.ditchoom.data/readInto|readInto@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.WriteBuffer;kotlin.time.Duration){}[0]

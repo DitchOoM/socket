@@ -70,7 +70,6 @@ class LatenessAllocationTest {
         fun round() {
             repeat(FIRES) {
                 clock += 7
-                port.beginPass(Nanos(clock))
                 // Due earlier than now: each fire is late, and recorded.
                 port.arm(rearmable, Nanos(clock - 3))
                 port.arm(nodes[next++])

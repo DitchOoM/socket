@@ -220,7 +220,7 @@ private fun composed(
                     rules.close,
                     memory.factory,
                     flight.actions,
-                ) { port.localStall(clock.now()) },
+                ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
             streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions), side.role(), memory.shared.drains, side.earlyCopy()),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),

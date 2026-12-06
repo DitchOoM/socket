@@ -157,7 +157,6 @@ internal class Loop(
     private fun passInside(now: Nanos): NextDue {
         counts.passed()
         handlers.begin()
-        port.beginPass(now)
         port.fireDue(now)
         for (i in 0 until ready.count) {
             when (val slot = slots[ready.tokenAt(i)]) {

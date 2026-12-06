@@ -116,17 +116,15 @@ class LoopPort<W : InboxItem<W>, E>(
         action: Runnable,
     ): DeadlineNode = deadlines.node(due.value, action)
 
-    /** Loop thread. A pass begins at [now], the reading the loop already made for it. */
-    fun beginPass(now: Nanos) = lateness.passBegan(now.value)
-
     /** Loop thread. The pass ended, or the loop is about to sleep. */
     fun endPass() = lateness.passEnded()
 
     /** Any thread. How late this loop runs its deadlines, and how long its pass in progress has run, at [now]. */
     fun lateness(now: Nanos): LoopLateness = lateness.read(now)
 
-    /** Loop thread. */
+    /** Loop thread. The first call of a pass: the pass begins at [now], the reading the loop already made, and the due deadlines run. */
     fun fireDue(now: Nanos) {
+        lateness.passBegan(now.value)
         deadlines.fireDue(now.value)
         rearmables.fireDue(now.value)
     }

@@ -153,7 +153,6 @@ class ChannelLoop internal constructor(
 
     private fun pass() {
         val began = Nanos(clock.nanos())
-        port.beginPass(began)
         port.fireDue(began)
         port.runWork()
         // Read again after the work: a sleep measured from the pass's start would oversleep every deadline by it.

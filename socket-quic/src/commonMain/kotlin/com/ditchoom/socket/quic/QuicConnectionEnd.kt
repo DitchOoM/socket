@@ -43,15 +43,9 @@ sealed interface QuicConnectionEnd {
          * so a connection a stalled loop let lapse is told from one the network went quiet on. Match with `is`: this is
          * a class, and `== TimedOut.Idle` is never true.
          */
-        class Idle(
+        data class Idle(
             val localStall: LocalStall,
-        ) : TimedOut {
-            override fun equals(other: Any?): Boolean = other is Idle && other.localStall == localStall
-
-            override fun hashCode(): Int = localStall.hashCode()
-
-            override fun toString(): String = "Idle($localStall)"
-        }
+        ) : TimedOut
 
         /** The handshake did not complete within its bound; [progress] says what it had reached. */
         data class Handshake(

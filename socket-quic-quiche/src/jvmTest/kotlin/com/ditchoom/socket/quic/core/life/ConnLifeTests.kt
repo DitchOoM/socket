@@ -35,7 +35,7 @@ class ConnLifeTests {
     private val counts = ConnCounts()
 
     private fun lifeWith(noError: CloseChoice = NOW) =
-        ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default, testDriverActions()) { LocalStall.Unsupported }
+        ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default, testDriverActions()) { idleEnd }
 
     private val life = lifeWith()
 

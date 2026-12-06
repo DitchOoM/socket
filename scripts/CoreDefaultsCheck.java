@@ -152,6 +152,15 @@ public class CoreDefaultsCheck {
                 String path = Path.of(root).relativize(test).toString();
                 findings.addAll(ruleRecorded(path, Files.readString(test)));
             }
+            for (String module : List.of("socket-quic", "socket-quic-quiche", "socket-quic-default", "socket-testsuite", "socket-webtransport", "socket-http3")) {
+                Path moduleSrc = Path.of(root, module, "src");
+                if (!Files.isDirectory(moduleSrc)) continue;
+                try (Stream<Path> walk = Files.walk(moduleSrc)) {
+                    for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
+                        findings.addAll(ruleIdleEquality(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+                    }
+                }
+            }
             List<Path> generators = generatorScope(Path.of(root));
             long dumps = generators.stream().filter(f -> f.toString().endsWith(".api")).count();
             if (generators.size() == dumps || dumps == 0) {
@@ -1259,6 +1268,48 @@ public class CoreDefaultsCheck {
         return failures;
     }
 
+    /**
+     * Z: `== QuicConnectionEnd.TimedOut.Idle` (or `!=`, either side). `Idle` is a class that carries what the loop showed, so
+     * an equality against the bare name is never what it reads as; `is QuicConnectionEnd.TimedOut.Idle` is.
+     */
+    static List<Finding> ruleIdleEquality(String path, String text) {
+        List<Finding> out = new ArrayList<>();
+        String code = Pattern.compile("^\\s*(?:\\*|/\\*|//).*$", Pattern.MULTILINE).matcher(text).replaceAll("");
+        Matcher m = Pattern.compile("(?:[=!]=\\s*(?:[\\w.]*\\.)?TimedOut\\.Idle\\b(?!\\s*\\()|\\bTimedOut\\.Idle\\b(?!\\s*\\()\\s*[=!]=)").matcher(code);
+        while (m.find()) {
+            int line = 1 + (int) code.substring(0, m.start()).chars().filter(c -> c == '\n').count();
+            out.add(new Finding(path, line, "Z", "equality against TimedOut.Idle; match with `is`"));
+        }
+        return out;
+    }
+
+    static int selfTestIdleEquality() {
+        int failures = 0;
+        List<String> planted = List.of(
+            "val a = end == QuicConnectionEnd.TimedOut.Idle",
+            "val a = end != TimedOut.Idle",
+            "val a = QuicConnectionEnd.TimedOut.Idle == end",
+            "check(ended.end == QuicConnectionEnd.TimedOut.Idle)");
+        List<String> clean = List.of(
+            "val a = end is QuicConnectionEnd.TimedOut.Idle",
+            "val a = end == QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)",
+            "val a = end == QuicConnectionEnd.TimedOut.Handshake(p)");
+        for (String text : planted) {
+            if (ruleIdleEquality("planted.kt", text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: rule Z missed " + text);
+                failures++;
+            }
+        }
+        for (String text : clean) {
+            if (!ruleIdleEquality("clean.kt", text + "\n").isEmpty()) {
+                System.err.println("SELFTEST: rule Z flagged " + text);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule Z (TimedOut.Idle equality): planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
     /** The modules whose tests open QUIC connections. */
     static final List<String> QUIC_MODULES = List.of(
         "socket-quic", "socket-quic-quiche", "socket-quic-sim", "socket-quic-default", "socket-http3", "socket-webtransport", "socket-testsuite");
@@ -2029,6 +2080,7 @@ public class CoreDefaultsCheck {
         failures += selfTestDataVariants();
         failures += selfTestSansIo();
         failures += selfTestLoopSize();
+        failures += selfTestIdleEquality();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");

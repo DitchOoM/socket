@@ -2152,7 +2152,14 @@ sealed interface com.ditchoom.socket.quic/QuicConnectionEnd { // com.ditchoom.so
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Handshake.toString|toString(){}[0]
         }
 
-        final object Idle : com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut { // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle|null[0]
+        final class Idle : com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut { // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle|null[0]
+            constructor <init>(com.ditchoom.socket/LocalStall) // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.<init>|<init>(com.ditchoom.socket.LocalStall){}[0]
+
+            final val localStall // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.localStall|{}localStall[0]
+                final fun <get-localStall>(): com.ditchoom.socket/LocalStall // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.localStall.<get-localStall>|<get-localStall>(){}[0]
+
+            final fun component1(): com.ditchoom.socket/LocalStall // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.component1|component1(){}[0]
+            final fun copy(com.ditchoom.socket/LocalStall = ...): com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.copy|copy(com.ditchoom.socket.LocalStall){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnectionEnd.TimedOut.Idle.toString|toString(){}[0]
