@@ -204,4 +204,20 @@ class LifecycleTest {
         val frames = parseFrames(h.writtenBytes())
         assertEquals(listOf(SETTINGS, WINDOW_UPDATE, HEADERS), frames.map { it.type })
     }
+
+    @Test
+    fun headsGoOutInStreamOrderWhateverSlotsTheyHold() {
+        // §5.1.1: a higher id first would implicitly close the lower one (a server answers STREAM_CLOSED). Stream 3 is
+        // held by a full outlet in the second slot while stream 5 takes the first, freed by stream 1.
+        val rig = Rig()
+        rig.open(get, name = "a")
+        rig.frames()
+        rig.h.room(0)
+        rig.open(get, name = "b")
+        rig.feed(headers(1, END_STREAM, status200))
+        rig.open(get, name = "c")
+        rig.h.room(1 shl 20)
+        val ids = parseFrames(rig.h.writtenBytes()).filter { it.type == HEADERS }.map { it.stream }
+        assertEquals(listOf(3, 5), ids)
+    }
 }

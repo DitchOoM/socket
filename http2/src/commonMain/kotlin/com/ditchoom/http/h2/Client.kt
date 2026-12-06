@@ -94,6 +94,7 @@ public class H2Client(
     private var goAwayOwed = Owed.No
     private var closeAt = 0L
     private var peerFinished = Owed.No
+    private var closedInOrder = Owed.No
 
     // Settings: the server's arrived, ours acknowledged; until both, a deadline runs.
     private var peerSettings = Owed.No
@@ -212,6 +213,7 @@ public class H2Client(
         when {
             conn == Conn.Failed || conn == Conn.EndedFailed -> failure
             goAwayLast != Int.MAX_VALUE -> goAway
+            closedInOrder == Owed.Yes -> End.ByUs.Finished
             else -> link
         }
 
@@ -279,7 +281,9 @@ public class H2Client(
         now: Nanos,
     ): Next {
         when (conn) {
-            Conn.Ended, Conn.EndedFailed, Conn.Closed -> return Next.Idle
+            Conn.Ended, Conn.EndedFailed -> return Next.Idle
+            // Finished in order; a link that cannot half-close (or a peer that keeps it) is let go after closeWait.
+            Conn.Closed -> return if (now.raw >= closeAt) Next.abort(ResetCode(H2Code.NoError.raw)) else Next.wakeAt(Nanos(closeAt))
             Conn.Failing -> return failFlush(out, now)
             Conn.Failed -> return if (now.raw >= closeAt) Next.abort(ResetCode(failCode.raw)) else Next.wakeAt(Nanos(closeAt))
             else -> Unit
@@ -300,7 +304,9 @@ public class H2Client(
         if ((conn == Conn.Closing || conn == Conn.Draining || peerFinished == Owed.Yes) && active == 0 && goAwayOwed == Owed.No) {
             out.cut(Mark.Finished)
             conn = Conn.Closed
-            return Next.Idle
+            closedInOrder = Owed.Yes
+            closeAt = now.raw + settings.closeWait.inWholeNanoseconds
+            return Next.wakeAt(Nanos(closeAt))
         }
         return deadlines(now)
     }
@@ -786,13 +792,20 @@ public class H2Client(
 
     private fun writeStreams(out: Outlet) {
         this.out = out
+        // Heads go out in stream order: a higher id first would close every lower idle one (§5.1.1).
+        while (true) {
+            var next: Slot = NoSlot
+            for (slot in slots) {
+                if (slot.id != 0 && slot.send == Send.Head && slot.reset == Owed.No && (next === NoSlot || slot.id < next.id)) next = slot
+            }
+            if (next === NoSlot || !writeRequestHead(out, next)) break
+        }
         val n = slots.size
         val first = turn
         turn = (turn + 1) % n
         for (k in 0 until n) {
             val slot = slots[(first + k) % n]
             if (slot.id == 0 || slot.reset == Owed.Yes) continue
-            if (slot.send == Send.Head && !writeRequestHead(out, slot)) break
             if (slot.send == Send.Content) {
                 writing = slot
                 if (slot.hasPending == Owed.No || drainPending(slot)) slot.content.writeTo(contentOutlet)

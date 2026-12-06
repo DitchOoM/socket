@@ -325,6 +325,12 @@ class ClientTest {
         rig.feed(headers(1, END_STREAM, status200))
         rig.h.flush()
         assertTrue(rig.h.writtenHex().endsWith("|Finished|"), "the link is finished once the last stream ended")
+        // A link that cannot half-close (TCP here), or a server that keeps it open, is let go after closeWait.
+        rig.h.advance(H2Settings.Default.closeWait.inWholeNanoseconds - 1)
+        assertTrue(!rig.h.isEnded)
+        rig.h.advance(1)
+        assertTrue(rig.h.isEnded)
+        assertIs<End.ByUs.Finished>(rig.client.verdict(End.ByUs.Reset(com.ditchoom.sansio.ResetCode(0))), "closed in order")
     }
 
     @Test
