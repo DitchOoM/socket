@@ -34,3 +34,5 @@ internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer 
         }
     }
 }
+
+internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent

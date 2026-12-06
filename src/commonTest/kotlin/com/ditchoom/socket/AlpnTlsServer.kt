@@ -53,3 +53,6 @@ internal object AlpnTestCertificate {
         -----END PRIVATE KEY-----
         """.trimIndent()
 }
+
+/** What a TLS client's [shutdownWrite] answers on this platform: Network.framework cannot read on after one. */
+internal expect val tlsWriteShutdown: WriteShutdown

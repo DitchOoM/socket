@@ -77,3 +77,5 @@ private fun nodeServer(alpn: ServerAlpn): String {
         setTimeout(() => process.exit(0), 30000).unref();
         """.trimIndent()
 }
+
+internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Unsupported

@@ -86,7 +86,9 @@ class HalfCloseTests {
             try {
                 ClientSocket.connectTls(server.port, LOOPBACK, TlsConfig.Insecure, TransportConfig(connectTimeout = 10.seconds)) {
                     it.writeFully(ascii("ping"))
-                    assertEquals(WriteShutdown.Sent, it.shutdownWrite())
+                    val shutdown = it.shutdownWrite()
+                    assertEquals(tlsWriteShutdown, shutdown)
+                    if (shutdown == WriteShutdown.Unsupported) return@connectTls
                     // The server echoes, and writes its trailer only once it read our close_notify.
                     assertEquals("ping$TLS_SERVER_TRAILER", withTimeout(10.seconds) { readToEnd(it) })
                 }

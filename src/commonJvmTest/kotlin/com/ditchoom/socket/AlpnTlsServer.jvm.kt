@@ -88,3 +88,5 @@ private class JvmAlpnTlsServer(
         }
     }
 }
+
+internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent

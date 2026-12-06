@@ -232,8 +232,13 @@ open class NWSocketWrapper(
         return BytesWritten(written)
     }
 
-    /** Ends our direction with the final send (close_notify then FIN under TLS) after every earlier one; reads go on. */
+    /**
+     * Ends our direction with the final send (a FIN) after every earlier one; reads go on. Not under TLS: there the
+     * final send does carry close_notify, but Network.framework then delivers nothing more, not even the peer's end
+     * (measured against a Node TLS server), so a TLS connection's direction ends only when it closes.
+     */
     internal suspend fun shutdownWrite(): WriteShutdown {
+        if (config.handshakeTls != null) return WriteShutdown.Unsupported
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
         val sent = CompletableDeferred<Unit>()

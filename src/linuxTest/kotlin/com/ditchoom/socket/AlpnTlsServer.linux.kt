@@ -194,3 +194,5 @@ private fun selectAlpn(
     val result = SSL_select_next_proto(out, outLength, supported + 2, octets.convert(), offered, offeredLength)
     return if (result == OPENSSL_NPN_NEGOTIATED) SSL_TLSEXT_ERR_OK else SSL_TLSEXT_ERR_ALERT_FATAL
 }
+
+internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
