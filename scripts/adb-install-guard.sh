@@ -130,7 +130,9 @@ link_seen_healthy() { # <the newest capture's number when the succeeding command
 
 open_link_loss_capture() { # <exit status> <failed command line>
   local lock="$DIAG_DIR/.adb-link-loss.lock" n i report="" held=no
-  for i in $(seq 1 100); do mkdir "$lock" 2>/dev/null && { held=yes; break; }; sleep 0.05; done
+  # noclobber creates the lock with O_EXCL in bash itself. Not `mkdir`: Ubuntu 26.04's (uutils before
+  # 2026-08) exits 0 when another process made the directory first, so two commands both took it.
+  for i in $(seq 1 100); do (set -C && : >"$lock") 2>/dev/null && { held=yes; break; }; sleep 0.05; done
   n=$(link_gen)
   # Another command holds the decision: this failure joins the open drop and opens none of its own.
   if [ "$held" = no ]; then
@@ -146,7 +148,7 @@ open_link_loss_capture() { # <exit status> <failed command line>
     echo "$n" >"$LINK_GEN.tmp" && mv -f "$LINK_GEN.tmp" "$LINK_GEN"
     : >"$LINK_OPEN"
   fi
-  rmdir "$lock" 2>/dev/null
+  rm -f "$lock"
   [ -n "$report" ] && echo "$report"
 }
 
