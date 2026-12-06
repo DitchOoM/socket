@@ -129,6 +129,9 @@ public class Exchange internal constructor(
 
     private val cancelled: CompletionHandler = { abandon() }
 
+    /** Whether the lane or a caller that left releases the attempt's content: exactly one of them. */
+    private val handover = Handover()
+
     /** The exchange's side of the connection machine: its response, and its request content. */
     private val wire =
         object : ResponseEvents<ReceivedResponse>, RequestContent {
@@ -392,12 +395,14 @@ public class Exchange internal constructor(
     /** Waits for the place [place] reserved: on the lane, [settled] or [ended] resumes [cont]. */
     private fun submit(cont: CancellableContinuation<Unit>) {
         waiter = cont
+        handover.reset()
         cont.invokeOnCancellation(cancelled)
         val c = conn
         if (c is Conn) return c.session.submit(seq).let { }
         // Unreachable ([place] reserved on the lent connection; only [recycle], after the call, clears it): answered as
         // not processed rather than left waiting.
         outcome = O_NOT_PROCESSED
+        handover.laneReleases().let { }
         cont.resume(Unit)
     }
 
@@ -419,6 +424,7 @@ public class Exchange internal constructor(
     }
 
     override fun settled(outcome: Outcome) {
+        if (handover.laneReleases()) releaseContent()
         waiter.resume(Unit)
     }
 
@@ -426,6 +432,7 @@ public class Exchange internal constructor(
         // The session ended before the machine took the request (a dial that failed, a link that closed first).
         if (outcome == O_NONE) outcome = if (sent == 0) O_NOT_PROCESSED else O_ENDED
         this.end = end
+        if (handover.laneReleases()) releaseContent()
         waiter.resume(Unit)
     }
 
@@ -437,6 +444,8 @@ public class Exchange internal constructor(
         status = code
         keepAlive = keepAliveTimeout(response.fields)
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
+        // A caller that left before its head streams nothing: its pieces are released as they come.
+        if (handover.laneReleases()) return
         // A streamed 2xx: the caller takes the content from here, as it comes.
         streaming = 1
         val w = waiter
@@ -450,7 +459,8 @@ public class Exchange internal constructor(
             received += n
             return stream.offer(content)
         }
-        if (tooLarge != 0) return content.release()
+        // The caller left before the hand-over: nothing more is kept for it.
+        if (tooLarge != 0 || handover.isLeft) return content.release()
         if (received + n > maxContent) {
             tooLarge = 1
             releaseHeld()
@@ -476,6 +486,8 @@ public class Exchange internal constructor(
             }
         }
         pieces++
+        // It left as the piece was stored: the lane releases what it holds.
+        if (handover.isLeft) releaseContent()
     }
 
     private fun onResponseEnded(end: End<*>) {
@@ -488,6 +500,8 @@ public class Exchange internal constructor(
         val reusable = complete && end.code == H1Code.Complete && tooLarge == 0 && c.machine.readiness() == Begun.Started
         val keep = keepAlive
         pool.pause(Pool.BEFORE_SETTLE)
+        // The content is the caller's from here, or, when it already left, the lane's to release.
+        if (streaming == 0 && handover.laneReleases()) releaseContent()
         // Free the place first, so the connection is lent only once it can take the next exchange.
         c.session.settle(seq, DONE).let { }
         pool.giveBack(c, l, reusable, keep)
@@ -615,7 +629,8 @@ public class Exchange internal constructor(
         if (c !is Conn) return
         c.session.abandon(seq).let { }
         pool.retire(c, lease).let { }
-        releaseHeld()
+        // Released here only once the lane handed it over; before that, the lane releases it.
+        if (handover.callerReleases()) releaseHeld()
     }
 
     internal fun lent(
