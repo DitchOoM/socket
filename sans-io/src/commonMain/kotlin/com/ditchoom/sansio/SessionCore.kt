@@ -366,7 +366,8 @@ public class Session<C> internal constructor(
         }
         val next = m.onFlush(out, now)
         if (closeAt == Long.MAX_VALUE) return next
-        return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next })
+        // A re-offer is always followed by another flush, which comes back here for the deadline.
+        return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next }, { next })
     }
 
     internal fun topEnd(

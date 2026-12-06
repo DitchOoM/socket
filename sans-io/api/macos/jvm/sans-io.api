@@ -449,6 +449,7 @@ public final class com/ditchoom/sansio/Nanos {
 public final class com/ditchoom/sansio/Next {
 	public static final field CASE_ABORT I
 	public static final field CASE_IDLE I
+	public static final field CASE_REOFFER I
 	public static final field CASE_WAKE I
 	public static final field Companion Lcom/ditchoom/sansio/Next$Companion;
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/sansio/Next;
@@ -457,10 +458,12 @@ public final class com/ditchoom/sansio/Next {
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun getRaw ()J
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
+	public static final fun kind-impl (J)I
 	public static final fun time-KZdvzcA (J)J
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
@@ -470,6 +473,7 @@ public final class com/ditchoom/sansio/Next {
 public final class com/ditchoom/sansio/Next$Companion {
 	public final fun abort-2k-Yhxs (J)J
 	public final fun getIdle--kZ-g1s ()J
+	public final fun getReoffer--kZ-g1s ()J
 	public final fun wakeAt-2XoZkX4 (J)J
 }
 
