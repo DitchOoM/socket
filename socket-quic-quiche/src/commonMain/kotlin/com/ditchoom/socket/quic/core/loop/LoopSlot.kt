@@ -19,7 +19,9 @@ import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.sched.RefusalNews
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.SendBatch
+import com.ditchoom.socket.quic.core.udp.SharedOnly
 import com.ditchoom.socket.quic.core.udp.SocketPin
+import com.ditchoom.socket.quic.core.udp.SocketPlanner
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.transport.NetworkId
 
@@ -55,13 +57,21 @@ internal sealed interface Route {
 
     /**
      * A server's unconnected socket carries every connection it accepted. Its receive phase answers datagrams into [out],
-     * so the batch is the socket's own.
+     * so the batch is the socket's own; [planner] decides which sockets its listener holds beside itself.
      */
     class Demux(
         val demux: com.ditchoom.socket.quic.core.demux.Demux,
         val out: OwnBatch,
+        val planner: SocketPlanner,
     ) : Route
 }
+
+/** What decides a server's sockets beside its listener; a client's route has none beside its socket. */
+internal fun Route.planner(): SocketPlanner =
+    when (this) {
+        is Route.Fixed -> SharedOnly
+        is Route.Demux -> planner
+    }
 
 /** How the first socket is pinned: as a client's connect opened it, which its cell first reads; a server's on the default route. */
 internal fun Route.firstPin(): SocketPin =
@@ -148,7 +158,7 @@ internal fun Route.deliver(
         is Route.Fixed -> for (i in 0 until batch.count) {
             conn.received(batch.bufferAt(i).bytes, batch.lengthAt(i), batch.fromAt(i), at, on)
         }
-        is Route.Demux -> traced(TraceSection.Demux) { demux.route(batch, out.batch, at) }
+        is Route.Demux -> traced(TraceSection.Demux) { demux.route(batch, out.batch, at, on) }
     }
     batch.release()
 }

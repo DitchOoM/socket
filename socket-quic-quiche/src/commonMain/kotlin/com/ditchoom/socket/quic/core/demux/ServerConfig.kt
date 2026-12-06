@@ -4,6 +4,8 @@ import com.ditchoom.socket.quic.core.conn.AckRule
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.sched.HandlerPool
+import com.ditchoom.socket.quic.core.udp.SocketBounds
+import com.ditchoom.socket.quic.core.udp.SocketChoice
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -70,4 +72,8 @@ internal class ServerConfig(
     val ack: AckRule = AckRule.UntilPassEnds,
     /** A handler step that holds a thread of the server's pool longer than this is reported, and only reported. */
     val handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
+    /** Which sockets the listener holds beside itself: the platform's choice unless a test or a measurement names one. */
+    val sockets: SocketChoice = SocketChoice.Platform,
+    /** How many sockets beside the listener, and how long each lives. */
+    val socketBounds: SocketBounds = SocketBounds.Default,
 )

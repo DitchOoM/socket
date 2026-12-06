@@ -239,3 +239,24 @@ internal class ServerPeer(
         originalRoute = RouteLink.End
     }
 }
+
+/** Adds [peer] at the end of [this], its demux's list of the connections it serves. */
+internal fun ArrayList<ServerPeer>.list(peer: ServerPeer) {
+    peer.listedAt(size)
+    add(peer)
+}
+
+/** Takes [peer] out of [this], its demux's list, by moving the last one into its place: the order is not kept. */
+internal fun ArrayList<ServerPeer>.unlist(peer: ServerPeer) {
+    when (peer.listing) {
+        Listing.Listed -> {
+            val last = removeAt(size - 1)
+            if (last !== peer) {
+                this[peer.index] = last
+                last.listedAt(peer.index)
+            }
+        }
+        Listing.Unlisted -> Unit
+    }
+    peer.unlisted()
+}

@@ -8,17 +8,19 @@ import com.ditchoom.socket.quic.SocketRefusal
 /**
  * The send half of [NativeIo]: a batch's lengths, targets and reply sources go into its lane's native records
  * ([sendRecords], one per lane by [SendBatch.lane]) and `qnet` is handed the batch's own memory, one call per run of
- * datagrams for the same socket. Safe from any thread, one
- * thread per lane. A device that refuses segmented sends steps [mode] down to [BatchCapability.Multi] for good; a link
- * whose MTU is below a datagram size (EMSGSIZE) sends that batch without segments, and takes segments only for smaller
- * datagrams after ([segmentLimit]). A kernel that refuses the batched call itself while it takes the same datagram sent
- * alone steps the socket to one datagram per call for good ([SendCalls]); every datagram of the refused batch is kept.
+ * datagrams for the same socket: a client's carrying or second socket ([SendFrom.Pair]), or the server socket a
+ * datagram's ticket names in its [SocketTable] ([SendFrom.Table]). Safe from any thread, one thread per lane. A device
+ * that refuses segmented sends steps [mode] down to [BatchCapability.Multi] for good; a link whose MTU is below a
+ * datagram size (EMSGSIZE) sends that batch without segments, and takes segments only for smaller datagrams after
+ * ([segmentLimit]). A kernel that refuses the batched call itself while it takes the same datagram sent alone steps the
+ * socket to one datagram per call for good ([SendCalls]); every datagram of the refused batch is kept.
  */
 internal class NativeSend(
     private val shim: NetShim,
     private val socket: NativeSocket,
     private val sendRecords: List<NativeBytes>,
     private val mode: CapabilityCell,
+    private val sendFrom: SendFrom = SendFrom.Pair,
 ) {
     private val segmentLimit = SegmentLimit()
     private val calls = SendCallsCell()
@@ -49,6 +51,19 @@ internal class NativeSend(
                 }
             }
         }
+        return when (val from = sendFrom) {
+            is SendFrom.Pair -> sendOnPair(batch, records, count, longest)
+            is SendFrom.Table -> sendOnTable(from.table, batch, records, count, longest)
+        }
+    }
+
+    /** A client's runs: the carrying socket's, the second's best effort, and none for a socket that is gone. */
+    private fun sendOnPair(
+        batch: SendBatch,
+        records: NativeBytes,
+        count: Int,
+        longest: Int,
+    ): SendBatchResult {
         var taken = 0
         while (taken < count) {
             val run = batch.runFrom(taken)
@@ -70,6 +85,40 @@ internal class NativeSend(
                     is NativePair.One, is NativePair.Draining -> Unit
                 }
                 taken += run
+            }
+        }
+        return SendBatchResult.AllTaken
+    }
+
+    /**
+     * A server's runs, each through the socket its ticket names in [table]; a ticket whose socket was retired, before
+     * the run or under it, sends the rest of the run through the listener: every datagram names its addresses, so the
+     * listener reaches the same peer.
+     */
+    private fun sendOnTable(
+        table: SocketTable,
+        batch: SendBatch,
+        records: NativeBytes,
+        count: Int,
+        longest: Int,
+    ): SendBatchResult {
+        var taken = 0
+        while (taken < count) {
+            val run = batch.runFrom(taken)
+            val held =
+                when (val slot = table.at(batch.socketOf(taken))) {
+                    is SocketSlot.Held -> slot
+                    is SocketSlot.Empty -> table.listener
+                }
+            when (val sent = sendRun(batch, records, taken, run, longest, held.cell, held.family)) {
+                is SendBatchResult.AllTaken -> taken += run
+                is SendBatchResult.Partial ->
+                    if (held !== table.listener && sent.why is UdpError.Replaced) {
+                        // Retired under this sender: the table no longer names it, so the next look finds the listener.
+                        taken += sent.taken
+                    } else {
+                        return SendBatchResult.Partial(taken + sent.taken, sent.why)
+                    }
             }
         }
         return SendBatchResult.AllTaken
@@ -154,6 +203,17 @@ internal class NativeSend(
     private companion object {
         const val TARGET = 8
     }
+}
+
+/** Which sockets a [NativeSend] sends from. */
+internal sealed interface SendFrom {
+    /** A client's: the carrying socket and the second beside it, as its [NativeSocket.pair] names them. */
+    data object Pair : SendFrom
+
+    /** A server's: the listener and the sockets beside it, as [table] names them. */
+    class Table(
+        val table: SocketTable,
+    ) : SendFrom
 }
 
 /** [capability] without segments: the same socket's message-per-datagram batching. */

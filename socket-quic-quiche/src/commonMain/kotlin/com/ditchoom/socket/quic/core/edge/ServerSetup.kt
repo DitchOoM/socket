@@ -67,6 +67,7 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
+import com.ditchoom.socket.quic.core.udp.plannerFor
 import com.ditchoom.socket.quic.encodeToNative
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
@@ -165,7 +166,8 @@ internal class ServerSetup(
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
         configureServer(api, quicheConfig, tls, options, factory, handshake)
         val socket = port.open(loopIo, memory, buffers, batching, limits.maxDatagrams, factory)
-        val socketIo = socket.ioOf(listOf(send.storage) + lanes.storages(), MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, poller::wake)
+        val sends = listOf(send.storage) + lanes.storages()
+        val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server, poller::wake)
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
         return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, receiveBuffers, backlog, scratch, moved)
     }
@@ -258,7 +260,8 @@ internal class ServerSetup(
                 LoopDriver.Caller -> Readiness.EveryPass
             }
         val left = Runnable { loop.close(finished) }
-        loop.place(Endpoint(socketIo.refs, io, sendPort, Route.Demux(demux, OwnBatch(send)), left, readiness, socket.ownership()))
+        val planner = plannerFor(config.sockets, config.socketBounds)
+        loop.place(Endpoint(socketIo.refs, io, sendPort, Route.Demux(demux, OwnBatch(send), planner), left, readiness, socket.ownership()))
         moved(SetupOwner.Placed(loop))
         when (driver) {
             LoopDriver.OwnThread -> {

@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /** Whether the backlog took a datagram. */
 internal enum class Held { Yes, Full }
@@ -27,6 +28,7 @@ private class Chunk(
     private val lengths = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
     private val froms = Array(InitialBacklog.SLOTS_PER_CHUNK) { EMPTY }
     private val tos = Array<ArrivedOn>(InitialBacklog.SLOTS_PER_CHUNK) { ArrivedOn.Unreported }
+    private val ons = IntArray(InitialBacklog.SLOTS_PER_CHUNK)
     private var read = 0
     private var written = 0
 
@@ -37,11 +39,13 @@ private class Chunk(
         length: Int,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
     ) {
         slots[written].copyFrom(datagram, 0, 0, length)
         lengths[written] = length
         froms[written] = from
         tos[written] = to
+        ons[written] = on.value
         written++
     }
 
@@ -52,6 +56,8 @@ private class Chunk(
     fun oldestFrom(): PathKey = froms[read]
 
     fun oldestTo(): ArrivedOn = tos[read]
+
+    fun oldestOn(): SocketTicket = SocketTicket(ons[read])
 
     /** Drops the oldest datagram; answers whether the chunk is empty, and then starts it over. */
     fun dropOldest(): Emptied {
@@ -97,15 +103,19 @@ internal class InitialBacklog(
     var size = 0
         private set
 
-    /** Copies the first [length] bytes of [datagram], which came [from] and arrived [to], to the back of the backlog. */
+    /**
+     * Copies the first [length] bytes of [datagram], which came [from] and arrived [to] on the socket [on] names, to the
+     * back of the backlog.
+     */
     fun hold(
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
     ): Held {
         if (size == capacity || length > SLOT_BYTES || tail() == Tail.Full) return Held.Full
-        filling[filling.size - 1].put(datagram, length, from, to)
+        filling[filling.size - 1].put(datagram, length, from, to, on)
         size++
         return Held.Yes
     }
@@ -118,6 +128,8 @@ internal class InitialBacklog(
     fun oldestFrom(): PathKey = filling[0].oldestFrom()
 
     fun oldestTo(): ArrivedOn = filling[0].oldestTo()
+
+    fun oldestOn(): SocketTicket = filling[0].oldestOn()
 
     fun dropOldest() {
         val head = filling[0]

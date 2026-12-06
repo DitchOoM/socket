@@ -44,7 +44,7 @@ internal class Endpoint(
         private set
     private var interest = WriteInterest.None
     private val sockets = CarriageIo(io, refs, readiness)
-    private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer()
+    private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer(SocketSet(route.planner(), SocketMaker.None))
     private val closing = SocketClose(io, socket)
     private val out: Outbox = route.outbox()
 
@@ -113,6 +113,8 @@ internal class Endpoint(
         port: LoopPort<LoopWork, ConnEnd>,
     ): Stay {
         noticeSocket(poller, seats)
+        // Every ready socket of this pass was read: only now may a server's poller set change.
+        if (carries() == Carries.Live) seat.planSockets(now)
         when (carries()) {
             Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
             // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
