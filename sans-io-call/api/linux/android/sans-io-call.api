@@ -56,7 +56,6 @@ public final class com/ditchoom/sansio/call/CallResult$Companion {
 }
 
 public final class com/ditchoom/sansio/call/CallResult$Failed : com/ditchoom/sansio/call/CallResult {
-	public fun <init> (Ljava/lang/Object;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFailure ()Ljava/lang/Object;
 	public fun hashCode ()I
@@ -64,7 +63,6 @@ public final class com/ditchoom/sansio/call/CallResult$Failed : com/ditchoom/san
 }
 
 public final class com/ditchoom/sansio/call/CallResult$Ok : com/ditchoom/sansio/call/CallResult {
-	public fun <init> (Ljava/lang/Object;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I

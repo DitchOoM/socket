@@ -304,8 +304,6 @@ sealed class <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/
     final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<#B, #A1>): #A1 // com.ditchoom.sansio.call/CallResult.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<1:1,0:0>){0§<kotlin.Any?>}[0]
 
     final class <#A1: out kotlin/Any> Failed : com.ditchoom.sansio.call/CallResult<kotlin/Nothing, #A1> { // com.ditchoom.sansio.call/CallResult.Failed|null[0]
-        constructor <init>(#A1) // com.ditchoom.sansio.call/CallResult.Failed.<init>|<init>(1:0){}[0]
-
         final val failure // com.ditchoom.sansio.call/CallResult.Failed.failure|{}failure[0]
             final fun <get-failure>(): #A1 // com.ditchoom.sansio.call/CallResult.Failed.failure.<get-failure>|<get-failure>(){}[0]
 
@@ -315,8 +313,6 @@ sealed class <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/
     }
 
     final class <#A1: out kotlin/Any?> Ok : com.ditchoom.sansio.call/CallResult<#A1, kotlin/Nothing> { // com.ditchoom.sansio.call/CallResult.Ok|null[0]
-        constructor <init>(#A1) // com.ditchoom.sansio.call/CallResult.Ok.<init>|<init>(1:0){}[0]
-
         final val value // com.ditchoom.sansio.call/CallResult.Ok.value|{}value[0]
             final fun <get-value>(): #A1 // com.ditchoom.sansio.call/CallResult.Ok.value.<get-value>|<get-value>(){}[0]
 

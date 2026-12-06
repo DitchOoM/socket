@@ -10,7 +10,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * (a publish answers a `PublishFailure`, never a `SubscribeFailure`). [F] is the protocol's sealed type, and each of its
  * leaves implements exactly one of [Failure.Unavailable], [Failure.Closed] and [Failure.Rejected]; it does not extend
  * [Failure] itself, which is sealed to sans-io (Kotlin lets no other module extend a sealed interface). Branch with
- * [fold]; a `when` over the three groups is exhaustive, and a `when` over the protocol's own sealed leaves is too.
+ * [fold] or `when (r) { is Ok -> r.value; is Failed -> r.failure }`; build one with [ok] or [failed].
  *
  * Cost: one 16 B holder per answer (none for a success of `Unit` or `null`). It is a class, not a value class, so a
  * suspend function returning it is a tail call: an [Around] that ends in the rest of the chain adds no frame.
@@ -31,9 +31,8 @@ public sealed class CallResult<out T, out F : Any> {
         }
 
     /** The call happened and answered [value]; a value that is itself a [Failure] stays a value. */
-    @PublishedApi
-    internal class Ok<out T>(
-        @PublishedApi internal val value: T,
+    public class Ok<out T> internal constructor(
+        public val value: T,
     ) : CallResult<T, Nothing>() {
         override fun equals(other: Any?): Boolean = other is Ok<*> && other.value == value
 
@@ -43,9 +42,8 @@ public sealed class CallResult<out T, out F : Any> {
     }
 
     /** The call did not happen, for [failure]. */
-    @PublishedApi
-    internal class Failed<out F : Any>(
-        @PublishedApi internal val failure: F,
+    public class Failed<out F : Any> internal constructor(
+        public val failure: F,
     ) : CallResult<Nothing, F>() {
         override fun equals(other: Any?): Boolean = other is Failed<*> && other.failure == failure
 
