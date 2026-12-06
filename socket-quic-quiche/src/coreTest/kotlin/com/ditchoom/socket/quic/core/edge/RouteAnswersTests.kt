@@ -23,12 +23,11 @@ import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.TimeSource
 
 /**
  * The lane's route answers: one probe serves every connect to its peer that asked before it began, on the network it
  * saw, through the same probe and monitor. Anything newer than the probe, or anything it did not see, probes again.
- * The asks are marks taken in the order a test names, so the order is the test's, not a scheduler's.
+ * An ask is marked when it is made, so the order of asks is the test's, not a scheduler's.
  */
 class RouteAnswersTests {
     private val monitor = Monitor()
@@ -43,8 +42,8 @@ class RouteAnswersTests {
         recordedBlocking<Unit> {
             val answers = RouteAnswers()
             val route = route()
-            val asked = List(HERD) { TimeSource.Monotonic.markNow() }
-            val sources = asked.map { answers.routeFor(PEER, route, it, monitor, probe) }
+            val asks = List(HERD) { RouteAsk(monitor, probe) }
+            val sources = asks.map { answers.routeFor(PEER, route, it) }
             assertEquals(List(HERD) { RouteSource.Resolved(LOOPBACK) }, sources)
             assertEquals(1, probes, "$HERD connects that asked before any probe probed $probes times")
         }
@@ -54,8 +53,8 @@ class RouteAnswersTests {
         recordedBlocking<Unit> {
             val answers = RouteAnswers()
             val route = route()
-            answers.routeFor(PEER, route, TimeSource.Monotonic.markNow(), monitor, probe)
-            answers.routeFor(PEER, route, TimeSource.Monotonic.markNow(), monitor, probe)
+            answers.routeFor(PEER, route, RouteAsk(monitor, probe))
+            answers.routeFor(PEER, route, RouteAsk(monitor, probe))
             assertEquals(2, probes)
         }
 
@@ -64,11 +63,11 @@ class RouteAnswersTests {
         recordedBlocking<Unit> {
             val answers = RouteAnswers()
             val route = route()
-            val first = TimeSource.Monotonic.markNow()
-            val second = TimeSource.Monotonic.markNow()
-            answers.routeFor(PEER, route, first, monitor, probe)
+            val first = RouteAsk(monitor, probe)
+            val second = RouteAsk(monitor, probe)
+            answers.routeFor(PEER, route, first)
             monitor.state.value = CELLULAR
-            answers.routeFor(PEER, route, second, monitor, probe)
+            answers.routeFor(PEER, route, second)
             assertEquals(2, probes)
         }
 
@@ -77,12 +76,12 @@ class RouteAnswersTests {
         recordedBlocking<Unit> {
             val answers = RouteAnswers()
             val route = route()
-            val asked = List(4) { TimeSource.Monotonic.markNow() }
             val other: suspend (UdpSocketChannelFactory) -> RouteSource = { probe(it) }
-            answers.routeFor(PEER, route, asked[0], monitor, probe)
-            answers.routeFor(PEER, route, asked[1], monitor, other)
-            answers.routeFor(PEER, route, asked[2], Monitor(), probe)
-            answers.routeFor(PEER.copy(port = PEER.port + 1), route, asked[3], monitor, probe)
+            val asks = listOf(RouteAsk(monitor, probe), RouteAsk(monitor, other), RouteAsk(Monitor(), probe), RouteAsk(monitor, probe))
+            answers.routeFor(PEER, route, asks[0])
+            answers.routeFor(PEER, route, asks[1])
+            answers.routeFor(PEER, route, asks[2])
+            answers.routeFor(PEER.copy(port = PEER.port + 1), route, asks[3])
             assertEquals(4, probes)
         }
 
@@ -91,13 +90,13 @@ class RouteAnswersTests {
         recordedBlocking<Unit> {
             val answers = RouteAnswers()
             val route = route()
-            val asked = List(2) { TimeSource.Monotonic.markNow() }
             val unresolved: suspend (UdpSocketChannelFactory) -> RouteSource = {
                 probes++
                 RouteSource.Unresolved(RouteProbeFailure.SourceAddressUnknown)
             }
-            answers.routeFor(PEER, route, asked[0], monitor, unresolved)
-            answers.routeFor(PEER, route, asked[1], monitor, unresolved)
+            val asks = List(2) { RouteAsk(monitor, unresolved) }
+            answers.routeFor(PEER, route, asks[0])
+            answers.routeFor(PEER, route, asks[1])
             assertEquals(2, probes)
         }
 

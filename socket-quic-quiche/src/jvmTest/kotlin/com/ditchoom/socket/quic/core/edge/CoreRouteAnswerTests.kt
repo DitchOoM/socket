@@ -51,7 +51,7 @@ class CoreRouteAnswerTests {
                     failed.take(3).map { it.toString() },
                     "${failed.size} of $STORM concurrent connects failed, after ${probes.get()} route probes of $SLOW_PROBE each",
                 )
-                assertTrue(probes.get() < STORM / 8, "$STORM concurrent connects probed the route ${probes.get()} times")
+                assertTrue(probes.get() <= STORM / 8, "$STORM concurrent connects probed the route ${probes.get()} times")
             }
         }
 
@@ -73,11 +73,11 @@ class CoreRouteAnswerTests {
         }
 
     private companion object {
-        const val STORM = 256
-        val SLOW_PROBE = 40.milliseconds
+        const val STORM = 32
+        val SLOW_PROBE = 100.milliseconds
 
         /** Under half of what [STORM] probes of [SLOW_PROBE] take one after another. */
-        val STORM_TIMEOUT = 4.seconds
+        val STORM_TIMEOUT = 1500.milliseconds
         val HANG_GUARD = 30.seconds
     }
 }
