@@ -1,5 +1,7 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.Scheme
@@ -16,7 +18,7 @@ class ClientTest {
     @Test
     fun theConnectionOpensWithThePrefaceSettingsWithoutPushAndALargerConnectionWindow() {
         // §3.4: the preface, then SETTINGS; §8.4: push disabled; §6.9.2: the connection window is raised by WINDOW_UPDATE.
-        val client = H2Client(H2Settings.Default, Scheme.Http)
+        val client = H2Client(H2Settings.Default, Scheme.Http, BufferFactory.managed())
         val h = MachineHarness(client)
         h.room(1 shl 16)
         val out = h.writtenBytes()
@@ -25,7 +27,11 @@ class ClientTest {
         val frames = parseFrames(out)
         assertEquals(listOf(SETTINGS, WINDOW_UPDATE), frames.map { it.type })
         val s = frames[0].payload
-        val pairs = (0 until s.size / 6).associate { i -> (((s[i * 6].toInt() and 0xFF) shl 8) or (s[i * 6 + 1].toInt() and 0xFF)) to frames[0].int(i * 6 + 2) }
+        val pairs =
+            (0 until s.size / 6).associate { i ->
+                (((s[i * 6].toInt() and 0xFF) shl 8) or (s[i * 6 + 1].toInt() and 0xFF)) to
+                    frames[0].int(i * 6 + 2)
+            }
         assertEquals(0L, pairs[0x2], "SETTINGS_ENABLE_PUSH = 0")
         assertEquals((1L shl 20), pairs[0x4], "SETTINGS_INITIAL_WINDOW_SIZE")
         assertEquals((16L shl 20) - 65_535, frames[1].int(0), "the connection window raised to 16 MiB")
@@ -37,7 +43,10 @@ class ClientTest {
         rig.frames()
         rig.feed(settings(0x3 to 10L))
         val frames = rig.frames()
-        assertTrue(frames.any { it.type == SETTINGS && it.flags == ACK && it.payload.isEmpty() }, "§6.5.3: SETTINGS are acknowledged: $frames")
+        assertTrue(
+            frames.any { it.type == SETTINGS && it.flags == ACK && it.payload.isEmpty() },
+            "§6.5.3: SETTINGS are acknowledged: $frames",
+        )
     }
 
     @Test
@@ -52,7 +61,13 @@ class ClientTest {
         assertEquals(1, f.stream)
         assertEquals(END_STREAM or END_HEADERS, f.flags)
         assertEquals(
-            listOf(":method" to "GET", ":scheme" to "http", ":authority" to "example.com", ":path" to "/items?page=2", "accept" to "application/json"),
+            listOf(
+                ":method" to "GET",
+                ":scheme" to "http",
+                ":authority" to "example.com",
+                ":path" to "/items?page=2",
+                "accept" to "application/json",
+            ),
             rig.blocks.fields(f.payload),
             "§8.3.1: pseudo-fields first, Host becomes :authority",
         )
@@ -139,11 +154,21 @@ class ClientTest {
     @Test
     fun connectionSpecificFieldsAndConnectAreRefusedBeforeAnythingIsSent() {
         val rig = Rig()
-        for (field in listOf("connection" to "close", "keep-alive" to "5", "transfer-encoding" to "chunked", "upgrade" to "h2c", "te" to "gzip")) {
-            assertFailsWith<ConnectionSpecificField>(field.first) { rig.client.send(request(Method.Get, "/", field), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "x")) }
+        for (field in listOf(
+            "connection" to "close",
+            "keep-alive" to "5",
+            "transfer-encoding" to "chunked",
+            "upgrade" to "h2c",
+            "te" to "gzip",
+        )) {
+            assertFailsWith<ConnectionSpecificField>(field.first) {
+                rig.client.send(request(Method.Get, "/", field), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "x"))
+            }
         }
         rig.client.send(request(Method.Get, "/", "te" to "trailers"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "ok"))
-        assertFailsWith<ConnectNotSupported> { rig.client.send(request(Method.Connect, "h:443"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "x")) }
+        assertFailsWith<ConnectNotSupported> {
+            rig.client.send(request(Method.Connect, "h:443"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "x"))
+        }
     }
 
     @Test
@@ -321,7 +346,10 @@ class ClientTest {
         rig.client.close()
         val frames = rig.frames()
         assertEquals(0L, rig.goAwayCode(frames), "GOAWAY(NO_ERROR)")
-        assertEquals(H2Open.Closed, rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "late")))
+        assertEquals(
+            H2Open.Closed,
+            rig.client.send(request(Method.Get, "/", "host" to "h"), com.ditchoom.http.RequestContent.None, Recorded(rig.log, "late")),
+        )
         rig.feed(headers(1, END_STREAM, status200))
         rig.h.flush()
         assertTrue(rig.h.writtenHex().endsWith("|Finished|"), "the link is finished once the last stream ended")

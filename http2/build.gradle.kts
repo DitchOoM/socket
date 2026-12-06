@@ -261,6 +261,23 @@ tasks.named<Test>("jvmTest") {
     providers.gradleProperty("allocTestJvmArgs").orNull?.let { extra -> jvmArgs(extra.split(" ")) }
 }
 
+// The allocation gate again without C2 (`check` runs it; CI lists it beside jvmTest).
+val jvmAllocationC1Test by tasks.registering(Test::class) {
+    description = "Runs the HTTP/2 allocation gate with -XX:TieredStopAtLevel=1 (no C2)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+    jvmArgs("-XX:TieredStopAtLevel=1")
+}
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("jvmAllocationC1Test") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*H2AllocationTest") }
+    }
+}
+tasks.named("check") { dependsOn(jvmAllocationC1Test) }
+
 // --- Coverage-guided fuzzing (Jazzer) ----------------------------------------
 // `http2ClientFuzz` drives H2ClientFuzzer (src/jvmTest): the client connection machine over the frame reader, HPACK
 // decoding and the stream states, with the split-invariance and no-leak invariants checked on every input.
@@ -291,6 +308,7 @@ tasks.register<JavaExec>("http2ClientFuzz") {
         ) + http2JazzerConfig
 
     mainClass.set("com.code_intelligence.jazzer.Jazzer")
+    maxHeapSize = "1g"
 
     val maxSeconds = providers.gradleProperty("http2FuzzSeconds").orElse("60")
     val corpusDir = http2FuzzCorpusDir
@@ -314,6 +332,8 @@ tasks.register<JavaExec>("http2ClientFuzz") {
             "-print_final_stats=1",
             "-artifact_prefix=${work.absolutePath}/",
             "-max_total_time=${maxSeconds.get()}",
+            // The JVM's heap is bounded below; libFuzzer's RSS cap then only catches a real leak, not GC headroom.
+            "-rss_limit_mb=4096",
             work.resolve("corpus").absolutePath,
             corpusDir.absolutePath,
         )

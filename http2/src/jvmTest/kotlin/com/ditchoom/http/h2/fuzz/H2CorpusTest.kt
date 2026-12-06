@@ -12,6 +12,11 @@ class H2CorpusTest {
         assertTrue(seeds.size >= 10, "seeds: ${seeds.size}")
         for (seed in seeds) {
             val bytes = seed.readBytes()
+            try {
+                H2ClientFuzzer.fuzzerTestOneInput(bytes.copyOf())
+            } catch (e: Throwable) {
+                throw AssertionError("${seed.name} as found", e)
+            }
             // Every mode and split offset the first byte can pick, on the same server bytes.
             for (pick in 0 until 16) {
                 bytes[0] = pick.toByte()

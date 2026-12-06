@@ -1214,6 +1214,7 @@ jobs:
             :sans-io-call:jvmTest :sans-io-call:lincheckTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
             :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
             :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
+            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
             -PquicEchoAllArches=true \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}

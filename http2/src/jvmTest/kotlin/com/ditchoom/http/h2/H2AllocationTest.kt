@@ -14,7 +14,6 @@ import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FieldName
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -49,7 +48,15 @@ class H2AllocationTest {
             fields("host" to "api.example.com", "user-agent" to "socket/5", "accept" to "application/json", "x-request-id" to "7f3c"),
         )
     private val post =
-        RequestHead(Method.Post, RequestTarget("/api/v1/items"), HttpVersion.Http2, fields("host" to "api.example.com", "content-type" to "application/json"))
+        RequestHead(
+            Method.Post,
+            RequestTarget("/api/v1/items"),
+            HttpVersion.Http2,
+            fields(
+                "host" to "api.example.com",
+                "content-type" to "application/json",
+            ),
+        )
     private val trailers = fields("x-checksum" to "abc")
 
     private val pieceA = buffer(ascii("{\"name\":"))
@@ -82,7 +89,7 @@ class H2AllocationTest {
             }
         }
 
-    private val client = H2Client(H2Settings.Default, Scheme.Https)
+    private val client = H2Client(H2Settings.Default, Scheme.Https, BufferFactory.managed())
     private val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
     private var stream = 1
 
@@ -127,7 +134,16 @@ class H2AllocationTest {
     @Test
     fun exchangesOnOneConnectionAllocateNothing() {
         val total = 2 * (1 + WARM_UP + ROUNDS) * PER_ROUND + 4
-        responses = Array(2 * total + 2) { id -> if (id % 4 == 1) getResponse(id) else if (id % 4 == 3) postResponse(id) else buffer(ByteArray(0)) }
+        responses =
+            Array(2 * total + 2) { id ->
+                if (id % 4 == 1) {
+                    getResponse(id)
+                } else if (id % 4 == 3) {
+                    postResponse(id)
+                } else {
+                    buffer(ByteArray(0))
+                }
+            }
         h.room(Int.MAX_VALUE)
         h.feed(buffer(serverHello))
         h.discardOutput()

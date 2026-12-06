@@ -1,7 +1,6 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -68,9 +67,10 @@ public class H2Client(
     private val settings: H2Settings,
     /** `:scheme` for an origin-form target: [Scheme.Https] over TLS, [Scheme.Http] over cleartext. */
     private val scheme: Scheme,
+    /** Where the connection's own buffers come from: its HPACK tables and arena, its header block, a GOAWAY's text. */
+    private val factory: BufferFactory,
 ) : Machine,
     Probe {
-    private val factory: BufferFactory = BufferFactory.Default
     private val decoder = HpackDecoder(settings.headerTableSize, settings.headLimits, factory)
     private val encoder = HpackEncoder(ENCODER_TABLE, factory)
     private val head = Head(decoder)
@@ -169,7 +169,8 @@ public class H2Client(
         slot.receive = Receive.Head
         slot.reset = Owed.No
         slot.sendWindow = peerInitialWindow
-        slot.receiveWindow = if (ourAcked == Owed.Yes) settings.streamWindow.toLong() else maxOf(settings.streamWindow, H2Settings.DEFAULT_WINDOW).toLong()
+        slot.receiveWindow =
+            if (ourAcked == Owed.Yes) settings.streamWindow.toLong() else maxOf(settings.streamWindow, H2Settings.DEFAULT_WINDOW).toLong()
         slot.consumed = 0
         slot.declared = declared
         slot.offered = 0
@@ -645,7 +646,7 @@ public class H2Client(
         if (length < 8) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
         val last = b.getInt(start) and 0x7FFF_FFFF
         val code = H2Code.of(b.getInt(start + 4).toLong() and 0xFFFF_FFFFL)
-        val reason = reasonOf(b, start + 8, start + length)
+        val reason = reasonOf(b, start + 8, start + length, factory)
         goAway = if (code == H2Code.NoError) End.ByPeer.Finished(code, reason, Fields.Empty) else End.ByPeer.Reset(code, reason)
         if (last < goAwayLast) goAwayLast = last
         if (conn == Conn.Open || conn == Conn.Preface) conn = Conn.Draining
@@ -1130,7 +1131,8 @@ public class H2Client(
 
     private fun freeSlot(): Slot {
         for (slot in slots) if (slot.id == 0) return slot
-        throw IllegalStateException("no free slot with $active active")
+        // send checks active against the slots before it asks: a slot is always free here.
+        throw NoFreeSlot()
     }
 
     private fun find(id: Int): Slot {
@@ -1176,8 +1178,10 @@ public class H2Client(
         var length = -1L
         for (i in 0 until fields.size) {
             when {
-                fields.nameIs(i, FieldNames.Connection) || fields.nameIs(i, FieldNames.KeepAlive) ||
-                    fields.nameIs(i, FieldNames.ProxyConnection) || fields.nameIs(i, FieldNames.TransferEncoding) ||
+                fields.nameIs(i, FieldNames.Connection) ||
+                    fields.nameIs(i, FieldNames.KeepAlive) ||
+                    fields.nameIs(i, FieldNames.ProxyConnection) ||
+                    fields.nameIs(i, FieldNames.TransferEncoding) ||
                     fields.nameIs(i, FieldNames.Upgrade) -> throw ConnectionSpecificField(fields.name(i))
                 fields.nameIs(i, FieldNames.Te) ->
                     if (!fields.valueBytes(i) { b, from, to -> isTrailers(b, from, to) }) throw ConnectionSpecificField(fields.name(i))
@@ -1193,8 +1197,10 @@ public class H2Client(
 
     private fun checkTrailers(fields: Fields) {
         for (i in 0 until fields.size) {
-            if (fields.nameIs(i, FieldNames.Connection) || fields.nameIs(i, FieldNames.TransferEncoding) ||
-                fields.nameIs(i, FieldNames.Upgrade) || fields.nameIs(i, FieldNames.KeepAlive) ||
+            if (fields.nameIs(i, FieldNames.Connection) ||
+                fields.nameIs(i, FieldNames.TransferEncoding) ||
+                fields.nameIs(i, FieldNames.Upgrade) ||
+                fields.nameIs(i, FieldNames.KeepAlive) ||
                 fields.nameIs(i, FieldNames.ProxyConnection)
             ) {
                 throw ConnectionSpecificField(fields.name(i))
@@ -1267,7 +1273,8 @@ public class H2Client(
         }
 
         // An upper bound on the HPACK block of [request]: every string raw, every integer at its longest.
-        fun requestBound(request: RequestHead): Int = 64 + request.method.token.length + request.target.text.length + fieldsBound(request.fields)
+        fun requestBound(request: RequestHead): Int =
+            64 + request.method.token.length + request.target.text.length + fieldsBound(request.fields)
 
         fun fieldsBound(fields: Fields): Int {
             var n = 0
@@ -1294,9 +1301,10 @@ public class H2Client(
             b: ReadBuffer,
             from: Int,
             to: Int,
+            factory: BufferFactory,
         ): PeerReason {
             if (to == from) return PeerReason.None
-            val copy = BufferFactory.Default.allocate(to - from)
+            val copy = factory.allocate(to - from)
             for (i in from until to) copy.writeByte(b[i])
             copy.resetForRead()
             return PeerReason.Text(copy)
@@ -1391,3 +1399,6 @@ private object NoRequest {
     val head: RequestHead =
         RequestHead(Method.Get, com.ditchoom.http.RequestTarget.Root, HttpVersion.Http2, Fields.Empty)
 }
+
+/** A slot was asked for with every slot taken: send's own check failed (a bug here, never the caller's). */
+internal class NoFreeSlot : IllegalStateException()

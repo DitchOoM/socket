@@ -1,6 +1,8 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
@@ -20,7 +22,6 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.Outcome
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
@@ -95,7 +96,8 @@ class NettyInteropTest {
                                     msg: Any,
                                 ) {
                                     if (msg is Http2SettingsFrame) clientSettings.add(msg.settings())
-                                    io.netty.util.ReferenceCountUtil.release(msg)
+                                    io.netty.util.ReferenceCountUtil
+                                        .release(msg)
                                 }
                             },
                         )
@@ -136,13 +138,16 @@ class NettyInteropTest {
                     end = msg.isEndStream
                     msg.release()
                 }
-                else -> io.netty.util.ReferenceCountUtil.release(msg)
+                else ->
+                    io.netty.util.ReferenceCountUtil
+                        .release(msg)
             }
             if (end) answer(ctx)
         }
 
         private fun answer(ctx: ChannelHandlerContext) {
             val ch = ctx.channel()
+
             fun head(
                 vararg extra: Pair<String, String>,
                 endStream: Boolean = false,
@@ -151,6 +156,7 @@ class NettyInteropTest {
                 for ((n, v) in extra) h.add(n, v)
                 ch.write(DefaultHttp2HeadersFrame(h, endStream))
             }
+
             fun data(
                 text: String,
                 endStream: Boolean,
@@ -163,7 +169,12 @@ class NettyInteropTest {
                 "/echo" -> {
                     head("content-type" to "text/plain")
                     data(body.toString(), false)
-                    ch.write(DefaultHttp2HeadersFrame(DefaultHttp2Headers().add("x-sum", received.toString()).add("x-echo-trailer", trailer), true))
+                    ch.write(
+                        DefaultHttp2HeadersFrame(
+                            DefaultHttp2Headers().add("x-sum", received.toString()).add("x-echo-trailer", trailer),
+                            true,
+                        ),
+                    )
                 }
                 "/big" -> {
                     head()
@@ -195,7 +206,7 @@ class NettyInteropTest {
         override fun machine(
             session: Session<Any?>,
             link: LinkAttempt<Any?>,
-        ): Machine = H2Client(H2Settings.Default, Scheme.Http).also { client = it }
+        ): Machine = H2Client(H2Settings.Default, Scheme.Http, BufferFactory.managed()).also { client = it }
 
         override fun verdict(end: End<*>): End<Any?> = client.verdict(end)
     }
@@ -279,7 +290,10 @@ class NettyInteropTest {
     ) {
         val factory = Factory()
         val session = Session(factory, Limits.Default, Reconnect.Never)
-        val closed = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async { session.runOn(ClientSocket.transport(port, "127.0.0.1", TransportConfig())) }
+        val closed =
+            kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
+                session.runOn(ClientSocket.transport(port, "127.0.0.1", TransportConfig()))
+            }
 
         fun exchange(
             head: RequestHead,

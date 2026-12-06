@@ -1,5 +1,7 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 import com.ditchoom.sansio.End
@@ -196,10 +198,12 @@ class LifecycleTest {
 
     @Test
     fun streamsOpenedBeforeThePrefaceIsWrittenGoOutAfterIt() {
-        val client = H2Client(H2Settings.Default, com.ditchoom.http.Scheme.Http)
+        val client = H2Client(H2Settings.Default, com.ditchoom.http.Scheme.Http, BufferFactory.managed())
         val events = Recorded(ArrayList(), "a")
         client.send(get, RequestContent.None, events)
-        val h = com.ditchoom.sansio.testkit.MachineHarness(client)
+        val h =
+            com.ditchoom.sansio.testkit
+                .MachineHarness(client)
         h.room(1 shl 16)
         val frames = parseFrames(h.writtenBytes())
         assertEquals(listOf(SETTINGS, WINDOW_UPDATE, HEADERS), frames.map { it.type })

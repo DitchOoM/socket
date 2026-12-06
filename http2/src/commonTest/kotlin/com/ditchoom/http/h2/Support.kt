@@ -45,7 +45,13 @@ fun bytes(vararg b: Int): ByteArray = ByteArray(b.size) { b[it].toByte() }
 
 fun ascii(text: String): ByteArray = text.encodeToByteArray()
 
-fun int32(v: Long): ByteArray = bytes((v ushr 24).toInt() and 0xFF, (v ushr 16).toInt() and 0xFF, (v ushr 8).toInt() and 0xFF, v.toInt() and 0xFF)
+fun int32(v: Long): ByteArray =
+    bytes(
+        (v ushr 24).toInt() and 0xFF,
+        (v ushr 16).toInt() and 0xFF,
+        (v ushr 8).toInt() and 0xFF,
+        v.toInt() and 0xFF,
+    )
 
 fun frame(
     type: Int,
@@ -255,7 +261,7 @@ class Rig(
     room: Int = 1 shl 20,
     hello: ByteArray = serverHello,
 ) {
-    val client = H2Client(settings, Scheme.Http)
+    val client = H2Client(settings, Scheme.Http, BufferFactory.managed())
     val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
     val log = ArrayList<String>()
     val blocks = BlockReader()
