@@ -178,8 +178,18 @@ public class CoreDefaultsCheck {
         }
         for (Path file : loopFiles) {
             // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
-            String piece = file.getParent().getFileName().toString().equals("edge") ? "edge" : "";
-            findings.addAll(check(Path.of(root).relativize(file).toString().replace('\\', '/'), piece, Files.readString(file)));
+            findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
+        // The TCP seat (the owned loop's TCP side, in the root module) is held to L.
+        Path seatDir = Path.of(root, "src", "commonJvmMain", "kotlin", "com", "ditchoom", "socket", "nio", "seat");
+        if (!Files.isDirectory(seatDir)) {
+            System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        try (Stream<Path> walk = Files.walk(seatDir)) {
+            for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
+                findings.addAll(sizeFindings(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+            }
         }
         List<Path> sansIo = sansIoScope(Path.of(root));
         if (sansIo.isEmpty()) {
@@ -1206,9 +1216,47 @@ public class CoreDefaultsCheck {
 
     /** L: a file over 300 lines. */
     static void ruleSize(Parsed p, List<Finding> out) {
-        String text = String.join("\n", p.raw);
+        out.addAll(sizeFindings(p.path, String.join("\n", p.raw)));
+    }
+
+    /** L on its own, for the owned loop (:socket-loop) and the TCP seat, which the composition rules do not parse. */
+    static List<Finding> sizeFindings(String path, String text) {
         int lines = text.isEmpty() ? 0 : (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
-        if (lines > 300) out.add(new Finding(p.path, 301, "L", lines + " lines"));
+        return lines > 300 ? List.of(new Finding(path, 301, "L", lines + " lines")) : List.of();
+    }
+
+    /** The owned loop's line rules (the seven defaults, loop/edge/ as the edge) and L. */
+    static List<Finding> checkLoopFile(String path, String text) {
+        String piece = path.contains("/loop/edge/") ? "edge" : "";
+        List<Finding> out = new ArrayList<>(check(path, piece, text));
+        out.addAll(sizeFindings(path, text));
+        return out;
+    }
+
+    /** L reaches the owned loop and the TCP seat: a file over 300 lines there is caught, one of 300 is not. */
+    static int selfTestLoopSize() {
+        int failures = 0;
+        String big = "val a = 1\n".repeat(300) + "val b = 2\n";
+        String fits = "val a = 1\n".repeat(299) + "val b = 2\n";
+        for (String path : List.of(
+                "socket-loop/src/commonMain/kotlin/com/ditchoom/socket/loop/Big.kt",
+                "socket-loop/src/commonJvmMain/kotlin/com/ditchoom/socket/loop/edge/Big.kt")) {
+            if (checkLoopFile(path, big).stream().noneMatch(f -> f.rule().equals("L"))) {
+                System.err.println("SELFTEST: rule L missed a 301-line loop file " + path);
+                failures++;
+            }
+            if (checkLoopFile(path, fits).stream().anyMatch(f -> f.rule().equals("L"))) {
+                System.err.println("SELFTEST: rule L flagged a 300-line loop file " + path);
+                failures++;
+            }
+        }
+        String seat = "src/commonJvmMain/kotlin/com/ditchoom/socket/nio/seat/Big.kt";
+        if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
+            System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3");
+        return failures;
     }
 
     /** The modules whose tests open QUIC connections. */
@@ -1980,6 +2028,7 @@ public class CoreDefaultsCheck {
         failures += selfTestGenerator();
         failures += selfTestDataVariants();
         failures += selfTestSansIo();
+        failures += selfTestLoopSize();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");

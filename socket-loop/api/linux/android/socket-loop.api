@@ -63,6 +63,10 @@ public abstract class com/ditchoom/socket/loop/DeadlineNode : com/ditchoom/socke
 	protected fun release ()V
 }
 
+public final class com/ditchoom/socket/loop/DeadlineNodeKt {
+	public static final fun runGuarded (Lkotlin/jvm/functions/Function0;)V
+}
+
 public final class com/ditchoom/socket/loop/DeadlineQueue {
 	public static final field COMPACT_MIN I
 	public static final field Companion Lcom/ditchoom/socket/loop/DeadlineQueue$Companion;
@@ -90,10 +94,6 @@ public abstract interface class com/ditchoom/socket/loop/DeadlineQueue$Inbox {
 
 public final class com/ditchoom/socket/loop/DeadlineQueue$Inbox$End : com/ditchoom/socket/loop/DeadlineQueue$Inbox {
 	public static final field INSTANCE Lcom/ditchoom/socket/loop/DeadlineQueue$Inbox$End;
-}
-
-public final class com/ditchoom/socket/loop/DeadlineQueueKt {
-	public static final fun runGuarded (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/socket/loop/HeapSlot {
