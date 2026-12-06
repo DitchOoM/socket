@@ -105,7 +105,7 @@ class CoreServerAdmissionTests {
                 assertEquals(peers, api.recvInfos.get(), "recv_infos quiche was asked for: none for a datagram")
                 println("[recv_info] $peers short-lived peers, ${api.recvInfos.get()} recv_infos")
                 // Every connection ended, so every route and every connection is gone.
-                awaitRoutesLeft(server.parts)
+                awaitRoutesLeft(server)
                 assertEquals(0, server.parts.connections, "connections still routed after every peer left: ${routedEvidence(server.parts)}")
             }
         }
@@ -123,7 +123,7 @@ class CoreServerAdmissionTests {
                     client.connection.closeNow(QuicError.NoError)
                 }
                 // The stall is the server's first RTT sample, so its drain of three PTOs outlasts any fixed wait.
-                awaitRoutesLeft(server.parts)
+                awaitRoutesLeft(server)
                 assertEquals(0, server.parts.connections, "connections still routed after the peer left: ${routedEvidence(server.parts)}")
             }
         }
