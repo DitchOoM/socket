@@ -160,6 +160,103 @@ class ProcessorTest {
     }
 
     @Test
+    fun aFlowCollectorParameterStreamsTheContentInTheGoldenClient() {
+        val c =
+            compile(
+                "FeedApi.kt" to
+                    """
+                    package sample
+
+                    import com.ditchoom.buffer.ReadBuffer
+                    import com.ditchoom.http.api.*
+                    import com.ditchoom.http.client.HttpResult
+                    import kotlinx.coroutines.flow.FlowCollector
+
+                    @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+                    interface FeedApi {
+                        @GET("export")
+                        suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): HttpResult<Unit>
+
+                        @GET("logs/{id}")
+                        suspend fun logs(@Path id: Long, each: FlowCollector<ReadBuffer>)
+                    }
+                    """.trimIndent(),
+                "Use.kt" to
+                    """
+                    package sample
+
+                    import com.ditchoom.http.client.Http
+
+                    @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
+                    // What an application writes: the handler is a trailing lambda, each piece valid inside it.
+                    suspend fun copy(http: Http, into: MutableList<Int>) {
+                        FeedApi(http).logs(7) { chunk -> into.add(chunk.remaining()) }
+                    }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
+        golden("FeedApiClient.kt.txt", c.generated.getValue("FeedApiClient.kt"))
+    }
+
+    @Test
+    fun aStreamedMethodReturningAValueIsRefused() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.buffer.ReadBuffer
+            import com.ditchoom.http.api.*
+            import kotlinx.coroutines.flow.FlowCollector
+            interface A { @GET("a") suspend fun a(each: FlowCollector<ReadBuffer>): String }
+            """.trimIndent(),
+            "a streams its content to each: it returns Unit or HttpResult<Unit>",
+        )
+
+    @Test
+    fun aHandlerOfAnotherTypeIsRefused() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.http.api.*
+            import kotlinx.coroutines.flow.FlowCollector
+            interface A { @GET("a") suspend fun a(each: FlowCollector<String>) }
+            """.trimIndent(),
+            "a content handler is a FlowCollector<ReadBuffer>",
+        )
+
+    @Test
+    fun twoHandlersOrAStreamedHeadAreRefused() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.buffer.ReadBuffer
+            import com.ditchoom.http.api.*
+            import kotlinx.coroutines.flow.FlowCollector
+            interface A {
+                @GET("a") suspend fun a(one: FlowCollector<ReadBuffer>, two: FlowCollector<ReadBuffer>)
+                @HEAD("b") suspend fun b(each: FlowCollector<ReadBuffer>)
+            }
+            """.trimIndent(),
+            "only one FlowCollector<ReadBuffer> per method",
+            "a HEAD response has no content to stream",
+        )
+
+    @Test
+    fun retrofitStreamingPointsAtAHandlerParameter() {
+        val c =
+            compile(
+                "Retrofit.kt" to RETROFIT_STUBS,
+                "A.kt" to
+                    """
+                    package sample
+                    import retrofit2.http.*
+                    interface A { @Streaming @GET("a") suspend fun a(): String }
+                    """.trimIndent(),
+            )
+        assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, c.result.exitCode)
+        assertTrue(c.result.messages.contains("@Streaming: take the content as a FlowCollector<ReadBuffer> parameter"), c.result.messages)
+    }
+
+    @Test
     fun aHoleWithoutAPathParameterIsRefused() =
         assertRejected(
             """
@@ -338,6 +435,7 @@ class ProcessorTest {
             annotation class Headers(vararg val value: String)
             annotation class Body
             annotation class FormUrlEncoded
+            annotation class Streaming
             """.trimIndent()
 
         val KTORFIT_STUBS =

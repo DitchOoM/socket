@@ -85,6 +85,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
+            // A streamed body against HTTP/2's machine: the stream's credit returns as the handler releases its pieces.
+            implementation(project(":http2"))
         }
     }
 }
@@ -203,6 +205,24 @@ afterEvaluate {
 
 // The call path's allocation gate (a generated GET, C2 and -XX:TieredStopAtLevel=1) runs in :http-json, where the
 // processor and a JSON codec are on the test classpath.
+
+// The streamed body's per-piece allocation gate again with C2 off: bytes that only C2's escape analysis removes show
+// here. Part of `check`.
+val jvmAllocationC1Test by tasks.registering(Test::class) {
+    description = "Runs the streamed body's allocation gate with -XX:TieredStopAtLevel=1 (no C2)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+    jvmArgs("-XX:TieredStopAtLevel=1")
+}
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("jvmAllocationC1Test") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*AllocationTest") }
+    }
+}
+tasks.named("check") { dependsOn(jvmAllocationC1Test) }
 
 ktlint {
     verbose.set(true)

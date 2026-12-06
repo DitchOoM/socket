@@ -14,6 +14,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.sansio.transport
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.net.InetAddress
@@ -65,6 +66,7 @@ class GeneratedClientTest {
                 body,
                 ex.remoteAddress.toString(),
             )
+        if (ex.requestURI.rawPath == "/export") return export(ex)
         val (status, text) =
             when {
                 ex.requestURI.rawPath == "/items/7" -> 200 to """{"id":7,"name":"seven"}"""
@@ -79,12 +81,54 @@ class GeneratedClientTest {
         if (bytes.isNotEmpty()) ex.responseBody.use { it.write(bytes) } else ex.close()
     }
 
+    /** `size` bytes of `i % 251`, chunked, written 16 KiB at a time. */
+    private fun export(ex: HttpExchange) {
+        val size =
+            ex.requestURI.rawQuery
+                .substringAfter("size=")
+                .toInt()
+        ex.sendResponseHeaders(200, 0)
+        ex.responseBody.use { out ->
+            val block = ByteArray(16 * 1024)
+            var at = 0
+            while (at < size) {
+                val n = minOf(block.size, size - at)
+                for (i in 0 until n) block[i] = ((at + i) % 251).toByte()
+                out.write(block, 0, n)
+                at += n
+            }
+        }
+    }
+
     @AfterTest
     fun stop() {
         http.close()
         server.stop(0)
         pool.shutdownNow()
     }
+
+    @Test
+    fun aGeneratedStreamHandsEveryPieceToASlowHandlerInOrderAndReusesTheConnection() =
+        runBlocking {
+            val size = 4 * 1024 * 1024
+            var at = 0
+            var pieces = 0
+            val result =
+                api.export(size) { chunk ->
+                    while (chunk.hasRemaining()) {
+                        assertEquals((at % 251).toByte(), chunk.readByte(), "byte $at")
+                        at++
+                    }
+                    // A slow consumer for the first pieces: the server is held back, nothing is lost or reordered.
+                    if (pieces++ < 32) delay(2)
+                }
+            assertIs<CallResult.Ok<Unit>>(result)
+            assertEquals(size, at)
+            assertTrue(pieces > 1, "the content arrived in pieces, each handed over as it came")
+            assertEquals("seven", api.item(7).name)
+            val requests = seen.toList()
+            assertEquals(requests[0].connection, requests[1].connection, "a stream read whole leaves the connection reusable")
+        }
 
     @Test
     fun aGeneratedGetDecodesJsonAndReusesTheConnection() =

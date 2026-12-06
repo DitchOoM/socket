@@ -20,6 +20,8 @@ internal class MethodModel(
     val template: List<TemplatePart>,
     val parameters: List<ParameterModel>,
     val body: BodyModel?,
+    /** The `FlowCollector<ReadBuffer>` parameter the response's content streams to, or null for a decoded answer. */
+    val stream: KSValueParameter?,
     val returns: ReturnModel,
     val safe: Boolean,
     val staticFields: List<Pair<String, String>>,
