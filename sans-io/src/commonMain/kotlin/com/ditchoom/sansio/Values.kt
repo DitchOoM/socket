@@ -225,8 +225,8 @@ public value class Next private constructor(
          * such a wait answers [Want.More], so without this its unread bytes would wait for new ones that may never come.
          *
          * The flush that follows always runs, offered bytes or not, and sets the wake time. Answering [Reoffer] to it
-         * when the re-offer read no byte and was handed no mark is a spin: the test kit fails it, a pump stops
-         * re-offering until the next event.
+         * when the re-offer read no byte and was handed no mark is a spin: the test kit fails it, and a pump
+         * ends the link with `End.Failed.Protocol.Violation`.
          */
         public val Reoffer: Next = Next(TAG_REOFFER shl TAG_SHIFT)
     }

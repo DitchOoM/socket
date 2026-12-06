@@ -29,23 +29,31 @@ import kotlin.test.assertIs
  * machine is told a typed protocol violation naming the answer that spun, instead of waiting quietly for an event.
  */
 class PumpLaneSpinTests {
-    /** Answers [want] to every offer and [next] to every flush, reading nothing. Records the end it was told. */
+    /**
+     * Answers [want] to every offer, reading nothing, and [next] to every flush ([beforeBytes] until it was first
+     * offered bytes). Records the end it was told.
+     */
     private class Spinner(
         private val want: Want,
         private val next: Next,
+        private val beforeBytes: Next,
     ) : Machine {
         var ended: End<*>? = null
+        private var offered = false
 
         override fun onBytes(
             input: Inlet,
             mark: Mark,
             now: Nanos,
-        ): Want = want
+        ): Want {
+            offered = true
+            return want
+        }
 
         override fun onFlush(
             out: Outlet,
             now: Nanos,
-        ): Next = next
+        ): Next = if (offered) next else beforeBytes
 
         override fun onEnd(
             end: End<*>,
@@ -117,7 +125,7 @@ class PumpLaneSpinTests {
 
     @Test
     fun aReofferAskedAgainAfterOneThatReadNothingEndsTheLane() {
-        val m = Spinner(Want.More, Next.Reoffer)
+        val m = Spinner(Want.More, Next.Reoffer, beforeBytes = Next.Idle)
         val l = lane(m)
         l.start(Nanos(0))
         deliver(l, "xy")
@@ -126,7 +134,7 @@ class PumpLaneSpinTests {
 
     @Test
     fun aReofferAskedAgainWithNothingUnreadEndsTheLane() {
-        val m = Spinner(Want.More, Next.Reoffer)
+        val m = Spinner(Want.More, Next.Reoffer, beforeBytes = Next.Reoffer)
         val l = lane(m)
         l.start(Nanos(0))
         assertSpun(l, m) { assertIs<ReofferSpin>(it, "the detail names the rule broken: $it") }
@@ -134,7 +142,7 @@ class PumpLaneSpinTests {
 
     @Test
     fun aHoldAnsweredForeverWithBytesUnreadEndsTheLane() {
-        val m = Spinner(Want.Hold, Next.Idle)
+        val m = Spinner(Want.Hold, Next.Idle, beforeBytes = Next.Idle)
         val l = lane(m)
         l.start(Nanos(0))
         deliver(l, "xy")

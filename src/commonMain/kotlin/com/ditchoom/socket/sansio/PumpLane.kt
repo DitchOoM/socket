@@ -74,8 +74,8 @@ internal class ReofferSpin(
 }
 
 /**
- * The sans-io contract's Spin rule, broken by `Want.Hold`: held and released [rounds] times in one turn with [unread]
- * bytes unread and none read. The detail of the violation the lane ends with. A bug in the machine.
+ * The sans-io contract's Spin rule, broken by `Want.Hold`: held and released [rounds] times in one turn, [unread]
+ * bytes still unread. The detail of the violation the lane ends with. A bug in the machine.
  */
 internal class HoldSpin(
     val rounds: Int,
@@ -330,8 +330,8 @@ internal class PumpLane(
             // A re-offer always gets its offer and the flush after it; the progress rule bounds a chain of them.
             if (reofferedAt != NO_REOFFER) continue
             if (!released || !(tail > head || input == Input.PeerFinished)) return
-            // A machine that holds and releases forever with bytes unread: wait for the next event instead of spinning.
-            if (++rounds > MAX_ROUNDS) return
+            // A machine that holds and releases forever with bytes unread breaks the Spin rule, as the kit's harness says.
+            if (++rounds > MAX_ROUNDS) return spun(HoldSpin(MAX_ROUNDS, tail - head), now)
         }
     }
 
@@ -385,8 +385,8 @@ internal class PumpLane(
             { wakeAt = it.raw },
             {
                 wakeAt = NEVER
-                // Asked again after a re-offer that moved nothing: a spin; wait for the next event instead.
-                if (follows != progress) reofferedAt = progress
+                // Asked again after a re-offer that moved nothing: the Spin rule, as the kit's harness says.
+                if (follows == progress) spun(ReofferSpin(tail - head), now) else reofferedAt = progress
             },
             { code ->
                 abortCode = code
@@ -395,6 +395,12 @@ internal class PumpLane(
         )
         if (phase == LanePhase.Open) bothFinished(now)
     }
+
+    /** The machine broke the Spin rule: end the lane with a violation naming it, and reset the link. */
+    private fun spun(
+        rule: EndDetail,
+        now: Nanos,
+    ) = endWith(End.Failed.Protocol.Violation(Unit, rule), now, LanePhase.Aborted)
 
     private fun bothFinished(now: Nanos) {
         if ((input == Input.FinishOffered || input == Input.StoppedPeerDone) && ours == Ours.Finished) {

@@ -38,6 +38,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -82,7 +83,7 @@ class ReofferPumpTests {
         }
 
     @Test
-    fun aMachineThatAsksForAReofferAtEveryFlushAndReadsNothingDoesNotSpinTheLane() =
+    fun aMachineThatAsksForAReofferAtEveryFlushAndReadsNothingEndsTheSessionWithAViolation() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val serverDone = CompletableDeferred<Unit>()
             val server = ServerSocket.allocate()
@@ -132,10 +133,10 @@ class ReofferPumpTests {
             val session = Session(factory, Limits.Default, Reconnect.Never)
             val closed =
                 async(Dispatchers.Default) { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
-            withTimeout(10.seconds) { flushes.receive() }
-            // The lane is free between events: a close is seen, and its abort ends the link.
-            session.close(Duration.ZERO, ResetCode(1))
-            withTimeout(10.seconds) { closed.await() }
+            // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
+            val last = withTimeout(10.seconds) { closed.await() }.last
+            assertIs<End.Failed.Protocol.Violation<*>>(last, "a spin ends the session as a violation, was $last")
+            assertIs<ReofferSpin>(last.detail, "the detail names the rule broken: ${last.detail}")
             var count = 0
             while (flushes.tryReceive().isSuccess) count++
             check(count < 100) { "$count flushes: the lane re-offered without progress" }
