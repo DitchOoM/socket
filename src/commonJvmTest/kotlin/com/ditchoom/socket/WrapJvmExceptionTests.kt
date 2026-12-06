@@ -156,6 +156,18 @@ class WrapJvmExceptionTests {
     }
 
     @Test
+    fun ioException_windowsConnectRefused_mapsToSocketConnectionRefused() {
+        // Windows NIO2 fails a refused connect with a plain IOException carrying the system's text for
+        // ERROR_CONNECTION_REFUSED (1225), not a ConnectException: CI run 47650379094, Windows JVM lanes.
+        val original = java.io.IOException("The remote computer refused the network connection")
+        val result = wrapJvmException(original, "127.0.0.1", 9)
+        val refused = assertIs<SocketConnectionException.Refused>(result)
+        assertEquals("127.0.0.1", refused.host)
+        assertEquals(9, refused.port)
+        assertSame(original, refused.cause)
+    }
+
+    @Test
     fun ioException_closed_mapsToSocketClosedGeneral() {
         val original = java.io.IOException("Stream closed")
         val result = wrapJvmException(original)

@@ -87,6 +87,10 @@ internal fun wrapJvmException(
                 // the remote host" — without this arm its "closed" fell to General below.
                 msg.contains("connection reset") || msg.contains("forcibly closed by the remote host") ->
                     SocketClosedException.ConnectionReset("Connection reset", ex)
+                // Windows NIO2 fails a refused connect with a plain IOException, not a ConnectException: the
+                // system's text for ERROR_CONNECTION_REFUSED (1225), "The remote computer refused the network connection".
+                msg.contains("refused the network connection") ->
+                    SocketConnectionException.Refused(host, port, ex, ex.message)
                 msg.contains("closed") ->
                     SocketClosedException.General(ex.message ?: "Socket closed", ex)
                 else ->
