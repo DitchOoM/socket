@@ -122,7 +122,8 @@ class FlowCreditTest {
         a.releaseAll()
         // No flush asked for: the release itself woke the lane, as a release on another thread does through a pump.
         val woken = parseFrames(rig.h.writtenBytes())
-        assertEquals(listOf(20_000L), updates(woken, 1), "$woken")
+        // Each release is its own wake: half the window released is enough for an update, so one goes out per piece.
+        assertEquals(listOf(10_000L, 10_000L), updates(woken, 1), "$woken")
         rig.feed(dataOf(1, 10_000, END_STREAM))
         assertIs<End.ByPeer.Finished<*>>(a.end)
         assertEquals(30_000L, a.bytes)
@@ -178,8 +179,35 @@ class FlowCreditTest {
         rig.feed(headers(3, 0, status200) + dataOf(3, 10_000))
         a.releaseAll()
         val released = rig.frames()
-        assertEquals(listOf(40_000L), updates(released, 0), "stream 1's octets credit the connection: $released")
+        // 50 000 received, 15 535 left to the server: the update goes once what is owed reaches what it has left (two
+        // pieces released); the other 20 000 wait for the usual half window.
+        assertEquals(listOf(20_000L), updates(released, 0), "stream 1's octets credit the connection: $released")
         assertEquals(emptyList(), updates(released, 3), "and never stream 3, which holds its own: $released")
         b.releaseAll()
+    }
+
+    @Test
+    fun piecesHeldPastHalfTheConnectionWindowNeverStopAnotherStream() {
+        // Stream 1 holds 40 000 of a 65 535 connection window: the half-window rule alone would leave stream 3 too little
+        // credit to ever reach it, and stream 3 would stop at the connection's window though it releases everything.
+        val rig = Rig(settings(50_000))
+        val (_, a) = rig.hold("a")
+        val (_, b) = rig.open(get, name = "b")
+        rig.frames()
+        rig.feed(headers(1, 0, status200) + headers(3, 0, status200))
+        repeat(4) { rig.feed(dataOf(1, 10_000)) }
+        var window = 65_535L - 40_000
+        var sent = 0
+        while (sent < 120_000) {
+            val n = minOf(window, 5_000L).toInt()
+            assertTrue(n > 0, "stream 3 stopped at the connection's window after $sent octets while stream 1 holds 40 000")
+            rig.feed(dataOf(3, n))
+            sent += n
+            window -= n
+            window += updates(rig.frames(), 0).sum()
+        }
+        assertEquals(120_000, b.body.length)
+        assertEquals(40_000L, a.bytes)
+        a.releaseAll()
     }
 }
