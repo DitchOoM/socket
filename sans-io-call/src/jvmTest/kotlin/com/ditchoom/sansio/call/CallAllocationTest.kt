@@ -1,6 +1,9 @@
 package com.ditchoom.sansio.call
 
+import com.ditchoom.sansio.End
 import com.ditchoom.sansio.FailureKind
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
@@ -180,6 +183,39 @@ class CallAllocationTest {
     }
 
     private fun received(i: Int): Received<Int, Nothing> = Received.Value(i and 1)
+
+    /** A stream handing the same message to its receiver [CALLS] times, then finished. */
+    private class Repeating : ReceiveStream<String, Nothing> {
+        override val state: StateFlow<StreamState<Nothing>> = MutableStateFlow(StreamState.Open)
+
+        override suspend fun receiveEach(each: suspend (String) -> Unit): End<Nothing> {
+            for (i in 0 until CALLS) each(ANSWER)
+            return End.ByUs.Finished
+        }
+
+        override suspend fun <R> receive(block: suspend (String) -> R): Received<R, Nothing> = Received.Value(block(ANSWER))
+    }
+
+    /**
+     * The common style, a lambda passed to [ReceiveStream.receiveEach], allocates nothing per message with C1 as with
+     * C2: a suspend lambda would allocate its frame on every call under C1 (40 B), a `fun interface` handler does not.
+     */
+    @Test
+    fun receiveEachWithALambdaAllocatesNothingPerMessage() {
+        val stream = Repeating()
+        var best = Long.MAX_VALUE
+        var sink = 0L
+        suspend {
+            repeat(WARMUPS + ROUNDS) {
+                val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
+                stream.receiveEach { sink += it.length }
+                best = minOf(best, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
+            }
+        }.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
+        check(sink != 0L)
+        println("receiveEach B/message (${jit()}): lambda handler -> $best")
+        assertEquals(0, best, "receiveEach with a lambda, B/message")
+    }
 
     private companion object {
         const val ANSWER = "answer"
