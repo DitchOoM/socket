@@ -44,23 +44,11 @@ public final class com/ditchoom/http/h1/ContentFramingMismatch : java/lang/Illeg
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h1/ContentLengthMismatch : java/lang/IllegalStateException {
-	public fun <init> (JJ)V
-	public final fun getDeclared ()J
-	public final fun getOffered ()J
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/h1/ContentMisread : java/lang/IllegalStateException {
 	public fun <init> (II)V
 	public final fun getLength ()I
 	public final fun getMoved ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/http/h1/ContentOutlet {
-	public abstract fun finish-_x-Ue0Q (Lcom/ditchoom/sansio/Fields;)I
-	public abstract fun piece-_x-Ue0Q (Lcom/ditchoom/buffer/ReadBuffer;)I
 }
 
 public final class com/ditchoom/http/h1/Framing {
@@ -101,9 +89,9 @@ public final class com/ditchoom/http/h1/H1Client : com/ditchoom/sansio/Machine {
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/sansio/End;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
-	public final fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/h1/RequestContent;Lcom/ditchoom/http/h1/ResponseEvents;)I
+	public final fun send-emRLoKk (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun toString ()Ljava/lang/String;
-	public final fun upgrade-zPo1xTo (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/h1/RequestContent;Lcom/ditchoom/http/h1/ResponseEvents;Lcom/ditchoom/sansio/Machine;)I
+	public final fun upgrade-zPo1xTo (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/Machine;)I
 	public final fun verdict (Lcom/ditchoom/sansio/End;)Lcom/ditchoom/sansio/End;
 }
 
@@ -419,26 +407,17 @@ public final class com/ditchoom/http/h1/ReceivedRequest {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h1/ReceivedResponse {
-	public final fun getFields ()Lcom/ditchoom/http/NamedFields;
+public final class com/ditchoom/http/h1/ReceivedResponse : com/ditchoom/http/ReceivedHead {
+	public fun getFields ()Lcom/ditchoom/http/NamedFields;
 	public final fun getFraming-lbVZtQ0 ()J
 	public final fun getHeadBytes ()I
 	public final fun getPersistence ()Lcom/ditchoom/http/h1/Persistence;
-	public final fun getStatus-kktcdmY ()I
-	public final fun getVersion-oZG0mM8 ()I
+	public fun getStatus-kktcdmY ()I
+	public fun getVersion-oZG0mM8 ()I
 	public final fun read-5C8POg8 (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;)I
 	public final fun reasonText ()Ljava/lang/String;
-	public final fun toHead (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/ResponseHead;
+	public fun toHead (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/ResponseHead;
 	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/http/h1/RequestContent {
-	public static final field Companion Lcom/ditchoom/http/h1/RequestContent$Companion;
-	public abstract fun writeTo (Lcom/ditchoom/http/h1/ContentOutlet;)V
-}
-
-public final class com/ditchoom/http/h1/RequestContent$Companion {
-	public final fun getNone ()Lcom/ditchoom/http/h1/RequestContent;
 }
 
 public final class com/ditchoom/http/h1/RequestParser {
@@ -446,12 +425,6 @@ public final class com/ditchoom/http/h1/RequestParser {
 	public final fun getScanner ()Lcom/ditchoom/http/h1/HeadScanner;
 	public final fun getView ()Lcom/ditchoom/http/h1/ReceivedRequest;
 	public final fun parse (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/http/h1/ResponseEvents {
-	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
-	public abstract fun head (Lcom/ditchoom/http/h1/ReceivedResponse;)V
-	public abstract fun piece (Lcom/ditchoom/sansio/Kept;)V
 }
 
 public final class com/ditchoom/http/h1/ResponseParser {
