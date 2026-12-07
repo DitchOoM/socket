@@ -6,13 +6,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class QpackFieldSectionCodecTests {
@@ -146,8 +144,7 @@ class QpackFieldSectionCodecTests {
         assertEquals(headers, roundTrip(headers))
         // wireSize must equal the actual encoded length for non-BMP/multibyte values too.
         val size = QpackFieldSectionCodec.wireSize(headers, EncodeContext.Empty)
-        assertIs<WireSize.Exact>(size)
-        assertEquals(encode(headers).size, size.bytes)
+        assertEquals(encode(headers).size, size.fold({ it }) { error("wire size not exact: $size") })
     }
 
     @Test
@@ -184,8 +181,7 @@ class QpackFieldSectionCodecTests {
 
         // The prefix/value agreement that the JVM used to break mid-frame.
         val size = QpackFieldSectionCodec.wireSize(headers, EncodeContext.Empty)
-        assertIs<WireSize.Exact>(size)
-        assertEquals(encode(headers).size, size.bytes)
+        assertEquals(encode(headers).size, size.fold({ it }) { error("wire size not exact: $size") })
 
         // Nothing ill-formed reached the wire: no ED A0..BF lead byte anywhere in the encoding.
         val bytes = encode(headers)
@@ -218,8 +214,7 @@ class QpackFieldSectionCodecTests {
                 QpackHeaderField("x-custom-header", "value"),
             )
         val size = QpackFieldSectionCodec.wireSize(headers, EncodeContext.Empty)
-        assertIs<WireSize.Exact>(size)
-        assertEquals(encode(headers).size, size.bytes)
+        assertEquals(encode(headers).size, size.fold({ it }) { error("wire size not exact: $size") })
     }
 
     // --- rejected inputs ----------------------------------------------------

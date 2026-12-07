@@ -6,7 +6,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -108,7 +107,7 @@ class Http3ServerConnectionTests {
     }
 
     private fun encodedFieldSection(fields: List<QpackHeaderField>): ReadBuffer {
-        val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
         QpackFieldSectionCodec.encode(buf, fields, EncodeContext.Empty)
         buf.resetForRead()

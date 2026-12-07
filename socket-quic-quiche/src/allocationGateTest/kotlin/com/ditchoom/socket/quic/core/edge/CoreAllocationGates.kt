@@ -326,7 +326,7 @@ private object WholeBuffer : Encoder<ReadBuffer> {
     override fun wireSize(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(value.limit())
+    ): WireSize = WireSize.exact(value.limit())
 }
 
 private suspend fun datagramRoundTrip(
@@ -375,7 +375,7 @@ private object TickCodec : Codec<Tick> {
     override fun wireSize(
         value: Tick,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(HEADER + Long.SIZE_BYTES)
+    ): WireSize = WireSize.exact(HEADER + Long.SIZE_BYTES)
 
     override fun decode(
         buffer: ReadBuffer,

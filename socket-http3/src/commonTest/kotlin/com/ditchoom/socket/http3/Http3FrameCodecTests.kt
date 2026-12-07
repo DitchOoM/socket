@@ -9,7 +9,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -64,8 +63,7 @@ class Http3FrameCodecTests {
 
     private fun wireSizeOf(frame: Http3Frame): Int {
         val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty)
-        assertIs<WireSize.Exact>(size)
-        return size.bytes
+        return size.fold({ it }) { error("wire size not exact: $size") }
     }
 
     // --- DATA (0x00) --------------------------------------------------------

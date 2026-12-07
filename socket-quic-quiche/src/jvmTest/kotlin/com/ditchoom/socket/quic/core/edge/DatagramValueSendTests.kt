@@ -64,11 +64,11 @@ class DatagramValueSendTests {
                 val max = client.connection.coreDatagrams.maxWritableSize
                 assertEquals<DatagramSend>(NeverThis.TooLarge(max + 1, max), datagrams.send(Unit, Filler(max + 1)))
                 // A stated size over the room is answered before a slot is taken: the encoder is never run.
-                val stated = Refusing(IllegalStateException("encoded although its stated size is over the room"), WireSize.Exact(max + 1))
+                val stated = Refusing(IllegalStateException("encoded although its stated size is over the room"), WireSize.exact(max + 1))
                 assertEquals<DatagramSend>(NeverThis.TooLarge(max + 1, max), datagrams.send(Unit, stated))
-                val counted = Filler(max + EXTRA, WireSize.BackPatch)
+                val counted = Filler(max + EXTRA, WireSize.Unknown)
                 assertEquals<DatagramSend>(NeverThis.TooLarge(max + EXTRA, max), datagrams.send(Unit, counted))
-                assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send(Unit, Filler(max, WireSize.BackPatch)))
+                assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send(Unit, Filler(max, WireSize.Unknown)))
                 val own = IllegalArgumentException("the encoder's own")
                 assertSame(own, assertFailsWith<IllegalArgumentException> { datagrams.send(Unit, Refusing(own)) })
                 client.connection.close(QuicError.NoError)

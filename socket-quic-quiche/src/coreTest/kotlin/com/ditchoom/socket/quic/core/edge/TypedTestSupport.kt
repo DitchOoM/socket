@@ -74,7 +74,7 @@ internal object NoteCodec : Codec<Note> {
     override fun wireSize(
         value: Note,
         context: EncodeContext,
-    ): WireSize = WireSize.BackPatch
+    ): WireSize = WireSize.Unknown
 
     override fun decode(
         buffer: ReadBuffer,

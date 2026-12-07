@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
@@ -46,7 +45,7 @@ internal fun wireOf(frame: Http3Frame): List<Int> {
 /** A HEADERS frame of [fields], QPACK static-only. */
 internal fun headersOf(vararg fields: Pair<String, String>): Http3Frame.Headers {
     val list = fields.map { QpackHeaderField(it.first, it.second) }
-    val size = (QpackFieldSectionCodec.wireSize(list, EncodeContext.Empty) as WireSize.Exact).bytes
+    val size = QpackFieldSectionCodec.wireSize(list, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
     val buf = BufferFactory.Default.allocate(size.coerceAtLeast(1))
     QpackFieldSectionCodec.encode(buf, list, EncodeContext.Empty)
     buf.resetForRead()

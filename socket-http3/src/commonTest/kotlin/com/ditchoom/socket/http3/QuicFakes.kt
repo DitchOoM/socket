@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
@@ -396,7 +395,7 @@ internal class FakeSend(
         policy: WritePolicy,
     ): StreamWrite {
         refuseWith?.let { return it }
-        val size = (encoder.wireSize(value, EncodeContext.Empty) as WireSize.Exact).bytes
+        val size = encoder.wireSize(value, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         val encoded = BufferFactory.Default.allocate(size)
         encoder.encode(encoded, value, EncodeContext.Empty)
         check(encoded.position() == size) { "the encoder stated $size bytes and wrote ${encoded.position()}" }

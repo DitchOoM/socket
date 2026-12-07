@@ -89,7 +89,7 @@ class EncodeModelEncoder(
     override fun wireSize(
         value: EncodeValue,
         context: EncodeContext,
-    ): WireSize = if (stated) WireSize.Exact(value.bytes.size) else WireSize.BackPatch
+    ): WireSize = if (stated) WireSize.exact(value.bytes.size) else WireSize.Unknown
 
     /** The value's own size, so a fresh chunk is the model's smallest and the next value meets its end. */
     override fun sizeHint(

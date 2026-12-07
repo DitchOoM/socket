@@ -147,7 +147,7 @@ data class IoTuning(
     val readBufferSize: Int = 64 * 1024,
     /**
      * Codec encode-sizing fallback (ex-ConnectionOptions.defaultBufferSize): allocation size for the
-     * codec send path when [com.ditchoom.buffer.codec.WireSize.BackPatch] is reported (variable-length).
+     * codec send path when [com.ditchoom.buffer.codec.WireSize.Unknown] is reported (variable-length).
      */
     val defaultBufferSize: Int = 8192,
     /**

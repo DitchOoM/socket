@@ -260,7 +260,7 @@ class A6SendBench {
         override fun wireSize(
             value: Any,
             context: EncodeContext,
-        ): WireSize = if (stated) WireSize.Exact(varintSize((value as ByteArray).size) + value.size) else WireSize.BackPatch
+        ): WireSize = if (stated) WireSize.exact(varintSize((value as ByteArray).size) + value.size) else WireSize.Unknown
     }
 
     /** A four-byte length placeholder, the UTF-8 text, then the length patched in, as a generated codec does. */
@@ -282,7 +282,7 @@ class A6SendBench {
         override fun wireSize(
             value: Any,
             context: EncodeContext,
-        ): WireSize = WireSize.BackPatch
+        ): WireSize = WireSize.Unknown
     }
 
     private class Case(

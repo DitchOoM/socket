@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.QuicSendStream
@@ -69,19 +68,14 @@ internal class ValueSend(
         value: T,
         encoder: Encoder<T>,
     ): ReadBuffer? {
-        val stated = encoder.wireSize(value, EncodeContext.Empty)
-        if (stated is WireSize.Exact && stated.bytes > valueMaxBytes) return null
-        val room =
-            when (stated) {
-                is WireSize.Exact -> stated.bytes
-                WireSize.BackPatch -> maxOf(encoder.sizeHint(value, EncodeContext.Empty), 4096)
-            }
+        // The stated byte count, or -1 when the encoder states none.
+        val stated = encoder.wireSize(value, EncodeContext.Empty).fold({ it }, { -1 })
+        if (stated > valueMaxBytes) return null
+        val room = if (stated >= 0) stated else maxOf(encoder.sizeHint(value, EncodeContext.Empty), 4096)
         val encoded = BufferFactory.Default.allocate(room)
         encoder.encode(encoded, value, EncodeContext.Empty)
-        if (stated is WireSize.Exact) {
-            check(
-                encoded.position() == stated.bytes,
-            ) { "stated ${stated.bytes} bytes, wrote ${encoded.position()}" }
+        if (stated >= 0) {
+            check(encoded.position() == stated) { "stated $stated bytes, wrote ${encoded.position()}" }
         }
         if (encoded.position() > valueMaxBytes) return null
         encoded.resetForRead()
@@ -92,8 +86,8 @@ internal class ValueSend(
         value: T,
         encoder: Encoder<T>,
     ): Int =
-        when (val stated = encoder.wireSize(value, EncodeContext.Empty)) {
-            is WireSize.Exact -> stated.bytes
-            WireSize.BackPatch -> valueMaxBytes + 1
-        }
+        encoder.wireSize(value, EncodeContext.Empty).fold(
+            { stated -> stated },
+            { valueMaxBytes + 1 },
+        )
 }

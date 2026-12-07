@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.socket.quic.SizedEncoder
 import kotlin.jvm.JvmInline
 
@@ -32,8 +31,8 @@ internal fun <T> Encoder<T>.stated(value: T): Stated =
     if (this is SizedEncoder<T>) {
         Stated.exact(encodedBytes(value, EncodeContext.Empty))
     } else {
-        when (val wire = wireSize(value, EncodeContext.Empty)) {
-            is WireSize.Exact -> Stated.exact(wire.bytes)
-            is WireSize.BackPatch -> Stated.Unstated
-        }
+        wireSize(value, EncodeContext.Empty).fold(
+            { wire -> Stated.exact(wire) },
+            { Stated.Unstated },
+        )
     }

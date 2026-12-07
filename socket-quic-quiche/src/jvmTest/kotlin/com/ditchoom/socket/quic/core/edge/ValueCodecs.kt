@@ -13,7 +13,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.quic.SizedEncoder
 
 /**
- * A string after its two-byte length. Its size is [WireSize.BackPatch]: the encoder writes a placeholder, the text, then
+ * A string after its two-byte length. Its size is [WireSize.Unknown]: the encoder writes a placeholder, the text, then
  * seeks back to patch the length in, as a generated codec does.
  */
 internal object Framed : Codec<String> {
@@ -91,7 +91,7 @@ internal class SizedFiller(
 /** [size] bytes counting up from zero, as [wire] states its size. */
 internal class Filler(
     private val size: Int,
-    private val wire: WireSize = WireSize.Exact(size),
+    private val wire: WireSize = WireSize.exact(size),
 ) : Encoder<Unit> {
     override fun encode(
         buffer: WriteBuffer,
@@ -110,7 +110,7 @@ internal class Filler(
 /** An encoder that throws [failure], its own, after writing one byte; its size is [wire]. */
 internal class Refusing(
     private val failure: Exception,
-    private val wire: WireSize = WireSize.BackPatch,
+    private val wire: WireSize = WireSize.Unknown,
 ) : Encoder<Unit> {
     override fun encode(
         buffer: WriteBuffer,

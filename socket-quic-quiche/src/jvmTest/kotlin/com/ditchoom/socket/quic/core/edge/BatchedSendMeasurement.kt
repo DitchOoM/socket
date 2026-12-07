@@ -285,7 +285,7 @@ class BatchedSendMeasurement {
         override fun wireSize(
             value: ByteArray,
             context: EncodeContext,
-        ): WireSize = WireSize.Exact(value.size)
+        ): WireSize = WireSize.exact(value.size)
     }
 
     private companion object {

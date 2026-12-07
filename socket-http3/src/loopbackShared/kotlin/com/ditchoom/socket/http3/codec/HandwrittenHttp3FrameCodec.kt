@@ -23,7 +23,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
  * [decode] recognizes the modeled frame types; every other type decodes to
  * [Http3Frame.Unknown] with its payload captured (RFC 9114 §9 ignore-unknown).
  * [encode] computes the length up front (so [wireSize] is always
- * [WireSize.Exact] — no back-patching).
+ * [WireSize.exact] — no back-patching).
  */
 object HandwrittenHttp3FrameCodec : Codec<Http3Frame> {
     override fun decode(
@@ -213,7 +213,7 @@ object HandwrittenHttp3FrameCodec : Codec<Http3Frame> {
         value: Http3Frame,
         context: EncodeContext,
     ): WireSize =
-        WireSize.Exact(
+        WireSize.exact(
             when (value) {
                 is Http3Frame.Data -> frameSize(Http3FrameType.DATA, value.payload.remaining())
                 is Http3Frame.Headers -> frameSize(Http3FrameType.HEADERS, value.encodedFieldSection.remaining())

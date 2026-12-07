@@ -156,7 +156,7 @@ class A6PlaceMicroBench {
                 } else {
                     4
                 }
-            return if (stated) WireSize.Exact(head + size) else WireSize.BackPatch
+            return if (stated) WireSize.exact(head + size) else WireSize.Unknown
         }
     }
 
@@ -179,7 +179,7 @@ class A6PlaceMicroBench {
         override fun wireSize(
             value: Any,
             context: EncodeContext,
-        ): WireSize = WireSize.BackPatch
+        ): WireSize = WireSize.Unknown
     }
 
     private companion object {

@@ -258,7 +258,7 @@ private object MuxStringCodec : Codec<String> {
     override fun wireSize(
         value: String,
         context: EncodeContext,
-    ): WireSize = WireSize.BackPatch
+    ): WireSize = WireSize.Unknown
 
     override fun peekFrameSize(
         stream: StreamProcessor,
