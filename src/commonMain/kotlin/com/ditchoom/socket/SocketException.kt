@@ -523,6 +523,14 @@ sealed interface PlatformVerifyError {
     ) : PlatformVerifyError {
         override val description get() = "OSStatus $code: $text"
     }
+
+    /** The JVM's and Android's JSSE: the [reason] the certification path was refused (`CertPathValidatorException.Reason`, or the failing exception's name) and its [text]. */
+    data class CertPath(
+        val reason: String,
+        val text: String,
+    ) : PlatformVerifyError {
+        override val description get() = "certification path $reason: $text"
+    }
 }
 
 /** Which roots a refused chain was checked against. */
@@ -536,6 +544,21 @@ sealed interface TrustStoreUsed {
         val roots: Int,
     ) : TrustStoreUsed {
         override val description get() = "$file ($roots roots) and $directory"
+    }
+
+    /** A Java key store [file] (`javax.net.ssl.trustStore`, or the JDK's `cacerts`), read at once: [roots] trusted certificates. */
+    data class KeyStoreFile(
+        val file: String,
+        val roots: Int,
+    ) : TrustStoreUsed {
+        override val description get() = "$file ($roots roots)"
+    }
+
+    /** A Java key store [file] that could not be read, so its roots were not counted. */
+    data class UnreadableKeyStoreFile(
+        val file: String,
+    ) : TrustStoreUsed {
+        override val description get() = "$file (unreadable)"
     }
 
     /** The TLS library's compiled-in default paths, holding [roots] certificates once loaded. */

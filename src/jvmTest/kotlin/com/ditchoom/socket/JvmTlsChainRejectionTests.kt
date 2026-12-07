@@ -34,7 +34,7 @@ class JvmTlsChainRejectionTests {
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
-                assertIs<PlatformVerifyError.CertPath>(chain.verdict.platformError)
+                assertIs<PlatformVerifyError.CertPath>(chain.verdict.platformError, chain.description)
                 val store = assertIs<TrustStoreUsed.KeyStoreFile>(chain.trustStore, chain.trustStore.description)
                 assertTrue(store.file.endsWith("cacerts"), store.description)
                 assertTrue(store.roots > 0, store.description)
