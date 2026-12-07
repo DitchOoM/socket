@@ -392,6 +392,26 @@ check_kind "a connection that answered is not the signature" "$lostpeer" our-ser
 empty='{"kind":"peer-left-a-download-empty"}'
 check_kind "an empty download while we answered every connection" "$empty" our-server "{\"connections\":[$(hconn a),$(hconn b)],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" Matched
 check_kind "an unanswered connection is not the signature" "$empty" our-server "{\"connections\":[$(hconn a),$(hconn b | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/')],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" NotMatched
+# Run 47740678716, the lsquic client against our server, handshakecorruption: one connection of 50 got only lsquic's
+# first Initial, we answered it, the simulator delivered none of the 13 datagrams lsquic sent after it, and lsquic
+# exited 0 with one download empty; we answered a request on every other connection.
+cut='{"kind":"peer-left-a-download-empty-on-a-connection-the-sim-cut","min_lost":5}'
+cutconn() { # <peer datagrams sent after its first> <delivered>
+  hconn c "\"wire\":{\"peer_sent_after_last_rx\":$1,\"peer_delivered_after_last_rx\":$2,\"peer_packets_unread\":0,\"ours_sent\":4}" \
+    | sed 's/"rx_packets":5/"rx_packets":1/;s/"rx_handshake_crypto":1/"rx_handshake_crypto":0/;s/"rx_handshake_acks":1/"rx_handshake_acks":0/;s/"rx_initial_acks":1/"rx_initial_acks":0/;s/"fin_sent_streams":1/"fin_sent_streams":0/;s/"tx_crypto":1/"tx_crypto":8/'
+}
+emptied() { # <cut connection> <empty downloads> <client exit>
+  printf '{"connections":[%s,%s,%s],"exits":{"client":%s},"runner":{"empty_downloads":%s}}' "$(hconn a)" "$1" "$(hconn b)" "$3" "$2"
+}
+check_kind "an empty download for the one connection the simulator cut after its first Initial" "$cut" our-server "$(emptied "$(cutconn 13 0)" 1 0)" Matched
+check_kind "a cut connection whose datagrams partly arrived is not the signature" "$cut" our-server "$(emptied "$(cutconn 13 1)" 1 0)" NotMatched
+check_kind "fewer lost datagrams than the minimum is not the signature" "$cut" our-server "$(emptied "$(cutconn 3 0)" 1 0)" NotMatched
+check_kind "more empty downloads than cut connections is not the signature" "$cut" our-server "$(emptied "$(cutconn 13 0)" 2 0)" NotMatched
+check_kind "a client that exited with an error is not the signature" "$cut" our-server "$(emptied "$(cutconn 13 0)" 1 1)" NotMatched
+check_kind "an empty download with no cut connection is not the signature" "$cut" our-server "$(emptied "$(hconn c)" 1 0)" NotMatched
+check_kind "a ClientHello we never answered is not the signature" "$cut" our-server "$(emptied "$(cutconn 13 0 | sed 's/"tx_crypto":8/"tx_crypto":0/')" 1 0)" NotMatched
+check_kind "another unanswered connection beside the cut one is not the signature" "$cut" our-server "{\"connections\":[$(cutconn 13 0),$(hconn b | sed 's/"fin_sent_streams":1/"fin_sent_streams":0/')],\"exits\":{\"client\":0},\"runner\":{\"empty_downloads\":1}}" NotMatched
+expect "lsquic handshakecorruption expects the cut-connection signature as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-server"]["lsquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-finished-never-arrived', 'peer-left-a-download-empty', 'peer-left-a-download-empty-on-a-connection-the-sim-cut']"
 # Run 46735687126, our client's active migration against nginx: five 1200-byte PATH_CHALLENGEs over 6.5 s, no
 # PATH_RESPONSE, the first move Hung while nginx went on sending to the old path.
 nopath='{"kind":"migration-peer-never-answered-path-challenge","min_challenges":3}'
