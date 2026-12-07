@@ -18,6 +18,13 @@
 # Usage: bench-guard.sh [--retries N] [--quiet SECONDS] [--max-wait SECONDS] -- <command...>
 # Exit: the command's own status; 75 when every attempt overlapped a job or the wait ran out.
 # Log lines start with "[bench-guard]" on stderr, so a round's log records what happened.
+# An ssh command gets a bare PATH (/usr/bin:/bin), without Homebrew: there, a missing gh made every runners-API
+# check fail, and a failed check counts as busy, so a guard run over ssh waited out its whole --max-wait (job 017).
+PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+if [ -n "${BENCH_GUARD_RUNNER_REPOS:-}" ] && ! command -v gh >/dev/null 2>&1; then
+  echo "bench-guard: BENCH_GUARD_RUNNER_REPOS is set but gh is not on PATH ($PATH)" >&2
+  exit 2
+fi
 set -u
 
 retries=3 quiet=30 max_wait=3600
