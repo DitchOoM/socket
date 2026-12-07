@@ -46,16 +46,21 @@ internal class TlsRecords(
     suspend fun wrap(
         plainText: BaseJvmBuffer,
         timeout: Duration,
-    ): BytesWritten =
-        writeOrder.withLock {
+    ): BytesWritten {
+        // lock/unlock by hand, not withLock: its inlined locals would ride in this frame across every send, 16 B a write.
+        writeOrder.lock()
+        try {
             var plaintextConsumed = 0
             while (plainText.hasRemaining()) {
                 val record = sendRecord(plainText, timeout)
                 plaintextConsumed += record.plaintextConsumed.count
                 if (record.ciphertextSent.count == 0) break
             }
-            BytesWritten(plaintextConsumed)
+            return BytesWritten(plaintextConsumed)
+        } finally {
+            writeOrder.unlock()
         }
+    }
 
     /** A handshake message the engine has to send (it asked to wrap): sealed from no plaintext. */
     suspend fun sendHandshake(timeout: Duration) {
@@ -114,57 +119,61 @@ internal class TlsRecords(
     }
 
     /** The next application data the peer sent, or [EMPTY_BUFFER] at the end of its stream. */
-    suspend fun unwrap(timeout: Duration): ReadBuffer = readOrder.withLock { openRecords(timeout) }
-
-    private suspend fun openRecords(timeout: Duration): ReadBuffer {
-        val plainTextReadBuffer = allocateBuffer(engine.session.applicationBufferSize)
-        // Loop until we produce application data. TLS 1.3 may send post-handshake
-        // messages (e.g. NewSessionTicket) that unwrap to 0 application bytes.
-        // We must retry rather than returning empty, which callers treat as EOF.
-        while (true) {
-            val encryptedReadBuffer =
-                overflowEncryptedReadBuffer
-                    ?: allocateBuffer(engine.session.packetBufferSize).also {
-                        val bytesRead = rawRead(it, timeout)
-                        if (bytesRead < 1) {
-                            return EMPTY_BUFFER
+    suspend fun unwrap(timeout: Duration): ReadBuffer {
+        // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
+        readOrder.lock()
+        try {
+            val plainTextReadBuffer = allocateBuffer(engine.session.applicationBufferSize)
+            // Loop until we produce application data. TLS 1.3 may send post-handshake
+            // messages (e.g. NewSessionTicket) that unwrap to 0 application bytes.
+            // We must retry rather than returning empty, which callers treat as EOF.
+            while (true) {
+                val encryptedReadBuffer =
+                    overflowEncryptedReadBuffer
+                        ?: allocateBuffer(engine.session.packetBufferSize).also {
+                            val bytesRead = rawRead(it, timeout)
+                            if (bytesRead < 1) {
+                                return EMPTY_BUFFER
+                            }
+                            it.resetForRead()
                         }
-                        it.resetForRead()
-                    }
-            while (encryptedReadBuffer.hasRemaining()) {
-                val result =
-                    try {
-                        engine.unwrap(encryptedReadBuffer.byteBuffer, plainTextReadBuffer.byteBuffer)
-                    } catch (e: javax.net.ssl.SSLHandshakeException) {
-                        throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
-                    } catch (e: javax.net.ssl.SSLException) {
-                        throw SSLProtocolException(e.message ?: "TLS unwrap error", e)
-                    }
-                when (checkNotNull(result.status)) {
-                    SSLEngineResult.Status.BUFFER_OVERFLOW -> {
-                        overflowEncryptedReadBuffer = encryptedReadBuffer
-                        return slicePlainText(plainTextReadBuffer)
-                    }
-                    SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
-                        encryptedReadBuffer.byteBuffer.compactCompat()
-                        rawRead(encryptedReadBuffer, timeout)
-                        encryptedReadBuffer.resetForRead()
-                        overflowEncryptedReadBuffer = encryptedReadBuffer
-                    }
-                    SSLEngineResult.Status.OK -> {
-                        overflowEncryptedReadBuffer = null
-                    }
-                    SSLEngineResult.Status.CLOSED -> {
-                        overflowEncryptedReadBuffer = null
-                        return slicePlainText(plainTextReadBuffer)
+                while (encryptedReadBuffer.hasRemaining()) {
+                    val result =
+                        try {
+                            engine.unwrap(encryptedReadBuffer.byteBuffer, plainTextReadBuffer.byteBuffer)
+                        } catch (e: javax.net.ssl.SSLHandshakeException) {
+                            throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+                        } catch (e: javax.net.ssl.SSLException) {
+                            throw SSLProtocolException(e.message ?: "TLS unwrap error", e)
+                        }
+                    when (checkNotNull(result.status)) {
+                        SSLEngineResult.Status.BUFFER_OVERFLOW -> {
+                            overflowEncryptedReadBuffer = encryptedReadBuffer
+                            return slicePlainText(plainTextReadBuffer)
+                        }
+                        SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                            encryptedReadBuffer.byteBuffer.compactCompat()
+                            rawRead(encryptedReadBuffer, timeout)
+                            encryptedReadBuffer.resetForRead()
+                            overflowEncryptedReadBuffer = encryptedReadBuffer
+                        }
+                        SSLEngineResult.Status.OK -> {
+                            overflowEncryptedReadBuffer = null
+                        }
+                        SSLEngineResult.Status.CLOSED -> {
+                            overflowEncryptedReadBuffer = null
+                            return slicePlainText(plainTextReadBuffer)
+                        }
                     }
                 }
+                // If we produced application data, return it
+                if (plainTextReadBuffer.position() > 0) {
+                    return slicePlainText(plainTextReadBuffer)
+                }
+                // No application data produced (e.g. TLS 1.3 NewSessionTicket) — read more
             }
-            // If we produced application data, return it
-            if (plainTextReadBuffer.position() > 0) {
-                return slicePlainText(plainTextReadBuffer)
-            }
-            // No application data produced (e.g. TLS 1.3 NewSessionTicket) — read more
+        } finally {
+            readOrder.unlock()
         }
     }
 
