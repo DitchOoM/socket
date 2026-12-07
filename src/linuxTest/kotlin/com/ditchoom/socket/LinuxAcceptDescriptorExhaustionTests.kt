@@ -1,11 +1,11 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.testkit.atDescriptorLimit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.socket.testkit.atDescriptorLimit
 import kotlin.test.assertIs
 
 /**

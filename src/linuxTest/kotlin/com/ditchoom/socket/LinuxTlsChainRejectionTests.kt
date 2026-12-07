@@ -20,7 +20,8 @@ class LinuxTlsChainRejectionTests {
             try {
                 val refused =
                     assertFailsWith<ServerCertificateRejectedException> {
-                        ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 10.seconds)) { }
+                        val config = TransportConfig(connectTimeout = 10.seconds)
+                        ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Default, config) { }
                     }
                 val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)

@@ -351,7 +351,13 @@ class LinuxClientSocket(
                     }
                     val verify = SSL_get_verify_result(ssl)
                     if (verify != X509_V_OK.convert<Long>()) {
-                        val rejection = ServerCertificateRejection.ChainNotVerified(hostname, verdictOf(verify), trustStore, presentedChain())
+                        val rejection =
+                            ServerCertificateRejection.ChainNotVerified(
+                                serverName = hostname,
+                                verdict = verdictOf(verify),
+                                trustStore = trustStore,
+                                chain = presentedChain(),
+                            )
                         throw ServerCertificateRejectedException(rejection)
                     }
                     val errorStr = getOpenSSLError()
