@@ -1,0 +1,76 @@
+# ONE-OFF (branch a5/win3-proof only, never merged): proves the Windows rwlock wrap.
+# natives: build-linux natives-only, which now links quiche_jni.dll with the wrap and cross-builds the red test.
+# red-test: runs it on Windows (wrapped passes, control fails).
+# smoke: the Windows consumer (JVM ffm) job x16 against RC run 47715853355's merged repo, the jar's DLL swapped
+# for this run's wrapped one.
+name: "win3 proof (one-off)"
+on:
+  push:
+    branches: [a5/win3-proof]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  natives:
+    uses: ./.github/workflows/build-linux.yaml
+    with:
+      natives-only: true
+      version: 4.30.1-ci
+    secrets: inherit
+
+  red-test:
+    needs: natives
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: win-rwlock-selftest
+          path: win-rwlock-selftest
+      - run: .github/scripts/win-rwlock-selftest.sh run win-rwlock-selftest
+
+  smoke:
+    needs: natives
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven-local-merged
+          path: maven-local-merged
+          run-id: 47715853355
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: quiche-windows-natives
+          path: wrapped-dll
+      - uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '21'
+      - name: Swap the jar's DLL for the wrapped one
+        run: |
+          version=4.30.1-ci
+          jar_path="maven-local-merged/com/ditchoom/socket-quic-quiche-jvm/$version/socket-quic-quiche-jvm-$version.jar"
+          mkdir -p stage/META-INF/native/windows-x64
+          unzip -p "$jar_path" META-INF/native/windows-x64/quiche_jni.dll | sha256sum | sed 's/^/before: /'
+          cp wrapped-dll/quiche_jni.dll stage/META-INF/native/windows-x64/quiche_jni.dll
+          "$JAVA_HOME/bin/jar" uf "$jar_path" -C stage META-INF/native/windows-x64/quiche_jni.dll
+          unzip -p "$jar_path" META-INF/native/windows-x64/quiche_jni.dll | sha256sum | sed 's/^/after:  /'
+          sha256sum wrapped-dll/quiche_jni.dll | sed 's/^/built:  /'
+          echo "MERGED_REPO=$(cygpath -m "$PWD/maven-local-merged")" >> "$GITHUB_ENV"
+      - name: HTTP/3 loopback against the published jar (wrapped DLL)
+        run: |
+          ./gradlew -p .ci/consumer-smoke jvmTest --tests LoopbackSmokeTest \
+            -PsocketVersion=4.30.1-ci -PmavenRepoPath="$MERGED_REPO" -PsmokeBackend=ffm --no-daemon
