@@ -19,15 +19,20 @@ import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.testkit.atDescriptorLimit
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.launch
+import platform.posix.close
+import platform.posix.dup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * A QUIC connect with no descriptor left ends as [QuicSocketFault.DescriptorsExhausted] with the limit, not as
  * `NoUsablePath` or `OpenRefused(Unmapped)`. The limit is lowered in this process, so `EMFILE` is forced whatever the
- * runner's `ulimit -n`.
+ * runner's `ulimit -n`. In a one-process test binary an earlier test's connection can still be torn down (Network.framework
+ * closes on its own queue), freeing a number the connect then takes; so every free number is filled right before each
+ * try, and the assertion is on the first try that found the table full.
  */
 class CoreDescriptorExhaustionNativeTests {
     @Test
@@ -44,7 +49,20 @@ class CoreDescriptorExhaustionNativeTests {
                 assertIs<QuicConnect.Connected<Unit>>(connectQuicOnCore(peer, coreTestOptions, TransportConfig(), TIMEOUT) { })
                 val (limit, connect) =
                     atDescriptorLimit(spare = 0) { limit ->
-                        limit to connectQuicOnCore(peer, coreTestOptions, TransportConfig(), TIMEOUT) { }
+                        val fillers = mutableListOf<Int>()
+                        var late = 0
+                        try {
+                            repeat(MAX_LATE_HOLES) {
+                                fillFreeDescriptors(fillers)
+                                val attempt = connectQuicOnCore(peer, coreTestOptions, TransportConfig(), TIMEOUT) { }
+                                // A connect that succeeded took a number an earlier test's teardown freed after the fill:
+                                // the table was not full. Fill again and retry; those pending closes are finite.
+                                if (attempt is QuicConnect.Connected<*>) late++ else return@atDescriptorLimit limit to attempt
+                            }
+                            fail("$MAX_LATE_HOLES connects at the limit each found a descriptor freed after the table was filled ($late)")
+                        } finally {
+                            fillers.forEach { close(it) }
+                        }
                     }
                 val failed = assertIs<QuicConnect.Failed>(connect, "$connect")
                 val socketFailed = assertIs<QuicConnectionEnd.Network.SocketFailed>(failed.end, "${failed.end}")
@@ -56,7 +74,17 @@ class CoreDescriptorExhaustionNativeTests {
             }
         }
 
+    /** Takes every free descriptor number under the limit, so the next one any code opens fails with `EMFILE`. */
+    private fun fillFreeDescriptors(into: MutableList<Int>) {
+        while (true) {
+            val fd = dup(0)
+            if (fd < 0) return
+            into += fd
+        }
+    }
+
     private companion object {
+        const val MAX_LATE_HOLES = 64
         const val LOOPBACK = "127.0.0.1"
         val TIMEOUT = 10.seconds
     }
