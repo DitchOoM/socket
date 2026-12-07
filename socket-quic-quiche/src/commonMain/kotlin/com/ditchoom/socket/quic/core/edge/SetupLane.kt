@@ -4,9 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.loop.DEFAULT_CLIENT_LOOPS
+import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.observe.Confined
@@ -14,6 +16,7 @@ import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
+import com.ditchoom.socket.quic.core.udp.HostMtus
 import com.ditchoom.socket.quic.trace.LateTraceSink
 import com.ditchoom.socket.quic.trace.OffLoopTraceSink
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
@@ -42,6 +45,9 @@ private val laneDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallel
 
 /** The context of the setup lane: one thread at a time, whatever runs on it. */
 internal val setupLane: CoroutineContext = laneDispatcher
+
+/** The host's interface MTUs, read and written only on the setup lane: by a connect through [OnSetupLane.mtus], by a serve. */
+internal val laneMtus = HostMtus()
 
 /** Where a connect's application code runs before its setup: neither on the caller's thread nor on the setup lane. */
 private val applicationCode = CoroutineScope(Dispatchers.IO + SupervisorJob() + CoroutineName("quic-core/application"))
@@ -99,6 +105,9 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
     /** The routes probed on the lane, which a herd of connects to one peer shares. */
     val routes = RouteAnswers()
 
+    /** The host's interface MTUs, which bound each connection's datagrams. */
+    val mtus: HostMtus get() = laneMtus
+
     /** What the lane has loaded of the process's runtime, read and written only on the lane. */
     private var loaded: Loaded = Loaded.NotYet
 
@@ -117,32 +126,48 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
                 is ApiLoad.NotYet -> loadCoreQuicheApi().also { api = ApiLoad.Loaded(it) }
             }
 
-    /** The set [loops] names: a caller's own, or the process's shared one, made on the first ask and kept. */
-    fun loopsFor(loops: Loops): LoopSet =
+    /**
+     * The set [loops] names: a caller's own, or the process's shared set of [datagrams], made on its first ask and kept.
+     * The shared sets are one per class, so loops that never carry a jumbo datagram hold none of its memory.
+     */
+    fun loopsFor(
+        loops: Loops,
+        datagrams: DatagramClass,
+    ): LoopSet =
         when (loops) {
-            is Loops.Shared -> runtime().shared
+            is Loops.Shared -> runtime().shared(datagrams)
             is LoopSet -> loops
+        }
+
+    /** The process's shared sets made so far, one per class asked for. */
+    fun sharedSets(): List<LoopSet> =
+        when (val now = loaded) {
+            is Loaded.Runtime -> now.made()
+            is Loaded.NotYet -> emptyList()
         }
 
     /** The stack and the shared loops, made on the first ask. */
     private fun runtime(): Loaded.Runtime =
         when (val now = loaded) {
             is Loaded.Runtime -> now
-            is Loaded.NotYet -> {
-                val stack = loadNetStack()
-                Loaded.Runtime(stack, LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack)).also { loaded = it }
-            }
+            is Loaded.NotYet -> Loaded.Runtime(loadNetStack()).also { loaded = it }
         }
 
     /** What of the process's runtime the lane has loaded. */
     private sealed interface Loaded {
         data object NotYet : Loaded
 
-        /** The stack and the shared loops on it. */
+        /** The stack and the shared loops on it, a set per [DatagramClass], each made on its first ask. */
         class Runtime(
             val stack: NetStack,
-            val shared: LoopSet,
-        ) : Loaded
+        ) : Loaded {
+            private val sets = HashMap<DatagramClass, LoopSet>()
+
+            fun shared(datagrams: DatagramClass): LoopSet =
+                sets.getOrPut(datagrams) { LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack, datagrams = datagrams) }
+
+            fun made(): List<LoopSet> = sets.values.toList()
+        }
     }
 
     /** Whether the lane has loaded the quiche binding. */
@@ -159,11 +184,12 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         api: QuicheApi,
         options: QuicOptions,
         handshake: HandshakeRule,
+        ceiling: ReceiveCeiling,
         factory: BufferFactory,
         use: (SharedConfig) -> T,
     ): T {
-        val key = ConfigKey(api, clientConfigPlan(options, handshake))
-        val config = configs.getOrPut(key) { SharedConfig(buildClientConfig(api, options, handshake, factory)) }
+        val key = ConfigKey(api, clientConfigPlan(options, handshake, ceiling))
+        val config = configs.getOrPut(key) { SharedConfig(buildClientConfig(api, options, handshake, factory, ceiling)) }
         // The plan just used goes last, so the first is the least recently used.
         configs.remove(key)
         configs[key] = config

@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -25,6 +26,7 @@ import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.demux.ServerParts
 import com.ditchoom.socket.quic.core.demux.Stateless
 import com.ditchoom.socket.quic.core.demux.Tokens
+import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.loop.Endpoint
 import com.ditchoom.socket.quic.core.loop.JdkViewsMade
 import com.ditchoom.socket.quic.core.loop.Loop
@@ -32,7 +34,6 @@ import com.ditchoom.socket.quic.core.loop.LoopIds
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.loop.LoopStart
 import com.ditchoom.socket.quic.core.loop.OwnBatch
-import com.ditchoom.socket.quic.core.loop.RECEIVE_SLOT_BYTES
 import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.Route
 import com.ditchoom.socket.quic.core.loop.SocketDiedNotice
@@ -78,6 +79,10 @@ internal class ServerSetup(
     private val port: ServerPort,
     private val tls: QuicTlsConfig,
     private val options: QuicOptions,
+    /** What the server advertises it receives, and its connections' discovery probes up to. */
+    private val ceiling: ReceiveCeiling,
+    /** The largest datagram the server's buffers hold. */
+    private val datagrams: DatagramClass,
     private val factory: BufferFactory,
     private val api: QuicheApi,
     private val readPolicy: ReadPolicy,
@@ -120,14 +125,14 @@ internal class ServerSetup(
 
     /** Builds the server, telling [moved] each time what the setup opened passes to a new owner. */
     private fun opened(moved: (SetupOwner) -> Unit): CoreServer {
-        val limits = BatchLimits(maxDatagrams = MAX_BATCH, maxDatagramSize = MAX_DATAGRAM)
-        val callerLimits = BatchLimits(maxDatagrams = CALLER_BATCH, maxDatagramSize = MAX_DATAGRAM)
+        val limits = BatchLimits(maxDatagrams = MAX_BATCH, maxDatagramSize = datagrams.bytes)
+        val callerLimits = BatchLimits(maxDatagrams = CALLER_BATCH, maxDatagramSize = datagrams.bytes)
         val send = SendBatch(memory.native(limits.maxDatagrams * limits.maxDatagramSize), limits)
         val lanes =
             port.lanesOf(sends.laneCount(CALLER_LANES)) { i ->
-                CallerSend(i, SendBatch(memory.native(callerLimits.maxDatagrams * MAX_DATAGRAM), callerLimits, lane = i + 1))
+                CallerSend(i, SendBatch(memory.native(callerLimits.maxDatagrams * datagrams.bytes), callerLimits, lane = i + 1))
             }
-        val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(RECEIVE_SLOT_BYTES)) }
+        val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(datagrams.receiveSlotBytes)) }
         val backlog = InitialBacklog(config.admission.backlog) { chunkOf(InitialBacklog.CHUNK_BYTES) }
         val scratch =
             DemuxScratch(
@@ -164,7 +169,7 @@ internal class ServerSetup(
         moved(SetupOwner.Polled(memory, poller))
         val quicheConfig = api.configNew(QUIC_V1)
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
-        configureServer(api, quicheConfig, tls, options, factory, handshake)
+        configureServer(api, quicheConfig, tls, options, factory, handshake, ceiling)
         val socket = port.open(loopIo, memory, buffers, batching, limits.maxDatagrams, factory)
         val sends = listOf(send.storage) + lanes.storages()
         // The plan is made before the listener's table: its slots are the sockets the bounds and descriptors left allow.
@@ -237,7 +242,7 @@ internal class ServerSetup(
                 ),
                 factory,
                 config.flight,
-                memory.loopMemory(config.flightArenaBytes),
+                memory.loopMemory(config.flightArenaBytes, datagrams),
                 loop.port,
                 sendPort,
                 clock,

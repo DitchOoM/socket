@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.applyQuicOptions
 import com.ditchoom.socket.quic.applySessionTicketKeys
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
@@ -21,6 +22,7 @@ internal fun configureServer(
     options: QuicOptions,
     factory: BufferFactory,
     handshake: HandshakeRule,
+    ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ) {
     nullTerminated(tls.certChainPath, factory).use { api.configLoadCertChainFromPemFile(quicheConfig, addressOf(it)) }
     nullTerminated(tls.privKeyPath, factory).use { api.configLoadPrivKeyFromPemFile(quicheConfig, addressOf(it)) }
@@ -28,7 +30,7 @@ internal fun configureServer(
         options.applicationProtocols,
         factory,
     ).use { api.configSetApplicationProtos(quicheConfig, addressOf(it), it.remaining()) }
-    applyQuicOptions(options.forQuiche(QuicRole.Server), ApiQuicConfigCalls(api, quicheConfig), QuicRole.Server)
+    applyQuicOptions(options.forQuiche(QuicRole.Server), ApiQuicConfigCalls(api, quicheConfig), QuicRole.Server, ceiling)
     handshake.applyTo(api, quicheConfig)
     api.applySessionTicketKeys(quicheConfig, tls.sessionTicketKeys, factory)
 }

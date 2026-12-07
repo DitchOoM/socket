@@ -29,6 +29,7 @@ import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.PathCeiling
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketReport
 import com.ditchoom.socket.quic.core.udp.listForFailures
@@ -154,6 +155,8 @@ internal suspend fun coreServe(
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     sends: SendRule = sendRuleOfThisRuntime,
     starter: (Loop, String) -> LoopStart = ::startLoop,
+    /** The ceiling of the interface an address is on: the host's table, which a test replaces with the link it builds. */
+    pathCeiling: (PathKey) -> PathCeiling = laneMtus::ceilingOf,
 ): CoreServer =
     coreServe(
         ServerPort.Bound(bind),
@@ -174,6 +177,7 @@ internal suspend fun coreServe(
         mismatch,
         sends,
         starter,
+        pathCeiling,
     )
 
 /**
@@ -213,14 +217,21 @@ private suspend fun coreServe(
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     sends: SendRule = sendRuleOfThisRuntime,
     starter: (Loop, String) -> LoopStart = ::startLoop,
+    pathCeiling: (PathKey) -> PathCeiling = laneMtus::ceilingOf,
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = RadioSource.None).orRefuse()
     return withContext(setupLane) {
+        // The address served on bounds every connection's datagrams: its interface's ceiling, or the largest
+        // interface's for a wildcard. Each connection's discovery finds what its own path carries below it.
+        val path = pathCeiling(port.localKey())
+        val datagrams = options.datagramsOn(datagramSize, path)
         ServerSetup(
             port,
             tls,
             options.sizedBy(datagramSize),
+            options.ceilingOn(datagramSize, path, datagrams),
+            datagrams,
             factory,
             api,
             readPolicy,

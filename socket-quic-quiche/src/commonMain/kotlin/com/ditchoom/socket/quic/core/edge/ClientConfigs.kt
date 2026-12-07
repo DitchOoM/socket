@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.loadTrustAnchors
@@ -69,9 +70,10 @@ internal data class ClientConfigPlan(
 internal fun clientConfigPlan(
     options: QuicOptions,
     handshake: HandshakeRule,
+    ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ): ClientConfigPlan {
     val recording = RecordedCalls()
-    applyClientOptions(options.forQuiche(QuicRole.Client), recording)
+    applyClientOptions(options.forQuiche(QuicRole.Client), recording, ceiling)
     return ClientConfigPlan(recording.calls(), offeredAlpn(options), options.trustedCaCertificatesPem, handshake.priorNanos())
 }
 
@@ -81,11 +83,12 @@ internal fun buildClientConfig(
     options: QuicOptions,
     handshake: HandshakeRule,
     factory: BufferFactory,
+    ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ): QuicheConfig {
     val config = api.configNew(QUIC_V1)
     return runCatching {
         encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
-        applyClientOptions(options.forQuiche(QuicRole.Client), ApiQuicConfigCalls(api, config))
+        applyClientOptions(options.forQuiche(QuicRole.Client), ApiQuicConfigCalls(api, config), ceiling)
         handshake.applyTo(api, config)
         loadTrustAnchors(api, config, options, factory)
         config

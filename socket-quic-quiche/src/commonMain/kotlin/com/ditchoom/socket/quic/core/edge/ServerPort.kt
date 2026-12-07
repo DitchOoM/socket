@@ -23,6 +23,13 @@ internal sealed interface ServerPort {
     ) : ServerPort
 }
 
+/** The address a server on [this] port is reached at: the one it binds, or the lent channel's. */
+internal fun ServerPort.localKey(): PathKey =
+    when (this) {
+        is ServerPort.Bound -> bind
+        is ServerPort.Lent -> channel.local.toPathKey()
+    }
+
 /** The socket a server on [this] port serves on: unconnected, bound on [io]'s stack, or the lent channel. */
 internal fun ServerPort.open(
     io: LoopIo,
