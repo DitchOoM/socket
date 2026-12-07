@@ -229,6 +229,8 @@ class LinuxServerSocket internal constructor(
                             listening.value = 0
                             null
                         }
+                        // No descriptor for the connection: named, not "none ready", which asked again at once.
+                        EMFILE, ENFILE -> throw mapErrnoToException(err, "accept")
                         else -> {
                             // Other error - could throw or return null
                             null

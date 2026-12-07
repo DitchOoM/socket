@@ -25,6 +25,8 @@ import kotlinx.coroutines.sync.withLock
 import platform.Network.nw_connection_t
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNRESET
+import platform.posix.EMFILE
+import platform.posix.ENFILE
 import platform.posix.EPIPE
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
@@ -270,6 +272,7 @@ open class NWSocketWrapper(
     }
 
     companion object {
+        @OptIn(InternalSocketApi::class)
         fun mapSocketException(
             errorDomain: Int,
             errorString: String?,
@@ -283,6 +286,11 @@ open class NWSocketWrapper(
                 when (errorCode) {
                     ECONNRESET, ECONNABORTED -> return SocketClosedException.ConnectionReset(message)
                     EPIPE -> return SocketClosedException.BrokenPipe(message)
+                    EMFILE, ENFILE -> {
+                        val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
+                        val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
+                        return SocketConnectionException.Other(reason, "$message: ${exhaustion.description}")
+                    }
                 }
             }
             return when (errorDomain) {

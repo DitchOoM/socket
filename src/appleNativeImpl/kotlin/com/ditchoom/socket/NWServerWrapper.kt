@@ -179,7 +179,7 @@ class NWServerWrapper(
                             3 -> { // failed: a port held by another socket is POSIX EADDRINUSE
                                 listenerReady = false
                                 if (settled.compareAndSet(0, 1)) {
-                                    val error = NWSocketWrapper.mapSocketException(errorDomain, errorDesc)
+                                    val error = NWSocketWrapper.mapSocketException(errorDomain, errorDesc, errorCode = errorCode)
                                     val inUse = errorDomain == SocketErrorTypePosix && errorCode == EADDRINUSE
                                     continuation.resume(ListenStart.Failed(error, inUse))
                                 } else {
