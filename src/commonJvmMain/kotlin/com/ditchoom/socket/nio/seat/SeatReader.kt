@@ -23,6 +23,10 @@ import kotlin.time.Duration
  * A seat's read side. A read takes bytes read ahead, else reads the channel inline (no loop, no hand-off) and only
  * when nothing is there waits for the loop, which reads into a pooled buffer, parks it as read ahead and wakes the
  * reader to take it. One reader at a time (the socket's read mutex); the loop's side runs only on the loop.
+ *
+ * Read interest stays on after a delivery, so the next wait (a request's reply, say) costs no hop to the loop; the
+ * loop drops it only when the channel turns readable with nobody owed the bytes, and the state records that
+ * ([ReadState.Idle.Unarmed]), so the next wait asks for it again.
  */
 internal class SeatReader(
     private val channel: ChannelRead,
@@ -31,8 +35,9 @@ internal class SeatReader(
     private val wake: Wake = Wake.OffThisThread,
     private val deadlines: ReadDeadlines = ReadDeadlines.None,
 ) {
-    private val state = AtomicReference<ReadState>(ReadState.Idle)
-    private val ahead = ReadState.Ahead()
+    private val state = AtomicReference<ReadState>(ReadState.Idle.Unarmed)
+    private val aheadArmed = ReadState.Ahead(ReadState.Idle.Armed)
+    private val aheadUnarmed = ReadState.Ahead(ReadState.Idle.Unarmed)
 
     /** The latest deadline that expired a wait, by the due it named; only the loop writes it. */
     @Volatile
@@ -67,9 +72,9 @@ internal class SeatReader(
             when (val now = state.get()) {
                 is ReadState.Ahead -> {
                     val bytes = now.buffer
-                    if (state.compareAndSet(now, ReadState.Idle)) return bytes
+                    if (state.compareAndSet(now, now.then)) return bytes
                 }
-                ReadState.Idle -> return readInline() ?: continue
+                is ReadState.Idle -> return readInline() ?: continue
                 ReadState.Abandoned -> awaitLoop()
                 ReadState.Finished -> throw eof()
                 is ReadState.Failed -> throw now.cause
@@ -131,10 +136,10 @@ internal class SeatReader(
         val waiting = if (finite) ReadState.Timed(cont, waitDue) else ReadState.Waiting(cont)
         while (true) {
             when (val now = state.get()) {
-                // Idle arms read interest; Abandoned has it armed still.
-                ReadState.Idle, ReadState.Abandoned ->
+                // Only Unarmed asks for read interest; Armed and Abandoned have it on still.
+                is ReadState.Idle, ReadState.Abandoned ->
                     if (state.compareAndSet(now, waiting)) {
-                        if (now === ReadState.Idle) loopSide.armRead()
+                        if (now === ReadState.Idle.Unarmed) loopSide.armRead()
                         // Armed only once the wait is published: a deadline that fires finds it.
                         if (finite) deadlines.arm(waitDue)
                         return
@@ -164,13 +169,28 @@ internal class SeatReader(
         }
     }
 
-    /** Loop thread: the channel is readable. Returns whether read interest stays on (someone still wants bytes). */
+    /**
+     * Loop thread: the channel is readable. Returns whether read interest stays on: after a delivery it does (the
+     * reader will likely wait again); readiness with nobody owed the bytes turns it off, recorded in the state first,
+     * so a wait published after that asks for it again and a wait published before it is read for here.
+     */
     fun readable(): Boolean {
-        when (state.get()) {
-            is ReadState.Waiting, ReadState.Abandoned -> Unit
-            // Stale readiness: nobody asked, so the loop leaves the channel to the reader.
-            else -> return false
+        while (true) {
+            when (val now = state.get()) {
+                is ReadState.Waiting, ReadState.Abandoned -> return readFor()
+                // Nobody asked: the loop leaves the channel to the reader, and the reader's next wait arms again.
+                ReadState.Idle.Armed -> if (state.compareAndSet(now, ReadState.Idle.Unarmed)) return false
+                aheadArmed -> {
+                    aheadUnarmed.buffer = aheadArmed.buffer
+                    if (state.compareAndSet(now, aheadUnarmed)) return false
+                }
+                ReadState.Idle.Unarmed, is ReadState.Ahead, ReadState.Finished, is ReadState.Failed -> return false
+            }
         }
+    }
+
+    /** Loop thread: reads for the reader that waits or gave up. Returns whether read interest stays on. */
+    private fun readFor(): Boolean {
         val buffer = buffers.take()
         val n =
             try {
@@ -189,29 +209,37 @@ internal class SeatReader(
             end(ReadState.Finished)
             return false
         }
+        // A full chunk likely left more queued: the reader takes it inline, so interest goes off rather than wake the
+        // loop again for bytes the reader will have taken. A short one drained the channel: interest stays for the next wait.
+        val ahead = if (n < buffer.capacity) aheadArmed else aheadUnarmed
         buffer.resetForRead()
-        deliver(buffer)
-        return false
+        return deliver(buffer, ahead) && ahead === aheadArmed
     }
 
-    /** Loop thread: parks [buffer] read ahead and wakes a waiting reader, which takes it itself. */
-    private fun deliver(buffer: PlatformBuffer) {
+    /**
+     * Loop thread: parks [buffer] read ahead in [ahead] and wakes a waiting reader, which takes it itself. Returns
+     * false when the seat had closed meanwhile and the bytes were dropped.
+     */
+    private fun deliver(
+        buffer: PlatformBuffer,
+        ahead: ReadState.Ahead,
+    ): Boolean {
         while (true) {
             when (val now = state.get()) {
                 is ReadState.Waiting, ReadState.Abandoned -> {
                     ahead.buffer = buffer
                     if (state.compareAndSet(now, ahead)) {
                         if (now is ReadState.Waiting) wake.wake(now.reader)
-                        return
+                        return true
                     }
                 }
                 // Closed meanwhile: nobody will take these bytes.
                 ReadState.Finished, is ReadState.Failed -> {
                     buffer.freeNativeMemory()
-                    return
+                    return false
                 }
                 // Only a reader leaves Ahead for Idle, and the loop reads only while one is owed bytes: never these.
-                ReadState.Idle, is ReadState.Ahead -> throw ReadOutOfTurn()
+                is ReadState.Idle, is ReadState.Ahead -> throw ReadOutOfTurn()
             }
         }
     }

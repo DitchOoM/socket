@@ -19,29 +19,25 @@ import java.nio.channels.SocketChannel
 
 /** Which JVM TCP transport `allocate()` builds. Internal: `-Dsocket.jvm.tcp=loop|nio2` chooses; callers never see it. */
 internal enum class JvmTcpTransport {
-    /** Non-blocking NIO seated on the shared owned loops ([TcpSeat]): the default on Linux and macOS. */
+    /** Non-blocking NIO seated on the shared owned loops ([TcpSeat]): the default on Linux, macOS and Android. */
     OwnedLoop,
 
     /**
-     * NIO2 asynchronous channels where the runtime has them (else NIO, as `useNioBlocking` says): the default on Android,
-     * Windows and every other JVM, and the fallback where the loop is the default.
+     * NIO2 asynchronous channels where the runtime has them (else NIO, as `useNioBlocking` says): the default on Windows
+     * and every other JVM, and the fallback where the loop is the default.
      */
     Nio2,
     ;
 
     internal companion object {
         /**
-         * The default on [osName] (`os.name`) and [vmName] (`java.vm.name`). The loop on Linux and macOS, where it
-         * measured faster on every throughput and latency row (12-06: Linux 1.4–1.8× throughput, 0.77× round trip;
-         * macOS 1.75× many-connection ops at a tenth of the CPU). Android reports `os.name` Linux, so it is told apart
-         * by its VM: there the loop's round trip measured 1.21–1.24× slower, so NIO2 stays. Windows was not measured.
+         * The default on [osName] (`os.name`). The loop on Linux and macOS, where it measured faster on every throughput
+         * and latency row (12-06: Linux 1.4–1.8× throughput, 0.77× round trip; macOS 1.75× many-connection ops at a
+         * tenth of the CPU), and on Android, which reports `os.name` Linux, once its read interest stayed armed (12-07,
+         * Pixel: 0.82× 64 B round trip, 1.5–1.6× many-connection ops at 0.6× the CPU). Windows was not measured.
          */
-        fun defaultFor(
-            osName: String,
-            vmName: String,
-        ): JvmTcpTransport =
+        fun defaultFor(osName: String): JvmTcpTransport =
             when {
-                vmName.contains("Dalvik", ignoreCase = true) -> Nio2
                 osName == "Linux" -> OwnedLoop
                 osName.startsWith("Mac OS", ignoreCase = true) -> OwnedLoop
                 else -> Nio2
@@ -56,7 +52,7 @@ internal enum class JvmTcpTransport {
             }
 
         val platformDefault: JvmTcpTransport by lazy(LazyThreadSafetyMode.PUBLICATION) {
-            defaultFor(System.getProperty("os.name").orEmpty(), System.getProperty("java.vm.name").orEmpty())
+            defaultFor(System.getProperty("os.name").orEmpty())
         }
     }
 }

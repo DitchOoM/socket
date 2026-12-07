@@ -58,8 +58,9 @@ internal class RecordedDeadlines : ReadDeadlines {
  * failed but the close; the arm task was never queued twice; and no read waits with read interest off, no arm queued
  * and nothing left to run (stranded).
  *
- * Two controls MUST fail, or this check no longer reaches what they broke: [ClaimsWhatItSaw] (the wait before
- * `a90508af2`) and [HandsBytesAcrossTheResume] (the loop's hand-off before the M2 fix).
+ * Three controls MUST fail, or this check no longer reaches what they broke: [ClaimsWhatItSaw] (the wait before
+ * `a90508af2`), [HandsBytesAcrossTheResume] (the loop's hand-off before the M2 fix) and [TrustsAStaleArmedFlag] (read
+ * interest kept across deliveries, with the wait deciding from a look taken before it is published).
  */
 abstract class SeatReaderModel {
     private val channel = ScriptedChannel()
@@ -345,10 +346,59 @@ private fun options(): ModelCheckingOptions =
             }
         }
 
+class TrustsAStaleArmedFlag : SeatReaderModel() {
+    override fun reader(
+        channel: ChannelRead,
+        chunks: ChunkSource,
+        arms: ReadInterest,
+        deadlines: RecordedDeadlines,
+    ): ModelledReader = Old(OldSeatReader(channel, chunks, arms, OldReading.TrustsAnArmedFlag))
+}
+
+/**
+ * Read interest kept across a delivery: the first read waited and the loop delivered to it, so interest is on. The
+ * next read finds nothing inline and waits while the loop sees the channel readable with nobody owed the bytes and drops
+ * interest: the wait must still end up with interest on or an arm queued.
+ */
+private fun ModelCheckingOptions.withTheKeptInterestRace(): ModelCheckingOptions =
+    addCustomScenario {
+        initial {
+            actor(SeatReaderModel::startRead)
+            actor(SeatReaderModel::loopTurn)
+            actor(SeatReaderModel::send)
+            actor(SeatReaderModel::loopTurn)
+            actor(SeatReaderModel::runReader)
+        }
+        parallel {
+            thread {
+                actor(SeatReaderModel::startRead)
+                actor(SeatReaderModel::runReader)
+            }
+            thread {
+                actor(SeatReaderModel::loopTurn)
+                actor(SeatReaderModel::loopTurn)
+            }
+            thread { actor(SeatReaderModel::send) }
+        }
+    }
+
 class SeatReaderLincheckTest {
     @Test
     fun readsCancelsDeliveriesAndACloseLoseDoubleAndStrandNothing() {
-        options().check(SeatReaderHonestModel::class.java)
+        options().withTheKeptInterestRace().check(SeatReaderHonestModel::class.java)
+    }
+
+    @Test
+    fun aWaitThatTrustsAnArmedFlagReadBeforeItWasPublishedStrands() {
+        val failure =
+            assertFailsWith<LincheckAssertionError> {
+                ModelCheckingOptions()
+                    .iterations(0)
+                    .invocationsPerIteration(5000)
+                    .withTheKeptInterestRace()
+                    .check(TrustsAStaleArmedFlag::class.java)
+            }
+        assertContains(failure.message.orEmpty(), "stranded")
     }
 
     @Test

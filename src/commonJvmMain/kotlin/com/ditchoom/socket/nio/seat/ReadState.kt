@@ -10,8 +10,18 @@ import kotlinx.coroutines.CancellableContinuation
  * thread: a wake carries no bytes, so a reader cancelled after it was woken loses none.
  */
 internal sealed interface ReadState {
-    /** Nobody waits and nothing is read ahead: the next read reads the channel on its own thread. */
-    data object Idle : ReadState
+    /**
+     * Nobody waits and nothing is read ahead: the next read reads the channel on its own thread. Which [Idle] it is
+     * says whether the loop has read interest on, so a reader that has to wait knows, in the same compare-and-set that
+     * publishes its wait, whether it must ask the loop for interest.
+     */
+    sealed interface Idle : ReadState {
+        /** Read interest is on: a wait asks the loop for nothing, and the loop reads for it once bytes come. */
+        data object Armed : Idle
+
+        /** Read interest is off (the loop dropped it, or never had it): a wait asks the loop to turn it on. */
+        data object Unarmed : Idle
+    }
 
     /** A reader waits; the loop reads for it when the channel is readable, and wakes it. */
     open class Waiting(
@@ -31,11 +41,14 @@ internal sealed interface ReadState {
     data object Abandoned : ReadState
 
     /**
-     * Bytes the loop read: the next read takes them. A seat has one, reused for every delivery (so the loop delivers
-     * with nothing allocated): only the loop fills it, while the state is [Waiting] or [Abandoned], and the
-     * compare-and-set that publishes it orders the fill before any read of it.
+     * Bytes the loop read: the next read takes them, and leaves the state [then]. A seat has two, one per [Idle], each
+     * reused for every delivery (so the loop delivers with nothing allocated): only the loop fills one, while the state
+     * is [Waiting], [Abandoned] or the other [Ahead], and the compare-and-set that publishes it orders the fill before
+     * any read of it.
      */
-    class Ahead : ReadState {
+    class Ahead(
+        val then: Idle,
+    ) : ReadState {
         lateinit var buffer: PlatformBuffer
     }
 
