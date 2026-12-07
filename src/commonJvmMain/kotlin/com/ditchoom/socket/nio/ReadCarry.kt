@@ -27,15 +27,9 @@ internal class ReadCarry {
                 State.Empty -> read()
                 State.Closed -> throw closed()
             }
-        val from = (bytes.unwrapFully() as BaseJvmBuffer).byteBuffer
-        val to = into.byteBuffer
-        val n = minOf(to.remaining(), from.remaining())
-        val limit = from.limit()
-        from.limit(from.position() + n)
-        to.put(from)
-        from.limit(limit)
+        val n = bytes.moveInto(into)
         // Kept for the next raw read, unless a close came meanwhile: then nobody will take them.
-        if (!from.hasRemaining() || !state.compareAndSet(State.Empty, State.Held(bytes))) bytes.freeNativeMemory()
+        if (!bytes.hasRemaining() || !state.compareAndSet(State.Empty, State.Held(bytes))) bytes.freeNativeMemory()
         return n
     }
 
@@ -59,4 +53,16 @@ internal class ReadCarry {
         /** The socket closed: bytes kept were freed, and nothing is kept from now. */
         data object Closed : State
     }
+}
+
+/** Moves as many bytes as fit from this buffer into [into], advancing both; returns how many. */
+internal fun PlatformBuffer.moveInto(into: BaseJvmBuffer): Int {
+    val from = (unwrapFully() as BaseJvmBuffer).byteBuffer
+    val to = into.byteBuffer
+    val n = minOf(to.remaining(), from.remaining())
+    val limit = from.limit()
+    from.limit(from.position() + n)
+    to.put(from)
+    from.limit(limit)
+    return n
 }
