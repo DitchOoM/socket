@@ -3,11 +3,9 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.testkit.trace.FlightSide
 import com.ditchoom.socket.testkit.trace.LiveAnswer
 import com.ditchoom.socket.testkit.trace.LiveFlight
@@ -67,7 +65,7 @@ private class RingAsk(
     }
 
     override fun gone(end: ConnEnd) {
-        answer.store(LiveRead.Answered("ended (${publicEndOf(end).describe()}) before its ring was read: op trail only", ops))
+        answer.store(LiveRead.Answered("ended (${end.describe()}) before its ring was read: op trail only", ops))
     }
 }
 
@@ -75,8 +73,8 @@ private class RingAsk(
 private fun nameOf(life: Life): String =
     when (life) {
         is Life.Running -> "Running"
-        is Life.Flushing -> "Flushing (${publicEndOf(life.end).describe()})"
-        is Life.Handed -> "Handed (${publicEndOf(life.end).describe()})"
-        is Life.Lingering -> "Lingering (${publicEndOf(life.end).describe()})"
-        is Life.Ended -> "Ended (${publicEndOf(life.end).describe()})"
+        is Life.Flushing -> "Flushing (${life.end.describe()})"
+        is Life.Handed -> "Handed (${life.end.describe()})"
+        is Life.Lingering -> "Lingering (${life.end.describe()})"
+        is Life.Ended -> "Ended (${life.end.describe()})"
     }

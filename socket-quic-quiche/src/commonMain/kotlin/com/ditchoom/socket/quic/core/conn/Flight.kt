@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.core.conn
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.core.edge.publicEndOf
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.DriverActions
@@ -14,7 +13,6 @@ import com.ditchoom.socket.quic.core.observe.OpTrail
 import com.ditchoom.socket.quic.core.observe.sendAt
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.NativeBytes
-import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.testkit.trace.EndedFlight
 import com.ditchoom.socket.testkit.trace.Evidence
@@ -170,7 +168,7 @@ internal class ConnFlight(
                     QuicRole.Client -> FlightSide.Client
                     QuicRole.Server -> FlightSide.Server
                 }
-            FlightEvidence.add(EndedFlight(side, events, publicEndOf(end).describe()))
+            FlightEvidence.add(EndedFlight(side, events, end.describe()))
         }
     }
 
