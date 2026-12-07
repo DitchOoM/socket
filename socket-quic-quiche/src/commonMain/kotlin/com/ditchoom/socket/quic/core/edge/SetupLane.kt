@@ -1,14 +1,11 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.socket.quic.HandshakeBudget
-import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
-import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.core.loop.DEFAULT_CLIENT_LOOPS
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.loop.Loops
@@ -98,6 +95,9 @@ internal fun acceptedTraceCapture(options: QuicOptions): TraceCapture =
 internal class OnSetupLane private constructor() : SetupLaneProof() {
     /** The configs kept, least recently used first. */
     private val configs = LinkedHashMap<ConfigKey, SharedConfig>()
+
+    /** The routes probed on the lane, which a herd of connects to one peer shares. */
+    val routes = RouteAnswers()
 
     /** What the lane has loaded of the process's runtime, read and written only on the lane. */
     private var loaded: Loaded = Loaded.NotYet
@@ -245,56 +245,4 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         /** The client configs kept: one per distinct plan in use, and the bound on what a process holds. */
         const val CONFIGS_KEPT = 16
     }
-}
-
-/**
- * A client connection set up on the [setupLane] and not yet started: nothing has been sent. Its caller [start]s it, off
- * the lane; one whose caller left is [release]d where the lane hands it over.
- */
-internal class UnstartedClient(
-    val client: StartedClient,
-    private val parts: ClientParts,
-    private val watch: () -> Unit,
-) {
-    /** Places the connection on its loop, which sends its first flight, and starts what follows its network. */
-    fun start() {
-        parts.start()
-        watch()
-    }
-
-    /** Ends a connection that was never started: the server's chain is let go, and the parts are freed here. */
-    fun release() {
-        client.letGo()
-        parts.releaseUnstarted()
-    }
-}
-
-/** A client connection set up on the [setupLane]; its handshake is still to complete once it is started. */
-internal class StartedClient(
-    val client: CoreClient,
-    private val offer: Offer,
-    private val check: ServerCheck,
-) {
-    /**
-     * On the caller's own context, so neither its early data nor a verifier runs on the lane: parks until the handshake
-     * completes and the server passed its check, running the [options]' early-data block where [ServerCheck.connected]
-     * says.
-     */
-    suspend fun established(
-        serverName: String,
-        options: QuicOptions,
-        budget: HandshakeBudget,
-    ): CoreClient {
-        check.connected(options.resumption, offer, serverName, options, budget)
-        return client
-    }
-
-    /** Ends a connection whose connect failed or was cancelled after it started; the server's chain is let go. */
-    fun abandon() {
-        check.letGo()
-        client.connection.closeNow(QuicError.NoError)
-    }
-
-    /** Lets go of the server's chain of a connection never started. */
-    fun letGo() = check.letGo()
 }
