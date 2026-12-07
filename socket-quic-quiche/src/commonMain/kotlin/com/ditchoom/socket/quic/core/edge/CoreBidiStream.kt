@@ -9,16 +9,15 @@ internal class CoreBidiStream(
     override val send: CoreSendStream,
     override val receive: CoreReceiveStream,
 ) : QuicStream,
-    CoreIncoming,
-    PlainStream {
+    CoreIncoming {
     override val id: QuicStreamId get() = send.id
 
     /** Open while either direction is. */
-    override fun plainState(): PlainState =
+    fun plainState(): PlainState =
         if (send.plainState() == PlainState.Open || receive.readState() == PlainState.Open) PlainState.Open else PlainState.Done
 
     /** Its block ended: an open sending direction is reset, a receiving one not read to its end is stopped. */
-    override fun cut() {
+    fun cut() {
         send.cut()
         receive.complete()
     }

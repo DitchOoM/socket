@@ -47,8 +47,7 @@ internal class CoreSendStream(
     connection: CoreConnection,
     private val half: SendHalf,
     private val codes: QuicAbortCodes,
-) : QuicSendStream,
-    PlainStream {
+) : QuicSendStream {
     /** The stream's send queue; its receive direction listens to it for room. */
     val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate())
 
@@ -216,10 +215,10 @@ internal class CoreSendStream(
         }}; ${outbox.report()}"
 
     /** Whether this direction is still open: not finished, reset or failed. */
-    override fun plainState(): PlainState = if (verdict.load() is Verdict.Writing && outbox.isOpen()) PlainState.Open else PlainState.Done
+    fun plainState(): PlainState = if (verdict.load() is Verdict.Writing && outbox.isOpen()) PlainState.Open else PlainState.Done
 
     /** Its block ended with this direction open: it is reset with [QuicAbortCodes.writeCut]. */
-    override fun cut() {
+    fun cut() {
         if (plainState() == PlainState.Open) reset(codes.writeCut)
     }
 

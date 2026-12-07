@@ -4,10 +4,10 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.stream.Retry
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
@@ -42,7 +42,7 @@ class ReadHoldCellTests {
      */
     @Test
     fun aReadParkedBetweenALastLendAndTheSpentCheckKeepsTheStreamUnsettled() =
-        runBlocking {
+        recordedBlocking {
             val hold = HoldModel()
             hold.holds(10)
             val parked = ArrayList<CancellableContinuation<ReadNext>>()
