@@ -345,7 +345,7 @@ Socket builds on the [buffer v4](https://github.com/DitchOoM/buffer) library for
 
 | Platform | Implementation |
 |----------|---------------|
-| JVM 1.8+ | Linux, macOS: non-blocking `SocketChannel` on the library's own selector loops; Windows and others: `AsynchronousSocketChannel` (NIO2). `-Dsocket.jvm.tcp=nio2` or `loop` overrides |
+| JVM 1.8+ | Linux, macOS, Windows: non-blocking `SocketChannel` on the library's own selector loops; other OSes: `AsynchronousSocketChannel` (NIO2). `-Dsocket.jvm.tcp=nio2` or `loop` overrides |
 | Android | Non-blocking `SocketChannel` on the library's own selector loops; `-Dsocket.jvm.tcp=nio2` selects `AsynchronousSocketChannel` (NIO2, API 26+) |
 | iOS/macOS/tvOS/watchOS | `NWConnection` (Network.framework) |
 | Linux (x64/arm64) | `io_uring` (kernel 5.1+, static OpenSSL) |

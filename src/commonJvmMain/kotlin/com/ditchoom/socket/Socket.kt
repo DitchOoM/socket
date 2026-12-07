@@ -22,7 +22,7 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
             }
     }
 
-// The transport is per platform: the owned loops on Linux, macOS and Android, NIO2 on Windows and other JVMs
+// The transport is per platform: the owned loops on Linux, macOS, Android and Windows, NIO2 on other JVMs
 // (`JvmTcpTransport.defaultFor`). `-Dsocket.jvm.tcp=nio2` asks for NIO2 where the loop is the default, `loop` for
 // the loop anywhere. Under NIO2 these per-JVM-process knobs choose further: NIO2 async channel (the default) vs NIO
 // blocking vs non-blocking NIO on the owned loops.
