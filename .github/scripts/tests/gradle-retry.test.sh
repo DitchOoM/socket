@@ -68,6 +68,19 @@ EOF
 sed 's#https://repo\.maven\.apache\.org/maven2#https://maven.pkg.github.com/o/r#g' \
   "$fixtures/central-403" >"$fixtures/other-403"
 
+# Verbatim from run 47905181593 (job 146927886356), timestamps stripped: no route to dl.google.com.
+cat >"$fixtures/no-route" <<'EOF'
+A problem occurred configuring project ':http-json'.
+> Could not resolve all artifacts for configuration 'classpath'.
+   > Could not resolve org.jetbrains.kotlin:kotlin-serialization:2.4.21.
+      > Could not resolve org.jetbrains.kotlin:kotlin-serialization:2.4.21.
+         > Could not get resource 'https://dl.google.com/dl/android/maven2/org/jetbrains/kotlin/kotlin-serialization/2.4.21/kotlin-serialization-2.4.21.pom'.
+            > Could not GET 'https://dl.google.com/dl/android/maven2/org/jetbrains/kotlin/kotlin-serialization/2.4.21/kotlin-serialization-2.4.21.pom'.
+               > Got socket exception during request. It might be caused by SSL misconfiguration
+                  > No route to host
+BUILD FAILED in 45s
+EOF
+
 cat >"$fixtures/central-429" <<'EOF'
             > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.0/kotlin-stdlib-2.4.0.pom'. Received status code 429 from server: Too Many Requests
 EOF
@@ -138,6 +151,9 @@ check "a Central 403 that never clears exhausts the attempts" 1 3 "$RC" "$N" "$O
 
 run "$fixtures/central-429" 1
 check "a Central 429 on a HEAD is retried" 0 2 "$RC" "$N" "$OUT" "transient repository failure"
+
+run "$fixtures/no-route" 1
+check "a repository the runner has no route to is retried" 0 2 "$RC" "$N" "$OUT" "transient repository failure"
 
 run "$fixtures/other-403" 1
 check "a 403 from another repository is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
