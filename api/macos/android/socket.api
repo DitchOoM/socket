@@ -170,6 +170,28 @@ public final class com/ditchoom/socket/CertificateHashPinningFailure$ValidityPer
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/ChainFault : java/lang/Enum {
+	public static final field Expired Lcom/ditchoom/socket/ChainFault;
+	public static final field NameMismatch Lcom/ditchoom/socket/ChainFault;
+	public static final field NotYetValid Lcom/ditchoom/socket/ChainFault;
+	public static final field Other Lcom/ditchoom/socket/ChainFault;
+	public static final field UntrustedIssuer Lcom/ditchoom/socket/ChainFault;
+	public final fun getDescription ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/ChainFault;
+	public static fun values ()[Lcom/ditchoom/socket/ChainFault;
+}
+
+public final class com/ditchoom/socket/ChainVerdict {
+	public fun <init> (Lcom/ditchoom/socket/ChainFault;Lcom/ditchoom/socket/PlatformVerifyError;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getFault ()Lcom/ditchoom/socket/ChainFault;
+	public final fun getPlatformError ()Lcom/ditchoom/socket/PlatformVerifyError;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/ClientSocket : com/ditchoom/socket/SocketController {
 	public static final field Companion Lcom/ditchoom/socket/ClientSocket$Companion;
 }
@@ -257,6 +279,15 @@ public final class com/ditchoom/socket/ConnectionFailureReason$AccessDenied : co
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAccess ()Lcom/ditchoom/socket/NetworkAccess;
 	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/ConnectionFailureReason$DescriptorsExhausted : com/ditchoom/socket/ConnectionFailureReason {
+	public fun <init> (Lcom/ditchoom/socket/DescriptorExhaustion;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getExhaustion ()Lcom/ditchoom/socket/DescriptorExhaustion;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -401,6 +432,69 @@ public final class com/ditchoom/socket/DefaultReconnectionClassifier : com/ditch
 
 public final class com/ditchoom/socket/DefaultReconnectionClassifier$Companion {
 	public final fun isNonRecoverable (Ljava/lang/Throwable;)Z
+}
+
+public abstract interface class com/ditchoom/socket/DescriptorErrno {
+}
+
+public final class com/ditchoom/socket/DescriptorErrno$Exhausted : com/ditchoom/socket/DescriptorErrno {
+	public fun <init> (Lcom/ditchoom/socket/DescriptorExhaustion;)V
+	public final fun getExhaustion ()Lcom/ditchoom/socket/DescriptorExhaustion;
+}
+
+public final class com/ditchoom/socket/DescriptorErrno$Other : com/ditchoom/socket/DescriptorErrno {
+	public static final field INSTANCE Lcom/ditchoom/socket/DescriptorErrno$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/DescriptorExhaustion {
+	public fun <init> (Lcom/ditchoom/socket/DescriptorTable;Lcom/ditchoom/socket/DescriptorLimit;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getLimit ()Lcom/ditchoom/socket/DescriptorLimit;
+	public final fun getTable ()Lcom/ditchoom/socket/DescriptorTable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/DescriptorExhaustionKt {
+	public static final fun descriptorErrnoOf (I)Lcom/ditchoom/socket/DescriptorErrno;
+	public static final fun descriptorExhaustion (Lcom/ditchoom/socket/DescriptorTable;)Lcom/ditchoom/socket/DescriptorExhaustion;
+}
+
+public abstract interface class com/ditchoom/socket/DescriptorLimit {
+	public abstract fun getDescription ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/DescriptorLimit$Soft : com/ditchoom/socket/DescriptorLimit {
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getDescriptors ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/DescriptorLimit$Unreadable : com/ditchoom/socket/DescriptorLimit {
+	public static final field INSTANCE Lcom/ditchoom/socket/DescriptorLimit$Unreadable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/DescriptorLimit_jvmKt {
+	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;)Lcom/ditchoom/socket/DescriptorErrno;
+}
+
+public final class com/ditchoom/socket/DescriptorTable : java/lang/Enum {
+	public static final field Process Lcom/ditchoom/socket/DescriptorTable;
+	public static final field System Lcom/ditchoom/socket/DescriptorTable;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/DescriptorTable;
+	public static fun values ()[Lcom/ditchoom/socket/DescriptorTable;
 }
 
 public abstract interface class com/ditchoom/socket/HostResolver {
@@ -606,6 +700,56 @@ public abstract class com/ditchoom/socket/PlatformIOException : java/io/IOExcept
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 }
 
+public abstract interface class com/ditchoom/socket/PlatformVerifyError {
+	public abstract fun getDescription ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/PlatformVerifyError$SecTrust : com/ditchoom/socket/PlatformVerifyError {
+	public fun <init> (ILjava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
+public final class com/ditchoom/socket/PlatformVerifyError$X509 : com/ditchoom/socket/PlatformVerifyError {
+	public fun <init> (ILjava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
+public final class com/ditchoom/socket/PresentedCertificate {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getIssuer ()Ljava/lang/String;
+	public final fun getSubject ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/PresentedChain {
+	public abstract fun getDescription ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/PresentedChain$Certificates : com/ditchoom/socket/PresentedChain {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getCertificates ()Ljava/util/List;
+	public fun getDescription ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/PresentedChain$NotReported : com/ditchoom/socket/PresentedChain {
+	public static final field INSTANCE Lcom/ditchoom/socket/PresentedChain$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/ProtocolNegotiation {
 }
 
@@ -802,6 +946,16 @@ public final class com/ditchoom/socket/ServerCertificateRejection$CertificateToo
 	public final fun getMaxBytes ()I
 	public final fun getSizeBytes ()I
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/ServerCertificateRejection$ChainNotVerified : com/ditchoom/socket/ServerCertificateRejection {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/ChainVerdict;Lcom/ditchoom/socket/TrustStoreUsed;Lcom/ditchoom/socket/PresentedChain;)V
+	public final fun getChain ()Lcom/ditchoom/socket/PresentedChain;
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getServerName ()Ljava/lang/String;
+	public final fun getTrustStore ()Lcom/ditchoom/socket/TrustStoreUsed;
+	public final fun getVerdict ()Lcom/ditchoom/socket/ChainVerdict;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1260,6 +1414,40 @@ public final class com/ditchoom/socket/TransportsExhausted : com/ditchoom/socket
 	public final fun getFailures ()Ljava/util/List;
 	public final fun getHost ()Ljava/lang/String;
 	public final fun getPort ()I
+}
+
+public abstract interface class com/ditchoom/socket/TrustStoreUsed {
+	public abstract fun getDescription ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/TrustStoreUsed$CaFile : com/ditchoom/socket/TrustStoreUsed {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;I)V
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getDirectory ()Ljava/lang/String;
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getRoots ()I
+}
+
+public final class com/ditchoom/socket/TrustStoreUsed$DefaultPaths : com/ditchoom/socket/TrustStoreUsed {
+	public fun <init> (I)V
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getRoots ()I
+}
+
+public final class com/ditchoom/socket/TrustStoreUsed$NotReported : com/ditchoom/socket/TrustStoreUsed {
+	public static final field INSTANCE Lcom/ditchoom/socket/TrustStoreUsed$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/TrustStoreUsed$SystemAnchors : com/ditchoom/socket/TrustStoreUsed {
+	public static final field INSTANCE Lcom/ditchoom/socket/TrustStoreUsed$SystemAnchors;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/socket/nio/BaseClientSocket : com/ditchoom/socket/nio/ByteBufferClientSocket {
