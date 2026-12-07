@@ -251,9 +251,13 @@ internal class HeadScanner(
         while (vs < le && isWs(b[vs].toInt())) vs++
         var ve = le
         while (ve > vs && isWs(b[ve - 1].toInt())) ve--
-        for (j in vs until ve) {
+        var j = vs
+        // Eight octets a read while none is a control or DEL (the common value), then one by one.
+        while (j + 8 <= ve && plainOctets(b.getLong(j))) j += 8
+        while (j < ve) {
             val c = b[j].toInt() and 0xFF
             if (!Syntax.isFieldValueOctet(c)) return if (c == CR) V.BARE_CR else V.FIELD_VALUE
+            j++
         }
         if (fields.count == limits.maxFields) return V.OVER_FIELDS
         fields.add(FieldNames.idOf(b, ls, nameEnd), ls - base, nameEnd - base, vs - base, ve - base)
@@ -433,4 +437,19 @@ internal class HeadScanner(
             return -1
         }
     }
+}
+
+private const val ONES = 0x0101010101010101L
+private const val HIGHS = -0x7F7F7F7F7F7F7F80L // 0x8080808080808080
+
+/**
+ * Whether none of the eight octets of [word] is below SP or DEL, in either byte order: every such word is field value
+ * octets. A word this answers false for may still be valid (HTAB) and is checked octet by octet.
+ */
+internal fun plainOctets(word: Long): Boolean {
+    // An octet below 0x20, or (after xor with DEL) zero, sets its high bit here; obs-text (0x80+) never does.
+    val below = (word - ONES * HeadScanner.SP) and word.inv() and HIGHS
+    val del = word xor (ONES * 0x7F)
+    val isDel = (del - ONES) and del.inv() and HIGHS
+    return (below or isDel) == 0L
 }

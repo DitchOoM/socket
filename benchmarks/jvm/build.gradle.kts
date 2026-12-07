@@ -77,6 +77,7 @@ dependencies {
     implementation(project(":socket-http3"))
     implementation(project(":sans-io"))
     implementation(project(":sans-io-call"))
+    implementation(project(":http"))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
     implementation(libs.buffer.flow)
@@ -261,6 +262,15 @@ tasks.register<JavaExec>("multiConnectionLoad") {
     }
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(benchLauncherVersion)) })
     outputs.upToDateWhen { false }
+}
+
+// HttpRequestLoad's classes and runtime classpath in one directory (build/http-load/lib), for a run on another machine:
+// `java -cp 'lib/*' com.ditchoom.socket.benchmark.HttpRequestLoadKt <host> <port> <path> [c] [warm s] [measure s] [rounds]`.
+tasks.register<Sync>("httpLoadDist") {
+    description = "HttpRequestLoad and its runtime classpath, copied to build/http-load/lib."
+    from(tasks.named("jar"))
+    from(configurations.runtimeClasspath.map { cp -> cp.filter { it.name.endsWith(".jar") && !it.isComparisonJar() } })
+    into(layout.buildDirectory.dir("http-load/lib"))
 }
 
 // The run tasks are JavaExec; JMH forks inherit the host VM's input arguments, so these reach every
