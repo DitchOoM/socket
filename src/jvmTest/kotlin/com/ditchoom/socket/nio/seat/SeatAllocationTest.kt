@@ -171,9 +171,19 @@ class SeatAllocationTest {
             listener.close()
         }
         println("caller bytes per read wait: ${callerBytes.min() / WAITS_PER_ROUND} (rounds: ${callerBytes.toList()})")
+        // The most common round, not the least: an allocation that lands just past a round's end is charged to the
+        // next round (Windows run 47743036879: [..., 24560, 24592], summing to exactly 8 × 24576), which pulls the
+        // minimum 16 B under the true cost; a one-off JIT charge pulls a single round over it.
+        val typical =
+            loopBytes
+                .toList()
+                .groupingBy { it }
+                .eachCount()
+                .maxBy { it.value }
+                .key
         assertEquals(
             jdk,
-            loopBytes.min(),
+            typical,
             "loop bytes per round of $WAITS_PER_ROUND read waits: ${loopBytes.toList()}; the JDK's selector alone costs this socket $jdk",
         )
         return jdk
