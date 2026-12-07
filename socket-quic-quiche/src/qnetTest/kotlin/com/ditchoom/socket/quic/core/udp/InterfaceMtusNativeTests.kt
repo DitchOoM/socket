@@ -9,7 +9,7 @@ class InterfaceMtusNativeTests {
     @Test
     fun theLoopbackInterfaceIsReadWithItsMtu() {
         val read = scanInterfaceMtus()
-        val loopback = read.filter { it.loopback }
+        val loopback = read.filter { it.reach == InterfaceReach.Loopback }
         assertTrue(loopback.isNotEmpty(), "no loopback address in ${read.size} read")
         assertTrue(loopback.all { it.mtu >= 1280 }, "loopback MTUs ${loopback.map { it.mtu }}")
         assertTrue(loopback.any { it.address.family == 4 && it.address.lo == 0x7F00_0001L }, "127.0.0.1 is not among them")

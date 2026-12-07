@@ -377,9 +377,9 @@ class LeverMeasurement {
             LoopSet(
                 MeasureKit.int("MEASURE_CLIENT_LOOPS", 4),
                 stack = NetStack.Native(clientShim, real.waits),
-                // Buffers for the largest datagram the core carries: each connection's path still bounds its own, as on
-                // the process's shared loops, which pick their class by the route.
-                datagrams = DatagramClass.Jumbo,
+                // Jumbo, as the process's shared loops for a loopback or jumbo route; `MEASURE_CLIENT_DATAGRAMS=standard`
+                // is a client on a 1500-byte route, which advertises and probes no further than its options.
+                datagrams = if (MeasureKit.env("MEASURE_CLIENT_DATAGRAMS") == "standard") DatagramClass.Standard else DatagramClass.Jumbo,
             ).also(loops::add)
         val connections = HashMap<Pair<ServerSpec, Int>, QuicConnection>()
 

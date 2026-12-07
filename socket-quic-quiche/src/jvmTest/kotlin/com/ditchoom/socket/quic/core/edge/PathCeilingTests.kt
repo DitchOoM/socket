@@ -1,13 +1,13 @@
-package com.ditchoom.socket.quic.core.udp
+package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ReceiveCeiling
-import com.ditchoom.socket.quic.core.edge.DatagramSize
-import com.ditchoom.socket.quic.core.edge.ceilingOn
-import com.ditchoom.socket.quic.core.edge.datagramsOn
 import com.ditchoom.socket.quic.core.loop.DatagramClass
+import com.ditchoom.socket.quic.core.udp.InterfaceMtu
+import com.ditchoom.socket.quic.core.udp.InterfaceReach
+import com.ditchoom.socket.quic.core.udp.scanInterfaceMtus
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
@@ -53,7 +53,7 @@ class PathCeilingTests {
         assertEquals(1452, payload(mtus.ceilingOf(key("fe80::1"))), "IPv6 on Wi-Fi")
         assertEquals(8972, payload(mtus.ceilingOf(key("0.0.0.0"))), "an IPv4 wildcard: the jumbo LAN")
         assertEquals(1452, payload(mtus.ceilingOf(key("::"))), "an IPv6 wildcard: Wi-Fi")
-        val loopbackOnly = HostMtus { TABLE.filter { it.loopback } }
+        val loopbackOnly = HostMtus { TABLE.filter { it.reach == InterfaceReach.Loopback } }
         assertEquals(9000, payload(loopbackOnly.ceilingOf(key("0.0.0.0"))), "a wildcard on a host with only loopback")
         assertEquals(8972, payload(mtus.ceilingOf(PathKey(6, 0, 0L, 0xFFFF_0A00_0002L))), "an IPv4-mapped address is its IPv4 address")
     }
@@ -117,7 +117,7 @@ class PathCeilingTests {
     @Test
     fun theJdkTableHasTheLoopbackInterface() {
         if (System.getProperty("os.name").startsWith("Windows")) return // Windows reports no MTU for its loopback
-        val loopback = scanInterfaceMtus().filter { it.loopback }
+        val loopback = scanInterfaceMtus().filter { it.reach == InterfaceReach.Loopback }
         assertTrue(loopback.isNotEmpty() && loopback.all { it.mtu >= 1280 }, "loopback MTUs ${loopback.map { it.mtu }}")
     }
 
@@ -130,11 +130,11 @@ class PathCeilingTests {
 
         val TABLE =
             listOf(
-                InterfaceMtu(key("127.0.0.1"), 16384, loopback = true),
-                InterfaceMtu(key("::1"), 16384, loopback = true),
-                InterfaceMtu(key("192.168.1.10"), 1500, loopback = false),
-                InterfaceMtu(key("fe80::1"), 1500, loopback = false),
-                InterfaceMtu(key("10.0.0.2"), 9000, loopback = false),
+                InterfaceMtu(key("127.0.0.1"), 16384, InterfaceReach.Loopback),
+                InterfaceMtu(key("::1"), 16384, InterfaceReach.Loopback),
+                InterfaceMtu(key("192.168.1.10"), 1500, InterfaceReach.LeavesHost),
+                InterfaceMtu(key("fe80::1"), 1500, InterfaceReach.LeavesHost),
+                InterfaceMtu(key("10.0.0.2"), 9000, InterfaceReach.LeavesHost),
             )
     }
 }

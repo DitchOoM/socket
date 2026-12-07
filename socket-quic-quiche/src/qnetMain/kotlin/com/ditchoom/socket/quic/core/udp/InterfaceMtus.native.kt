@@ -37,7 +37,7 @@ internal actual fun scanInterfaceMtus(): List<InterfaceMtu> =
                 } else {
                     PathKey(6, 0, bigEndian(ADDRESS_AT, 8), bigEndian(ADDRESS_AT + 8, 8))
                 }
-            InterfaceMtu(address, mtu, loopback = byte(1) == 1L)
+            InterfaceMtu(address, mtu, if (byte(1) == 1L) InterfaceReach.Loopback else InterfaceReach.LeavesHost)
         }
     }
 

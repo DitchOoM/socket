@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
-import com.ditchoom.socket.quic.core.udp.PathCeiling
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.launch
 import kotlin.test.Test

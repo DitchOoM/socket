@@ -16,7 +16,6 @@ import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
 import com.ditchoom.socket.quic.core.ready.loadNetStack
-import com.ditchoom.socket.quic.core.udp.HostMtus
 import com.ditchoom.socket.quic.trace.LateTraceSink
 import com.ditchoom.socket.quic.trace.OffLoopTraceSink
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder

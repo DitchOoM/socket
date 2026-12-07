@@ -48,7 +48,6 @@ import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.ready.PollerOpened
 import com.ditchoom.socket.quic.core.ready.jdkPoller
 import com.ditchoom.socket.quic.core.sched.CallerLanes
-import com.ditchoom.socket.quic.core.sched.CallerSend
 import com.ditchoom.socket.quic.core.sched.Entrant
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerThreads
@@ -125,14 +124,10 @@ internal class ServerSetup(
 
     /** Builds the server, telling [moved] each time what the setup opened passes to a new owner. */
     private fun opened(moved: (SetupOwner) -> Unit): CoreServer {
-        val limits = BatchLimits(maxDatagrams = MAX_BATCH, maxDatagramSize = datagrams.bytes)
-        val callerLimits = BatchLimits(maxDatagrams = CALLER_BATCH, maxDatagramSize = datagrams.bytes)
-        val send = SendBatch(memory.native(limits.maxDatagrams * limits.maxDatagramSize), limits)
-        val lanes =
-            port.lanesOf(sends.laneCount(CALLER_LANES)) { i ->
-                CallerSend(i, SendBatch(memory.native(callerLimits.maxDatagrams * datagrams.bytes), callerLimits, lane = i + 1))
-            }
-        val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, memory.native(datagrams.receiveSlotBytes)) }
+        val batches = ServerBatches(memory, datagrams, port, sends)
+        val limits = batches.limits
+        val send = batches.send
+        val lanes = batches.lanes
         val backlog = InitialBacklog(config.admission.backlog) { chunkOf(InitialBacklog.CHUNK_BYTES) }
         val scratch =
             DemuxScratch(
@@ -144,16 +139,18 @@ internal class ServerSetup(
         val loopIo =
             when (stack) {
                 is NetStack.Jdk ->
-                    when (val made = jdkViewsOf(stack, receiveBuffers)) {
+                    when (val made = jdkViewsOf(stack, batches.receive)) {
                         is JdkViewsMade.Made -> LoopIo.Jdk(made.views)
                         is JdkViewsMade.NotJdkMemory ->
-                            raise(Raised.FactoryNotNative(receiveBuffers[0].bytes.owner), QuicCloseCircumstance.HandshakeFailed)
+                            raise(Raised.FactoryNotNative(batches.receive[0].bytes.owner), QuicCloseCircumstance.HandshakeFailed)
                     }
                 is NetStack.Native ->
                     LoopIo.Native(
                         stack.shim,
                         memory.native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE),
-                        List(1 + lanes.size) { memory.native(NativeIo.SEND_RECORD * if (it == 0) MAX_BATCH else CALLER_BATCH) },
+                        List(1 + lanes.size) {
+                            memory.native(NativeIo.SEND_RECORD * if (it == 0) limits.maxDatagrams else batches.callerLimits.maxDatagrams)
+                        },
                     )
             }
         val poller =
@@ -176,7 +173,7 @@ internal class ServerSetup(
         val plan = socket.listenerPlan(config.socketBounds, config.sockets, memory)
         val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server(plan.bounds.slots), poller::wake)
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
-        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, receiveBuffers, backlog, scratch, plan, moved)
+        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, plan, moved)
     }
 
     private fun serve(
@@ -295,9 +292,6 @@ internal class ServerSetup(
 
     private companion object {
         const val QUIC_V1 = 1
-        const val MAX_BATCH = 64
-        const val CALLER_LANES = 16
-        const val CALLER_BATCH = 16
         const val SCID_BYTES = 16
         const val MAX_PEERS_CACHED = 1 shl 16
         const val READY_EVENTS = 64 // The ready sockets one native wait reports: the listener and its members (32 at most).
