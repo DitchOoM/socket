@@ -16,6 +16,9 @@ bad() { echo "FAIL: $1"; [ -n "${2:-}" ] && printf '    %s\n' "$2"; fail=$((fail
 expect() { # <name> <needle> <haystack>
   if grep -qF -- "$2" <<<"$3"; then ok "$1"; else bad "$1 — missing '$2'" "$(head -c 1500 <<<"$3")"; fi
 }
+refute() { # <name> <needle> <haystack>
+  if grep -qF -- "$2" <<<"$3"; then bad "$1 — unexpected '$2'" "$(head -c 1500 <<<"$3")"; else ok "$1"; fi
+}
 
 work="$(mktemp -d)"
 cleanup() {
@@ -301,7 +304,7 @@ if command -v python3 >/dev/null 2>&1; then
   # through collect: a fired watchdog is worded by what the stamped log says
   for kind in run stuck; do
     mkdir -p "$work/cap13$kind"
-    : >"$work/cap13$kind/marker"; date +%s >"$work/cap13$kind/start.epoch"; : >"$work/cap13$kind/watchdog-fired"
+    : >"$work/cap13$kind/marker"; date +%s >"$work/cap13$kind/start.epoch"; echo "kill=1 budget=15" >"$work/cap13$kind/watchdog-fired"
     out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-$kind.log" "$script" collect "$work/cap13$kind" "$work/out13$kind" 2>&1)"
     case "$kind" in
       run) expect "budget message: progressing says it is the budget, not a hang" "::error title=Out of time, tests progressing::" "$out" ;;
@@ -309,7 +312,13 @@ if command -v python3 >/dev/null 2>&1; then
              expect "budget message: the stuck test is named" "unfinished test: a.A.two" "$out" ;;
     esac
   done
-  mkdir -p "$work/cap13plain"; : >"$work/cap13plain/marker"; date +%s >"$work/cap13plain/start.epoch"; : >"$work/cap13plain/watchdog-fired"
+  # A lane whose watchdog only dumps (kill=0) went on past its budget and ended on its own: run 47740678716's macOS
+  # JVM lanes failed on their tests at 18 min of a 15 min budget, and the error blamed the budget.
+  mkdir -p "$work/cap13advisory"; : >"$work/cap13advisory/marker"; date +%s >"$work/cap13advisory/start.epoch"; echo "kill=0 budget=15" >"$work/cap13advisory/watchdog-fired"
+  out="$(CAPTURE_TEST_PROGRESS_LOG="$work/prog-run.log" "$script" collect "$work/cap13advisory" "$work/out13advisory" 2>&1)"
+  expect "budget message: a watchdog that does not kill says the step ended on its own" "::warning title=Past the watchdog budget::tests were still running normally when the 15 min budget passed; this lane's watchdog does not end the step, so the step ended on its own" "$out"
+  refute "budget message: a watchdog that does not kill never blames the budget" "Out of time" "$out"
+  mkdir -p "$work/cap13plain"; : >"$work/cap13plain/marker"; date +%s >"$work/cap13plain/start.epoch"; echo "kill=1 budget=15" >"$work/cap13plain/watchdog-fired"
   out="$(CAPTURE_TEST_PROGRESS_LOG="$work/does-not-exist.log" "$script" collect "$work/cap13plain" "$work/out13plain" 2>&1)"
   expect "budget message: a job with no stamped log keeps the plain hang message" "::error title=Hang watchdog::a test process was still running at the budget; its stacks are in" "$out"
 else
