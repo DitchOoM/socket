@@ -41,6 +41,9 @@ class ReadBufferSource(
      */
     fun acquire(minSize: Int): PlatformBuffer = pool.acquire(poolFriendlySize(minSize)) as PlatformBuffer
 
+    /** Buffers this source has had to allocate: what reusing them saved shows as a count that stops growing. */
+    internal val allocated: Long get() = pool.stats().poolMisses
+
     internal companion object {
         private const val MAX_POWER_OF_TWO = 1 shl 30
 

@@ -38,6 +38,9 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      */
     protected val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
 
+    /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
+    internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
+
     override val readPolicy: ReadPolicy get() = config.readPolicy
     override val writePolicy: WritePolicy get() = config.writePolicy
 

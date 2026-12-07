@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.socket.nio.NioClientSocket
 import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
+import com.ditchoom.socket.nio.seat.sharedSeatReads
 import com.ditchoom.socket.nio2.AsyncClientSocket
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
@@ -31,6 +32,45 @@ class ReadChunkSizeTest {
 
     @Test
     fun blockingNioReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::NioClientSocket)
+
+    /**
+     * Owned-loop connections on the default factory read from one shared pool, and a connection waiting on a read holds
+     * no buffer: sixteen connections each read once, one after another, and the pool allocates at most one buffer.
+     * With a pool per connection each would allocate (and then keep) its own.
+     */
+    @Test
+    fun ownedLoopConnectionsShareTheirReadBuffers() {
+        val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val peers = ConcurrentLinkedQueue<java.net.Socket>()
+        thread(isDaemon = true, name = "shared-read-peer") {
+            repeat(CONNECTIONS) {
+                val peer = server.accept()
+                peers.add(peer)
+                peer.getOutputStream().apply {
+                    write(ByteArray(100) { 1 })
+                    flush()
+                }
+            }
+        }
+        runBlocking {
+            val sockets = List(CONNECTIONS) { SeatClientToServerSocket(TransportConfig()) }
+            try {
+                sockets.forEach { it.open(server.localPort, "127.0.0.1") }
+                val before = sharedSeatReads.allocated
+                sockets.forEach { socket ->
+                    val read = socket.read(10.seconds)
+                    check(read is ReadResult.Data) { "unexpected $read" }
+                    (read.buffer as PlatformBuffer).freeNativeMemory()
+                }
+                val allocated = sharedSeatReads.allocated - before + sockets.sumOf { it.ownReadBuffersAllocated }
+                check(allocated <= 1) { "$CONNECTIONS connections reading in turn allocated $allocated read buffers" }
+            } finally {
+                sockets.forEach { it.close() }
+                peers.forEach { it.close() }
+                server.close()
+            }
+        }
+    }
 
     private fun assertReadsHoldTheChunk(newSocket: (TransportConfig) -> ClientToServerSocket) {
         val recorder = SizeRecorder()
@@ -80,5 +120,6 @@ class ReadChunkSizeTest {
 
     private companion object {
         const val PAYLOAD = 256 * 1024
+        const val CONNECTIONS = 16
     }
 }
