@@ -1281,7 +1281,6 @@ public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditch
 	public synthetic fun <init> (Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected final fun applySocketOptions (Lcom/ditchoom/socket/IoTuning;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	protected final fun effectiveReadBufferSize (I)I
 	protected final fun getConfig ()Lcom/ditchoom/socket/TransportConfig;
 	protected final fun getReadBufferSource ()Lcom/ditchoom/socket/ReadBufferSource;
 	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;

@@ -45,15 +45,7 @@ open class LinuxSocketWrapper : ClientSocket {
     /** Makes an accepted connection's descriptor this socket's. */
     internal fun adopt(fd: Int) {
         descriptor.adopt(fd)
-        cachedReadBufferSize = descriptor.withOpenNow(::getSocketReceiveBufferSize)
     }
-
-    /**
-     * Cached socket receive buffer size from SO_RCVBUF.
-     * Queried once when socket fd is set and reused for all read operations.
-     * Can be overridden by [IoTuning.readBufferSize] if configured.
-     */
-    private var cachedReadBufferSize: Int = DEFAULT_READ_BUFFER_SIZE
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
@@ -80,8 +72,8 @@ open class LinuxSocketWrapper : ClientSocket {
     ): ReadBuffer {
         (salvage.take() as? Salvaged.Held)?.let { return it.buffer }
         // Allocate buffer with native memory for zero-copy io_uring read
-        // Use IoTuning override if explicitly set, otherwise use cached SO_RCVBUF
-        val bufferSize = getEffectiveReadBufferSize()
+        // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
+        val bufferSize = config.io.readBufferSize
         val buffer = readBufferSource.acquire(bufferSize)
 
         try {
@@ -195,21 +187,6 @@ open class LinuxSocketWrapper : ClientSocket {
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
         return BytesWritten(written)
-    }
-
-    /**
-     * Get the effective read buffer size.
-     * Returns [IoTuning.readBufferSize] if explicitly configured (non-default),
-     * otherwise returns the cached SO_RCVBUF value queried at accept time.
-     */
-    private fun getEffectiveReadBufferSize(): Int {
-        val configuredSize = config.io.readBufferSize
-        // If user explicitly configured a different buffer size, use that
-        if (configuredSize != DEFAULT_READ_BUFFER_SIZE) {
-            return configuredSize
-        }
-        // Otherwise use the cached SO_RCVBUF value
-        return cachedReadBufferSize
     }
 
     /** Ends our direction with a FIN after every byte written; reads go on. */

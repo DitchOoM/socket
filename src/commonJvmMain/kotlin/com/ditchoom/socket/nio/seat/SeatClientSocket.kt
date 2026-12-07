@@ -1,12 +1,15 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
+import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
@@ -15,12 +18,10 @@ import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
-import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -39,16 +40,17 @@ internal abstract class SeatClientSocket(
 
     private val readMutex = Mutex()
 
-    /** One `getsockopt` for the connection's life. */
-    private val chunkSize: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        try {
-            effectiveReadBufferSize(socket.socket().receiveBufferSize)
-        } catch (e: IOException) {
-            throw wrapJvmException(e)
-        }
+    /**
+     * Where this seat's reads take a buffer. The seat takes one only when the channel has bytes (an inline read, or the
+     * loop's readable turn), and a read that finds none gives it straight back, so a waiting connection holds none. With
+     * the default factory every seat shares [sharedSeatReads], which keeps at most 64 buffers for the whole process: read
+     * memory follows the connections reading, not the connections open. (NIO2 cannot: its read owns a buffer while it
+     * waits.)
+     */
+    protected fun chunks(): ChunkSource {
+        val source = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
+        return ChunkSource { source.acquire(readChunk) }
     }
-
-    protected fun chunks() = ChunkSource { readBufferSource.acquire(chunkSize) }
 
     protected fun seated(seat: TcpSeat) {
         this.socket = seat.channel
@@ -149,6 +151,9 @@ internal abstract class SeatClientSocket(
         }
     }
 }
+
+/** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
+internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig()) }
 
 private sealed interface Carry {
     data object Empty : Carry

@@ -38,6 +38,9 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      */
     protected val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
 
+    /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
+    internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
+
     override val readPolicy: ReadPolicy get() = config.readPolicy
     override val writePolicy: WritePolicy get() = config.writePolicy
 
@@ -127,18 +130,11 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     }
 
     /**
-     * Effective receive-buffer sizing, mirroring the Linux path's `getEffectiveReadBufferSize`:
-     * an explicitly-configured [IoTuning.readBufferSize] (any value other than the default) wins;
-     * otherwise fall back to the socket's SO_RCVBUF ([soRcvBuf]).
-     *
-     * Without this the JVM NIO/NIO2 read path always sized the pooled receive buffer to SO_RCVBUF
-     * (~512 KiB on some emulators) and silently ignored the [IoTuning.readBufferSize] override,
-     * contradicting its own contract and pinning oversized pool buffers under sustained reads.
+     * The most bytes one read takes, and so what a pending read holds: [IoTuning.readBufferSize], never the socket's
+     * SO_RCVBUF. Each connection with a read outstanding pins its buffer, and SO_RCVBUF is the kernel's window, not a
+     * read's size: 2 MB on a Pixel, where ART keeps direct buffers in the Java heap, ran 128 connections out of memory.
      */
-    protected fun effectiveReadBufferSize(soRcvBuf: Int): Int {
-        val configured = config.io.readBufferSize
-        return if (configured != DEFAULT_READ_BUFFER_SIZE) configured else soRcvBuf
-    }
+    internal val readChunk: Int get() = config.io.readBufferSize
 
     protected fun applySocketOptions(options: IoTuning) {
         options.tcpNoDelay?.let { socket.setOption(StandardSocketOptions.TCP_NODELAY, it) }
@@ -195,13 +191,6 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     }
 
     private companion object {
-        /**
-         * Sentinel matching [IoTuning.readBufferSize]'s default (and linuxMain's
-         * `DEFAULT_READ_BUFFER_SIZE`). Any other value means the caller explicitly
-         * overrode receive-buffer sizing, so it takes precedence over SO_RCVBUF.
-         */
-        const val DEFAULT_READ_BUFFER_SIZE = 65536
-
         /** The most bytes [writeAny] stages at once, so a large foreign buffer never holds a large pooled buffer. */
         const val WRITE_STAGING_CHUNK = 64 * 1024
     }
