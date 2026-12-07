@@ -150,6 +150,9 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         sessionStore = QuicSessionStore.NotKept,
     )
 
+/** What every client connection runs with. */
+internal fun interopClientOptions(): QuicOptions = interopBaseOptions().copy(migration = MigrationPolicy.Forbidden)
+
 /** The bidirectional stream limit this endpoint advertises; the server's comes from `SERVER_PARAMS`. */
 internal enum class InteropStreamLimit(
     val initialMaxStreamsBidi: Long,
@@ -193,7 +196,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
     }
     val downloads = Downloads(host, host.env("DOWNLOADS").ifEmpty { "/downloads" })
     val mode = if (host.env("CLIENT_PARAMS").split(' ').contains("migrate=active")) ClientMode.ActiveMigration else ClientMode.Plain
-    val options = interopBaseOptions().copy(migration = MigrationPolicy.Forbidden)
+    val options = interopClientOptions()
     return try {
         val peer = singleCandidate(urls.first())
         when (test) {
