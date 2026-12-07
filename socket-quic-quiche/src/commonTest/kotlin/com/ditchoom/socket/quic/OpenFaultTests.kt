@@ -43,6 +43,15 @@ class OpenFaultTests {
         assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoUsablePath, unroutedEnd(RouteProbeFailure.ProbeRefused(probe)))
     }
 
+    /** Network.framework's POSIX 24, as an Apple client's connection reports it, is an open refused for a descriptor. */
+    @Test
+    fun aNetworkFrameworkConnectionRefusedForADescriptorIsNamed() {
+        val refused = assertIs<SocketOpenRefusal.Refused>(socketOpenRefusalOf(NetworkRefusal(NetworkErrorDomain.Posix, EMFILE_ERRNO)))
+        assertEquals(DescriptorTable.Process, exhausted(refused.fault).table)
+        assertIs<SocketOpenRefusal.NotARefusal>(socketOpenRefusalOf(NetworkRefusal(NetworkErrorDomain.Posix, 61)))
+        assertIs<SocketOpenRefusal.NotARefusal>(socketOpenRefusalOf(NetworkRefusal(NetworkErrorDomain.Dns, EMFILE_ERRNO)))
+    }
+
     private fun exhausted(fault: QuicSocketFault) = assertIs<QuicSocketFault.DescriptorsExhausted>(fault, "$fault").exhaustion
 }
 

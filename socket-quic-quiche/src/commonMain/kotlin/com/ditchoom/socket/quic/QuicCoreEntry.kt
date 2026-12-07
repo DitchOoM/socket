@@ -197,6 +197,3 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
         }
     }
 
-/** The end of a connect whose route probe failed for [reason]. */
-@OptIn(InternalQuicApi::class)
-internal fun unroutedEnd(reason: RouteProbeFailure): QuicConnectionEnd = QuicConnectionEnd.Network.NoUsablePath

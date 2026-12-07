@@ -68,8 +68,9 @@ internal class NwLife {
             when (change.state) {
                 NW_READY -> NwState.Ready
                 NW_FAILED, NW_CANCELLED -> NwState.Ended(refusal)
-                // Waiting on a path that cannot be satisfied (no route of the peer's family): it would wait for ever.
-                NW_WAITING -> if (change.pathStatus == PATH_UNSATISFIED) NwState.Ended(refusal) else return NwSettled.Not
+                // Waiting on a path that cannot be satisfied (no route of the peer's family), or for a descriptor no
+                // descriptor of its own frees: it would wait for ever, or until other code closes one.
+                NW_WAITING -> if (change.pathStatus == PATH_UNSATISFIED || waitsForADescriptor(change)) NwState.Ended(refusal) else return NwSettled.Not
                 else -> return NwSettled.Not
             }
         while (true) {
@@ -96,6 +97,10 @@ internal class NwLife {
     fun cancelled() {
         state.store(NwState.Ended(NetworkRefusal(NetworkErrorDomain.Unreported, 0)))
     }
+
+    /** A POSIX `EMFILE` or `ENFILE`: the socket under the connection could not be opened. */
+    private fun waitsForADescriptor(change: NwChange): Boolean =
+        change.domain == DOMAIN_POSIX && (change.code == POSIX_EMFILE || change.code == POSIX_ENFILE)
 
     /** The user's settings, read off an unsatisfied path: a denied app also has no route, but retrying cannot help it. */
     private fun withheld(change: NwChange): NwWithheld {
@@ -132,5 +137,7 @@ internal class NwLife {
         const val DOMAIN_POSIX = 1
         const val DOMAIN_DNS = 2
         const val DOMAIN_TLS = 3
+        const val POSIX_EMFILE = 24
+        const val POSIX_ENFILE = 23
     }
 }
