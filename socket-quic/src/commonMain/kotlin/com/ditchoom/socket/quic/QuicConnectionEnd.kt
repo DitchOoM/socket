@@ -380,13 +380,9 @@ sealed interface QuicSocketFault {
      * No socket could be opened because no file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`): close
      * connections or raise the process's limit (`ulimit -n`).
      */
-    class DescriptorsExhausted(
+    data class DescriptorsExhausted(
         val exhaustion: DescriptorExhaustion,
     ) : QuicSocketFault {
-        override fun equals(other: Any?): Boolean = other is DescriptorsExhausted && other.exhaustion == exhaustion
-
-        override fun hashCode(): Int = exhaustion.hashCode()
-
         override fun toString(): String = "DescriptorsExhausted(${exhaustion.description})"
     }
 

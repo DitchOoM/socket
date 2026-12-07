@@ -90,14 +90,10 @@ sealed interface ConnectionFailureReason {
     }
 
     /** No file descriptor was left for the socket, as [exhaustion] says (`EMFILE` / `ENFILE`). */
-    class DescriptorsExhausted(
+    data class DescriptorsExhausted(
         val exhaustion: DescriptorExhaustion,
     ) : ConnectionFailureReason {
         override val description get() = "Socket could not be created: ${exhaustion.description}"
-
-        override fun equals(other: Any?): Boolean = other is DescriptorsExhausted && other.exhaustion == exhaustion
-
-        override fun hashCode(): Int = exhaustion.hashCode()
 
         override fun toString(): String = "DescriptorsExhausted($exhaustion)"
     }

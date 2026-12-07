@@ -3174,6 +3174,9 @@ public final class com/ditchoom/socket/quic/QuicSocketFault$Closed : com/ditchoo
 
 public final class com/ditchoom/socket/quic/QuicSocketFault$DescriptorsExhausted : com/ditchoom/socket/quic/QuicSocketFault {
 	public fun <init> (Lcom/ditchoom/socket/DescriptorExhaustion;)V
+	public final fun component1 ()Lcom/ditchoom/socket/DescriptorExhaustion;
+	public final fun copy (Lcom/ditchoom/socket/DescriptorExhaustion;)Lcom/ditchoom/socket/quic/QuicSocketFault$DescriptorsExhausted;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicSocketFault$DescriptorsExhausted;Lcom/ditchoom/socket/DescriptorExhaustion;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicSocketFault$DescriptorsExhausted;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getExhaustion ()Lcom/ditchoom/socket/DescriptorExhaustion;
 	public fun hashCode ()I

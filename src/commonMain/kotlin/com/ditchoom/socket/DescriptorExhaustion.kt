@@ -37,16 +37,10 @@ sealed interface DescriptorLimit {
     val description: String
 
     /** `RLIMIT_NOFILE`'s soft limit: [descriptors] open at once. */
-    class Soft(
+    data class Soft(
         val descriptors: Long,
     ) : DescriptorLimit {
         override val description: String get() = "limit $descriptors descriptors"
-
-        override fun equals(other: Any?): Boolean = other is Soft && other.descriptors == descriptors
-
-        override fun hashCode(): Int = descriptors.hashCode()
-
-        override fun toString(): String = "Soft($descriptors)"
     }
 
     /** The platform does not expose the limit here (Node, a browser, Android without `/proc`). */
@@ -59,7 +53,7 @@ sealed interface DescriptorLimit {
 @InternalSocketApi
 sealed interface DescriptorErrno {
     /** The error was a full descriptor table; [exhaustion] carries the limit read when it was mapped. */
-    class Exhausted(
+    data class Exhausted(
         val exhaustion: DescriptorExhaustion,
     ) : DescriptorErrno
 

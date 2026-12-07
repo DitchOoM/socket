@@ -3285,6 +3285,8 @@ sealed interface com.ditchoom.socket.quic/QuicSocketFault { // com.ditchoom.sock
         final val exhaustion // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.exhaustion|{}exhaustion[0]
             final fun <get-exhaustion>(): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.exhaustion.<get-exhaustion>|<get-exhaustion>(){}[0]
 
+        final fun component1(): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket/DescriptorExhaustion = ...): com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.copy|copy(com.ditchoom.socket.DescriptorExhaustion){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicSocketFault.DescriptorsExhausted.toString|toString(){}[0]

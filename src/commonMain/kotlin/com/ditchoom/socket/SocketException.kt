@@ -456,7 +456,7 @@ sealed interface ServerCertificateRejection {
      * The platform's chain verification refused the chain presented for [serverName]: [verdict] says why, [trustStore]
      * which roots it trusted, [chain] what the server sent.
      */
-    class ChainNotVerified(
+    data class ChainNotVerified(
         val serverName: String,
         val verdict: ChainVerdict,
         val trustStore: TrustStoreUsed,
@@ -509,27 +509,19 @@ sealed interface PlatformVerifyError {
     val description: String
 
     /** OpenSSL / BoringSSL: `SSL_get_verify_result`'s `X509_V_ERR_*` [code] and `X509_verify_cert_error_string`'s [text]. */
-    class X509(
+    data class X509(
         val code: Int,
         val text: String,
     ) : PlatformVerifyError {
         override val description get() = "X509 verify error $code: $text"
-
-        override fun equals(other: Any?): Boolean = other is X509 && other.code == code && other.text == text
-
-        override fun hashCode(): Int = 31 * code + text.hashCode()
     }
 
     /** Apple: Security.framework's status [code] (an `errSSL*` `OSStatus`) and its [text]. */
-    class SecTrust(
+    data class SecTrust(
         val code: Int,
         val text: String,
     ) : PlatformVerifyError {
         override val description get() = "OSStatus $code: $text"
-
-        override fun equals(other: Any?): Boolean = other is SecTrust && other.code == code && other.text == text
-
-        override fun hashCode(): Int = 31 * code + text.hashCode()
     }
 }
 
@@ -538,7 +530,7 @@ sealed interface TrustStoreUsed {
     val description: String
 
     /** A CA [file], loaded at once ([roots] certificates), and the hashed [directory] beside it, read on demand. */
-    class CaFile(
+    data class CaFile(
         val file: String,
         val directory: String,
         val roots: Int,
@@ -547,7 +539,7 @@ sealed interface TrustStoreUsed {
     }
 
     /** The TLS library's compiled-in default paths, holding [roots] certificates once loaded. */
-    class DefaultPaths(
+    data class DefaultPaths(
         val roots: Int,
     ) : TrustStoreUsed {
         override val description get() = "the TLS library's default paths ($roots roots)"
@@ -569,7 +561,7 @@ sealed interface PresentedChain {
     val description: String
 
     /** The [certificates] the server sent, leaf first. */
-    class Certificates(
+    data class Certificates(
         val certificates: List<PresentedCertificate>,
     ) : PresentedChain {
         override val description get() = certificates.joinToString(prefix = "[", postfix = "]") { it.description }
