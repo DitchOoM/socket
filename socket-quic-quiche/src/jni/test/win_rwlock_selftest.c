@@ -77,7 +77,7 @@ int main(void) {
                (long)second_result, second_result == EINVAL ? " (EINVAL)" : "");
         failures++;
     }
-    printf("%s: first use %d; second use %ld, %s the lock was being built\n", failures ? "RED" : "GREEN", first,
-           (long)second_result, second_returned_while_building ? "returned while" : "waited until");
+    printf("%s: first use %d; second use %ld, %s\n", failures ? "RED" : "GREEN", first, (long)second_result,
+           second_returned_while_building ? "returned while the lock was being built" : "waited until it was built");
     return failures ? 1 : 0;
 }
