@@ -394,6 +394,10 @@ fun downloadQuicheSource(
     // the path it moved to validates. Applied after patchQuicheServerReleasesAbandonedPaths, whose function it extends.
     // Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheServerReleasesLeftPaths(sourceDir)
+    // Let a server follow a peer back onto an address whose validation failed with a fresh validation, instead of making
+    // that failed path active, which leaves no active path and closes the connection with PROTOCOL_VIOLATION.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheFailedPathRevalidates(sourceDir)
     // Make a packet whose DCID quiche has already retired a DROP instead of a fatal InvalidState, so a
     // reordered in-flight packet from a path the peer just migrated away from cannot kill a healthy
     // connection (#437 residue). Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
@@ -5779,6 +5783,113 @@ fun patchQuicheServerReleasesAbandonedPaths(sourceDir: File) {
         """.trimMargin(),
     )
     logger.lifecycle("Patched quiche source: a server retires the connection id of a path its peer abandoned")
+}
+
+/**
+ * Make a server that follows its peer onto an address whose validation failed validate that address afresh.
+ *
+ * A peer that sends a non-probing packet from a new address moves the server onto it before it is validated (RFC 9000
+ * §9.3). When that validation fails (the challenges or their answers lost, as on a link held up for a few probe
+ * timeouts), the path stays in the table as `Failed` and the server falls back to the old one. A peer that is in fact
+ * on the new address goes on sending from it, and its next non-probing packet moves the server onto the failed path
+ * again: `Paths::set_active_path` marks it active and asks for validation, but leaves it `Failed`, so `Path::active()`
+ * (which needs a working path) holds for no path, `get_active_path_id` answers `InvalidState`, and `recv` closes the
+ * connection with PROTOCOL_VIOLATION. A server measured this mid-download: 1024 connections on one loop, a few
+ * clients going silent long enough to move to a fresh port.
+ *
+ * The edits, server-only:
+ *  - `Paths::set_active_path`: a path being moved onto unvalidated that had failed its validation starts again as
+ *    `Unknown`, its lost-probe count and in-flight challenges forgotten, so it is working and active with its
+ *    validation requested, as a path seen for the first time is.
+ *  - `socket_release_abandoned_paths` (from [patchQuicheServerReleasesAbandonedPaths]): a path moved onto with no spare
+ *    ID borrowed the active path's (`on_peer_migrated`). When it fails again and is abandoned, it gives that ID back
+ *    instead of retiring it: retired, the active path was handed a fresh ID while the abandoned path kept the retired
+ *    one, and the peer's next move back onto it made every send fail (`get_dcid`: InvalidState), which the core ends
+ *    with INTERNAL_ERROR.
+ *
+ * Reproduced by `FailedPathRevalidationTests.aPeerStillOnAnAddressWhoseValidationFailedIsFollowedAgain`.
+ * Marker-guarded and loud: a re-run returns, a moved anchor throws.
+ */
+fun patchQuicheFailedPathRevalidates(sourceDir: File) {
+    val marker = "socket-failed-path-revalidates"
+    val pathRs = sourceDir.resolve("quiche/src/path.rs")
+    if (!pathRs.exists()) return
+    val text = pathRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |            } else {
+        |                new_active_path.migrating = true;
+        |
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the server branch of `Paths::set_active_path` was not found exactly once in path.rs — a quiche " +
+                "bump moved it. Re-fit patchQuicheFailedPathRevalidates, or delete it if quiche now validates a failed " +
+                "path afresh when its peer moves back onto it. Either way keep " +
+                "FailedPathRevalidationTests.aPeerStillOnAnAddressWhoseValidationFailedIsFollowedAgain.",
+        )
+    }
+    pathRs.writeText(
+        text.replace(
+            anchor,
+            """
+            |            } else {
+            |                new_active_path.migrating = true;
+            |
+            |                // $marker: a path whose validation failed is a new address
+            |                // the next time the peer moves onto it: left `Failed` it is not working, no path
+            |                // is active, and recv() closes the connection with PROTOCOL_VIOLATION.
+            |                if new_active_path.validation_failed() {
+            |                    new_active_path.state = PathState::Unknown;
+            |                    new_active_path.probing_lost = 0;
+            |                    new_active_path.last_probe_lost_time = None;
+            |                    new_active_path.in_flight_challenges.clear();
+            |                }
+            |
+            """.trimMargin(),
+        ),
+    )
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val libText = libRs.readText()
+    val leftPaths = "        // socket-server-releases-left-paths: once the active path validates, the paths the\n"
+    if (libText.split(leftPaths).size != 2) {
+        throw GradleException(
+            "$marker: the left-paths step of `socket_release_abandoned_paths` was not found exactly once in lib.rs — " +
+                "a quiche bump or a change to patchQuicheServerReleasesLeftPaths moved it. Re-fit " +
+                "patchQuicheFailedPathRevalidates, keeping " +
+                "FailedPathRevalidationTests.aPeerStillOnAnAddressWhoseValidationFailedIsFollowedAgain.",
+        )
+    }
+    libRs.writeText(
+        libText.replace(
+            leftPaths,
+            """
+            |        // $marker: a path moved onto with no spare ID borrowed the
+            |        // active path's (on_peer_migrated). Abandoned, it gives the loan back instead of
+            |        // retiring the ID the active path still sends with.
+            |        let lent = self
+            |            .paths
+            |            .iter()
+            |            .find(|(_, p)| p.socket_designated_active())
+            |            .and_then(|(_, p)| p.active_dcid_seq);
+            |        if let Some(lent) = lent {
+            |            abandoned.retain(|seq| *seq != lent);
+            |            for (_, p) in self.paths.iter_mut() {
+            |                if !p.socket_designated_active() &&
+            |                    p.active_dcid_seq == Some(lent) &&
+            |                    p.socket_abandoned_by_peer()
+            |                {
+            |                    p.active_dcid_seq = None;
+            |                }
+            |            }
+            |        }
+            |
+            |
+            """.trimMargin() + leftPaths,
+        ),
+    )
+    logger.lifecycle("Patched quiche source: a server validates afresh a failed path its peer moves back onto")
 }
 
 /**
