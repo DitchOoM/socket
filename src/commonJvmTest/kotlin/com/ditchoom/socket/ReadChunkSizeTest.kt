@@ -33,6 +33,14 @@ class ReadChunkSizeTest {
     @Test
     fun blockingNioReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::NioClientSocket)
 
+    /** A chunk below the read pool's own 64 KiB minimum is honoured, not rounded back up to it. */
+    @Test
+    fun aSmallerChunkIsHonouredOnEveryTransport() {
+        for (newSocket in listOf(::AsyncClientSocket, ::SeatClientToServerSocket, ::NioClientSocket)) {
+            assertReadsHoldTheChunk(newSocket, SMALL_CHUNK)
+        }
+    }
+
     /**
      * Owned-loop connections on the default factory read from one shared pool, and a connection waiting on a read holds
      * no buffer: sixteen connections each read once, one after another, and the pool allocates at most one buffer.
@@ -72,9 +80,12 @@ class ReadChunkSizeTest {
         }
     }
 
-    private fun assertReadsHoldTheChunk(newSocket: (TransportConfig) -> ClientToServerSocket) {
+    private fun assertReadsHoldTheChunk(
+        newSocket: (TransportConfig) -> ClientToServerSocket,
+        chunk: Int = TransportConfig().io.readBufferSize,
+    ) {
         val recorder = SizeRecorder()
-        val config = TransportConfig(bufferFactory = recorder, io = IoTuning(receiveBuffer = 4 shl 20))
+        val config = TransportConfig(bufferFactory = recorder, io = IoTuning(receiveBuffer = 4 shl 20, readBufferSize = chunk))
         val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         thread(isDaemon = true, name = "read-chunk-peer") {
             server.accept().use { peer ->
@@ -101,7 +112,7 @@ class ReadChunkSizeTest {
                 server.close()
             }
         }
-        assertEquals(setOf(TransportConfig().io.readBufferSize), recorder.sizes.toSet(), "every read's buffer, bytes")
+        assertEquals(setOf(chunk), recorder.sizes.toSet(), "every read's buffer, bytes")
     }
 
     private class SizeRecorder(
@@ -121,5 +132,6 @@ class ReadChunkSizeTest {
     private companion object {
         const val PAYLOAD = 256 * 1024
         const val CONNECTIONS = 16
+        const val SMALL_CHUNK = 16 * 1024
     }
 }

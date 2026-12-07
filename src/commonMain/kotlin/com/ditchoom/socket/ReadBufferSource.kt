@@ -31,6 +31,8 @@ class ReadBufferSource(
     private val pool: BufferPool =
         BufferPool(
             threadingMode = ThreadingMode.MultiThreaded,
+            // The pool's own floor (64 KiB) would round every smaller read chunk up to it.
+            defaultBufferSize = config.io.readBufferSize,
             factory = config.bufferFactory,
         )
 

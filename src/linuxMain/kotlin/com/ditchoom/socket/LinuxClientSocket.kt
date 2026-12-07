@@ -54,13 +54,6 @@ class LinuxClientSocket(
     private var ssl: CPointer<SSL>? = null
     private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
-    /**
-     * Cached socket receive buffer size from SO_RCVBUF.
-     * Queried once at connect time and reused for all read operations.
-     * Can be overridden by [IoTuning.readBufferSize] if configured.
-     */
-    private var cachedReadBufferSize: Int = DEFAULT_READ_BUFFER_SIZE
-
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
@@ -82,8 +75,6 @@ class LinuxClientSocket(
 
         try {
             descriptor.adopt(connectUnlessClosed(host, port, timeout))
-            // Cache the socket's receive buffer size for efficient read operations
-            cachedReadBufferSize = descriptor.withOpenNow(::getSocketReceiveBufferSize)
             if (tlsConfig != null) {
                 descriptor.withOpen { fd -> initTls(fd, host, timeout) }
             }
@@ -372,8 +363,8 @@ class LinuxClientSocket(
     ): ReadBuffer {
         (salvage.take() as? Salvaged.Held)?.let { return it.buffer }
         // Allocate buffer with native memory for zero-copy io_uring read
-        // Use IoTuning override if explicitly set, otherwise use cached SO_RCVBUF
-        val bufferSize = getEffectiveReadBufferSize()
+        // One read's size is IoTuning.readBufferSize, never SO_RCVBUF: a waiting read holds it.
+        val bufferSize = config.io.readBufferSize
         val buffer = config.bufferFactory.allocate(bufferSize)
 
         try {
@@ -723,21 +714,6 @@ class LinuxClientSocket(
         val ex = mapErrnoToException(errorCode, "send")
         if (ex is SocketClosedException) closeInternal()
         throw ex
-    }
-
-    /**
-     * Get the effective read buffer size.
-     * Returns [IoTuning.readBufferSize] if explicitly configured (non-default),
-     * otherwise returns the cached SO_RCVBUF value queried at connect time.
-     */
-    private fun getEffectiveReadBufferSize(): Int {
-        val configuredSize = config.io.readBufferSize
-        // If user explicitly configured a different buffer size, use that
-        if (configuredSize != DEFAULT_READ_BUFFER_SIZE) {
-            return configuredSize
-        }
-        // Otherwise use the cached SO_RCVBUF value
-        return cachedReadBufferSize
     }
 
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */

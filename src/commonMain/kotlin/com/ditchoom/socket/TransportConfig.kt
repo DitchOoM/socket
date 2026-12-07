@@ -139,10 +139,12 @@ data class IoTuning(
     /** Base delay between retries when the I/O queue is full (exponential backoff). */
     val ioRetryDelay: Duration = 1.milliseconds,
     /**
-     * Read buffer size in bytes: the most one read takes, and what a connection waiting on a read holds. The JVM and
-     * Android use it as it is. Linux native queries SO_RCVBUF once for the default (65536); any other value is used.
+     * Read buffer size in bytes, 64 KiB by default: the most one read takes, and what a connection waiting on a read
+     * holds (NIO2 and io_uring hold it while they wait; the JVM's owned loop only while bytes are being read). Never
+     * SO_RCVBUF, which is the kernel's window and reached 2 MB a socket on Android. Measured 12-07: 16 KiB cut NIO2
+     * bulk reads from 1438 to 405 MiB/s (4x the completions per byte), so it is not the default.
      */
-    val readBufferSize: Int = 65536,
+    val readBufferSize: Int = 64 * 1024,
     /**
      * Codec encode-sizing fallback (ex-ConnectionOptions.defaultBufferSize): allocation size for the
      * codec send path when [com.ditchoom.buffer.codec.WireSize.BackPatch] is reported (variable-length).
