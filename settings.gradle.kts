@@ -73,6 +73,7 @@ rootProject.name = "socket"
 include(":network-monitor")
 include(":socket-quic")
 include(":socket-trace")
+include(":outcome")
 include(":sans-io")
 include(":sans-io-testkit")
 include(":sans-io-call")
