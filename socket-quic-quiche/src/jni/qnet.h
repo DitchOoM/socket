@@ -40,6 +40,8 @@
 #define QN_EPIPE 18
 #define QN_EUNPINNABLE 19 /* QN_SPEC_NET names a network, and this platform pins no socket to one */
 #define QN_EPINREFUSED 20 /* the platform refused to pin the socket to QN_SPEC_NET's network */
+#define QN_EMFILE 21 /* this process has no descriptor left (RLIMIT_NOFILE) */
+#define QN_ENFILE 22 /* the system's file table is full */
 /* QN_EPINREFUSED carries the platform's own reason, as its QN_E* code shifted left by this. */
 #define QN_CAUSE_SHIFT 8
 #define QN_OTHER 99

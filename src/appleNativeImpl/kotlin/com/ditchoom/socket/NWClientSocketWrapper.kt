@@ -176,7 +176,7 @@ class NWClientSocketWrapper(
                             when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
                                 WithheldAccess.None ->
                                     alpnRefusal(errorDomain, errorCode)
-                                        ?: mapSocketException(errorDomain, errorDesc, hostname = hostname)
+                                        ?: mapSocketException(errorDomain, errorDesc, hostname = hostname, errorCode = errorCode)
                                 is WithheldAccess.Known -> withheld.connectFailure(hostname)
                             },
                         )

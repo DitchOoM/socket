@@ -138,6 +138,23 @@ internal fun wrapNodeError(
             SocketConnectionException.NetworkUnreachable(errorStr)
         code == "EHOSTUNREACH" ->
             SocketConnectionException.HostUnreachable(errorStr)
+        code == "EMFILE" || code == "ENFILE" -> {
+            val exhaustion =
+                DescriptorExhaustion(
+                    if (code ==
+                        "ENFILE"
+                    ) {
+                        DescriptorTable.System
+                    } else {
+                        DescriptorTable.Process
+                    },
+                    readDescriptorLimit(),
+                )
+            SocketConnectionException.Other(
+                ConnectionFailureReason.DescriptorsExhausted(exhaustion),
+                "$errorStr: ${exhaustion.description}",
+            )
+        }
         errorStr.contains("getaddrinfo") ->
             SocketUnknownHostException(host ?: "unknown host")
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509

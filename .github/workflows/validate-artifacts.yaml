@@ -75,16 +75,18 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download Linux artifacts
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: maven-local-linux
           path: /tmp/linux-repo/com/ditchoom
+          github-token: ${{ github.token }}
 
       - name: Download Apple artifacts
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: maven-local-apple
           path: /tmp/apple-repo/com/ditchoom
+          github-token: ${{ github.token }}
 
       - name: Download macOS quiche native libs
         uses: actions/download-artifact@v8

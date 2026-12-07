@@ -644,6 +644,8 @@ kotlin {
         // POSIX code every native target shares (getaddrinfo), added per leaf for the same reason
         // appleNativeImpl is.
         val posixNativeImplDir = file("src/posixNativeImpl/kotlin")
+        // POSIX tests every native target shares (setrlimit), added to appleTest and linuxTest.
+        val posixNativeTestDir = file("src/posixNativeTest/kotlin")
         if (appleTargets) {
             val appleNativeImplDir = file("src/appleNativeImpl/kotlin")
             listOf(
@@ -659,6 +661,7 @@ kotlin {
                 findByName(sourceSetName)?.kotlin?.srcDir(posixNativeImplDir)
             }
             findByName("appleTest")?.kotlin?.srcDir(blockingResolverTestDir)
+            findByName("appleTest")?.kotlin?.srcDir(posixNativeTestDir)
         }
 
         // Linux implementation uses standard KMP hierarchy:
@@ -677,6 +680,7 @@ kotlin {
             named("linuxTest") {
                 kotlin.srcDir(generateIoUringTest)
                 kotlin.srcDir(blockingResolverTestDir)
+                kotlin.srcDir(posixNativeTestDir)
             }
         }
     }

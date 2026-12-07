@@ -46,6 +46,7 @@ internal class SendCallsCell {
                 SocketRefusal.EConnRefused, SocketRefusal.ENoBufs, SocketRefusal.EAcces, SocketRefusal.EBadF, SocketRefusal.EIo,
                 SocketRefusal.EAddrInUse, SocketRefusal.EAddrNotAvail, SocketRefusal.EAfNoSupport, SocketRefusal.ENoMem,
                 SocketRefusal.ENoProtoOpt, SocketRefusal.EPipe, SocketRefusal.EUnpinnable, SocketRefusal.EPinRefused,
+                SocketRefusal.EMFile, SocketRefusal.ENFile,
                 -> RefusedBy.Datagram
             }
     }

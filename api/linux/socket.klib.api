@@ -34,6 +34,33 @@ final enum class com.ditchoom.socket.transport/TransportFamily : kotlin/Enum<com
     final fun values(): kotlin/Array<com.ditchoom.socket.transport/TransportFamily> // com.ditchoom.socket.transport/TransportFamily.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.socket/ChainFault : kotlin/Enum<com.ditchoom.socket/ChainFault> { // com.ditchoom.socket/ChainFault|null[0]
+    enum entry Expired // com.ditchoom.socket/ChainFault.Expired|null[0]
+    enum entry NameMismatch // com.ditchoom.socket/ChainFault.NameMismatch|null[0]
+    enum entry NotYetValid // com.ditchoom.socket/ChainFault.NotYetValid|null[0]
+    enum entry Other // com.ditchoom.socket/ChainFault.Other|null[0]
+    enum entry UntrustedIssuer // com.ditchoom.socket/ChainFault.UntrustedIssuer|null[0]
+
+    final val description // com.ditchoom.socket/ChainFault.description|{}description[0]
+        final fun <get-description>(): kotlin/String // com.ditchoom.socket/ChainFault.description.<get-description>|<get-description>(){}[0]
+    final val entries // com.ditchoom.socket/ChainFault.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket/ChainFault> // com.ditchoom.socket/ChainFault.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket/ChainFault // com.ditchoom.socket/ChainFault.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket/ChainFault> // com.ditchoom.socket/ChainFault.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.socket/DescriptorTable : kotlin/Enum<com.ditchoom.socket/DescriptorTable> { // com.ditchoom.socket/DescriptorTable|null[0]
+    enum entry Process // com.ditchoom.socket/DescriptorTable.Process|null[0]
+    enum entry System // com.ditchoom.socket/DescriptorTable.System|null[0]
+
+    final val entries // com.ditchoom.socket/DescriptorTable.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket/DescriptorTable> // com.ditchoom.socket/DescriptorTable.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket/DescriptorTable // com.ditchoom.socket/DescriptorTable.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket/DescriptorTable> // com.ditchoom.socket/DescriptorTable.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.socket/IpFamily : kotlin/Enum<com.ditchoom.socket/IpFamily> { // com.ditchoom.socket/IpFamily|null[0]
     enum entry V4 // com.ditchoom.socket/IpFamily.V4|null[0]
     enum entry V6 // com.ditchoom.socket/IpFamily.V6|null[0]
@@ -429,6 +456,21 @@ sealed interface com.ditchoom.socket/ConnectionFailureReason { // com.ditchoom.s
         final fun toString(): kotlin/String // com.ditchoom.socket/ConnectionFailureReason.AccessDenied.toString|toString(){}[0]
     }
 
+    final class DescriptorsExhausted : com.ditchoom.socket/ConnectionFailureReason { // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted|null[0]
+        constructor <init>(com.ditchoom.socket/DescriptorExhaustion) // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.<init>|<init>(com.ditchoom.socket.DescriptorExhaustion){}[0]
+
+        final val description // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.description.<get-description>|<get-description>(){}[0]
+        final val exhaustion // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.exhaustion|{}exhaustion[0]
+            final fun <get-exhaustion>(): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.exhaustion.<get-exhaustion>|<get-exhaustion>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket/DescriptorExhaustion = ...): com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.copy|copy(com.ditchoom.socket.DescriptorExhaustion){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ConnectionFailureReason.DescriptorsExhausted.toString|toString(){}[0]
+    }
+
     final class Unknown : com.ditchoom.socket/ConnectionFailureReason { // com.ditchoom.socket/ConnectionFailureReason.Unknown|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket/ConnectionFailureReason.Unknown.<init>|<init>(kotlin.String){}[0]
 
@@ -568,6 +610,56 @@ sealed interface com.ditchoom.socket/ConnectionState { // com.ditchoom.socket/Co
     }
 }
 
+sealed interface com.ditchoom.socket/DescriptorErrno { // com.ditchoom.socket/DescriptorErrno|null[0]
+    final class Exhausted : com.ditchoom.socket/DescriptorErrno { // com.ditchoom.socket/DescriptorErrno.Exhausted|null[0]
+        constructor <init>(com.ditchoom.socket/DescriptorExhaustion) // com.ditchoom.socket/DescriptorErrno.Exhausted.<init>|<init>(com.ditchoom.socket.DescriptorExhaustion){}[0]
+
+        final val exhaustion // com.ditchoom.socket/DescriptorErrno.Exhausted.exhaustion|{}exhaustion[0]
+            final fun <get-exhaustion>(): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/DescriptorErrno.Exhausted.exhaustion.<get-exhaustion>|<get-exhaustion>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/DescriptorErrno.Exhausted.component1|component1(){}[0]
+        final fun copy(com.ditchoom.socket/DescriptorExhaustion = ...): com.ditchoom.socket/DescriptorErrno.Exhausted // com.ditchoom.socket/DescriptorErrno.Exhausted.copy|copy(com.ditchoom.socket.DescriptorExhaustion){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/DescriptorErrno.Exhausted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/DescriptorErrno.Exhausted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/DescriptorErrno.Exhausted.toString|toString(){}[0]
+    }
+
+    final object Other : com.ditchoom.socket/DescriptorErrno { // com.ditchoom.socket/DescriptorErrno.Other|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/DescriptorErrno.Other.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/DescriptorErrno.Other.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/DescriptorErrno.Other.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/DescriptorLimit { // com.ditchoom.socket/DescriptorLimit|null[0]
+    abstract val description // com.ditchoom.socket/DescriptorLimit.description|{}description[0]
+        abstract fun <get-description>(): kotlin/String // com.ditchoom.socket/DescriptorLimit.description.<get-description>|<get-description>(){}[0]
+
+    final class Soft : com.ditchoom.socket/DescriptorLimit { // com.ditchoom.socket/DescriptorLimit.Soft|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket/DescriptorLimit.Soft.<init>|<init>(kotlin.Long){}[0]
+
+        final val description // com.ditchoom.socket/DescriptorLimit.Soft.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/DescriptorLimit.Soft.description.<get-description>|<get-description>(){}[0]
+        final val descriptors // com.ditchoom.socket/DescriptorLimit.Soft.descriptors|{}descriptors[0]
+            final fun <get-descriptors>(): kotlin/Long // com.ditchoom.socket/DescriptorLimit.Soft.descriptors.<get-descriptors>|<get-descriptors>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket/DescriptorLimit.Soft.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket/DescriptorLimit.Soft // com.ditchoom.socket/DescriptorLimit.Soft.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/DescriptorLimit.Soft.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/DescriptorLimit.Soft.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/DescriptorLimit.Soft.toString|toString(){}[0]
+    }
+
+    final object Unreadable : com.ditchoom.socket/DescriptorLimit { // com.ditchoom.socket/DescriptorLimit.Unreadable|null[0]
+        final val description // com.ditchoom.socket/DescriptorLimit.Unreadable.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/DescriptorLimit.Unreadable.description.<get-description>|<get-description>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/DescriptorLimit.Unreadable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/DescriptorLimit.Unreadable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/DescriptorLimit.Unreadable.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket/InvalidApplicationProtocol { // com.ditchoom.socket/InvalidApplicationProtocol|null[0]
     final class OfferTooLong : com.ditchoom.socket/InvalidApplicationProtocol { // com.ditchoom.socket/InvalidApplicationProtocol.OfferTooLong|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.socket/InvalidApplicationProtocol.OfferTooLong.<init>|<init>(kotlin.Int){}[0]
@@ -662,6 +754,94 @@ sealed interface com.ditchoom.socket/NameResolution { // com.ditchoom.socket/Nam
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/NameResolution.Platform.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/NameResolution.Platform.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/NameResolution.Platform.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError|null[0]
+    abstract val description // com.ditchoom.socket/PlatformVerifyError.description|{}description[0]
+        abstract fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.description.<get-description>|<get-description>(){}[0]
+
+    final class CertPath : com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError.CertPath|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket/PlatformVerifyError.CertPath.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val description // com.ditchoom.socket/PlatformVerifyError.CertPath.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.description.<get-description>|<get-description>(){}[0]
+        final val reason // com.ditchoom.socket/PlatformVerifyError.CertPath.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.reason.<get-reason>|<get-reason>(){}[0]
+        final val text // com.ditchoom.socket/PlatformVerifyError.CertPath.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.text.<get-text>|<get-text>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.socket/PlatformVerifyError.CertPath // com.ditchoom.socket/PlatformVerifyError.CertPath.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PlatformVerifyError.CertPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.CertPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.toString|toString(){}[0]
+    }
+
+    final class SecTrust : com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError.SecTrust|null[0]
+        constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.socket/PlatformVerifyError.SecTrust.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+        final val code // com.ditchoom.socket/PlatformVerifyError.SecTrust.code|{}code[0]
+            final fun <get-code>(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.SecTrust.code.<get-code>|<get-code>(){}[0]
+        final val description // com.ditchoom.socket/PlatformVerifyError.SecTrust.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.SecTrust.description.<get-description>|<get-description>(){}[0]
+        final val text // com.ditchoom.socket/PlatformVerifyError.SecTrust.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.SecTrust.text.<get-text>|<get-text>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.SecTrust.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.SecTrust.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin/String = ...): com.ditchoom.socket/PlatformVerifyError.SecTrust // com.ditchoom.socket/PlatformVerifyError.SecTrust.copy|copy(kotlin.Int;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PlatformVerifyError.SecTrust.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.SecTrust.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.SecTrust.toString|toString(){}[0]
+    }
+
+    final class X509 : com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError.X509|null[0]
+        constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.socket/PlatformVerifyError.X509.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+        final val code // com.ditchoom.socket/PlatformVerifyError.X509.code|{}code[0]
+            final fun <get-code>(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.X509.code.<get-code>|<get-code>(){}[0]
+        final val description // com.ditchoom.socket/PlatformVerifyError.X509.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.X509.description.<get-description>|<get-description>(){}[0]
+        final val text // com.ditchoom.socket/PlatformVerifyError.X509.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.X509.text.<get-text>|<get-text>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.X509.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.X509.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin/String = ...): com.ditchoom.socket/PlatformVerifyError.X509 // com.ditchoom.socket/PlatformVerifyError.X509.copy|copy(kotlin.Int;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PlatformVerifyError.X509.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.X509.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.X509.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/PresentedChain { // com.ditchoom.socket/PresentedChain|null[0]
+    abstract val description // com.ditchoom.socket/PresentedChain.description|{}description[0]
+        abstract fun <get-description>(): kotlin/String // com.ditchoom.socket/PresentedChain.description.<get-description>|<get-description>(){}[0]
+
+    final class Certificates : com.ditchoom.socket/PresentedChain { // com.ditchoom.socket/PresentedChain.Certificates|null[0]
+        constructor <init>(kotlin.collections/List<com.ditchoom.socket/PresentedCertificate>) // com.ditchoom.socket/PresentedChain.Certificates.<init>|<init>(kotlin.collections.List<com.ditchoom.socket.PresentedCertificate>){}[0]
+
+        final val certificates // com.ditchoom.socket/PresentedChain.Certificates.certificates|{}certificates[0]
+            final fun <get-certificates>(): kotlin.collections/List<com.ditchoom.socket/PresentedCertificate> // com.ditchoom.socket/PresentedChain.Certificates.certificates.<get-certificates>|<get-certificates>(){}[0]
+        final val description // com.ditchoom.socket/PresentedChain.Certificates.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/PresentedChain.Certificates.description.<get-description>|<get-description>(){}[0]
+
+        final fun component1(): kotlin.collections/List<com.ditchoom.socket/PresentedCertificate> // com.ditchoom.socket/PresentedChain.Certificates.component1|component1(){}[0]
+        final fun copy(kotlin.collections/List<com.ditchoom.socket/PresentedCertificate> = ...): com.ditchoom.socket/PresentedChain.Certificates // com.ditchoom.socket/PresentedChain.Certificates.copy|copy(kotlin.collections.List<com.ditchoom.socket.PresentedCertificate>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PresentedChain.Certificates.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PresentedChain.Certificates.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PresentedChain.Certificates.toString|toString(){}[0]
+    }
+
+    final object NotReported : com.ditchoom.socket/PresentedChain { // com.ditchoom.socket/PresentedChain.NotReported|null[0]
+        final val description // com.ditchoom.socket/PresentedChain.NotReported.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/PresentedChain.NotReported.description.<get-description>|<get-description>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PresentedChain.NotReported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PresentedChain.NotReported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PresentedChain.NotReported.toString|toString(){}[0]
     }
 }
 
@@ -822,6 +1002,30 @@ sealed interface com.ditchoom.socket/ServerCertificateRejection { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ServerCertificateRejection.CertificateTooLarge.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/ServerCertificateRejection.CertificateTooLarge.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/ServerCertificateRejection.CertificateTooLarge.toString|toString(){}[0]
+    }
+
+    final class ChainNotVerified : com.ditchoom.socket/ServerCertificateRejection { // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified|null[0]
+        constructor <init>(kotlin/String, com.ditchoom.socket/ChainVerdict, com.ditchoom.socket/TrustStoreUsed, com.ditchoom.socket/PresentedChain) // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.<init>|<init>(kotlin.String;com.ditchoom.socket.ChainVerdict;com.ditchoom.socket.TrustStoreUsed;com.ditchoom.socket.PresentedChain){}[0]
+
+        final val chain // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.chain|{}chain[0]
+            final fun <get-chain>(): com.ditchoom.socket/PresentedChain // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.chain.<get-chain>|<get-chain>(){}[0]
+        final val description // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.description.<get-description>|<get-description>(){}[0]
+        final val serverName // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.serverName|{}serverName[0]
+            final fun <get-serverName>(): kotlin/String // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.serverName.<get-serverName>|<get-serverName>(){}[0]
+        final val trustStore // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.trustStore|{}trustStore[0]
+            final fun <get-trustStore>(): com.ditchoom.socket/TrustStoreUsed // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.trustStore.<get-trustStore>|<get-trustStore>(){}[0]
+        final val verdict // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.verdict|{}verdict[0]
+            final fun <get-verdict>(): com.ditchoom.socket/ChainVerdict // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.verdict.<get-verdict>|<get-verdict>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket/ChainVerdict // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.socket/TrustStoreUsed // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.component3|component3(){}[0]
+        final fun component4(): com.ditchoom.socket/PresentedChain // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., com.ditchoom.socket/ChainVerdict = ..., com.ditchoom.socket/TrustStoreUsed = ..., com.ditchoom.socket/PresentedChain = ...): com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.copy|copy(kotlin.String;com.ditchoom.socket.ChainVerdict;com.ditchoom.socket.TrustStoreUsed;com.ditchoom.socket.PresentedChain){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ServerCertificateRejection.ChainNotVerified.toString|toString(){}[0]
     }
 
     final class ChainTooLong : com.ditchoom.socket/ServerCertificateRejection { // com.ditchoom.socket/ServerCertificateRejection.ChainTooLong|null[0]
@@ -1036,6 +1240,98 @@ sealed interface com.ditchoom.socket/TimeoutContext { // com.ditchoom.socket/Tim
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TimeoutContext.Write.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/TimeoutContext.Write.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/TimeoutContext.Write.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed|null[0]
+    abstract val description // com.ditchoom.socket/TrustStoreUsed.description|{}description[0]
+        abstract fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.description.<get-description>|<get-description>(){}[0]
+
+    final class CaFile : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.CaFile|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/Int) // com.ditchoom.socket/TrustStoreUsed.CaFile.<init>|<init>(kotlin.String;kotlin.String;kotlin.Int){}[0]
+
+        final val description // com.ditchoom.socket/TrustStoreUsed.CaFile.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.CaFile.description.<get-description>|<get-description>(){}[0]
+        final val directory // com.ditchoom.socket/TrustStoreUsed.CaFile.directory|{}directory[0]
+            final fun <get-directory>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.CaFile.directory.<get-directory>|<get-directory>(){}[0]
+        final val file // com.ditchoom.socket/TrustStoreUsed.CaFile.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.CaFile.file.<get-file>|<get-file>(){}[0]
+        final val roots // com.ditchoom.socket/TrustStoreUsed.CaFile.roots|{}roots[0]
+            final fun <get-roots>(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.CaFile.roots.<get-roots>|<get-roots>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.CaFile.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.CaFile.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.CaFile.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Int = ...): com.ditchoom.socket/TrustStoreUsed.CaFile // com.ditchoom.socket/TrustStoreUsed.CaFile.copy|copy(kotlin.String;kotlin.String;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.CaFile.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.CaFile.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.CaFile.toString|toString(){}[0]
+    }
+
+    final class DefaultPaths : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.DefaultPaths|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.<init>|<init>(kotlin.Int){}[0]
+
+        final val description // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.description.<get-description>|<get-description>(){}[0]
+        final val roots // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.roots|{}roots[0]
+            final fun <get-roots>(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.roots.<get-roots>|<get-roots>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.socket/TrustStoreUsed.DefaultPaths // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.toString|toString(){}[0]
+    }
+
+    final class KeyStoreFile : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile|null[0]
+        constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+        final val description // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.description.<get-description>|<get-description>(){}[0]
+        final val file // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.file.<get-file>|<get-file>(){}[0]
+        final val roots // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.roots|{}roots[0]
+            final fun <get-roots>(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.roots.<get-roots>|<get-roots>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.socket/TrustStoreUsed.KeyStoreFile // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.copy|copy(kotlin.String;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.toString|toString(){}[0]
+    }
+
+    final class UnreadableKeyStoreFile : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.<init>|<init>(kotlin.String){}[0]
+
+        final val description // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.description.<get-description>|<get-description>(){}[0]
+        final val file // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.file.<get-file>|<get-file>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.toString|toString(){}[0]
+    }
+
+    final object NotReported : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.NotReported|null[0]
+        final val description // com.ditchoom.socket/TrustStoreUsed.NotReported.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.NotReported.description.<get-description>|<get-description>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.NotReported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.NotReported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.NotReported.toString|toString(){}[0]
+    }
+
+    final object SystemAnchors : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.SystemAnchors|null[0]
+        final val description // com.ditchoom.socket/TrustStoreUsed.SystemAnchors.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.SystemAnchors.description.<get-description>|<get-description>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.SystemAnchors.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.SystemAnchors.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.SystemAnchors.toString|toString(){}[0]
     }
 }
 
@@ -1305,6 +1601,21 @@ final class com.ditchoom.socket/CertificateHashPinningException : com.ditchoom.s
         final fun <get-reason>(): com.ditchoom.socket/ConnectionFailureReason // com.ditchoom.socket/CertificateHashPinningException.reason.<get-reason>|<get-reason>(){}[0]
 }
 
+final class com.ditchoom.socket/ChainVerdict { // com.ditchoom.socket/ChainVerdict|null[0]
+    constructor <init>(com.ditchoom.socket/ChainFault, com.ditchoom.socket/PlatformVerifyError) // com.ditchoom.socket/ChainVerdict.<init>|<init>(com.ditchoom.socket.ChainFault;com.ditchoom.socket.PlatformVerifyError){}[0]
+
+    final val description // com.ditchoom.socket/ChainVerdict.description|{}description[0]
+        final fun <get-description>(): kotlin/String // com.ditchoom.socket/ChainVerdict.description.<get-description>|<get-description>(){}[0]
+    final val fault // com.ditchoom.socket/ChainVerdict.fault|{}fault[0]
+        final fun <get-fault>(): com.ditchoom.socket/ChainFault // com.ditchoom.socket/ChainVerdict.fault.<get-fault>|<get-fault>(){}[0]
+    final val platformError // com.ditchoom.socket/ChainVerdict.platformError|{}platformError[0]
+        final fun <get-platformError>(): com.ditchoom.socket/PlatformVerifyError // com.ditchoom.socket/ChainVerdict.platformError.<get-platformError>|<get-platformError>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ChainVerdict.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/ChainVerdict.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/ChainVerdict.toString|toString(){}[0]
+}
+
 final class com.ditchoom.socket/DefaultReconnectionClassifier : com.ditchoom.socket/ReconnectionClassifier { // com.ditchoom.socket/DefaultReconnectionClassifier|null[0]
     constructor <init>(kotlin.time/Duration = ..., kotlin.time/Duration = ..., kotlin/Double = ...) // com.ditchoom.socket/DefaultReconnectionClassifier.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;kotlin.Double){}[0]
 
@@ -1314,6 +1625,21 @@ final class com.ditchoom.socket/DefaultReconnectionClassifier : com.ditchoom.soc
     final object Companion { // com.ditchoom.socket/DefaultReconnectionClassifier.Companion|null[0]
         final fun isNonRecoverable(kotlin/Throwable): kotlin/Boolean // com.ditchoom.socket/DefaultReconnectionClassifier.Companion.isNonRecoverable|isNonRecoverable(kotlin.Throwable){}[0]
     }
+}
+
+final class com.ditchoom.socket/DescriptorExhaustion { // com.ditchoom.socket/DescriptorExhaustion|null[0]
+    constructor <init>(com.ditchoom.socket/DescriptorTable, com.ditchoom.socket/DescriptorLimit) // com.ditchoom.socket/DescriptorExhaustion.<init>|<init>(com.ditchoom.socket.DescriptorTable;com.ditchoom.socket.DescriptorLimit){}[0]
+
+    final val description // com.ditchoom.socket/DescriptorExhaustion.description|{}description[0]
+        final fun <get-description>(): kotlin/String // com.ditchoom.socket/DescriptorExhaustion.description.<get-description>|<get-description>(){}[0]
+    final val limit // com.ditchoom.socket/DescriptorExhaustion.limit|{}limit[0]
+        final fun <get-limit>(): com.ditchoom.socket/DescriptorLimit // com.ditchoom.socket/DescriptorExhaustion.limit.<get-limit>|<get-limit>(){}[0]
+    final val table // com.ditchoom.socket/DescriptorExhaustion.table|{}table[0]
+        final fun <get-table>(): com.ditchoom.socket/DescriptorTable // com.ditchoom.socket/DescriptorExhaustion.table.<get-table>|<get-table>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/DescriptorExhaustion.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/DescriptorExhaustion.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/DescriptorExhaustion.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket/InvalidApplicationProtocolException : kotlin/IllegalArgumentException { // com.ditchoom.socket/InvalidApplicationProtocolException|null[0]
@@ -1393,6 +1719,21 @@ final class com.ditchoom.socket/OutboundQueueFullException : com.ditchoom.socket
 
     final val capacity // com.ditchoom.socket/OutboundQueueFullException.capacity|{}capacity[0]
         final fun <get-capacity>(): kotlin/Int // com.ditchoom.socket/OutboundQueueFullException.capacity.<get-capacity>|<get-capacity>(){}[0]
+}
+
+final class com.ditchoom.socket/PresentedCertificate { // com.ditchoom.socket/PresentedCertificate|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket/PresentedCertificate.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val description // com.ditchoom.socket/PresentedCertificate.description|{}description[0]
+        final fun <get-description>(): kotlin/String // com.ditchoom.socket/PresentedCertificate.description.<get-description>|<get-description>(){}[0]
+    final val issuer // com.ditchoom.socket/PresentedCertificate.issuer|{}issuer[0]
+        final fun <get-issuer>(): kotlin/String // com.ditchoom.socket/PresentedCertificate.issuer.<get-issuer>|<get-issuer>(){}[0]
+    final val subject // com.ditchoom.socket/PresentedCertificate.subject|{}subject[0]
+        final fun <get-subject>(): kotlin/String // com.ditchoom.socket/PresentedCertificate.subject.<get-subject>|<get-subject>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PresentedCertificate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/PresentedCertificate.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/PresentedCertificate.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket/ReadBufferSource { // com.ditchoom.socket/ReadBufferSource|null[0]
@@ -1717,6 +2058,8 @@ final fun (kotlin/Byte).com.ditchoom.data/get(kotlin/Int): kotlin/Boolean // com
 final fun (kotlin/Byte).com.ditchoom.data/last4Bits(): kotlin/Byte // com.ditchoom.data/last4Bits|last4Bits@kotlin.Byte(){}[0]
 final fun (kotlin/Byte).com.ditchoom.data/toBooleanArray(): kotlin/BooleanArray // com.ditchoom.data/toBooleanArray|toBooleanArray@kotlin.Byte(){}[0]
 final fun com.ditchoom.socket.transport/defaultTransportChain(com.ditchoom.socket.transport/TransportSet): kotlin.collections/List<com.ditchoom.socket.transport/Transport> // com.ditchoom.socket.transport/defaultTransportChain|defaultTransportChain(com.ditchoom.socket.transport.TransportSet){}[0]
+final fun com.ditchoom.socket/descriptorErrnoOf(kotlin/Int): com.ditchoom.socket/DescriptorErrno // com.ditchoom.socket/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
+final fun com.ditchoom.socket/descriptorExhaustion(com.ditchoom.socket/DescriptorTable): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/descriptorExhaustion|descriptorExhaustion(com.ditchoom.socket.DescriptorTable){}[0]
 final fun com.ditchoom.socket/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.socket/ResolvedAddress>): kotlin.collections/List<com.ditchoom.socket/ResolvedAddress> // com.ditchoom.socket/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.socket.ResolvedAddress>){}[0]
 final fun com.ditchoom.socket/networkCapabilities(): com.ditchoom.socket/NetworkCapabilities // com.ditchoom.socket/networkCapabilities|networkCapabilities(){}[0]
 final fun com.ditchoom.socket/observedStall(kotlin.time/Duration): com.ditchoom.socket/LocalStall.Observed // com.ditchoom.socket/observedStall|observedStall(kotlin.time.Duration){}[0]

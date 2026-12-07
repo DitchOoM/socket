@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.NetworkAccess
+import com.ditchoom.socket.quic.NetworkErrorDomain
 import com.ditchoom.socket.quic.NwChange
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,7 +40,30 @@ class NwLifeWithheldTests {
         assertIs<NwSettled.Not>(NwLife().changed(NwChange(WAITING, 0, 0, SATISFIABLE, LOCAL_NETWORK_DENIED)))
     }
 
+    /**
+     * Network.framework waits, path satisfied, on a socket it cannot open for want of a descriptor (POSIX 24, seen in
+     * a QUIC connect at the limit): it would wait until some other code closes one. The connect settles on it at once.
+     */
+    @Test
+    fun aConnectionWaitingForADescriptorIsRefusedWithThatErrorNotLeftWaiting() {
+        val settled = assertIs<NwSettled.First>(NwLife().changed(NwChange(WAITING, POSIX, EMFILE, SATISFIED, 0)))
+        val refused = assertIs<NwVerdict.Refused>(settled.verdict)
+        assertEquals(NetworkErrorDomain.Posix, refused.refusal.domain)
+        assertEquals(EMFILE, refused.refusal.code)
+        assertIs<NwSettled.First>(NwLife().changed(NwChange(WAITING, POSIX, ENFILE, SATISFIED, 0)))
+    }
+
+    @Test
+    fun aConnectionWaitingOnAnyOtherErrorOfASatisfiedPathKeepsWaiting() {
+        assertIs<NwSettled.Not>(NwLife().changed(NwChange(WAITING, POSIX, ENETDOWN, SATISFIED, 0)))
+    }
+
     private companion object {
+        const val POSIX = 1
+        const val EMFILE = 24
+        const val ENFILE = 23
+        const val ENETDOWN = 50
+        const val SATISFIED = 1
         const val WAITING = 1
         const val UNSATISFIED = 2
         const val SATISFIABLE = 3

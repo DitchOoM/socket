@@ -41,6 +41,7 @@ class DefaultReconnectionClassifier(
         fun isNonRecoverable(error: Throwable): Boolean =
             when (error) {
                 is SSLHandshakeFailedException -> true
+                is ServerCertificateRejectedException -> true
                 is SSLProtocolException -> true
                 is SocketUnknownHostException -> true
                 else -> false

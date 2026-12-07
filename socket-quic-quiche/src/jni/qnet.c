@@ -93,6 +93,8 @@ static int32_t qn_code(int e) {
     case EINVAL: return QN_EINVAL;
     case ENOPROTOOPT: return QN_ENOPROTOOPT;
     case ENOSYS: return QN_ENOSYS;
+    case EMFILE: return QN_EMFILE;
+    case ENFILE: return QN_ENFILE;
     default: return QN_OTHER;
     }
 }

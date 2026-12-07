@@ -18,6 +18,7 @@ import javax.net.ssl.SSLHandshakeException
  * @param host optional hostname context (for connection-related errors)
  * @param port optional port context (for connection-related errors)
  */
+@OptIn(InternalSocketApi::class)
 internal fun wrapJvmException(
     ex: Throwable,
     host: String? = null,
@@ -36,6 +37,15 @@ internal fun wrapJvmException(
             port,
             ex,
         )
+    }
+
+    // A full descriptor table (`SocketChannel.open`, `accept`) arrives as strerror's phrase in any IOException.
+    if (ex is java.io.IOException) {
+        val read = descriptorErrnoOf(ex)
+        if (read is DescriptorErrno.Exhausted) {
+            val reason = ConnectionFailureReason.DescriptorsExhausted(read.exhaustion)
+            return SocketConnectionException.Other(reason, "${ex.message}: ${read.exhaustion.description}", ex)
+        }
     }
 
     return when (ex) {

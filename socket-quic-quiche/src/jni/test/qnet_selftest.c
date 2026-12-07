@@ -1015,6 +1015,8 @@ static void errno_codes(void) {
         {EPERM, QN_EPERM, "EPERM"},
         {EADDRNOTAVAIL, QN_EADDRNOTAVAIL, "EADDRNOTAVAIL"},
         {EPIPE, QN_EPIPE, "EPIPE"},
+        {EMFILE, QN_EMFILE, "EMFILE"},
+        {ENFILE, QN_ENFILE, "ENFILE"},
         {EDOM, QN_OTHER, "EDOM (unmapped)"},
     };
     for (size_t i = 0; i < sizeof table / sizeof table[0]; i++)

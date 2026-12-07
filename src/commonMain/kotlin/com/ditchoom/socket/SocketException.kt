@@ -404,8 +404,8 @@ class CertificateHashPinningException(
 }
 
 /**
- * A QUIC client refused the server's certificate chain, for [rejection]. Thrown before the connection is
- * handed to the caller; the connection is already closed.
+ * A client refused the server's certificate chain, for [rejection]: a QUIC client before the connection is handed to
+ * the caller, a TLS client during the handshake. The connection is already closed.
  */
 class ServerCertificateRejectedException(
     val rejection: ServerCertificateRejection,
@@ -451,6 +451,163 @@ sealed interface ServerCertificateRejection {
     ) : ServerCertificateRejection {
         override val description get() = "The server certificate verifier rejected the chain: $reason"
     }
+
+    /**
+     * The platform's chain verification refused the chain presented for [serverName]: [verdict] says why, [trustStore]
+     * which roots it trusted, [chain] what the server sent.
+     */
+    data class ChainNotVerified(
+        val serverName: String,
+        val verdict: ChainVerdict,
+        val trustStore: TrustStoreUsed,
+        val chain: PresentedChain,
+    ) : ServerCertificateRejection {
+        override val description get() =
+            "The certificate chain for $serverName was not verified: ${verdict.description}; trusted ${trustStore.description}; " +
+                "presented ${chain.description}"
+
+        override fun toString(): String = "ChainNotVerified($description)"
+    }
+}
+
+/** Why a platform's chain verification refused a chain: [fault], portable, and [platformError], the platform's own. */
+class ChainVerdict(
+    val fault: ChainFault,
+    val platformError: PlatformVerifyError,
+) {
+    val description: String get() = "${fault.description} (${platformError.description})"
+
+    override fun equals(other: Any?): Boolean = other is ChainVerdict && other.fault == fault && other.platformError == platformError
+
+    override fun hashCode(): Int = 31 * fault.hashCode() + platformError.hashCode()
+
+    override fun toString(): String = "ChainVerdict($description)"
+}
+
+/** The portable reason a chain was refused. */
+enum class ChainFault(
+    val description: String,
+) {
+    /** No path from the chain to a root the trust store holds: an untrusted or self-signed root, or a missing intermediate. */
+    UntrustedIssuer("no trusted issuer"),
+
+    /** A certificate in the chain has expired. */
+    Expired("a certificate has expired"),
+
+    /** A certificate in the chain is not valid yet. */
+    NotYetValid("a certificate is not valid yet"),
+
+    /** The leaf does not name the host connected to. */
+    NameMismatch("the certificate does not name the host"),
+
+    /** Any other refusal; [ChainVerdict.platformError] names it. */
+    Other("refused"),
+}
+
+/** A platform verifier's own error, for a log; branch on [ChainFault], not on this. */
+sealed interface PlatformVerifyError {
+    val description: String
+
+    /** OpenSSL / BoringSSL: `SSL_get_verify_result`'s `X509_V_ERR_*` [code] and `X509_verify_cert_error_string`'s [text]. */
+    data class X509(
+        val code: Int,
+        val text: String,
+    ) : PlatformVerifyError {
+        override val description get() = "X509 verify error $code: $text"
+    }
+
+    /** Apple: Security.framework's status [code] (an `errSSL*` `OSStatus`) and its [text]. */
+    data class SecTrust(
+        val code: Int,
+        val text: String,
+    ) : PlatformVerifyError {
+        override val description get() = "OSStatus $code: $text"
+    }
+
+    /** The JVM's and Android's JSSE: the [reason] the certification path was refused (`CertPathValidatorException.Reason`, or the failing exception's name) and its [text]. */
+    data class CertPath(
+        val reason: String,
+        val text: String,
+    ) : PlatformVerifyError {
+        override val description get() = "certification path $reason: $text"
+    }
+}
+
+/** Which roots a refused chain was checked against. */
+sealed interface TrustStoreUsed {
+    val description: String
+
+    /** A CA [file], loaded at once ([roots] certificates), and the hashed [directory] beside it, read on demand. */
+    data class CaFile(
+        val file: String,
+        val directory: String,
+        val roots: Int,
+    ) : TrustStoreUsed {
+        override val description get() = "$file ($roots roots) and $directory"
+    }
+
+    /** A Java key store [file] (`javax.net.ssl.trustStore`, or the JDK's `cacerts`), read at once: [roots] trusted certificates. */
+    data class KeyStoreFile(
+        val file: String,
+        val roots: Int,
+    ) : TrustStoreUsed {
+        override val description get() = "$file ($roots roots)"
+    }
+
+    /** A Java key store [file] that could not be read, so its roots were not counted. */
+    data class UnreadableKeyStoreFile(
+        val file: String,
+    ) : TrustStoreUsed {
+        override val description get() = "$file (unreadable)"
+    }
+
+    /** The TLS library's compiled-in default paths, holding [roots] certificates once loaded. */
+    data class DefaultPaths(
+        val roots: Int,
+    ) : TrustStoreUsed {
+        override val description get() = "the TLS library's default paths ($roots roots)"
+    }
+
+    /** The operating system's own trust settings (Apple's keychain anchors). */
+    data object SystemAnchors : TrustStoreUsed {
+        override val description get() = "the system's trust settings"
+    }
+
+    /** The platform did not say. */
+    data object NotReported : TrustStoreUsed {
+        override val description get() = "roots the platform did not report"
+    }
+}
+
+/** The chain a server presented, as far as the platform reports it. */
+sealed interface PresentedChain {
+    val description: String
+
+    /** The [certificates] the server sent, leaf first. */
+    data class Certificates(
+        val certificates: List<PresentedCertificate>,
+    ) : PresentedChain {
+        override val description get() = certificates.joinToString(prefix = "[", postfix = "]") { it.description }
+    }
+
+    /** The platform did not keep the chain. */
+    data object NotReported : PresentedChain {
+        override val description get() = "a chain the platform did not report"
+    }
+}
+
+/** One presented certificate's [subject] and [issuer], as one-line names. Names only: no key material. */
+class PresentedCertificate(
+    val subject: String,
+    val issuer: String,
+) {
+    val description: String get() = "$subject issued by $issuer"
+
+    override fun equals(other: Any?): Boolean = other is PresentedCertificate && other.subject == subject && other.issuer == issuer
+
+    override fun hashCode(): Int = 31 * subject.hashCode() + issuer.hashCode()
+
+    override fun toString(): String = description
 }
 
 /** How a platform trust store (Security.framework's `SecTrust`) refused a chain. */

@@ -146,7 +146,7 @@ internal fun FirstPin.nativeRefused(refusal: NativeSocketRefusal): Raised =
                 SocketRefusal.EAgain, SocketRefusal.EMsgSize, SocketRefusal.EConnRefused, SocketRefusal.ENoBufs, SocketRefusal.EAcces,
                 SocketRefusal.EBadF, SocketRefusal.EIo, SocketRefusal.EAddrInUse, SocketRefusal.EAddrNotAvail, SocketRefusal.EAfNoSupport,
                 SocketRefusal.ENoMem, SocketRefusal.EInval, SocketRefusal.ENoProtoOpt, SocketRefusal.ENoSys, SocketRefusal.EPerm,
-                SocketRefusal.EPipe, SocketRefusal.Unmapped,
+                SocketRefusal.EPipe, SocketRefusal.EMFile, SocketRefusal.ENFile, SocketRefusal.Unmapped,
                 -> Raised.SocketRefused(refusal)
             }
     }

@@ -1,0 +1,11 @@
+package com.ditchoom.socket
+
+/** A browser has no descriptor limit to read. */
+internal actual fun readDescriptorLimit(): DescriptorLimit = DescriptorLimit.Unreadable
+
+// A browser reports no errno.
+internal actual fun platformEmfile(): Int = NO_ERRNO
+
+internal actual fun platformEnfile(): Int = NO_ERRNO
+
+private const val NO_ERRNO = Int.MIN_VALUE

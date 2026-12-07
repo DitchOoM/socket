@@ -42,6 +42,27 @@ run "$red" reported both
 [ "$RC" -eq 1 ] && grep -q 'red: linux:jni' <<<"$OUT" && grep -q 'a.B.c' <<<"$OUT"
 check "a failed lane fails the verdict and names its test" $?
 
+# A red lane's bundle: the same failure block as CI's run summary (junit-summary.py + run-summary.py), its id, its
+# cause and the command that reruns it alone, with the lane's own Gradle properties.
+explained="$tmp/explained"
+cp -R "$green" "$explained"
+printf 'cheap\tpass\t60\t\nffm\tfail\t900\tcom.ditchoom.socket.EchoTests.echoesLarge\t1200\n' > "$explained/linux/summary.tsv"
+mkdir -p "$explained/linux-evidence/ffm/mod-a/build/test-results/jvmTest"
+cp "$here/fixtures/junit-summary/jvm-fail.xml" "$explained/linux-evidence/ffm/mod-a/build/test-results/jvmTest/TEST-EchoTests.xml"
+echo "$explained/linux-evidence" > "$explained/linux/evidence-path"
+run "$explained" reported both
+[ "$RC" -eq 1 ] && grep -q 'Run summary' <<<"$OUT" &&
+  grep -qF './gradlew :mod-a:jvmTest --tests "com.ditchoom.socket.EchoTests.echoesLarge" -PquicheJvmBackend=ffm' <<<"$OUT" &&
+  grep -qF 'linux ffm' <<<"$OUT" && grep -qF 'expected:<5> but was:<4>' <<<"$OUT"
+check "a red lane prints CI's failure block: id, cause, rerun line with the lane's properties" $?
+
+[ -s "$explained/summary/linux-ffm/junit-summary.json" ]
+check "the red lane's machine-readable record is kept in the evidence" $?
+
+run "$green" reported both
+! grep -q 'Run summary' <<<"$OUT"
+check "a green verdict prints no failure summary" $?
+
 run "$green" not-run linux
 [ "$RC" -eq 3 ] && grep -q 'INCOMPLETE.*apple NOT RUN (--alien-only)' <<<"$OUT"
 check "the Linux half alone is INCOMPLETE, never PASS" $?

@@ -168,19 +168,12 @@ jobs:
           github-token: ${{ github.token }}
           poll-seconds: "60"
       - name: Download the macOS test binaries
-        id: dl_macos
         if: ${{ inputs.kn-test-binaries == 'this-run' }}
-        continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: macos-arm64-test-binaries
           path: .
-      # download-artifact gives up at once on an edge 403; retried as apple-quiche-env does.
-      - name: Retry the download of the macOS test binaries
-        if: ${{ steps.dl_macos.outcome == 'failure' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/artifact-download-retry.sh macos-arm64-test-binaries .
+          github-token: ${{ github.token }}
       - name: Wait for the iOS simulator test binary of this run
         if: ${{ inputs.kn-test-binaries == 'this-run' }}
         uses: ./.github/actions/await-artifact
@@ -190,19 +183,12 @@ jobs:
           github-token: ${{ github.token }}
           poll-seconds: "60"
       - name: Download the iOS simulator test binary
-        id: dl_ios
         if: ${{ inputs.kn-test-binaries == 'this-run' }}
-        continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ios-simulator-arm64-quiche-test-binary
           path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest
-      # download-artifact gives up at once on an edge 403; retried as apple-quiche-env does.
-      - name: Retry the download of the iOS simulator test binary
-        if: ${{ steps.dl_ios.outcome == 'failure' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/artifact-download-retry.sh ios-simulator-arm64-quiche-test-binary socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest
+          github-token: ${{ github.token }}
       - name: Wait for the iOS simulator to finish booting
         run: xcrun simctl bootstatus "$IOS_SIMULATOR_BOOTED_UDID" -b
       - name: Run the pairs
@@ -295,19 +281,12 @@ jobs:
           github-token: ${{ github.token }}
           poll-seconds: "60"
       - name: Download the test binary of this run
-        id: dl_linux
         if: ${{ inputs.kn-test-binaries == 'this-run' }}
-        continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifactRoot }}
-      # download-artifact gives up at once on an edge 403; retried as apple-quiche-env does.
-      - name: Retry the download of the test binary of this run
-        if: ${{ steps.dl_linux.outcome == 'failure' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/artifact-download-retry.sh ${{ matrix.artifact }} ${{ matrix.artifactRoot }}
+          github-token: ${{ github.token }}
       - uses: actions/setup-go@v6
         with:
           go-version: stable
@@ -348,7 +327,7 @@ jobs:
           name: quiche-windows-test-natives
           producer: "quiche natives (Linux/Android/Windows)"
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v8
+      - uses: ./.github/actions/download-artifact-retry
         with:
           name: quiche-windows-test-natives
           path: socket-quic-quiche/libs/quiche/windows-x64/lib

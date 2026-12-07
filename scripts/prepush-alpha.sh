@@ -65,7 +65,40 @@ print_verdict() { # <out> <apple: reported|never-reported|not-run> <half> <linux
     verdict=PASS code=0
   fi
   echo "VERDICT $sha: $verdict — $linux_line; $apple_line${red:+; red: $red}"
+  [ -z "$red" ] || explain_reds "$out" "$rows"
   echo "evidence: $out"
+}
+
+# explain_reds <out> <verdict rows>: CI's failure block for each red lane, from its bundle: junit-summary.py per lane
+# (as the test-summary action runs it), then run-summary.py over them (as review.yaml's run-summary job does), so a
+# local red names the same failed test, cause and rerun command as CI. Records go to <out>/summary/<half>-<lane>/.
+explain_reds() {
+  local out="$1" rows="$2" scripts="$here/../.github/scripts" h lane result _ ran bundle args py=python3
+  command -v "$py" >/dev/null 2>&1 || { echo "(no python3: no failure summary)"; return 0; }
+  mkdir -p "$out/summary"
+  while IFS=$'\037' read -r h lane result _ ran _; do
+    # Red as print_verdict reads it: not passed, or passed with no test run (the cheap row runs none).
+    [ "$result" != pass ] || { [ "$ran" = 0 ] && [ "$lane" != cheap ]; } || continue
+    bundle=$(lane_bundle "$out" "$h" "$lane") || continue
+    # The lane's own Gradle properties (a backend, a launcher), so the rerun runs where the lane ran.
+    args=$(bash "$here/prepush.sh" lane-plan "$lane" 2>/dev/null | tail -1 | grep -oE -- '-P[^ ]+' | grep -v -- '-PlinuxTargets=' | paste -sd' ' - || true)
+    mkdir -p "$out/summary/$h-$lane"
+    "$py" -I "$scripts/junit-summary.py" --root "$bundle" --title "$h $lane" --lane "$h $lane" --artifact "$bundle" \
+      --status failure --gradle-args="$args" --json-out "$out/summary/$h-$lane/junit-summary.json" \
+      > "$out/summary/$h-$lane/summary.md" 2>/dev/null || true
+  done < <(cut -f1-6 "$rows" | tr '\t' '\037')
+  echo
+  "$py" -I "$scripts/run-summary.py" --dir "$out/summary" 2>/dev/null | tee "$out/summary/run-summary.md" || true
+}
+
+lane_bundle() { # <out> <half> <lane>: the directory holding the lane's extracted bundle; 1 when there is none
+  local root d
+  case "$2" in
+    linux) root=$(cat "$1/linux/evidence-path" 2>/dev/null || echo "$1/linux") ;;
+    apple) root=$(cat "$1/apple/evidence-path" 2>/dev/null || echo "$1/apple") ;;
+  esac
+  for d in "$root/$3" "$root/mac/$3"; do [ -d "$d" ] && { echo "$d"; return 0; }; done
+  return 1
 }
 
 # verdict <out> <apple> <half> <linux exit>: the table and verdict of a finished run's files (the gate's tests).
@@ -192,7 +225,7 @@ run_apple_here() { # writes $out/apple.log and $out/apple/summary.tsv
   rmdir "$lock"
   evid=$(sed -n 's/^evidence: //p' "$out/apple.log" | tail -1)
   mkdir -p "$out/apple"
-  [ -z "$evid" ] || cp "$evid/summary.tsv" "$out/apple/summary.tsv" 2>/dev/null || true
+  [ -z "$evid" ] || { cp "$evid/summary.tsv" "$out/apple/summary.tsv" 2>/dev/null || true; echo "$evid" > "$out/apple/evidence-path"; }
   return "$rc"
 }
 

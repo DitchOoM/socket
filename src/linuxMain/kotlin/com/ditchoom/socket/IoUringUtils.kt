@@ -37,8 +37,19 @@ internal fun mapErrnoToException(
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
         ENOMEM -> SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, message)
+        EMFILE, ENFILE -> descriptorsExhausted(errorCode, message)
         else -> SocketIOException(message)
     }
+}
+
+/** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
+@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
+private fun descriptorsExhausted(
+    errorCode: Int,
+    message: String,
+): SocketException {
+    val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
+    return SocketConnectionException.Other(ConnectionFailureReason.DescriptorsExhausted(exhaustion), "$message: ${exhaustion.description}")
 }
 
 /**

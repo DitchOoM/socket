@@ -89,6 +89,15 @@ sealed interface ConnectionFailureReason {
         override val description get() = "Out of memory establishing connection"
     }
 
+    /** No file descriptor was left for the socket, as [exhaustion] says (`EMFILE` / `ENFILE`). */
+    data class DescriptorsExhausted(
+        val exhaustion: DescriptorExhaustion,
+    ) : ConnectionFailureReason {
+        override val description get() = "Socket could not be created: ${exhaustion.description}"
+
+        override fun toString(): String = "DescriptorsExhausted($exhaustion)"
+    }
+
     /**
      * A condition this library does not (yet) classify. Preserves the [raw] platform string as
      * **diagnostic detail only** — do not branch on it; it varies per platform and per version. If a

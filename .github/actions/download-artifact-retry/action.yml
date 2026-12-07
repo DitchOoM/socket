@@ -1,0 +1,52 @@
+name: "Download an artifact of this run, retrying"
+description: >-
+  Downloads an artifact that a producer job of this run uploaded and an await-artifact step saw, retrying a
+  transient answer (an edge 403, or Not Found while the service lags its own listing, as run 47853067186 saw).
+  actions/download-artifact does not retry either. Tries the action once; on failure waits, then retries up to
+  three times with the gh CLI (artifact-download-retry.sh), and fails loudly naming the artifact. Needs the
+  repository checked out.
+inputs:
+  name:
+    description: "The artifact's name."
+    required: true
+  path:
+    description: "The directory to download into."
+    required: true
+  run-id:
+    description: "The workflow run holding the artifact; empty means this run."
+    required: false
+    default: ""
+  github-token:
+    description: "A token that can read the run's artifacts (actions: read)."
+    required: true
+  retry-delay-seconds:
+    description: "Seconds between attempts."
+    required: false
+    default: "20"
+runs:
+  using: "composite"
+  steps:
+    - name: Download ${{ inputs.name }}
+      id: download
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id || github.run_id }}
+        github-token: ${{ inputs.github-token }}
+    - name: Retry the download of ${{ inputs.name }}
+      if: steps.download.outcome == 'failure'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        ARTIFACT_RUN_ID: ${{ inputs.run-id || github.run_id }}
+        ARTIFACT_RETRY_ATTEMPTS: "3"
+        ARTIFACT_RETRY_DELAY: ${{ inputs.retry-delay-seconds }}
+        NAME: ${{ inputs.name }}
+        DEST: ${{ inputs.path }}
+        DELAY: ${{ inputs.retry-delay-seconds }}
+      run: |
+        echo "::warning::download-artifact failed for '$NAME'; retrying after ${DELAY}s."
+        sleep "$DELAY"
+        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" "$NAME" "$DEST"

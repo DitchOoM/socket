@@ -93,8 +93,8 @@ private suspend fun served(
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
     } catch (thrown: Exception) {
-        when (socketOpenRefusalOf(thrown)) {
-            SocketOpenRefusal.Refused -> QuicServe.Failed(QuicSocketFault.OpenRefused(thrown))
+        when (val refusal = socketOpenRefusalOf(thrown)) {
+            is SocketOpenRefusal.Refused -> QuicServe.Failed(refusal.fault)
             SocketOpenRefusal.NotARefusal -> throw thrown
         }
     }
@@ -187,12 +187,12 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
     } catch (unknown: SocketUnknownHostException) {
         QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
     } catch (unrouted: UnresolvedRouteSourceException) {
-        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
+        QuicConnect.Failed(unroutedEnd(unrouted.reason))
     } catch (unpinned: PinnedRadioUnavailableException) {
         QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
     } catch (thrown: Exception) {
-        when (socketOpenRefusalOf(thrown)) {
-            SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(QuicSocketFault.OpenRefused(thrown)))
+        when (val refusal = socketOpenRefusalOf(thrown)) {
+            is SocketOpenRefusal.Refused -> QuicConnect.Failed(QuicConnectionEnd.Network.SocketFailed(refusal.fault))
             SocketOpenRefusal.NotARefusal -> throw thrown
         }
     }

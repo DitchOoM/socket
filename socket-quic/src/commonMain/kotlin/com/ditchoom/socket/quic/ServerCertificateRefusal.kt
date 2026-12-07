@@ -23,7 +23,9 @@ val ServerCertificateRefusal.tlsAlert: Int
             is ServerCertificateRefusal.Pin -> TLS_BAD_CERTIFICATE
             is ServerCertificateRefusal.Chain ->
                 when (rejection) {
-                    is ServerCertificateRejection.UntrustedBySystem -> TLS_CERTIFICATE_UNKNOWN
+                    is ServerCertificateRejection.UntrustedBySystem,
+                    is ServerCertificateRejection.ChainNotVerified,
+                    -> TLS_CERTIFICATE_UNKNOWN
                     is ServerCertificateRejection.NoPeerCertificate,
                     is ServerCertificateRejection.CertificateTooLarge,
                     is ServerCertificateRejection.ChainTooLong,

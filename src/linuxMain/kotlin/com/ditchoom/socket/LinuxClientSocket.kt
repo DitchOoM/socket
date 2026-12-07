@@ -54,6 +54,9 @@ class LinuxClientSocket(
     private var ssl: CPointer<SSL>? = null
     private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
+    /** The CA certificates the context trusts, as [loadTrust] found them; reported when a chain is refused. */
+    private var trustStore: TrustStoreUsed = TrustStoreUsed.NotReported
+
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
@@ -186,29 +189,7 @@ class LinuxClientSocket(
         val method = TLS_client_method() ?: throw SSLProtocolException("Failed to get TLS method")
         sslCtx = SSL_CTX_new(method) ?: throw SSLProtocolException("Failed to create SSL context")
 
-        // Load system CA certificates from common Linux distribution paths.
-        // Supported distributions:
-        //   - Debian/Ubuntu: /etc/ssl/certs/ca-certificates.crt
-        //   - RHEL/Fedora/CentOS: /etc/pki/tls/certs/ca-bundle.crt
-        //   - OpenSUSE: /etc/ssl/ca-bundle.pem
-        //   - Alpine/Arch: /etc/ssl/cert.pem
-        //   - Fallback: OpenSSL default paths
-        val caLoaded =
-            SSL_CTX_load_verify_locations(sslCtx, "/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs") == 1 ||
-                SSL_CTX_load_verify_locations(sslCtx, "/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/tls/certs") == 1 ||
-                SSL_CTX_load_verify_locations(sslCtx, "/etc/ssl/ca-bundle.pem", "/etc/ssl/certs") == 1 ||
-                SSL_CTX_load_verify_locations(sslCtx, "/etc/ssl/cert.pem", "/etc/ssl/certs") == 1 ||
-                SSL_CTX_set_default_verify_paths(sslCtx) == 1
-        if (!caLoaded) {
-            throw SSLProtocolException(
-                "Failed to load CA certificates. Tried: " +
-                    "/etc/ssl/certs/ca-certificates.crt, " +
-                    "/etc/pki/tls/certs/ca-bundle.crt, " +
-                    "/etc/ssl/ca-bundle.pem, " +
-                    "/etc/ssl/cert.pem, " +
-                    "and default paths",
-            )
-        }
+        trustStore = loadTrust(sslCtx)
 
         // Configure certificate verification based on TlsConfig
         // Enable peer verification by default, disable only if TlsConfig specifies insecure mode
@@ -244,9 +225,55 @@ class LinuxClientSocket(
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
 
         // Perform non-blocking handshake using io_uring for polling
-        performTlsHandshake(fd, timeout)
+        performTlsHandshake(fd, hostname, timeout)
         handshake = TlsHandshake(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
     }
+
+    /**
+     * Loads the system's CA certificates into [context] from the first location this distribution has, and answers which
+     * it was and how many roots it holds: Debian/Ubuntu, RHEL/Fedora/CentOS, OpenSUSE, Alpine/Arch, then the TLS
+     * library's default paths.
+     */
+    private fun loadTrust(context: CPointer<SSL_CTX>?): TrustStoreUsed {
+        for (location in CA_LOCATIONS) {
+            if (SSL_CTX_load_verify_locations(context, location.file, location.directory) == 1) {
+                return TrustStoreUsed.CaFile(location.file, location.directory, ssl_ctx_root_count(context))
+            }
+        }
+        if (SSL_CTX_set_default_verify_paths(context) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(context))
+        throw SSLProtocolException("Failed to load CA certificates. Tried: ${CA_LOCATIONS.joinToString { it.file }}, and default paths")
+    }
+
+    /** Why X509 verification refused the chain: [code] is `SSL_get_verify_result`'s `X509_V_ERR_*`. */
+    private fun verdictOf(code: Long): ChainVerdict {
+        val text = X509_verify_cert_error_string(code)?.toKString() ?: "X509 verify error $code"
+        val fault =
+            when (code.toInt()) {
+                X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY,
+                X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT, X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN,
+                X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE,
+                -> ChainFault.UntrustedIssuer
+                X509_V_ERR_CERT_HAS_EXPIRED -> ChainFault.Expired
+                X509_V_ERR_CERT_NOT_YET_VALID -> ChainFault.NotYetValid
+                X509_V_ERR_HOSTNAME_MISMATCH, X509_V_ERR_IP_ADDRESS_MISMATCH, X509_V_ERR_EMAIL_MISMATCH -> ChainFault.NameMismatch
+                else -> ChainFault.Other
+            }
+        return ChainVerdict(fault, PlatformVerifyError.X509(code.toInt(), text))
+    }
+
+    /** The chain the server presented, leaf first: each certificate's subject and issuer, no key material. */
+    private fun presentedChain(): PresentedChain =
+        memScoped {
+            val length = ssl_peer_chain_length(ssl)
+            if (length < 0) return PresentedChain.NotReported
+            val name = allocArray<ByteVar>(NAME_LENGTH)
+
+            fun nameAt(
+                index: Int,
+                issuer: Int,
+            ): String = if (ssl_peer_chain_name(ssl, index, issuer, name, NAME_LENGTH) == 0) name.toKString() else "(unreadable)"
+            PresentedChain.Certificates(List(length) { PresentedCertificate(subject = nameAt(it, 0), issuer = nameAt(it, 1)) })
+        }
 
     /** Offers [offer] in ALPN's wire form: each name's UTF-8 octets after one length octet. 0 on success. */
     private fun setAlpnOffer(offer: List<ApplicationProtocol>): Int =
@@ -287,6 +314,7 @@ class LinuxClientSocket(
      */
     private suspend fun performTlsHandshake(
         fd: Int,
+        hostname: String,
         timeout: Duration,
     ) {
         val mark = TimeSource.Monotonic.markNow()
@@ -320,6 +348,17 @@ class LinuxClientSocket(
                     if (ssl_peer_refused_alpn() != 0) {
                         val detail = getOpenSSLError()
                         throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
+                    }
+                    val verify = SSL_get_verify_result(ssl)
+                    if (verify != X509_V_OK.convert<Long>()) {
+                        val rejection =
+                            ServerCertificateRejection.ChainNotVerified(
+                                serverName = hostname,
+                                verdict = verdictOf(verify),
+                                trustStore = trustStore,
+                                chain = presentedChain(),
+                            )
+                        throw ServerCertificateRejectedException(rejection)
                     }
                     val errorStr = getOpenSSLError()
                     throw SSLHandshakeFailedException(Exception("SSL handshake failed: $errorStr (error=$error)"))
@@ -773,3 +812,20 @@ class LinuxClientSocket(
      */
     internal fun parkedReadUserDataForTest(): Long = descriptor.inFlight(SocketDescriptor.Lane.Read)
 }
+
+/** One CA file and the hashed directory beside it, as a distribution lays them out. */
+private class CaLocation(
+    val file: String,
+    val directory: String,
+)
+
+private val CA_LOCATIONS =
+    listOf(
+        CaLocation("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs"),
+        CaLocation("/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/tls/certs"),
+        CaLocation("/etc/ssl/ca-bundle.pem", "/etc/ssl/certs"),
+        CaLocation("/etc/ssl/cert.pem", "/etc/ssl/certs"),
+    )
+
+/** Room for one certificate name, as `X509_NAME_oneline` writes it. */
+private const val NAME_LENGTH = 512
