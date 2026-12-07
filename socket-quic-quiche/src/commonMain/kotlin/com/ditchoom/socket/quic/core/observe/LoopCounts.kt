@@ -2,9 +2,14 @@ package com.ditchoom.socket.quic.core.observe
 
 import com.ditchoom.socket.testkit.trace.LoopTally
 
-/** What one loop did, counted on its thread; read on that thread or after the loop stopped. */
+/** What one loop did, counted on its thread; read on that thread or after the loop stopped, all but [load]. */
 @LoopOnly
 internal class LoopCounts {
+    /** How busy the loop was over its last window of at least [LOAD_WINDOW_NANOS]: any thread reads it. */
+    val load = LoopLoad()
+    private var windowPassNanos = 0L
+    private var windowNanos = 0L
+
     var passes = 0L
         private set
     var waits = 0L
@@ -35,10 +40,18 @@ internal class LoopCounts {
     fun timedPass(nanos: Long) {
         passNanos += nanos
         if (nanos > longestPassNanos) longestPassNanos = nanos
+        windowPassNanos += nanos
+        windowNanos += nanos
     }
 
+    /** The wait after a pass, which may close the load window. */
     fun timedWait(nanos: Long) {
         waitNanos += nanos
+        windowNanos += nanos
+        if (windowNanos < LOAD_WINDOW_NANOS) return
+        load.publish((windowPassNanos * PER_MILLE / windowNanos).toInt())
+        windowPassNanos = 0L
+        windowNanos = 0L
     }
 
     fun passed() {
@@ -93,4 +106,10 @@ internal class LoopCounts {
             datagramsTruncated = datagramsTruncated,
             lanesCut = lanesCut,
         )
+
+    companion object {
+        /** Ten milliseconds of a loop's time: long enough to span many passes, short enough to follow a change. */
+        const val LOAD_WINDOW_NANOS = 10_000_000L
+        const val PER_MILLE = 1_000L
+    }
 }

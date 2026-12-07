@@ -52,8 +52,8 @@ private sealed interface Slot {
 }
 
 /**
- * [size] client loops, each started on its first connection. A new connection goes to the loop with the fewest; a loop
- * that stopped is replaced by a fresh one. A loop with no connection stays parked in its poller: there are at most
+ * [size] client loops, each started on its first connection. A new connection goes where [LoopChoice] says: the densest
+ * loop that is not busy, a fresh loop when each started one is; a loop that stopped is replaced by a fresh one. A loop with no connection stays parked in its poller: there are at most
  * [size] of them.
  */
 @Published
@@ -72,6 +72,8 @@ internal class LoopSet(
     handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** Starts a loop's thread. */
     private val starter: (Loop, String) -> LoopStart = ::startLoop,
+    /** Which loop takes a new connection. */
+    private val placing: LoopPlacing = placingOfThisRuntime,
 ) : Loops {
     private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
 
@@ -83,22 +85,15 @@ internal class LoopSet(
         factory: BufferFactory,
         api: QuicheApi,
     ): Placement {
-        var best = 0
-        var bestCount = 0L
+        val choice = LoopChoice(placing)
         for (i in 0 until size) {
-            val count =
-                when (val slot = slots.loadAt(i)) {
-                    is Slot.Unstarted -> 0L
-                    is Slot.Running ->
-                        slot.running.loop.connections
-                            .value()
-                    is Slot.Closed -> return Placement.SetClosed
-                }
-            if (i == 0 || count < bestCount) {
-                best = i
-                bestCount = count
+            when (val slot = slots.loadAt(i)) {
+                is Slot.Unstarted -> choice.unstarted(i)
+                is Slot.Running -> slot.running.loop.let { choice.running(i, it.connections.value(), it.counts.load.busyPermille()) }
+                is Slot.Closed -> return Placement.SetClosed
             }
         }
+        val best = choice.chosen()
         return when (val slot = slots.loadAt(best)) {
             is Slot.Closed -> Placement.SetClosed
             is Slot.Unstarted -> start(best, slot, factory, api)
