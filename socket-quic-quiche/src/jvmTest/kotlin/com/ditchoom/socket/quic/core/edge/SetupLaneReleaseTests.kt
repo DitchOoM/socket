@@ -12,9 +12,11 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -59,6 +61,38 @@ class SetupLaneReleaseTests {
             callerLeavesWhileHeld(1.milliseconds, made) { Made().also(made::add) }
             assertFreedOnceBy(Freer.HandRelease, made, "step CallerBoundPassedThenBlockReturned")
         }
+
+    /**
+     * CI run 47853829894: the caller's 1 ms bound passed before the lane took its block (caller resumed 1.1 ms after
+     * handing over), and the caller was told [QuicPreSendHold.SetupQueued]. Forced here: the lane is busy with another
+     * block until the caller's bound passed.
+     */
+    @Test
+    fun aBoundThatPassesBeforeTheLaneTakesTheBlockIsAnsweredQueued() =
+        recordedBlocking {
+            val made = ConcurrentLinkedQueue<Made>()
+            whileTheLaneIsBusy { callerLeavesWhileHeld(1.milliseconds, made) { Made().also(made::add) } }
+        }
+
+    /** Runs [body] while another block holds the lane; the lane is let go once [body] returned. */
+    private suspend fun CoroutineScope.whileTheLaneIsBusy(body: suspend () -> Unit) {
+        val busy = CountDownLatch(1)
+        val letGo = CountDownLatch(1)
+        val holder =
+            launch(Dispatchers.IO) {
+                OnSetupLane.run {
+                    busy.countDown()
+                    letGo.await()
+                }
+            }
+        try {
+            assertTrue(busy.await(HANG_GUARD.inWholeSeconds, TimeUnit.SECONDS), "the other block holds the lane")
+            body()
+        } finally {
+            letGo.countDown()
+            holder.join()
+        }
+    }
 
     @Test
     fun aResultThatLandedBeforeItsCallerStoppedWaitingIsTheCallers() =
