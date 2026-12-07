@@ -149,7 +149,7 @@ open class NodeSocket(
         val message =
             when (waited) {
                 is WithinDeadline.Completed -> waited.value
-                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(timeout))
+                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(timeout), LocalStall.Unsupported)
             }
         if (message.bytesRead < 0) {
             throw SocketClosedException.General(
@@ -201,7 +201,7 @@ open class NodeSocket(
                     WithinDeadline.Expired -> {
                         cleanSocket(socket)
                         netSocket = null
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
                     }
                 }
             }

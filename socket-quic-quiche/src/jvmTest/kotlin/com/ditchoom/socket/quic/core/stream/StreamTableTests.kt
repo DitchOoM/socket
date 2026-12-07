@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.stream
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicStreamId
@@ -14,6 +15,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
 
 class StreamTableTests {
     private val api = StubQuicheApi()
@@ -123,10 +126,10 @@ class StreamTableTests {
         val open = Counting(Retry.Again)
         table.entry(QuicStreamId(0L)).parkReader(reader)
         table.opens.lane(StreamKind.Bidirectional).wait(open)
-        table.endAll(ConnEnd.IdleTimeout)
-        assertEquals(listOf<ConnEnd>(ConnEnd.IdleTimeout), reader.ended)
-        assertEquals(listOf<ConnEnd>(ConnEnd.IdleTimeout), open.ended)
-        assertSame(ConnEnd.IdleTimeout, assertIs<Streams.Ended>(table.state).end)
+        table.endAll(idleEnd)
+        assertEquals(listOf<ConnEnd>(idleEnd), reader.ended)
+        assertEquals(listOf<ConnEnd>(idleEnd), open.ended)
+        assertIs<ConnEnd.IdleTimeout>(assertIs<Streams.Ended>(table.state).end)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseFrameType
@@ -26,13 +27,15 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
+
 class ConnLifeTests {
     private val api = StubQuicheApi()
     private val q = QuicheConnRef(api, QuicheConn(1L))
     private val counts = ConnCounts()
 
     private fun lifeWith(noError: CloseChoice = NOW) =
-        ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default, testDriverActions())
+        ConnLife(q, Linger(BufferFactory.Default, counts), noError, BufferFactory.Default, testDriverActions()) { idleEnd }
 
     private val life = lifeWith()
 
@@ -53,7 +56,7 @@ class ConnLifeTests {
         api.peerError = QuicError.ProtocolViolation
         assertIs<ConnEnd.ByPeerTransport>(life.quicheEnd())
         api.timedOut = true
-        assertSame(ConnEnd.IdleTimeout, life.quicheEnd())
+        assertIs<ConnEnd.IdleTimeout>(life.quicheEnd())
     }
 
     @Test
@@ -104,7 +107,7 @@ class ConnLifeTests {
     @Test
     fun theEndIsRecordedOnceAndPublished() {
         assertSame(CloseOutcome.NotAsked, assertIs<Ending.First>(life.end(ConnEnd.LoopStopped)).outcome, "no close was asked")
-        assertEquals(Ending.Already, life.end(ConnEnd.IdleTimeout))
+        assertEquals(Ending.Already, life.end(idleEnd))
         assertSame(ConnEnd.LoopStopped, assertIs<Life.Ended>(life.view()).end)
     }
 

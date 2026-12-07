@@ -96,6 +96,7 @@ internal class ConnLife(
     private val factory: BufferFactory,
     /** Where each close asked of quiche is recorded. */
     private val actions: DriverActions,
+    private val idle: () -> ConnEnd.IdleTimeout,
 ) {
     private val life = AtomicReference<Life>(Life.Running)
 
@@ -128,12 +129,11 @@ internal class ConnLife(
      * out, closed by the peer, by us, or with nothing recorded.
      */
     fun quicheEnd(): ConnEnd {
-        val timedOut = q.api.connIsTimedOut(q.handle)
+        if (q.api.connIsTimedOut(q.handle)) return idle()
         when (val now = life.load()) {
-            is Life.Closing -> return if (timedOut) ConnEnd.IdleTimeout else endOf(now)
+            is Life.Closing -> return endOf(now)
             is Life.Running, is Life.Over -> Unit
         }
-        if (timedOut) return ConnEnd.IdleTimeout
         when (val peer = q.peerEnd(factory)) {
             is PeerEnd.Closed -> return peer.end
             is PeerEnd.NotClosed -> Unit

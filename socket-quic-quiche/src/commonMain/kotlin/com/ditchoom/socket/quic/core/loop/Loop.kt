@@ -192,6 +192,7 @@ internal class Loop(
             }
         }
         handlers.end()
+        port.endPass()
         val due = port.nextDue(now)
         // Datagrams the io holds are invisible to the poller: with any, the next pass is due now, whatever cut this one short.
         return if (backlog) NextDue.at(now.value) else due

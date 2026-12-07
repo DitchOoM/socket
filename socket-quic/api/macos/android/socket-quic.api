@@ -1719,8 +1719,12 @@ public final class com/ditchoom/socket/quic/QuicConnectionEnd$TimedOut$Handshake
 }
 
 public final class com/ditchoom/socket/quic/QuicConnectionEnd$TimedOut$Idle : com/ditchoom/socket/quic/QuicConnectionEnd$TimedOut {
-	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicConnectionEnd$TimedOut$Idle;
+	public fun <init> (Lcom/ditchoom/socket/LocalStall;)V
+	public final fun component1 ()Lcom/ditchoom/socket/LocalStall;
+	public final fun copy (Lcom/ditchoom/socket/LocalStall;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$TimedOut$Idle;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicConnectionEnd$TimedOut$Idle;Lcom/ditchoom/socket/LocalStall;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicConnectionEnd$TimedOut$Idle;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLocalStall ()Lcom/ditchoom/socket/LocalStall;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

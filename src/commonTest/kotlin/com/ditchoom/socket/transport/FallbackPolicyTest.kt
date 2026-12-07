@@ -1,6 +1,7 @@
 package com.ditchoom.socket.transport
 
 import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SSLHandshakeFailedException
 import com.ditchoom.socket.SSLProtocolException
 import com.ditchoom.socket.SocketClosedException
@@ -57,7 +58,7 @@ class FallbackPolicyTest {
 
     @Test
     fun timeoutIsTransientAndNeverCached() {
-        val v = policy.classify(SocketTimeoutException("connect timed out"))
+        val v = policy.classify(SocketTimeoutException("connect timed out", LocalStall.Unsupported))
         assertEquals(FallbackVerdict.Transient, v)
     }
 

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -60,7 +61,7 @@ class ResultTaxonomyTests {
 
     @Test
     fun oneDeclarationAnswersEveryOperationItAppliesTo() {
-        val ended = Gone.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle)
+        val ended = Gone.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported))
         assertEquals(STOP, next(ended as StreamWrite))
         assertEquals(STOP, next(ended as StreamSend))
         assertEquals(STOP, next(ended as DatagramSend))
@@ -83,7 +84,7 @@ class ResultTaxonomyTests {
     @Test
     fun endsAndRefusalsAreGroupedByWhoOrWhat() {
         assertEquals("side", who(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError)))
-        assertEquals("time", who(QuicConnectionEnd.TimedOut.Idle))
+        assertEquals("time", who(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)))
         assertEquals("network", who(QuicConnectionEnd.Network.NoErrorRecorded))
         assertEquals("ours", who(QuicConnectionEnd.OurFailure.LoopStopped))
         assertEquals("lifecycle", who(QuicConnectionEnd.Lifecycle.Released))

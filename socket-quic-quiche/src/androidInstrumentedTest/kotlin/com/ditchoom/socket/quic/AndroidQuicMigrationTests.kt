@@ -229,7 +229,7 @@ class AndroidQuicMigrationTests {
                     }
                 }
             assertTheBlockDroppedTheAppsDatagrams()
-            assertEquals<QuicConnectionEnd>(QuicConnectionEnd.TimedOut.Idle, assertIs<ScopedRead.End.ConnectionEnded>(ended).end)
+            assertIs<QuicConnectionEnd.TimedOut.Idle>(assertIs<ScopedRead.End.ConnectionEnded>(ended).end)
         }
 
     @Test

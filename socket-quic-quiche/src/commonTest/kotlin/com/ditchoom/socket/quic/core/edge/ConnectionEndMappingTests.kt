@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.NetworkAccess
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.LinkClass
@@ -36,6 +37,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
+
 class ConnectionEndMappingTests {
     private val boom = IllegalStateException("boom")
 
@@ -54,7 +57,7 @@ class ConnectionEndMappingTests {
         listOf(
             ConnEnd.ByPeerTransport(QuicError.ProtocolViolation),
             ConnEnd.ByLocal(QuicError.ApplicationError(7)),
-            ConnEnd.IdleTimeout,
+            idleEnd,
             ConnEnd.HandshakeTimedOut(progress),
             ConnEnd.SocketFailed(SocketFault.Repeated(8, Thrown(boom))),
             ConnEnd.ProcessingFailed(Thrown(boom)),
@@ -219,7 +222,7 @@ class ConnectionEndMappingTests {
 
     @Test
     fun theReasonsCallersAlreadyMatchOnAreUnchanged() {
-        assertEquals(QuicError.IdleTimeout, publicEndOf(ConnEnd.IdleTimeout).quicError)
+        assertEquals(QuicError.IdleTimeout, publicEndOf(idleEnd).quicError)
         assertEquals(
             QuicError.HandshakeTimeout(900.milliseconds),
             publicEndOf(ConnEnd.HandshakeTimedOut(progress)).quicError,

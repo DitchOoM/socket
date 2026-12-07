@@ -17,6 +17,7 @@ public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
 	public final fun getPort ()Lcom/ditchoom/socket/loop/LoopPort;
 	public final fun getWakes ()J
 	public final fun isRunning ()Z
+	public final fun lateness ()Lcom/ditchoom/socket/loop/LoopLateness;
 	public fun run ()V
 	public final fun start ()V
 	public final fun submit (Lcom/ditchoom/socket/loop/LoopTask;)V
@@ -72,8 +73,8 @@ public final class com/ditchoom/socket/loop/DeadlineQueue {
 	public static final field Companion Lcom/ditchoom/socket/loop/DeadlineQueue$Companion;
 	public static final field STALE_HORIZON_NANOS J
 	public fun <init> ()V
-	public fun <init> (I)V
-	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILcom/ditchoom/socket/loop/LatenessCell;)V
+	public synthetic fun <init> (ILcom/ditchoom/socket/loop/LatenessCell;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun arm (JLjava/lang/Runnable;)Lcom/ditchoom/socket/loop/DeadlineNode;
 	public final fun arm (Lcom/ditchoom/socket/loop/DeadlineNode;)V
 	public final fun fireDue (J)V
@@ -133,6 +134,22 @@ public final class com/ditchoom/socket/loop/InboxLink$End : com/ditchoom/socket/
 public abstract interface annotation class com/ditchoom/socket/loop/InternalSocketLoopApi : java/lang/annotation/Annotation {
 }
 
+public final class com/ditchoom/socket/loop/LatenessCell {
+	public fun <init> ()V
+	public final fun fired (JJ)V
+	public final fun passBegan (J)V
+	public final fun passEnded ()V
+	public final fun read-spI44Bk (J)Lcom/ditchoom/socket/loop/LoopLateness;
+}
+
+public final class com/ditchoom/socket/loop/LoopLateness {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLateFires ()J
+	public final fun getLatest-UwyO8pc ()J
+	public final fun getPassRunningFor-UwyO8pc ()J
+	public final fun getWorst-UwyO8pc ()J
+}
+
 public final class com/ditchoom/socket/loop/LoopPort {
 	public fun <init> (Lcom/ditchoom/socket/loop/Poller;Lcom/ditchoom/socket/loop/WakeCounter;Lcom/ditchoom/socket/loop/PortWork;)V
 	public final fun arm (Lcom/ditchoom/socket/loop/DeadlineNode;)V
@@ -140,8 +157,10 @@ public final class com/ditchoom/socket/loop/LoopPort {
 	public final fun arm-EXFlvFA (JLjava/lang/Runnable;)Lcom/ditchoom/socket/loop/DeadlineNode;
 	public final fun beginSleep-8q8SpKw (J)Lcom/ditchoom/socket/loop/SleepPlan;
 	public final fun deadlinesMade ()J
+	public final fun endPass ()V
 	public final fun endSleep ()V
 	public final fun fireDue-spI44Bk (J)V
+	public final fun lateness-spI44Bk (J)Lcom/ditchoom/socket/loop/LoopLateness;
 	public final fun nextDue-T_reGXk (J)J
 	public final fun node-EXFlvFA (JLjava/lang/Runnable;)Lcom/ditchoom/socket/loop/DeadlineNode;
 	public final fun poke ()V
@@ -301,6 +320,8 @@ public final class com/ditchoom/socket/loop/Rearmable : com/ditchoom/socket/loop
 
 public final class com/ditchoom/socket/loop/Rearmables {
 	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/socket/loop/LatenessCell;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/loop/LatenessCell;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun fireDue (J)V
 	public final fun getPostsTaken ()J
 	public final fun getSize ()I

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.nio.util
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
@@ -53,7 +54,7 @@ suspend fun SocketChannel.aConnect(
             socket.connect(remote, timeout.inWholeMilliseconds.toInt())
         }
     } catch (e: java.net.SocketTimeoutException) {
-        throw SocketTimeoutException("Socket Connect timeout", cause = e)
+        throw SocketTimeoutException("Socket Connect timeout", LocalStall.Unsupported, cause = e)
     }
 } else {
     suspendConnect(remote)

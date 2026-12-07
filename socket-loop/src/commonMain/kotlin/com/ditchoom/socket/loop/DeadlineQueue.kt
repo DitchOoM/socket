@@ -29,6 +29,7 @@ import kotlin.concurrent.atomics.incrementAndFetch
 @InternalSocketLoopApi
 class DeadlineQueue(
     private val compactMin: Int = COMPACT_MIN,
+    private val lateness: LatenessCell = LatenessCell(),
 ) {
     /** The inbox: a Treiber stack of nodes, newest first. */
     sealed interface Inbox {
@@ -141,7 +142,7 @@ class DeadlineQueue(
             val top = heap[0]
             if (top.dueNanos > nowNanos) return
             pop()
-            if (!top.fireIfArmed()) disarmed.decrementAndFetch()
+            if (!top.fireIfArmed(lateness, nowNanos)) disarmed.decrementAndFetch()
         }
     }
 

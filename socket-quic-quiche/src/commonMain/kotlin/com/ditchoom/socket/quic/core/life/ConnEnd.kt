@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.life
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseFrameType
@@ -41,7 +42,10 @@ internal sealed interface ConnEnd {
         val error: QuicError,
     ) : ConnEnd
 
-    data object IdleTimeout : ConnEnd
+    /** Quiche timed out; [localStall] is what this process's loop showed when it did. */
+    class IdleTimeout(
+        val localStall: LocalStall,
+    ) : ConnEnd
 
     class HandshakeTimedOut(
         val progress: HandshakeProgress,

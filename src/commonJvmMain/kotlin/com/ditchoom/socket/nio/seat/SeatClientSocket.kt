@@ -73,7 +73,7 @@ internal abstract class SeatClientSocket(
         if (deadline.isInfinite()) return seat.read(::eof)
         return when (val waited = withinDeadline(deadline) { seat.read(::eof) }) {
             is WithinDeadline.Completed -> waited.value
-            WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline))
+            WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), seat.localStall())
         }
     }
 
@@ -130,7 +130,7 @@ internal abstract class SeatClientSocket(
             is WithinDeadline.Completed -> waited.value
             WithinDeadline.Expired -> {
                 close()
-                throw SocketTimeoutException(TimeoutContext.Write(timeout))
+                throw SocketTimeoutException(TimeoutContext.Write(timeout), seat.localStall())
             }
         }
     }

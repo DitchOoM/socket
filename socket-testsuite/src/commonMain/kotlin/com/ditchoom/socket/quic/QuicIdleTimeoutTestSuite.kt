@@ -84,8 +84,7 @@ abstract class QuicIdleTimeoutTestSuite {
                                     noData,
                                     "the pending read ends with the connection, within $READ_TIMEOUT",
                                 )
-                            assertEquals<QuicConnectionEnd>(
-                                QuicConnectionEnd.TimedOut.Idle,
+                            assertIs<QuicConnectionEnd.TimedOut.Idle>(
                                 ended.end,
                                 "the pending read must end in the local idle timeout that ended the connection",
                             )

@@ -16,7 +16,7 @@ class ConnectionFailureReasonTest {
         assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable("x").reason)
         assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable("x").reason)
         assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException("h").reason)
-        assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException("x").reason)
+        assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException("x", LocalStall.Unsupported).reason)
     }
 
     @Test

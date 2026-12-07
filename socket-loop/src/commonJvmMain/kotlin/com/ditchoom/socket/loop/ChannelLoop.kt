@@ -88,6 +88,9 @@ class ChannelLoop internal constructor(
     private val run = AtomicReference<Run>(Run.Running)
     private val thread = Thread(this, name).apply { isDaemon = true }
 
+    /** Any thread: how late this loop runs its deadlines and how long its pass in progress has run. */
+    fun lateness(): LoopLateness = port.lateness(Nanos(clock.nanos()))
+
     /** Times a thread other than the loop ended its wait. */
     val wakes: Long get() = wakeCount.get()
 
@@ -149,10 +152,12 @@ class ChannelLoop internal constructor(
     }
 
     private fun pass() {
-        port.fireDue(Nanos(clock.nanos()))
+        val began = Nanos(clock.nanos())
+        port.fireDue(began)
         port.runWork()
         // Read again after the work: a sleep measured from the pass's start would oversleep every deadline by it.
         val now = Nanos(clock.nanos())
+        port.endPass()
         when (port.beginSleep(port.nextDue(now))) {
             SleepPlan.Await -> poller.await(port.nextDue(now), ready, now)
             // Work arrived meanwhile: look at the channels without waiting, so a steady stream of work starves no reads.

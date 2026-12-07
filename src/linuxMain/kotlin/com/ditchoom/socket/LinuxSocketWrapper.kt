@@ -188,7 +188,7 @@ open class LinuxSocketWrapper : ClientSocket {
                     is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
                         closeInternal()
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
                     }
                 }
             }

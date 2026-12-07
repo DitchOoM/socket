@@ -133,7 +133,12 @@ class NWClientSocketWrapper(
             withTimeoutOrNull(config.connectTimeout) { awaitReady(conn, hostname, trace) }
                 ?: run {
                     trace.mark("connect timeout (${config.connectTimeout}) elapsed")
-                    throw SocketTimeoutException(TimeoutContext.Connect(config.connectTimeout, hostname, port), hostname, port)
+                    throw SocketTimeoutException(
+                        TimeoutContext.Connect(config.connectTimeout, hostname, port),
+                        LocalStall.Unsupported,
+                        hostname,
+                        port,
+                    )
                 }
         } catch (e: Throwable) {
             nw_helper_force_cancel(conn)

@@ -56,7 +56,7 @@ class ReconnectionClassifierTests {
     fun timeout_retries() =
         runTest {
             val classifier = DefaultReconnectionClassifier()
-            val result = classifier.classify(SocketTimeoutException("timed out"))
+            val result = classifier.classify(SocketTimeoutException("timed out", LocalStall.Unsupported))
             assertIs<ReconnectDecision.RetryAfter>(result)
         }
 

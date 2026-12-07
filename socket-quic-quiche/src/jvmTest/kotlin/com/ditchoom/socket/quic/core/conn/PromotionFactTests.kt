@@ -22,6 +22,7 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -137,8 +138,7 @@ class PromotionFactTests {
         f.stub.timedOut = true
         f.stub.closed = true
         f.work(TakeATurn())
-        assertSame(
-            ConnEnd.IdleTimeout,
+        assertIs<ConnEnd.IdleTimeout>(
             f.rig.sink.ended
                 .single(),
             "an idle timeout while an optional move probed read as no usable path",

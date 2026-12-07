@@ -239,6 +239,11 @@ sealed interface TimeoutContext {
  */
 class SocketTimeoutException(
     val context: TimeoutContext,
+    /**
+     * Whether this process stalled around the timeout, so it was not (only) the network's silence. On the owned TCP loops
+     * it is [LocalStall.Observed.Seen] only for a stall still in progress when the timeout fires, see [LocalStall].
+     */
+    val localStall: LocalStall,
     val host: String? = null,
     val port: Int = -1,
     override val cause: Throwable? = null,
@@ -251,10 +256,11 @@ class SocketTimeoutException(
      */
     constructor(
         message: String,
+        localStall: LocalStall,
         host: String? = null,
         port: Int = -1,
         cause: Throwable? = null,
-    ) : this(TimeoutContext.Platform(message), host, port, cause)
+    ) : this(TimeoutContext.Platform(message), localStall, host, port, cause)
 
     // Derived lazily from the typed context — no string is allocated unless `.message` is read.
     override val message: String get() = context.describe()

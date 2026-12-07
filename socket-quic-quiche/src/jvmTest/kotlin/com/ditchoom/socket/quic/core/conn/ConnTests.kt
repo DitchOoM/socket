@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.StubQuicheApi
@@ -19,6 +20,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /** A connection served by its loop over a scripted quiche, a fake socket and virtual time: no socket, no thread. */
+private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
+
 class ConnTests {
     private val ms = 1_000_000L
 
@@ -215,7 +218,7 @@ class ConnTests {
         api.closed = true
         rig.pass(5_000 * ms)
 
-        assertSame(ConnEnd.IdleTimeout, rig.sink.ended.single())
+        assertIs<ConnEnd.IdleTimeout>(rig.sink.ended.single())
     }
 
     @Test

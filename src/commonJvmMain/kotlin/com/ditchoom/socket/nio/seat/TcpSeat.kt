@@ -3,6 +3,8 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.loop.ChannelLoop
@@ -13,6 +15,7 @@ import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
 import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.util.blockingClose
+import com.ditchoom.socket.observedStall
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -236,3 +239,10 @@ internal class TcpSeat(
         val loops: ChannelLoopGroup get() = ChannelLoopGroup.shared
     }
 }
+
+/**
+ * What this seat's loop shows as a bounded wait on it ends: a pass in progress that has run long is a stall of ours, not
+ * the network's silence. The wait is a coroutine timer, not a deadline of the loop, so only a stall still running counts.
+ */
+@OptIn(InternalSocketApi::class)
+internal fun TcpSeat.localStall(): LocalStall = observedStall(loop.lateness().passRunningFor)

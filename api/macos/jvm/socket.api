@@ -509,6 +509,41 @@ public final class com/ditchoom/socket/IpFamily : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/IpFamily;
 }
 
+public abstract interface class com/ditchoom/socket/LocalStall {
+}
+
+public abstract interface class com/ditchoom/socket/LocalStall$Observed : com/ditchoom/socket/LocalStall {
+}
+
+public final class com/ditchoom/socket/LocalStall$Observed$None : com/ditchoom/socket/LocalStall$Observed {
+	public static final field INSTANCE Lcom/ditchoom/socket/LocalStall$Observed$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/LocalStall$Observed$Seen : com/ditchoom/socket/LocalStall$Observed {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/socket/LocalStall$Observed$Seen;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/socket/LocalStall$Observed$Seen;JILjava/lang/Object;)Lcom/ditchoom/socket/LocalStall$Observed$Seen;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWorst-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/LocalStall$Unsupported : com/ditchoom/socket/LocalStall {
+	public static final field INSTANCE Lcom/ditchoom/socket/LocalStall$Unsupported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/LocalStallKt {
+	public static final fun observedStall-LRDsOJo (J)Lcom/ditchoom/socket/LocalStall$Observed;
+}
+
 public abstract interface class com/ditchoom/socket/NameResolution {
 }
 
@@ -943,13 +978,14 @@ public final class com/ditchoom/socket/SocketKt {
 }
 
 public final class com/ditchoom/socket/SocketTimeoutException : com/ditchoom/socket/SocketException, com/ditchoom/socket/ConnectionFailure {
-	public fun <init> (Lcom/ditchoom/socket/TimeoutContext;Ljava/lang/String;ILjava/lang/Throwable;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/TimeoutContext;Ljava/lang/String;ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/socket/TimeoutContext;Lcom/ditchoom/socket/LocalStall;Ljava/lang/String;ILjava/lang/Throwable;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/TimeoutContext;Lcom/ditchoom/socket/LocalStall;Ljava/lang/String;ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/LocalStall;Ljava/lang/String;ILjava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/LocalStall;Ljava/lang/String;ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCause ()Ljava/lang/Throwable;
 	public final fun getContext ()Lcom/ditchoom/socket/TimeoutContext;
 	public final fun getHost ()Ljava/lang/String;
+	public final fun getLocalStall ()Lcom/ditchoom/socket/LocalStall;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getPort ()I
 	public fun getReason ()Lcom/ditchoom/socket/ConnectionFailureReason;

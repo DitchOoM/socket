@@ -61,6 +61,7 @@ internal suspend fun connect(
                             cont.resumeWithException(
                                 SocketTimeoutException(
                                     TimeoutContext.Connect(timeout, tcpOptions.host, tcpOptions.port),
+                                    LocalStall.Unsupported,
                                     tcpOptions.host,
                                     tcpOptions.port,
                                 ),
@@ -128,7 +129,7 @@ internal fun wrapNodeError(
         code == "ECONNREFUSED" ->
             SocketConnectionException.Refused(host, 0, platformError = errorStr)
         code == "ETIMEDOUT" ->
-            SocketTimeoutException("Connection timed out: $errorStr", host)
+            SocketTimeoutException("Connection timed out: $errorStr", LocalStall.Unsupported, host)
         code == "ECONNRESET" ->
             SocketClosedException.ConnectionReset("Connection reset: $errorStr")
         code == "EPIPE" ->

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,7 +27,7 @@ class ScopedReadTests {
             listOf(
                 ScopedRead.End.PeerFinished,
                 ScopedRead.End.PeerReset(QuicAppErrorCode(0x10cL)),
-                ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle),
+                ScopedRead.End.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
                 ScopedRead.DeadlinePassed,
                 ScopedRead.Broken(QuicFrameFailure.Unframed),
             )
@@ -52,7 +53,7 @@ class ScopedReadTests {
     @Test
     fun anOpenGivesItsStreamOrWhyThereIsNone() {
         assertEquals(7, StreamOpen.opened(7).getOrElse { 0 })
-        val ended = StreamOpen.NotOpened.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle)
+        val ended = StreamOpen.NotOpened.ConnectionEnded(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported))
         for (reason in listOf(ended, StreamOpen.NotOpened.DeadlinePassed)) {
             val open: StreamOpen<Int> = StreamOpen.notOpened(reason)
             assertSame(reason, open.fold({ ended }, { it }))

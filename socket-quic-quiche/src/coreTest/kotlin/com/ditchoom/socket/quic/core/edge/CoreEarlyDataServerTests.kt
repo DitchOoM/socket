@@ -298,7 +298,7 @@ class CoreEarlyDataServerTests {
                                     "the abandoned client's stream ends with its connection",
                                 )
                             assertTrue(
-                                ended.end == QuicConnectionEnd.Network.NoErrorRecorded || ended.end == QuicConnectionEnd.TimedOut.Idle,
+                                ended.end == QuicConnectionEnd.Network.NoErrorRecorded || ended.end is QuicConnectionEnd.TimedOut.Idle,
                                 "the client is reset by the server or idles out. Saw ${ended.end}",
                             )
                         }

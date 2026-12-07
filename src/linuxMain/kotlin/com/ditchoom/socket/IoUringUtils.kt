@@ -32,8 +32,8 @@ internal fun mapErrnoToException(
         EBADF, ECANCELED -> SocketClosedException.General(message)
         ENETUNREACH -> SocketConnectionException.NetworkUnreachable(message)
         EHOSTUNREACH -> SocketConnectionException.HostUnreachable(message)
-        ETIMEDOUT, ETIME -> SocketTimeoutException("$operation timed out")
-        EAGAIN, EWOULDBLOCK -> SocketTimeoutException("$operation timed out")
+        ETIMEDOUT, ETIME -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
+        EAGAIN, EWOULDBLOCK -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
         ENOMEM -> SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, message)

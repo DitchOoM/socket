@@ -510,7 +510,7 @@ class LinuxClientSocket(
         val error = SSL_get_error(ssl, result)
         when (error) {
             SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
-                throw SocketTimeoutException(TimeoutContext.Read(deadline))
+                throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
             }
             // The peer's close_notify ends reads only: this side may still write, until it closes.
             SSL_ERROR_ZERO_RETURN -> throw SocketClosedException.EndOfStream()
@@ -560,7 +560,7 @@ class LinuxClientSocket(
                     is WithinDeadline.Completed -> waited.value
                     WithinDeadline.Expired -> {
                         closeInternal()
-                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
                     }
                 }
             }
@@ -651,7 +651,7 @@ class LinuxClientSocket(
                     // the uniform typed Write timeout. An UntilClosed write submits with no linked
                     // timeout and never lands here.
                     closeInternal()
-                    throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                    throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
                 }
                 handleWriteError(errorCode)
             }
@@ -711,7 +711,7 @@ class LinuxClientSocket(
         val error = SSL_get_error(ssl, result)
         when (error) {
             SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
-                throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
             }
             else -> {
                 throw SSLProtocolException("SSL write error: ${getOpenSSLError()}")

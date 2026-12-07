@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.ConnLife
 import com.ditchoom.socket.quic.core.life.Linger
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.core.life.localStall
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.path.ClientPaths
 import com.ditchoom.socket.quic.core.path.IdIssuer
@@ -212,7 +213,14 @@ private fun composed(
     val parts =
         ConnParts(
             role = side.role(),
-            life = ConnLife(q, Linger(memory.factory, counts), rules.close, memory.factory, flight.actions),
+            life =
+                ConnLife(
+                    q,
+                    Linger(memory.factory, counts),
+                    rules.close,
+                    memory.factory,
+                    flight.actions,
+                ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
             streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions), side.role(), memory.shared.drains, side.earlyCopy()),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
