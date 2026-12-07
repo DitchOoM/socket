@@ -285,11 +285,14 @@ class QpackEncoder(
                     knownReceivedCount = updated
                 }
                 is QpackDecoderInstruction.SectionAck -> {
+                    val sections = outstandingSections[instruction.streamId]
                     val section =
-                        outstandingSections[instruction.streamId]?.removeFirstOrNull()
+                        sections?.removeFirstOrNull()
                             ?: throw Http3StreamException(
                                 Http3Violation.QpackSectionAckWithoutOutstanding(instruction.streamId),
                             )
+                    // A stream with nothing outstanding keeps no entry, or every stream ever used would.
+                    if (sections.isEmpty()) outstandingSections.remove(instruction.streamId)
                     for (absolute in section.referencedAbsolutes) releaseRef(absolute)
                     if (section.requiredInsertCount > knownReceivedCount) knownReceivedCount = section.requiredInsertCount
                 }
