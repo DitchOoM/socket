@@ -3,43 +3,58 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.core.observe.Published
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Whether a plain-form stream still has a direction its block could leave open. */
 internal enum class PlainState { Open, Done }
 
+/** A stream opened in the plain form: whether its block could still leave a direction open, and how that is cut. */
+internal interface PlainStream {
+    fun plainState(): PlainState
+
+    fun cut()
+}
+
 /** The plain-form streams of one connection, newest first, or that its block ended. */
 private sealed interface PlainList {
     data object Empty : PlainList
 
-    class Both(
-        val stream: CoreBidiStream,
-        val next: PlainList,
-    ) : PlainList
-
-    class SendOnly(
-        val stream: CoreSendStream,
-        val next: PlainList,
-    ) : PlainList
+    /** [stream], then the streams opened before it; [next] is moved past done ones as later opens walk by. */
+    class Listed(
+        val stream: PlainStream,
+        next: PlainList,
+    ) : PlainList {
+        @Volatile var next: PlainList = next
+    }
 
     data object BlockEnded : PlainList
 }
 
 /**
- * A connection's plain-form streams, so its block's end cuts those still open. Lock-free: an open pushes one node,
- * dropping streams that are done from the front as it goes; a done stream behind an open one stays listed until the
- * open one is done too.
+ * A connection's plain-form streams, so its block's end cuts those still open. Lock-free: an open pushes one node with
+ * one compare-and-set on the head, and on its way unlinks every stream that is done, wherever it sits, so the list
+ * holds the open streams, not every stream the connection opened. A stream once done stays done, a node is only ever
+ * linked at the head, and an unlink only points a node past done ones: two opens unlinking at once can at worst leave a
+ * done stream linked for the next open to drop, never lose an open one.
  */
 @Published
 internal class PlainStreams {
     private val head = AtomicReference<PlainList>(PlainList.Empty)
 
     /** [stream] was opened in the plain form; one opened after the block ended is cut at once. */
-    fun opened(stream: CoreBidiStream) = push(stream::cut) { rest -> PlainList.Both(stream, rest) }
-
-    /** [stream] was opened in the plain form; one opened after the block ended is cut at once. */
-    fun opened(stream: CoreSendStream) = push(stream::cut) { rest -> PlainList.SendOnly(stream, rest) }
+    fun opened(stream: PlainStream) {
+        while (true) {
+            val seen = head.load()
+            val rest =
+                when (seen) {
+                    is PlainList.BlockEnded -> return stream.cut()
+                    is PlainList.Empty, is PlainList.Listed -> pruned(seen)
+                }
+            if (head.compareAndSet(seen, PlainList.Listed(stream, rest))) return
+        }
+    }
 
     /** The block ended: every plain-form stream still open is cut, once. */
     fun blockEnded() {
@@ -47,11 +62,7 @@ internal class PlainStreams {
         while (true) {
             at =
                 when (at) {
-                    is PlainList.Both -> {
-                        if (at.stream.plainState() == PlainState.Open) at.stream.cut()
-                        at.next
-                    }
-                    is PlainList.SendOnly -> {
+                    is PlainList.Listed -> {
                         if (at.stream.plainState() == PlainState.Open) at.stream.cut()
                         at.next
                     }
@@ -60,43 +71,44 @@ internal class PlainStreams {
         }
     }
 
-    /** How many streams are listed: the open ones, and finished ones not dropped yet. */
+    /** How many streams are listed: the open ones, and done ones no open has walked past yet. */
     fun listed(): Int {
         var count = 0
         var at = head.load()
         while (true) {
             at =
                 when (at) {
-                    is PlainList.Both -> at.next
-                    is PlainList.SendOnly -> at.next
+                    is PlainList.Listed -> at.next
                     is PlainList.Empty, is PlainList.BlockEnded -> return count
                 }
             count++
         }
     }
 
-    private inline fun push(
-        cut: () -> Unit,
-        node: (PlainList) -> PlainList,
-    ) {
+    /** [list] without its done streams: its first open one, each open one linked to the next open one. */
+    private fun pruned(list: PlainList): PlainList {
+        val first = firstOpen(list)
+        var at = first
         while (true) {
-            val seen = head.load()
-            val rest =
-                when (seen) {
-                    is PlainList.BlockEnded -> return cut()
-                    is PlainList.Empty, is PlainList.Both, is PlainList.SendOnly -> pruned(seen)
+            at =
+                when (at) {
+                    is PlainList.Listed -> {
+                        val next = at.next
+                        val open = firstOpen(next)
+                        if (open !== next) at.next = open
+                        open
+                    }
+                    is PlainList.Empty, is PlainList.BlockEnded -> return first
                 }
-            if (head.compareAndSet(seen, node(rest))) return
         }
     }
 
-    private fun pruned(list: PlainList): PlainList {
+    private fun firstOpen(list: PlainList): PlainList {
         var at = list
         while (true) {
             at =
                 when (at) {
-                    is PlainList.Both -> if (at.stream.plainState() == PlainState.Done) at.next else return at
-                    is PlainList.SendOnly -> if (at.stream.plainState() == PlainState.Done) at.next else return at
+                    is PlainList.Listed -> if (at.stream.plainState() == PlainState.Done) at.next else return at
                     is PlainList.Empty, is PlainList.BlockEnded -> return at
                 }
         }
