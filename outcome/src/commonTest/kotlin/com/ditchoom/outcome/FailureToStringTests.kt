@@ -1,0 +1,86 @@
+package com.ditchoom.outcome
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** Every leaf prints its full path and its code. */
+class FailureToStringTests {
+    private object Cancel : WireCode {
+        override val wire: Long = 8
+        override val name: String = "CANCEL"
+    }
+
+    private class Sample : End.Violated {
+        override val code: WireCode = Cancel
+        override val spec: SpecRef = SpecRef("RFC 9113 section 5.4.1")
+        override val at: FrameKind = FrameKind(2)
+        override val path: String = "H2Violation/Framing/BadSize"
+        override val evidence: Evidence = Evidence.None
+
+        override fun toString(): String = render()
+    }
+
+    @Test
+    fun unavailable() {
+        assertEquals("Failure/Unavailable/DeadlinePassed(bytesTaken=9)", DeadlinePassed(9).toString())
+        assertEquals("Failure/Unavailable/Busy(what=PacketIds)", Busy(BusyKind.PacketIds).toString())
+    }
+
+    @Test
+    fun rejected() {
+        assertEquals("Failure/Rejected/TooLarge(size=70000, max=65507)", TooLarge(70_000, 65_507).toString())
+        assertEquals(
+            "Failure/Rejected/LimitExceeded(which=HeldBytes, asked=9, allowed=4)",
+            LimitExceeded(Limit.HeldBytes, 9, 4).toString(),
+        )
+        assertEquals("Failure/Rejected/NotNegotiated(feature=QuicDatagrams)", NotNegotiated(Feature.QuicDatagrams).toString())
+    }
+
+    @Test
+    fun endByPeer() {
+        assertEquals("Failure/End/ByPeer/PeerFinished", End.PeerFinished.toString())
+        assertEquals(
+            "Failure/End/ByPeer/PeerClosed(code=CANCEL(0x8), reason=Text(bye))",
+            End.PeerClosed(Cancel, PeerReason.of("bye")).toString(),
+        )
+        assertEquals("Failure/End/ByPeer/PeerClosed(code=NONE, reason=None)", End.PeerClosed(EndCode.None, PeerReason.None).toString())
+        assertEquals("Failure/End/ByPeer/PeerReset(code=NONE)", End.PeerReset(EndCode.None).toString())
+        assertEquals("Failure/End/ByPeer/PeerReset(code=CANCEL(0x8))", End.PeerReset(Cancel).toString())
+        assertEquals("Failure/End/ByPeer/PeerReset(code=RAW(0x1f))", End.PeerReset(RawCode(31)).toString())
+    }
+
+    @Test
+    fun endByUs() {
+        assertEquals("Failure/End/ByUs/WeFinished", End.WeFinished.toString())
+        assertEquals("Failure/End/ByUs/WeClosed(code=CANCEL(0x8))", End.WeClosed(Cancel).toString())
+        assertEquals("Failure/End/ByUs/WeClosed(code=NONE)", End.WeClosed(EndCode.None).toString())
+        assertEquals("Failure/End/ByUs/WeReset(code=NONE)", End.WeReset(EndCode.None).toString())
+    }
+
+    @Test
+    fun endBroke() {
+        assertEquals("Failure/End/Broke/Lost(why=IdleTimeout)", End.Lost(LossKind.IdleTimeout).toString())
+        assertEquals(
+            "Failure/End/Broke/Truncated(at=FrameKind(2), expectedBytes=10, receivedBytes=4)",
+            End.Truncated(FrameKind(2), 10, 4).toString(),
+        )
+        assertEquals("Failure/End/Broke/Overrun(which=MessageBytes, bound=100)", End.Overrun(Limit.MessageBytes, 100).toString())
+        assertEquals(
+            "Failure/End/Broke/Violated/H2Violation/Framing/BadSize(code=CANCEL(0x8), spec=RFC 9113 section 5.4.1, at=FrameKind(2), evidence=Evidence(size=0))",
+            Sample().toString(),
+        )
+    }
+
+    @Test
+    fun unknownKindsPrintTheirNumber() {
+        assertEquals("BusyKind(99)", BusyKind(99).toString())
+        assertEquals("LossKind(99)", LossKind(99).toString())
+    }
+
+    @Test
+    fun aPeersLongReasonIsCutAndSaysSo() {
+        val reason = PeerReason.of("x".repeat(PeerReason.MAX_CHARS + 5))
+        assertEquals("Text(${"x".repeat(PeerReason.MAX_CHARS)}..., originalLength=${PeerReason.MAX_CHARS + 5})", reason.toString())
+        assertEquals("None", PeerReason.of("").toString())
+    }
+}

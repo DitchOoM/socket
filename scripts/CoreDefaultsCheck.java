@@ -241,8 +241,8 @@ public class CoreDefaultsCheck {
             for (Rule rule : LINE_RULES) {
                 if (rule.exemptPieces().contains(piece) || skip.contains(rule.name())) continue;
                 // `Any?` as a type argument is the top type a contravariant value is declared at (one `Reconnect<Any?>`
-                // fits every code type), not a nullable value. `equals(other: Any?)` is the signature Any fixes for an override.
-                String seen = rule.name().equals("nullable") ? line.replace("<Any?>", "<Any>").replace("fun equals(other: Any?)", "fun equals(other: Any)") : line;
+                // fits every code type), not a nullable value. `equals(other: Any?)` is the signature Any fixes for an override; `held`/`value` of :outcome's Outcome are its one untyped slot.
+                String seen = rule.name().equals("nullable") ? line.replace("<Any?>", "<Any>").replace("fun equals(other: Any?)", "fun equals(other: Any)").replace("internal val held: Any?", "internal val held: Any").replace("internal val value: Any?", "internal val value: Any") : line;
                 if (rule.pattern().matcher(seen).find()) findings.add(new Finding(name, i + 1, rule.name(), raw[i]));
             }
             if (BYTE_ARRAY.matcher(line).find() && !boundaryAbove(raw, i)) {
@@ -1854,7 +1854,7 @@ public class CoreDefaultsCheck {
      * The sans-io contract modules and the pure HTTP modules on it: scanned by [checkSansIo], not by rule K (their R2
      * forbids public data classes). The HTTP modules may declare enums for spec-closed sets (StatusClass, TargetForm).
      */
-    static final Set<String> SANS_IO_MODULES = Set.of("sans-io", "sans-io-testkit", "sans-io-call", "http-core", "http1", "http", "http-json", "http2");
+    static final Set<String> SANS_IO_MODULES = Set.of("outcome", "sans-io", "sans-io-testkit", "sans-io-call", "http-core", "http1", "http", "http-json", "http2");
     /** The sans-io modules built on kotlinx-coroutines by design (versioned with sans-io; the pure core stays free of it). */
     static final Set<String> COROUTINE_MODULES = Set.of("sans-io-call", "http", "http-json");
     static final Set<String> SPEC_CLOSED_ENUM_MODULES = Set.of("http-core", "http1", "http2");

@@ -1,0 +1,117 @@
+package com.ditchoom.outcome
+
+import kotlin.jvm.JvmInline
+
+// The open sets of the tree: value classes with constants, so a later release adds a kind without breaking a `when`
+// (which therefore keeps an `else`). Ids 0...0xFFFF belong to this module; a protocol's own kinds carry its prefix in
+// the upper half.
+
+/** What was full when a call answered [Busy]. */
+@JvmInline
+public value class BusyKind(
+    public val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            Queue -> "Queue"
+            FlowWindow -> "FlowWindow"
+            Sender -> "Sender"
+            PacketIds -> "PacketIds"
+            else -> "BusyKind($id)"
+        }
+
+    public companion object {
+        /** An outbound or inbound queue. */
+        public val Queue: BusyKind = BusyKind(1)
+
+        /** The peer's flow-control window. */
+        public val FlowWindow: BusyKind = BusyKind(2)
+
+        /** The sender: another send is in flight. */
+        public val Sender: BusyKind = BusyKind(3)
+
+        /** Every packet id is in use. */
+        public val PacketIds: BusyKind = BusyKind(4)
+    }
+}
+
+/** Why a link that was up is gone, when nobody ended it. */
+@JvmInline
+public value class LossKind(
+    public val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            IdleTimeout -> "IdleTimeout"
+            KeepAliveUnanswered -> "KeepAliveUnanswered"
+            NetworkGone -> "NetworkGone"
+            StatelessReset -> "StatelessReset"
+            Other -> "Other"
+            else -> "LossKind($id)"
+        }
+
+    public companion object {
+        public val IdleTimeout: LossKind = LossKind(1)
+        public val KeepAliveUnanswered: LossKind = LossKind(2)
+        public val NetworkGone: LossKind = LossKind(3)
+        public val StatelessReset: LossKind = LossKind(4)
+        public val Other: LossKind = LossKind(5)
+    }
+}
+
+/** A protocol's frame kind; each protocol declares its own constants (ids above 0xFFFF carry its prefix). */
+@JvmInline
+public value class FrameKind(
+    public val id: Int,
+) {
+    override fun toString(): String = if (this == None) "FrameKind.None" else "FrameKind($id)"
+
+    public companion object {
+        /** Not at a frame: a failure of the link itself. */
+        public val None: FrameKind = FrameKind(0)
+    }
+}
+
+/** One bound a local setting or a peer's use passed. */
+@JvmInline
+public value class Limit(
+    public val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            MessageBytes -> "MessageBytes"
+            HeldBytes -> "HeldBytes"
+            HeldMessages -> "HeldMessages"
+            InFlightOps -> "InFlightOps"
+            QueuedSendBytes -> "QueuedSendBytes"
+            else -> "Limit($id)"
+        }
+
+    public companion object {
+        public val MessageBytes: Limit = Limit(1)
+        public val HeldBytes: Limit = Limit(2)
+        public val HeldMessages: Limit = Limit(3)
+        public val InFlightOps: Limit = Limit(4)
+        public val QueuedSendBytes: Limit = Limit(5)
+    }
+}
+
+/** A feature the peer and this side must both have agreed to, named in [NotNegotiated]. */
+@JvmInline
+public value class Feature(
+    public val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            QuicDatagrams -> "QuicDatagrams"
+            WebSocketExtension -> "WebSocketExtension"
+            ServerPush -> "ServerPush"
+            else -> "Feature($id)"
+        }
+
+    public companion object {
+        public val QuicDatagrams: Feature = Feature(1)
+        public val WebSocketExtension: Feature = Feature(2)
+        public val ServerPush: Feature = Feature(3)
+    }
+}

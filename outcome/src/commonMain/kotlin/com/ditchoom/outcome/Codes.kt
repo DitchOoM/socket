@@ -1,0 +1,80 @@
+package com.ditchoom.outcome
+
+import kotlin.jvm.JvmInline
+
+/**
+ * The code a stream or link ended with, for a close and for a reset alike. Exactly two shapes: [None], a transport that
+ * carries no code, and a [WireCode], the number a protocol puts on the wire. A `when` over it needs no `else`. No
+ * protocol is named here: a transport without codes says [None], a protocol with them implements [WireCode].
+ */
+public sealed interface EndCode {
+    /** This transport carries no code, so there is nothing to put in a [WireCode]. */
+    public object None : EndCode {
+        override fun toString(): String = "EndCode.None"
+    }
+}
+
+/**
+ * A code the protocol numbers on the wire. Each protocol implements it with its own sealed type, an `Unknown(wire)` leaf
+ * included, so a `when` over that type needs no `else` and an off-spec number still has a value.
+ */
+public interface WireCode : EndCode {
+    /** The number on the wire. */
+    public val wire: Long
+
+    /** The code's name, as the protocol's specification spells it (`CANCEL`, `H3_REQUEST_CANCELLED`). */
+    public val name: String
+}
+
+/**
+ * The protocol hands this to the transport at connect (or ALPN), so the transport builds the protocol's own typed code
+ * from the number it read and no caller sees a raw number.
+ */
+public fun interface CodeDecoder {
+    public fun decode(wire: Long): WireCode
+}
+
+/** A code with no protocol attached. [name] is `RAW` and the number is in [toString]. */
+public class RawCode(
+    override val wire: Long,
+) : WireCode {
+    init {
+        if (wire !in 0..MAX) throw CodeOutOfRange(wire)
+    }
+
+    override val name: String get() = "RAW"
+
+    override fun equals(other: Any?): Boolean = other is RawCode && other.wire == wire
+
+    override fun hashCode(): Int = wire.hashCode()
+
+    override fun toString(): String = describe()
+
+    public companion object {
+        /** The largest code any protocol here carries: 2^62 - 1, a QUIC variable-length integer. */
+        public const val MAX: Long = (1L shl 62) - 1
+    }
+}
+
+/** A [RawCode] outside `0..`[RawCode.MAX]. */
+public class CodeOutOfRange(
+    public val wire: Long,
+) : IllegalArgumentException()
+
+/** The code as logs print it: `NONE`, or `NAME(0x1f)` with the number in hex. */
+public fun EndCode.describe(): String =
+    when (this) {
+        EndCode.None -> "NONE"
+        is WireCode -> "$name(0x${wire.toString(16)})"
+    }
+
+/**
+ * A pointer into the specification a rule comes from (`RFC 9114 section 4.1`). Text for people and logs; nothing
+ * branches on it.
+ */
+@JvmInline
+public value class SpecRef(
+    public val text: String,
+) {
+    override fun toString(): String = text
+}
