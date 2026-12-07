@@ -1,0 +1,387 @@
+public final class com/ditchoom/outcome/Busy : com/ditchoom/outcome/Unavailable {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getWhat-B1HowhM ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/BusyKind {
+	public static final field Companion Lcom/ditchoom/outcome/BusyKind$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/BusyKind;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/outcome/BusyKind$Companion {
+	public final fun getFlowWindow-B1HowhM ()I
+	public final fun getPacketIds-B1HowhM ()I
+	public final fun getQueue-B1HowhM ()I
+	public final fun getSender-B1HowhM ()I
+}
+
+public abstract interface class com/ditchoom/outcome/CodeDecoder {
+	public abstract fun decode (J)Lcom/ditchoom/outcome/WireCode;
+}
+
+public final class com/ditchoom/outcome/CodeOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (J)V
+	public final fun getWire ()J
+}
+
+public final class com/ditchoom/outcome/CodesKt {
+	public static final fun describe (Lcom/ditchoom/outcome/ResetCode;)Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/DeadlinePassed : com/ditchoom/outcome/Unavailable {
+	public fun <init> (J)V
+	public final fun getBytesTaken ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/End : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/End$Broke : com/ditchoom/outcome/End {
+}
+
+public abstract interface class com/ditchoom/outcome/End$ByPeer : com/ditchoom/outcome/End {
+}
+
+public abstract interface class com/ditchoom/outcome/End$ByUs : com/ditchoom/outcome/End {
+}
+
+public final class com/ditchoom/outcome/End$Lost : com/ditchoom/outcome/End$Broke {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getWhy-0OPBoro ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$Overrun : com/ditchoom/outcome/End$Broke {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBound ()J
+	public final fun getWhich-455H-uU ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$PeerClosed : com/ditchoom/outcome/End$ByPeer {
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;Lcom/ditchoom/outcome/PeerReason;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public final fun getReason ()Lcom/ditchoom/outcome/PeerReason;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$PeerFinished : com/ditchoom/outcome/End$ByPeer {
+	public static final field INSTANCE Lcom/ditchoom/outcome/End$PeerFinished;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$PeerReset : com/ditchoom/outcome/End$ByPeer {
+	public fun <init> (Lcom/ditchoom/outcome/ResetCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/ResetCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$Truncated : com/ditchoom/outcome/End$Broke {
+	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAt-Sj986dQ ()I
+	public final fun getExpectedBytes ()J
+	public final fun getReceivedBytes ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/End$Violated : com/ditchoom/outcome/End$Broke {
+	public abstract fun getAt-Sj986dQ ()I
+	public abstract fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public abstract fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public abstract fun getPath ()Ljava/lang/String;
+	public abstract fun getSpec-DIBllUo ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$WeClosed : com/ditchoom/outcome/End$ByUs {
+	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$WeFinished : com/ditchoom/outcome/End$ByUs {
+	public static final field INSTANCE Lcom/ditchoom/outcome/End$WeFinished;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/End$WeReset : com/ditchoom/outcome/End$ByUs {
+	public fun <init> (Lcom/ditchoom/outcome/ResetCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/ResetCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/EndKt {
+	public static final fun render (Lcom/ditchoom/outcome/End$Violated;)Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Evidence {
+	public static final field Companion Lcom/ditchoom/outcome/Evidence$Companion;
+	public final fun decodeToString ()Ljava/lang/String;
+	public final fun get (I)B
+	public final fun getOriginalSize ()J
+	public final fun getSize ()I
+	public final fun getTruncated ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Evidence$Companion {
+	public final fun getNone ()Lcom/ditchoom/outcome/Evidence;
+}
+
+public final class com/ditchoom/outcome/Evidence$Fill {
+	public fun <init> (IJ)V
+	public final fun done ()Lcom/ditchoom/outcome/Evidence;
+	public final fun granted ()I
+	public final fun set (IB)V
+}
+
+public final class com/ditchoom/outcome/EvidenceBudget {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/outcome/EvidenceLimits;)V
+	public synthetic fun <init> (Lcom/ditchoom/outcome/EvidenceLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun capture (JILkotlin/jvm/functions/Function1;)Lcom/ditchoom/outcome/Evidence;
+	public final fun getLimits ()Lcom/ditchoom/outcome/EvidenceLimits;
+	public final fun release (Lcom/ditchoom/outcome/Evidence;)V
+	public final fun remaining ()J
+	public final fun reserve (J)I
+}
+
+public final class com/ditchoom/outcome/EvidenceLimitOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (J)V
+	public final fun getAsked ()J
+}
+
+public final class com/ditchoom/outcome/EvidenceLimits {
+	public static final field Companion Lcom/ditchoom/outcome/EvidenceLimits$Companion;
+	public final fun getPerFailureBytes ()I
+	public final fun getTotalBytes ()J
+	public fun toString ()Ljava/lang/String;
+	public final fun withPerFailureBytes (I)Lcom/ditchoom/outcome/EvidenceLimits;
+	public final fun withTotalBytes (J)Lcom/ditchoom/outcome/EvidenceLimits;
+}
+
+public final class com/ditchoom/outcome/EvidenceLimits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/outcome/EvidenceLimits;
+}
+
+public abstract interface class com/ditchoom/outcome/Failure {
+}
+
+public final class com/ditchoom/outcome/Feature {
+	public static final field Companion Lcom/ditchoom/outcome/Feature$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/Feature;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/outcome/Feature$Companion {
+	public final fun getQuicDatagrams-JXmetz8 ()I
+	public final fun getServerPush-JXmetz8 ()I
+	public final fun getWebSocketExtension-JXmetz8 ()I
+}
+
+public final class com/ditchoom/outcome/FrameKind {
+	public static final field Companion Lcom/ditchoom/outcome/FrameKind$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/FrameKind;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/outcome/FrameKind$Companion {
+	public final fun getNone-Sj986dQ ()I
+}
+
+public final class com/ditchoom/outcome/Limit {
+	public static final field Companion Lcom/ditchoom/outcome/Limit$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/Limit;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/outcome/Limit$Companion {
+	public final fun getHeldBytes-455H-uU ()I
+	public final fun getHeldMessages-455H-uU ()I
+	public final fun getInFlightOps-455H-uU ()I
+	public final fun getMessageBytes-455H-uU ()I
+	public final fun getQueuedSendBytes-455H-uU ()I
+}
+
+public final class com/ditchoom/outcome/LimitExceeded : com/ditchoom/outcome/Rejected {
+	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowed ()J
+	public final fun getAsked ()J
+	public final fun getWhich-455H-uU ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/LossKind {
+	public static final field Companion Lcom/ditchoom/outcome/LossKind$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/outcome/LossKind;
+	public static fun constructor-impl (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/outcome/LossKind$Companion {
+	public final fun getIdleTimeout-0OPBoro ()I
+	public final fun getKeepAliveUnanswered-0OPBoro ()I
+	public final fun getNetworkGone-0OPBoro ()I
+	public final fun getOther-0OPBoro ()I
+	public final fun getStatelessReset-0OPBoro ()I
+}
+
+public final class com/ditchoom/outcome/NotNegotiated : com/ditchoom/outcome/Rejected {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFeature-JXmetz8 ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/Outcome {
+	public static final field Companion Lcom/ditchoom/outcome/Outcome$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/outcome/Outcome;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/outcome/Outcome$Companion {
+	public final fun failed-ijl6eEc (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
+	public final fun getOk-XNpLhso ()Ljava/lang/Object;
+	public final fun ok-ijl6eEc (Ljava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/outcome/Outcome$Kept {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/outcome/OutcomeKt {
+	public static final fun getOrElse-hjJ88XU (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static final fun orReturn-hjJ88XU (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/outcome/PeerReason {
+	public static final field Companion Lcom/ditchoom/outcome/PeerReason$Companion;
+	public static final field MAX_CHARS I
+}
+
+public final class com/ditchoom/outcome/PeerReason$Companion {
+	public static final field MAX_CHARS I
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/outcome/PeerReason;
+}
+
+public final class com/ditchoom/outcome/PeerReason$None : com/ditchoom/outcome/PeerReason {
+	public static final field INSTANCE Lcom/ditchoom/outcome/PeerReason$None;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/PeerReason$Text : com/ditchoom/outcome/PeerReason {
+	public final fun getOriginalLength ()I
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/RawCode : com/ditchoom/outcome/WireCode {
+	public static final field Companion Lcom/ditchoom/outcome/RawCode$Companion;
+	public static final field MAX J
+	public fun <init> (J)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/RawCode$Companion {
+}
+
+public abstract interface class com/ditchoom/outcome/Rejected : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/ResetCode {
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/ResetCode$Tcp : com/ditchoom/outcome/ResetCode {
+	public static final field INSTANCE Lcom/ditchoom/outcome/ResetCode$Tcp;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/SpecRef {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/outcome/SpecRef;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/Rejected {
+	public fun <init> (JJ)V
+	public final fun getMax ()J
+	public final fun getSize ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/Unavailable : com/ditchoom/outcome/Failure {
+}
+
+public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/outcome/ResetCode {
+	public abstract fun getWire ()J
+}
+

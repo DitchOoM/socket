@@ -1,0 +1,442 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, iosX64, js, macosArm64, macosX64, tvosArm64, tvosSimulatorArm64, tvosX64, wasmJs, watchosArm64, watchosDeviceArm64, watchosSimulatorArm64, watchosX64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:outcome>
+abstract fun interface com.ditchoom.outcome/CodeDecoder { // com.ditchoom.outcome/CodeDecoder|null[0]
+    abstract fun decode(kotlin/Long): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/CodeDecoder.decode|decode(kotlin.Long){}[0]
+}
+
+abstract interface com.ditchoom.outcome/Rejected : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Rejected|null[0]
+
+abstract interface com.ditchoom.outcome/Unavailable : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Unavailable|null[0]
+
+abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/ResetCode { // com.ditchoom.outcome/WireCode|null[0]
+    abstract val wire // com.ditchoom.outcome/WireCode.wire|{}wire[0]
+        abstract fun <get-wire>(): kotlin/Long // com.ditchoom.outcome/WireCode.wire.<get-wire>|<get-wire>(){}[0]
+}
+
+sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/End|null[0]
+    abstract interface Violated : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Violated|null[0]
+        abstract val at // com.ditchoom.outcome/End.Violated.at|{}at[0]
+            abstract fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.outcome/End.Violated.at.<get-at>|<get-at>(){}[0]
+        abstract val code // com.ditchoom.outcome/End.Violated.code|{}code[0]
+            abstract fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/End.Violated.code.<get-code>|<get-code>(){}[0]
+        abstract val evidence // com.ditchoom.outcome/End.Violated.evidence|{}evidence[0]
+            abstract fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/End.Violated.evidence.<get-evidence>|<get-evidence>(){}[0]
+        abstract val path // com.ditchoom.outcome/End.Violated.path|{}path[0]
+            abstract fun <get-path>(): kotlin/String // com.ditchoom.outcome/End.Violated.path.<get-path>|<get-path>(){}[0]
+        abstract val spec // com.ditchoom.outcome/End.Violated.spec|{}spec[0]
+            abstract fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.outcome/End.Violated.spec.<get-spec>|<get-spec>(){}[0]
+    }
+
+    sealed interface Broke : com.ditchoom.outcome/End // com.ditchoom.outcome/End.Broke|null[0]
+
+    sealed interface ByPeer : com.ditchoom.outcome/End // com.ditchoom.outcome/End.ByPeer|null[0]
+
+    sealed interface ByUs : com.ditchoom.outcome/End // com.ditchoom.outcome/End.ByUs|null[0]
+
+    final class Lost : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Lost|null[0]
+        constructor <init>(com.ditchoom.outcome/LossKind) // com.ditchoom.outcome/End.Lost.<init>|<init>(com.ditchoom.outcome.LossKind){}[0]
+
+        final val why // com.ditchoom.outcome/End.Lost.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/End.Lost.why.<get-why>|<get-why>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.Lost.toString|toString(){}[0]
+    }
+
+    final class Overrun : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Overrun|null[0]
+        constructor <init>(com.ditchoom.outcome/Limit, kotlin/Long) // com.ditchoom.outcome/End.Overrun.<init>|<init>(com.ditchoom.outcome.Limit;kotlin.Long){}[0]
+
+        final val bound // com.ditchoom.outcome/End.Overrun.bound|{}bound[0]
+            final fun <get-bound>(): kotlin/Long // com.ditchoom.outcome/End.Overrun.bound.<get-bound>|<get-bound>(){}[0]
+        final val which // com.ditchoom.outcome/End.Overrun.which|{}which[0]
+            final fun <get-which>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/End.Overrun.which.<get-which>|<get-which>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.Overrun.toString|toString(){}[0]
+    }
+
+    final class PeerClosed : com.ditchoom.outcome/End.ByPeer { // com.ditchoom.outcome/End.PeerClosed|null[0]
+        constructor <init>(com.ditchoom.outcome/WireCode, com.ditchoom.outcome/PeerReason) // com.ditchoom.outcome/End.PeerClosed.<init>|<init>(com.ditchoom.outcome.WireCode;com.ditchoom.outcome.PeerReason){}[0]
+
+        final val code // com.ditchoom.outcome/End.PeerClosed.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/End.PeerClosed.code.<get-code>|<get-code>(){}[0]
+        final val reason // com.ditchoom.outcome/End.PeerClosed.reason|{}reason[0]
+            final fun <get-reason>(): com.ditchoom.outcome/PeerReason // com.ditchoom.outcome/End.PeerClosed.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.PeerClosed.toString|toString(){}[0]
+    }
+
+    final class PeerReset : com.ditchoom.outcome/End.ByPeer { // com.ditchoom.outcome/End.PeerReset|null[0]
+        constructor <init>(com.ditchoom.outcome/ResetCode) // com.ditchoom.outcome/End.PeerReset.<init>|<init>(com.ditchoom.outcome.ResetCode){}[0]
+
+        final val code // com.ditchoom.outcome/End.PeerReset.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.outcome/ResetCode // com.ditchoom.outcome/End.PeerReset.code.<get-code>|<get-code>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.PeerReset.toString|toString(){}[0]
+    }
+
+    final class Truncated : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Truncated|null[0]
+        constructor <init>(com.ditchoom.outcome/FrameKind, kotlin/Long, kotlin/Long) // com.ditchoom.outcome/End.Truncated.<init>|<init>(com.ditchoom.outcome.FrameKind;kotlin.Long;kotlin.Long){}[0]
+
+        final val at // com.ditchoom.outcome/End.Truncated.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.outcome/End.Truncated.at.<get-at>|<get-at>(){}[0]
+        final val expectedBytes // com.ditchoom.outcome/End.Truncated.expectedBytes|{}expectedBytes[0]
+            final fun <get-expectedBytes>(): kotlin/Long // com.ditchoom.outcome/End.Truncated.expectedBytes.<get-expectedBytes>|<get-expectedBytes>(){}[0]
+        final val receivedBytes // com.ditchoom.outcome/End.Truncated.receivedBytes|{}receivedBytes[0]
+            final fun <get-receivedBytes>(): kotlin/Long // com.ditchoom.outcome/End.Truncated.receivedBytes.<get-receivedBytes>|<get-receivedBytes>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.Truncated.toString|toString(){}[0]
+    }
+
+    final class WeClosed : com.ditchoom.outcome/End.ByUs { // com.ditchoom.outcome/End.WeClosed|null[0]
+        constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.outcome/End.WeClosed.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
+
+        final val code // com.ditchoom.outcome/End.WeClosed.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/End.WeClosed.code.<get-code>|<get-code>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.WeClosed.toString|toString(){}[0]
+    }
+
+    final class WeReset : com.ditchoom.outcome/End.ByUs { // com.ditchoom.outcome/End.WeReset|null[0]
+        constructor <init>(com.ditchoom.outcome/ResetCode) // com.ditchoom.outcome/End.WeReset.<init>|<init>(com.ditchoom.outcome.ResetCode){}[0]
+
+        final val code // com.ditchoom.outcome/End.WeReset.code|{}code[0]
+            final fun <get-code>(): com.ditchoom.outcome/ResetCode // com.ditchoom.outcome/End.WeReset.code.<get-code>|<get-code>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.WeReset.toString|toString(){}[0]
+    }
+
+    final object PeerFinished : com.ditchoom.outcome/End.ByPeer { // com.ditchoom.outcome/End.PeerFinished|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.PeerFinished.toString|toString(){}[0]
+    }
+
+    final object WeFinished : com.ditchoom.outcome/End.ByUs { // com.ditchoom.outcome/End.WeFinished|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.WeFinished.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.outcome/Failure // com.ditchoom.outcome/Failure|null[0]
+
+sealed interface com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerReason|null[0]
+    final class Text : com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerReason.Text|null[0]
+        final val originalLength // com.ditchoom.outcome/PeerReason.Text.originalLength|{}originalLength[0]
+            final fun <get-originalLength>(): kotlin/Int // com.ditchoom.outcome/PeerReason.Text.originalLength.<get-originalLength>|<get-originalLength>(){}[0]
+        final val text // com.ditchoom.outcome/PeerReason.Text.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.outcome/PeerReason.Text.text.<get-text>|<get-text>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/PeerReason.Text.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.outcome/PeerReason.Companion|null[0]
+        final const val MAX_CHARS // com.ditchoom.outcome/PeerReason.Companion.MAX_CHARS|{}MAX_CHARS[0]
+            final fun <get-MAX_CHARS>(): kotlin/Int // com.ditchoom.outcome/PeerReason.Companion.MAX_CHARS.<get-MAX_CHARS>|<get-MAX_CHARS>(){}[0]
+
+        final fun of(kotlin/String): com.ditchoom.outcome/PeerReason // com.ditchoom.outcome/PeerReason.Companion.of|of(kotlin.String){}[0]
+    }
+
+    final object None : com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerReason.None|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/PeerReason.None.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.outcome/ResetCode { // com.ditchoom.outcome/ResetCode|null[0]
+    abstract val name // com.ditchoom.outcome/ResetCode.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.outcome/ResetCode.name.<get-name>|<get-name>(){}[0]
+
+    final object Tcp : com.ditchoom.outcome/ResetCode { // com.ditchoom.outcome/ResetCode.Tcp|null[0]
+        final val name // com.ditchoom.outcome/ResetCode.Tcp.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.outcome/ResetCode.Tcp.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/ResetCode.Tcp.toString|toString(){}[0]
+    }
+}
+
+final class com.ditchoom.outcome/Busy : com.ditchoom.outcome/Unavailable { // com.ditchoom.outcome/Busy|null[0]
+    constructor <init>(com.ditchoom.outcome/BusyKind) // com.ditchoom.outcome/Busy.<init>|<init>(com.ditchoom.outcome.BusyKind){}[0]
+
+    final val what // com.ditchoom.outcome/Busy.what|{}what[0]
+        final fun <get-what>(): com.ditchoom.outcome/BusyKind // com.ditchoom.outcome/Busy.what.<get-what>|<get-what>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/Busy.toString|toString(){}[0]
+}
+
+final class com.ditchoom.outcome/CodeOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.outcome/CodeOutOfRange|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.outcome/CodeOutOfRange.<init>|<init>(kotlin.Long){}[0]
+
+    final val wire // com.ditchoom.outcome/CodeOutOfRange.wire|{}wire[0]
+        final fun <get-wire>(): kotlin/Long // com.ditchoom.outcome/CodeOutOfRange.wire.<get-wire>|<get-wire>(){}[0]
+}
+
+final class com.ditchoom.outcome/DeadlinePassed : com.ditchoom.outcome/Unavailable { // com.ditchoom.outcome/DeadlinePassed|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.outcome/DeadlinePassed.<init>|<init>(kotlin.Long){}[0]
+
+    final val bytesTaken // com.ditchoom.outcome/DeadlinePassed.bytesTaken|{}bytesTaken[0]
+        final fun <get-bytesTaken>(): kotlin/Long // com.ditchoom.outcome/DeadlinePassed.bytesTaken.<get-bytesTaken>|<get-bytesTaken>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/DeadlinePassed.toString|toString(){}[0]
+}
+
+final class com.ditchoom.outcome/Evidence { // com.ditchoom.outcome/Evidence|null[0]
+    final val originalSize // com.ditchoom.outcome/Evidence.originalSize|{}originalSize[0]
+        final fun <get-originalSize>(): kotlin/Long // com.ditchoom.outcome/Evidence.originalSize.<get-originalSize>|<get-originalSize>(){}[0]
+    final val size // com.ditchoom.outcome/Evidence.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.outcome/Evidence.size.<get-size>|<get-size>(){}[0]
+    final val truncated // com.ditchoom.outcome/Evidence.truncated|{}truncated[0]
+        final fun <get-truncated>(): kotlin/Boolean // com.ditchoom.outcome/Evidence.truncated.<get-truncated>|<get-truncated>(){}[0]
+
+    final fun decodeToString(): kotlin/String // com.ditchoom.outcome/Evidence.decodeToString|decodeToString(){}[0]
+    final fun get(kotlin/Int): kotlin/Byte // com.ditchoom.outcome/Evidence.get|get(kotlin.Int){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/Evidence.toString|toString(){}[0]
+
+    final class Fill { // com.ditchoom.outcome/Evidence.Fill|null[0]
+        constructor <init>(kotlin/Int, kotlin/Long) // com.ditchoom.outcome/Evidence.Fill.<init>|<init>(kotlin.Int;kotlin.Long){}[0]
+
+        final fun done(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.Fill.done|done(){}[0]
+        final fun granted(): kotlin/Int // com.ditchoom.outcome/Evidence.Fill.granted|granted(){}[0]
+        final fun set(kotlin/Int, kotlin/Byte) // com.ditchoom.outcome/Evidence.Fill.set|set(kotlin.Int;kotlin.Byte){}[0]
+    }
+
+    final object Companion { // com.ditchoom.outcome/Evidence.Companion|null[0]
+        final val None // com.ditchoom.outcome/Evidence.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.Companion.None.<get-None>|<get-None>(){}[0]
+    }
+}
+
+final class com.ditchoom.outcome/EvidenceBudget { // com.ditchoom.outcome/EvidenceBudget|null[0]
+    constructor <init>(com.ditchoom.outcome/EvidenceLimits = ...) // com.ditchoom.outcome/EvidenceBudget.<init>|<init>(com.ditchoom.outcome.EvidenceLimits){}[0]
+
+    final val limits // com.ditchoom.outcome/EvidenceBudget.limits|{}limits[0]
+        final fun <get-limits>(): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.outcome/EvidenceBudget.limits.<get-limits>|<get-limits>(){}[0]
+
+    final fun release(com.ditchoom.outcome/Evidence) // com.ditchoom.outcome/EvidenceBudget.release|release(com.ditchoom.outcome.Evidence){}[0]
+    final fun remaining(): kotlin/Long // com.ditchoom.outcome/EvidenceBudget.remaining|remaining(){}[0]
+    final fun reserve(kotlin/Long): kotlin/Int // com.ditchoom.outcome/EvidenceBudget.reserve|reserve(kotlin.Long){}[0]
+    final inline fun capture(kotlin/Long, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Byte>): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/EvidenceBudget.capture|capture(kotlin.Long;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Byte>){}[0]
+}
+
+final class com.ditchoom.outcome/EvidenceLimitOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.outcome/EvidenceLimitOutOfRange|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.outcome/EvidenceLimitOutOfRange.<init>|<init>(kotlin.Long){}[0]
+
+    final val asked // com.ditchoom.outcome/EvidenceLimitOutOfRange.asked|{}asked[0]
+        final fun <get-asked>(): kotlin/Long // com.ditchoom.outcome/EvidenceLimitOutOfRange.asked.<get-asked>|<get-asked>(){}[0]
+}
+
+final class com.ditchoom.outcome/EvidenceLimits { // com.ditchoom.outcome/EvidenceLimits|null[0]
+    final val perFailureBytes // com.ditchoom.outcome/EvidenceLimits.perFailureBytes|{}perFailureBytes[0]
+        final fun <get-perFailureBytes>(): kotlin/Int // com.ditchoom.outcome/EvidenceLimits.perFailureBytes.<get-perFailureBytes>|<get-perFailureBytes>(){}[0]
+    final val totalBytes // com.ditchoom.outcome/EvidenceLimits.totalBytes|{}totalBytes[0]
+        final fun <get-totalBytes>(): kotlin/Long // com.ditchoom.outcome/EvidenceLimits.totalBytes.<get-totalBytes>|<get-totalBytes>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/EvidenceLimits.toString|toString(){}[0]
+    final fun withPerFailureBytes(kotlin/Int): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.outcome/EvidenceLimits.withPerFailureBytes|withPerFailureBytes(kotlin.Int){}[0]
+    final fun withTotalBytes(kotlin/Long): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.outcome/EvidenceLimits.withTotalBytes|withTotalBytes(kotlin.Long){}[0]
+
+    final object Companion { // com.ditchoom.outcome/EvidenceLimits.Companion|null[0]
+        final val Default // com.ditchoom.outcome/EvidenceLimits.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.outcome/EvidenceLimits.Companion.Default.<get-Default>|<get-Default>(){}[0]
+    }
+}
+
+final class com.ditchoom.outcome/LimitExceeded : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/LimitExceeded|null[0]
+    constructor <init>(com.ditchoom.outcome/Limit, kotlin/Long, kotlin/Long) // com.ditchoom.outcome/LimitExceeded.<init>|<init>(com.ditchoom.outcome.Limit;kotlin.Long;kotlin.Long){}[0]
+
+    final val allowed // com.ditchoom.outcome/LimitExceeded.allowed|{}allowed[0]
+        final fun <get-allowed>(): kotlin/Long // com.ditchoom.outcome/LimitExceeded.allowed.<get-allowed>|<get-allowed>(){}[0]
+    final val asked // com.ditchoom.outcome/LimitExceeded.asked|{}asked[0]
+        final fun <get-asked>(): kotlin/Long // com.ditchoom.outcome/LimitExceeded.asked.<get-asked>|<get-asked>(){}[0]
+    final val which // com.ditchoom.outcome/LimitExceeded.which|{}which[0]
+        final fun <get-which>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/LimitExceeded.which.<get-which>|<get-which>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/LimitExceeded.toString|toString(){}[0]
+}
+
+final class com.ditchoom.outcome/NotNegotiated : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/NotNegotiated|null[0]
+    constructor <init>(com.ditchoom.outcome/Feature) // com.ditchoom.outcome/NotNegotiated.<init>|<init>(com.ditchoom.outcome.Feature){}[0]
+
+    final val feature // com.ditchoom.outcome/NotNegotiated.feature|{}feature[0]
+        final fun <get-feature>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/NotNegotiated.feature.<get-feature>|<get-feature>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/NotNegotiated.toString|toString(){}[0]
+}
+
+final class com.ditchoom.outcome/RawCode : com.ditchoom.outcome/WireCode { // com.ditchoom.outcome/RawCode|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.outcome/RawCode.<init>|<init>(kotlin.Long){}[0]
+
+    final val name // com.ditchoom.outcome/RawCode.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.outcome/RawCode.name.<get-name>|<get-name>(){}[0]
+    final val wire // com.ditchoom.outcome/RawCode.wire|{}wire[0]
+        final fun <get-wire>(): kotlin/Long // com.ditchoom.outcome/RawCode.wire.<get-wire>|<get-wire>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/RawCode.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/RawCode.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/RawCode.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.outcome/RawCode.Companion|null[0]
+        final const val MAX // com.ditchoom.outcome/RawCode.Companion.MAX|{}MAX[0]
+            final fun <get-MAX>(): kotlin/Long // com.ditchoom.outcome/RawCode.Companion.MAX.<get-MAX>|<get-MAX>(){}[0]
+    }
+}
+
+final class com.ditchoom.outcome/TooLarge : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/TooLarge|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.outcome/TooLarge.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val max // com.ditchoom.outcome/TooLarge.max|{}max[0]
+        final fun <get-max>(): kotlin/Long // com.ditchoom.outcome/TooLarge.max.<get-max>|<get-max>(){}[0]
+    final val size // com.ditchoom.outcome/TooLarge.size|{}size[0]
+        final fun <get-size>(): kotlin/Long // com.ditchoom.outcome/TooLarge.size.<get-size>|<get-size>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/TooLarge.toString|toString(){}[0]
+}
+
+final value class <#A: out kotlin/Any?> com.ditchoom.outcome/Outcome { // com.ditchoom.outcome/Outcome|null[0]
+    constructor <init>(kotlin/Any?) // com.ditchoom.outcome/Outcome.<init>|<init>(kotlin.Any?){}[0]
+
+    final val held // com.ditchoom.outcome/Outcome.held|{}held[0]
+        final fun <get-held>(): kotlin/Any? // com.ditchoom.outcome/Outcome.held.<get-held>|<get-held>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Outcome.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Outcome.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/Outcome.toString|toString(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.outcome/Failure, #A1>): #A1 // com.ditchoom.outcome/Outcome.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>}[0]
+
+    final class Kept { // com.ditchoom.outcome/Outcome.Kept|null[0]
+        constructor <init>(kotlin/Any?) // com.ditchoom.outcome/Outcome.Kept.<init>|<init>(kotlin.Any?){}[0]
+
+        final val value // com.ditchoom.outcome/Outcome.Kept.value|{}value[0]
+            final fun <get-value>(): kotlin/Any? // com.ditchoom.outcome/Outcome.Kept.value.<get-value>|<get-value>(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.outcome/Outcome.Companion|null[0]
+        final val Ok // com.ditchoom.outcome/Outcome.Companion.Ok|{}Ok[0]
+            final fun <get-Ok>(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.outcome/Outcome.Companion.Ok.<get-Ok>|<get-Ok>(){}[0]
+
+        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.outcome/Outcome<#A2> // com.ditchoom.outcome/Outcome.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
+        final fun failed(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Outcome<kotlin/Nothing> // com.ditchoom.outcome/Outcome.Companion.failed|failed(com.ditchoom.outcome.Failure){}[0]
+    }
+}
+
+final value class com.ditchoom.outcome/BusyKind { // com.ditchoom.outcome/BusyKind|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.outcome/BusyKind.<init>|<init>(kotlin.Int){}[0]
+
+    final val id // com.ditchoom.outcome/BusyKind.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.outcome/BusyKind.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/BusyKind.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/BusyKind.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/BusyKind.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.outcome/BusyKind.Companion|null[0]
+        final val FlowWindow // com.ditchoom.outcome/BusyKind.Companion.FlowWindow|{}FlowWindow[0]
+            final fun <get-FlowWindow>(): com.ditchoom.outcome/BusyKind // com.ditchoom.outcome/BusyKind.Companion.FlowWindow.<get-FlowWindow>|<get-FlowWindow>(){}[0]
+        final val PacketIds // com.ditchoom.outcome/BusyKind.Companion.PacketIds|{}PacketIds[0]
+            final fun <get-PacketIds>(): com.ditchoom.outcome/BusyKind // com.ditchoom.outcome/BusyKind.Companion.PacketIds.<get-PacketIds>|<get-PacketIds>(){}[0]
+        final val Queue // com.ditchoom.outcome/BusyKind.Companion.Queue|{}Queue[0]
+            final fun <get-Queue>(): com.ditchoom.outcome/BusyKind // com.ditchoom.outcome/BusyKind.Companion.Queue.<get-Queue>|<get-Queue>(){}[0]
+        final val Sender // com.ditchoom.outcome/BusyKind.Companion.Sender|{}Sender[0]
+            final fun <get-Sender>(): com.ditchoom.outcome/BusyKind // com.ditchoom.outcome/BusyKind.Companion.Sender.<get-Sender>|<get-Sender>(){}[0]
+    }
+}
+
+final value class com.ditchoom.outcome/Feature { // com.ditchoom.outcome/Feature|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.outcome/Feature.<init>|<init>(kotlin.Int){}[0]
+
+    final val id // com.ditchoom.outcome/Feature.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.outcome/Feature.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Feature.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Feature.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/Feature.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.outcome/Feature.Companion|null[0]
+        final val QuicDatagrams // com.ditchoom.outcome/Feature.Companion.QuicDatagrams|{}QuicDatagrams[0]
+            final fun <get-QuicDatagrams>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/Feature.Companion.QuicDatagrams.<get-QuicDatagrams>|<get-QuicDatagrams>(){}[0]
+        final val ServerPush // com.ditchoom.outcome/Feature.Companion.ServerPush|{}ServerPush[0]
+            final fun <get-ServerPush>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/Feature.Companion.ServerPush.<get-ServerPush>|<get-ServerPush>(){}[0]
+        final val WebSocketExtension // com.ditchoom.outcome/Feature.Companion.WebSocketExtension|{}WebSocketExtension[0]
+            final fun <get-WebSocketExtension>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/Feature.Companion.WebSocketExtension.<get-WebSocketExtension>|<get-WebSocketExtension>(){}[0]
+    }
+}
+
+final value class com.ditchoom.outcome/FrameKind { // com.ditchoom.outcome/FrameKind|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.outcome/FrameKind.<init>|<init>(kotlin.Int){}[0]
+
+    final val id // com.ditchoom.outcome/FrameKind.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.outcome/FrameKind.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/FrameKind.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/FrameKind.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/FrameKind.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.outcome/FrameKind.Companion|null[0]
+        final val None // com.ditchoom.outcome/FrameKind.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.outcome/FrameKind // com.ditchoom.outcome/FrameKind.Companion.None.<get-None>|<get-None>(){}[0]
+    }
+}
+
+final value class com.ditchoom.outcome/Limit { // com.ditchoom.outcome/Limit|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.outcome/Limit.<init>|<init>(kotlin.Int){}[0]
+
+    final val id // com.ditchoom.outcome/Limit.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.outcome/Limit.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Limit.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Limit.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/Limit.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.outcome/Limit.Companion|null[0]
+        final val HeldBytes // com.ditchoom.outcome/Limit.Companion.HeldBytes|{}HeldBytes[0]
+            final fun <get-HeldBytes>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/Limit.Companion.HeldBytes.<get-HeldBytes>|<get-HeldBytes>(){}[0]
+        final val HeldMessages // com.ditchoom.outcome/Limit.Companion.HeldMessages|{}HeldMessages[0]
+            final fun <get-HeldMessages>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/Limit.Companion.HeldMessages.<get-HeldMessages>|<get-HeldMessages>(){}[0]
+        final val InFlightOps // com.ditchoom.outcome/Limit.Companion.InFlightOps|{}InFlightOps[0]
+            final fun <get-InFlightOps>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/Limit.Companion.InFlightOps.<get-InFlightOps>|<get-InFlightOps>(){}[0]
+        final val MessageBytes // com.ditchoom.outcome/Limit.Companion.MessageBytes|{}MessageBytes[0]
+            final fun <get-MessageBytes>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/Limit.Companion.MessageBytes.<get-MessageBytes>|<get-MessageBytes>(){}[0]
+        final val QueuedSendBytes // com.ditchoom.outcome/Limit.Companion.QueuedSendBytes|{}QueuedSendBytes[0]
+            final fun <get-QueuedSendBytes>(): com.ditchoom.outcome/Limit // com.ditchoom.outcome/Limit.Companion.QueuedSendBytes.<get-QueuedSendBytes>|<get-QueuedSendBytes>(){}[0]
+    }
+}
+
+final value class com.ditchoom.outcome/LossKind { // com.ditchoom.outcome/LossKind|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.outcome/LossKind.<init>|<init>(kotlin.Int){}[0]
+
+    final val id // com.ditchoom.outcome/LossKind.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.outcome/LossKind.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/LossKind.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/LossKind.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/LossKind.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.outcome/LossKind.Companion|null[0]
+        final val IdleTimeout // com.ditchoom.outcome/LossKind.Companion.IdleTimeout|{}IdleTimeout[0]
+            final fun <get-IdleTimeout>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.IdleTimeout.<get-IdleTimeout>|<get-IdleTimeout>(){}[0]
+        final val KeepAliveUnanswered // com.ditchoom.outcome/LossKind.Companion.KeepAliveUnanswered|{}KeepAliveUnanswered[0]
+            final fun <get-KeepAliveUnanswered>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.KeepAliveUnanswered.<get-KeepAliveUnanswered>|<get-KeepAliveUnanswered>(){}[0]
+        final val NetworkGone // com.ditchoom.outcome/LossKind.Companion.NetworkGone|{}NetworkGone[0]
+            final fun <get-NetworkGone>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.NetworkGone.<get-NetworkGone>|<get-NetworkGone>(){}[0]
+        final val Other // com.ditchoom.outcome/LossKind.Companion.Other|{}Other[0]
+            final fun <get-Other>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.Other.<get-Other>|<get-Other>(){}[0]
+        final val StatelessReset // com.ditchoom.outcome/LossKind.Companion.StatelessReset|{}StatelessReset[0]
+            final fun <get-StatelessReset>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.StatelessReset.<get-StatelessReset>|<get-StatelessReset>(){}[0]
+    }
+}
+
+final value class com.ditchoom.outcome/SpecRef { // com.ditchoom.outcome/SpecRef|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.outcome/SpecRef.<init>|<init>(kotlin.String){}[0]
+
+    final val text // com.ditchoom.outcome/SpecRef.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.outcome/SpecRef.text.<get-text>|<get-text>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/SpecRef.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.outcome/SpecRef.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.outcome/SpecRef.toString|toString(){}[0]
+}
+
+final fun (com.ditchoom.outcome/End.Violated).com.ditchoom.outcome/render(): kotlin/String // com.ditchoom.outcome/render|render@com.ditchoom.outcome.End.Violated(){}[0]
+final fun (com.ditchoom.outcome/ResetCode).com.ditchoom.outcome/describe(): kotlin/String // com.ditchoom.outcome/describe|describe@com.ditchoom.outcome.ResetCode(){}[0]
+final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.outcome/Outcome<#B>).com.ditchoom.outcome/getOrElse(kotlin/Function1<com.ditchoom.outcome/Failure, #A>): #A // com.ditchoom.outcome/getOrElse|getOrElse@com.ditchoom.outcome.Outcome<0:1>(kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
+final inline fun <#A: kotlin/Any?> (com.ditchoom.outcome/Outcome<#A>).com.ditchoom.outcome/orReturn(kotlin/Function1<com.ditchoom.outcome/Failure, kotlin/Nothing>): #A // com.ditchoom.outcome/orReturn|orReturn@com.ditchoom.outcome.Outcome<0:0>(kotlin.Function1<com.ditchoom.outcome.Failure,kotlin.Nothing>){0§<kotlin.Any?>}[0]
