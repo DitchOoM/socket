@@ -686,7 +686,7 @@ jobs:
             # `-P` argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
             args: '-PquicheJvmBackend=jni -PjvmTestLauncher=21 "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40 # 30 + up to ~9 min waiting on a rebuilt quiche DLL (run 47748152920: tests 21m46s on a slow runner)
     # Starts beside build-linux and takes only the cross-compiled quiche_jni.dll artifact from it
     # (await-artifact below), instead of queueing behind the whole workflow (~27 min) for an artifact
     # that exists after ~6.
