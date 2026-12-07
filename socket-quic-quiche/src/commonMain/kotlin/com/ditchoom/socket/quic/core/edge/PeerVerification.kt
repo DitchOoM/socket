@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.PlatformChainTrust
 import com.ditchoom.socket.quic.QuicConfigCalls
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.applyQuicOptions
 import com.ditchoom.socket.quic.core.conn.ChainSource
 import com.ditchoom.socket.quic.platformChainTrust
@@ -16,8 +17,9 @@ import com.ditchoom.socket.quic.platformChainTrust
 internal fun applyClientOptions(
     options: QuicOptions,
     calls: QuicConfigCalls,
+    ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ) {
-    applyQuicOptions(options, calls, QuicRole.Client)
+    applyQuicOptions(options, calls, QuicRole.Client, ceiling)
     when (platformChainTrust(options)) {
         is PlatformChainTrust.InHandshake -> Unit
         is PlatformChainTrust.AfterHandshake -> calls.verifyPeer(false)

@@ -12,7 +12,6 @@ import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.core.edge.OnSetupLane
 import com.ditchoom.socket.quic.core.edge.closeAndJoin
-import com.ditchoom.socket.quic.core.loop.Loops
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -239,7 +238,7 @@ internal suspend fun runInteropClient(host: InteropHost): Int {
  * For a client process about to exit: stops the process's client loops, which frees every connection on them, a failed
  * connect's still in its draining period too, so its qlog and key log are written out whole.
  */
-internal suspend fun freeClientConnections() = OnSetupLane.run { loopsFor(Loops.Shared) }.closeAndJoin()
+internal suspend fun freeClientConnections() = OnSetupLane.run { sharedSets() }.forEach { it.closeAndJoin() }
 
 /** Where responses are written: `DOWNLOADS/<path>`. */
 internal class Downloads(

@@ -130,6 +130,23 @@ internal fun earlyDataEnabled(
     }
 
 /**
+ * The UDP payload an endpoint advertises it receives (`max_udp_payload_size`, RFC 9000 §18.2), which is also as far as
+ * quiche's path MTU discovery probes: the options' [QuicOptions.maxUdpPayloadSize], or its path's interface ceiling.
+ */
+internal sealed interface ReceiveCeiling {
+    /** The options' size, which the endpoint also sends. */
+    data object OfOptions : ReceiveCeiling
+
+    /**
+     * [payload] bytes, above the options' size: the path's outgoing interface carries it, so discovery's first probe asks
+     * for [payload] at once. The options' size stays the send size of any path quiche opens without discovery.
+     */
+    class OfPath(
+        val payload: Int,
+    ) : ReceiveCeiling
+}
+
+/**
  * Apply all [QuicOptions] to a quiche config for [role] via platform-specific [calls].
  *
  * This is the single source of truth for config sequencing — JVM and Linux
@@ -139,10 +156,16 @@ internal fun applyQuicOptions(
     options: QuicOptions,
     calls: QuicConfigCalls,
     role: QuicRole,
+    ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ) {
     // Transport
     calls.setMaxIdleTimeout(quicheIdleTimeoutMillis(options.idleTimeout))
-    calls.setMaxRecvUdpPayloadSize(options.maxUdpPayloadSize.toLong())
+    calls.setMaxRecvUdpPayloadSize(
+        when (ceiling) {
+            is ReceiveCeiling.OfOptions -> options.maxUdpPayloadSize.toLong()
+            is ReceiveCeiling.OfPath -> ceiling.payload.toLong()
+        },
+    )
     calls.setMaxSendUdpPayloadSize(options.maxUdpPayloadSize.toLong())
 
     // Flow control

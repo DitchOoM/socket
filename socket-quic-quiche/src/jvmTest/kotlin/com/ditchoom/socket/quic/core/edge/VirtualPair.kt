@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.clearThreadVirtualTime
@@ -126,6 +127,9 @@ internal class VirtualPair private constructor(
     /** Every datagram either end sent, in order, the lost ones included. */
     val sent = ArrayList<Sent>()
     private val dropping = mutableMapOf(End.Client to 0, End.Server to 0)
+
+    /** The largest datagram the link carries, its MTU less the headers; a larger one is sent and lost, as DF makes it. */
+    var carries: Int = Int.MAX_VALUE
 
     /** The link loses the next [count] datagrams [end] sends. */
     fun lose(
@@ -315,6 +319,9 @@ internal class VirtualPair private constructor(
     /** Destination connection ids the client's quiche holds for paths it has not used. */
     fun clientSpareIds(): Long = api.connAvailableDcids(clientConn)
 
+    /** The client's first path as quiche reports it: its PMTU, congestion window and packets counted lost. */
+    fun clientFirstPath(): com.ditchoom.socket.quic.QuicPathStats = api.connPathStats(clientConn, 0) ?: error("the client has no path")
+
     fun clientScidsLeft(): Long = api.connScidsLeft(clientConn)
 
     /** The port the client's socket is bound to now. */
@@ -437,6 +444,7 @@ internal class VirtualPair private constructor(
                 val bytes = ByteArray(batch.lengthOf(n))
                 view.get(bytes)
                 sent += Sent(end, now(), bytes)
+                if (bytes.size > carries) continue
                 if (dropping.getValue(end) > 0) {
                     dropping[end] = dropping.getValue(end) - 1
                     continue
@@ -661,6 +669,8 @@ internal class VirtualPair private constructor(
             serverApi: (QuicheApi) -> QuicheApi = { it },
             sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
             serverFactory: BufferFactory = BufferFactory.Default,
+            /** The payload both ends' interfaces carry, which they advertise and probe up to; unknown sizes them by [options]. */
+            ceiling: PathCeiling = PathCeiling.Unknown,
             body: suspend CoroutineScope.(VirtualPair) -> Unit,
         ) = recordedBlocking {
             val api = loadQuicheApi()
@@ -677,6 +687,7 @@ internal class VirtualPair private constructor(
                         pair.clock,
                         tls,
                         serverConfig,
+                        ceiling,
                     )
                 pair.serverKey = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
                 pair.client =
@@ -691,6 +702,11 @@ internal class VirtualPair private constructor(
                         LinkClass.Ethernet,
                         standby = standby,
                         sight = sight,
+                        ceiling =
+                            when (ceiling) {
+                                is PathCeiling.Known -> ReceiveCeiling.OfPath(ceiling.payload)
+                                is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
+                            },
                     )
                 pair.clientKey = pair.client.local
                 pair.client.parts.start()

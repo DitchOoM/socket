@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.udp
 
-import com.ditchoom.socket.quic.core.loop.MAX_DATAGRAM
-import com.ditchoom.socket.quic.core.loop.RECEIVE_SLOT_BYTES
+import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.jdk
 import com.ditchoom.socket.quic.core.testing.nativeBytes
@@ -17,8 +16,9 @@ import kotlin.test.fail
  * largest datagram shows it, and [NioOneByOne] drops and counts such a datagram instead of handing up its first bytes.
  */
 class NioOneByOneTruncationTests {
-    private val limits = BatchLimits(maxDatagrams = 4, maxDatagramSize = MAX_DATAGRAM)
-    private val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, nativeBytes(RECEIVE_SLOT_BYTES)) }
+    private val datagrams = DatagramClass.Standard
+    private val limits = BatchLimits(maxDatagrams = 4, maxDatagramSize = datagrams.bytes)
+    private val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, nativeBytes(datagrams.receiveSlotBytes)) }
     private val send = SendBatch(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits)
 
     @Test
@@ -30,7 +30,7 @@ class NioOneByOneTruncationTests {
             DatagramChannel.open().use { sender ->
                 val io = NioOneByOne(server, listOf(SendView(send.storage, jdk(send.storage))), receiveBuffers.map { jdk(it.bytes) })
                 val batch = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits)
-                val sizes = listOf(1200, 2000, MAX_DATAGRAM, MAX_DATAGRAM + 1, 700)
+                val sizes = listOf(1200, 2000, datagrams.bytes, datagrams.bytes + 1, 700)
                 sizes.forEachIndexed { i, size ->
                     sender.send(ByteBuffer.wrap(ByteArray(size) { i.toByte() }), server.localAddress)
                 }
@@ -49,7 +49,7 @@ class NioOneByOneTruncationTests {
                     }
                     batch.release()
                 }
-                assertEquals(listOf(1200 to 0, MAX_DATAGRAM to 2, 700 to 4), whole, "the whole datagrams, each with its own bytes")
+                assertEquals(listOf(1200 to 0, datagrams.bytes to 2, 700 to 4), whole, "the whole datagrams, each with its own bytes")
                 assertEquals(2, truncated, "datagrams larger than the largest")
             }
         }

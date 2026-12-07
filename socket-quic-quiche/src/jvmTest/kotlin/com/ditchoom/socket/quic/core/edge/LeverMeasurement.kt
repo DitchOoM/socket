@@ -26,6 +26,7 @@ import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.core.demux.loopbackV4
+import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
@@ -376,6 +377,9 @@ class LeverMeasurement {
             LoopSet(
                 MeasureKit.int("MEASURE_CLIENT_LOOPS", 4),
                 stack = NetStack.Native(clientShim, real.waits),
+                // Jumbo, as the process's shared loops for a loopback or jumbo route; `MEASURE_CLIENT_DATAGRAMS=standard`
+                // is a client on a 1500-byte route, which advertises and probes no further than its options.
+                datagrams = if (MeasureKit.env("MEASURE_CLIENT_DATAGRAMS") == "standard") DatagramClass.Standard else DatagramClass.Jumbo,
             ).also(loops::add)
         val connections = HashMap<Pair<ServerSpec, Int>, QuicConnection>()
 

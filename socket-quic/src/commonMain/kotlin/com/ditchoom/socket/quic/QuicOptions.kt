@@ -329,8 +329,10 @@ data class QuicOptions(
     val closeLinger: QuicCloseLinger = QuicCloseLinger.Default,
     /**
      * The largest UDP payload (bytes) this endpoint receives and sends, advertised to the peer. From 1200 (RFC 9000) to
-     * 1500, which is all the core receives. A connect or serve outside that range is refused with
-     * [QuicRefusal.Option.MaxUdpPayload.TooSmall] or [QuicRefusal.Option.MaxUdpPayload.TooLarge]; jumbo sizes are not yet carried.
+     * 9000, a jumbo frame's, which is all the core receives. A connect or serve outside that range is refused with
+     * [QuicRefusal.Option.MaxUdpPayload.TooSmall] or [QuicRefusal.Option.MaxUdpPayload.TooLarge]. The core endpoint
+     * discovers its path's MTU: where the path's interface carries more than an Ethernet frame (a LAN with jumbo frames,
+     * loopback), it advertises and probes for that interface's MTU less the IP and UDP headers instead, up to 9000.
      */
     val maxUdpPayloadSize: Int = 1350,
     /** The congestion window a connection starts with. */

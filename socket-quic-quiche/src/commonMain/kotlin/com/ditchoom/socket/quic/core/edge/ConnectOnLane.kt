@@ -58,6 +58,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     port: Int,
     serverName: String,
     options: QuicOptions,
+    datagramSize: DatagramSize,
     factory: BufferFactory,
     api: QuicheApi,
     deadline: ConnectDeadline,
@@ -82,8 +83,11 @@ internal suspend fun OnSetupLane.connectOnLane(
         val peerKey = peer.toPathKey()
         val codec = SocketAddressCodec(hostSockAddrLayout)
         val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
+        // The loops' buffers hold what the path to the peer may carry, read before the socket is open: a loopback peer's
+        // interface, or the largest that leaves the host. The socket's own interface then bounds the connection.
+        val set = loopsFor(loops, options.datagramsOn(datagramSize, mtus.estimateFor(peerKey)))
         val running =
-            when (val placed = loopsFor(loops).place(factory, api)) {
+            when (val placed = set.place(factory, api)) {
                 is Placement.Placed -> placed.running
                 is Placement.SetClosed -> raise(Raised.LoopsClosed(LoopEnd.Closed), QuicCloseCircumstance.HandshakeFailed)
                 is Placement.NotJdkMemory -> raise(Raised.FactoryNotNative(factory.allocate(1)), QuicCloseCircumstance.HandshakeFailed)
@@ -103,6 +107,7 @@ internal suspend fun OnSetupLane.connectOnLane(
         val opened = ClientSetup.Opened(seated, socket)
         setup = opened
         val local = socket.local()
+        val ceiling = options.ceilingOn(datagramSize, mtus.clientCeiling(local, peerKey), set.datagrams)
         val sight = sightOf(pin, monitor, running.loop.clock)
         val openedOn = pin.networkOr(monitor.state.value.networkId)
         val handshake = clientHandshakeRule(options, linkClassOf(openedOn), deadline.remaining())
@@ -115,7 +120,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             SystemEntropy.shared.connectionId(factory).use { scid ->
                 hex(scid) to
                     nullTerminated(serverName, factory).use { name ->
-                        withClientConfig(api, options, handshake, factory) { shared ->
+                        withClientConfig(api, options, handshake, ceiling, factory) { shared ->
                             api.connect(
                                 addressOf(name),
                                 serverName.length,
