@@ -30,8 +30,8 @@ import kotlin.concurrent.thread
  *   a full handshake every time) and `resumePort` (tickets on, idle connections closed: a resumed handshake, 0-RTT where
  *   both sides do it).
  *
- * Arguments: host, port, coldPort, resumePort, proto (h2|h3), stack (ours|cronet), phases, warmupS (3), measureS (10),
- * small (/1k), big (/10m), connects (10), tcp (default|loop: this library's JVM TCP transport).
+ * Arguments: host, port, coldPort, resumePort, proto (h1|h2|h3), stack (ours|cronet), phases, warmupS (3), measureS (10),
+ * small (/1k), big (/10m), connects (10), tls (true; false = cleartext h1 or h2c), tcp (default|loop: this library's JVM TCP transport).
  * Results: lines `CC <stack> <proto> <phase> key=value…` in logcat (tag CronetCompare) and the instrumentation output.
  */
 @RunWith(AndroidJUnit4::class)
@@ -61,12 +61,13 @@ class CronetCompare {
         if (stack == "ours" && proto == Proto.H3) assertJniBackend()
         // `tcp=loop` puts this library's TCP on the owned loops (the system property the socket module reads); NIO2 otherwise.
         if (arg("tcp", "default") == "loop") System.setProperty("socket.jvm.tcp", "loop")
-        val target = CompareTarget(host, arg("port", "9443").toInt())
+        val tls = arg("tls", "true").toBooleanStrict()
+        val target = CompareTarget(host, arg("port", "9443").toInt(), tls)
         val phases = arg("phases", "lat,bulk,c64,connect").split(',').map { it.trim() }
         val window = Window(arg("warmupS", "3").toLong(), arg("measureS", "10").toLong())
         val small = arg("small", "/1k")
         val big = arg("big", "/10m")
-        val tag = "$stack ${proto.alpn}"
+        val tag = "$stack ${proto.alpn}${if (tls) "" else "-cleartext"}"
         val before = readMemory()
         report("CC $tag mem-before $before")
 
@@ -97,7 +98,12 @@ class CronetCompare {
     ): CompareClient =
         when (stack) {
             "cronet" -> CronetClient(context, target, proto)
-            "ours" -> if (proto == Proto.H3) OursH3Client(target, anchorPem) else OursH2Client(target)
+            "ours" ->
+                when (proto) {
+                    Proto.H1 -> OursH1Client(target)
+                    Proto.H2 -> OursH2Client(target)
+                    Proto.H3 -> OursH3Client(target, anchorPem)
+                }
             else -> error("stack must be ours or cronet, was $stack")
         }
 
@@ -206,10 +212,10 @@ class CronetCompare {
             for (i in -1 until n) {
                 val t0 = System.nanoTime()
                 val client: CompareClient =
-                    if (proto == Proto.H3) {
-                        OursH3Client(target, anchorPem, if (cold) QuicSessionStore.NotKept else QuicSessionStore.Default)
-                    } else {
-                        OursH2Client(target)
+                    when (proto) {
+                        Proto.H3 -> OursH3Client(target, anchorPem, if (cold) QuicSessionStore.NotKept else QuicSessionStore.Default)
+                        Proto.H2 -> OursH2Client(target)
+                        Proto.H1 -> OursH1Client(target)
                     }
                 runBlocking { client.get(path) }
                 val dt = (System.nanoTime() - t0) / 1e6

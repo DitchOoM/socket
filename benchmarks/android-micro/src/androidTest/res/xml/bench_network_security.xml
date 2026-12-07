@@ -10,5 +10,7 @@
     <!-- Replaces androidx.benchmark's own config, so its one rule is carried over. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>
+        <!-- CronetCompare's cleartext HTTP/1.1 rows. -->
+        <domain includeSubdomains="false">bench.test</domain>
     </domain-config>
 </network-security-config>

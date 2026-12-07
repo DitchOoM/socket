@@ -133,7 +133,8 @@ dependencies {
             androidTestImplementation(project(":$module"))
         }
     }
-    // CronetCompare: this library's HTTP/2 (the :http2 machine on a sans-io session over TLS) and HTTP/3, against Cronet.
+    // CronetCompare: this library's HTTP/1.1 (the consumer :http client), HTTP/2 (the :http2 machine on a sans-io session over TLS) and HTTP/3, against Cronet.
+    androidTestImplementation(project(":http"))
     androidTestImplementation(project(":http2"))
     androidTestImplementation(project(":socket-http3"))
     // Cronet with its own Chromium network stack inside the APK (cronet-bundled, what cronet-embedded now pulls),

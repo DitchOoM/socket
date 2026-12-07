@@ -1,6 +1,7 @@
 @file:OptIn(
     com.ditchoom.http.ExperimentalHttpApi::class,
     com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.http.client.HttpBindingApi::class,
 )
 @file:Suppress("DEPRECATION") // TransportConfig.tls: SocketTransport's only way to dial TLS in this release
 
@@ -8,6 +9,7 @@ package com.ditchoom.socket.benchmark.android
 
 import android.content.Context
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
@@ -17,6 +19,11 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.client.Authority
+import com.ditchoom.http.client.Http
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.http.client.Route
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
@@ -41,6 +48,7 @@ import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.NameResolution
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Connection
@@ -75,6 +83,7 @@ import kotlin.time.Duration.Companion.seconds
 internal enum class Proto(
     val alpn: String,
 ) {
+    H1("http/1.1"),
     H2("h2"),
     H3("h3"),
 }
@@ -86,8 +95,20 @@ internal enum class Proto(
 internal class CompareTarget(
     val address: String,
     val port: Int,
+    /** False for cleartext: HTTP/1.1, and HTTP/2 with prior knowledge (h2c, this library only). */
+    val tls: Boolean = true,
 ) {
     val authority: String get() = "$NAME:$port"
+
+    /** This library's transport config: TLS offering [alpn] (the TLS preset: platform trust, TCP_NODELAY), or cleartext. */
+    fun config(alpn: ApplicationProtocol): TransportConfig =
+        if (tls) {
+            TransportConfig
+                .tlsDefault()
+                .copy(nameResolution = resolution(), tls = TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
+        } else {
+            TransportConfig(io = IoTuning(tcpNoDelay = true), nameResolution = resolution())
+        }
 
     companion object {
         const val NAME = "bench.test"
@@ -103,7 +124,7 @@ internal interface CompareClient : AutoCloseable {
 }
 
 /** [CompareTarget.NAME] resolves to the target's address, for this library's connects. */
-private fun CompareTarget.resolution(): NameResolution =
+internal fun CompareTarget.resolution(): NameResolution =
     NameResolution.Via(
         HostResolver { host ->
             if (host == CompareTarget.NAME) {
@@ -173,6 +194,39 @@ internal class OursH3Client(
 }
 
 /**
+ * This library's HTTP/1.1: alpha05's consumer [Http] client (pooled HTTP/1.1 connections over `ClientSocket.transport`
+ * with TLS, ALPN http/1.1), driven as a generated method drives it: `begin(route)`, the path, `receiveEach`.
+ * Concurrent calls each take a pooled connection (HTTP/1.1 has no multiplexing).
+ */
+internal class OursH1Client(
+    private val target: CompareTarget,
+) : CompareClient {
+    override val label = "ours-h1"
+    private val route = Route(Method.Get, ReplaySafety.Safe)
+    private val http =
+        Http(
+            ClientSocket.transport(
+                target.port,
+                CompareTarget.NAME,
+                target.config(ApplicationProtocol.Http11),
+            ),
+            Authority(target.authority),
+            BufferFactory.Default,
+        )
+
+    override suspend fun get(path: String): Long {
+        var total = 0L
+        val ex = http.begin(route)
+        ex.path(path)
+        val result = ex.receiveEach { total += it.remaining() }
+        check(result is CallResult.Ok<*>) { "h1 GET: $result" }
+        return total
+    }
+
+    override fun close() = http.close()
+}
+
+/**
  * This library's HTTP/2: the `:http2` client machine on a sans-io [Session] over `ClientSocket.transport` with TLS
  * (ALPN h2, the library's TLS preset: platform trust, TCP_NODELAY). Alpha05's consumer `Http` client pools HTTP/1.1
  * only, so this is the layer an HTTP/2 pool will drive; each request is one [Op] that opens a stream.
@@ -180,15 +234,17 @@ internal class OursH3Client(
 internal class OursH2Client(
     private val target: CompareTarget,
 ) : CompareClient {
-    override val label = "ours-h2"
+    override val label = if (target.tls) "ours-h2" else "ours-h2c"
 
-    private class Factory : MachineFactory<Any?> {
+    private class Factory(
+        private val scheme: Scheme,
+    ) : MachineFactory<Any?> {
         @Volatile lateinit var client: H2Client
 
         override fun machine(
             session: Session<Any?>,
             link: LinkAttempt<Any?>,
-        ): Machine = H2Client(H2Settings.Default, Scheme.Https, BufferFactory.managed()).also { client = it }
+        ): Machine = H2Client(H2Settings.Default, scheme, BufferFactory.managed()).also { client = it }
 
         override fun verdict(end: End<*>): End<Any?> = client.verdict(end)
     }
@@ -231,7 +287,7 @@ internal class OursH2Client(
         }
     }
 
-    private val factory = Factory()
+    private val factory = Factory(if (target.tls) Scheme.Https else Scheme.Http)
     private val session = Session(factory, Limits.Default, Reconnect.Never)
     private val scope = CoroutineScope(Dispatchers.Default)
     private val closed =
@@ -240,10 +296,7 @@ internal class OursH2Client(
                 ClientSocket.transport(
                     target.port,
                     CompareTarget.NAME,
-                    TransportConfig
-                        .tlsDefault()
-                        .copy(nameResolution = target.resolution())
-                        .let { it.copy(tls = TlsConfig.Default.withApplicationProtocols(listOf(ApplicationProtocol.H2))) },
+                    target.config(ApplicationProtocol.H2),
                 ),
             )
         }
@@ -292,7 +345,7 @@ internal class CronetClient(
     quicIdleS: Int = 0,
 ) : CompareClient {
     override val label = "cronet-${proto.alpn}"
-    private val base = "https://${target.authority}"
+    private val base = (if (target.tls) "https://" else "http://") + target.authority
 
     /** The last request's connection: whether its socket was reused, and its connect time (ms, -1 when unknown). */
     @Volatile var lastReused: Boolean = true
@@ -304,7 +357,7 @@ internal class CronetClient(
         ExperimentalCronetEngine
             .Builder(context)
             .enableQuic(proto == Proto.H3)
-            .enableHttp2(true)
+            .enableHttp2(proto != Proto.H1)
             .enableHttpCache(CronetEngine.Builder.HTTP_CACHE_DISABLED, 0)
             .apply { if (proto == Proto.H3) addQuicHint(CompareTarget.NAME, target.port, target.port) }
             .setExperimentalOptions(experimentalOptions(target, quicIdleS))
@@ -350,7 +403,11 @@ internal class CronetClient(
                         request: UrlRequest,
                         info: UrlResponseInfo,
                     ) {
-                        if (info.negotiatedProtocol == proto.alpn && info.httpStatusCode == 200) {
+                        // Cleartext HTTP/1.1 negotiates nothing: any answer but h2/h3 is HTTP/1.1 there.
+                        val expected =
+                            info.negotiatedProtocol == proto.alpn ||
+                                (proto == Proto.H1 && info.negotiatedProtocol != "h2" && info.negotiatedProtocol != "h3")
+                        if (expected && info.httpStatusCode == 200) {
                             request.read(buffer)
                         } else {
                             request.cancel()
