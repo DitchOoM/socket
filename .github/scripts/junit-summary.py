@@ -49,6 +49,7 @@ Machine-readable record (schema 1), the same JSON in the summary block and in js
   {"schema": 1, "job": str, "lane": str,
    "verdict": "passed" | "failed" | "build-failed" | "no-results" | "cancelled",
    "totals": {"passed": int, "failed": int, "skipped": int, "flaky": int, "seconds": float},
+   "tasks": [{"module": str, "task": str, "passed": int, "failed": int, "skipped": int}],  (one per results directory)
    "failures": [{"id": "<fully.qualified.Class.method>", "module": str, "task": str, "lane": str,
                  "message_head": str, "artifact": str, "rerun": str, "evidence": [Evidence],
                  "cause": "named" | "unnamed", "cause_detail": str, "heavy": bool}],
@@ -508,6 +509,8 @@ def render(a):
 
     record = {"schema": 1, "job": title, "lane": a.lane, "verdict": verdict_id,
               "totals": {"passed": passed, "failed": failed, "skipped": skipped, "flaky": flaky_n, "seconds": round(seconds, 1)},
+              "tasks": [{"module": m, "task": t, "passed": p, "failed": f, "skipped": sk}
+                        for (m, t, _), (p, f, sk, _, _) in sorted(tasks.items())],
               "failures": records, "failures_omitted": len(failures) - len(records), "evidence": job_evidence[:30],
               "job_url": a.job_url, "run_url": a.run_url}
     blob = json.dumps(record, indent=2)

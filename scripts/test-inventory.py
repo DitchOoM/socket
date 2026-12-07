@@ -13,7 +13,7 @@ each artifact's top-level directory names the lane. The TSV has one row per lane
 
 executed = <testcase> elements that ran to a verdict (passed + failed), the same count junit-summary.py makes;
 skipped are counted apart. Parameterised tests repeat an id, so ids are never de-duplicated. A junit-summary.json carries only the
-lane's totals, so it gives one row with module "(lane total)" and the task named after the CI job: it is how a
+lane's totals, so, unless it lists "tasks" (one row each, and the lane total is still written), it gives one row with module "(lane total)" and the task named after the CI job: it is how a
 lane whose XML was not uploaded is still pinned. When a lane has both, both rows are written.
 
 compare lists every key of BEFORE whose executed count dropped in AFTER and exits 1 if there is one. A key
@@ -70,6 +70,7 @@ def collect(roots):
     """{(lane, module, task): [executed, skipped, failed]} over every root."""
     seen = {}  # (lane, module, task) -> [outcome, ...]
     totals = {}
+    summary_tasks = {}  # lane -> [(module, task, counts)] from its junit-summary.json
     for root in roots:
         if not os.path.isdir(root):
             raise SystemExit(f"error: {root} is not a directory")
@@ -83,6 +84,7 @@ def collect(roots):
                     if t:
                         lane = lane_of(rel, is_checkout)
                         totals[(lane, LANE_TOTAL, t[0])] = t[1]
+                        summary_tasks.setdefault(lane, []).extend(t[2])
                     continue
                 if not name.endswith(".xml"):
                     continue
@@ -98,17 +100,25 @@ def collect(roots):
                     continue
                 outcomes.extend(outcome_of(case) for case in tree.iter("testcase"))
     rows = dict(totals)
+    for lane, listed in summary_tasks.items():
+        for module, task, n in listed:
+            if (lane, module, task) not in seen:  # the XML, when uploaded, is the fuller record
+                rows[(lane, module, task)] = n
     for key, n in seen.items():
         rows[key] = [n.count("passed") + n.count("failed"), n.count("skipped"), n.count("failed")]
     return rows
 
 
 def read_summary(path):
+    """(job, [executed, skipped, failed], [(module, task, counts)]) of a junit-summary.json; the task list is empty
+    in a record written before it carried "tasks"."""
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
         t = d["totals"]
-        return d.get("job") or "?", [t["passed"] + t["failed"], t["skipped"], t["failed"]]
+        tasks = [(x["module"], x["task"], [x["passed"] + x["failed"], x["skipped"], x["failed"]])
+                 for x in d.get("tasks", [])]
+        return d.get("job") or "?", [t["passed"] + t["failed"], t["skipped"], t["failed"]], tasks
     except (OSError, ValueError, KeyError, TypeError):
         print(f"warning: unreadable {path}", file=sys.stderr)
         return None

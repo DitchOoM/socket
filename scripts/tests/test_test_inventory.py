@@ -23,7 +23,8 @@ def tree(tmp):
     xml(tmp, "lane-b/mod/build/outputs/androidTest-results/connected/debug/T.xml", [("a", "")])
     (tmp / "junit-summary-lane-c").mkdir()
     (tmp / "junit-summary-lane-c/junit-summary.json").write_text(
-        json.dumps({"job": "J", "totals": {"passed": 5, "failed": 1, "skipped": 2}}))
+        json.dumps({"job": "J", "totals": {"passed": 5, "failed": 1, "skipped": 2},
+                    "tasks": [{"module": "m", "task": "jvmTest", "passed": 5, "failed": 1, "skipped": 2}]}))
     return tmp
 
 
@@ -33,6 +34,7 @@ def test_collect(tmp_path):
     assert rows[("lane-a", "mod", "jsNodeTest")] == [2, 0, 0]
     assert rows[("lane-b", "mod", "connected/debug")] == [1, 0, 0]
     assert rows[("lane-c", ti.LANE_TOTAL, "J")] == [6, 2, 1]
+    assert rows[("lane-c", "m", "jvmTest")] == [6, 2, 1]
 
 
 def test_missing_target_and_lane_read_as_zero():
