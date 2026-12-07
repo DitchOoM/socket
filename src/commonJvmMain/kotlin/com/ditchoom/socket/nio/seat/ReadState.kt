@@ -31,9 +31,9 @@ internal sealed interface ReadState {
     data object Abandoned : ReadState
 
     /**
-     * Bytes the loop read: the next read takes them. A seat has one, reused for every delivery (so the loop delivers
-     * with nothing allocated): only the loop fills it, while the state is [Waiting] or [Abandoned], and the
-     * compare-and-set that publishes it orders the fill before any read of it.
+     * Bytes read and not taken yet: the next read takes them. A seat has one, reused for every delivery (so nothing is
+     * allocated): the loop fills it while the state is [Waiting] or [Abandoned], and a reader that left bytes unread
+     * ([SeatReader.unread]) while it is [Idle]; the compare-and-set that publishes it orders the fill before any read of it.
      */
     class Ahead : ReadState {
         lateinit var buffer: PlatformBuffer

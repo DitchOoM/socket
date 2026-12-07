@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -46,10 +45,14 @@ internal abstract class SeatClientSocket(
      * the default factory every seat shares [sharedSeatReads], which keeps at most 64 buffers for the whole process: read
      * memory follows the connections reading, not the connections open. (NIO2 cannot: its read owns a buffer while it
      * waits.)
+     *
+     * Under TLS no read buffer leaves the library (TLS copies the ciphertext out and the seat keeps what it did not take),
+     * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A plain seat's
+     * buffers go to the caller, who frees them with `freeNativeMemory()`, so they keep their handle.
      */
     protected fun chunks(): ChunkSource {
         val source = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
-        return ChunkSource { source.acquire(readChunk) }
+        return if (config.tls == null) HandleChunks(source, readChunk) else RawChunks(source, readChunk)
     }
 
     protected fun seated(seat: TcpSeat) {
@@ -79,23 +82,14 @@ internal abstract class SeatClientSocket(
 
     private fun eof(): Throwable = endOfStream("Received -1 from server indicating a socket close.")
 
-    /** Bytes the seat read that TLS's raw read has not taken yet: taken and kept under [readMutex], freed by [close]. */
-    private val carry = AtomicReference<Carry>(Carry.Empty)
-
-    /** TLS's raw read: copies what the seat read into [buffer] (TLS decrypts out of it anyway), keeping the rest. */
+    /** TLS's raw read: copies what the seat read into [buffer] (TLS decrypts out of it anyway); the rest stays the seat's. */
     override suspend fun read(
         buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int =
         readMutex.withLock {
             offTheAndroidMainThread {
-                val bytes =
-                    when (val held = carry.get()) {
-                        // Only a close moves it from under the read mutex, and the close freed the bytes.
-                        is Carry.Held -> if (carry.compareAndSet(held, Carry.Empty)) held.bytes else throw closed()
-                        Carry.Empty -> awaitBytes(timeout)
-                        Carry.Closed -> throw closed()
-                    }
+                val bytes = awaitBytes(timeout)
                 val from = (bytes.unwrapFully() as BaseJvmBuffer).byteBuffer
                 val into = buffer.byteBuffer
                 val n = minOf(into.remaining(), from.remaining())
@@ -103,13 +97,10 @@ internal abstract class SeatClientSocket(
                 from.limit(from.position() + n)
                 into.put(from)
                 from.limit(limit)
-                // Kept for the next raw read, unless a close came meanwhile: then nobody will take them.
-                if (!from.hasRemaining() || !carry.compareAndSet(Carry.Empty, Carry.Held(bytes))) bytes.freeNativeMemory()
+                if (from.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
                 n
             }
         }
-
-    private fun closed() = SocketClosedException.General("Socket is closed.")
 
     override suspend fun write(
         buffer: ReadBuffer,
@@ -134,17 +125,10 @@ internal abstract class SeatClientSocket(
         }
     }
 
-    /**
-     * The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel,
-     * whatever the seat did; bytes TLS kept are freed.
-     */
+    /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
     override suspend fun close() {
         try {
             if (::seat.isInitialized) seat.close()
-            when (val kept = carry.getAndSet(Carry.Closed)) {
-                is Carry.Held -> kept.bytes.freeNativeMemory()
-                Carry.Empty, Carry.Closed -> Unit
-            }
         } finally {
             // A caller already cancelled (a close in its finally) still closes the channel.
             withContext(NonCancellable) { offTheAndroidMainThread { super.close() } }
@@ -155,13 +139,20 @@ internal abstract class SeatClientSocket(
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig()) }
 
-private sealed interface Carry {
-    data object Empty : Carry
+/** Read buffers with a pool handle: a read hands them to its caller, who frees them with `freeNativeMemory()`. */
+private class HandleChunks(
+    private val source: ReadBufferSource,
+    private val size: Int,
+) : ChunkSource {
+    override fun take(): PlatformBuffer = source.acquire(size)
+}
 
-    class Held(
-        val bytes: PlatformBuffer,
-    ) : Carry
+/** Read buffers with no handle, for a seat whose reads never leave the library: each goes back to [source] exactly once. */
+private class RawChunks(
+    private val source: ReadBufferSource,
+    private val size: Int,
+) : ChunkSource {
+    override fun take(): PlatformBuffer = source.takeRaw(size)
 
-    /** The socket closed: bytes kept were freed, and nothing is kept from now. */
-    data object Closed : Carry
+    override fun giveBack(buffer: PlatformBuffer) = source.giveBackRaw(buffer)
 }

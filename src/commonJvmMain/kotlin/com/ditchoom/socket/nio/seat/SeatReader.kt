@@ -86,7 +86,7 @@ internal class SeatReader(
             try {
                 channel.read(byteBufferOf(buffer))
             } catch (e: IOException) {
-                buffer.freeNativeMemory()
+                buffers.giveBack(buffer)
                 end(ReadState.Failed(wrapJvmException(e)))
                 return null
             }
@@ -94,7 +94,7 @@ internal class SeatReader(
             buffer.resetForRead()
             return buffer
         }
-        buffer.freeNativeMemory()
+        buffers.giveBack(buffer)
         if (n < 0) end(ReadState.Finished) else awaitLoop()
         return null
     }
@@ -176,16 +176,16 @@ internal class SeatReader(
             try {
                 channel.read(byteBufferOf(buffer))
             } catch (e: IOException) {
-                buffer.freeNativeMemory()
+                buffers.giveBack(buffer)
                 end(ReadState.Failed(wrapJvmException(e)))
                 return false
             }
         if (n == 0) {
-            buffer.freeNativeMemory()
+            buffers.giveBack(buffer)
             return true
         }
         if (n < 0) {
-            buffer.freeNativeMemory()
+            buffers.giveBack(buffer)
             end(ReadState.Finished)
             return false
         }
@@ -207,7 +207,7 @@ internal class SeatReader(
                 }
                 // Closed meanwhile: nobody will take these bytes.
                 ReadState.Finished, is ReadState.Failed -> {
-                    buffer.freeNativeMemory()
+                    buffers.giveBack(buffer)
                     return
                 }
                 // Only a reader leaves Ahead for Idle, and the loop reads only while one is owed bytes: never these.
@@ -216,7 +216,7 @@ internal class SeatReader(
         }
     }
 
-    /** Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead are freed. */
+    /** Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead go back to their source. */
     private fun end(end: ReadState) {
         while (true) {
             val now = state.get()
@@ -226,7 +226,7 @@ internal class SeatReader(
             }
             when (now) {
                 is ReadState.Waiting -> wake.wake(now.reader)
-                is ReadState.Ahead -> now.buffer.freeNativeMemory()
+                is ReadState.Ahead -> buffers.giveBack(now.buffer)
                 else -> Unit
             }
             return
@@ -235,6 +235,16 @@ internal class SeatReader(
 
     /** Any thread: the channel failed or closed with [cause]. */
     fun fail(cause: Throwable) = end(ReadState.Failed(cause))
+
+    /**
+     * Reader only, after a read: [buffer]'s unread rest is the next read's, before anything the channel holds. The read
+     * left the state [ReadState.Idle] and the loop reads only for a waiting reader, so nobody else fills [ahead] now; a
+     * stream that ended or failed meanwhile takes nothing more, so the buffer goes back to its source instead.
+     */
+    fun unread(buffer: PlatformBuffer) {
+        ahead.buffer = buffer
+        if (!state.compareAndSet(ReadState.Idle, ahead)) buffers.giveBack(buffer)
+    }
 
     private fun byteBufferOf(buffer: PlatformBuffer) = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
 }
@@ -248,6 +258,9 @@ internal fun interface ChannelRead {
 /** Where a seat's reads get their buffers: pooled, sized once for the connection. */
 internal fun interface ChunkSource {
     fun take(): PlatformBuffer
+
+    /** A taken buffer the seat is done with (nothing read into it, or the socket closed): back to where it came from. */
+    fun giveBack(buffer: PlatformBuffer) = buffer.freeNativeMemory()
 }
 
 /** The seat's side of read interest: turns it on, on the loop. */

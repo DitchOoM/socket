@@ -65,7 +65,8 @@ private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach }
 internal class TcpSeat(
     val channel: SocketChannel,
     val loop: ChannelLoop,
-    buffers: ChunkSource,
+    /** Where the seat's reads take their buffers, and where a buffer the seat is done with goes back. */
+    val chunks: ChunkSource,
 ) : ChannelSeat {
     /**
      * Resumes a caller whose write finished. On the loop: hand the caller back through its dispatcher. On a caller's
@@ -86,7 +87,7 @@ internal class TcpSeat(
 
     private val readDeadline = SeatReadDeadline(loop) { due, stall -> reader.expire(due, stall) }
 
-    val reader: SeatReader = SeatReader({ channel.read(it) }, buffers, { submit(Job.ArmRead) }, deadlines = readDeadline)
+    val reader: SeatReader = SeatReader({ channel.read(it) }, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline)
 
     private val gathers = SeatGathers(ChannelWritev(channel), Sides())
 
