@@ -13,8 +13,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 /**
- * The JVM TCP transport per platform (owner, 12-07): the owned loop on Linux, macOS and Android, NIO2 on Windows and
- * any other JVM; `-Dsocket.jvm.tcp=loop|nio2` overrides it, and flags moved off their defaults ask for the NIO they name.
+ * The JVM TCP transport per platform (owner, 12-07): the owned loop on Linux, macOS, Android and Windows, NIO2 on any
+ * other OS; `-Dsocket.jvm.tcp=loop|nio2` overrides it, and flags moved off their defaults ask for the NIO they name.
  */
 class JvmTcpTransportDefaultTest {
     private var saved = SavedTransportChoice()
@@ -39,15 +39,15 @@ class JvmTcpTransportDefaultTest {
     }
 
     @Test
-    fun linuxMacOsAndAndroidDefaultToTheOwnedLoop() {
+    fun linuxMacOsAndroidAndWindowsDefaultToTheOwnedLoop() {
         // Android reports os.name Linux.
         assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Linux"))
         assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Mac OS X"))
+        assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Windows 11"))
     }
 
     @Test
-    fun windowsAndOthersDefaultToNio2() {
-        assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("Windows 11"))
+    fun unknownOsDefaultsToNio2() {
         assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("FreeBSD"))
     }
 

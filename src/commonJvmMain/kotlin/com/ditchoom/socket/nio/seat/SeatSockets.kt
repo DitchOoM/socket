@@ -19,12 +19,12 @@ import java.nio.channels.SocketChannel
 
 /** Which JVM TCP transport `allocate()` builds. Internal: `-Dsocket.jvm.tcp=loop|nio2` chooses; callers never see it. */
 internal enum class JvmTcpTransport {
-    /** Non-blocking NIO seated on the shared owned loops ([TcpSeat]): the default on Linux, macOS and Android. */
+    /** Non-blocking NIO seated on the shared owned loops ([TcpSeat]): the default on Linux, macOS, Android and Windows. */
     OwnedLoop,
 
     /**
-     * NIO2 asynchronous channels where the runtime has them (else NIO, as `useNioBlocking` says): the default on Windows
-     * and every other JVM, and the fallback where the loop is the default.
+     * NIO2 asynchronous channels where the runtime has them (else NIO, as `useNioBlocking` says): the default on an
+     * unrecognised OS, and the fallback where the loop is the default.
      */
     Nio2,
     ;
@@ -34,12 +34,18 @@ internal enum class JvmTcpTransport {
          * The default on [osName] (`os.name`). The loop on Linux and macOS, where it measured faster on every throughput
          * and latency row (12-06: Linux 1.4–1.8× throughput, 0.77× round trip; macOS 1.75× many-connection ops at a
          * tenth of the CPU), and on Android, which reports `os.name` Linux, once its read interest stayed armed (12-07,
-         * Pixel: 0.82× 64 B round trip, 1.5–1.6× many-connection ops at 0.6× the CPU). Windows was not measured.
+         * Pixel: 0.82× 64 B round trip, 1.5–1.6× many-connection ops at 0.6× the CPU). On Windows (12-07, a desktop
+         * host and windows-latest): round trip p50 0.70–0.81×, CPU per trip 0.6–0.76×, TLS bulk 1.26–1.56×, many-connection
+         * ops 1.25–1.5× at 0.5–0.68× the CPU, 0.55× bytes per op, setup parity, and 619 `:jvmTest` tests green under
+         * both. Open: `TcpBurst` (many 16 B writes from concurrent callers on one connection) is 0.23× on the desktop
+         * host (1.45× on windows-latest), each tiny write being its own Winsock send; write coalescing is built
+         * separately. Any other OS name keeps NIO2.
          */
         fun defaultFor(osName: String): JvmTcpTransport =
             when {
                 osName == "Linux" -> OwnedLoop
                 osName.startsWith("Mac OS", ignoreCase = true) -> OwnedLoop
+                osName.startsWith("Windows", ignoreCase = true) -> OwnedLoop
                 else -> Nio2
             }
 
