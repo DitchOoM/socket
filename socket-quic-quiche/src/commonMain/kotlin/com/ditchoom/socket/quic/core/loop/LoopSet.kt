@@ -71,7 +71,7 @@ internal class LoopSet(
     /** Starts a loop's thread. */
     private val starter: (Loop, String) -> LoopStart = ::startLoop,
     /** Which loop takes a new connection. */
-    private val placing: LoopPlacing = LoopPlacing.Dense(),
+    private val placing: LoopPlacing = placingOfThisRuntime,
 ) : Loops {
     private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
 
