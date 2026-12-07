@@ -178,6 +178,11 @@ expect "empty tree on a failed job" "$out" "## ❌ T — failed, no test results
 
 # Windows runners give Python a cp1252 stdout, which cannot encode the verdict's emoji. The summary is UTF-8
 # whatever the console's code page.
+# A lane that uploads its own flight files is never pointed at another platform's flight artifact (Windows run 47740678716).
+out="$(python3 "$script" --root "$fx" --title "Windows JVM" --lane Windows-X64 --artifact windows-jvm-test-results --artifacts-file "$tmp/artifacts.jsonl" --run-url $run)"
+expect "another platform's flight artifact is not this lane's" "$out" '- 🔗 flight: [`windows-jvm-test-results`](https://github.com/o/r/actions/runs/9#artifacts) · `mod-a/build/core-flight/EchoTests-echoesLarge.trace`'
+refute "no Linux flight artifact on a Windows lane" "$out" 'core-flight-linux-x64'
+
 out="$(PYTHONIOENCODING=cp1252 python3 "$script" --root "$tmp/green" --title T --status success)"
 expect "UTF-8 on a cp1252 console" "$out" "## ✅ T — all passed"
 
