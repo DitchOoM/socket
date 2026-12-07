@@ -39,6 +39,7 @@ import com.ditchoom.socket.quic.core.edge.EdgeMemory
 import com.ditchoom.socket.quic.core.edge.JdkSocket
 import com.ditchoom.socket.quic.core.edge.LoopDriver
 import com.ditchoom.socket.quic.core.edge.NetworkSight
+import com.ditchoom.socket.quic.core.edge.PathCeiling
 import com.ditchoom.socket.quic.core.edge.SocketBound
 import com.ditchoom.socket.quic.core.edge.StackSocket
 import com.ditchoom.socket.quic.core.edge.StandbySource
@@ -78,7 +79,6 @@ import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.GrantedBuffers
-import com.ditchoom.socket.quic.core.edge.PathCeiling
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch

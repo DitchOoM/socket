@@ -3,9 +3,12 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
+import com.ditchoom.socket.quic.core.loop.DatagramClass
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
@@ -37,6 +40,7 @@ class DatagramMemoryMeasurement {
             withCoreEchoServer(factory = server) { served ->
                 val setup = server.bytes.get()
                 val opened = ArrayList<CoreClient>()
+
                 fun kib(bytes: Long) = "%.1f KiB".format(bytes / 1024.0)
                 try {
                     opened += connectCore(served.port, factory = clients)
@@ -51,6 +55,28 @@ class DatagramMemoryMeasurement {
                     println("[memory] client loop ≈ ${kib(first - perConnection)} (1st connection less a connection's own)")
                 } finally {
                     opened.forEach { it.connection.close(QuicError.NoError) }
+                }
+            }
+        }
+    }
+
+    /** A client loop of each class, the first connection on it included: Standard's is a 1500-byte route's. */
+    @Test
+    fun memoryOfAClientLoopOfEachClass() {
+        if (System.getenv("MEASURE_MEMORY") != "1") return
+        recordedBlocking {
+            withCoreEchoServer { served ->
+                for (datagrams in DatagramClass.entries) {
+                    val clients = Counting()
+                    val loops = LoopSet(1, stack = testNetStack, datagrams = datagrams)
+                    try {
+                        val client = connectCore(served.port, loops = loops, factory = clients)
+                        val kib = clients.bytes.get() / 1024.0
+                        println("[memory] ${datagrams.name} client loop + its 1st connection: %.1f KiB".format(kib))
+                        client.connection.close(QuicError.NoError)
+                    } finally {
+                        loops.close()
+                    }
                 }
             }
         }

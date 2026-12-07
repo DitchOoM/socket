@@ -53,7 +53,6 @@ import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerThreads
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.sched.SendRule
-import com.ditchoom.socket.quic.core.sched.laneCount
 import com.ditchoom.socket.quic.core.sched.size
 import com.ditchoom.socket.quic.core.sched.storages
 import com.ditchoom.socket.quic.core.time.LoopClock
