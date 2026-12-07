@@ -10,6 +10,12 @@
     @org.junit.* public <fields>;
 }
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+# Tests a @RunWith class inherits (the TCP benchmarks' abstract bases, one subclass per transport) keep their
+# names too, or `am instrument -e class Class#method` finds nothing.
+-keepclassmembers class com.ditchoom.socket.benchmark.android.** {
+    @org.junit.* public <methods>;
+    @org.junit.* public <fields>;
+}
 
 -dontwarn androidx.test.**
 -dontwarn org.junit.**
