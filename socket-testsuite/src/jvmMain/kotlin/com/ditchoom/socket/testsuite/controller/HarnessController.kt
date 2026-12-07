@@ -1,6 +1,7 @@
 package com.ditchoom.socket.testsuite.controller
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
@@ -159,6 +160,7 @@ object HarnessController {
             repeat(chunk.remaining()) {
                 head.append(chunk.readByte().toInt().toChar())
             }
+            chunk.freeIfNeeded()
         }
         return head.toString()
     }

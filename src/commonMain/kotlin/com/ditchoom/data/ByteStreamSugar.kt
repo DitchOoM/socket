@@ -50,7 +50,11 @@ suspend fun ByteSource.readString(
     deadline: Duration = readPolicy.toDeadline(),
 ): String {
     val buffer = readBuffer(deadline)
-    return buffer.readString(buffer.remaining(), charset)
+    return try {
+        buffer.readString(buffer.remaining(), charset)
+    } finally {
+        buffer.freeIfNeeded()
+    }
 }
 
 /**
@@ -63,9 +67,13 @@ suspend fun ByteSource.readInto(
     deadline: Duration = readPolicy.toDeadline(),
 ): Int {
     val readBuffer = readBuffer(deadline)
-    val bytesRead = readBuffer.remaining()
-    buffer.write(readBuffer)
-    return bytesRead
+    return try {
+        val bytesRead = readBuffer.remaining()
+        buffer.write(readBuffer)
+        bytesRead
+    } finally {
+        readBuffer.freeIfNeeded()
+    }
 }
 
 /**
@@ -98,7 +106,11 @@ fun ByteSource.readFlowString(
     deadline: Duration = readPolicy.toDeadline(),
 ): Flow<String> =
     readFlow(deadline).map {
-        it.readString(it.remaining(), charset)
+        try {
+            it.readString(it.remaining(), charset)
+        } finally {
+            it.freeIfNeeded()
+        }
     }
 
 /** Emits decoded lines until EOF/reset. */

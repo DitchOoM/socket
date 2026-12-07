@@ -6,6 +6,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
+import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
@@ -67,8 +68,7 @@ abstract class NetworkHarnessTestSuite {
             config = TransportConfig(connectTimeout = 5.seconds.scaled),
         ) { socket ->
             socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
-            val buf = socket.readBuffer(5.seconds.scaled)
-            buf.readString(buf.remaining(), Charset.UTF8)
+            socket.readString(Charset.UTF8, 5.seconds.scaled)
         }
 
     /** Manifest resolves and a payload echoes through the `echo()` accessor. */
@@ -275,7 +275,7 @@ abstract class NetworkHarnessTestSuite {
                             val readResult =
                                 async<Throwable?>(start = CoroutineStart.UNDISPATCHED) {
                                     try {
-                                        socket.readBuffer(5.seconds.scaled)
+                                        socket.readBuffer(5.seconds.scaled).freeIfNeeded()
                                         null
                                     } catch (t: Throwable) {
                                         t
