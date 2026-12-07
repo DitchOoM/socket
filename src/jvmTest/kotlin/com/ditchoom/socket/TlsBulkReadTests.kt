@@ -1,0 +1,182 @@
+package com.ditchoom.socket
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
+import org.conscrypt.Conscrypt
+import java.nio.ByteBuffer
+import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLEngineResult
+import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+/**
+ * A bulk response read through [TlsRecords] to its end, with the client's engine as JSSE (the JVM) and as Conscrypt
+ * (Android's engine). Each socket read ends exactly at a record boundary and holds two records whose plaintext does
+ * not fit one plaintext buffer, the shape a busy link gives when the server writes whole records.
+ *
+ * Where the second record overflows, JSSE answers BUFFER_OVERFLOW and consumes nothing. Conscrypt consumes the record, hands over
+ * what fits, and keeps the rest of its plaintext inside the engine: the read then holds no ciphertext, but the engine
+ * still holds plaintext that only another unwrap call hands over. A read path that calls the engine only when it has
+ * ciphertext never asks for it (and spun on its empty buffer). The stream ends after the last record, so a read path
+ * that leaves plaintext behind ends short.
+ */
+class TlsBulkReadTests {
+    @Test
+    fun aBulkResponseIsReadWholeThroughJsse() = readsWhole(SSLContext.getInstance("TLSv1.3"))
+
+    @Test
+    fun aBulkResponseIsReadWholeThroughConscrypt() = readsWhole(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
+
+    private fun readsWhole(clientContext: SSLContext) {
+        clientContext.init(null, arrayOf(TrustAll), null)
+        val client = clientContext.createSSLEngine("localhost", 443).apply { useClientMode = true }
+        val server = testServerTlsContext().createSSLEngine().apply { useClientMode = false }
+        handshake(client, server)
+        // Two records' ciphertext fits one read (a packet buffer). Their plaintext overflows Conscrypt's 16 KiB plaintext
+        // buffer; JSSE's is larger (16,676 B), so on JSSE this is a plain bulk read.
+        check(2 * (HALF + RECORD_OVERHEAD) <= client.session.packetBufferSize) { "packet ${client.session.packetBufferSize}" }
+
+        val reads = Channel<ByteArray>(Channel.UNLIMITED)
+        repeat(PAIRS) { pair -> reads.trySend(seal(server, pair * 2) + seal(server, pair * 2 + 1)) }
+        reads.close()
+
+        val received = AtomicReference<Result<Int>>()
+        // The read loop runs on its own thread: the defect spins without suspending, so only a join can bound it.
+        val reader =
+            thread(isDaemon = true, name = "tls-bulk-reader") {
+                received.set(runCatching { runBlocking { readToEnd(client, reads) } })
+            }
+        reader.join(READ_BOUND_MS)
+        assertFalse(reader.isAlive, "the read path is spinning: it never called the engine for the plaintext it holds")
+        assertEquals(PAIRS * 2 * HALF, received.get().getOrThrow(), "plaintext read before the end of the stream, ${client.javaClass.name}")
+    }
+
+    private suspend fun readToEnd(
+        client: SSLEngine,
+        reads: Channel<ByteArray>,
+    ): Int {
+        var head: ByteBuffer? = null
+        val records =
+            TlsRecords(
+                client,
+                rawRead = { buffer, _ ->
+                    val chunk =
+                        head?.takeIf { it.hasRemaining() }
+                            ?: reads.receiveCatching().getOrNull()?.let { ByteBuffer.wrap(it).also { b -> head = b } }
+                    if (chunk == null) {
+                        -1
+                    } else {
+                        val into = buffer.byteBuffer
+                        val n = minOf(into.remaining(), chunk.remaining())
+                        into.put(into.position(), chunk, chunk.position(), n)
+                        into.position(into.position() + n)
+                        chunk.position(chunk.position() + n)
+                        n
+                    }
+                },
+                rawWrite = { _, _ -> error("nothing is written here") },
+                bufferFactory = BufferFactory.Default,
+            )
+        var received = 0
+        while (true) {
+            val data = records.unwrap(kotlin.time.Duration.INFINITE)
+            if (data.remaining() == 0) return received
+            received += data.remaining()
+        }
+    }
+
+    private fun seal(
+        server: SSLEngine,
+        n: Int,
+    ): ByteArray {
+        val out = ByteBuffer.allocate(server.session.packetBufferSize)
+        val result = server.wrap(ByteBuffer.wrap(ByteArray(HALF) { (n + it).toByte() }), out)
+        check(result.bytesConsumed() == HALF) { "one record per seal: $result" }
+        out.flip()
+        return ByteArray(out.remaining()).also { out.get(it) }
+    }
+
+    private object TrustAll : X509TrustManager {
+        override fun checkClientTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+        ) = Unit
+
+        override fun checkServerTrusted(
+            chain: Array<out X509Certificate>?,
+            authType: String?,
+        ) = Unit
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+    }
+
+    private companion object {
+        /** Each record's plaintext: two fill more than one 16 KiB plaintext buffer, and their ciphertext fits one read. */
+        const val HALF = 8_300
+
+        /** A TLS 1.3 AES-GCM record's header, content type and tag. */
+        const val RECORD_OVERHEAD = 22
+        const val PAIRS = 32
+        const val READ_BOUND_MS = 10_000L
+
+        /** Both engines' handshake, in memory, to its end on both sides, then the server's tickets opened. */
+        fun handshake(
+            client: SSLEngine,
+            server: SSLEngine,
+        ) {
+            client.beginHandshake()
+            server.beginHandshake()
+            val toServer = ByteBuffer.allocate(1 shl 17)
+            val toClient = ByteBuffer.allocate(1 shl 17)
+            val sink = ByteBuffer.allocate(1 shl 17)
+
+            fun step(
+                engine: SSLEngine,
+                inbound: ByteBuffer,
+                outbound: ByteBuffer,
+            ): Boolean {
+                var moved = false
+                while (true) {
+                    when (engine.handshakeStatus!!) {
+                        SSLEngineResult.HandshakeStatus.NEED_TASK -> while (true) engine.delegatedTask?.run() ?: break
+                        SSLEngineResult.HandshakeStatus.NEED_WRAP -> {
+                            val r = engine.wrap(ByteBuffer.allocate(0), outbound)
+                            moved = moved || r.bytesProduced() > 0
+                        }
+                        SSLEngineResult.HandshakeStatus.NEED_UNWRAP,
+                        SSLEngineResult.HandshakeStatus.NEED_UNWRAP_AGAIN,
+                        -> {
+                            inbound.flip()
+                            val r = engine.unwrap(inbound, sink)
+                            inbound.compact()
+                            sink.clear()
+                            if (r.status == SSLEngineResult.Status.BUFFER_UNDERFLOW || r.bytesConsumed() == 0) return moved
+                            moved = true
+                        }
+                        else -> return moved
+                    }
+                }
+            }
+            var idle = 0
+            while (client.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING ||
+                server.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING
+            ) {
+                val moved = step(client, toClient, toServer) or step(server, toServer, toClient)
+                check(moved || ++idle < 4) { "handshake made no progress: client ${client.handshakeStatus}, server ${server.handshakeStatus}" }
+            }
+            toClient.flip()
+            while (toClient.hasRemaining()) {
+                client.unwrap(toClient, sink)
+                sink.clear()
+            }
+        }
+    }
+}

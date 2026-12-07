@@ -630,6 +630,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
             implementation(libs.lincheck)
+            // Android's SSLEngine (Conscrypt, BoringSSL) on the JVM: the TLS read path is checked against both engines.
+            implementation(libs.conscrypt.openjdk.uber)
         }
         androidUnitTest.dependsOn(commonJvmTest)
         androidUnitTest.dependencies {
