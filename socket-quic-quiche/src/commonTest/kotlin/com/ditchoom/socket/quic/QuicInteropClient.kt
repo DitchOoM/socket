@@ -43,10 +43,18 @@ internal val HQ = ApplicationProtocol("hq-interop")
 internal const val UNSUPPORTED = 127
 
 /**
- * How long a connect may take. The runner's own limit is what should stop a slow test (a handshake under 30% loss
- * retries for seconds), so this is generous; a dead peer is ended by the idle timeout.
+ * How long a connect may take, the outer bound; [INTEROP_HANDSHAKE_BOUND] is the one that ends a stuck handshake.
  */
 internal val CONNECT_TIMEOUT = 5.minutes
+
+/**
+ * How long one client connection's handshake may take. `handshakeloss` and `handshakecorruption` run 50 connections
+ * in 300 s (quic-interop-runner's TestCaseHandshakeLoss), and a handshake under 30% loss completes in seconds. A peer
+ * that acknowledges every probe and never re-sends its lost ServerHello (kwik) keeps the idle timer alive, so without
+ * this bound one handshake ran 265 s, until the runner killed the test. Not retried: the runner counts one handshake
+ * per server source connection ID and wants exactly 50, so a retried connection fails the count either way.
+ */
+internal val INTEROP_HANDSHAKE_BOUND = 60.seconds
 
 /**
  * The `TESTCASE` names the client implements, as the runner hands them to the endpoint: `longrtt`
@@ -127,8 +135,8 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         applicationProtocols = listOf(HQ),
         verifyPeer = false,
         idleTimeout = IdleTimeout.After(30.seconds),
-        // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout (and, for the
-        // client, the connect's timeout) ends one, on both sides, as the runner's own endpoints do.
+        // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout ends one on the
+        // server, as the runner's own endpoints do; the client bounds its own ([interopClientOptions]).
         handshakePolicy = HandshakePolicy.UntilClosed,
         // A stream read waits as long as the connection lives: the connection's idle timeout, not a
         // per-read bound, decides when a peer has gone quiet, so a slow but live transfer is not failed.
@@ -150,8 +158,12 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         sessionStore = QuicSessionStore.NotKept,
     )
 
-/** What every client connection runs with. */
-internal fun interopClientOptions(): QuicOptions = interopBaseOptions().copy(migration = MigrationPolicy.Forbidden)
+/** What every client connection runs with: the server's options, a bounded handshake and no migration. */
+internal fun interopClientOptions(): QuicOptions =
+    interopBaseOptions().copy(
+        migration = MigrationPolicy.Forbidden,
+        handshakePolicy = HandshakePolicy.Bounded(INTEROP_HANDSHAKE_BOUND),
+    )
 
 /** The bidirectional stream limit this endpoint advertises; the server's comes from `SERVER_PARAMS`. */
 internal enum class InteropStreamLimit(
