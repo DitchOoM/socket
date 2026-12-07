@@ -62,7 +62,7 @@ jobs:
           New-Item -ItemType Directory -Force bench-run | Out-Null
           Copy-Item benchmarks/jvm/build/benchmarks/main/jars/benchmark-jvm-main-jmh-JMH.jar bench-run/bench.jar
           Copy-Item .github/bench/tls.p12 bench-run/tls.p12
-          "$env:JAVA_HOME\bin\java.exe" -version
+          & "$env:JAVA_HOME\bin\java.exe" -version
       - name: Rounds
         shell: pwsh
         run: |
