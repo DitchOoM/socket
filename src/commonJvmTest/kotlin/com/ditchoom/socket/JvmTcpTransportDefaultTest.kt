@@ -13,7 +13,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 /**
- * The JVM TCP transport per platform (owner, 12-07): the owned loop on Linux and macOS, NIO2 on Android, Windows and
+ * The JVM TCP transport per platform (owner, 12-07): the owned loop on Linux, macOS and Android, NIO2 on Windows and
  * any other JVM; `-Dsocket.jvm.tcp=loop|nio2` overrides it, and flags moved off their defaults ask for the NIO they name.
  */
 class JvmTcpTransportDefaultTest {
@@ -39,17 +39,16 @@ class JvmTcpTransportDefaultTest {
     }
 
     @Test
-    fun linuxAndMacOsDefaultToTheOwnedLoop() {
-        assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Linux", "OpenJDK 64-Bit Server VM"))
-        assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Mac OS X", "OpenJDK 64-Bit Server VM"))
+    fun linuxMacOsAndAndroidDefaultToTheOwnedLoop() {
+        // Android reports os.name Linux.
+        assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Linux"))
+        assertEquals(JvmTcpTransport.OwnedLoop, JvmTcpTransport.defaultFor("Mac OS X"))
     }
 
     @Test
-    fun androidWindowsAndOthersDefaultToNio2() {
-        // Android reports os.name Linux: its VM tells it apart.
-        assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("Linux", "Dalvik"))
-        assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("Windows 11", "OpenJDK 64-Bit Server VM"))
-        assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("FreeBSD", "OpenJDK 64-Bit Server VM"))
+    fun windowsAndOthersDefaultToNio2() {
+        assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("Windows 11"))
+        assertEquals(JvmTcpTransport.Nio2, JvmTcpTransport.defaultFor("FreeBSD"))
     }
 
     @Test
