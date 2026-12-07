@@ -9,6 +9,12 @@
 #   3. if a worker appeared, the round is invalid: rerun it (up to --retries), else exit 75.
 # A round is never paused midway: a stopped benchmark distorts its own timings.
 #
+# A runner inside a container or VM (the Studio's Apple-container Linux runners) has its Runner.Worker where this
+# host's process list cannot see it. BENCH_GUARD_RUNNER_REPOS names repositories (owner/repo, space separated) whose
+# self-hosted runners also count: one of them matching BENCH_GUARD_RUNNER_NAMES (an extended regex over the runner
+# name) that GitHub reports busy is a running job. The API is asked at most every 10 s; an answer that fails counts
+# as busy, so a guard that cannot see stays careful.
+#
 # Usage: bench-guard.sh [--retries N] [--quiet SECONDS] [--max-wait SECONDS] -- <command...>
 # Exit: the command's own status; 75 when every attempt overlapped a job or the wait ran out.
 # Log lines start with "[bench-guard]" on stderr, so a round's log records what happened.
@@ -27,7 +33,24 @@ done
 [ $# -gt 0 ] || { echo "bench-guard: no command given" >&2; exit 2; }
 
 say() { echo "[bench-guard] $(date '+%H:%M:%S') $*" >&2; }
-job_running() { pgrep -f 'Runner\.Worker' >/dev/null 2>&1; }
+api_busy_at=0 api_busy=1
+api_job_running() { # 0 when a listed repository's matching runner is busy (or the API cannot say)
+  [ -n "${BENCH_GUARD_RUNNER_REPOS:-}" ] || return 1
+  if [ $((SECONDS - api_busy_at)) -ge 10 ] || [ "$api_busy_at" -eq 0 ]; then
+    api_busy=1
+    local repo out
+    for repo in $BENCH_GUARD_RUNNER_REPOS; do
+      if ! out=$(gh api "repos/$repo/actions/runners?per_page=100" \
+        --jq ".runners[] | select(.busy) | .name" 2>/dev/null); then
+        api_busy=0; break
+      fi
+      if grep -Eq "${BENCH_GUARD_RUNNER_NAMES:-.}" <<<"$out"; then api_busy=0; break; fi
+    done
+    api_busy_at=$SECONDS
+  fi
+  return "$api_busy"
+}
+job_running() { pgrep -f 'Runner\.Worker' >/dev/null 2>&1 || api_job_running; }
 
 wait_quiet() { # until no job for $quiet s in a row; false if $max_wait passes first
   local waited=0 calm=0
