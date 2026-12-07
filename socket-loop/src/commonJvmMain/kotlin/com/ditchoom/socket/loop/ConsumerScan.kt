@@ -4,7 +4,10 @@ import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
 
-/** The JDK's `Selector.select(Consumer)` family: allocation-free, absent from Android before API 33. */
+/** The JDK's `Selector.select(Consumer)` family: allocation-free, absent from Android before API 33.
+ * Made only where selectedKeysOfThisRuntime() / jdkStackOfThisRuntime() found it at runtime, so Android lint's NewApi is suppressed.
+ */
+@Suppress("NewApi")
 @InternalSocketLoopApi
 class ConsumerScan(
     private val selector: Selector,
