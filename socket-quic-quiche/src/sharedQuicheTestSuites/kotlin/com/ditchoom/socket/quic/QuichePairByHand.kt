@@ -31,6 +31,7 @@ internal class QuichePairByHand private constructor(
     options: QuicOptions,
     serverOptions: QuicOptions,
     configureClient: (QuicheConfig) -> Unit,
+    ceilings: Map<QuicRole, ReceiveCeiling>,
 ) {
     /** A connection's next quiche timer. */
     sealed interface Timer {
@@ -134,7 +135,7 @@ internal class QuichePairByHand private constructor(
             val alpn = encodeAlpnList(sideOptions.applicationProtocols, bufferFactory)
             api.configSetApplicationProtos(cfg, alpn.nativeMemoryAccess!!.nativeAddress.toLong(), alpn.remaining())
             alpn.freeNativeMemory()
-            applyQuicOptions(sideOptions, SimQuicConfigCalls(api, cfg), role)
+            applyQuicOptions(sideOptions, SimQuicConfigCalls(api, cfg), role, ceilings[role] ?: ReceiveCeiling.OfOptions)
             if (role == QuicRole.Client) configureClient(cfg)
         }
         simNullTerminated(env.certChainPath, bufferFactory).let { buf ->
@@ -679,6 +680,8 @@ internal class QuichePairByHand private constructor(
             configureClient: (QuicheConfig) -> Unit = {},
             /** The server's options, when a scenario's two ends differ. */
             serverOptions: QuicOptions = options,
+            /** What each end advertises it receives and probes up to, where it is not its options' size. */
+            ceilings: Map<QuicRole, ReceiveCeiling> = emptyMap(),
         ): QuichePairByHand =
             QuichePairByHand(
                 env,
@@ -687,6 +690,7 @@ internal class QuichePairByHand private constructor(
                 options,
                 serverOptions,
                 configureClient,
+                ceilings,
             )
 
         /** Local endpoints the client can send from: the one it connects from, then one per probe. */
@@ -698,7 +702,7 @@ internal class QuichePairByHand private constructor(
         private const val CLIENT_SEED = 0x434C49L
         private const val SERVER_SEED = 0x535256L
         private const val CID_SEED = 0x434944L
-        private const val MAX_DATAGRAM = 1500
+        private const val MAX_DATAGRAM = 9000
         private const val READ_CHUNK = 65536
         private const val SOCKADDR_STORAGE_SIZE = 128
         private const val STATELESS_RESET_TOKEN_LEN = 16

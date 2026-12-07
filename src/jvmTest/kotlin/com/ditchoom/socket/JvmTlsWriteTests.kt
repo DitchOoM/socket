@@ -5,6 +5,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.data.readBuffer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -71,6 +75,35 @@ open class JvmTlsWriteTests {
                     socket.writeFully(buffer)
                 }
                 assertContentEquals(payload, server.received())
+            }
+        }
+
+    /** Many callers writing on one TLS socket at once: every message arrives whole, each caller's in its order. */
+    @Test
+    fun concurrentWritersDeliverEveryMessageWholeAndInOrder() =
+        runTestNoTimeSkipping {
+            val total = WRITERS * MESSAGES * MESSAGE
+            LoopbackTlsServer(expectedBytes = total).use { server ->
+                server.connectClient { socket ->
+                    withContext(Dispatchers.Default) {
+                        coroutineScope {
+                            repeat(WRITERS) { writer ->
+                                launch {
+                                    repeat(MESSAGES) { seq ->
+                                        socket.writeFully(message(writer, seq).toReadBuffer())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val next = IntArray(WRITERS)
+                server.received().toList().chunked(MESSAGE).forEach { message ->
+                    val writer = message[0].toInt()
+                    assertEquals(List(MESSAGE - 1) { next[writer].toByte() }, message.drop(1), "writer $writer's message ${next[writer]}")
+                    next[writer]++
+                }
+                assertContentEquals(IntArray(WRITERS) { MESSAGES }, next)
             }
         }
 
@@ -164,9 +197,18 @@ open class JvmTlsWriteTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         const val SMALL_WRITE = 5
+        const val WRITERS = 8
+        const val MESSAGES = 64
+        const val MESSAGE = 16
 
         /** Larger than one 16 KiB TLS record and not a multiple of it. */
         const val NOT_A_RECORD_MULTIPLE = 50_001
+
+        /** The writer's id, then the message's sequence number in every other byte. */
+        fun message(
+            writer: Int,
+            seq: Int,
+        ): ByteArray = ByteArray(MESSAGE) { if (it == 0) writer.toByte() else seq.toByte() }
 
         fun pattern(size: Int): ByteArray = ByteArray(size) { (it % 251).toByte() }
 

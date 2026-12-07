@@ -116,7 +116,7 @@ internal class NioOneByOne(
 
     /**
      * The JDK discards what does not fit a view without a word, so each view is a byte longer than the largest datagram
-     * ([com.ditchoom.socket.quic.core.loop.RECEIVE_SLOT_BYTES]): one that fills past [BatchLimits.maxDatagramSize] was
+     * ([com.ditchoom.socket.quic.core.loop.DatagramClass.receiveSlotBytes]): one that fills past [BatchLimits.maxDatagramSize] was
      * cut, and is counted ([ReceiveBatch.truncated]) instead of handed up. Cut ones count toward the batch, so a flood of
      * them still ends a receive.
      */

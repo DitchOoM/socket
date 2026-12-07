@@ -2,12 +2,16 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.InitialCongestionWindow
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.ReceiveCeiling
+import com.ditchoom.socket.quic.core.loop.DatagramClass
+import com.ditchoom.socket.quic.core.loop.STANDARD_DATAGRAM
 
 /**
  * How a core endpoint sizes its datagrams. The core's sockets set DF, so [Probed] starts at the 1200 bytes every path
- * carries and grows toward the options' maximum as probes are acknowledged; [Configured] follows the options as given.
+ * carries and grows toward the options' maximum as probes are acknowledged, or toward its path's interface ceiling where
+ * that is larger than an Ethernet frame ([ceilingOn]); [Configured] follows the options as given.
  *
- * A [Probed] path sends its first probe once it has sent twenty times the options' maximum, so a probe is at most a
+ * A [Probed] path sends its first probe once it has sent twenty times its largest probe size, so a probe is at most a
  * twentieth of what the path sent and a short exchange sends none. Its first congestion window is
  * [PROBED_FIRST_WINDOW_DATAGRAMS] of those 1200-byte datagrams unless the options name one.
  */
@@ -34,4 +38,43 @@ internal fun QuicOptions.sizedBy(size: DatagramSize): QuicOptions =
                     },
             )
         DatagramSize.Configured -> this
+    }
+
+/**
+ * What an endpoint sized by [size] advertises it receives and probes up to, on a path with [path] and buffers of
+ * [datagrams]: the path's ceiling when it is probed for and is larger than both an Ethernet frame's and the options'
+ * size, else the options' size.
+ */
+internal fun QuicOptions.ceilingOn(
+    size: DatagramSize,
+    path: PathCeiling,
+    datagrams: DatagramClass,
+): ReceiveCeiling =
+    when (size) {
+        DatagramSize.Configured -> ReceiveCeiling.OfOptions
+        DatagramSize.Probed ->
+            when (path) {
+                is PathCeiling.Unknown -> ReceiveCeiling.OfOptions
+                is PathCeiling.Known -> {
+                    val payload = minOf(path.payload, datagrams.bytes)
+                    // No larger than an Ethernet frame's: nothing above the options' size worth a probe.
+                    if (payload <= STANDARD_DATAGRAM ||
+                        payload <= maxUdpPayloadSize
+                    ) {
+                        ReceiveCeiling.OfOptions
+                    } else {
+                        ReceiveCeiling.OfPath(payload)
+                    }
+                }
+            }
+    }
+
+/** The buffers an endpoint sized by [size] on a path with [path] receives into: no larger than what it advertises. */
+internal fun QuicOptions.datagramsOn(
+    size: DatagramSize,
+    path: PathCeiling,
+): DatagramClass =
+    when (val ceiling = ceilingOn(size, path, DatagramClass.Jumbo)) {
+        is ReceiveCeiling.OfOptions -> DatagramClass.holding(maxUdpPayloadSize)
+        is ReceiveCeiling.OfPath -> DatagramClass.holding(ceiling.payload)
     }

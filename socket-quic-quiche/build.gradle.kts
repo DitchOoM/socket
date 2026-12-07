@@ -543,6 +543,10 @@ fun downloadQuicheSource(
     // A path sends its first PMTU probe once it has sent twenty probes' worth of bytes, and until then recovery counts
     // the 1200-byte datagrams it sends. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePmtudWaitsForBulk(sourceDir)
+    // A path's PMTU discovery probes up to what the endpoint advertises it receives, its interface's ceiling, and never
+    // past what the peer advertises. Applied after patchQuichePmtudWaitsForBulk, whose pmtud.rs edits it sits beside.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuichePmtudProbesToReceiveCeiling(sourceDir)
     // Export the frame type a peer's transport CONNECTION_CLOSE blamed, which quiche parses and drops. Idempotent,
     // fails loudly on drift OR on an upstream export. See the KDoc.
     patchQuichePeerCloseFrameTypeFfi(sourceDir)
@@ -4766,6 +4770,115 @@ fun patchQuichePmtudWaitsForBulk(sourceDir: File) {
         ),
     )
     logger.lifecycle("Patched quiche source: a path's PMTU probes wait until it has sent bulk")
+}
+
+/**
+ * A path's PMTU discovery probes up to the larger of the endpoint's advertised receive size (`max_udp_payload_size`) and
+ * its send size, capped by what the peer advertises it receives; upstream probes up to the smaller of the two local
+ * sizes and ignores the peer's.
+ *
+ * **Why.** The core advertises its path's interface ceiling (8972 bytes on a 9000-byte MTU) as its receive size and
+ * keeps its send size at the options' 1350. quiche sends that send size, unprobed, on every path it opens without
+ * discovery (a migrated-to path, a server's view of a client that moved), so it must stay a size every path carries;
+ * only the path that discovers may grow, and its first probe asks for the whole ceiling (the optimistic search of
+ * pmtud.rs), so a jumbo path is found in one round trip. Capped by the peer's `max_udp_payload_size`: a probe the peer
+ * drops by its own advertised limit only costs three lost probes and a longer search.
+ *
+ * Two edits. path.rs `Path::new`: the probe ceiling is `max(receive, send)`, at most 16383 (quiche's own cap on a
+ * datagram, `max_send_udp_payload_size()`). pmtud.rs: `cap_maximum_supported_mtu`, which lib.rs
+ * `process_peer_transport_params` calls with the peer's size before it sizes the active path's recovery.
+ *
+ * What is unchanged: a lost probe is still not congestion (recovery counts it apart), the search after a lost ceiling
+ * probe is upstream's, and with equal receive and send sizes (every caller but the core's jumbo paths) the ceiling is
+ * upstream's.
+ *
+ * Regression guards: `QuichePatchPmtudCeilingTests`. Idempotent and loud on drift.
+ */
+fun patchQuichePmtudProbesToReceiveCeiling(sourceDir: File) {
+    val marker = "socket-pmtud-probes-to-receive-ceiling"
+    val pathRs = sourceDir.resolve("quiche/src/path.rs")
+    val pmtudRs = sourceDir.resolve("quiche/src/pmtud.rs")
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!pathRs.exists() || !pmtudRs.exists() || !libRs.exists()) return
+    val texts = listOf(pathRs, pmtudRs, libRs).map { it.readText() }
+    if (texts.all { it.contains(marker) }) return
+
+    fun String.patched(
+        file: String,
+        anchor: String,
+        replacement: String,
+    ): String {
+        if (split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lineSequence().first()}` not found exactly once in quiche/src/$file — a quiche " +
+                    "bump moved it. Re-fit or DELETE patchQuichePmtudProbesToReceiveCeiling; KEEP QuichePatchPmtudCeilingTests.",
+            )
+        }
+        return replace(anchor, replacement)
+    }
+
+    val ceiling =
+        """                let maximum_supported_mtu: usize = std::cmp::min(
+                    // if the max_udp_payload_size doesn't fit into a usize, then
+                    // max_send_udp_payload_size must be smaller so use that
+                    c.local_transport_params
+                        .max_udp_payload_size
+                        .try_into()
+                        .unwrap_or(c.max_send_udp_payload_size),
+                    c.max_send_udp_payload_size,
+                );
+"""
+    pathRs.writeText(
+        texts[0].patched(
+            "path.rs",
+            ceiling,
+            """                // $marker: up to what this endpoint receives,
+                // which may exceed what it sends unprobed.
+                let maximum_supported_mtu: usize = std::cmp::max(
+                    c.local_transport_params
+                        .max_udp_payload_size
+                        .try_into()
+                        .unwrap_or(c.max_send_udp_payload_size)
+                        .min(16383),
+                    c.max_send_udp_payload_size,
+                );
+""",
+        ),
+    )
+    val methods = "    /// Returns the PMTUD probe size.\n"
+    pmtudRs.writeText(
+        texts[1].patched(
+            "pmtud.rs",
+            methods,
+            """    /// $marker: the peer receives no datagram larger than `cap`.
+    pub fn cap_maximum_supported_mtu(&mut self, cap: usize) {
+        let cap = std::cmp::max(cap, MIN_PLPMTU);
+        if cap < self.maximum_supported_mtu {
+            self.maximum_supported_mtu = cap;
+            self.probe_size = std::cmp::min(self.probe_size, cap);
+        }
+    }
+
+""" + methods,
+        ),
+    )
+    val peer = "        active_path.recovery.update_max_ack_delay(max_ack_delay);\n"
+    libRs.writeText(
+        texts[2].patched(
+            "lib.rs",
+            peer,
+            peer +
+                """
+        // $marker: no probe past what the peer receives.
+        if let Some(pmtud) = active_path.pmtud.as_mut() {
+            pmtud.cap_maximum_supported_mtu(
+                peer_params.max_udp_payload_size.try_into().unwrap_or(usize::MAX),
+            );
+        }
+""",
+        ),
+    )
+    logger.lifecycle("Patched quiche source: PMTU discovery probes up to the receive ceiling, capped by the peer's")
 }
 
 /**

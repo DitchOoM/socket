@@ -115,8 +115,8 @@ class CoreOptionRefusalTests {
 
     @Test
     fun aConnectAdvertisingAPayloadTheCoreCannotReceiveIsRefused() {
-        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = JUMBO))
-        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(JUMBO, MAX_DATAGRAM), refusal)
+        val refusal = refusedConnect(traced.copy(maxUdpPayloadSize = OVERSIZED))
+        assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED, MAX_DATAGRAM), refusal)
         assertTrue(factoryThreads.isEmpty(), "a refused connect never asks the application's trace factory")
     }
 
@@ -124,8 +124,8 @@ class CoreOptionRefusalTests {
     fun aServeAdvertisingAPayloadTheCoreCannotReceiveIsRefusedBeforeItBinds() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreOptionRefusalTests::class) {
-                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = JUMBO)) }
-                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(JUMBO, MAX_DATAGRAM), e.refusal)
+                val e = assertFailsWith<QuicRefusedException> { serveWith(traced.copy(maxUdpPayloadSize = OVERSIZED)) }
+                assertEquals<QuicRefusal>(QuicRefusal.Option.MaxUdpPayload.TooLarge(OVERSIZED, MAX_DATAGRAM), e.refusal)
                 assertTrue(factoryThreads.isEmpty())
             }
         }
@@ -262,7 +262,8 @@ class CoreOptionRefusalTests {
     }
 
     private companion object {
-        const val JUMBO = 9000
+        /** One byte past a jumbo frame's datagram, the most the core receives. */
+        const val OVERSIZED = 9001
         const val TINY = 1199
     }
 }

@@ -7,3 +7,53 @@ compilerOpts.linux = -D_GNU_SOURCE
 /* The native stack's poller and UDP calls, compiled into this klib from the same sources the JVM's libquiche_jni
  * carries (src/jni/qnet*.c). */
 #include "qnet.c"
+
+/* The host's interface MTUs, for a connection's datagram ceiling (Kotlin/Native only; the JVM reads the JDK's table).
+ * One QN_MTU_RECORD per address of an interface that is up: [0] family 4|6, [1] loopback 0|1, [4..7] the interface's
+ * MTU big-endian, [8..23] the address (IPv4 in the first 4 bytes). The count written, or -1 if the table cannot be read. */
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <sys/ioctl.h>
+#define QN_MTU_RECORD 24
+static int32_t qn_interface_mtus(uint8_t *out, int32_t capacity) {
+    struct ifaddrs *all = NULL;
+    if (getifaddrs(&all) != 0) return -1;
+#if !defined(__APPLE__)
+    int probe = socket(AF_INET, SOCK_DGRAM, 0);
+#endif
+    int32_t n = 0;
+    for (struct ifaddrs *a = all; a != NULL && n < capacity; a = a->ifa_next) {
+        if (a->ifa_addr == NULL || !(a->ifa_flags & IFF_UP)) continue;
+        int family = a->ifa_addr->sa_family;
+        if (family != AF_INET && family != AF_INET6) continue;
+        int mtu = -1;
+#if defined(__APPLE__)
+        for (struct ifaddrs *l = all; l != NULL; l = l->ifa_next) {
+            if (l->ifa_addr != NULL && l->ifa_addr->sa_family == AF_LINK && l->ifa_data != NULL &&
+                strcmp(l->ifa_name, a->ifa_name) == 0) {
+                mtu = (int)((struct if_data *)l->ifa_data)->ifi_mtu;
+                break;
+            }
+        }
+#else
+        struct ifreq req;
+        memset(&req, 0, sizeof req);
+        strncpy(req.ifr_name, a->ifa_name, IFNAMSIZ - 1);
+        if (probe >= 0 && ioctl(probe, SIOCGIFMTU, &req) == 0) mtu = req.ifr_mtu;
+#endif
+        if (mtu <= 0) continue;
+        uint8_t *r = out + n * QN_MTU_RECORD;
+        memset(r, 0, QN_MTU_RECORD);
+        r[0] = family == AF_INET ? 4 : 6;
+        r[1] = (a->ifa_flags & IFF_LOOPBACK) ? 1 : 0;
+        r[4] = (uint8_t)(mtu >> 24); r[5] = (uint8_t)(mtu >> 16); r[6] = (uint8_t)(mtu >> 8); r[7] = (uint8_t)mtu;
+        if (family == AF_INET) memcpy(r + 8, &((struct sockaddr_in *)a->ifa_addr)->sin_addr, 4);
+        else memcpy(r + 8, &((struct sockaddr_in6 *)a->ifa_addr)->sin6_addr, 16);
+        n++;
+    }
+#if !defined(__APPLE__)
+    if (probe >= 0) close(probe);
+#endif
+    freeifaddrs(all);
+    return n;
+}

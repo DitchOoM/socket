@@ -20,7 +20,7 @@ private class JvmAlpnTlsServer(
     private val alpn: ServerAlpn,
 ) : AlpnTlsServer {
     private val server =
-        serverContext().serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
+        testServerTlsContext().serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
 
     override val port: Int = server.localPort
 
@@ -67,26 +67,24 @@ private class JvmAlpnTlsServer(
     override suspend fun close() {
         server.close()
     }
+}
 
-    private companion object {
-        val password = "alpn".toCharArray()
-
-        fun serverContext(): SSLContext {
-            val der =
-                Base64.getMimeDecoder().decode(
-                    AlpnTestCertificate.KEY_PEM
-                        .lines()
-                        .filterNot { it.startsWith("-----") }
-                        .joinToString(""),
-                )
-            val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(der))
-            val certificate = CertificateFactory.getInstance("X.509").generateCertificate(AlpnTestCertificate.CERT_PEM.byteInputStream())
-            val keyStore = KeyStore.getInstance("PKCS12").apply { load(null, null) }
-            keyStore.setKeyEntry("server", key, password, arrayOf(certificate))
-            val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, password) }
-            return SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, null) }
-        }
-    }
+/** A server [SSLContext] holding the test certificate ([AlpnTestCertificate]): for JSSE peers in tests. */
+internal fun testServerTlsContext(): SSLContext {
+    val password = "alpn".toCharArray()
+    val der =
+        Base64.getMimeDecoder().decode(
+            AlpnTestCertificate.KEY_PEM
+                .lines()
+                .filterNot { it.startsWith("-----") }
+                .joinToString(""),
+        )
+    val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(der))
+    val certificate = CertificateFactory.getInstance("X.509").generateCertificate(AlpnTestCertificate.CERT_PEM.byteInputStream())
+    val keyStore = KeyStore.getInstance("PKCS12").apply { load(null, null) }
+    keyStore.setKeyEntry("server", key, password, arrayOf(certificate))
+    val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, password) }
+    return SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, null) }
 }
 
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent

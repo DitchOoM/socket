@@ -44,7 +44,7 @@ class CoreTruncatedDatagramTests {
                 loopThreads = Thread.getAllStackTraces().keys.filter { it.name == SERVER_LOOP_THREAD }
                 DatagramChannel.open().use { raw ->
                     // A short header to an unknown connection, were it handed on: the demux would count it as unknown.
-                    for (size in listOf(2_000, MAX_DATAGRAM + 1)) {
+                    for (size in listOf(MAX_DATAGRAM + 1, MAX_DATAGRAM + 2_000)) {
                         raw.send(ByteBuffer.wrap(ByteArray(size) { SHORT_HEADER }), InetSocketAddress("::1", server.port))
                     }
                 }

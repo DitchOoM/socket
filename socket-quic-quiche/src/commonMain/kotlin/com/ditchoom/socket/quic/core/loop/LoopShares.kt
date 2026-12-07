@@ -11,14 +11,9 @@ import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.PoolSlot
 import com.ditchoom.socket.quic.core.time.WaitResolution
 import com.ditchoom.socket.quic.core.udp.Addressed
-import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
-
-/** Datagrams a client loop collects for the network in one serve: the batch its connections share, one serve at a time. */
-internal val SEND_LIMITS = BatchLimits(maxDatagrams = 64, maxDatagramSize = MAX_DATAGRAM)
-internal val SEND_BYTES = SEND_LIMITS.maxDatagrams * SEND_LIMITS.maxDatagramSize
 
 /**
  * Lanes for threads that send in place, shared by a client loop's connections. A thread that finds none free hands its
@@ -26,8 +21,6 @@ internal val SEND_BYTES = SEND_LIMITS.maxDatagrams * SEND_LIMITS.maxDatagramSize
  * datagrams.
  */
 internal const val LOOP_LANES = 8
-internal const val LANE_BYTES = 16 * 1024
-internal val LANE_LIMITS = BatchLimits(maxDatagrams = LANE_BYTES / MAX_DATAGRAM, maxDatagramSize = MAX_DATAGRAM)
 
 /**
  * A spare batch for a loop's [LoopSend], from the factory its first connection brought. On the JDK stack a spare the
@@ -36,8 +29,9 @@ internal val LANE_LIMITS = BatchLimits(maxDatagrams = LANE_BYTES / MAX_DATAGRAM,
 internal fun spareOf(
     factory: BufferFactory,
     stack: NetStack,
+    datagrams: DatagramClass,
 ): SpareMade {
-    val buffer = factory.allocate(SEND_BYTES)
+    val buffer = factory.allocate(datagrams.sendBytes)
     val bytes =
         when (val made = NativeBytes.of(buffer)) {
             is Addressed.Native -> made.bytes
@@ -57,7 +51,7 @@ internal fun spareOf(
                 }
             }
     }
-    return SpareMade.Made(SendBatch(bytes, SEND_LIMITS))
+    return SpareMade.Made(SendBatch(bytes, datagrams.sendLimits))
 }
 
 /**

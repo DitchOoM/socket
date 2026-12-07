@@ -81,6 +81,7 @@ internal suspend fun coreConnect(
                         port,
                         serverName,
                         sized,
+                        datagramSize,
                         factory,
                         api,
                         deadline,

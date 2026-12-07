@@ -66,6 +66,8 @@ internal class LoopSet(
     val stack: NetStack,
     /** Which threads send on this set's sockets. */
     private val sends: SendRule = sendRuleOfThisRuntime,
+    /** The largest datagram each loop's buffers hold: a connection on this set sends and receives no larger. */
+    val datagrams: DatagramClass = DatagramClass.Standard,
     /** A handler step that holds a thread of the set's pool longer than this is reported, and only reported. */
     handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** Starts a loop's thread. */
@@ -159,11 +161,14 @@ internal class LoopSet(
         api: QuicheApi,
     ): Placement {
         val memory = LoopAllocation(factory)
-        val limits = BatchLimits(maxDatagrams = RECEIVE_BATCH, maxDatagramSize = MAX_DATAGRAM)
+        val limits = BatchLimits(maxDatagrams = RECEIVE_BATCH, maxDatagramSize = datagrams.bytes)
         val buffers =
-            List(limits.maxDatagrams) { ReceiveBuffer(it, memory.need(RECEIVE_SLOT_BYTES) { return memory.freed(Placement.NotJdkMemory) }) }
-        val sendBytes = memory.need(SEND_BYTES) { return memory.freed(Placement.NotJdkMemory) }
-        val laneBytes = List(sends.laneCount(LOOP_LANES)) { memory.need(LANE_BYTES) { return memory.freed(Placement.NotJdkMemory) } }
+            List(limits.maxDatagrams) {
+                ReceiveBuffer(it, memory.need(datagrams.receiveSlotBytes) { return memory.freed(Placement.NotJdkMemory) })
+            }
+        val sendBytes = memory.need(datagrams.sendBytes) { return memory.freed(Placement.NotJdkMemory) }
+        val laneBytes =
+            List(sends.laneCount(LOOP_LANES)) { memory.need(datagrams.laneBytes) { return memory.freed(Placement.NotJdkMemory) } }
         val io =
             when (stack) {
                 is NetStack.Jdk ->
@@ -176,12 +181,12 @@ internal class LoopSet(
                         stack.shim,
                         memory.need(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE) { return memory.freed(Placement.NotJdkMemory) },
                         List(1 + laneBytes.size) {
-                            val datagrams = if (it == 0) SEND_LIMITS.maxDatagrams else LANE_LIMITS.maxDatagrams
-                            memory.need(NativeIo.SEND_RECORD * datagrams) { return memory.freed(Placement.NotJdkMemory) }
+                            val count = if (it == 0) datagrams.sendLimits.maxDatagrams else datagrams.laneLimits.maxDatagrams
+                            memory.need(NativeIo.SEND_RECORD * count) { return memory.freed(Placement.NotJdkMemory) }
                         },
                     )
             }
-        val copies = List(LoopMemory.COPY_SLOTS) { memory.need(MAX_DATAGRAM) { return memory.freed(Placement.NotJdkMemory) } }
+        val copies = List(LoopMemory.COPY_SLOTS) { memory.need(datagrams.bytes) { return memory.freed(Placement.NotJdkMemory) } }
         val drains = List(LoopMemory.DRAIN_SLOTS) { memory.need(LoopMemory.DRAIN_BYTES) { return memory.freed(Placement.NotJdkMemory) } }
         val arena = memory.need(flightArenaBytes) { return memory.freed(Placement.NotJdkMemory) }
         val sessionBytes =
@@ -195,11 +200,11 @@ internal class LoopSet(
                         is PollerOpened.Refused -> return memory.freed(Placement.PollerRefused(opened.refusal))
                     }
             }
-        val out = LoopSend(SendBatch(sendBytes, SEND_LIMITS), { spareOf(factory, stack) })
+        val out = LoopSend(SendBatch(sendBytes, datagrams.sendLimits), { spareOf(factory, stack, datagrams) })
         val receiveBytes = buffers.map { it.bytes }
         // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
         val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
-        val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(MAX_DATAGRAM) }
+        val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(datagrams.bytes) }
         val hold =
             MemoryHold<LoopEnd>(
                 Runnable {
@@ -232,7 +237,7 @@ internal class LoopSet(
                 hold = hold,
                 waits = waitsOf(stack),
                 out = out,
-                lanes = callerLanesOf(laneBytes.size) { CallerSend(it, SendBatch(laneBytes[it], LANE_LIMITS, lane = it + 1)) },
+                lanes = callerLanesOf(laneBytes.size) { CallerSend(it, SendBatch(laneBytes[it], datagrams.laneLimits, lane = it + 1)) },
                 sessions = FixedPool(sessionBytes.size) { SessionScratch(it, sessionBytes[it]) },
                 handlers = handlers,
             )
@@ -282,11 +287,8 @@ private const val RECEIVE_BATCH = 64
 /** The ready sockets one native wait reports: as many as the loop's ready-token array holds. */
 private const val READY_EVENTS = 256
 
-/** The largest datagram any core socket receives whole; a larger one is counted as truncated and dropped. */
-internal const val MAX_DATAGRAM = 1500
-
 /**
- * A receive slot's size: one byte past [MAX_DATAGRAM], so a receive that cannot say it cut a datagram (the JDK's
- * `DatagramChannel` discards the rest silently) shows one as longer than [MAX_DATAGRAM].
+ * The largest datagram any core socket receives whole, a 9000-byte jumbo frame's; a larger one is counted as truncated and
+ * dropped. A loop's buffers hold its [DatagramClass]'s size, at most this.
  */
-internal const val RECEIVE_SLOT_BYTES = MAX_DATAGRAM + 1
+internal const val MAX_DATAGRAM = 9000

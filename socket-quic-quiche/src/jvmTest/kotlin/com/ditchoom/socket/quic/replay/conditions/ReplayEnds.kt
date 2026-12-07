@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.applyQuicOptions
 import com.ditchoom.socket.quic.core.conn.ClientSession
@@ -38,6 +39,7 @@ import com.ditchoom.socket.quic.core.edge.EdgeMemory
 import com.ditchoom.socket.quic.core.edge.JdkSocket
 import com.ditchoom.socket.quic.core.edge.LoopDriver
 import com.ditchoom.socket.quic.core.edge.NetworkSight
+import com.ditchoom.socket.quic.core.edge.PathCeiling
 import com.ditchoom.socket.quic.core.edge.SocketBound
 import com.ditchoom.socket.quic.core.edge.StackSocket
 import com.ditchoom.socket.quic.core.edge.StandbySource
@@ -128,6 +130,8 @@ internal suspend fun replayServer(
     clock: VirtualClock,
     tls: QuicTlsConfig = coreTlsConfig(),
     config: ServerConfig = ServerConfig(),
+    /** The ceiling of the server's interface; one it knows makes the server probe for it, as a served address does. */
+    ceiling: PathCeiling = PathCeiling.Unknown,
 ): CoreServer =
     coreServe(
         mismatch = MismatchResponse.Fail,
@@ -143,7 +147,9 @@ internal suspend fun replayServer(
         driver = LoopDriver.Caller,
         config = config,
         // Like the replay's client, no discovery: its probe on a moved path delays the first echo past the walks' bounds.
-        datagramSize = DatagramSize.Configured,
+        // A server given its interface's ceiling probes, as every served address does.
+        datagramSize = if (ceiling is PathCeiling.Known) DatagramSize.Probed else DatagramSize.Configured,
+        pathCeiling = { ceiling },
         // Callers send in place on every host, as on the replay's client and its one lane: a replay runs the same anywhere.
         sends = SendRule.InPlace,
         stack = testNetStack,
@@ -165,10 +171,17 @@ internal fun replayClient(
     openedOn: NetworkId = NetworkId.Unidentified,
     standby: StandbySource = StandbySource.None,
     sight: (LoopClock) -> NetworkSight = { NetworkSight.Unobserved },
+    /** What the client advertises it receives and probes up to; its buffers hold it. */
+    ceiling: ReceiveCeiling = ReceiveCeiling.OfOptions,
 ): ReplayClient {
     val memory = EdgeMemory(factory)
-    val limits = BatchLimits(maxDatagrams = BATCH, maxDatagramSize = DATAGRAM)
-    val buffers = List(BATCH) { ReceiveBuffer(it, memory.native(DATAGRAM)) }
+    val datagram =
+        when (ceiling) {
+            is ReceiveCeiling.OfOptions -> DATAGRAM
+            is ReceiveCeiling.OfPath -> maxOf(DATAGRAM, ceiling.payload)
+        }
+    val limits = BatchLimits(maxDatagrams = BATCH, maxDatagramSize = datagram)
+    val buffers = List(BATCH) { ReceiveBuffer(it, memory.native(datagram + 1)) }
     val loop =
         Loop(
             id = LoopIds.next(),
@@ -185,7 +198,7 @@ internal fun replayClient(
     val local = channel.localAddress as InetSocketAddress
     val config = api.configNew(QUIC_V1)
     encodeAlpnList(offeredAlpn(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
-    applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client)
+    applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client, ceiling)
     val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)
     val peer = encoded(peerInet, factory)
@@ -229,17 +242,17 @@ internal fun replayClient(
             RunningLoop(
                 loop,
                 loopIo,
-                replayLoopMemory(memory),
+                replayLoopMemory(memory, datagram),
                 MemoryHold(Runnable { }),
                 WaitResolution(1_000_000L),
-                LoopSend(replayBatch(memory)) { SpareMade.Made(replayBatch(memory)) },
+                LoopSend(replayBatch(memory, datagram)) { SpareMade.Made(replayBatch(memory, datagram)) },
                 CallerLanes.Of(
                     FixedPool(
                         1,
                     ) {
                         CallerSend(
                             it,
-                            SendBatch(memory.native(DATAGRAM * LANE_DATAGRAMS), BatchLimits(LANE_DATAGRAMS, DATAGRAM), lane = 1),
+                            SendBatch(memory.native(datagram * LANE_DATAGRAMS), BatchLimits(LANE_DATAGRAMS, datagram), lane = 1),
                         )
                     },
                 ),
@@ -280,18 +293,23 @@ internal fun replayClient(
 }
 
 /** The copy slots and flight arena of a replay client's loop, freed with the client's memory. */
-private fun replayBatch(memory: EdgeMemory): SendBatch =
-    SendBatch(memory.native(DATAGRAM * BATCH_DATAGRAMS), BatchLimits(BATCH_DATAGRAMS, DATAGRAM))
+private fun replayBatch(
+    memory: EdgeMemory,
+    datagram: Int,
+): SendBatch = SendBatch(memory.native(datagram * BATCH_DATAGRAMS), BatchLimits(BATCH_DATAGRAMS, datagram))
 
 private const val BATCH_DATAGRAMS = 64
 private const val LANE_DATAGRAMS = 8
 
-private fun replayLoopMemory(memory: EdgeMemory): LoopMemory =
+private fun replayLoopMemory(
+    memory: EdgeMemory,
+    datagram: Int,
+): LoopMemory =
     LoopMemory(
-        List(LoopMemory.COPY_SLOTS) { memory.native(DATAGRAM) },
+        List(LoopMemory.COPY_SLOTS) { memory.native(datagram) },
         List(LoopMemory.DRAIN_SLOTS) { memory.native(LoopMemory.DRAIN_BYTES) },
         FlightArena(memory.native(LoopMemory.ARENA_BYTES)),
-    ) { memory.factory().nativeBytes(DATAGRAM) }.also { shared -> memory.alsoReleases(shared::close) }
+    ) { memory.factory().nativeBytes(datagram) }.also { shared -> memory.alsoReleases(shared::close) }
 
 private fun encoded(
     address: InetSocketAddress,

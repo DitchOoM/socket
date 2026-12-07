@@ -36,6 +36,8 @@ junitPlatform = "1.14.4"
 # scheduler and reporting a minimal failing schedule, instead of sampling them the way a thread
 # prober does. JVM-only. Group id is `org.jetbrains.lincheck` as of 3.x.
 lincheck = "3.7"
+# Conscrypt on the JVM, test only: the TLS read path checked against Android's engine. 2.6.2's uber jar has osx-aarch_64, linux x86_64/aarch_64 and windows x86_64 natives.
+conscrypt = "2.6.2"
 kotlinWrappers = "2026.11.0"
 # 6.1.0 adds the raw ByteStreamMux primitive + BufferedByteSource.peek (buffer PR #239).
 # 6.5.0→6.7.2: buffer-pool use-after-release fail-fast (#261), okio interop, codec-framed
@@ -175,6 +177,7 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-debug = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-debug", version.ref = "kotlinxCoroutines" }
 lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }
+conscrypt-openjdk-uber = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
 kotlin-web = { module = "org.jetbrains.kotlin-wrappers:kotlin-web", version.ref = "kotlinWrappers" }
 kotlin-js = { module = "org.jetbrains.kotlin-wrappers:kotlin-js", version.ref = "kotlinWrappers" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }

@@ -25,7 +25,6 @@ import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
@@ -133,7 +132,7 @@ class CoreApplicationCodeTests {
                 assertIs<QuicServe.Serving<Unit>>(served)
 
                 assertTrue(
-                    OnSetupLane.run { loopsFor(Loops.Shared) }.countsOfStarted().isNotEmpty(),
+                    OnSetupLane.run { sharedSets() }.any { it.countsOfStarted().isNotEmpty() },
                     "no core loop was running, so nothing here was checked against one",
                 )
                 assertTrue(probe.checked.get() > MIN_POINTS, "the probe recorded only ${probe.checked.get()} points")
