@@ -40,7 +40,12 @@ repositories {
 
 kotlin {
     jvmToolchain(25)
+    // Built on 25, run on benchLauncher (21 by default): the benchmark's own classes and JMH's generated ones target
+    // 21, or a JDK 21 fork cannot load them (UnsupportedClassVersionError, every CI benchmark void 12-05..12-06).
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21) }
 }
+
+tasks.withType<JavaCompile>().configureEach { options.release.set(21) }
 
 val quicheBackend = providers.gradleProperty("quicheJvmBackend").getOrElse("ffm")
 check(quicheBackend == "ffm" || quicheBackend == "jni") {
