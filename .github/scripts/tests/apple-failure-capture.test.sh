@@ -204,7 +204,9 @@ fi
 if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   printf '#include <unistd.h>\nvolatile unsigned long x;\nvoid burn_in_the_ring_test(void){for(;;)x++;}\nint main(void){burn_in_the_ring_test();return 0;}\n' >"$work/burn.c"
   cc -g -O0 -o "$work/bin/$uniq" "$work/burn.c" 2>/dev/null
-  export CAPTURE_RING_SAMPLE_INTERVAL=1 CAPTURE_RING_SAMPLE_KEEP=3
+  # No failure file anywhere unless a case plants one: the checkout's own build/core-flight must not freeze the ring.
+  mkdir -p "$work/no-flights"
+  export CAPTURE_RING_SAMPLE_INTERVAL=1 CAPTURE_RING_SAMPLE_KEEP=3 CAPTURE_FLIGHT_ROOT="$work/no-flights"
   "$work/bin/$uniq" &
   HANG_PID=$!
   "$script" start "$work/cap9" 0 0 sample >/dev/null
@@ -213,8 +215,30 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   n=$(ls "$work"/out9/ring/pid-*-sample-*.txt.gz 2>/dev/null | wc -l | tr -d ' ')
   [ "$n" -gt 0 ] && [ "$n" -le 3 ] && ok "ring/sample: only the newest $n of many snapshots are kept (ring of 3)" || bad "ring/sample: $n snapshots" "$out"
   expect "ring/sample: a snapshot names the burning frame" "burn_in_the_ring_test" "$(gunzip -c "$(ls "$work"/out9/ring/pid-*-sample-*.txt.gz | head -1)" 2>/dev/null)"
-  expect "ring/sample: the log says how much was kept" "ring: $n file(s)" "$out"
+  # Each snapshot comes with its threads' states, and the ticks log beside them.
+  all=$(ls "$work"/out9/ring/pid-*.gz 2>/dev/null | wc -l | tr -d ' ')
+  expect "ring/sample: the log says how much was kept" "ring: $all file(s)" "$out"
+  [ -n "$(ls "$work"/out9/ring/pid-*-threads-*.txt.gz 2>/dev/null)" ] && ok "ring/sample: threads' states kept beside the snapshots" || bad "ring/sample: no threads file"
   [ -s "$work/out9/ring/README.txt" ] && ok "ring/sample: README written" || bad "ring/sample: no README"
+  kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
+  # A failed test's failure file freezes the window before it: those snapshots survive the ring rolling on after it,
+  # each with its threads' states and the ticks log, and a later failure past RING_FREEZE_KEEP is only logged.
+  mkdir -p "$work/ws/mod/build/core-flight/SomeTests"
+  "$work/bin/$uniq" &
+  HANG_PID=$!
+  CAPTURE_FLIGHT_ROOT="$work/ws" CAPTURE_RING_FREEZE_KEEP=1 "$script" start "$work/cap9f" 0 0 sample >/dev/null
+  sleep 5
+  echo "planted" >"$work/ws/mod/build/core-flight/SomeTests/stalls.failure.txt"
+  sleep 3
+  echo "planted" >"$work/ws/mod/build/core-flight/SomeTests/later.failure.txt"
+  sleep 8
+  out="$("$script" collect "$work/cap9f" "$work/out9f" 2>&1)"
+  frozen=$(ls "$work"/out9f/ring/pid-*-frozen-01-stalls-sample-*.txt.gz 2>/dev/null | wc -l | tr -d ' ')
+  [ "$frozen" -gt 0 ] && ok "ring/freeze: $frozen snapshot(s) from before the failure are kept apart" || bad "ring/freeze: nothing frozen" "$(ls "$work"/out9f/ring 2>&1)"
+  expect "ring/freeze: the frozen window says which failure" "stalls.failure.txt" "$(gunzip -c "$work"/out9f/ring/pid-*-frozen-01-stalls-FROZEN.txt.gz 2>/dev/null)"
+  expect "ring/freeze: each snapshot keeps its threads' states" "STATE" "$(gunzip -c "$(ls "$work"/out9f/ring/pid-*-frozen-01-stalls-threads-*.txt.gz | head -1)" 2>/dev/null | tr '[:lower:]' '[:upper:]')"
+  [ -n "$(ls "$work"/out9f/ring/pid-*-frozen-01-stalls-ticks.log.gz 2>/dev/null)" ] && ok "ring/freeze: the ticks log is frozen too" || bad "ring/freeze: no ticks log"
+  [ -z "$(ls "$work"/out9f/ring/pid-*-frozen-02-* 2>/dev/null)" ] && ok "ring/freeze: no more than RING_FREEZE_KEEP windows" || bad "ring/freeze: a second window was frozen"
   kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
   # cap: nothing fits under 1 byte, and the log says so
   "$work/bin/$uniq" &
