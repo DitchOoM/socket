@@ -57,9 +57,11 @@ class TlsRecordsAllocationTest {
                     }
                 }
             check(sends.count == 2L * (WARM_UP + ROUNDS) * WRITES_PER_ROUND)
-            // A round's own lambda differs by a few bytes between the two; per send the lock must add none.
+            // The claim is that the locked order costs nothing per send. The unlocked round is only context: under a
+            // JFR recording on Windows its loop once stayed unoptimised and allocated 40 B a send, while the locked one
+            // allocated none, so comparing the two failed on the baseline, not on the lock.
             assertEquals(
-                unlocked.min() / WRITES_PER_ROUND,
+                0L,
                 locked.min() / WRITES_PER_ROUND,
                 "bytes per round of $WRITES_PER_ROUND sends, unlocked $unlocked, locked $locked",
             )
