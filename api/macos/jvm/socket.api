@@ -716,6 +716,20 @@ public abstract interface class com/ditchoom/socket/PlatformVerifyError {
 	public abstract fun getDescription ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/PlatformVerifyError$CertPath : com/ditchoom/socket/PlatformVerifyError {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/socket/PlatformVerifyError$CertPath;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/PlatformVerifyError$CertPath;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/PlatformVerifyError$CertPath;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/PlatformVerifyError$SecTrust : com/ditchoom/socket/PlatformVerifyError {
 	public fun <init> (ILjava/lang/String;)V
 	public final fun component1 ()I
@@ -1484,6 +1498,20 @@ public final class com/ditchoom/socket/TrustStoreUsed$DefaultPaths : com/ditchoo
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/TrustStoreUsed$KeyStoreFile : com/ditchoom/socket/TrustStoreUsed {
+	public fun <init> (Ljava/lang/String;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun copy (Ljava/lang/String;I)Lcom/ditchoom/socket/TrustStoreUsed$KeyStoreFile;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/TrustStoreUsed$KeyStoreFile;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/socket/TrustStoreUsed$KeyStoreFile;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getRoots ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/TrustStoreUsed$NotReported : com/ditchoom/socket/TrustStoreUsed {
 	public static final field INSTANCE Lcom/ditchoom/socket/TrustStoreUsed$NotReported;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1496,6 +1524,18 @@ public final class com/ditchoom/socket/TrustStoreUsed$SystemAnchors : com/ditcho
 	public static final field INSTANCE Lcom/ditchoom/socket/TrustStoreUsed$SystemAnchors;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/TrustStoreUsed$UnreadableKeyStoreFile : com/ditchoom/socket/TrustStoreUsed {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/TrustStoreUsed$UnreadableKeyStoreFile;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/TrustStoreUsed$UnreadableKeyStoreFile;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/TrustStoreUsed$UnreadableKeyStoreFile;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescription ()Ljava/lang/String;
+	public final fun getFile ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

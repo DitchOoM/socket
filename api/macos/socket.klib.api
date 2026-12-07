@@ -761,6 +761,24 @@ sealed interface com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socke
     abstract val description // com.ditchoom.socket/PlatformVerifyError.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.description.<get-description>|<get-description>(){}[0]
 
+    final class CertPath : com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError.CertPath|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.socket/PlatformVerifyError.CertPath.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val description // com.ditchoom.socket/PlatformVerifyError.CertPath.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.description.<get-description>|<get-description>(){}[0]
+        final val reason // com.ditchoom.socket/PlatformVerifyError.CertPath.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.reason.<get-reason>|<get-reason>(){}[0]
+        final val text // com.ditchoom.socket/PlatformVerifyError.CertPath.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.text.<get-text>|<get-text>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.socket/PlatformVerifyError.CertPath // com.ditchoom.socket/PlatformVerifyError.CertPath.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PlatformVerifyError.CertPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PlatformVerifyError.CertPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.CertPath.toString|toString(){}[0]
+    }
+
     final class SecTrust : com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError.SecTrust|null[0]
         constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.socket/PlatformVerifyError.SecTrust.<init>|<init>(kotlin.Int;kotlin.String){}[0]
 
@@ -1263,6 +1281,39 @@ sealed interface com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/Tru
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.DefaultPaths.toString|toString(){}[0]
+    }
+
+    final class KeyStoreFile : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile|null[0]
+        constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+        final val description // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.description.<get-description>|<get-description>(){}[0]
+        final val file // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.file.<get-file>|<get-file>(){}[0]
+        final val roots // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.roots|{}roots[0]
+            final fun <get-roots>(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.roots.<get-roots>|<get-roots>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.socket/TrustStoreUsed.KeyStoreFile // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.copy|copy(kotlin.String;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.KeyStoreFile.toString|toString(){}[0]
+    }
+
+    final class UnreadableKeyStoreFile : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.<init>|<init>(kotlin.String){}[0]
+
+        final val description // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.description|{}description[0]
+            final fun <get-description>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.description.<get-description>|<get-description>(){}[0]
+        final val file // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.file|{}file[0]
+            final fun <get-file>(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.file.<get-file>|<get-file>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/TrustStoreUsed.UnreadableKeyStoreFile.toString|toString(){}[0]
     }
 
     final object NotReported : com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/TrustStoreUsed.NotReported|null[0]
