@@ -12,7 +12,9 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEarlyDataOutcome
+import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -28,8 +30,10 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.quicError
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -306,13 +310,30 @@ class LeverMeasurement {
                 bind = bind,
                 options = options,
                 stack = stack,
-                onConnection = { core -> core.public().handleStreams { answer(it) } },
+                onConnection = { core -> reportEnd(core.public().handleStreams { answer(it) }) },
             ) { server ->
                 ports[spec] = server.port
                 from(index + 1)
             }
         }
         from(0)
+    }
+
+    /** Says a server connection's end unless it closed cleanly, with what it threw: the client sees only the code. */
+    private fun reportEnd(end: QuicConnectionEnd) {
+        val clean =
+            when (end) {
+                is QuicConnectionEnd.ByASide -> end.quicError is QuicError.NoError
+                QuicConnectionEnd.Lifecycle.ServerClosed -> true
+                else -> false
+            }
+        if (clean) return
+        println("[lever] server connection ended: ${end.describe()} ($end)")
+        when (end) {
+            is QuicConnectionEnd.OurFailure.Processing -> end.thrown.printStackTrace(System.out)
+            is QuicConnectionEnd.OurFailure.Caller -> end.thrown.printStackTrace(System.out)
+            else -> Unit
+        }
     }
 
     private suspend fun answer(incoming: QuicIncomingStream) {
@@ -609,7 +630,7 @@ class LeverMeasurement {
         push(send, bytes)
         send.finish()
         val got = read(receive, 1)[0]
-        if (got != bytes) fail("server read $got B of $bytes")
+        if (got != bytes) fail("server read $got B of $bytes; connection ${connection.life()}")
     }
 
     private suspend fun download(
@@ -623,7 +644,7 @@ class LeverMeasurement {
             got += chunk.remaining()
             chunk.position(chunk.limit())
         }
-        if (got != bytes) fail("downloaded $got B of $bytes")
+        if (got != bytes) fail("downloaded $got B of $bytes; connection ${connection.life()}")
     }
 
     /** Asks [what] with [argument] and reads [answers] longs back. */

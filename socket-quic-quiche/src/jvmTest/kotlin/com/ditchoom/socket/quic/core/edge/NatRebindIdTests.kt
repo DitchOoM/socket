@@ -102,6 +102,9 @@ internal class ServerConn {
 
     fun spareIds(): Long = conn?.let { api.connAvailableDcids(it) } ?: -1L
 
+    /** quiche's own error, once it closed the connection itself; null while it has not. */
+    fun localError() = conn?.let { api.connLocalError(it) }
+
     fun over(inner: QuicheApi): QuicheApi {
         api = inner
         return object : QuicheApi by inner {
