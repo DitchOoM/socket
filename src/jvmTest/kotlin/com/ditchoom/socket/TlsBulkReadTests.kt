@@ -45,8 +45,7 @@ class TlsBulkReadTests {
     fun theReadAfterCloseNotifyEndsThroughJsse() = endsAtCloseNotify(SSLContext.getInstance("TLSv1.3"))
 
     @Test
-    fun theReadAfterCloseNotifyEndsThroughConscrypt() =
-        endsAtCloseNotify(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
+    fun theReadAfterCloseNotifyEndsThroughConscrypt() = endsAtCloseNotify(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
 
     /**
      * The last record and the server's close_notify arrive in one read, and the server keeps the connection open (as
