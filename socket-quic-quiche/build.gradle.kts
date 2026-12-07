@@ -3097,7 +3097,7 @@ fun patchQuicheProbePathWithFfi(sourceDir: File) {
 
 /**
  * A client probe of a 4-tuple quiche still holds a path for, one nothing uses any more (no destination id, not
- * active), forgets that path first and probes a new one there.
+ * active) or one validated before that is not the active path, forgets that path first and probes a new one there.
  *
  * Quiche keeps every path a client left, its destination id retired, until it evicts one to make room. A socket the OS
  * hands a port an earlier socket of the connection had names such a path, and `probe_path` answered `InvalidState`
@@ -3106,6 +3106,11 @@ fun patchQuicheProbePathWithFfi(sourceDir: File) {
  * new `Validated` event. Forgetting it as `make_room_for_new_path` evicts one, without its `Closed` event, which would
  * name the 4-tuple the new path takes, makes the probe a new path's, validated afresh. What it still owed the peer is
  * resent from the active path first ([patchQuicheRequeuePathFfi]).
+ *
+ * A left path is not always one nothing uses: a peer that challenges the path a client left (ngtcp2 does, after every
+ * move) makes quiche answer on it, and refill it a spare id (`probing_required`). That path is validated and not
+ * active, so a probe of it is no new path's: it goes out unpadded and reports no `Validated`, and the move times out
+ * (interop run 47872271451, move 5 of 5 on the port move 2 had used). Such a path's id is retired, then it is forgotten.
  *
  * Reproduced by `CoreMoveBackVirtualTests`. Applied after [patchQuicheProbePathWithFfi], whose function it edits.
  * Marker-guarded and loud: a re-run returns, a moved anchor throws.
@@ -3137,10 +3142,14 @@ fun patchQuicheProbeReplacesLeftPath(sourceDir: File) {
         src.resolve("path.rs"),
         "    /// Records the provided `Path` and returns its assigned identifier.\n",
         """
-        |    // $marker: whether `addrs` names a path nothing uses (no destination id, not active).
-        |    pub(crate) fn socket_unused_at(&self, addrs: &(SocketAddr, SocketAddr)) -> bool {
-        |        self.path_id_from_addrs(addrs)
-        |            .is_some_and(|pid| self.paths[pid].unused())
+        |    // $marker: whether `addrs` names a path the client left: nothing uses it (no destination id, not
+        |    // active), or it validated before and is not the active one (a peer's late challenge on a left path
+        |    // gave it a spare id again, so it is not unused, yet it can no longer be validated afresh).
+        |    pub(crate) fn socket_left_at(&self, addrs: &(SocketAddr, SocketAddr)) -> bool {
+        |        self.path_id_from_addrs(addrs).is_some_and(|pid| {
+        |            let path = &self.paths[pid];
+        |            path.unused() || (path.validated() && !path.socket_designated_active())
+        |        })
         |    }
         |
         |    // $marker: forgets the path of `addrs`, as `make_room_for_new_path` evicts one, with no event.
@@ -3158,8 +3167,13 @@ fun patchQuicheProbeReplacesLeftPath(sourceDir: File) {
         "        let seq = self.probe_path(local, peer)?;\n",
         """
         |        // $marker: a path the client left at this 4-tuple is forgotten, and a new one probed.
-        |        if self.paths.socket_unused_at(&(local, peer)) {
+        |        if self.paths.socket_left_at(&(local, peer)) {
         |            self.socket_requeue_path(local, peer)?;
+        |            // The id a peer's late challenge gave the left path goes back to the peer, not into a path nothing holds.
+        |            match self.socket_retire_path_dcid(local, peer) {
+        |                Ok(()) | Err(Error::Done) => {},
+        |                Err(e) => return Err(e),
+        |            }
         |            self.paths.socket_forget(&(local, peer));
         |        }
         |

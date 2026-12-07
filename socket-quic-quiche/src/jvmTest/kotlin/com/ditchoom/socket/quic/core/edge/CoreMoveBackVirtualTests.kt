@@ -10,12 +10,19 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.QuicheConn
+import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.core.time.RttPrior
+import com.ditchoom.socket.quic.core.udp.toPathKey
+import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.replay.conditions.LOCALHOST
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -65,6 +72,76 @@ class CoreMoveBackVirtualTests {
             pair.runUntil { dumped }
             assertEquals(emptyList(), serverDrops, "the server had a socket for every datagram it wrote to its peer")
         }
+
+    /**
+     * A peer that challenges the path the client just left, as ngtcp2 does after every move (interop run 47872271451:
+     * move 5 of 5 landed on a port move 2 had used, and was never validated): quiche answers the late challenge on the
+     * left path and gives it a spare id, so the path is no longer one nothing uses. The client's later probe of that
+     * 4-tuple must still be a new path's, validated afresh, not the stale validated path's: it reports no new
+     * `Validated`, and goes out unpadded.
+     */
+    @Test
+    fun aSocketThatMovesBackToAPortWhosePathThePeerChallengedAfterTheLeaveMigratesThere() {
+        val late = ChallengesLeftPath()
+        VirtualPair.with(options, serverApi = late::over) { pair ->
+            val serverSide = pair.accept()
+            launch { runCatching { while (true) echoOne(serverSide) } }
+            var migrated = 0
+            val counting = launch { while (true) migrated = migrations(pair) }
+            val serverAt = InetSocketAddress(LOCALHOST, pair.server.port).toPathKey()
+            move(pair)
+            pair.runUntil { migrated == 1 }
+            val first = pair.clientPort()
+            move(pair)
+            pair.runUntil { migrated == 2 }
+            late.challenge(serverAt, InetSocketAddress(LOCALHOST, first).toPathKey())
+            var echoed = 0
+            launch { echoed = echo(pair) }
+            pair.runUntil(within = 5.seconds) { echoed > 0 }
+            pair.runFor(2.seconds)
+            move(pair)
+            pair.runUntil(within = 5.seconds) { migrated == 3 }
+            pair.movePorts.addLast(first)
+            move(pair)
+            pair.runUntil(within = 10.seconds) { migrated == 4 }
+            counting.cancel()
+            assertEquals(first, pair.clientPort(), "the client moved back to the port the peer had challenged")
+        }
+    }
+
+    /** The server's quiche, which can be told to challenge a path of its own. */
+    private class ChallengesLeftPath {
+        private var api: QuicheApi? = null
+        private var conn: QuicheConn? = null
+
+        fun over(inner: QuicheApi): QuicheApi =
+            object : QuicheApi by inner {
+                override fun connRecv(
+                    conn: QuicheConn,
+                    buf: Long,
+                    bufLen: Int,
+                    info: QuicheRecvInfo,
+                ): Int {
+                    this@ChallengesLeftPath.conn = conn
+                    return inner.connRecv(conn, buf, bufLen, info)
+                }
+            }.also { api = inner }
+
+        /** The server asks for a PATH_CHALLENGE toward [peer] from [local]. */
+        fun challenge(
+            local: PathKey,
+            peer: PathKey,
+        ) {
+            val from = local.encodeToNative(BufferFactory.Default)
+            val to = peer.encodeToNative(BufferFactory.Default)
+            try {
+                api!!.connProbePath(conn!!, from.address, from.length, to.address, to.length)
+            } finally {
+                from.free()
+                to.free()
+            }
+        }
+    }
 
     private fun move(pair: VirtualPair) = pair.client.parts.migrate(ANY, RttPrior.CONFIGURED, pair.freshNetwork())
 
