@@ -28,7 +28,12 @@ class JvmTlsChainRejectionTests {
             try {
                 val refused =
                     assertFailsWith<ServerCertificateRejectedException> {
-                        ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 10.seconds)) { }
+                        ClientSocket.connectTls(
+                            server.port,
+                            "127.0.0.1",
+                            TlsConfig.Default,
+                            TransportConfig(connectTimeout = 10.seconds),
+                        ) { }
                     }
                 val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
@@ -58,7 +63,12 @@ class JvmTlsChainRejectionTests {
             try {
                 val refused =
                     assertFailsWith<ServerCertificateRejectedException> {
-                        ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 10.seconds)) { }
+                        ClientSocket.connectTls(
+                            server.port,
+                            "127.0.0.1",
+                            TlsConfig.Default,
+                            TransportConfig(connectTimeout = 10.seconds),
+                        ) { }
                     }
                 val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
                 assertEquals(ChainFault.Expired, chain.verdict.fault, chain.description)
@@ -92,14 +102,56 @@ private class ExpiredLeafPki(
     private val leafStore = File(dir, "leaf.p12")
 
     init {
-        keytool("-genkeypair", "-alias", "ca", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=TestCA", "-ext", "bc:c", "-validity", "3650", "-keystore", "ca.p12")
-        keytool("-genkeypair", "-alias", "leaf", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=localhost", "-validity", "30", "-keystore", "leaf.p12")
+        keytool(
+            "-genkeypair",
+            "-alias",
+            "ca",
+            "-keyalg",
+            "EC",
+            "-groupname",
+            "secp256r1",
+            "-dname",
+            "CN=TestCA",
+            "-ext",
+            "bc:c",
+            "-validity",
+            "3650",
+            "-keystore",
+            "ca.p12",
+        )
+        keytool(
+            "-genkeypair",
+            "-alias",
+            "leaf",
+            "-keyalg",
+            "EC",
+            "-groupname",
+            "secp256r1",
+            "-dname",
+            "CN=localhost",
+            "-validity",
+            "30",
+            "-keystore",
+            "leaf.p12",
+        )
         val csr = keytool("-certreq", "-alias", "leaf", "-keystore", "leaf.p12", "-rfc")
         File(dir, "leaf.csr").writeText(csr)
         val signed =
             keytool(
-                "-gencert", "-alias", "ca", "-keystore", "ca.p12", "-infile", "leaf.csr", "-rfc", "-startdate", "2020/01/01 00:00:00",
-                "-validity", "30", "-ext", "san=ip:127.0.0.1",
+                "-gencert",
+                "-alias",
+                "ca",
+                "-keystore",
+                "ca.p12",
+                "-infile",
+                "leaf.csr",
+                "-rfc",
+                "-startdate",
+                "2020/01/01 00:00:00",
+                "-validity",
+                "30",
+                "-ext",
+                "san=ip:127.0.0.1",
             )
         File(dir, "leaf.pem").writeText(signed)
         File(dir, "ca.pem").writeText(keytool("-exportcert", "-alias", "ca", "-keystore", "ca.p12", "-rfc"))

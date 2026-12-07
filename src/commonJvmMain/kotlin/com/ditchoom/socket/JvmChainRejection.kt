@@ -10,10 +10,8 @@ import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLEngine
-import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
-import javax.net.ssl.X509TrustManager
 import javax.security.auth.x500.X500Principal
 
 /**
@@ -30,7 +28,8 @@ internal class RecordingTrustManager private constructor(
 
     private fun record(chain: Array<out X509Certificate>?) {
         if (chain == null) return
-        presented = PresentedChain.Certificates(chain.map { PresentedCertificate(it.subjectX500Principal.name(), it.issuerX500Principal.name()) })
+        presented =
+            PresentedChain.Certificates(chain.map { PresentedCertificate(it.subjectX500Principal.name(), it.issuerX500Principal.name()) })
     }
 
     override fun checkServerTrusted(
@@ -112,7 +111,10 @@ internal object JvmChainRejection {
             when {
                 reason == "EXPIRED" || causes.any { it is CertificateExpiredException } -> ChainFault.Expired
                 reason == "NOT_YET_VALID" || causes.any { it is CertificateNotYetValidException } -> ChainFault.NotYetValid
-                causes.any { it is CertPathBuilderException } || causes.any { it.message.mentionsUntrustedIssuer() } -> ChainFault.UntrustedIssuer
+                causes.any {
+                    it is CertPathBuilderException
+                } ||
+                    causes.any { it.message.mentionsUntrustedIssuer() } -> ChainFault.UntrustedIssuer
                 causes.any { it.message.mentionsNameMismatch() } -> ChainFault.NameMismatch
                 else -> ChainFault.Other
             }
