@@ -93,7 +93,13 @@ class TestFlightsTests {
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {
                     for (n in 0 until 12) {
-                        FlightEvidence.add(EndedFlight(FlightSide.Client, emptyList(), "peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason \"n$n\""))
+                        FlightEvidence.add(
+                            EndedFlight(
+                                FlightSide.Client,
+                                emptyList(),
+                                "peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason \"n$n\"",
+                            ),
+                        )
                     }
                     throw IllegalStateException("planted")
                 }
