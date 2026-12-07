@@ -13,6 +13,7 @@ import com.ditchoom.buffer.flow.DatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
@@ -217,6 +218,7 @@ object UdpToxiServer {
                     return null
                 }
             repeat(chunk.remaining()) { buf.append(chunk.readByte().toInt().toChar()) }
+            chunk.freeIfNeeded()
         }
         val head = buf.substring(0, headerEnd)
         val requestLine = head.substringBefore("\r\n")
@@ -237,6 +239,7 @@ object UdpToxiServer {
                 }
             val sb = StringBuilder(body)
             repeat(chunk.remaining()) { sb.append(chunk.readByte().toInt().toChar()) }
+            chunk.freeIfNeeded()
             body = sb.toString()
         }
         return Request(method, path, query, body.substring(0, contentLength.coerceAtMost(body.length)))
