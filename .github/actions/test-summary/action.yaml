@@ -90,8 +90,9 @@ runs:
         path: ${{ runner.temp }}/test-summary/json/junit-summary.json
         retention-days: 14
         if-no-files-found: ignore
+    # Not on a ci/** push: those runs only try CI changes and must not churn the cache (quiche-native-caches rule 4).
     - name: Save the lane's capture escalation
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/') }}
       continue-on-error: true
       uses: actions/cache/save@v6
       with:
