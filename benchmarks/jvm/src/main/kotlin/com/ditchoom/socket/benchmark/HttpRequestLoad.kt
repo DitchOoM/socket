@@ -12,6 +12,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.PieceDelivery
 import com.ditchoom.http.client.Route
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.ReplaySafety
@@ -37,7 +38,8 @@ import kotlin.coroutines.CoroutineContext
  * `-Dsocket.jvm.tcp=nio2` runs the transport Android runs. `-Dhrl.count=true` runs the caller and the pool on a
  * dispatcher that counts its dispatches (a thread hop each), printed per request as `hops`. `-Dhrl.pool=single` pumps the
  * connections on one thread of their own instead of `Dispatchers.Default` (`HttpSettings.dispatcher`); `-Dhrl.caller`
- * (`default`, `single`, or `pool` for the pool's) is where the calling coroutines run.
+ * (`default`, `single`, or `pool` for the pool's) is where the calling coroutines run; `-Dhrl.delivery=connection`
+ * hands the pieces over on the connection's thread (`PieceDelivery.ConnectionThread`).
  */
 fun main(args: Array<String>) {
     val host = args[0]
@@ -77,6 +79,7 @@ fun main(args: Array<String>) {
             HttpSettings.Default.withDispatcher(pool),
         )
     val route = Route(Method.Get, ReplaySafety.Safe)
+    val onConnection = System.getProperty("hrl.delivery") == "connection"
     val os = ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
     val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
@@ -84,7 +87,12 @@ fun main(args: Array<String>) {
         var total = 0L
         val ex = http.begin(route)
         ex.path(path)
-        val result = ex.receiveEach { total += it.remaining() }
+        val result =
+            if (onConnection) {
+                ex.receiveEach(PieceDelivery.ConnectionThread { total += it.remaining() })
+            } else {
+                ex.receiveEach { total += it.remaining() }
+            }
         check(result is CallResult.Ok<*>) { "GET: $result" }
         return total
     }

@@ -1,0 +1,193 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.http.Method
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.IoTuning
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.sansio.transport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Pieces delivered on the connection's thread ([PieceDelivery.ConnectionThread]) over real sockets, on the pump
+ * threads: a handler that blocks holds up its own connection and those pinned to the same pump thread, and no
+ * connection pinned to another; content arriving in several reads reaches the handler whole; what it throws is
+ * rethrown by the call.
+ */
+class PumpedDeliveryTest {
+    private val route = Route(Method.Get, ReplaySafety.Safe)
+    private val origin = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    private val accepted = LinkedBlockingQueue<Socket>()
+    private val acceptor =
+        thread(isDaemon = true, name = "pumped-delivery-accept") {
+            try {
+                while (true) accepted.put(origin.accept())
+            } catch (_: Exception) {
+                // closed
+            }
+        }
+
+    @AfterTest
+    fun close() {
+        origin.close()
+        acceptor.join(5_000)
+        accepted.forEach { it.close() }
+    }
+
+    private fun http(pumps: Pumps): Http =
+        Http(
+            ClientSocket.transport(origin.localPort, "127.0.0.1", TransportConfig(io = IoTuning(tcpNoDelay = true))),
+            Authority("127.0.0.1:${origin.localPort}"),
+            BufferFactory.Default,
+            HttpSettings.Default.withDispatcher(pumps),
+        )
+
+    /** The next connection's server side, once its request head was read whole. */
+    private fun nextRequest(): Socket {
+        val s = accepted.poll(10, TimeUnit.SECONDS) ?: error("no connection")
+        val input = s.getInputStream()
+        var tail = 0
+        while (tail != 0x0D0A0D0A) tail = (tail shl 8) or input.read()
+        return s
+    }
+
+    private fun Socket.send(text: String) {
+        getOutputStream().write(text.toByteArray(Charsets.ISO_8859_1))
+        getOutputStream().flush()
+    }
+
+    private suspend fun get(
+        http: Http,
+        each: PieceHandler,
+    ): HttpResult<Unit> {
+        val ex = http.begin(route)
+        ex.path("/")
+        return ex.receiveEach(PieceDelivery.ConnectionThread(each))
+    }
+
+    private suspend fun getText(http: Http): HttpResult<String> {
+        val ex = http.begin(route)
+        ex.path("/")
+        return ex.receive(Bodies.Text)
+    }
+
+    /** A blocks in its handler on the first pump thread while B, pinned after it, goes through; then A finishes. */
+    private fun blockedHandlerAgainst(
+        lanes: Int,
+        otherGoesOn: Boolean,
+    ) = runBlocking(Dispatchers.Default) {
+        val pumps = Pumps(lanes, name = "pumped-delivery-$lanes")
+        val a = http(pumps)
+        val b = http(pumps)
+        try {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            var got = 0
+            val callA =
+                async {
+                    get(a) { piece ->
+                        got += piece.remaining()
+                        entered.countDown()
+                        release.await(10, TimeUnit.SECONDS)
+                    }
+                }
+            val serverA = nextRequest()
+            serverA.send("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nhello")
+            assertTrue(entered.await(10, TimeUnit.SECONDS), "A's handler got its first piece")
+            val callB = async { getText(b) }
+            if (otherGoesOn) {
+                nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\ntwo")
+                assertEquals("two", (withTimeout(5.seconds) { callB.await() } as CallResult.Ok).value, "B, on another pump thread, goes on")
+            } else {
+                // Its dial is a turn on the blocked thread too: not even its connection is made until A's handler returns.
+                delay(300.milliseconds)
+                assertFalse(callB.isCompleted, "B, pinned to the same pump thread, waits for A's handler")
+                assertTrue(accepted.isEmpty(), "B's connection waits for its turn")
+            }
+            release.countDown()
+            serverA.send("world")
+            if (!otherGoesOn) nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\ntwo")
+            assertIs<CallResult.Ok<Unit>>(withTimeout(5.seconds) { callA.await() })
+            assertEquals(10, got)
+            assertEquals("two", (withTimeout(5.seconds) { callB.await() } as CallResult.Ok).value)
+        } finally {
+            a.close()
+            b.close()
+        }
+    }
+
+    @Test
+    fun aBlockedHandlerHoldsUpNoConnectionOnAnotherPumpThread() = blockedHandlerAgainst(lanes = 2, otherGoesOn = true)
+
+    @Test
+    fun aBlockedHandlerHoldsUpTheConnectionsOnItsOwnPumpThread() = blockedHandlerAgainst(lanes = 1, otherGoesOn = false)
+
+    @Test
+    fun contentInSeveralReadsReachesTheHandlerWholeAndTheConnectionIsReused() =
+        runBlocking(Dispatchers.Default) {
+            val http = http(Pumps(1, name = "pumped-delivery-whole"))
+            try {
+                val text = StringBuilder()
+                val call = async { get(http) { piece -> text.append(piece.readString(piece.remaining())) } }
+                val server = nextRequest()
+                server.send("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n")
+                delay(50.milliseconds)
+                server.send("6\r\n world\r\n0\r\n\r\n")
+                assertIs<CallResult.Ok<Unit>>(withTimeout(5.seconds) { call.await() })
+                assertEquals("hello world", text.toString())
+                val next = async { getText(http) }
+                // The same connection: no new accept, the next request read on it.
+                var tail = 0
+                while (tail != 0x0D0A0D0A) tail = (tail shl 8) or server.getInputStream().read()
+                server.send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+                assertEquals("ok", (withTimeout(5.seconds) { next.await() } as CallResult.Ok).value)
+                assertTrue(accepted.isEmpty(), "the connection was reused")
+            } finally {
+                http.close()
+            }
+        }
+
+    @Test
+    fun whatTheHandlerThrowsIsRethrownAndTheConnectionEnded() =
+        runBlocking(Dispatchers.Default) {
+            val http = http(Pumps(1, name = "pumped-delivery-throw"))
+            val boom = IllegalStateException("boom")
+            try {
+                val call = async { runCatching { get(http) { throw boom } } }
+                val server = nextRequest()
+                server.send("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nhello")
+                assertSame(boom, withTimeout(5.seconds) { call.await() }.exceptionOrNull())
+                // The connection the handler left is ended: the server sees its end.
+                server.soTimeout = 5_000
+                assertEquals(-1, server.getInputStream().read(), "the connection was ended")
+                val next = async { getText(http) }
+                nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+                assertEquals("ok", (withTimeout(5.seconds) { next.await() } as CallResult.Ok).value)
+            } finally {
+                http.close()
+            }
+        }
+}
