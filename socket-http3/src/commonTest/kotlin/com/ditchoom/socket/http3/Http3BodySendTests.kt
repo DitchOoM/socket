@@ -6,7 +6,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -151,7 +150,7 @@ class Http3BodySendTests {
             // Keeps nothing, so every buffer HTTP/3 takes from it is a fresh allocation the factory counts.
             H3Stream.both(FakeStream(0, wire), BufferPool(maxPoolSize = 0, defaultBufferSize = 1, factory = memory), TransportConfig()),
         ) { fields ->
-            val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
+            val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
             BufferFactory.Default.allocate(size).also {
                 QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                 it.resetForRead()

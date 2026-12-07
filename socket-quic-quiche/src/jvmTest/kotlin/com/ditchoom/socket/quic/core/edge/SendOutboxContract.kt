@@ -186,7 +186,7 @@ abstract class SendOutboxContract {
     fun aValuePastTheBoundIsTooLargeWithTheBytesItNeedsAndNothingQueued() {
         val needed = VALUE_MAX_BYTES + 1
         assertEquals(needed, assertIs<Placed.TooLarge>(outbox.place(Unit, Filler(needed), WriteEnd.More)).needed)
-        val measured = outbox.place(Unit, Filler(needed, WireSize.BackPatch), WriteEnd.More)
+        val measured = outbox.place(Unit, Filler(needed, WireSize.Unknown), WriteEnd.More)
         assertEquals(needed, assertIs<Placed.TooLarge>(measured).needed, "a size found by encoding is the size needed")
         assertTrue(host.handed.isEmpty())
         assertEquals(0, drain().size)
@@ -282,5 +282,5 @@ private class Counting(
         context: com.ditchoom.buffer.codec.EncodeContext,
     ): com.ditchoom.buffer.codec.WireSize =
         com.ditchoom.buffer.codec.WireSize
-            .Exact(count)
+            .exact(count)
 }

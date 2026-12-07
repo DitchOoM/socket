@@ -3,7 +3,6 @@ package com.ditchoom.socket.transport
 import com.ditchoom.buffer.BufferOverflowException
 import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ByteSink
 import com.ditchoom.buffer.flow.ByteSinkStalledException
 import com.ditchoom.buffer.flow.Sender
@@ -259,10 +258,10 @@ class CodecSender<T>(
         // codec's wireSize, grow 4× on overflow (encode is deterministic, so re-encoding into a larger
         // buffer is safe), bounded to avoid pathological loops.
         var capacity =
-            when (val ws = codec.wireSize(message, encodeContext)) {
-                is WireSize.Exact -> ws.bytes
-                WireSize.BackPatch -> config.io.defaultBufferSize
-            }
+            codec.wireSize(message, encodeContext).fold(
+                { ws -> ws },
+                { config.io.defaultBufferSize },
+            )
         var attempts = 0
         while (true) {
             val buffer = bufferPool.allocate(capacity)

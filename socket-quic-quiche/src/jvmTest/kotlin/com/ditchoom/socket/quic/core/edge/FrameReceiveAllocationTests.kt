@@ -60,7 +60,7 @@ private object TickCodec : Codec<Tick> {
     override fun wireSize(
         value: Tick,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(HEADER + Long.SIZE_BYTES)
+    ): WireSize = WireSize.exact(HEADER + Long.SIZE_BYTES)
 
     override fun decode(
         buffer: ReadBuffer,

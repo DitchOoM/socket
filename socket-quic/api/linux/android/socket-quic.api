@@ -40,8 +40,8 @@ public final class com/ditchoom/socket/quic/Bytes : com/ditchoom/socket/quic/Siz
 	public synthetic fun encodedBytes (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun sizeHint (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
-	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/socket/quic/BytesKt {
@@ -3570,6 +3570,7 @@ public final class com/ditchoom/socket/quic/RangeWriter$DefaultImpls {
 	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;F)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;I)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;J)Lcom/ditchoom/buffer/WriteBuffer;
+	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;Lcom/ditchoom/buffer/ReadBuffer;II)V
 	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;S)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;[B)Lcom/ditchoom/buffer/WriteBuffer;
 	public static fun write (Lcom/ditchoom/socket/quic/RangeWriter;[BII)Lcom/ditchoom/buffer/WriteBuffer;
@@ -3842,12 +3843,12 @@ public final class com/ditchoom/socket/quic/ServerCertificateRefusalKt {
 
 public abstract interface class com/ditchoom/socket/quic/SizedEncoder : com/ditchoom/buffer/codec/Encoder {
 	public abstract fun encodedBytes (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public final class com/ditchoom/socket/quic/SizedEncoder$DefaultImpls {
 	public static fun sizeHint (Lcom/ditchoom/socket/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-	public static fun wireSize (Lcom/ditchoom/socket/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
+	public static fun wireSize-fFbuUVc (Lcom/ditchoom/socket/quic/SizedEncoder;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
 public abstract interface class com/ditchoom/socket/quic/StandbyLink {

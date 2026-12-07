@@ -64,10 +64,10 @@ internal class HeaderFirst<T>(
         value: T,
         context: EncodeContext,
     ): WireSize =
-        when (val size = inner.wireSize(value, context)) {
-            is WireSize.Exact -> WireSize.Exact(owed.bytes + size.bytes)
-            WireSize.BackPatch -> WireSize.BackPatch
-        }
+        inner.wireSize(value, context).fold(
+            { size -> WireSize.exact(owed.bytes + size) },
+            { WireSize.Unknown },
+        )
 
     override fun sizeHint(
         value: T,

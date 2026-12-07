@@ -251,7 +251,7 @@ object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     override fun wireSize(
         value: List<QpackHeaderField>,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(PREFIX_SIZE + value.sumOf { fieldLineSize(it) })
+    ): WireSize = WireSize.exact(PREFIX_SIZE + value.sumOf { fieldLineSize(it) })
 
     private fun fieldLineSize(field: QpackHeaderField): Int {
         QpackStaticTable.findExact(field.name, field.value)?.let {

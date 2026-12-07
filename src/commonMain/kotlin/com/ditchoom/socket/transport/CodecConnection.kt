@@ -6,7 +6,6 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ByteSinkStalledException
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadResult
@@ -428,10 +427,10 @@ class CodecConnection<T>(
         // re-encoding into a larger buffer produces the same bytes. Retries are
         // bounded to avoid pathological loops.
         var capacity =
-            when (val ws = codec.wireSize(message, encodeContext)) {
-                is WireSize.Exact -> ws.bytes
-                WireSize.BackPatch -> config.io.defaultBufferSize
-            }
+            codec.wireSize(message, encodeContext).fold(
+                { ws -> ws },
+                { config.io.defaultBufferSize },
+            )
         var attempts = 0
         while (true) {
             val buffer = bufferPool.allocate(capacity)

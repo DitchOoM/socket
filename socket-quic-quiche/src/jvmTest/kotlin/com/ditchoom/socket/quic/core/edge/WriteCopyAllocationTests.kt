@@ -268,5 +268,5 @@ private object Remaining : com.ditchoom.buffer.codec.Encoder<com.ditchoom.buffer
         context: com.ditchoom.buffer.codec.EncodeContext,
     ): com.ditchoom.buffer.codec.WireSize =
         com.ditchoom.buffer.codec.WireSize
-            .Exact(value.remaining())
+            .exact(value.remaining())
 }

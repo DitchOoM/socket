@@ -156,7 +156,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         override fun wireSize(
             value: Unit,
             context: EncodeContext,
-        ): WireSize = WireSize.BackPatch
+        ): WireSize = WireSize.Unknown
     }
 
     /** Writes two chunks' worth of bytes, then throws [failure]. */
@@ -175,6 +175,6 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
         override fun wireSize(
             value: Unit,
             context: EncodeContext,
-        ): WireSize = WireSize.BackPatch
+        ): WireSize = WireSize.Unknown
     }
 }

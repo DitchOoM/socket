@@ -6,7 +6,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicStreamId
@@ -80,10 +79,10 @@ internal class OneBufferOutbox(
     ): Placed {
         val context = EncodeContext.Empty
         var size =
-            when (val wire = encoder.wireSize(value, context)) {
-                is WireSize.Exact -> if (wire.bytes > VALUE_MAX_BYTES) return Placed.TooLarge(wire.bytes) else wire.bytes
-                is WireSize.BackPatch -> encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES)
-            }
+            encoder.wireSize(value, context).fold(
+                { wire -> if (wire > VALUE_MAX_BYTES) return Placed.TooLarge(wire) else wire },
+                { encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES) },
+            )
         while (true) {
             val bytes = host.bufferFactory.allocate(maxOf(size, 1))
             val room = minOf(bytes.capacity, VALUE_MAX_BYTES)

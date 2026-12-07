@@ -7,7 +7,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
@@ -266,7 +265,7 @@ class JvmHttp3EarlyDataTest {
                 QpackHeaderField(":authority", "localhost"),
                 QpackHeaderField(":path", request.path),
             ) + request.headers
-        val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         check(size < 64) { "a one-byte frame length is all this writes" }
         val out = BufferFactory.deterministic().allocate(2 + size)
         out.writeByte(0x01) // HEADERS

@@ -237,7 +237,7 @@ internal object QpackEncoderInstructionEncoder : Encoder<QpackEncoderInstruction
         value: QpackEncoderInstruction,
         context: EncodeContext,
     ): WireSize =
-        WireSize.Exact(
+        WireSize.exact(
             when (value) {
                 is QpackEncoderInstruction.SetCapacity -> QpackPrefixedInteger.encodedLength(value.capacity, prefixBits = 5)
                 is QpackEncoderInstruction.InsertWithNameRef ->
@@ -262,7 +262,7 @@ internal object QpackDecoderInstructionEncoder : Encoder<QpackDecoderInstruction
         value: QpackDecoderInstruction,
         context: EncodeContext,
     ): WireSize =
-        WireSize.Exact(
+        WireSize.exact(
             when (value) {
                 is QpackDecoderInstruction.SectionAck -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 7)
                 is QpackDecoderInstruction.StreamCancellation -> QpackPrefixedInteger.encodedLength(value.streamId.id, prefixBits = 6)

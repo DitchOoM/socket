@@ -104,7 +104,7 @@ object VarIntCodec : VariableLengthCodec<Long> {
     override fun wireSize(
         value: Long,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(encodedLength(value))
+    ): WireSize = WireSize.exact(encodedLength(value))
 
     /**
      * Reads a varint from [buffer] at its current position, advancing the

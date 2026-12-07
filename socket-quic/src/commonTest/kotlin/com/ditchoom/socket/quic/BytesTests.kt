@@ -43,7 +43,7 @@ class BytesTests {
     @Test
     fun itsSizeIsExactlyTheRemainingBytes() {
         val source = window(BufferFactory.Default)
-        assertEquals(WireSize.Exact(LIMIT - START), Bytes.wireSize(source, EncodeContext.Empty))
+        assertEquals(WireSize.exact(LIMIT - START), Bytes.wireSize(source, EncodeContext.Empty))
         assertEquals(LIMIT - START, Bytes.sizeHint(source, EncodeContext.Empty))
     }
 

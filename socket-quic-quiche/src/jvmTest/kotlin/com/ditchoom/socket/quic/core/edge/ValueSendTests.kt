@@ -54,7 +54,7 @@ class ValueSendTests {
     fun aValueOverTheBoundIsTooLargeQueuesNothingAndLeavesTheDirectionOpen() =
         withFramesServer { send, frames ->
             assertEquals<StreamSend>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.trySend(Unit, Filler(OVER)))
-            val counted = Filler(OVER + EXTRA, WireSize.BackPatch)
+            val counted = Filler(OVER + EXTRA, WireSize.Unknown)
             assertEquals<StreamSend>(NeverThis.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.trySend(Unit, counted))
             assertEquals<StreamWrite>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.send(Unit, Filler(OVER)))
             assertSame<StreamWrite>(StreamWrite.Written, send.send("after", Framed, SendEnd.Finish))
