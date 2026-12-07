@@ -1117,7 +1117,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: lsquic acknowledges our handshake flight but re-sends its lost Finished 1.8, 2.8 and 16.4 s apart; or exits 0 leaving a download empty while we answered every connection (runs 43604040594, 43609318908)",
+          "why": "peer: lsquic acknowledges our handshake flight but re-sends its lost Finished 1.8, 2.8 and 16.4 s apart; or exits 0 leaving a download empty while we answered every connection (runs 43604040594, 43609318908); or exits 0 leaving a download empty for the one connection on which the simulator delivered none of the 13 datagrams it sent after its first Initial, while we answered every other (run 47740678716)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -1126,6 +1126,10 @@
               },
               {
                 "kind": "peer-left-a-download-empty"
+              },
+              {
+                "kind": "peer-left-a-download-empty-on-a-connection-the-sim-cut",
+                "min_lost": 5
               }
             ]
           }

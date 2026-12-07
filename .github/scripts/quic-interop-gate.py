@@ -621,6 +621,40 @@ class PeerLeftADownloadEmpty:
         return NotMatched()
 
 
+class PeerLeftADownloadEmptyOnAConnectionTheSimCut:
+    """The peer's client exited 0 although the runner found downloads empty, exactly as many as our connections that
+    heard only the peer's first Initial: we answered its ClientHello, read every packet of its that reached us, and the
+    simulator delivered none of the at least min_lost datagrams the peer sent after that one; on every other connection
+    we answered a request. The peer reported success for files whose connections never got past its first packet."""
+
+    kind = "peer-left-a-download-empty-on-a-connection-the-sim-cut"
+
+    def __init__(self, fields):
+        self.min_lost = positive_int(self.kind, fields, "min_lost")
+
+    def cut(self, c):
+        wire = c.get("wire")
+        return (
+            wire is not None and c["fin_sent_streams"] == 0 and c["rx_packets"] == 1 and c["rx_initial_crypto"] > 0
+            and c["tx_crypto"] > 0 and wire["peer_packets_unread"] == 0
+            and wire["peer_sent_after_last_rx"] >= self.min_lost and wire["peer_delivered_after_last_rx"] == 0
+        )
+
+    def match(self, test_evidence, peer_role):
+        empty = test_evidence.get("runner", {}).get("empty_downloads", 0)
+        if peer_role != "client" or not empty or test_evidence.get("exits", {}).get(peer_role) != 0:
+            return NotMatched()
+        connections = test_evidence.get("connections", [])
+        cut = [c for c in connections if self.cut(c)]
+        if len(cut) == empty and all(c["fin_sent_streams"] > 0 for c in connections if c not in cut):
+            return Matched(
+                f"peer {peer_role} exited 0 with {empty} empty download(s); the simulator delivered none of "
+                f"{', '.join(str(c['wire']['peer_sent_after_last_rx']) for c in cut)} datagram(s) the peer sent after its "
+                f"first Initial on {', '.join(c.get('qlog', '?') for c in cut)}; we answered on the other {len(connections) - len(cut)}"
+            )
+        return NotMatched()
+
+
 class PeerHandshakeTimedOutHearingNothing:
     """The peer's client exited 0 while the runner found downloads missing, exactly as many as our connections on which
     the lsquic client's own log shows its handshake timer expiring with no packet received, while we had read its
@@ -1154,6 +1188,7 @@ SIGNATURES = {
         SimLostEveryDatagramToThePeer,
         SimLostEveryDatagramFromThePeer,
         PeerLeftADownloadEmpty,
+        PeerLeftADownloadEmptyOnAConnectionTheSimCut,
         PeerHandshakeTimedOutHearingNothing,
         PeerLeftARequestUnfinished,
         PeerRequestNeverArrived,
