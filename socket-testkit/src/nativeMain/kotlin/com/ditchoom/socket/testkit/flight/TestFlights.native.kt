@@ -104,3 +104,5 @@ internal actual fun testNameOf(site: Throwable): SiteName =
     outermostTestFrame(
         site.getStackTrace().mapNotNull { line -> FRAME.find(line)?.let { it.groupValues[1] to it.groupValues[2] } },
     )
+
+internal actual fun captureHeavyIds(): String = setting("CORE_CAPTURE_HEAVY")

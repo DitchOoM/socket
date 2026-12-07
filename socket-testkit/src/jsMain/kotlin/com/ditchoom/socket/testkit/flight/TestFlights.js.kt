@@ -25,3 +25,5 @@ internal actual fun platformTraces(): PlatformTraces = PlatformTraces.None
 internal actual fun isTestAbort(failure: Throwable): Boolean = false
 
 internal actual fun testNameOf(site: Throwable): SiteName = SiteName.Unread
+
+internal actual fun captureHeavyIds(): String = ""

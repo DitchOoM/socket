@@ -29,7 +29,8 @@ import kotlin.time.Duration.Companion.seconds
  * fast the host is, adds nothing to the loop's bytes per echo.
  *
  * Both echoes let the loop idle for the same time, once each, so the loop's bytes differ only by who answered the read;
- * an answer's state and result box (48 B per parked echo) do not fit in the margin.
+ * an answer's state and result box (48 B per parked echo) do not fit in the margin. The kinds alternate over [ROUNDS]
+ * rounds, so the loop's own time-driven idle allocation (about 31 B/echo on Windows) falls on both alike.
  */
 class ReadDeliveryAllocationTests {
     @Test
@@ -39,23 +40,32 @@ class ReadDeliveryAllocationTests {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())
                     val dispatcher = ArrayQueueDispatcher(CALLER_THREAD)
-                    val done = CompletableFuture<kotlin.Result<Pair<Double, Double>>>()
+                    val done = CompletableFuture<kotlin.Result<Pair<List<Double>, List<Double>>>>()
                     suspend {
                         val stream = client.connection.openStream()
                         val payload = payload()
                         val loop = threadId(client.loop.name)
-                        val parked = loopBytesPerEcho(loop) { parkedEcho(stream, payload) }
-                        val inPlace = loopBytesPerEcho(loop) { inPlaceEcho(stream, payload) }
+                        repeat(WARM_UP) {
+                            parkedEcho(stream, payload)
+                            inPlaceEcho(stream, payload)
+                        }
+                        val parked = ArrayList<Double>(ROUNDS)
+                        val inPlace = ArrayList<Double>(ROUNDS)
+                        repeat(ROUNDS) {
+                            parked += loopBytesPerEcho(loop) { parkedEcho(stream, payload) }
+                            inPlace += loopBytesPerEcho(loop) { inPlaceEcho(stream, payload) }
+                        }
                         parked to inPlace
                     }.startCoroutine(Continuation(dispatcher + Job()) { done.complete(it) })
                     val (parked, inPlace) = done.get(120, TimeUnit.SECONDS).getOrThrow()
                     client.connection.close(QuicError.NoError)
                     dispatcher.close()
-                    println("[core read delivery allocation] loop %.1f B/echo parked, %.1f B/echo in place".format(parked, inPlace))
+                    val rounds = "parked ${perRound(parked)}; in place ${perRound(inPlace)}"
+                    println("[core read delivery allocation] loop B/echo per round: $rounds")
                     assertTrue(
-                        parked <= inPlace + MORE_AT_MOST,
-                        "loop %.1f B/echo when the read waited parked, %.1f when it found its bytes (parked more by at most %d)"
-                            .format(parked, inPlace, MORE_AT_MOST),
+                        parkedWithinMargin(parked, inPlace),
+                        "loop %.1f B/echo at least when the read waited parked, %.1f when it found its bytes (parked more by at most %.0f); %s"
+                            .format(parked.min(), inPlace.min(), PARKED_MORE_AT_MOST, rounds),
                     )
                 }
             }
@@ -97,11 +107,12 @@ class ReadDeliveryAllocationTests {
         echo: suspend () -> Unit,
     ): Double {
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        repeat(WARM_UP) { echo() }
         val before = threads.getThreadAllocatedBytes(loop)
         repeat(ECHOES) { echo() }
         return (threads.getThreadAllocatedBytes(loop) - before).toDouble() / ECHOES
     }
+
+    private fun perRound(bytes: List<Double>): String = bytes.joinToString { "%.1f".format(it) }
 
     private fun payload(): PlatformBuffer =
         BufferFactory.network().allocate(PAYLOAD).apply {
@@ -120,8 +131,8 @@ class ReadDeliveryAllocationTests {
         const val CALLER_THREAD = "read-delivery-caller"
         const val PAYLOAD = 64
         const val WARM_UP = 1_000
-        const val ECHOES = 2_000
+        const val ROUNDS = 8
+        const val ECHOES = 300
         const val IDLE_MILLIS = 1L
-        const val MORE_AT_MOST = 4
     }
 }

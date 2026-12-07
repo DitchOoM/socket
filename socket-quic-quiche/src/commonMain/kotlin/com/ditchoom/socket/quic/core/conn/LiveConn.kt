@@ -65,8 +65,16 @@ private class RingAsk(
     }
 
     override fun gone(end: ConnEnd) {
-        answer.store(LiveRead.Answered("ended ${end::class.simpleName} before its ring was read: op trail only", ops))
+        answer.store(LiveRead.Answered("ended (${end.describe()}) before its ring was read: op trail only", ops))
     }
 }
 
-private fun nameOf(life: Life): String = life::class.simpleName.orEmpty()
+/** The connection's state for a live read, with its end in full once it has one: `Lingering (peer: transport …)`. */
+private fun nameOf(life: Life): String =
+    when (life) {
+        is Life.Running -> "Running"
+        is Life.Flushing -> "Flushing (${life.end.describe()})"
+        is Life.Handed -> "Handed (${life.end.describe()})"
+        is Life.Lingering -> "Lingering (${life.end.describe()})"
+        is Life.Ended -> "Ended (${life.end.describe()})"
+    }

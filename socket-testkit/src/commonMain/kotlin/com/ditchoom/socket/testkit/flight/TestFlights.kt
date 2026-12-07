@@ -69,10 +69,14 @@ sealed interface EvidenceWritten {
             get() {
                 val loops = files.filterIsInstance<WrittenFile.Loop>().map { it.holds }
                 val running = files.filterIsInstance<WrittenFile.LiveLoop>().map { it.holds }
+                val ends = files.filterIsInstance<WrittenFile.Trace>().map { "${it.label}: ${it.holds}" }
+                val packets = files.count { it is WrittenFile.Packets }
                 val named = files.take(NAMED_FILES).joinToString("\n  ") { "${it.path} (${it.holds})" }
                 val more = files.size - NAMED_FILES
                 return (if (loops.isEmpty()) "" else "loops stopped: ${loops.joinToString()}\n") +
                     (if (running.isEmpty()) "" else "loops not stopped at the failure: ${running.joinToString()}\n") +
+                    (if (ends.isEmpty()) "" else "connections ended (${ends.size}):\n  ${ends.joinToString("\n  ")}\n") +
+                    (if (packets == 0) "" else "heavy capture: on (an earlier red here named no cause), $packets packet dump(s)\n") +
                     "flight recordings (${files.size} files):\n  $named" + if (more > 0) "\n  and $more more beside them" else ""
             }
     }
@@ -98,9 +102,10 @@ internal sealed interface WrittenFile {
     /** What the file holds, as a failure message names it. */
     val holds: String
 
-    /** A connection's flight recording; [holds] names how the connection ended. */
+    /** A connection's flight recording, [label] its name in the bundle; [holds] names how the connection ended, in full. */
     class Trace(
         override val path: String,
+        val label: String,
         override val holds: String,
     ) : WrittenFile
 
@@ -187,6 +192,13 @@ internal sealed interface WrittenFile {
         override val path: String,
     ) : WrittenFile {
         override val holds: String get() = "heap dump"
+    }
+
+    /** A connection's datagrams as a hex dump for `text2pcap`, written for a test under the heavy capture. */
+    class Packets(
+        override val path: String,
+    ) : WrittenFile {
+        override val holds: String get() = "datagrams for text2pcap (heavy capture)"
     }
 
     /** A qlog file or TLS key log the platform wrote while the test ran. */
@@ -873,7 +885,17 @@ object TestFlights {
         for (trace in traces) {
             val path = "$directory/$stem.${trace.label}.trace"
             if (!writeTextFile(path, linesOf(trace.events))) return EvidenceWritten.Unwritable(directory)
-            files += WrittenFile.Trace(path, trace.holds)
+            files += WrittenFile.Trace(path, trace.label, trace.holds)
+        }
+        when (captureOf(test)) {
+            is Capture.Normal -> Unit
+            is Capture.Heavy ->
+                for (trace in traces) {
+                    val dump = packetDumpOf(trace.label, trace.events) ?: continue
+                    val path = "$directory/$stem.${trace.label}.packets.txt"
+                    if (!writeTextFile(path, dump)) return EvidenceWritten.Unwritable(directory)
+                    files += WrittenFile.Packets(path)
+                }
         }
         return EvidenceWritten.Files(files)
     }

@@ -78,10 +78,22 @@ jobs:
           echo "Pinned:   quiche=$pinned_quiche  liburing=$pinned_liburing"
 
           # --- Latest upstream. quiche release tags are bare (e.g. 0.29.2).
-          latest_quiche=$(gh api repos/cloudflare/quiche/releases/latest --jq '.tag_name' 2>/dev/null || echo "")
+          # gh prints a failed request's body on stdout, which must never read as a release: an unanswered request
+          # leaves the version empty (no finding) and says so.
+          latest_tag() {
+            local tag
+            tag=$(gh api "repos/$1/releases/latest" --jq '.tag_name' 2>/dev/null) || tag=""
+            case "$tag" in
+              *[0-9]* ) case "$tag" in *[!A-Za-z0-9._-]*) tag="" ;; esac ;;
+              *) tag="" ;;
+            esac
+            [ -n "$tag" ] || echo "::warning title=Upstream unread::$1's latest release could not be read; no finding for it this run" >&2
+            echo "$tag"
+          }
+          latest_quiche=$(latest_tag cloudflare/quiche)
           # liburing release tags are prefixed `liburing-X.Y` — strip the prefix
           # so it compares against the bare `2.15` in the catalog.
-          latest_liburing_tag=$(gh api repos/axboe/liburing/releases/latest --jq '.tag_name' 2>/dev/null || echo "")
+          latest_liburing_tag=$(latest_tag axboe/liburing)
           latest_liburing=${latest_liburing_tag#liburing-}
           echo "Upstream: quiche=$latest_quiche  liburing=$latest_liburing"
 

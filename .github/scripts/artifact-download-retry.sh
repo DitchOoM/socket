@@ -30,10 +30,11 @@ log="$(mktemp "${RUNNER_TEMP:-/tmp}/artifact-download.XXXXXX.log")"
 trap 'rm -f "$log"' EXIT
 
 # Not Found is an answer about the artifact, unless this run's listing names it: then the service is lagging its own
-# listing, as it did 3.5 s after an upload finalized (run 44967402750).
+# listing, as it did 3.5 s after an upload finalized (run 44967402750). A listing that fails answers nothing (gh prints
+# the error body on stdout), so the artifact may exist: that counts as listed, and the download is tried again.
 listed() {
   local count
-  count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts?name=${name}" --jq '.total_count' 2>/dev/null)"
+  count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/artifacts?name=${name}" --jq '.total_count' 2>/dev/null)" || return 0
   [ "${count:-0}" -gt 0 ] 2>/dev/null
 }
 

@@ -512,6 +512,11 @@ jobs:
       # still gets its turn. 52 is the longest healthy run seen (43 min on the 2026-11-11 slow runners)
       # plus margin; see the action for why this is a watchdog and not a step-level timeout-minutes.
       # Started after the wait, so the budget counts this job's own work only.
+      # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
+      # capture's start, which samples faster when it is.
+      - uses: ./.github/actions/capture-escalation
+        with:
+          artifact: test-reports-apple-kn-${{ strategy.job-index }}
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
@@ -810,6 +815,11 @@ jobs:
       # Marker for the capture window, and a watchdog that jcmd-dumps the Gradle test worker at 15
       # minutes. It does NOT kill: this step's own 20-minute timeout ends it and leaves the job its
       # last 10 minutes for the capture, so the stacks are taken before that kill.
+      # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
+      # capture's start, which samples faster when it is.
+      - uses: ./.github/actions/capture-escalation
+        with:
+          artifact: test-reports-apple-jvm-${{ matrix.backend.slug }}
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
@@ -912,6 +922,7 @@ jobs:
           title: "JVM quiche (${{ matrix.backend.name }})"
           artifact: test-reports-apple-jvm-${{ matrix.backend.slug }}
           status: ${{ job.status }}
+          gradle-args: ${{ matrix.backend.args }}
           skip-inventory: "false"
 
   # ── Stage 2c: link the macosArm64 test binaries for the integration job ──────────────────────

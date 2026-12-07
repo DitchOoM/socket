@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** A recorded body: kept while it runs, written and named only when the outermost one fails. */
 class TestFlightsTests {
     private val directory = Files.createTempDirectory("flights").toFile()
-    private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.lane", "quic.qlog.dir")
+    private val settings = listOf("core.flight.dir", "core.flight.root", "core.flight.lane", "quic.qlog.dir", "core.capture.heavy")
     private val before = settings.associateWith { System.getProperty(it) }
 
     @BeforeTest
@@ -81,6 +81,92 @@ class TestFlightsTests {
         for (path in files.paths) assertTrue(path in failure.message.orEmpty(), "the failure names $path")
         assertTrue(File(files.paths[2]).readText().contains("client-closed"))
         assertTrue(File(files.paths[3]).readText().contains("server-closed"))
+    }
+
+    /**
+     * Every connection's end is named in full in the failure, the file list's cut notwithstanding: the end is kept beside
+     * the recording, never only inside a ring that may have wrapped past the close.
+     */
+    @Test
+    fun theFailureNamesEveryConnectionsEndInFullEvenPastTheNamedFiles() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    for (n in 0 until 12) {
+                        FlightEvidence.add(
+                            EndedFlight(
+                                FlightSide.Client,
+                                emptyList(),
+                                "peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason \"n$n\"",
+                            ),
+                        )
+                    }
+                    throw IllegalStateException("planted")
+                }
+            }
+        val message = failure.message.orEmpty()
+        assertTrue("connections ended (12):" in message, message)
+        for (n in 0 until 12) {
+            assertTrue("client-$n: peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason \"n$n\"" in message, message)
+        }
+    }
+
+    /**
+     * A test the lane escalated (its last red named no cause) writes each connection's datagrams for text2pcap beside its
+     * recording, and its failure says it ran under the heavy capture; any other test writes none.
+     */
+    @Test
+    fun anEscalatedTestWritesItsDatagramsForAPacketCaptureAndSaysSo() {
+        val method = "anEscalatedTestWritesItsDatagramsForAPacketCaptureAndSaysSo"
+        System.setProperty("core.capture.heavy", "some.Other.test,com.ditchoom.socket.testkit.flight.TestFlightsTests.$method[jvm]")
+        val path =
+            com.ditchoom.socket.testkit.trace
+                .TracePath(4, 4433, 0L, 0x7f000001L)
+        val events =
+            listOf(
+                TraceEvent.DgramOut(1.milliseconds, 18, path, "c0000000010102030405060708090a0b0c0d"),
+                TraceEvent.DgramIn(2500.milliseconds, 3, path, "abcdef"),
+            )
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    FlightEvidence.add(EndedFlight(FlightSide.Client, events, "peer: application 0x1, no reason"))
+                    throw IllegalStateException("planted")
+                }
+            }
+        val dump = File("${directory.path}/TestFlightsTests/$method.client-0.packets.txt")
+        assertTrue(dump.path in assertIs<EvidenceWritten.Files>(failure.evidence).paths, "${failure.evidence}")
+        assertEquals(
+            listOf(
+                "O 00:00:00.001000",
+                "000000 c0 00 00 00 01 01 02 03 04 05 06 07 08 09 0a 0b",
+                "000010 0c 0d",
+                "",
+                "I 00:00:02.500000",
+                "000000 ab cd ef",
+                "",
+            ),
+            dump.readLines().filterNot { it.startsWith("#") },
+        )
+        assertTrue("heavy capture: on" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun aTestTheLaneDidNotEscalateWritesNoDatagrams() {
+        System.setProperty("core.capture.heavy", "some.Other.test")
+        val path =
+            com.ditchoom.socket.testkit.trace
+                .TracePath(4, 4433, 0L, 0x7f000001L)
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    FlightEvidence.add(EndedFlight(FlightSide.Client, listOf(TraceEvent.DgramIn(1.milliseconds, 1, path, "ab")), "x"))
+                    throw IllegalStateException("planted")
+                }
+            }
+        val paths = assertIs<EvidenceWritten.Files>(failure.evidence).paths
+        assertTrue(paths.none { it.endsWith(".packets.txt") }, "$paths")
+        assertTrue("heavy capture" !in failure.message.orEmpty(), failure.message)
     }
 
     @Test

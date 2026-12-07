@@ -1,0 +1,54 @@
+name: "Capture escalation"
+description: >-
+  Restore this lane's capture escalation file (written by the test-summary action of the lane's last run) and hand its
+  test ids to Gradle as CORE_CAPTURE_HEAVY, so a test whose last red named no cause runs with the heavy capture. Call
+  it before the lane's Gradle test step, with the same artifact (or title) the lane's test-summary step is given.
+
+# The file and its rules are .github/scripts/junit-summary.py's (its docstring); this only moves it. The cache key holds
+# the lane and the branch, so a lane only ever reads its own branch's escalations.
+
+inputs:
+  artifact:
+    description: "The lane's test-summary artifact input (its lane key)."
+    required: false
+    default: ""
+  title:
+    description: "The lane's test-summary title, the lane key when artifact is empty."
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Name the lane's escalation
+      id: key
+      shell: bash
+      env:
+        ARTIFACT: ${{ inputs.artifact }}
+        TITLE: ${{ inputs.title }}
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        lane=$(printf '%s' "${ARTIFACT:-$TITLE}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.-' '-')
+        branch=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')
+        echo "prefix=capture-escalation-$lane-$branch-" >> "$GITHUB_OUTPUT"
+    - name: Restore the lane's escalation
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/capture-escalation
+        key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    - name: Hand the escalated tests to Gradle
+      shell: bash
+      run: |
+        set +e
+        py=python3
+        command -v "$py" >/dev/null 2>&1 || py=python
+        file="$RUNNER_TEMP/capture-escalation/capture-escalation.json"
+        ids=$("$py" -I "$GITHUB_ACTION_PATH/../../scripts/junit-summary.py" --heavy-ids "$file")
+        if [ -n "$ids" ]; then
+          echo "CORE_CAPTURE_HEAVY=$ids" >> "$GITHUB_ENV"
+          echo "::notice title=Capture escalation::heavy capture on for: $ids (their last red here named no cause)"
+        else
+          echo "No escalated test on this lane: every test runs with the normal capture."
+        fi
+        exit 0

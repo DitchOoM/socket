@@ -31,8 +31,12 @@ TOTAL_CAP_KB="${CAPTURE_TOTAL_CAP_KB:-46080}"          # 45 MB: the whole artifa
 SAMPLE_SECONDS="${CAPTURE_SAMPLE_SECONDS:-5}"
 MAX_PIDS=6
 RING_CAP_BYTES="${CAPTURE_RING_CAP_BYTES:-20971520}"          # 20 MB of ring per job, compressed, newest kept
-RING_SAMPLE_INTERVAL="${CAPTURE_RING_SAMPLE_INTERVAL:-5}"     # seconds between `sample <pid> 1` snapshots
-RING_SAMPLE_KEEP="${CAPTURE_RING_SAMPLE_KEEP:-10}"            # the last ~50 s of snapshots
+# A lane with an escalated test (CORE_CAPTURE_HEAVY, .github/actions/capture-escalation) samples at the high rate.
+if [ -n "${CORE_CAPTURE_HEAVY:-}" ]; then ring_default_interval=1 ring_default_keep=40; else ring_default_interval=5 ring_default_keep=10; fi
+RING_SAMPLE_INTERVAL="${CAPTURE_RING_SAMPLE_INTERVAL:-$ring_default_interval}" # seconds between `sample <pid> 1` snapshots
+RING_SAMPLE_KEEP="${CAPTURE_RING_SAMPLE_KEEP:-$ring_default_keep}"             # the last ~50 s of snapshots
+RING_FREEZE_KEEP="${CAPTURE_RING_FREEZE_KEEP:-4}"             # failures whose pre-failure window is kept
+FLIGHT_ROOT="${CAPTURE_FLIGHT_ROOT:-${GITHUB_WORKSPACE:-$PWD}}" # where modules' build/core-flight directories are
 RING_XCTRACE_WINDOW="${CAPTURE_RING_XCTRACE_WINDOW:-30}"      # seconds per Time Profiler recording
 RING_XCTRACE_KEEP="${CAPTURE_RING_XCTRACE_KEEP:-2}"           # recordings kept (the last ~60 s)
 RING_XCTRACE_SAVE_WAIT="${CAPTURE_RING_XCTRACE_SAVE_WAIT:-45}" # xctrace needs this long to save a stopped recording
@@ -192,7 +196,8 @@ watch() { # <dir> <budget-minutes> <kill>
   fi
   echo "$(date -u) budget of ${budget} min reached with test processes alive; dumping stacks" >"$dir/watchdog.log"
   dump_stacks "$dir/hang" >>"$dir/watchdog.log" 2>&1
-  touch "$dir/watchdog-fired"
+  # What collect words its verdict by: whether this watchdog ended the step, and its budget.
+  echo "kill=$kill budget=$budget" >"$dir/watchdog-fired"
   if [ "$kill" = "1" ]; then
     # Now that the stacks exist, end the step so the job keeps time to run the capture and upload
     # steps. A job-level timeout would cancel it with neither.
@@ -219,8 +224,35 @@ watch() { # <dir> <budget-minutes> <kill>
 #            ~12 s, during which nothing is recorded: the ring has a blind spot after each window.
 #
 # Both attach to the exact-name K/N test binary ($NATIVE_NAME); a JVM test worker has JFR instead.
+#
+# The sample ring also keeps, per snapshot, every thread's state and CPU time (`ps -M`) and the process's memory
+# (`ps -o rss,vsz`; Kotlin/Native's GC runs on the process's own threads, so a collection shows as its GC thread
+# running), and in ticks.log each snapshot's start and end time: a gap there is a stretch the whole process was held.
+# A failed test's failure file appearing under a build/core-flight freezes the ring as it stands into
+# frozen-<n>-<test>/: the window BEFORE the failure, which the rolling ring would otherwise overwrite while later
+# tests run. At most RING_FREEZE_KEEP failures are frozen.
+
+# New failure files since the last look: the window of each is frozen, newest first, at most RING_FREEZE_KEEP all told.
+freeze_on_failures() { # <pid dir>
+  local d="$1" seen="$1/.failures-seen" frozen n f name
+  touch "$seen"
+  for f in "$FLIGHT_ROOT"/build/core-flight/*/*.failure.txt "$FLIGHT_ROOT"/*/build/core-flight/*/*.failure.txt; do
+    [ -f "$f" ] || continue
+    grep -qxF -- "$f" "$seen" && continue
+    echo "$f" >>"$seen"
+    n=$(find "$d" -maxdepth 1 -type d -name 'frozen-*' | wc -l | tr -d ' ')
+    [ "$n" -ge "$RING_FREEZE_KEEP" ] && { echo "ring: $f not frozen, $RING_FREEZE_KEEP windows kept already"; continue; }
+    name=$(printf '%s' "$(basename "$f" .failure.txt)" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-80)
+    frozen=$(printf '%s/frozen-%02d-%s' "$d" "$((n + 1))" "$name")
+    mkdir -p "$frozen"
+    cp "$d"/sample-*.txt "$d"/threads-*.txt "$d"/ticks.log "$frozen"/ 2>/dev/null
+    echo "failure file: $f (written $(date -u -r "$f" '+%H:%M:%S' 2>/dev/null)); frozen at $(date -u '+%H:%M:%S')" >"$frozen/FROZEN.txt"
+    echo "ring: froze the window before $f"
+  done
+}
+
 ring_pid_loop() { # <ringdir> <pid> <mode>
-  local d="$1/pid-$2" pid="$2" mode="$3" seq=0 f
+  local d="$1/pid-$2" pid="$2" mode="$3" seq=0 f began
   mkdir -p "$d"
   while kill -0 "$pid" 2>/dev/null; do
     [ -e "$1/stop" ] && return 0
@@ -228,8 +260,17 @@ ring_pid_loop() { # <ringdir> <pid> <mode>
     f=$(printf '%s/%s-%06d' "$d" "$mode" "$seq")
     case "$mode" in
       sample)
+        began=$(date -u '+%H:%M:%S')
+        {
+          echo "# $(date -u '+%Y-%m-%dT%H:%M:%SZ') pid $pid: memory, then every thread's state (R running, S sleeping, U uninterruptible, T stopped) and CPU time"
+          ps -o pid,rss,vsz,state,%cpu,time -p "$pid" 2>&1
+          ps -M -p "$pid" 2>&1
+        } >"$d/threads-$(printf '%06d' "$seq").txt"
         bounded 20 sample "$pid" 1 -file "$f.txt" >/dev/null 2>&1 || rm -f "$f.txt"
+        echo "$seq $began $(date -u '+%H:%M:%S')" >>"$d/ticks.log"
         ls -t "$d"/sample-*.txt 2>/dev/null | tail -n +$((RING_SAMPLE_KEEP + 1)) | while IFS= read -r old; do rm -f "$old"; done
+        ls -t "$d"/threads-*.txt 2>/dev/null | tail -n +$((RING_SAMPLE_KEEP + 1)) | while IFS= read -r old; do rm -f "$old"; done
+        freeze_on_failures "$d"
         sleep "$RING_SAMPLE_INTERVAL" ;;
       xctrace)
         # --no-prompt: never ask. A window that ends because the process died saves a final partial one.
@@ -268,8 +309,12 @@ collect_ring() { # <dir> <out>
   while pgrep -f "xctrace record --template" >/dev/null 2>&1 && [ "$waited" -lt "$RING_XCTRACE_SAVE_WAIT" ]; do sleep 2; waited=$((waited + 2)); done
   pkill -f "xctrace record --template" 2>/dev/null
   mkdir -p "$out"
-  for t in $(ls -td "$rd"/pid-*/xctrace-*.trace "$rd"/pid-*/sample-*.txt 2>/dev/null); do
-    name="$(basename "$(dirname "$t")")-$(basename "$t")"
+  # The windows frozen at failures first: they are what the rolling ring could not keep.
+  for t in $(ls -d "$rd"/pid-*/frozen-*/* 2>/dev/null) $(ls -td "$rd"/pid-*/xctrace-*.trace "$rd"/pid-*/sample-*.txt "$rd"/pid-*/threads-*.txt "$rd"/pid-*/ticks.log 2>/dev/null); do
+    case "$t" in
+      */frozen-*/*) name="$(basename "$(dirname "$(dirname "$t")")")-$(basename "$(dirname "$t")")-$(basename "$t")" ;;
+      *) name="$(basename "$(dirname "$t")")-$(basename "$t")" ;;
+    esac
     case "$t" in
       *.trace)
         [ -d "$t/Trace1.run" ] || { echo "ring: $name is not a finished recording (the save was cut short), skipped"; continue; }
@@ -294,6 +339,9 @@ Timeline ring of a test process (the minutes before the job failed).
   pid-*-xctrace-*.tar.zst  Time Profiler recordings: `zstd -dc x.tar.zst | tar -xf -` then `open x.trace` (Instruments),
                      or `xcrun xctrace export --input x.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]'`
   pid-*-sample-*.txt.gz    `sample <pid> 1` snapshots, oldest first by the number in the name: gunzip -c, then read "Call graph:"
+  pid-*-threads-*.txt.gz   the same moments: the process's memory and every thread's state and CPU time (`ps -M`)
+  pid-*-ticks.log.gz       each snapshot's number, start and end (UTC): a gap longer than the interval is the process held
+  pid-*-frozen-NN-<test>-* the ring as it stood when <test>'s failure file appeared: the window before that failure
 A hot frame in every snapshot, or a thread parked in the same frame across all of them, is the stall.
 TXT
   fi
@@ -346,7 +394,10 @@ PREDICATE='(process CONTAINS "test.kexe") OR (process == "java") OR (process IN 
 # nothing fails the step.
 TEST_PROGRESS_LOG="${CAPTURE_TEST_PROGRESS_LOG:-}"
 budget_message() { # <hang dir> <capture dir>
-  local hang="$1" dir="$2" log line state age last unfinished
+  local hang="$1" dir="$2" log line state age last unfinished fired kill budget
+  fired="$(cat "$dir/watchdog-fired" 2>/dev/null)"
+  kill="${fired#kill=}"; kill="${kill%% *}"
+  budget="${fired#* budget=}"
   log="${TEST_PROGRESS_LOG:-$(dirname "$dir")/gradle-test-step.log}"
   line=""
   if [ -s "$log" ] && command -v python3 >/dev/null 2>&1; then
@@ -360,6 +411,10 @@ budget_message() { # <hang dir> <capture dir>
       unfinished="${line#*unfinished=}"
       case "$state" in
         progressing)
+          if [ "$kill" = "0" ]; then
+            echo "::warning title=Past the watchdog budget::tests were still running normally when the ${budget} min budget passed; this lane's watchdog does not end the step, so the step ended on its own and its failures are in the test results. Stacks taken at the budget are in $hang (sample-*.txt, jvm-threads-*.txt)"
+            return
+          fi
           echo "::error title=Out of time, tests progressing::the step budget ended while tests were still running normally: the last test event was ${age} s before this check (${last}); unfinished test: ${unfinished}. This is the budget, not a hang. Stacks taken at the watchdog are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
         silent)
           echo "::error title=Hang watchdog::a test process was still running at the budget and no test started or finished for ${age} s (last event: ${last}); unfinished test: ${unfinished}. Its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;

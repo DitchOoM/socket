@@ -168,7 +168,7 @@ internal class ConnFlight(
                     QuicRole.Client -> FlightSide.Client
                     QuicRole.Server -> FlightSide.Server
                 }
-            FlightEvidence.add(EndedFlight(side, events, end::class.simpleName.orEmpty()))
+            FlightEvidence.add(EndedFlight(side, events, end.describe()))
         }
     }
 

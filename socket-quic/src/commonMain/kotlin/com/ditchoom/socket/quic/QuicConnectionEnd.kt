@@ -200,19 +200,79 @@ val QuicConnectionEnd.quicError: QuicError
         }
 
 /**
- * A short rendering of an end for a log line, its group first: `peer: ProtocolViolation (0xa)`, `local: …`,
- * `network: Lost`. The trace recorder writes the same for a closed connection. Never a parse target.
+ * A rendering of an end for a log line or a failure bundle, its group first, with everything the end carries:
+ * `peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason "bad"`, `peer: application 0x10c, no reason`,
+ * `local: …`, `network: Lost`. The trace recorder writes the same for a closed connection. Never a parse target.
  */
 fun QuicConnectionEnd.describe(): String =
     when (this) {
-        is QuicConnectionEnd.ByASide.ByPeerTransport -> "peer: ${error.describe()}"
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> "peer: ${QuicError.ApplicationError(code.value).describe()}"
+        is QuicConnectionEnd.ByASide.ByPeerTransport -> "peer: transport ${error.describe()}, ${frame.describe()}, ${reasonOf(reason)}"
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> "peer: application $code, ${reasonOf(reason)}"
         is QuicConnectionEnd.ByASide.ByLocal -> "local: ${error.describe()}"
         is QuicConnectionEnd.TimedOut -> "timed out: $this"
         is QuicConnectionEnd.Network -> "network: $this"
         is QuicConnectionEnd.Refused -> "refused: $this"
         is QuicConnectionEnd.OurFailure -> "our failure: $this"
         is QuicConnectionEnd.Lifecycle -> "lifecycle: $this"
+    }
+
+/** The blamed frame for a log line: `frame CRYPTO (0x6)`, `frame 0x99`, or `no frame named`. */
+private fun QuicCloseFrameType.describe(): String =
+    when (this) {
+        is QuicCloseFrameType.NotNamed -> "no frame named"
+        is QuicCloseFrameType.Named ->
+            when (val name = frameNameOf(type)) {
+                null -> "frame 0x${type.toString(16)}"
+                else -> "frame $name (0x${type.toString(16)})"
+            }
+    }
+
+/** RFC 9000 §19 and RFC 9221's frame type names. */
+private fun frameNameOf(type: Long): String? =
+    when (type) {
+        0x00L -> "PADDING"
+        0x01L -> "PING"
+        0x02L, 0x03L -> "ACK"
+        0x04L -> "RESET_STREAM"
+        0x05L -> "STOP_SENDING"
+        0x06L -> "CRYPTO"
+        0x07L -> "NEW_TOKEN"
+        in 0x08L..0x0fL -> "STREAM"
+        0x10L -> "MAX_DATA"
+        0x11L -> "MAX_STREAM_DATA"
+        0x12L, 0x13L -> "MAX_STREAMS"
+        0x14L -> "DATA_BLOCKED"
+        0x15L -> "STREAM_DATA_BLOCKED"
+        0x16L, 0x17L -> "STREAMS_BLOCKED"
+        0x18L -> "NEW_CONNECTION_ID"
+        0x19L -> "RETIRE_CONNECTION_ID"
+        0x1aL -> "PATH_CHALLENGE"
+        0x1bL -> "PATH_RESPONSE"
+        0x1cL, 0x1dL -> "CONNECTION_CLOSE"
+        0x1eL -> "HANDSHAKE_DONE"
+        0x30L, 0x31L -> "DATAGRAM"
+        else -> null
+    }
+
+/** A peer's reason phrase for a log line: quoted, its quotes and control characters escaped, or `no reason`. */
+private fun reasonOf(reason: String): String =
+    if (reason.isEmpty()) {
+        "no reason"
+    } else {
+        buildString {
+            append("reason \"")
+            for (c in reason) {
+                when {
+                    c == '"' || c == '\\' -> append('\\').append(c)
+                    c == '\n' -> append("\\n")
+                    c == '\r' -> append("\\r")
+                    c == '\t' -> append("\\t")
+                    c < ' ' -> append("\\u").append(c.code.toString(16).padStart(4, '0'))
+                    else -> append(c)
+                }
+            }
+            append('"')
+        }
     }
 
 /**

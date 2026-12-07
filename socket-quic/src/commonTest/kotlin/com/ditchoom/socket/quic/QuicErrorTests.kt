@@ -238,7 +238,7 @@ class QuicErrorTests {
         // The error alone cannot tell them apart, which is why it is not the thing to branch on.
         assertEquals(byPeer.quicError, byLocal.quicError)
         // The rendering says the side too, so a device log line is self-sufficient.
-        assertEquals("connection closed [peer: ProtocolViolation (0xa)]", byPeer.message)
+        assertEquals("connection closed [peer: transport ProtocolViolation (0xa), no frame named, no reason]", byPeer.message)
         assertEquals("connection closed [local: ProtocolViolation (0xa)]", byLocal.message)
     }
 

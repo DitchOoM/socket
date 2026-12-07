@@ -129,3 +129,5 @@ internal actual fun dumpHeap(
                 }
             }
     }
+
+internal actual fun captureHeavyIds(): String = jvmSetting("core.capture.heavy", "CORE_CAPTURE_HEAVY")

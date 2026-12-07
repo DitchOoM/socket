@@ -106,7 +106,8 @@ assert d["schema"] == 1 and d["verdict"] == "failed" and d["lane"] == "Linux-X64
 assert d["totals"] == {"passed": 5, "failed": 2, "skipped": 2, "flaky": 1, "seconds": 5.1}, d["totals"]
 f = d["failures"][0]
 assert f["id"] == "com.ditchoom.socket.EchoTests.echoesLarge" and f["task"] == "jvmTest" and f["artifact"] == "test-reports-jvm"
-assert set(f) == {"id", "module", "task", "lane", "message_head", "artifact", "rerun", "evidence"}
+assert set(f) == {"id", "module", "task", "lane", "message_head", "artifact", "rerun", "evidence", "cause", "cause_detail", "heavy"}
+assert f["cause"] == "unnamed" and f["heavy"] is False, f
 assert d["failures_omitted"] == 0
 e = f["evidence"][0]
 assert e == {"kind": "flight", "artifact": "core-flight-linux-x64", "artifact_url": "https://github.com/o/r/actions/runs/9/artifacts/12", "path": "mod-a/build/core-flight/EchoTests-echoesLarge.trace"}, e
@@ -116,6 +117,51 @@ PY
 else
   fail=$((fail + 1)); echo "FAIL json record"
 fi
+
+# A rerun carries the job's Gradle arguments and the failure's own [REPRO] ones (env first); a typed end with its code
+# or a crash report names the cause, anything else puts the test on the lane's escalation file, which counts its
+# greens and clears it after --clear-after of them.
+esc="$tmp/esc"
+mkdir -p "$esc/m/build/test-results/jvmTest"
+cat >"$esc/m/build/test-results/jvmTest/TEST-Canary.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="p.Canary" tests="3" failures="2" errors="0" time="1">
+  <testcase name="ended" classname="p.Canary" time="0.1"><failure message="m">java.lang.AssertionError: canary
+connections ended (1):
+  client-0: peer: application 0x1ab, no reason
+[REPRO] -Dquic.seed=71
+[REPRO] CORE_FLIGHT_STALL=5</failure></testcase>
+  <testcase name="silent" classname="p.Canary" time="0.1"><failure message="m">java.lang.AssertionError: nothing to go on
+connections ended (2):
+  client-0: local: NoError (0x0)
+  server-1: peer: transport NoError (0x0), no frame named, no reason</failure></testcase>
+  <testcase name="healed" classname="p.Canary" time="0.1"/>
+</testsuite>
+XML
+echo '{"schema": 1, "clear_after": 2, "tests": {"p.Canary.healed": {"task": ":m:jvmTest", "why": "w", "first_run": "r", "greens": 1}, "p.Canary.ended": {"task": ":m:jvmTest", "why": "w", "first_run": "r", "greens": 1}}}' >"$tmp/esc-in.json"
+out="$(python3 "$script" --root "$esc" --title T --status failure --gradle-args='-PquicheJvmBackend=jni' --escalation-in "$tmp/esc-in.json" --escalation-out "$tmp/esc-out.json" --clear-after 2 --run-url $run)"
+expect "rerun with job args and its own REPRO args" "$out" 'CORE_FLIGHT_STALL=5 ./gradlew :m:jvmTest --tests "p.Canary.ended" -PquicheJvmBackend=jni -Dquic.seed=71'
+expect "a typed end names the cause" "$out" "Cause: named, a typed end: peer: application 0x1ab"
+expect "an assertion alone does not" "$out" "⚠️ Cause: not named"
+expect "an escalated test says it ran heavy" "$out" "ran with the heavy capture."
+expect "escalation section" "$out" "### 🔬 Capture escalation (2 test(s) on the next run)"
+expect "the unnamed red is added" "$out" '- added (no cause named): `p.Canary.silent`'
+expect "a green clears at clear-after" "$out" '- cleared after 2 green runs: `p.Canary.healed`'
+if python3 - "$tmp/esc-out.json" <<'PY'; then
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["schema"] == 1 and d["clear_after"] == 2, d
+t = d["tests"]
+assert set(t) == {"p.Canary.ended", "p.Canary.silent"}, t
+assert t["p.Canary.ended"]["greens"] == 0, "a red resets an escalated test's greens"
+assert t["p.Canary.silent"] == {"task": ":m:jvmTest", "why": "no typed connection end with a code and no crash report in the failure", "first_run": "https://github.com/o/r/actions/runs/9", "greens": 0}, t
+PY
+  pass=$((pass + 1))
+else
+  fail=$((fail + 1)); echo "FAIL escalation file"
+fi
+expect "heavy ids for the Gradle environment" "$(python3 "$script" --heavy-ids "$tmp/esc-out.json")" "p.Canary.ended,p.Canary.silent"
+expect "a missing escalation file is empty" "$(python3 "$script" --heavy-ids "$tmp/none.json"; echo "[end]")" "[end]"
 
 out="$(python3 "$script" --root "$tmp/green" --title T --status success)"
 expect "green verdict" "$out" "## ✅ T — all passed"
@@ -132,6 +178,11 @@ expect "empty tree on a failed job" "$out" "## ❌ T — failed, no test results
 
 # Windows runners give Python a cp1252 stdout, which cannot encode the verdict's emoji. The summary is UTF-8
 # whatever the console's code page.
+# A lane that uploads its own flight files is never pointed at another platform's flight artifact (Windows run 47740678716).
+out="$(python3 "$script" --root "$fx" --title "Windows JVM" --lane Windows-X64 --artifact windows-jvm-test-results --artifacts-file "$tmp/artifacts.jsonl" --run-url $run)"
+expect "another platform's flight artifact is not this lane's" "$out" '- 🔗 flight: [`windows-jvm-test-results`](https://github.com/o/r/actions/runs/9#artifacts) · `mod-a/build/core-flight/EchoTests-echoesLarge.trace`'
+refute "no Linux flight artifact on a Windows lane" "$out" 'core-flight-linux-x64'
+
 out="$(PYTHONIOENCODING=cp1252 python3 "$script" --root "$tmp/green" --title T --status success)"
 expect "UTF-8 on a cp1252 console" "$out" "## ✅ T — all passed"
 
