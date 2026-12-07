@@ -79,6 +79,10 @@ check "the ref head is this commit" 0 "$RC" "$OUT" "is at"
 gh_fake 'echo cccccccc'
 run head-matches refs/heads/integrate/5.0-alpha04 $SHA
 check "a moved ref is REF_MOVED" 1 "$RC" "$OUT" "title=REF_MOVED"
+# gh prints a 5xx's body on stdout: an unanswered request is not a ref that moved there.
+gh_fake 'echo "{\"message\":\"Server Error\"}"; exit 1'
+run head-matches refs/heads/integrate/5.0-alpha04 $SHA
+check "an API error is REF_UNREADABLE, not a moved ref" 1 "$RC" "$OUT" "title=REF_UNREADABLE"
 
 # central-absent
 for code in 404:0 200:1 503:1; do
