@@ -24,6 +24,6 @@ foreach ($b in $backs) {
   }
   # JMH plain (short, same shape as the Linux note) and Many 256
   & $JAVA @FL -jar $JAR 'benchmark\.(TcpRoundTrip|TcpBurst)\.' -p backend=$b -f 1 -wi 4 -i 6 -w 1 -r 1 -to 60s -prof gc -rf json -rff "$OUT\jmh-$cell.json" > "$OUT\jmh-$cell.txt" 2>&1
-  & $JAVA @FL $prop '-Dconns=256' '-Dsecs=6' '-Dbackend=nio2' -cp $JAR com.ditchoom.socket.benchmark.ManyConnectionEcho > "$OUT\many-$cell.txt" 2>&1
+  & $JAVA @FL $prop '-Dconns=128' '-Dsecs=6' '-Dbackend=nio2' -cp $JAR com.ditchoom.socket.benchmark.ManyConnectionEcho > "$OUT\many-$cell.txt" 2>&1
 }
 "ROUND-DONE $Round" | Out-File "$OUT\done-$Round.txt"
