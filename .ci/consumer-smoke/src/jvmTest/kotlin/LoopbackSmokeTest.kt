@@ -43,6 +43,7 @@ class LoopbackSmokeTest {
     @Test
     fun http3RequestResponse_loopback() =
         runTest(timeout = 60.seconds) {
+            NativeAbortReport.install(nativeStderr)
             withContext(Dispatchers.Default) {
                 withHttp3Server(
                     port = 0,
