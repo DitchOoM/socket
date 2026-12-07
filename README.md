@@ -83,7 +83,7 @@ A connection can record a **deterministic-replay trace** — every datagram, sta
 ```kotlin
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.quic.trace.TraceSink
+import com.ditchoom.socket.testkit.trace.TraceSink
 
 val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions(

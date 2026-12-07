@@ -142,7 +142,6 @@ ksp = "2.3.13"
 # 1.19.0 requires consumers to compile against compileSdk 37; every module moved to 37 so this is
 # no longer held back. AAR-metadata enforces it, so a compileSdk regression fails the build loudly
 # rather than drifting (it was `checkReleaseAarMetadata` that caught the mismatch in #384).
-androidxCore = "1.19.1"
 # androidx.startup — App Startup's InitializationProvider is how :network-monitor gets the application
 # Context on Android without the app remembering to call NetworkMonitor.installAndroidContext().
 # minSdk 21 (matches ours); its consumer proguard.txt already keeps `* extends Initializer`.
@@ -180,7 +179,6 @@ lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck
 conscrypt-openjdk-uber = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
 kotlin-web = { module = "org.jetbrains.kotlin-wrappers:kotlin-web", version.ref = "kotlinWrappers" }
 kotlin-js = { module = "org.jetbrains.kotlin-wrappers:kotlin-js", version.ref = "kotlinWrappers" }
-androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-startup-runtime = { module = "androidx.startup:startup-runtime", version.ref = "androidxStartup" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 jazzer = { module = "com.code-intelligence:jazzer", version.ref = "jazzer" }
