@@ -97,18 +97,23 @@ internal class CompareTarget(
     val port: Int,
     /** False for cleartext: HTTP/1.1, and HTTP/2 with prior knowledge (h2c, this library only). */
     val tls: Boolean = true,
+    /** IoTuning.readBufferSize for this library's TCP reads; null keeps the library default. */
+    val readBufferSize: Int? = null,
 ) {
     val authority: String get() = "$NAME:$port"
 
     /** This library's transport config: TLS offering [alpn] (the TLS preset: platform trust, TCP_NODELAY), or cleartext. */
-    fun config(alpn: ApplicationProtocol): TransportConfig =
-        if (tls) {
-            TransportConfig
-                .tlsDefault()
-                .copy(nameResolution = resolution(), tls = TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
-        } else {
-            TransportConfig(io = IoTuning(tcpNoDelay = true), nameResolution = resolution())
-        }
+    fun config(alpn: ApplicationProtocol): TransportConfig {
+        val base =
+            if (tls) {
+                TransportConfig
+                    .tlsDefault()
+                    .copy(nameResolution = resolution(), tls = TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
+            } else {
+                TransportConfig(io = IoTuning(tcpNoDelay = true), nameResolution = resolution())
+            }
+        return readBufferSize?.let { base.copy(io = base.io.copy(readBufferSize = it)) } ?: base
+    }
 
     companion object {
         const val NAME = "bench.test"
