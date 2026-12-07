@@ -139,8 +139,8 @@ data class IoTuning(
     /** Base delay between retries when the I/O queue is full (exponential backoff). */
     val ioRetryDelay: Duration = 1.milliseconds,
     /**
-     * Read buffer size in bytes. On Linux the default (65536) triggers a one-time SO_RCVBUF query;
-     * any other value overrides it. On other platforms it is used directly.
+     * Read buffer size in bytes: the most one read takes, and what a connection waiting on a read holds. The JVM and
+     * Android use it as it is. Linux native queries SO_RCVBUF once for the default (65536); any other value is used.
      */
     val readBufferSize: Int = 65536,
     /**

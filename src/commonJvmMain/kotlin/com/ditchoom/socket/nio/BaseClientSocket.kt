@@ -98,23 +98,6 @@ abstract class BaseClientSocket(
     }
 
     /**
-     * SO_RCVBUF, for sizing a read's buffer. A close() landing between readRaw's isOpen check and here
-     * makes the query throw "Socket is closed"; mapped like every other platform IOException, that is
-     * this side's close ([SocketClosedException.General]), not a raw java.net exception the caller
-     * cannot type.
-     */
-    private fun receiveBufferSize(): Int = receiveBuffer
-
-    /** One `getsockopt` for the connection's life; a failed query is not cached. */
-    private val receiveBuffer: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        try {
-            socket.socket().receiveBufferSize
-        } catch (e: IOException) {
-            throw wrapJvmException(e)
-        }
-    }
-
-    /**
      * The blocking-path read (RFC §3.2 orphaned-read single-flight). Enforces [deadline] by racing
      * a `withTimeout` against a background read that owns its receive buffer:
      *
@@ -181,7 +164,7 @@ abstract class BaseClientSocket(
      * the read must genuinely block so it survives a caller timeout (RFC §3.2).
      */
     private fun startBlockingRead(): InFlightBlockingRead {
-        val buffer = readBufferSource.acquire(effectiveReadBufferSize(receiveBufferSize()))
+        val buffer = readBufferSource.acquire(readChunk)
         val byteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
         val deferred =
             blockingReadScope.async {

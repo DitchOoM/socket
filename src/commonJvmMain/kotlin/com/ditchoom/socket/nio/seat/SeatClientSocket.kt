@@ -15,12 +15,10 @@ import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
-import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
@@ -39,16 +37,7 @@ internal abstract class SeatClientSocket(
 
     private val readMutex = Mutex()
 
-    /** One `getsockopt` for the connection's life. */
-    private val chunkSize: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        try {
-            effectiveReadBufferSize(socket.socket().receiveBufferSize)
-        } catch (e: IOException) {
-            throw wrapJvmException(e)
-        }
-    }
-
-    protected fun chunks() = ChunkSource { readBufferSource.acquire(chunkSize) }
+    protected fun chunks() = ChunkSource { readBufferSource.acquire(readChunk) }
 
     protected fun seated(seat: TcpSeat) {
         this.socket = seat.channel
