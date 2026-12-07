@@ -201,7 +201,9 @@ class CoreServerStatelessTests {
     /**
      * Sends [first] (when there is one) and then [marker] from one socket, and returns the reply to [marker]. The server's
      * loop takes its socket's datagrams in the order they arrived, so once [marker] is answered [first] was handled: an
-     * ordering, where a wait would be a guess at how far behind the loop is.
+     * ordering, where a wait would be a guess at how far behind the loop is. The socket is connected: on Darwin an
+     * unconnected dual-stack socket's implicit bind can take a port whose IPv4 half another process holds, which then
+     * gets the reply; a connected 4-tuple outranks any wildcard holder.
      */
     private fun answerAfter(
         port: Int,
@@ -210,9 +212,9 @@ class CoreServerStatelessTests {
     ): ByteBuffer =
         DatagramChannel.open().use { socket ->
             socket.socket().soTimeout = 5_000
-            val to = InetSocketAddress("127.0.0.1", port)
-            first?.let { socket.send(ByteBuffer.wrap(it), to) }
-            socket.send(ByteBuffer.wrap(marker), to)
+            socket.connect(InetSocketAddress("127.0.0.1", port))
+            first?.let { socket.write(ByteBuffer.wrap(it)) }
+            socket.write(ByteBuffer.wrap(marker))
             val packet = java.net.DatagramPacket(ByteArray(2_000), 2_000)
             socket.socket().receive(packet)
             ByteBuffer.wrap(packet.data, 0, packet.length)
