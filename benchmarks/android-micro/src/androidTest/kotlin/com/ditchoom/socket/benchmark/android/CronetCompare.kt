@@ -141,7 +141,9 @@ class CronetCompare {
         }
         all.sort()
         val phase = if (concurrency == 1) "lat" else "c$concurrency"
-        val mem = run.memory()?.let { " $it heapDeltaKb=${it.heapKb - before!!.heapKb} nativePssDeltaKb=${it.nativePssKb - before.nativePssKb}" } ?: ""
+        val gcs = run.gcs()
+        val mem = (run.memory()?.let { " $it heapDeltaKb=${it.heapKb - before!!.heapKb} nativePssDeltaKb=${it.nativePssKb - before.nativePssKb}" } ?: "") +
+            " gcs=$gcs gcPer1kReq=%.2f".format(if (all.isEmpty()) 0.0 else gcs * 1000.0 / all.size)
         report(
             "CC $tag $phase n=%d rps=%.0f p50us=%.1f p99us=%.1f cpuUsPerReq=%.1f%s".format(
                 all.size,
@@ -278,6 +280,7 @@ class CronetCompare {
         private val measureFromNs = warmupS * NANOS
         private val endNs = (warmupS + measureS) * NANOS
         private val cpuUsedMs = AtomicLong(0)
+        private val gcsInWindow = AtomicLong(0)
 
         /** A phase still running 30 s after its window logs every thread's stack once: a hang leaves evidence. */
         private val watchdog =
@@ -297,6 +300,7 @@ class CronetCompare {
             thread(isDaemon = true, name = "compare-sampler") {
                 Thread.sleep(warmupS * 1000)
                 val before = Process.getElapsedCpuTime()
+                val gcsBefore = gcCount()
                 if (sampleMemory) {
                     Thread.sleep(measureS * 500)
                     // PSS first (what the pages cost now), then the live heap after one collection: without it the
@@ -310,6 +314,8 @@ class CronetCompare {
                     Thread.sleep(measureS * 1000)
                 }
                 cpuUsedMs.set(Process.getElapsedCpuTime() - before)
+                // The collection forced for the live heap is ours, not the workload's.
+                gcsInWindow.set(gcCount() - gcsBefore - if (sampleMemory) 1 else 0)
             }
 
         private fun elapsed(): Long = System.nanoTime() - startNs
@@ -324,6 +330,12 @@ class CronetCompare {
             return cpuUsedMs.get().toDouble()
         }
 
+        /** Collections ART ran during the measured span, the one forced for the heap figure excluded. */
+        fun gcs(): Long {
+            sampler.join()
+            return gcsInWindow.get()
+        }
+
         fun memory(): Mem? {
             sampler.join()
             return mem
@@ -335,6 +347,8 @@ class CronetCompare {
         const val MAX_SAMPLES = 200_000
         const val NANOS = 1_000_000_000L
         const val IDLE_WAIT_MS = 2_500L
+
+        fun gcCount(): Long = Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: -1
 
         fun readMemory(): Mem {
             val info = Debug.MemoryInfo()

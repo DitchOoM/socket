@@ -9,7 +9,7 @@ import statistics
 import sys
 from collections import defaultdict
 
-METRICS = ["p50us", "p99us", "rps", "cpuUsPerReq", "mibps", "cpuMsPerMib", "heapKb", "nativePssKb", "dalvikPssKb", "p50ms", "cronetConnectP50ms"]
+METRICS = ["p50us", "p99us", "rps", "cpuUsPerReq", "mibps", "cpuMsPerMib", "heapKb", "nativePssKb", "dalvikPssKb", "p50ms", "cronetConnectP50ms", "gcs", "gcPer1kReq"]
 vals = defaultdict(list)  # (proto, phase, metric, stack) -> [values]
 for f in sorted(glob.glob(sys.argv[1] + "/cc-*.txt")):
     for line in open(f, errors="replace"):
