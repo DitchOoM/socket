@@ -140,70 +140,119 @@ class HandlerPoolThreadTests {
     }
 
     /**
-     * One blocked handler on a pool of [HandlerPool.SERVER_THREADS] threads: every other connection keeps at least half
-     * the ticks of a reference pool with nothing blocked, measured in the same window, so the timer and the machine
-     * are the same for both.
+     * One blocked handler on a pool of [HandlerPool.SERVER_THREADS] threads: every other connection finishes all
+     * [STEPS] of its steps, each resumed from another thread, while the blocked handler still holds its thread.
+     * Progress is counted against a fixed amount of work, never against a wall-clock window.
      */
     @Test
     fun aBlockedHandlerHoldsUpOnlyItsOwnConnection() =
         recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-blocked-one", ::testContained)
-            val reference = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-reference", ::testContained)
-            assertOnlyItsOwnHeldUp(ticksSideBySide(pool, reference, stallTheTimer = false))
+            assertOnlyItsOwnHeldUp(stepsBehindOneBlocked(pool, LIVENESS_BOUND_MS))
             pool.stop()
-            reference.stop()
         }
 
     /**
-     * The CI miss of run 47709946702: the timer every handler's `delay` resumes from ran slow in the second of two
-     * windows only (each connection ticked once per 9 ms where the first window had 3 ms), and the check blamed the
-     * blocked handler. Here the timer is stalled for most of the window: both pools lose the same ticks.
+     * The CI misses of runs 47709946702 and 47837131284: the check counted `delay` ticks in a 500 ms window, and the
+     * timer thread every tick resumes from ran slow (macOS stretched a 400 ms sleep on it past the whole window, so
+     * both pools ticked 0 or 1 times). The check no longer reads the timer: with the timer thread held for the whole
+     * check, it still passes.
      */
     @Test
-    fun aTimerStallInTheWindowIsNotBlamedOnTheBlockedHandler() =
+    fun aTimerStallIsNotBlamedOnTheBlockedHandler() =
         recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-stalled-timer", ::testContained)
-            val reference = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-stalled-reference", ::testContained)
-            assertOnlyItsOwnHeldUp(ticksSideBySide(pool, reference, stallTheTimer = true))
+            assertOnlyItsOwnHeldUp(withTheTimerHeld { stepsBehindOneBlocked(pool, LIVENESS_BOUND_MS) })
             pool.stop()
-            reference.stop()
         }
 
-    /** The control: on a pool of one thread the blocked handler does hold up every other connection, and the check says so. */
+    /**
+     * The control: on a pool of one thread the blocked handler holds the only thread, so no other connection runs a
+     * single step before it lets go, however long the check waits, and the check says so.
+     */
     @Test
     fun onOneThreadTheBlockedHandlerHoldsUpEveryConnectionAndTheCheckSaysSo() =
         recordedBlocking {
             val pool = HandlerPool(HandlerThreads.Own(1), "pool-one-thread", ::testContained)
-            val reference = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "pool-one-reference", ::testContained)
-            val side = ticksSideBySide(pool, reference, stallTheTimer = false)
-            val failure = assertFailsWith<AssertionError> { assertOnlyItsOwnHeldUp(side) }
-            assertContains(failure.message.orEmpty(), "a connection behind no blocked handler slowed")
+            val steps = stepsBehindOneBlocked(pool, CONTROL_WAIT_MS)
+            assertEquals(0L, steps.max(), "a step ran on the one thread the blocked handler holds")
+            val failure = assertFailsWith<AssertionError> { assertOnlyItsOwnHeldUp(steps) }
+            assertContains(failure.message.orEmpty(), "a connection behind no blocked handler stopped")
             pool.stop()
-            reference.stop()
         }
 
-    private fun assertOnlyItsOwnHeldUp(side: SideBySide) {
-        val mean = side.reference.average()
-        val floor = mean / 2
-        val slowest = side.withOne.drop(1).min()
-        println("[handler pool] ticks per connection: reference mean %.0f, one blocked: slowest %d".format(mean, slowest))
-        assertEquals(0L, side.withOne[0], "the blocked connection ran no step")
-        assertTrue(slowest >= floor, "a connection behind no blocked handler slowed to $slowest ticks (reference $mean)")
+    /** [steps] are each unblocked connection's steps, counted while the blocked handler still held its thread. */
+    private fun assertOnlyItsOwnHeldUp(steps: List<Long>) {
+        val fewest = steps.min()
+        assertEquals(
+            STEPS.toLong(),
+            fewest,
+            "a connection behind no blocked handler stopped at $fewest of $STEPS steps while the handler was blocked",
+        )
     }
 
-    /** Holds the thread `delay` resumes from for [TIMER_STALL_MS], starting about now. */
+    /** Holds the thread `delay` resumes from while [body] runs. */
     @OptIn(DelicateCoroutinesApi::class)
-    private fun stallTheTimer() {
+    private suspend fun <T> withTheTimerHeld(body: suspend () -> T): T {
+        val held = CountDownLatch(1)
+        val letGo = CountDownLatch(1)
         GlobalScope.launch(Dispatchers.Unconfined) {
             delay(1)
-            Thread.sleep(TIMER_STALL_MS)
+            held.countDown()
+            letGo.await()
+        }
+        assertTrue(held.await(10, TimeUnit.SECONDS), "the timer thread is held")
+        try {
+            return body()
+        } finally {
+            letGo.countDown()
         }
     }
 
-    private class SideBySide(
-        val withOne: List<Long>,
-        val reference: List<Long>,
-    )
+    /**
+     * On [pool], the first of [CONNECTIONS] connections' handler blocks; once it holds its thread, each other
+     * connection's one handler runs [STEPS] steps, each resumed from a [Dispatchers.Default] thread. Returns each
+     * other connection's steps once all finished or [waitMs] passed, counted before the blocked handler lets go.
+     */
+    private suspend fun stepsBehindOneBlocked(
+        pool: HandlerPool,
+        waitMs: Long,
+    ): List<Long> =
+        kotlinx.coroutines.coroutineScope {
+            val outbox = HandlerOutbox()
+            val lanes =
+                List(CONNECTIONS) {
+                    pool.enter()
+                    pool.lane(outbox, QuicSessionId("c$it"))
+                }
+            val holding = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val blocked =
+                launch(lanes[0]) {
+                    holding.countDown()
+                    release.await()
+                }
+            assertTrue(holding.await(10, TimeUnit.SECONDS), "the blocked handler holds a pool thread")
+            val steps = List(CONNECTIONS - 1) { AtomicLong() }
+            val finished = CountDownLatch(CONNECTIONS - 1)
+            val others =
+                steps.mapIndexed { i, count ->
+                    launch(lanes[i + 1]) {
+                        repeat(STEPS) {
+                            withContext(Dispatchers.Default) { }
+                            count.incrementAndGet()
+                        }
+                        finished.countDown()
+                    }
+                }
+            finished.await(waitMs, TimeUnit.MILLISECONDS)
+            val counted = steps.map { it.get() }
+            release.countDown()
+            blocked.join()
+            others.joinAll()
+            repeat(CONNECTIONS) { pool.leave() }
+            counted
+        }
 
     @Test
     fun asManyBlockedHandlersAsThreadsStopEveryHandlerAndTheOthersQueueOneStepPerCoroutine() =
@@ -241,40 +290,6 @@ class HandlerPoolThreadTests {
             pool.stop()
         }
 
-    /**
-     * Ticks each of [CONNECTIONS] connections' one handler makes in one window of [WINDOW_MS], each tick one timer
-     * resume, on [pool] with its first connection's handler blocked and on [reference] with none blocked.
-     */
-    private suspend fun ticksSideBySide(
-        pool: HandlerPool,
-        reference: HandlerPool,
-        stallTheTimer: Boolean,
-    ): SideBySide =
-        kotlinx.coroutines.coroutineScope {
-            val release = CountDownLatch(1)
-            val ticks = List(2) { List(CONNECTIONS) { AtomicLong() } }
-            val jobs =
-                listOf(pool, reference).flatMapIndexed { p, on ->
-                    val outbox = HandlerOutbox()
-                    List(CONNECTIONS) { i ->
-                        on.enter()
-                        val lane = on.lane(outbox, QuicSessionId("c$i"))
-                        if (on === pool && i == 0) launch(lane) { release.await() } else ticker(lane, ticks[p][i])
-                    }
-                }
-            if (stallTheTimer) stallTheTimer()
-            Thread.sleep(WINDOW_MS)
-            val counted = ticks.map { connections -> connections.map { it.get() } }
-            release.countDown()
-            jobs.forEach { it.cancel() }
-            jobs.joinAll()
-            repeat(CONNECTIONS) {
-                pool.leave()
-                reference.leave()
-            }
-            SideBySide(withOne = counted[0], reference = counted[1])
-        }
-
     private fun kotlinx.coroutines.CoroutineScope.ticker(
         lane: CoroutineContext,
         ticks: AtomicLong,
@@ -291,7 +306,8 @@ class HandlerPoolThreadTests {
         const val STREAMS = 8
         const val STEPS = 200
         const val WINDOW_MS = 500L
-        const val TIMER_STALL_MS = 400L
+        const val LIVENESS_BOUND_MS = 30_000L
+        const val CONTROL_WAIT_MS = 200L
         const val LOOP_LANES = 16
         const val PASSES = 2_000
         const val PER_PASS = 3
