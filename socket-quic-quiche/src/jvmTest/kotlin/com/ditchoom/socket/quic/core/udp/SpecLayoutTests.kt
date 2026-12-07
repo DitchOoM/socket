@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -33,6 +33,6 @@ class SpecLayoutTests {
     @Test
     fun theLoadedLibraryReportsTheKotlinLayout() {
         assumeNativeStack()
-        assertEquals(SpecLayout.FINGERPRINT, loadNetShim().specLayout())
+        assertEquals(SpecLayout.FINGERPRINT, nativeShim(SpecLayoutTests::class).specLayout())
     }
 }

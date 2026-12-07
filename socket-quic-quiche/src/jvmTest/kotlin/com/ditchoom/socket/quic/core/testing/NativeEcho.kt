@@ -29,7 +29,6 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.toPathKey
-import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.toInetSocketAddress
 import com.ditchoom.socket.quic.trace.TraceCapture
 import kotlinx.coroutines.Runnable
@@ -46,7 +45,7 @@ internal class NativeEcho(
     /** The clock quiche stamps its datagrams on: the loop's, as libquiche's. */
     private val stamp: LoopClock = MonotonicClock,
 ) {
-    private val shim = loadNetShim()
+    private val shim by lazy { nativeShim(NativeEcho::class) }
     private val limits = BatchLimits(maxDatagrams = 64, maxDatagramSize = 1500)
     private val receiveBuffers = List(limits.maxDatagrams) { ReceiveBuffer(it, nativeBytes(limits.maxDatagramSize)) }
     private val send = SendBatch(nativeBytes(limits.maxDatagrams * limits.maxDatagramSize), limits)

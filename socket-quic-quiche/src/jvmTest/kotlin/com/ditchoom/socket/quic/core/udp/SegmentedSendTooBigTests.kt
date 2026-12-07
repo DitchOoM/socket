@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,7 +22,7 @@ import kotlin.test.assertIs
  * the kernel for segments again at a size it refused.
  */
 class SegmentedSendTooBigTests {
-    private val real = loadNetShim()
+    private val real by lazy { nativeShim(SegmentedSendTooBigTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val opened = ArrayList<NativeIo>()
     private val segmentedCalls = AtomicInteger()

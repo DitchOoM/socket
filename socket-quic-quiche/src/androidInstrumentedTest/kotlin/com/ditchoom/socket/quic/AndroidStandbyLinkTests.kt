@@ -14,6 +14,8 @@ import com.ditchoom.socket.quic.core.edge.OptionVerdict
 import com.ditchoom.socket.quic.core.edge.StandbySource
 import com.ditchoom.socket.quic.core.edge.standbySourceOfThisRuntime
 import com.ditchoom.socket.quic.core.edge.verdictOn
+import com.ditchoom.socket.quic.core.ready.NetStack
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.Beside
@@ -57,7 +59,7 @@ import kotlin.test.assertTrue
  * cellular network is the radio's mock, attached beside Wi-Fi by `ConnectivityManager.requestNetwork`.
  */
 class AndroidStandbyLinkTests {
-    private val shim by lazy { loadNetShim() }
+    private val shim by lazy { assertIs<NetStack.Native>(testNetStack, "Android runs qnet").shim }
     private val owned = ArrayList<NativeBytes>()
     private val closing = ArrayList<AutoCloseable>()
 

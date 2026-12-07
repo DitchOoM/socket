@@ -29,6 +29,9 @@ trap 'rm -rf "$tmp"' EXIT
 out="$(python3 -I "$script" 2>&1)"; rc=$?
 check "the real Kotlin and C agree" 0 "$rc" "$out" "ok: "
 
+out="$(python3 -I "$script" --kotlin "${kt%/*}/JniNetShim.kt" --c "${c%/*}/qnet_jni.c" --macro QN_JNI 2>&1)"; rc=$?
+check "qnet's JNI externals and qnet_jni.c agree" 0 "$rc" "$out" "ok: "
+
 # Run the check on a copy of both files with one edit applied: mutate <file: kt|c> <python-expr on s>.
 mutate() {
   cp "$kt" "$tmp/JniQuicheApi.kt"; cp "$c" "$tmp/quiche_jni.c"

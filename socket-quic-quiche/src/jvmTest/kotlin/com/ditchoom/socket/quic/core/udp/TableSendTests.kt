@@ -6,7 +6,7 @@ import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import kotlin.test.AfterTest
@@ -19,7 +19,7 @@ import kotlin.test.assertIs
  * and a ticket whose socket was retired leaves by the listener, to the same peer, with nothing lost.
  */
 class TableSendTests {
-    private val shim by lazy { loadNetShim() }
+    private val shim by lazy { nativeShim(TableSendTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val opened = ArrayList<NativeIo>()
 

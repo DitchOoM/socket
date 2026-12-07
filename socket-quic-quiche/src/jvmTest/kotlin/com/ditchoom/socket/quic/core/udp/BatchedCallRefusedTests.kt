@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.SocketRefusal
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
@@ -23,7 +23,7 @@ import kotlin.test.assertIs
  * A refusal the lone datagram meets too is that datagram's, and leaves the socket batching.
  */
 class BatchedCallRefusedTests {
-    private val real = loadNetShim()
+    private val real by lazy { nativeShim(BatchedCallRefusedTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val opened = ArrayList<NativeIo>()
     private val batchedCalls = AtomicInteger()

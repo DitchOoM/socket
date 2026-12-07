@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.Taken
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import kotlin.test.AfterTest
@@ -20,7 +20,7 @@ import kotlin.test.assertIs
  * up, and every buffer is in exactly one place (its slot, the batch, the pool) through stop, reopen and a replaced socket.
  */
 class ReceiveSlotsTests {
-    private val shim by lazy { loadNetShim() }
+    private val shim by lazy { nativeShim(ReceiveSlotsTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val closers = ArrayList<NativeIo>()
 
