@@ -97,7 +97,7 @@ internal class SealingLane(
             try {
                 sealer.seal(sealing, plainText, timeout)
             } catch (e: Throwable) {
-                state.set(LaneState.Idle)
+                passOn(null)
                 throw e
             }
         if (finishTurn()) serve()
@@ -117,7 +117,7 @@ internal class SealingLane(
                 passOn(turn)
                 return
             }
-            turn.take()
+            if (!turn.take()) continue // withdrawn by its cancelled writer: never sealed, never sent
             served++
             val outcome =
                 try {
@@ -150,12 +150,14 @@ internal class SealingLane(
     /** Lets the lane go, then looks again: true when a turn was queued meanwhile and this holder took the lane back. */
     private fun releaseOrKeep(): Boolean {
         state.set(LaneState.Idle)
-        return false
+        return queue.peek() != null && tryHold()
     }
 
     /** A cancelled writer's turn: withdrawn if still queued; else waited for, or the handed-over lane passed on. */
     private suspend fun abandon(turn: Turn) {
-        turn.cancel()
+        if (turn.cancel()) return
+        val outcome = withContext(NonCancellable) { turn.outcome.await() }
+        if (outcome === Outcome.HandedOver) passOn(null)
     }
 
     internal class Turn(
