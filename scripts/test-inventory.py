@@ -16,6 +16,8 @@ skipped are counted apart. Parameterised tests repeat an id, so ids are never de
 lane's totals, so, unless it lists "tasks" (one row each, and the lane total is still written), it gives one row with module "(lane total)" and the task named after the CI job: it is how a
 lane whose XML was not uploaded is still pinned. When a lane has both, both rows are written.
 
+A TSV line starting with # is a comment (the baseline's provenance).
+
 compare lists every key of BEFORE whose executed count dropped in AFTER and exits 1 if there is one. A key
 that AFTER lacks is a drop to 0, never "not present": a target that vanished, a results directory that was
 never written, and a lane that stopped running all read the same way, as 0 executed. A key only AFTER has is
@@ -133,7 +135,7 @@ def write_tsv(rows, out):
 def read_tsv(path):
     try:
         with open(path, encoding="utf-8") as f:
-            lines = [ln.rstrip("\n") for ln in f if ln.strip()]
+            lines = [ln.rstrip("\n") for ln in f if ln.strip() and not ln.startswith("#")]
         if not lines or lines[0].split("\t") != HEADER:
             raise ValueError("header is not " + "\t".join(HEADER))
         rows = {}
