@@ -2,41 +2,41 @@ package com.ditchoom.socket.nio.seat
 
 /**
  * Whether a contended link's free-link writer waits one dispatcher turn so the writers in that turn leave in its
- * `writev` ([Turn]), or writes at once ([Immediate]). Decided once per OS, like [JvmTcpTransport.defaultFor];
- * `-Dsocket.jvm.tcp.coalesce=turn|immediate` overrides it (benchmarks).
+ * `writev` ([Turn]), writes at once ([Immediate]), or chooses by what the link's own sends cost ([Adaptive], the
+ * default on every OS). `-Dsocket.jvm.tcp.coalesce=turn|immediate|adaptive` overrides it (benchmarks).
  */
 internal sealed interface WriteCoalescing {
-    /** Waits one turn on a contended link. */
+    /** Always waits one turn on a contended link. */
     data object Turn : WriteCoalescing
 
-    /** Writes at once: the pre-coalescing path. */
+    /** Always writes at once: the pre-coalescing path. */
     data object Immediate : WriteCoalescing
+
+    /** Waits the turn only while the link's smoothed send cost is dear ([SendCost.Smoothed]). */
+    data object Adaptive : WriteCoalescing
+
+    /** A new link's cost gauge in this mode. */
+    fun gauge(clock: NanoClock): SendCost =
+        when (this) {
+            Turn -> SendCost.Fixed(SendCostLevel.Dear)
+            Immediate -> SendCost.Fixed(SendCostLevel.Cheap)
+            Adaptive -> SendCost.Smoothed(clock)
+        }
 
     companion object {
         const val PROPERTY = "socket.jvm.tcp.coalesce"
-
-        /**
-         * The default on [osName] (`os.name`). [Turn] on Windows (TcpBurst 4.76x: each Winsock send is dear, so packing
-         * wins) and macOS (1.12x). [Immediate] on Linux, which Android reports (the turn lost 8-9% there), and on any
-         * OS not named here.
-         */
-        fun defaultFor(osName: String): WriteCoalescing =
-            when {
-                osName.startsWith("Windows", ignoreCase = true) -> Turn
-                osName.startsWith("Mac OS", ignoreCase = true) -> Turn
-                else -> Immediate
-            }
 
         /** The property's value as a mode; an unknown value fails loudly rather than pick one silently. */
         fun named(value: String): WriteCoalescing =
             when (value) {
                 "turn" -> Turn
                 "immediate" -> Immediate
-                else -> throw IllegalArgumentException("-D$PROPERTY takes turn or immediate, got '$value'")
+                "adaptive" -> Adaptive
+                else -> throw IllegalArgumentException("-D$PROPERTY takes turn, immediate or adaptive, got '$value'")
             }
 
         val platformDefault: WriteCoalescing by lazy(LazyThreadSafetyMode.PUBLICATION) {
-            System.getProperty(PROPERTY)?.let(::named) ?: defaultFor(System.getProperty("os.name").orEmpty())
+            System.getProperty(PROPERTY)?.let(::named) ?: Adaptive
         }
     }
 }

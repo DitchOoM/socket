@@ -1,0 +1,91 @@
+package com.ditchoom.socket.nio.seat
+
+/** A monotonic clock in nanoseconds; a test's fake moves it by what its fake sends cost. */
+internal fun interface NanoClock {
+    fun now(): Long
+}
+
+internal object SystemNanoClock : NanoClock {
+    override fun now(): Long = System.nanoTime()
+}
+
+/** What a link's gather write costs: [Cheap] (write at once) or [Dear] (batch the writers in a turn). */
+internal enum class SendCostLevel { Cheap, Dear }
+
+/**
+ * A link's send cost, as the seat's gather `write`/`writev` calls show it. Read by any writer; fed only by the queue's
+ * owner, one thread at a time.
+ */
+internal sealed interface SendCost {
+    val level: SendCostLevel
+
+    /** Owner: whether this gather's call is timed. */
+    fun due(): Boolean
+
+    /** Owner: the call took [nanos]. */
+    fun record(nanos: Long)
+
+    /** The clock the owner times a due gather with. */
+    val clock: NanoClock
+
+    /** A level that never moves: the forced modes. */
+    class Fixed(
+        override val level: SendCostLevel,
+    ) : SendCost {
+        override val clock: NanoClock get() = SystemNanoClock
+
+        override fun due() = false
+
+        override fun record(nanos: Long) = Unit
+    }
+
+    /**
+     * One in [SAMPLE_EVERY] gathers is timed; the first [WARMUP] samples (a cold JIT and a cold socket) are dropped; the
+     * rest feed an exponentially smoothed cost (gain 1/[GAIN]) in a plain field: no allocation. The level goes [Dear]
+     * at [DEAR_NANOS] or more and back to [Cheap] at [CHEAP_NANOS] or less, and holds between, so a cost near either
+     * does not flap it.
+     *
+     * Measured per gather call, in total (12-07, TcpBurst, 16 B writes): Windows about 10 µs a send; macOS about
+     * 3.6 µs a write; Linux about 0.7 µs a write. A turn that packs the writers wins where a send is dear (Windows
+     * 4.76x, macOS 1.12x) and loses 8-9% where it is cheap (Linux).
+     */
+    class Smoothed(
+        override val clock: NanoClock,
+    ) : SendCost {
+        @Volatile
+        override var level = SendCostLevel.Cheap
+            private set
+
+        private var untilDue = SAMPLE_EVERY
+        private var warm = 0
+        private var smoothed = 0L
+
+        override fun due(): Boolean {
+            if (--untilDue > 0) return false
+            untilDue = SAMPLE_EVERY
+            return true
+        }
+
+        override fun record(nanos: Long) {
+            if (warm < WARMUP) {
+                if (++warm == WARMUP) smoothed = nanos
+                return
+            }
+            smoothed += (nanos - smoothed) / GAIN
+            val now = level
+            if (now == SendCostLevel.Cheap && smoothed >= DEAR_NANOS) {
+                level = SendCostLevel.Dear
+            } else if (now == SendCostLevel.Dear && smoothed <= CHEAP_NANOS) {
+                level = SendCostLevel.Cheap
+            }
+        }
+    }
+
+    companion object {
+        const val SAMPLE_EVERY = 64
+        const val WARMUP = 8
+        const val GAIN = 4
+        const val DEAR_NANOS = 3_000L
+        const val CHEAP_NANOS = 1_500L
+    }
+}

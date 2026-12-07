@@ -32,8 +32,11 @@ internal class SeatGathers(
     private val loopSide: WriteInterest,
     /** Gathers a caller writes before the loop takes over. */
     private val callerGathers: Int = CALLER_GATHERS,
-    private val coalescing: WriteCoalescing,
+    coalescing: WriteCoalescing,
+    clock: NanoClock = SystemNanoClock,
 ) : GatherSink {
+    private val cost: SendCost = coalescing.gauge(clock)
+
     lateinit var writer: PackingWriter
 
     private var sources = arrayOfNulls<ByteBuffer>(INITIAL_SOURCES)
@@ -48,15 +51,19 @@ internal class SeatGathers(
      * A caller on a quiet link writes at once (one system call, no hop). On a contended one it waits out one turn of
      * its dispatcher first: an inline write is in flight for a single system call, too short for the writers it just
      * completed (queued on its own thread) to queue behind it, so without the turn each of them writes alone.
-     * Under [WriteCoalescing.Immediate] (the OS's choice, see [WriteCoalescing.defaultFor]) it always writes at once.
+     * While the link's sends are cheap ([SendCost]) it always writes at once.
      */
     override val start: GatherStart
         get() =
-            when (coalescing) {
-                WriteCoalescing.Immediate -> GatherStart.Now
-                WriteCoalescing.Turn ->
-                    if (contention == Contention.Contended && !loopSide.onLoop) GatherStart.AfterCallersTurn else GatherStart.Now
+            if (cost.level == SendCostLevel.Dear && contention == Contention.Contended && !loopSide.onLoop) {
+                GatherStart.AfterCallersTurn
+            } else {
+                GatherStart.Now
             }
+
+    /** Read per write: while the link's sends are cheap the writer takes the immediate path, with no deferral's state. */
+    override val mayDefer: GatherStart
+        get() = if (cost.level == SendCostLevel.Dear) GatherStart.AfterCallersTurn else GatherStart.Now
 
     /** The queue's new owner (a caller whose write found the link free) writes the gather now, then drains. */
     override fun gather(
@@ -89,6 +96,8 @@ internal class SeatGathers(
             if (left-- == 0) return handOff()
             val count = writer.stagedCount
             val asked = load(writer.stagedFirst, count)
+            val timed = cost.due()
+            val began = if (timed) cost.clock.now() else 0L
             val written =
                 try {
                     channel.write(sources, count)
@@ -97,6 +106,7 @@ internal class SeatGathers(
                     writer.gatherFailed(wrapJvmException(e))
                     return
                 }
+            if (timed) cost.record(cost.clock.now() - began)
             clear(count)
             contention = if (count > 1) Contention.Contended else Contention.Quiet
             if (!writer.advance(written)) return

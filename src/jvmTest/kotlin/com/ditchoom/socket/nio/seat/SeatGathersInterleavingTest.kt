@@ -301,4 +301,32 @@ class SeatGathersInterleavingTest {
         assertEquals("1", socket.calls.last().substringAfter(':'), "a gather of one")
         assertEquals(emptyList(), loop.asks)
     }
+
+    @Test
+    fun anAdaptiveSeatTurnsOnOnlyOnceItsOwnSendsAreMeasuredDear() {
+        var clockNanos = 0L
+        var sendCost = 700L
+        val timed =
+            Writev { sources, count ->
+                clockNanos += sendCost
+                var taken = 0L
+                for (i in 0 until count) {
+                    val b = sources[i]!!
+                    taken += b.remaining()
+                    b.position(b.limit())
+                }
+                taken
+            }
+        val loop = Loop()
+        val gathers = SeatGathers(timed, loop, coalescing = WriteCoalescing.Adaptive, clock = { clockNanos })
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        runBlocking { repeat(SendCost.SAMPLE_EVERY * (SendCost.WARMUP + 1)) { writer.write(message(it)) } }
+        assertEquals(GatherStart.Now, gathers.mayDefer, "cheap sends: the immediate path")
+        sendCost = 10_000L
+        runBlocking { repeat(SendCost.SAMPLE_EVERY * 20) { writer.write(message(it)) } }
+        assertEquals(GatherStart.AfterCallersTurn, gathers.mayDefer, "dear sends: the turn")
+        sendCost = 700L
+        runBlocking { repeat(SendCost.SAMPLE_EVERY * 40) { writer.write(message(it)) } }
+        assertEquals(GatherStart.Now, gathers.mayDefer, "cheap again: back to the immediate path")
+    }
 }

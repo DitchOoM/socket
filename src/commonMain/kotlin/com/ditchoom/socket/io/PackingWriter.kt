@@ -31,6 +31,12 @@ internal interface GatherSink {
 
     /** When a suspending caller that found the link free writes its gather. Read by that caller, the queue's new owner. */
     val start: GatherStart get() = GatherStart.Now
+
+    /**
+     * Whether this sink ever answers [start] with [GatherStart.AfterCallersTurn]: fixed for the sink's life, so a sink
+     * that never does runs the immediate path with none of the deferral's bookkeeping.
+     */
+    val mayDefer: GatherStart get() = GatherStart.Now
 }
 
 /** When the queue's new owner, a suspending caller, writes the gather it starts. */
@@ -97,7 +103,27 @@ internal class PackingWriter(
     suspend fun write(buffer: ReadBuffer): Int {
         val total = buffer.remaining()
         if (total == 0) return 0
+        // The immediate path stays in this function: a second suspend function would cost a continuation per write.
+        if (sink.mayDefer != GatherStart.Now) return writeDeferrable(buffer, total)
         val write = SuspendedWrite(buffer, resume)
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                write.cont = cont
+                submit(write)
+            }
+        } catch (cancelled: CancellationException) {
+            cancelled(write)
+            throw cancelled
+        }
+        return total
+    }
+
+    /** The write of a sink that may defer its gather a turn. */
+    private suspend fun writeDeferrable(
+        buffer: ReadBuffer,
+        total: Int,
+    ): Int {
+        val write = DeferrableWrite(buffer, resume)
         // Resumed with Unit, not the count, and given up in a catch on the caller's thread, not in a cancellation
         // handler: a boxed count, or the record kotlinx keeps of a handler, would be an allocation on the completing
         // thread per write. A gather skips a write whose caller is already cancelled, as the handler did.
@@ -120,7 +146,7 @@ internal class PackingWriter(
      * The deferred owner's turn: every coroutine its dispatcher already holds runs first (the writers its last gather
      * completed among them) and queues behind it; then one gather carries them all.
      */
-    private suspend fun gatherAfterTurn(write: SuspendedWrite) {
+    private suspend fun gatherAfterTurn(write: DeferrableWrite) {
         try {
             yield()
         } catch (cancelled: CancellationException) {
@@ -192,7 +218,16 @@ internal class PackingWriter(
 
     /** Queues [write] (armed, with bytes remaining), or starts a gather with it when the link is free. */
     fun submit(write: PendingWrite) {
-        enter(write, GatherStart.Now)
+        when (val offered = queue.offer(write)) {
+            Offered.Start -> {
+                write.take()
+                batchHead = write
+                batchCount = 1
+                sink.gather(write, 1)
+            }
+            Offered.Queued -> Unit
+            is Offered.Refused -> if (write.completeAny()) write.failed(offered.cause)
+        }
     }
 
     /** The gather in flight wrote [written] bytes, from the front of its batch. */
@@ -421,15 +456,12 @@ internal fun interface WriterResume {
 }
 
 /** A [PackingWriter.write] caller's write: resumes the caller with the bytes written or the failure. */
-private class SuspendedWrite(
+private open class SuspendedWrite(
     override val buffer: ReadBuffer,
     private val resume: WriterResume,
 ) : PendingWrite() {
     /** Set before the write is submitted, in the suspension that waits for it. */
     lateinit var cont: CancellableContinuation<Unit>
-
-    /** What [PackingWriter.enter] made of it: set and read by its caller only. */
-    var entry = Entry.Queued
 
     init {
         arm()
@@ -440,6 +472,15 @@ private class SuspendedWrite(
     override fun written() = resume.resume(cont, Result.success(Unit))
 
     override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
+}
+
+/** A write whose caller may wait out a turn before its gather starts: the immediate path never makes one. */
+private class DeferrableWrite(
+    buffer: ReadBuffer,
+    resume: WriterResume,
+) : SuspendedWrite(buffer, resume) {
+    /** What [PackingWriter.enter] made of it: set and read by its caller only. */
+    var entry = Entry.Queued
 }
 
 /** The queue's top: idle, busy with nothing queued, the newest queued write (each pointing below), or closed. */
