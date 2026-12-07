@@ -2,8 +2,10 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.conscrypt.Conscrypt
 import java.nio.ByteBuffer
 import java.security.cert.X509Certificate
@@ -16,6 +18,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.time.Duration
 
 /**
  * A bulk response read through [TlsRecords] to its end, with the client's engine as JSSE (the JVM) and as Conscrypt
@@ -34,6 +37,49 @@ class TlsBulkReadTests {
 
     @Test
     fun aBulkResponseIsReadWholeThroughConscrypt() = readsWhole(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
+
+    @Test
+    fun theReadAfterCloseNotifyEndsThroughJsse() = endsAtCloseNotify(SSLContext.getInstance("TLSv1.3"))
+
+    @Test
+    fun theReadAfterCloseNotifyEndsThroughConscrypt() =
+        endsAtCloseNotify(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
+
+    /**
+     * The last record and the server's close_notify arrive in one read, and the server keeps the connection open (as
+     * `openssl s_server` does, waiting for ours). The read after the last record is the end of the stream: the peer said
+     * it will send nothing more, so reading the socket again waits forever.
+     */
+    private fun endsAtCloseNotify(clientContext: SSLContext) =
+        runBlocking {
+            clientContext.init(null, arrayOf(TrustAll), null)
+            val client = clientContext.createSSLEngine("localhost", 443).apply { useClientMode = true }
+            val server = testServerTlsContext().createSSLEngine().apply { useClientMode = false }
+            handshake(client, server)
+            val record = seal(server, 0)
+            server.closeOutbound()
+            val closeNotify = ByteBuffer.allocate(server.session.packetBufferSize)
+            server.wrap(ByteBuffer.allocate(0), closeNotify)
+            closeNotify.flip()
+            val last = record + ByteArray(closeNotify.remaining()).also { closeNotify.get(it) }
+            var delivered = false
+            val records =
+                TlsRecords(
+                    client,
+                    rawRead = { buffer, _ ->
+                        if (delivered) awaitCancellation()
+                        delivered = true
+                        buffer.byteBuffer.put(last)
+                        last.size
+                    },
+                    rawWrite = { _, _ -> error("nothing is written here") },
+                    bufferFactory = BufferFactory.Default,
+                )
+            withTimeout(READ_BOUND_MS) {
+                assertEquals(HALF, records.unwrap(Duration.INFINITE).remaining(), "the last record")
+                assertEquals(0, records.unwrap(Duration.INFINITE).remaining(), "the read after close_notify")
+            }
+        }
 
     private fun readsWhole(clientContext: SSLContext) {
         clientContext.init(null, arrayOf(TrustAll), null)
@@ -87,7 +133,7 @@ class TlsBulkReadTests {
             )
         var received = 0
         while (true) {
-            val data = records.unwrap(kotlin.time.Duration.INFINITE)
+            val data = records.unwrap(Duration.INFINITE)
             if (data.remaining() == 0) return received
             received += data.remaining()
         }
