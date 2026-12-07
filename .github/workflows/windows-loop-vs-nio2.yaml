@@ -3,6 +3,9 @@ name: Windows loop vs NIO2
 
 on:
   workflow_dispatch:
+  # A workflow that is not on the default branch cannot be dispatched, so a push to this branch starts it too.
+  push:
+    branches: [bench/windows-loop-vs-nio2]
 
 permissions:
   contents: read
