@@ -60,6 +60,21 @@ internal class PlainStreams {
         }
     }
 
+    /** How many streams are listed: the open ones, and finished ones not dropped yet. */
+    fun listed(): Int {
+        var count = 0
+        var at = head.load()
+        while (true) {
+            at =
+                when (at) {
+                    is PlainList.Both -> at.next
+                    is PlainList.SendOnly -> at.next
+                    is PlainList.Empty, is PlainList.BlockEnded -> return count
+                }
+            count++
+        }
+    }
+
     private inline fun push(
         cut: () -> Unit,
         node: (PlainList) -> PlainList,
