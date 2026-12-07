@@ -92,6 +92,7 @@ abstract class SeatGathersModel {
                 override fun closeLink() = error("nobody cancels here")
             },
             callerGathers = callerBudget(),
+            coalescing = WriteCoalescing.Turn,
         )
 
     private fun owe() {

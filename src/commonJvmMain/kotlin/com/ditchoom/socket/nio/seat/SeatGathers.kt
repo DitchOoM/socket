@@ -32,6 +32,7 @@ internal class SeatGathers(
     private val loopSide: WriteInterest,
     /** Gathers a caller writes before the loop takes over. */
     private val callerGathers: Int = CALLER_GATHERS,
+    private val coalescing: WriteCoalescing,
 ) : GatherSink {
     lateinit var writer: PackingWriter
 
@@ -47,10 +48,15 @@ internal class SeatGathers(
      * A caller on a quiet link writes at once (one system call, no hop). On a contended one it waits out one turn of
      * its dispatcher first: an inline write is in flight for a single system call, too short for the writers it just
      * completed (queued on its own thread) to queue behind it, so without the turn each of them writes alone.
+     * Under [WriteCoalescing.Immediate] (the OS's choice, see [WriteCoalescing.defaultFor]) it always writes at once.
      */
     override val start: GatherStart
         get() =
-            if (contention == Contention.Contended && !loopSide.onLoop) GatherStart.AfterCallersTurn else GatherStart.Now
+            when (coalescing) {
+                WriteCoalescing.Immediate -> GatherStart.Now
+                WriteCoalescing.Turn ->
+                    if (contention == Contention.Contended && !loopSide.onLoop) GatherStart.AfterCallersTurn else GatherStart.Now
+            }
 
     /** The queue's new owner (a caller whose write found the link free) writes the gather now, then drains. */
     override fun gather(

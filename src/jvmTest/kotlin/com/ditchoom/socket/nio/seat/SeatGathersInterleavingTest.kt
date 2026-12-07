@@ -2,6 +2,7 @@ package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
 import kotlinx.coroutines.launch
@@ -87,7 +88,7 @@ class SeatGathersInterleavingTest {
         loop: Loop,
         callerGathers: Int = SeatGathers.CALLER_GATHERS,
     ): Pair<SeatGathers, PackingWriter> {
-        val gathers = SeatGathers(socket, loop, callerGathers)
+        val gathers = SeatGathers(socket, loop, callerGathers, WriteCoalescing.Turn)
         val writer = PackingWriter(gathers) { _, _ -> error("no suspended callers") }.also { gathers.writer = it }
         return gathers to writer
     }
@@ -208,7 +209,7 @@ class SeatGathersInterleavingTest {
         val release = CountDownLatch(1)
         val socket = HeldSocket(gates = mapOf(0 to release))
         val loop = Loop()
-        val gathers = SeatGathers(socket, loop)
+        val gathers = SeatGathers(socket, loop, coalescing = WriteCoalescing.Turn)
         val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
         contend(socket, release, writer)
         socket.calls.clear()
@@ -229,7 +230,7 @@ class SeatGathersInterleavingTest {
         val release = CountDownLatch(1)
         val socket = HeldSocket(gates = mapOf(0 to release))
         val loop = Loop()
-        val gathers = SeatGathers(socket, loop)
+        val gathers = SeatGathers(socket, loop, coalescing = WriteCoalescing.Turn)
         val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
         contend(socket, release, writer)
         val events = ArrayList<String>()
@@ -260,7 +261,7 @@ class SeatGathersInterleavingTest {
         val release = CountDownLatch(1)
         val socket = HeldSocket(gates = mapOf(0 to release))
         val loop = Loop()
-        val gathers = SeatGathers(socket, loop)
+        val gathers = SeatGathers(socket, loop, coalescing = WriteCoalescing.Turn)
         val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
         contend(socket, release, writer)
         socket.wire.clear()
@@ -276,5 +277,28 @@ class SeatGathersInterleavingTest {
         assertEquals(listOf("1", "2", "1"), socket.calls.map { it.substringAfter(':') }, "one more gather, of one write")
         assertEquals(listOf(0, 0, 0, 2), socket.wire, "the cancelled owner's bytes were never touched")
         assertTrue(behind, "the write queued behind it was written and completed")
+    }
+
+    @Test
+    fun underImmediateCoalescingAContendedLinkStillWritesAtOnceAndNeverYields() {
+        val release = CountDownLatch(1)
+        val socket = HeldSocket(gates = mapOf(0 to release))
+        val loop = Loop()
+        val gathers = SeatGathers(socket, loop, coalescing = WriteCoalescing.Immediate)
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        contend(socket, release, writer)
+        val events = ArrayList<String>()
+        runBlocking {
+            // The last gather carried several writes, yet the writer writes before the other coroutine gets a turn.
+            launch {
+                writer.write(message(7))
+                events += "write:${socket.calls.size}"
+            }
+            launch { events += "turn" }
+        }
+        assertEquals(GatherStart.Now, gathers.start)
+        assertEquals(listOf("write:3", "turn"), events, "no yield: the write went out first, alone")
+        assertEquals("1", socket.calls.last().substringAfter(':'), "a gather of one")
+        assertEquals(emptyList(), loop.asks)
     }
 }

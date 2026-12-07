@@ -107,6 +107,7 @@ abstract class SeatGathersCloseModel {
                 override fun closeLink() = closeSocket()
             },
             callerGathers = 1,
+            coalescing = WriteCoalescing.Turn,
         )
 
     private val writer = PackingWriter(gathers) { _, _ -> error("no suspended callers") }.also { gathers.writer = it }
