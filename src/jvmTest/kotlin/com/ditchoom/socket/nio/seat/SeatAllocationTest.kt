@@ -97,8 +97,8 @@ class SeatAllocationTest {
             .threadId()
 
     /**
-     * A read that waits for the loop costs the loop nothing beyond the JDK's selector: arming interest, the select, the
-     * read into a chunk, parking it read ahead, dropping interest and waking the reader allocate, on the loop thread,
+     * A read that waits for the loop costs the loop nothing beyond the JDK's selector: the select, the read into a chunk,
+     * parking it read ahead and waking the reader (read interest stays on between waits) allocate, on the loop thread,
      * exactly what the same steps cost a bare [Selector] on the same socket, round after round: 0 B where its descriptor
      * is in `Integer`'s cache. The caller's side (its coroutine, its continuation, its Waiting) is reported, not gated.
      */
@@ -109,7 +109,7 @@ class SeatAllocationTest {
 
     /**
      * The same on a socket whose descriptor is past `Integer`'s cache (above 127), as every Windows socket handle is
-     * and as a server's sockets are once it holds a hundred connections. There the JDK's selector pays 48 B a wait
+     * and as a server's sockets are once it holds a hundred connections. There the JDK's selector pays 16 B a wait
      * (see [jdkCostOfReadWaits]) and the loop must pay that and nothing more.
      */
     @Test
@@ -190,19 +190,19 @@ class SeatAllocationTest {
     }
 
     /**
-     * What one round of read waits costs a bare [Selector] on [client], done as the seat does each (arm `OP_READ`, select,
-     * read, drop `OP_READ`), on this thread. Every JDK selector (epoll, kqueue, wepoll; JDK 25) maps channels by
-     * `Map<Integer, SelectionKeyImpl> fdToKey` and boxes the descriptor for `putIfAbsent` on each interest change and
-     * for `get` on each ready event: three 16 B `Integer`s a wait once the descriptor is past the cache (above 127, as
-     * every Windows socket handle is), 0 B below it. Measured on Windows (wepoll) and macOS (kqueue, descriptor 160+):
-     * 48 B a wait, and 0 B with `-XX:AutoBoxCacheMax=1000000`.
+     * What one round of read waits costs a bare [Selector] on [client], done as the seat does each (select and read, with
+     * `OP_READ` left on between waits), on this thread. Every JDK selector (epoll, kqueue, wepoll; JDK 25) maps channels
+     * by `Map<Integer, SelectionKeyImpl> fdToKey` and boxes the descriptor for `putIfAbsent` on each interest change and
+     * for `get` on each ready event: one 16 B `Integer` a wait once the descriptor is past the cache (above 127, as every
+     * Windows socket handle is), 0 B below it. An interest change, which a wait no longer makes, boxes two more: 48 B a
+     * wait measured before on Windows (wepoll) and macOS (kqueue, descriptor 160+).
      */
     private fun jdkCostOfReadWaits(
         client: SocketChannel,
         peer: SocketChannel,
     ): Long {
         val selector = Selector.open()
-        val key = client.register(selector, 0)
+        val key = client.register(selector, SelectionKey.OP_READ)
         val one = ByteBuffer.allocateDirect(1)
         val into = ByteBuffer.allocateDirect(CHUNK)
         val ignored = Consumer<SelectionKey> {}
@@ -210,11 +210,9 @@ class SeatAllocationTest {
 
         fun round() =
             repeat(WAITS_PER_ROUND) {
-                key.interestOps(SelectionKey.OP_READ)
                 peer.write(one.clear())
                 check(selector.select(ignored) == 1)
                 check(client.read(into.clear()) == 1)
-                key.interestOps(0)
             }
         try {
             repeat(WARM_UP_WAITS) { round() }
@@ -250,7 +248,7 @@ class SeatAllocationTest {
         val held = List(HIGH_DESCRIPTOR_PIPES) { Pipe.open() }
         try {
             val perReady = writeParksOnTheLoop("write-alloc-loop-high-fd")
-            assertEquals(JDK_BOXES_PER_READ_WAIT * INTEGER_BYTES, perReady, "the JDK selector's own bytes per write ready")
+            assertEquals(JDK_BOXES_PER_WRITE_READY * INTEGER_BYTES, perReady, "the JDK selector's own bytes per write ready")
         } finally {
             held.forEach {
                 it.source().close()
@@ -315,7 +313,7 @@ class SeatAllocationTest {
      */
     private fun jdkCostOfWriteReadies(client: SocketChannel): Long {
         val selector = Selector.open()
-        val key = client.register(selector, 0)
+        val key = client.register(selector, SelectionKey.OP_READ)
         val ignored = Consumer<SelectionKey> {}
         val id = Thread.currentThread().threadId()
 
@@ -370,7 +368,8 @@ class SeatAllocationTest {
 
         /** Two descriptors each: enough to put the next socket's past 127 on Linux and macOS. */
         const val HIGH_DESCRIPTOR_PIPES = 64
-        const val JDK_BOXES_PER_READ_WAIT = 3
+        const val JDK_BOXES_PER_READ_WAIT = 1
+        const val JDK_BOXES_PER_WRITE_READY = 3
         const val INTEGER_BYTES = 16L
     }
 }
