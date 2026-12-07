@@ -3,11 +3,8 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,9 +40,11 @@ internal class JvmTlsHandler(
 ) {
     private lateinit var engine: SSLEngine
 
+    /** Sealing, sending, reading and opening records over [engine]; made with it. */
+    private lateinit var records: TlsRecords
+
     /** How [engine]'s offer went out; [EngineAlpn.Absent] when nothing was offered. */
     private var alpnPath: EngineAlpn = EngineAlpn.Absent
-    private var overflowEncryptedReadBuffer: BaseJvmBuffer? = null
     val closeTimeout = 1.seconds
 
     /** What [handshake] settled; read only after it returned. */
@@ -61,6 +60,7 @@ internal class JvmTlsHandler(
             withContext(Dispatchers.IO) {
                 newClientEngine().also { it.beginHandshake() }
             }
+        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory)
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
@@ -177,117 +177,14 @@ internal class JvmTlsHandler(
         return random
     }
 
-    /**
-     * Encrypts every remaining byte of [plainText] and sends the resulting TLS records, returning the
-     * PLAINTEXT bytes consumed — the count the `ByteSink.write` contract reports, since callers resume
-     * from the cursor advance. The ciphertext each record adds is drained to the wire by [sendRecord]
-     * and never surfaces in the count. A record that produces no ciphertext means the engine cannot
-     * make progress, so the write returns the partial count for the caller to resume or report.
-     */
+    /** Seals [plainText] into records and sends them, one writer at a time ([TlsRecords.wrap]). */
     suspend fun wrap(
         plainText: BaseJvmBuffer,
         timeout: Duration,
-    ): BytesWritten {
-        var plaintextConsumed = 0
-        while (plainText.hasRemaining()) {
-            val record = sendRecord(plainText, timeout)
-            plaintextConsumed += record.plaintextConsumed.count
-            if (record.ciphertextSent.count == 0) break
-        }
-        return BytesWritten(plaintextConsumed)
-    }
+    ): BytesWritten = records.wrap(plainText, timeout)
 
-    /**
-     * Seals at most one TLS record from [plainText] (none for a handshake message) and writes all of
-     * its ciphertext through [rawWrite].
-     */
-    private suspend fun sendRecord(
-        plainText: BaseJvmBuffer,
-        timeout: Duration,
-    ): SentRecord {
-        val encrypted = allocateBuffer(engine.session.packetBufferSize)
-        try {
-            val result =
-                try {
-                    engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
-                } catch (e: javax.net.ssl.SSLHandshakeException) {
-                    throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
-                } catch (e: javax.net.ssl.SSLException) {
-                    throw SSLProtocolException(e.message ?: "TLS wrap error", e)
-                }
-            when (checkNotNull(result.status)) {
-                SSLEngineResult.Status.BUFFER_UNDERFLOW ->
-                    throw IllegalStateException("SSL Engine Buffer Underflow - wrap")
-                SSLEngineResult.Status.BUFFER_OVERFLOW ->
-                    throw IllegalStateException("SSL Engine Buffer Overflow - wrap")
-                SSLEngineResult.Status.CLOSED,
-                SSLEngineResult.Status.OK,
-                -> Unit
-            }
-            encrypted.resetForRead()
-            while (encrypted.hasRemaining()) {
-                rawWrite(encrypted, timeout)
-            }
-            return SentRecord(
-                plaintextConsumed = BytesWritten(result.bytesConsumed()),
-                ciphertextSent = BytesWritten(result.bytesProduced()),
-            )
-        } finally {
-            encrypted.freeIfNeeded()
-        }
-    }
-
-    suspend fun unwrap(timeout: Duration): ReadBuffer {
-        val plainTextReadBuffer = allocateBuffer(engine.session.applicationBufferSize)
-        // Loop until we produce application data. TLS 1.3 may send post-handshake
-        // messages (e.g. NewSessionTicket) that unwrap to 0 application bytes.
-        // We must retry rather than returning empty, which callers treat as EOF.
-        while (true) {
-            val encryptedReadBuffer =
-                overflowEncryptedReadBuffer
-                    ?: allocateBuffer(engine.session.packetBufferSize).also {
-                        val bytesRead = rawRead(it, timeout)
-                        if (bytesRead < 1) {
-                            return EMPTY_BUFFER
-                        }
-                        it.resetForRead()
-                    }
-            while (encryptedReadBuffer.hasRemaining()) {
-                val result =
-                    try {
-                        engine.unwrap(encryptedReadBuffer.byteBuffer, plainTextReadBuffer.byteBuffer)
-                    } catch (e: javax.net.ssl.SSLHandshakeException) {
-                        throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
-                    } catch (e: javax.net.ssl.SSLException) {
-                        throw SSLProtocolException(e.message ?: "TLS unwrap error", e)
-                    }
-                when (checkNotNull(result.status)) {
-                    SSLEngineResult.Status.BUFFER_OVERFLOW -> {
-                        overflowEncryptedReadBuffer = encryptedReadBuffer
-                        return slicePlainText(plainTextReadBuffer)
-                    }
-                    SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
-                        encryptedReadBuffer.byteBuffer.compactCompat()
-                        rawRead(encryptedReadBuffer, timeout)
-                        encryptedReadBuffer.resetForRead()
-                        overflowEncryptedReadBuffer = encryptedReadBuffer
-                    }
-                    SSLEngineResult.Status.OK -> {
-                        overflowEncryptedReadBuffer = null
-                    }
-                    SSLEngineResult.Status.CLOSED -> {
-                        overflowEncryptedReadBuffer = null
-                        return slicePlainText(plainTextReadBuffer)
-                    }
-                }
-            }
-            // If we produced application data, return it
-            if (plainTextReadBuffer.position() > 0) {
-                return slicePlainText(plainTextReadBuffer)
-            }
-            // No application data produced (e.g. TLS 1.3 NewSessionTicket) — read more
-        }
-    }
+    /** The next application data, one reader at a time ([TlsRecords.unwrap]). */
+    suspend fun unwrap(timeout: Duration): ReadBuffer = records.unwrap(timeout)
 
     fun closeOutbound() {
         if (::engine.isInitialized) {
@@ -295,21 +192,15 @@ internal class JvmTlsHandler(
         }
     }
 
-    /** Ends our direction: seals close_notify and sends it through `rawWrite`. [unwrap] goes on until the peer's. */
-    suspend fun sendCloseNotify(timeout: Duration) {
-        engine.closeOutbound()
-        val empty = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
-        while (!engine.isOutboundDone) {
-            if (sendRecord(empty, timeout).ciphertextSent.count == 0) break
-        }
-    }
+    /** Ends our direction: close_notify after every record already sealed ([TlsRecords.sendCloseNotify]). */
+    suspend fun sendCloseNotify(timeout: Duration) = records.sendCloseNotify(timeout)
 
     private suspend fun doHandshake(timeout: Duration) {
         var cachedBuffer: BaseJvmBuffer? = null
-        val emptyBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
+        val emptyBuffer = emptyPlainText()
         while (engine.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING) {
             when (engine.handshakeStatus) {
-                SSLEngineResult.HandshakeStatus.NEED_WRAP -> sendRecord(emptyBuffer, timeout)
+                SSLEngineResult.HandshakeStatus.NEED_WRAP -> records.sendHandshake(timeout)
                 SSLEngineResult.HandshakeStatus.NEED_TASK ->
                     withContext(Dispatchers.IO) { engine.delegatedTask.run() }
                 else -> { // UNWRAP + UNWRAP AGAIN
@@ -317,11 +208,11 @@ internal class JvmTlsHandler(
                         if (cachedBuffer != null) {
                             cachedBuffer
                         } else {
-                            val plainTextReadBuffer =
-                                allocateBuffer(engine.session.applicationBufferSize)
-                            rawRead(plainTextReadBuffer, timeout)
-                            plainTextReadBuffer.resetForRead()
-                            plainTextReadBuffer
+                            // Ciphertext: sized to hold a whole record, as the read path's buffers are.
+                            val encrypted = allocateBuffer(engine.session.packetBufferSize)
+                            rawRead(encrypted, timeout)
+                            encrypted.resetForRead()
+                            encrypted
                         }
                     val result = engine.unwrap(dataRead.byteBuffer, emptyBuffer.byteBuffer)
                     cachedBuffer =
@@ -346,20 +237,12 @@ internal class JvmTlsHandler(
                 }
             }
         }
+        // Records the server wrote right after its Finished (a TLS 1.3 NewSessionTicket, or data) can share the
+        // handshake's last read; they are the next records to open, so the read path starts with them.
+        cachedBuffer?.let { records.readAhead(it) }
     }
-
-    /** One TLS record: the caller's bytes it sealed, and the encrypted bytes it put on the wire. */
-    private class SentRecord(
-        val plaintextConsumed: BytesWritten,
-        val ciphertextSent: BytesWritten,
-    )
 
     private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size).unwrapFully() as BaseJvmBuffer
-
-    private fun slicePlainText(plainText: BaseJvmBuffer): PlatformBuffer {
-        plainText.resetForRead()
-        return plainText.slice()
-    }
 
     private fun String.isIpLiteral(): Boolean {
         if (startsWith('[') && endsWith(']')) return true // bracketed IPv6

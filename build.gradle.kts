@@ -630,6 +630,8 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.kotlinx.coroutines.debug)
             implementation(libs.lincheck)
+            // Android's SSLEngine (Conscrypt, BoringSSL) on the JVM: the TLS read path is checked against both engines.
+            implementation(libs.conscrypt.openjdk.uber)
         }
         androidUnitTest.dependsOn(commonJvmTest)
         androidUnitTest.dependencies {
@@ -865,7 +867,7 @@ afterEvaluate {
 // class returned through a suspend call, a short-lived holder) shows here as bytes, as it would on a cold JVM, on
 // Android's interpreter, or under a profiler. Part of `check`.
 tasks.register<Test>("jvmAllocationC1Test") {
-    description = "Runs the transport pool's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
+    description = "Runs the transport pool's and the TLS write path's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
     group = "verification"
     dependsOn("compileTestKotlinJvm")
     jvmArgs("-XX:TieredStopAtLevel=1")
@@ -880,6 +882,7 @@ afterEvaluate {
             includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.TlsRecordsAllocationTest")
         }
     }
 }
