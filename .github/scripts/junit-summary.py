@@ -286,11 +286,17 @@ def tokens(name):
     return set(re.split(r"[-_./ ]+", name.lower()))
 
 
+PLATFORMS = {"linux", "macos", "apple", "ios", "tvos", "watchos", "windows", "android"}
+
+
 def artifact_for(kind, artifacts, primary, lane):
     """The run artifact most likely to hold a `kind` file: the first keyword that fits, then the most name tokens in common
-    with the job's own artifact and lane; the job's own artifact when nothing fits."""
+    with the job's own artifact and lane; the job's own artifact when nothing fits. An artifact named for another platform
+    never fits: a Windows lane's flight files are in its own upload, not in a Linux job's."""
     keywords = next((k for kind_, _, k in EVIDENCE if kind_ == kind), ())
-    fits = next(([n for n in artifacts if k in n.lower()] for k in keywords if any(k in n.lower() for n in artifacts)), [])
+    ours = (tokens(primary) | tokens(lane)) & PLATFORMS
+    same = [n for n in artifacts if not ours or not (tokens(n) & PLATFORMS) or tokens(n) & ours]
+    fits = next(([n for n in same if k in n.lower()] for k in keywords if any(k in n.lower() for n in same)), [])
     if kind == "report" or not fits:
         return primary
     want = tokens(primary) | tokens(lane)
