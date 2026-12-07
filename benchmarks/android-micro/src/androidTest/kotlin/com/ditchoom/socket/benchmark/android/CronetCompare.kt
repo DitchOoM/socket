@@ -88,8 +88,16 @@ class CronetCompare {
         if ("connect" in phases) {
             val n = arg("connects", "10").toInt()
             val kinds = arg("connectKinds", "cold,resumed").split(',')
-            if ("cold" in kinds) connect(tag, "cold", stack, proto, CompareTarget(host, arg("coldPort", "9445").toInt()), n, small, cold = true)
-            if ("resumed" in kinds) connect(tag, "resumed", stack, proto, CompareTarget(host, arg("resumePort", "9444").toInt()), n, small, cold = false)
+            if ("cold" in
+                kinds
+            ) {
+                connect(tag, "cold", stack, proto, CompareTarget(host, arg("coldPort", "9445").toInt()), n, small, cold = true)
+            }
+            if ("resumed" in
+                kinds
+            ) {
+                connect(tag, "resumed", stack, proto, CompareTarget(host, arg("resumePort", "9444").toInt()), n, small, cold = false)
+            }
         }
     }
 
@@ -142,9 +150,20 @@ class CronetCompare {
         all.sort()
         val phase = if (concurrency == 1) "lat" else "c$concurrency"
         val gcs = run.gcs()
-        val mem = (run.memory()?.let { " $it heapDeltaKb=${it.heapKb - before!!.heapKb} nativePssDeltaKb=${it.nativePssKb - before.nativePssKb}" } ?: "") +
-            " gcs=$gcs gcPer1kReq=%.2f".format(if (all.isEmpty()) 0.0 else gcs * 1000.0 / all.size) +
-            run.ioCalls().let { (r, w) -> " readsPerReq=%.2f writesPerReq=%.2f".format(r.toDouble() / all.size.coerceAtLeast(1), w.toDouble() / all.size.coerceAtLeast(1)) }
+        val mem =
+            (
+                run.memory()?.let {
+                    " $it heapDeltaKb=${it.heapKb - before!!.heapKb} nativePssDeltaKb=${it.nativePssKb - before.nativePssKb}"
+                }
+                    ?: ""
+            ) +
+                " gcs=$gcs gcPer1kReq=%.2f".format(if (all.isEmpty()) 0.0 else gcs * 1000.0 / all.size) +
+                run.ioCalls().let { (r, w) ->
+                    " readsPerReq=%.2f writesPerReq=%.2f".format(
+                        r.toDouble() / all.size.coerceAtLeast(1),
+                        w.toDouble() / all.size.coerceAtLeast(1),
+                    )
+                }
         report(
             "CC $tag $phase n=%d rps=%.0f p50us=%.1f p99us=%.1f cpuUsPerReq=%.1f%s".format(
                 all.size,
@@ -179,7 +198,11 @@ class CronetCompare {
         val (reads, writes) = run.ioCalls()
         report(
             "CC $tag bulk gets=%d mibps=%.1f cpuMsPerMib=%.2f readsPerMib=%.1f writesPerMib=%.1f".format(
-                gets, mib / window.seconds, run.cpuMs() / mib.coerceAtLeast(1e-9), reads / mib.coerceAtLeast(1e-9), writes / mib.coerceAtLeast(1e-9),
+                gets,
+                mib / window.seconds,
+                run.cpuMs() / mib.coerceAtLeast(1e-9),
+                reads / mib.coerceAtLeast(1e-9),
+                writes / mib.coerceAtLeast(1e-9),
             ),
         )
     }
@@ -203,7 +226,14 @@ class CronetCompare {
             // connection is gone (server idle close for h2, a 1 s QUIC idle timeout for h3) before each sample.
             var shared: CronetClient? = null
             for (i in -1 until n) {
-                val client = if (cold || shared == null) CronetClient(context, target, proto, connectMetrics = true, quicIdleS = 1) else shared
+                val client =
+                    if (cold ||
+                        shared == null
+                    ) {
+                        CronetClient(context, target, proto, connectMetrics = true, quicIdleS = 1)
+                    } else {
+                        shared
+                    }
                 if (!cold) shared = client
                 if (!cold && i >= 0) Thread.sleep(IDLE_WAIT_MS)
                 val t0 = System.nanoTime()
@@ -368,7 +398,11 @@ class CronetCompare {
 
         /** syscr and syscw from /proc/self/io: read and write family syscalls (not recvfrom/sendto, which skip the VFS). */
         fun ioSyscalls(): Pair<Long, Long> {
-            val io = java.io.File("/proc/self/io").readLines().associate { it.substringBefore(':') to it.substringAfter(':').trim() }
+            val io =
+                java.io
+                    .File("/proc/self/io")
+                    .readLines()
+                    .associate { it.substringBefore(':') to it.substringAfter(':').trim() }
             return (io["syscr"]?.toLongOrNull() ?: -1) to (io["syscw"]?.toLongOrNull() ?: -1)
         }
 
@@ -378,7 +412,12 @@ class CronetCompare {
             val info = Debug.MemoryInfo()
             Debug.getMemoryInfo(info)
             val rt = Runtime.getRuntime()
-            return Mem((rt.totalMemory() - rt.freeMemory()) / 1024, info.nativePss.toLong(), info.dalvikPss.toLong(), info.totalPss.toLong())
+            return Mem(
+                (rt.totalMemory() - rt.freeMemory()) / 1024,
+                info.nativePss.toLong(),
+                info.dalvikPss.toLong(),
+                info.totalPss.toLong(),
+            )
         }
     }
 }

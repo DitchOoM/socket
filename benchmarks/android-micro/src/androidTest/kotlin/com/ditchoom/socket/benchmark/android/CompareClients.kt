@@ -19,12 +19,10 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.Scheme
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
-import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.http.client.Route
-import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.http.Scheme
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.sansio.End
@@ -41,14 +39,16 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.HostResolver
+import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.NameResolution
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.ResolvedAddress
-import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Connection
@@ -287,7 +287,14 @@ internal class OursH2Client(
 
         override fun ended(end: End<*>) {
             val ok = end is End.ByPeer.Finished<*> && status == 200
-            val first = if (ok) done.complete(bytes) else done.completeExceptionally(IllegalStateException("h2 GET ended $end, status $status"))
+            val first =
+                if (ok) {
+                    done.complete(
+                        bytes,
+                    )
+                } else {
+                    done.completeExceptionally(IllegalStateException("h2 GET ended $end, status $status"))
+                }
             if (first && seq.raw >= 0) session.settle(seq, Outcome(0)).let { }
         }
     }
