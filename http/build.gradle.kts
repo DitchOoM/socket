@@ -81,12 +81,24 @@ kotlin {
             api(project(":sans-io-call"))
             api(libs.buffer.flow)
         }
+        // The pump threads (Pumps.jvm.kt) on the JVM and Android; elsewhere connections pump on Dispatchers.Default.
+        val commonJvmMain by creating { dependsOn(commonMain.get()) }
+        jvmMain.get().dependsOn(commonJvmMain)
+        androidMain.get().dependsOn(commonJvmMain)
+        val nonJvmMain by creating { dependsOn(commonMain.get()) }
+        jsMain.get().dependsOn(nonJvmMain)
+        wasmJsMain.get().dependsOn(nonJvmMain)
+        if (appleTargets || linuxTargets) nativeMain.get().dependsOn(nonJvmMain)
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(project(":sans-io-testkit"))
             // A streamed body against HTTP/2's machine: the stream's credit returns as the handler releases its pieces.
             implementation(project(":http2"))
+        }
+        // The pump threads under real sockets: a blocked connection thread against the others (PumpedDeliveryTest).
+        jvmTest.dependencies {
+            implementation(project(":"))
         }
     }
 }

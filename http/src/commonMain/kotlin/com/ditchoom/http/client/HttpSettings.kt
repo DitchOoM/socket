@@ -7,7 +7,6 @@ import com.ditchoom.http.SyntaxKind
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.isHostValue
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -138,7 +137,13 @@ public class HttpSettings private constructor(
     public val h1: H1Settings,
     /** The most content one response may carry into a decoded value or an error body. */
     public val maxContentBytes: Long,
-    /** Where connections are pumped and where a call made on a main thread decodes. Never a main dispatcher. */
+    /**
+     * Where connections are pumped and where a call made on a main thread decodes. Never a main dispatcher. The default,
+     * on the JVM and Android, is the library's pump threads (up to 4, started with the first connection, ended when
+     * idle): each connection pinned to one, so its pump's hand-offs stay on that thread, and connections pinned to one
+     * thread take turns on it. A main-thread call decodes on `Dispatchers.Default` then. Any other dispatcher pumps
+     * each connection one task at a time on it; elsewhere the default is `Dispatchers.Default`.
+     */
     public val dispatcher: CoroutineDispatcher,
 ) {
     public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher)
@@ -156,8 +161,8 @@ public class HttpSettings private constructor(
     override fun toString(): String = "HttpSettings($pool, $h1, maxContentBytes=$maxContentBytes)"
 
     public companion object {
-        /** [PoolLimits.Default], [H1Settings.Default], 8 MiB of content, [Dispatchers.Default]. */
-        public val Default: HttpSettings = HttpSettings(PoolLimits.Default, H1Settings.Default, 8L * 1024 * 1024, Dispatchers.Default)
+        /** [PoolLimits.Default], [H1Settings.Default], 8 MiB of content, the library's pump threads (see [dispatcher]). */
+        public val Default: HttpSettings = HttpSettings(PoolLimits.Default, H1Settings.Default, 8L * 1024 * 1024, defaultPump())
     }
 }
 

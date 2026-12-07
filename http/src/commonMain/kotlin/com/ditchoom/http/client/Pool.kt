@@ -196,7 +196,7 @@ internal class Pool(
                     }
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()
-                    scope.launch {
+                    scope.launch(pumpOf(settings.dispatcher)) {
                         try {
                             conn.session.runOn(transport).let { }
                         } finally {
