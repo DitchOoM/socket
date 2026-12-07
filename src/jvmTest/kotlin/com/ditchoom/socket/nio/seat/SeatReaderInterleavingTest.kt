@@ -102,4 +102,83 @@ class SeatReaderInterleavingTest {
         assertEquals(0, (bytes as Counted).frees.get(), "the seat freed the chunk R2 took")
         assertEquals(emptyList(), chunks.freedWithBytes())
     }
+    /** A request and its reply: the wait after a delivery finds read interest still on and asks the loop for nothing. */
+    @Test
+    fun theWaitAfterADeliveryAsksTheLoopForNothing() {
+        val first = read()
+        steps.runAll()
+        channel.send(1)
+        assertEquals(true, reader.readable(), "the loop delivered a short chunk and kept read interest for the next wait")
+        steps.runAll()
+        assertEquals(0, first.getCompleted())
+        val second = read()
+        steps.runAll()
+        assertEquals(1, arms.arms.get(), "the second wait cost a hop to the loop to turn read interest on again")
+        channel.send(1)
+        assertEquals(true, reader.readable())
+        steps.runAll()
+        assertEquals(1, second.getCompleted())
+    }
+
+    /**
+     * The race the kept interest opens: the reader's inline read finds nothing, and before its wait is published the
+     * loop sees the channel readable with nobody owed the bytes and drops read interest. The wait must ask for it
+     * again, or it waits with interest off and nothing will ever wake it.
+     */
+    @Test
+    fun aWaitPublishedAfterTheLoopDroppedIdleInterestAsksForItAgain() {
+        var between: () -> Unit = {}
+        val hooked =
+            ChannelRead { into ->
+                channel.read(into).also {
+                    if (it == 0) {
+                        val run = between
+                        between = {}
+                        run()
+                    }
+                }
+            }
+        val seat = SeatReader(hooked, chunks, arms)
+        fun read() = scope.async { idOf(seat.read { EndOfStream() }) }
+        val first = read()
+        steps.runAll()
+        channel.send(1)
+        seat.readable()
+        steps.runAll()
+        assertEquals(0, first.getCompleted())
+        val armsBefore = arms.arms.get()
+        // The loop's turn lands between the second read's empty inline read and its wait.
+        between = { assertEquals(false, seat.readable(), "readiness with nobody owed the bytes drops read interest") }
+        val second = read()
+        steps.runAll()
+        assertEquals(armsBefore + 1, arms.arms.get(), "the wait after the drop did not ask for read interest: stranded")
+        channel.send(1)
+        seat.readable()
+        steps.runAll()
+        assertEquals(1, second.getCompleted())
+    }
+
+    /** Bytes arrive while a delivery still waits to be taken: the loop drops interest, and the wait after them arms again. */
+    @Test
+    fun bytesThatArriveWhileADeliveryWaitsToBeTakenDropInterestAndTheNextWaitArms() {
+        val first = read()
+        steps.runAll()
+        channel.send(2)
+        reader.readable()
+        val armsBefore = arms.arms.get()
+        assertEquals(false, reader.readable(), "readiness while the delivery waits to be taken drops read interest")
+        steps.runAll()
+        assertEquals(0, first.getCompleted())
+        val second = read()
+        steps.runAll()
+        assertEquals(1, second.getCompleted(), "the next read took the queued chunk inline")
+        val third = read()
+        steps.runAll()
+        assertEquals(armsBefore + 1, arms.arms.get(), "the wait after the drop asked for read interest again")
+        channel.send(1)
+        reader.readable()
+        steps.runAll()
+        assertEquals(2, third.getCompleted())
+        assertEquals(emptyList(), chunks.freedWithBytes())
+    }
 }

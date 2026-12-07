@@ -14,6 +14,12 @@ internal enum class OldReading {
 
     /** Before the M2 fix: the loop hands a waiting reader its bytes across a cancellable resume. */
     HandsBytesAcrossTheResume,
+
+    /**
+     * Never shipped: read interest kept after a delivery, and a wait that skips asking for it when a flag the loop clears
+     * said it was on, read before the wait is published; the loop can drop interest in between.
+     */
+    TrustsAnArmedFlag,
 }
 
 /** [SeatReader] as it was ([OldReading]), trimmed to what a model drives: no inline-read errors, no end of stream. */
@@ -42,6 +48,10 @@ internal class OldSeatReader(
     }
 
     private val state = AtomicReference<State>(State.Idle)
+
+    /** [OldReading.TrustsAnArmedFlag]: whether the loop has read interest on, as the loop last said. */
+    @Volatile
+    private var armed = false
 
     suspend fun read(): PlatformBuffer {
         while (true) {
@@ -72,13 +82,14 @@ internal class OldSeatReader(
                 val now =
                     when (how) {
                         OldReading.ClaimsWhatItSaw -> seen
-                        OldReading.HandsBytesAcrossTheResume -> state.get()
+                        OldReading.HandsBytesAcrossTheResume, OldReading.TrustsAnArmedFlag -> state.get()
                     }
+                val sawArmed = how == OldReading.TrustsAnArmedFlag && armed
                 when (now) {
                     State.Idle, State.Abandoned ->
                         if (state.compareAndSet(now, waiting)) {
                             cont.invokeOnCancellation { state.compareAndSet(waiting, State.Abandoned) }
-                            if (now === State.Idle) loopSide.armRead()
+                            if (now === State.Idle && !sawArmed) loopSide.armRead()
                             return@suspendCancellableCoroutine
                         } else if (how == OldReading.ClaimsWhatItSaw) {
                             cont.resumeWith(Result.failure(IllegalStateException("a read's wait was ended by ${state.get()}")))
@@ -104,7 +115,10 @@ internal class OldSeatReader(
     fun readable(): Boolean {
         when (state.get()) {
             is State.Waiting, State.Abandoned -> Unit
-            else -> return false
+            else -> {
+                armed = false
+                return false
+            }
         }
         val buffer = buffers.take()
         if (channel.read(byteBufferOf(buffer)) == 0) {
@@ -117,7 +131,9 @@ internal class OldSeatReader(
                 is State.Waiting ->
                     if (state.compareAndSet(now, State.Idle)) {
                         now.reader.resume(buffer) { _, kept, _ -> kept.freeNativeMemory() }
-                        return false
+                        if (how != OldReading.TrustsAnArmedFlag) return false
+                        armed = true
+                        return true
                     }
                 State.Abandoned -> if (state.compareAndSet(now, State.Ahead(buffer))) return false
                 else -> {
