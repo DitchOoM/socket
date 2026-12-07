@@ -8,6 +8,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -25,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
  * What a block on the setup lane makes is freed exactly once, by the side each order leaves it to: the block itself when
  * the caller left and its cancellation reaches the block's next suspension, the hand's release when the caller left and
  * the block returns without suspending again, the caller when the result landed first, and the hand's release when the
- * caller's bound passed first. Each order is forced by hand-offs: the block blocks the lane until the caller has left.
+ * caller's bound passed first. Each order is forced by hand-offs: the block blocks the lane until the caller has left,
+ * and a caller's bound is counted on a virtual clock that passes only when the test says.
  */
 class SetupLaneReleaseTests {
     @Test
@@ -63,15 +66,27 @@ class SetupLaneReleaseTests {
         }
 
     /**
-     * CI run 47853829894: the caller's 1 ms bound passed before the lane took its block (caller resumed 1.1 ms after
-     * handing over), and the caller was told [QuicPreSendHold.SetupQueued]. Forced here: the lane is busy with another
-     * block until the caller's bound passed.
+     * The other order, met on CI run 47853829894: the caller's bound passed before the lane took its block (the caller
+     * resumed 1.1 ms after handing over). The caller is told its block was still queued, and the block, cancelled
+     * before its turn, never runs, so nothing is made to free. Forced here: another block holds the lane meanwhile.
      */
     @Test
-    fun aBoundThatPassesBeforeTheLaneTakesTheBlockIsAnsweredQueued() =
+    fun aBoundThatPassesBeforeTheLaneTakesTheBlockIsAnsweredQueuedAndTheBlockNeverRuns() =
         recordedBlocking {
             val made = ConcurrentLinkedQueue<Made>()
-            whileTheLaneIsBusy { callerLeavesWhileHeld(1.milliseconds, made) { Made().also(made::add) } }
+            val bounds = TestCoroutineScheduler()
+            whileTheLaneIsBusy {
+                val caller =
+                    launch(StandardTestDispatcher(bounds), start = CoroutineStart.UNDISPATCHED) {
+                        val answer = OnSetupLane.within(1.milliseconds, release) { Made().also(made::add) }
+                        val late = assertIs<LaneAnswer.Late>(answer, "step BoundPassedWhileQueued: the caller's answer")
+                        assertIs<QuicPreSendHold.SetupQueued>(late.held, "step BoundPassedWhileQueued: what of the lane held the caller")
+                    }
+                bounds.advanceUntilIdle()
+                caller.join()
+            }
+            withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
+            assertEquals(emptyList(), made.toList(), "step BoundPassedWhileQueued: a block cancelled before its turn made nothing")
         }
 
     /** Runs [body] while another block holds the lane; the lane is let go once [body] returned. */
@@ -106,7 +121,9 @@ class SetupLaneReleaseTests {
 
     /**
      * Runs [block] on the lane for a caller waiting at most [bound], holding the lane until the caller left: cancelled
-     * when [bound] is infinite, else answered late. Returns once the lane ended the block, its release included.
+     * when [bound] is infinite, else answered late. A finite [bound] is counted on a virtual clock that passes only once
+     * the lane took the block, so the order is forced, not raced. Returns once the lane ended the block, its release
+     * included.
      */
     private suspend fun CoroutineScope.callerLeavesWhileHeld(
         bound: Duration,
@@ -116,9 +133,11 @@ class SetupLaneReleaseTests {
         val onLane = CompletableDeferred<Unit>()
         // Blocks the lane, not suspends: the block cannot go on until the caller left.
         val held = CountDownLatch(1)
+        val bounds = TestCoroutineScheduler()
+        val callerContext = if (bound == Duration.INFINITE) Dispatchers.IO else StandardTestDispatcher(bounds)
         try {
             val caller =
-                launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                launch(callerContext, start = CoroutineStart.UNDISPATCHED) {
                     val answer =
                         OnSetupLane.within(bound, release) {
                             onLane.complete(Unit)
@@ -130,7 +149,13 @@ class SetupLaneReleaseTests {
                     assertIs<QuicPreSendHold.InSetup>(late.held, "step CallerBoundPassed: what of the lane held the caller")
                 }
             withTimeout(HANG_GUARD) { onLane.await() }
-            if (bound == Duration.INFINITE) caller.cancelAndJoin() else caller.join()
+            if (bound == Duration.INFINITE) {
+                caller.cancelAndJoin()
+            } else {
+                // The lane took the block: only now does the caller's bound pass.
+                bounds.advanceUntilIdle()
+                caller.join()
+            }
             assertEquals(emptyList(), made.toList(), "step CallerLeft: the held block made nothing yet")
             held.countDown()
             withTimeout(HANG_GUARD) { OnSetupLane.handedEnded() }
