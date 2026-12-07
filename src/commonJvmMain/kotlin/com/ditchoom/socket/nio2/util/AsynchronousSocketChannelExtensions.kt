@@ -53,8 +53,8 @@ suspend fun AsynchronousSocketChannel.aConnect(
  * `IllegalStateException` (RFC_READ_TIMEOUT_CONTRACT §4, Axis 2). The non-destructive read path
  * ([com.ditchoom.socket.nio2.AsyncBaseClientSocket] orphaned-read single-flight) therefore enforces
  * the deadline itself and calls here with [Duration.INFINITE], relying on the untimed read to never
- * arm `readKilled`. Passing a finite [duration] keeps the JDK's destructive timeout (used only on the
- * TLS raw-read path, which is out of scope for the contract — see the class doc).
+ * arm `readKilled`. Passing a finite [duration] keeps the JDK's destructive timeout; the socket's own reads,
+ * TLS's included, never do.
  */
 
 suspend fun AsynchronousSocketChannel.aRead(

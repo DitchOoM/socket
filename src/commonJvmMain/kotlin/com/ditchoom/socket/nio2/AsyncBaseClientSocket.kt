@@ -18,7 +18,7 @@ import com.ditchoom.socket.WithinDeadline
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.ByteBufferClientSocket
-import com.ditchoom.socket.nio2.util.aRead
+import com.ditchoom.socket.nio.ReadCarry
 import com.ditchoom.socket.nio2.util.assignedPort
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
@@ -52,6 +52,10 @@ abstract class AsyncBaseClientSocket(
      * owns) survives to be re-awaited by the next `read()`. Closing the channel completes it exceptionally.
      */
     private var inFlightRead: InFlightRead? = null
+
+    /** Reads started on the channel, plain and TLS's raw ones; written under [readMutex], read by tests. */
+    internal var socketReadsStarted = 0L
+        private set
 
     /**
      * An orphaned read: the pooled [buffer] a read started on the channel fills, and where that read's outcome
@@ -167,43 +171,45 @@ abstract class AsyncBaseClientSocket(
      *
      * `withLock` serializes readers, so at most one background read is ever in flight.
      */
-    private suspend fun orphanedReadRaw(deadline: Duration): ReadBuffer =
-        readMutex.withLock {
-            val inFlight = inFlightRead ?: startOrphanedRead().also { inFlightRead = it }
-            val waited =
-                try {
-                    if (deadline.isInfinite()) {
-                        WithinDeadline.Completed(inFlight.await())
-                    } else {
-                        withinDeadline(deadline) { inFlight.await() }
-                    }
-                } catch (e: CancellationException) {
-                    // The waiter was cancelled from outside; the read still owns the buffer, so leave it
-                    // orphaned for the next read() and let the cancellation propagate. (A close() is not a
-                    // cancellation here: it fails the read itself, below.)
-                    throw e
-                } catch (e: Throwable) {
-                    // The read itself failed (deferred completed exceptionally) — it no longer touches
-                    // the buffer, so it's safe to release it and drop single-flight state.
-                    inFlightRead = null
-                    inFlight.buffer.freeNativeMemory()
-                    throw e
+    private suspend fun orphanedReadRaw(deadline: Duration): ReadBuffer = readMutex.withLock { awaitOrphanedRead(deadline) }
+
+    /** [orphanedReadRaw]'s read, under [readMutex]: the bytes the outstanding read took, in a pooled chunk. */
+    private suspend fun awaitOrphanedRead(deadline: Duration): PlatformBuffer {
+        val inFlight = inFlightRead ?: startOrphanedRead().also { inFlightRead = it }
+        val waited =
+            try {
+                if (deadline.isInfinite()) {
+                    WithinDeadline.Completed(inFlight.await())
+                } else {
+                    withinDeadline(deadline) { inFlight.await() }
                 }
-            val bytesRead =
-                when (waited) {
-                    is WithinDeadline.Completed -> waited.value
-                    // Our deadline elapsed: orphan the read (keep the buffer + single-flight state) and
-                    // abandon only the wait. The next read() re-awaits this same background read.
-                    WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
-                }
-            inFlightRead = null
-            if (bytesRead < 0) {
+            } catch (e: CancellationException) {
+                // The waiter was cancelled from outside; the read still owns the buffer, so leave it
+                // orphaned for the next read() and let the cancellation propagate. (A close() is not a
+                // cancellation here: it fails the read itself, below.)
+                throw e
+            } catch (e: Throwable) {
+                // The read itself failed (deferred completed exceptionally) — it no longer touches
+                // the buffer, so it's safe to release it and drop single-flight state.
+                inFlightRead = null
                 inFlight.buffer.freeNativeMemory()
-                throw endOfStream("Received $bytesRead from server indicating a socket close.")
+                throw e
             }
-            inFlight.buffer.resetForRead()
-            inFlight.buffer
+        val bytesRead =
+            when (waited) {
+                is WithinDeadline.Completed -> waited.value
+                // Our deadline elapsed: orphan the read (keep the buffer + single-flight state) and
+                // abandon only the wait. The next read() re-awaits this same background read.
+                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+            }
+        inFlightRead = null
+        if (bytesRead < 0) {
+            inFlight.buffer.freeNativeMemory()
+            throw endOfStream("Received $bytesRead from server indicating a socket close.")
         }
+        inFlight.buffer.resetForRead()
+        return inFlight.buffer
+    }
 
     /**
      * Starts the read that backs [orphanedReadRaw]. It runs with the untimed overload, i.e. a
@@ -212,6 +218,7 @@ abstract class AsyncBaseClientSocket(
      * timeout (RFC §3.2).
      */
     private fun startOrphanedRead(): InFlightRead {
+        socketReadsStarted++
         val buffer = readBufferSource.acquire(readChunk)
         // Started right here and completed by the JDK's completion handler: no coroutine is launched for the
         // read, so there is no dispatch to start it and none to resume it.
@@ -226,26 +233,17 @@ abstract class AsyncBaseClientSocket(
         return read
     }
 
+    /** Bytes an orphaned read took that TLS's raw read has not copied out yet: freed by [close]. */
+    private val carry = ReadCarry()
+
+    /**
+     * TLS's raw read: a chunk read as a plain read is ([orphanedReadRaw]: [readChunk] bytes, several records), copied
+     * into [buffer], the rest kept for the next. A deadline abandons only the wait, as a plain read's does.
+     */
     override suspend fun read(
         buffer: BaseJvmBuffer,
         timeout: Duration,
-    ): Int {
-        val bytesRead =
-            try {
-                readMutex.withLock {
-                    offTheAndroidMainThread { socket.aRead(buffer.byteBuffer, timeout) }
-                }
-            } catch (e: IOException) {
-                // Route every platform IOException through the single mapper. The async
-                // failed() callback also wraps; this catches synchronous throws from
-                // channel setup and passes already-wrapped SocketException through.
-                throw wrapJvmException(e)
-            }
-        if (bytesRead < 0) {
-            throw endOfStream("Received $bytesRead from server indicating a socket close.")
-        }
-        return bytesRead
-    }
+    ): Int = readMutex.withLock { offTheAndroidMainThread { carry.copyInto(buffer) { awaitOrphanedRead(timeout) } } }
 
     override suspend fun write(
         buffer: ReadBuffer,
@@ -290,6 +288,7 @@ abstract class AsyncBaseClientSocket(
         // Closing the channel (in super.close) is what completes the outstanding JDK read, exceptionally,
         // so no read leaks past close, and the gather in flight; writes still queued fail here.
         offTheAndroidMainThread { super.close() }
+        carry.close()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed."))
     }
 }

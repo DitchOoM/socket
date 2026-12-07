@@ -7,7 +7,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
 import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
@@ -15,6 +14,7 @@ import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.nio.ByteBufferClientSocket
+import com.ditchoom.socket.nio.ReadCarry
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
@@ -24,7 +24,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
 /**
@@ -79,37 +78,14 @@ internal abstract class SeatClientSocket(
 
     private fun eof(): Throwable = endOfStream("Received -1 from server indicating a socket close.")
 
-    /** Bytes the seat read that TLS's raw read has not taken yet: taken and kept under [readMutex], freed by [close]. */
-    private val carry = AtomicReference<Carry>(Carry.Empty)
+    /** Bytes the seat read that TLS's raw read has not taken yet: freed by [close]. */
+    private val carry = ReadCarry()
 
     /** TLS's raw read: copies what the seat read into [buffer] (TLS decrypts out of it anyway), keeping the rest. */
     override suspend fun read(
         buffer: BaseJvmBuffer,
         timeout: Duration,
-    ): Int =
-        readMutex.withLock {
-            offTheAndroidMainThread {
-                val bytes =
-                    when (val held = carry.get()) {
-                        // Only a close moves it from under the read mutex, and the close freed the bytes.
-                        is Carry.Held -> if (carry.compareAndSet(held, Carry.Empty)) held.bytes else throw closed()
-                        Carry.Empty -> awaitBytes(timeout)
-                        Carry.Closed -> throw closed()
-                    }
-                val from = (bytes.unwrapFully() as BaseJvmBuffer).byteBuffer
-                val into = buffer.byteBuffer
-                val n = minOf(into.remaining(), from.remaining())
-                val limit = from.limit()
-                from.limit(from.position() + n)
-                into.put(from)
-                from.limit(limit)
-                // Kept for the next raw read, unless a close came meanwhile: then nobody will take them.
-                if (!from.hasRemaining() || !carry.compareAndSet(Carry.Empty, Carry.Held(bytes))) bytes.freeNativeMemory()
-                n
-            }
-        }
-
-    private fun closed() = SocketClosedException.General("Socket is closed.")
+    ): Int = readMutex.withLock { offTheAndroidMainThread { carry.copyInto(buffer) { awaitBytes(timeout) } } }
 
     override suspend fun write(
         buffer: ReadBuffer,
@@ -141,10 +117,7 @@ internal abstract class SeatClientSocket(
     override suspend fun close() {
         try {
             if (::seat.isInitialized) seat.close()
-            when (val kept = carry.getAndSet(Carry.Closed)) {
-                is Carry.Held -> kept.bytes.freeNativeMemory()
-                Carry.Empty, Carry.Closed -> Unit
-            }
+            carry.close()
         } finally {
             // A caller already cancelled (a close in its finally) still closes the channel.
             withContext(NonCancellable) { offTheAndroidMainThread { super.close() } }
@@ -154,14 +127,3 @@ internal abstract class SeatClientSocket(
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig()) }
-
-private sealed interface Carry {
-    data object Empty : Carry
-
-    class Held(
-        val bytes: PlatformBuffer,
-    ) : Carry
-
-    /** The socket closed: bytes kept were freed, and nothing is kept from now. */
-    data object Closed : Carry
-}

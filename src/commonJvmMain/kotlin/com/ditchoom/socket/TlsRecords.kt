@@ -33,8 +33,14 @@ internal class TlsRecords(
     private val writeOrder = Mutex()
     private val readOrder = Mutex()
 
-    /** Ciphertext read but not opened yet; touched only under [readOrder]. */
-    private var overflowEncryptedReadBuffer: BaseJvmBuffer? = null
+    /**
+     * Ciphertext read but not opened yet, in read mode: one buffer for the connection's reads, sized for a whole record.
+     * Touched only under [readOrder].
+     */
+    private var ciphertext: BaseJvmBuffer = allocateBuffer(engine.session.packetBufferSize).also { it.byteBuffer.limit(0) }
+
+    /** What [unwrap]'s next pass starts with; touched only under [readOrder]. */
+    private var nextPass = NextPass.Read
 
     /**
      * Encrypts every remaining byte of [plainText] and sends the resulting TLS records, returning the
@@ -120,13 +126,14 @@ internal class TlsRecords(
 
     /**
      * Ciphertext read past the end of the handshake: [unwrap] opens it before reading more. Called once, by the
-     * handshake, before any reader exists. Kept in a buffer that fits a whole record after it, as [unwrap]'s do.
+     * handshake, before any reader exists. Kept in a buffer that fits a whole record after it, as [unwrap]'s does.
      */
     fun readAhead(ciphertext: BaseJvmBuffer) {
         val kept = allocateBuffer(maxOf(engine.session.packetBufferSize, ciphertext.remaining()))
         kept.byteBuffer.put(ciphertext.byteBuffer)
         kept.resetForRead()
-        overflowEncryptedReadBuffer = kept
+        this.ciphertext = kept
+        nextPass = NextPass.Open
     }
 
     /** The next application data the peer sent, or [EMPTY_BUFFER] at the end of its stream. */
@@ -134,26 +141,28 @@ internal class TlsRecords(
         // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
         readOrder.lock()
         try {
+            // The peer's close_notify was opened: it sends nothing more, and may keep the connection open waiting for ours.
+            if (engine.isInboundDone) return EMPTY_BUFFER
             val plainTextReadBuffer = allocateBuffer(engine.session.applicationBufferSize)
             // Loop until we produce application data. TLS 1.3 may send post-handshake
             // messages (e.g. NewSessionTicket) that unwrap to 0 application bytes.
             // We must retry rather than returning empty, which callers treat as EOF.
             while (true) {
-                val encryptedReadBuffer =
-                    overflowEncryptedReadBuffer
-                        ?: allocateBuffer(engine.session.packetBufferSize).also {
-                            val bytesRead = rawRead(it, timeout)
-                            if (bytesRead < 1) {
-                                return EMPTY_BUFFER
-                            }
-                            it.resetForRead()
+                when (nextPass) {
+                    NextPass.Read ->
+                        // Empty unless a read failed (a timeout) partway into a record: then the rest of it comes next.
+                        if (!ciphertext.byteBuffer.hasRemaining()) {
+                            ciphertext.byteBuffer.clear()
+                            if (readInto(ciphertext, timeout) < 1) return EMPTY_BUFFER
                         }
+                    NextPass.Open -> nextPass = NextPass.Read
+                }
                 // At least one engine call per pass, even with no ciphertext left: after BUFFER_OVERFLOW, Conscrypt has
                 // consumed the record and holds the plaintext that did not fit, and only an unwrap hands it over.
                 do {
                     val result =
                         try {
-                            engine.unwrap(encryptedReadBuffer.byteBuffer, plainTextReadBuffer.byteBuffer)
+                            engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                         } catch (e: javax.net.ssl.SSLHandshakeException) {
                             throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
                         } catch (e: javax.net.ssl.SSLException) {
@@ -161,29 +170,20 @@ internal class TlsRecords(
                         }
                     when (checkNotNull(result.status)) {
                         SSLEngineResult.Status.BUFFER_OVERFLOW -> {
-                            overflowEncryptedReadBuffer = encryptedReadBuffer
+                            nextPass = NextPass.Open
                             return slicePlainText(plainTextReadBuffer)
                         }
                         SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
-                            encryptedReadBuffer.byteBuffer.compactCompat()
-                            val bytesRead = rawRead(encryptedReadBuffer, timeout)
-                            encryptedReadBuffer.resetForRead()
-                            if (bytesRead < 1) {
+                            if (readInto(roomForRecord(), timeout) < 1) {
                                 // The stream ended inside a record: what was opened is the last of it.
-                                overflowEncryptedReadBuffer = null
+                                ciphertext.byteBuffer.limit(0)
                                 return if (plainTextReadBuffer.position() > 0) slicePlainText(plainTextReadBuffer) else EMPTY_BUFFER
                             }
-                            overflowEncryptedReadBuffer = encryptedReadBuffer
                         }
-                        SSLEngineResult.Status.OK -> {
-                            overflowEncryptedReadBuffer = null
-                        }
-                        SSLEngineResult.Status.CLOSED -> {
-                            overflowEncryptedReadBuffer = null
-                            return slicePlainText(plainTextReadBuffer)
-                        }
+                        SSLEngineResult.Status.OK -> Unit
+                        SSLEngineResult.Status.CLOSED -> return slicePlainText(plainTextReadBuffer)
                     }
-                } while (encryptedReadBuffer.hasRemaining())
+                } while (ciphertext.byteBuffer.hasRemaining())
                 // If we produced application data, return it
                 if (plainTextReadBuffer.position() > 0) {
                     return slicePlainText(plainTextReadBuffer)
@@ -194,6 +194,37 @@ internal class TlsRecords(
             readOrder.unlock()
         }
     }
+
+    /** Reads into [into] (write mode) and leaves it in read mode, whether or not the read failed. */
+    private suspend fun readInto(
+        into: BaseJvmBuffer,
+        timeout: Duration,
+    ): Int =
+        try {
+            rawRead(into, timeout)
+        } finally {
+            into.resetForRead()
+        }
+
+    /**
+     * [ciphertext] in write mode after the incomplete record it holds, with room for the rest of that record: a larger
+     * buffer only when the session's records outgrew it.
+     */
+    private fun roomForRecord(): BaseJvmBuffer {
+        val held = ciphertext.byteBuffer
+        val needed = engine.session.packetBufferSize
+        if (held.capacity() >= needed) {
+            held.compactCompat()
+            return ciphertext
+        }
+        val larger = allocateBuffer(needed)
+        larger.byteBuffer.put(held)
+        ciphertext = larger
+        return larger
+    }
+
+    /** Where [unwrap] starts a pass: reading when every byte read was opened, opening when the engine may hold more. */
+    private enum class NextPass { Read, Open }
 
     /** One TLS record: the caller's bytes it sealed, and the encrypted bytes it put on the wire. */
     private class SentRecord(
