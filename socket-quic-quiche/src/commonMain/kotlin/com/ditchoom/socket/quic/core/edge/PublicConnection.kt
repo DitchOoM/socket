@@ -85,6 +85,9 @@ internal class CoreQuicConnection(
     /** The streams opened in the plain form, which the connection's block cuts when it ends. */
     private val plain = PlainStreams()
 
+    /** How many plain-form streams the connection lists for its block's end. */
+    internal fun plainListed(): Int = plain.listed()
+
     override val identity: QuicConnectionIdentity get() = core.identity
     override val bufferFactory: BufferFactory get() = core.bufferFactory
     override val datagrams: QuicDatagrams get() = core.coreDatagrams

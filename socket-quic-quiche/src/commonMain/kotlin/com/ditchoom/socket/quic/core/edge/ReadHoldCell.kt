@@ -187,8 +187,10 @@ internal abstract class ReadHoldCell {
                     }
                 is ReadHold.Lent -> if (hold.compareAndSet(now, end.spentLent)) return Retry.Settled
                 is ReadHold.LentLast, is ReadHold.Passing -> return Retry.Again
-                is ReadHold.Waiting, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Leaving, is ReadHold.LeavingLent,
-                is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+                // A read parked since the lend (its block returned first): with bytes kept, the loop still answers it.
+                is ReadHold.Waiting -> return if (keptCount() > 0) Retry.Again else Retry.Settled
+                is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.Left,
+                is ReadHold.Spent, is ReadHold.SpentLent,
                 -> return Retry.Settled
             }
         }

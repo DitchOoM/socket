@@ -492,6 +492,20 @@ class QpackEncoderTests {
             assertEquals(0, p.encoderInstructions.count { it is QpackEncoderInstruction.Duplicate })
         }
 
+    /**
+     * A stream whose every section the peer acknowledged has none outstanding, and the encoder keeps nothing for it: a
+     * connection that sends one request per stream would otherwise keep an entry for every stream it ever used.
+     */
+    @Test
+    fun anAcknowledgedStreamLeavesNoOutstandingEntry() =
+        recordedTest {
+            val p = wired(maxCapacity = 4096, maxBlockedStreams = 100)
+            p.encoder.setCapacity(4096)
+            val f = QpackHeaderField("x", "y")
+            for (stream in 0L until 64L) assertEquals(listOf(f), roundTrip(p, listOf(f), streamId = 4 * stream))
+            assertEquals(0, p.encoder.outstandingStreams(), "every section was acknowledged")
+        }
+
     @Test
     fun insertCountIncrementPastInsertsIsDecoderStreamError() =
         recordedTest {

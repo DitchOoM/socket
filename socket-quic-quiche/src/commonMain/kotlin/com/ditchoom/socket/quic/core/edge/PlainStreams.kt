@@ -13,23 +13,33 @@ internal enum class PlainState { Open, Done }
 private sealed interface PlainList {
     data object Empty : PlainList
 
+    /** [stream], then the streams opened before it in [next], which later opens move past done ones. */
+    @Published
     class Both(
         val stream: CoreBidiStream,
-        val next: PlainList,
-    ) : PlainList
+        next: PlainList,
+    ) : PlainList {
+        val next = AtomicReference(next)
+    }
 
+    /** [stream], then the streams opened before it in [next], which later opens move past done ones. */
+    @Published
     class SendOnly(
         val stream: CoreSendStream,
-        val next: PlainList,
-    ) : PlainList
+        next: PlainList,
+    ) : PlainList {
+        val next = AtomicReference(next)
+    }
 
     data object BlockEnded : PlainList
 }
 
 /**
- * A connection's plain-form streams, so its block's end cuts those still open. Lock-free: an open pushes one node,
- * dropping streams that are done from the front as it goes; a done stream behind an open one stays listed until the
- * open one is done too.
+ * A connection's plain-form streams, so its block's end cuts those still open. Lock-free: an open pushes one node with
+ * one compare-and-set on the head, and on its way unlinks every stream that is done, wherever it sits, so the list
+ * holds the open streams, not every stream the connection opened. A stream once done stays done, a node is only ever
+ * linked at the head, and an unlink only points a node past done ones: two opens unlinking at once can at worst leave a
+ * done stream linked for the next open to drop, never lose an open one.
  */
 @Published
 internal class PlainStreams {
@@ -49,14 +59,29 @@ internal class PlainStreams {
                 when (at) {
                     is PlainList.Both -> {
                         if (at.stream.plainState() == PlainState.Open) at.stream.cut()
-                        at.next
+                        at.next.load()
                     }
                     is PlainList.SendOnly -> {
                         if (at.stream.plainState() == PlainState.Open) at.stream.cut()
-                        at.next
+                        at.next.load()
                     }
                     is PlainList.Empty, is PlainList.BlockEnded -> return
                 }
+        }
+    }
+
+    /** How many streams are listed: the open ones, and done ones no open has walked past yet. */
+    fun listed(): Int {
+        var count = 0
+        var at = head.load()
+        while (true) {
+            at =
+                when (at) {
+                    is PlainList.Both -> at.next.load()
+                    is PlainList.SendOnly -> at.next.load()
+                    is PlainList.Empty, is PlainList.BlockEnded -> return count
+                }
+            count++
         }
     }
 
@@ -75,15 +100,37 @@ internal class PlainStreams {
         }
     }
 
+    /** [list] without its done streams: its first open one, each open one linked to the next open one. */
     private fun pruned(list: PlainList): PlainList {
-        var at = list
+        val first = firstOpen(list)
+        var at = first
         while (true) {
             at =
                 when (at) {
-                    is PlainList.Both -> if (at.stream.plainState() == PlainState.Done) at.next else return at
-                    is PlainList.SendOnly -> if (at.stream.plainState() == PlainState.Done) at.next else return at
-                    is PlainList.Empty, is PlainList.BlockEnded -> return at
+                    is PlainList.Both -> unlinkDoneAfter(at.next)
+                    is PlainList.SendOnly -> unlinkDoneAfter(at.next)
+                    is PlainList.Empty, is PlainList.BlockEnded -> return first
                 }
         }
+    }
+}
+
+/** Points [next] past the done streams it leads to, and answers the open one (or the list's end) it now holds. */
+private fun unlinkDoneAfter(next: AtomicReference<PlainList>): PlainList {
+    val was = next.load()
+    val open = firstOpen(was)
+    if (open !== was) next.store(open)
+    return open
+}
+
+private fun firstOpen(list: PlainList): PlainList {
+    var at = list
+    while (true) {
+        at =
+            when (at) {
+                is PlainList.Both -> if (at.stream.plainState() == PlainState.Done) at.next.load() else return at
+                is PlainList.SendOnly -> if (at.stream.plainState() == PlainState.Done) at.next.load() else return at
+                is PlainList.Empty, is PlainList.BlockEnded -> return at
+            }
     }
 }

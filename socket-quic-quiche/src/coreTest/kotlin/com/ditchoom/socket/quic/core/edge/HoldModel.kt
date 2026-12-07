@@ -5,10 +5,13 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.core.observe.Landed
+import com.ditchoom.socket.quic.core.observe.OpId
 import com.ditchoom.socket.quic.network
+import kotlinx.coroutines.CancellableContinuation
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.time.Duration.Companion.hours
 
 /**
  * The real [ReadHoldCell] over a buffer of numbered bytes and no connection. The loop holds bytes, lends them to a
@@ -52,6 +55,21 @@ internal class HoldModel : ReadHoldCell() {
     /** The loop lends what is kept to a read's block. */
     fun lendsToBlock() {
         if (keptCount() > 0 && moved(ReadHold.Idle, ReadHold.Lent)) blockHas.store(1)
+    }
+
+    /** A read parks for [need] bytes as [caller]: the loop has the buffer and owes it an answer. */
+    fun waits(
+        caller: CancellableContinuation<ReadNext>,
+        need: Int,
+    ) {
+        moved(ReadHold.Idle, ReadHold.Waiting(caller, 1.hours, OpId(1), ReadWant.frame(need)))
+    }
+
+    /** The loop wakes the parked read with what is kept and the stream's end, which it read with them. */
+    fun lendsLastTo(waiting: ReadHold.Waiting): Landed {
+        val landed = woken(waiting, ReadHold.LentLast, LENT)
+        if (landed == Landed.First) blockHas.store(1)
+        return landed
     }
 
     /** The block the loop lent to takes [take] bytes, keeps the rest, and returns. */
