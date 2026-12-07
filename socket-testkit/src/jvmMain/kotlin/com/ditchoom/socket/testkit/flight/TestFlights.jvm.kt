@@ -27,3 +27,5 @@ internal actual fun repoRelative(path: String): String = jvmRepoRelative(path)
 internal actual fun flightLane(): String = jvmFlightLane()
 
 internal actual fun platformTraces(): PlatformTraces = jvmPlatformTraces()
+
+internal actual fun captureHeavyIds(): String = jvmSetting("core.capture.heavy", "CORE_CAPTURE_HEAVY")

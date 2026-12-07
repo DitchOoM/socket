@@ -126,7 +126,7 @@ internal object StallWatch {
         val bound =
             when (val b = stallBound()) {
                 is StallBound.Off -> return Armed.NotWatched
-                is StallBound.After -> b.bound
+                is StallBound.After -> heavyBound(capture, b.bound)
             }
         val timer =
             when (val t = timer()) {
@@ -138,6 +138,23 @@ internal object StallWatch {
         slot.store(watch)
         timer.wake()
         return Armed.Watching(watch)
+    }
+
+    /** A test under the heavy capture writes its evidence while still running after [HEAVY_STALL], not [bound]. */
+    private fun heavyBound(
+        capture: BodyCapture,
+        bound: Duration,
+    ): Duration {
+        if (captureHeavyIds().isEmpty()) return bound
+        val name =
+            when (val read = testNameOf(capture.site)) {
+                is SiteName.Found -> read.name
+                is SiteName.Unread -> return bound
+            }
+        return when (captureOf(name)) {
+            is Capture.Normal -> bound
+            is Capture.Heavy -> minOf(bound, HEAVY_STALL)
+        }
     }
 
     /** The body left: its watch ends, unless it already fired. */
