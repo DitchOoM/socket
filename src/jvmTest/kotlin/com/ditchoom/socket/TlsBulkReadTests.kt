@@ -170,7 +170,9 @@ class TlsBulkReadTests {
                 server.handshakeStatus != SSLEngineResult.HandshakeStatus.NOT_HANDSHAKING
             ) {
                 val moved = step(client, toClient, toServer) or step(server, toServer, toClient)
-                check(moved || ++idle < 4) { "handshake made no progress: client ${client.handshakeStatus}, server ${server.handshakeStatus}" }
+                check(
+                    moved || ++idle < 4,
+                ) { "handshake made no progress: client ${client.handshakeStatus}, server ${server.handshakeStatus}" }
             }
             toClient.flip()
             while (toClient.hasRemaining()) {
