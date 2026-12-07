@@ -543,13 +543,10 @@ jobs:
               -Wl,-Bstatic -lstdc++ -lpthread -Wl,-Bdynamic || return $?
             x86_64-w64-mingw32-strip --strip-all "$out" || return $?
             # Both backends' entry points must be in the export table: a DLL that loads but exports only one
-            # set passes every JNI test and fails every JDK 21+ consumer.
-            local exports
-            exports=$(x86_64-w64-mingw32-objdump -p "$out") || return $?
-            local want
-            for want in quiche_config_new quiche_conn_send quiche_conn_recv Java_com_ditchoom_socket_quic_JniQuicheApi_nConfigNew; do
-              grep -qw "$want" <<<"$exports" || { echo "$out does not export $want"; return 1; }
-            done
+            # set passes every JNI test and fails every JDK 21+ consumer. Every name the Kotlin side binds is
+            # checked, not a sample. No qnet sets: qnet is #ifndef _WIN32, and Windows runs the JDK stack.
+            python3 -I .github/scripts/check-native-exports.py --library "$out" \
+              --carries jni-quiche,ffm-quiche --tool x86_64-w64-mingw32-objdump || return $?
           }
           if build_windows_jni > "$WIN_LOG" 2>&1; then
             echo "Built Windows x64: $WIN_DLL ($(du -h "$WIN_DLL" | cut -f1)), test variant $WIN_TEST_DLL ($(du -h "$WIN_TEST_DLL" | cut -f1))"
@@ -613,6 +610,21 @@ jobs:
       # against any tree: .github/scripts/assert-linux-natives-complete.sh <repo-root>.
       - name: Assert the natives artifact is complete before anything uploads it
         run: .github/scripts/assert-linux-natives-complete.sh "${{ github.workspace }}"
+
+      # Every entry point the Kotlin side binds by name (JNI externals, FFM downcalls) is in the export table
+      # of the library that carries it, checked from the Kotlin sources (.github/scripts/check-native-exports.py).
+      # A library that links but lacks one fails only the first test that reaches it, on that platform's lane.
+      - name: Linux natives export what Kotlin binds
+        run: |
+          set -euo pipefail
+          libs=socket-quic-quiche/libs/quiche
+          for t in linux-x64:nm linux-arm64:aarch64-linux-gnu-nm; do
+            dir="$libs/${t%%:*}/lib" nm="${t#*:}"
+            python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.so" \
+              --carries jni-quiche,jni-qnet,ffm-qnet --tool "$nm"
+            python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.so" \
+              --carries ffm-quiche --tool "$nm"
+          done
 
       # The saves of the caches restored above, now that every product is asserted. A run that failed
       # before this point saves nothing.

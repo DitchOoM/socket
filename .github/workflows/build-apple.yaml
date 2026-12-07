@@ -232,6 +232,20 @@ jobs:
           done
           [ "$missing" = 0 ] || { echo "::error::quiche Apple static libs missing — the build step failed."; exit 1; }
 
+      # Every entry point the Kotlin side binds by name is exported by the macOS library that carries it
+      # (.github/scripts/check-native-exports.py): the JNI shim carries quiche's and qnet's JNI externals and
+      # qnet's FFM downcalls, libquiche.dylib quiche's.
+      - name: macOS natives export what Kotlin binds
+        run: |
+          set -euo pipefail
+          for d in macos-arm64 macos-x64; do
+            dir="socket-quic-quiche/libs/quiche/$d/lib"
+            python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.dylib" \
+              --carries jni-quiche,jni-qnet,ffm-qnet
+            [ -f "$dir/libquiche.dylib" ] || continue
+            python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.dylib" --carries ffm-quiche
+          done
+
       # The Apple natives sit on the iOS shard's critical path (8-9 min to build), so a pull request that
       # changes the quiche build keeps them for its next push instead of rebuilding them every run. An
       # integrate/* branch's dispatch runs do the same: its quiche inputs differ from main's, so main's

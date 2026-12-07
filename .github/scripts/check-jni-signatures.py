@@ -16,7 +16,8 @@ Kotlin -> JNI type table: Long jlong, Int jint, Boolean jboolean, Short jshort, 
 Double jdouble, Float jfloat, Unit void, String jstring, LongArray jlongArray, IntArray jintArray,
 ByteArray jbyteArray. Any other type is reported rather than guessed.
 
-  check-jni-signatures.py [--kotlin <JniQuicheApi.kt>] [--c <quiche_jni.c>]
+  check-jni-signatures.py [--kotlin <JniQuicheApi.kt>] [--c <quiche_jni.c>] [--macro <JNI_FN>]
+  check-jni-signatures.py --kotlin <JniNetShim.kt> --c <qnet_jni.c> --macro QN_JNI
 """
 import argparse
 import os
@@ -81,12 +82,12 @@ def parse_kotlin(path):
     return package, cls, funs, problems
 
 
-def parse_c(path):
+def parse_c(path, macro_name="JNI_FN"):
     src = strip_comments(open(path, encoding="utf-8").read())
-    macro = re.search(r"#define\s+JNI_FN\(\s*\w+\s*\)\s+(\w+?)\s*##", src)
+    macro = re.search(r"#define\s+" + macro_name + r"\(\s*\w+\s*\)\s+(\w+?)\s*##", src)
     prefix = macro.group(1) if macro else None
     funs = {}
-    pattern = re.compile(r"JNIEXPORT\s+(\w+)\s+JNICALL\s+JNI_FN\(\s*(\w+)\s*\)\s*\(([^)]*)\)", re.S)
+    pattern = re.compile(r"JNIEXPORT\s+(\w+)\s+JNICALL\s+" + macro_name + r"\(\s*(\w+)\s*\)\s*\(([^)]*)\)", re.S)
     for m in pattern.finditer(src):
         ret, name, params = m.group(1), m.group(2), split_params(m.group(3))
         types = [re.sub(r"\s*\b\w+$", "", p).strip() for p in params]
@@ -98,10 +99,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kotlin", default=DEFAULT_KOTLIN)
     ap.add_argument("--c", default=DEFAULT_C)
+    ap.add_argument("--macro", default="JNI_FN", help="the C macro that spells the class prefix (qnet_jni.c: QN_JNI)")
     args = ap.parse_args()
 
     package, cls, kt, problems = parse_kotlin(args.kotlin)
-    prefix, c = parse_c(args.c)
+    prefix, c = parse_c(args.c, args.macro)
     errors = list(problems)
 
     want_prefix = "Java_" + mangle(package + "." + cls) + "_"
