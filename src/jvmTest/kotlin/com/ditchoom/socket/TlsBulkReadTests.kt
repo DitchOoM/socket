@@ -1,7 +1,9 @@
 package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -18,6 +20,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
@@ -94,7 +97,7 @@ class TlsBulkReadTests {
         repeat(PAIRS) { pair -> reads.trySend(seal(server, pair * 2) + seal(server, pair * 2 + 1)) }
         reads.close()
 
-        val received = AtomicReference<Result<Int>>()
+        val received = AtomicReference<Result<ReadToEnd>>()
         // The read loop runs on its own thread: the defect spins without suspending, so only a join can bound it.
         val reader =
             thread(isDaemon = true, name = "tls-bulk-reader") {
@@ -102,14 +105,43 @@ class TlsBulkReadTests {
             }
         reader.join(READ_BOUND_MS)
         assertFalse(reader.isAlive, "the read path is spinning: it never called the engine for the plaintext it holds")
-        assertEquals(PAIRS * 2 * HALF, received.get().getOrThrow(), "plaintext read before the end of the stream, ${client.javaClass.name}")
+        val read = received.get().getOrThrow()
+        assertEquals(PAIRS * 2 * HALF, read.bytes, "plaintext read before the end of the stream, ${client.javaClass.name}")
+        // Each read's plaintext is the caller's to keep, so it is a buffer of its own; the ciphertext buffer is the
+        // connection's, reused by every read (one more plaintext buffer for the read that finds the end).
+        assertTrue(
+            read.buffersAllocated <= read.reads + 2,
+            "${read.buffersAllocated} buffers for ${read.reads} reads, ${client.javaClass.name}: a ciphertext buffer per read",
+        )
+    }
+
+    private class ReadToEnd(
+        val bytes: Int,
+        val reads: Int,
+        val buffersAllocated: Int,
+    )
+
+    /** [BufferFactory.Default], counting its allocations. */
+    private class CountingFactory : BufferFactory {
+        var allocated = 0
+
+        override fun allocate(
+            size: Int,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = BufferFactory.Default.allocate(size, byteOrder).also { allocated++ }
+
+        override fun wrap(
+            array: ByteArray,
+            byteOrder: ByteOrder,
+        ): PlatformBuffer = BufferFactory.Default.wrap(array, byteOrder)
     }
 
     private suspend fun readToEnd(
         client: SSLEngine,
         reads: Channel<ByteArray>,
-    ): Int {
+    ): ReadToEnd {
         var head: ByteBuffer? = null
+        val factory = CountingFactory()
         val records =
             TlsRecords(
                 client,
@@ -129,13 +161,15 @@ class TlsBulkReadTests {
                     }
                 },
                 rawWrite = { _, _ -> error("nothing is written here") },
-                bufferFactory = BufferFactory.Default,
+                bufferFactory = factory,
             )
         var received = 0
+        var reads = 0
         while (true) {
             val data = records.unwrap(Duration.INFINITE)
-            if (data.remaining() == 0) return received
+            if (data.remaining() == 0) return ReadToEnd(received, reads, factory.allocated)
             received += data.remaining()
+            reads++
         }
     }
 
