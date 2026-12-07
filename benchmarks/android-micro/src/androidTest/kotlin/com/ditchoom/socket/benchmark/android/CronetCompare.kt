@@ -143,7 +143,8 @@ class CronetCompare {
         val phase = if (concurrency == 1) "lat" else "c$concurrency"
         val gcs = run.gcs()
         val mem = (run.memory()?.let { " $it heapDeltaKb=${it.heapKb - before!!.heapKb} nativePssDeltaKb=${it.nativePssKb - before.nativePssKb}" } ?: "") +
-            " gcs=$gcs gcPer1kReq=%.2f".format(if (all.isEmpty()) 0.0 else gcs * 1000.0 / all.size)
+            " gcs=$gcs gcPer1kReq=%.2f".format(if (all.isEmpty()) 0.0 else gcs * 1000.0 / all.size) +
+            run.ioCalls().let { (r, w) -> " readsPerReq=%.2f writesPerReq=%.2f".format(r.toDouble() / all.size.coerceAtLeast(1), w.toDouble() / all.size.coerceAtLeast(1)) }
         report(
             "CC $tag $phase n=%d rps=%.0f p50us=%.1f p99us=%.1f cpuUsPerReq=%.1f%s".format(
                 all.size,
@@ -175,7 +176,12 @@ class CronetCompare {
             }
         }
         val mib = bytes / 1048576.0
-        report("CC $tag bulk gets=%d mibps=%.1f cpuMsPerMib=%.2f".format(gets, mib / window.seconds, run.cpuMs() / mib.coerceAtLeast(1e-9)))
+        val (reads, writes) = run.ioCalls()
+        report(
+            "CC $tag bulk gets=%d mibps=%.1f cpuMsPerMib=%.2f readsPerMib=%.1f writesPerMib=%.1f".format(
+                gets, mib / window.seconds, run.cpuMs() / mib.coerceAtLeast(1e-9), reads / mib.coerceAtLeast(1e-9), writes / mib.coerceAtLeast(1e-9),
+            ),
+        )
     }
 
     /** A new connection and its first response, [n] times after one unmeasured warm-up; close is not timed. */
@@ -281,6 +287,8 @@ class CronetCompare {
         private val endNs = (warmupS + measureS) * NANOS
         private val cpuUsedMs = AtomicLong(0)
         private val gcsInWindow = AtomicLong(0)
+        private val readsInWindow = AtomicLong(0)
+        private val writesInWindow = AtomicLong(0)
 
         /** A phase still running 30 s after its window logs every thread's stack once: a hang leaves evidence. */
         private val watchdog =
@@ -301,6 +309,7 @@ class CronetCompare {
                 Thread.sleep(warmupS * 1000)
                 val before = Process.getElapsedCpuTime()
                 val gcsBefore = gcCount()
+                val ioBefore = ioSyscalls()
                 if (sampleMemory) {
                     Thread.sleep(measureS * 500)
                     // PSS first (what the pages cost now), then the live heap after one collection: without it the
@@ -314,6 +323,9 @@ class CronetCompare {
                     Thread.sleep(measureS * 1000)
                 }
                 cpuUsedMs.set(Process.getElapsedCpuTime() - before)
+                val ioAfter = ioSyscalls()
+                readsInWindow.set(ioAfter.first - ioBefore.first)
+                writesInWindow.set(ioAfter.second - ioBefore.second)
                 // The collection forced for the live heap is ours, not the workload's.
                 gcsInWindow.set(gcCount() - gcsBefore - if (sampleMemory) 1 else 0)
             }
@@ -336,6 +348,12 @@ class CronetCompare {
             return gcsInWindow.get()
         }
 
+        /** read(2)-family and write(2)-family calls the process made in the measured span (/proc/self/io syscr, syscw). */
+        fun ioCalls(): Pair<Long, Long> {
+            sampler.join()
+            return readsInWindow.get() to writesInWindow.get()
+        }
+
         fun memory(): Mem? {
             sampler.join()
             return mem
@@ -347,6 +365,12 @@ class CronetCompare {
         const val MAX_SAMPLES = 200_000
         const val NANOS = 1_000_000_000L
         const val IDLE_WAIT_MS = 2_500L
+
+        /** syscr and syscw from /proc/self/io: read and write family syscalls (not recvfrom/sendto, which skip the VFS). */
+        fun ioSyscalls(): Pair<Long, Long> {
+            val io = java.io.File("/proc/self/io").readLines().associate { it.substringBefore(':') to it.substringAfter(':').trim() }
+            return (io["syscr"]?.toLongOrNull() ?: -1) to (io["syscw"]?.toLongOrNull() ?: -1)
+        }
 
         fun gcCount(): Long = Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: -1
 
