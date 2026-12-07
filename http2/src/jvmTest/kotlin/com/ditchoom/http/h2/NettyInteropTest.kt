@@ -74,6 +74,9 @@ import kotlin.time.Duration.Companion.seconds
 class NettyInteropTest {
     private val group = MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory())
     private val clientSettings = ConcurrentLinkedQueue<Http2Settings>()
+
+    /** `/hold`'s answer, run when the test says: the server keeps that stream open until then. */
+    private val held = CompletableDeferred<() -> Unit>()
     private val server: Channel =
         ServerBootstrap()
             .group(group)
@@ -86,7 +89,7 @@ class NettyInteropTest {
                             Http2MultiplexHandler(
                                 object : ChannelInitializer<Http2StreamChannel>() {
                                     override fun initChannel(stream: Http2StreamChannel) {
-                                        stream.pipeline().addLast(StreamHandler())
+                                        stream.pipeline().addLast(StreamHandler(held))
                                     }
                                 },
                             ),
@@ -115,7 +118,9 @@ class NettyInteropTest {
     }
 
     /** One stream of the server: reads the request whole, then answers by path. */
-    private class StreamHandler : ChannelInboundHandlerAdapter() {
+    private class StreamHandler(
+        private val held: CompletableDeferred<() -> Unit>,
+    ) : ChannelInboundHandlerAdapter() {
         private var path = ""
         private var received = 0L
         private val body = StringBuilder()
@@ -186,6 +191,14 @@ class NettyInteropTest {
                     head()
                     data(received.toString(), true)
                 }
+                "/hold" ->
+                    held.complete {
+                        ch.eventLoop().execute {
+                            head()
+                            data("held", true)
+                            ch.flush()
+                        }
+                    }
                 "/reset" -> ch.write(DefaultHttp2ResetFrame(Http2Error.REFUSED_STREAM))
                 "/goaway" -> {
                     ch.parent().writeAndFlush(DefaultHttp2GoAwayFrame(Http2Error.NO_ERROR))
@@ -384,13 +397,27 @@ class NettyInteropTest {
             val c = Connection(port)
             val reset = withTimeout(10.seconds) { c.exchange(get("/reset")).done.await() }
             assertEquals(H2Code.RefusedStream, assertIs<End.ByPeer.Reset<*>>(reset.end).code)
+            // A stream the server holds open keeps the connection draining after the GOAWAY: without one, the client
+            // finishes the link as soon as /goaway ends (§6.8), and a request sent then races the session's end.
+            val hold = c.exchange(get("/hold"))
+            val answerHold = withTimeout(10.seconds) { held.await() }
             val g = withTimeout(10.seconds) { c.exchange(get("/goaway")).done.await() }
             assertEquals("after goaway", g.body, "the stream at or below last-stream-id runs to its end")
             val late = c.exchange(get("/hello"))
             assertEquals(H2Open.Closed, withTimeout(10.seconds) { late.opened.await() }, "no new stream after GOAWAY")
             late.ended(End.ByUs.Finished)
-            val last = c.close()
+            answerHold()
+            val h = withTimeout(10.seconds) { hold.done.await() }
+            assertEquals("held", h.body, "a stream open across the GOAWAY runs to its end")
+            assertIs<End.ByPeer.Finished<*>>(h.end)
+            // The last stream ended: the client finishes the connection itself, its end the server's GOAWAY.
+            val last = withTimeout(10.seconds) { c.closed.await() }.last
             assertTrue(last is End.ByPeer.Finished<*> && last.code == H2Code.NoError, "the session's end is the server's GOAWAY: $last")
+            var refused: End<*> = End.ByUs.Finished
+            c.session.reserve(Exchange(c.factory, c.session, get("/hello"), RequestContent.None), { error("full") }, { refused = it }) {
+                error("reserved after the session ended")
+            }
+            assertEquals<End<*>>(last, refused, "a request after the end is refused with that end")
         }
 
     private companion object {
