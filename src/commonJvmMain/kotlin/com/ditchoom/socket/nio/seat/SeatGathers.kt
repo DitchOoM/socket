@@ -34,8 +34,10 @@ internal class SeatGathers(
     private val callerGathers: Int = CALLER_GATHERS,
     coalescing: WriteCoalescing,
     clock: NanoClock = SystemNanoClock,
+    /** Where an adaptive link's gauge starts: the transport's belief about this OS ([SendCost.startFor]). */
+    start: SendCostLevel = SendCostLevel.Cheap,
 ) : GatherSink {
-    private val cost: SendCost = coalescing.gauge(clock)
+    private val cost: SendCost = coalescing.gauge(clock, start)
 
     lateinit var writer: PackingWriter
 

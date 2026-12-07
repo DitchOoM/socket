@@ -16,11 +16,14 @@ internal sealed interface WriteCoalescing {
     data object Adaptive : WriteCoalescing
 
     /** A new link's cost gauge in this mode. */
-    fun gauge(clock: NanoClock): SendCost =
+    fun gauge(
+        clock: NanoClock,
+        start: SendCostLevel,
+    ): SendCost =
         when (this) {
             Turn -> SendCost.Fixed(SendCostLevel.Dear)
             Immediate -> SendCost.Fixed(SendCostLevel.Cheap)
-            Adaptive -> SendCost.Smoothed(clock)
+            Adaptive -> SendCost.Smoothed(clock, start)
         }
 
     companion object {

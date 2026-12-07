@@ -51,14 +51,22 @@ internal sealed interface SendCost {
      */
     class Smoothed(
         override val clock: NanoClock,
+        start: SendCostLevel,
     ) : SendCost {
-        @Volatile
-        override var level = SendCostLevel.Cheap
+        /**
+         * A plain field, read by every writer: a volatile read costs a load-acquire on ARM (Android, Apple) per write,
+         * and nothing here needs it. A writer that reads a stale level takes the previous level's path once, which is
+         * correct either way (a Cheap write goes at once, a Dear one waits a turn), and the next gather sees the
+         * owner's update. Only the owner writes it, one thread at a time.
+         */
+        override var level = start
             private set
 
         private var untilDue = SAMPLE_EVERY
         private var warm = 0
-        private var smoothed = 0L
+
+        /** Seeded on [start]'s side of the band, so the first samples correct a wrong guess rather than make the first one. */
+        private var smoothed = if (start == SendCostLevel.Dear) DEAR_NANOS else 0L
 
         override fun due(): Boolean {
             if (--untilDue > 0) return false
@@ -68,7 +76,7 @@ internal sealed interface SendCost {
 
         override fun record(nanos: Long) {
             if (warm < WARMUP) {
-                if (++warm == WARMUP) smoothed = nanos
+                warm++
                 return
             }
             smoothed += (nanos - smoothed) / GAIN
@@ -82,6 +90,22 @@ internal sealed interface SendCost {
     }
 
     companion object {
+        /**
+         * Where a new link on [osName] (`os.name`) starts: [SendCostLevel.Dear] on Windows (~10 µs a send) and macOS
+         * (~3.6 µs a write), [SendCostLevel.Cheap] on Linux (Android reports it, ~0.7 µs) and any OS not named. The
+         * samples correct a wrong guess.
+         */
+        fun startFor(osName: String): SendCostLevel =
+            if (osName.startsWith("Windows", ignoreCase = true) || osName.startsWith("Mac OS", ignoreCase = true)) {
+                SendCostLevel.Dear
+            } else {
+                SendCostLevel.Cheap
+            }
+
+        val platformStart: SendCostLevel by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            startFor(System.getProperty("os.name").orEmpty())
+        }
+
         const val SAMPLE_EVERY = 64
         const val WARMUP = 8
         const val GAIN = 4

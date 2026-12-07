@@ -318,7 +318,7 @@ class SeatGathersInterleavingTest {
                 taken
             }
         val loop = Loop()
-        val gathers = SeatGathers(timed, loop, coalescing = WriteCoalescing.Adaptive, clock = { clockNanos })
+        val gathers = SeatGathers(timed, loop, coalescing = WriteCoalescing.Adaptive, clock = { clockNanos }, start = SendCostLevel.Cheap)
         val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
         runBlocking { repeat(SendCost.SAMPLE_EVERY * (SendCost.WARMUP + 1)) { writer.write(message(it)) } }
         assertEquals(GatherStart.Now, gathers.mayDefer, "cheap sends: the immediate path")
@@ -328,5 +328,50 @@ class SeatGathersInterleavingTest {
         sendCost = 700L
         runBlocking { repeat(SendCost.SAMPLE_EVERY * 40) { writer.write(message(it)) } }
         assertEquals(GatherStart.Now, gathers.mayDefer, "cheap again: back to the immediate path")
+    }
+
+    private fun firstWriteWaitsItsTurn(start: SendCostLevel): Boolean {
+        val release = CountDownLatch(1)
+        val socket = HeldSocket(gates = mapOf(0 to release))
+        val gathers = SeatGathers(socket, Loop(), coalescing = WriteCoalescing.Adaptive, start = start)
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        contend(socket, release, writer)
+        val events = ArrayList<String>()
+        runBlocking {
+            launch {
+                writer.write(message(7))
+                events += "write"
+            }
+            launch { events += "turn" }
+        }
+        return events == listOf("turn", "write")
+    }
+
+    @Test
+    fun aSeatStartedDearYieldsFromItsFirstContendedGatherAndOneStartedCheapDoesNot() {
+        assertTrue(firstWriteWaitsItsTurn(SendCostLevel.Dear))
+        assertTrue(!firstWriteWaitsItsTurn(SendCostLevel.Cheap))
+    }
+
+    @Test
+    fun aSeatStartedDearFallsBackToTheImmediatePathWhenItsSendsMeasureCheap() {
+        var clockNanos = 0L
+        val cheapSend =
+            Writev { sources, count ->
+                clockNanos += 700L
+                var taken = 0L
+                for (i in 0 until count) {
+                    val b = sources[i]!!
+                    taken += b.remaining()
+                    b.position(b.limit())
+                }
+                taken
+            }
+        val gathers =
+            SeatGathers(cheapSend, Loop(), coalescing = WriteCoalescing.Adaptive, clock = { clockNanos }, start = SendCostLevel.Dear)
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        assertEquals(GatherStart.AfterCallersTurn, gathers.mayDefer)
+        runBlocking { repeat(SendCost.SAMPLE_EVERY * 40) { writer.write(message(it)) } }
+        assertEquals(GatherStart.Now, gathers.mayDefer)
     }
 }

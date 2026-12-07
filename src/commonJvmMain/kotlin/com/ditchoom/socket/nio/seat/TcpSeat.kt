@@ -88,7 +88,8 @@ internal class TcpSeat(
 
     val reader: SeatReader = SeatReader({ channel.read(it) }, buffers, { submit(Job.ArmRead) }, deadlines = readDeadline)
 
-    private val gathers = SeatGathers(ChannelWritev(channel), Sides(), coalescing = WriteCoalescing.platformDefault)
+    private val gathers =
+        SeatGathers(ChannelWritev(channel), Sides(), coalescing = WriteCoalescing.platformDefault, start = SendCost.platformStart)
 
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
     val writer = PackingWriter(gathers, resumeWrite).also { gathers.writer = it }

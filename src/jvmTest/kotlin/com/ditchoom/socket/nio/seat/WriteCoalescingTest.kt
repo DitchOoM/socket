@@ -15,8 +15,8 @@ class WriteCoalescingTest {
 
     @Test
     fun theForcedModesNeverMoveAndNeverSample() {
-        val dear = WriteCoalescing.Turn.gauge(SystemNanoClock)
-        val cheap = WriteCoalescing.Immediate.gauge(SystemNanoClock)
+        val dear = WriteCoalescing.Turn.gauge(SystemNanoClock, SendCostLevel.Cheap)
+        val cheap = WriteCoalescing.Immediate.gauge(SystemNanoClock, SendCostLevel.Dear)
         repeat(1000) {
             assertEquals(false, dear.due())
             assertEquals(false, cheap.due())
@@ -38,7 +38,7 @@ class WriteCoalescingTest {
 
     @Test
     fun dearSendsTurnItOnAfterTheWarmupAndCheapOnesTurnItOff() {
-        val gauge = WriteCoalescing.Adaptive.gauge(SystemNanoClock)
+        val gauge = WriteCoalescing.Adaptive.gauge(SystemNanoClock, SendCostLevel.Cheap)
         assertEquals(SendCostLevel.Cheap, gauge.level)
         gauge.feed(10_000, SendCost.WARMUP - 1)
         assertEquals(SendCostLevel.Cheap, gauge.level, "the warmup's samples are dropped")
@@ -50,7 +50,7 @@ class WriteCoalescingTest {
 
     @Test
     fun aCostBetweenTheThresholdsHoldsWhateverLevelItIsAt() {
-        val gauge = WriteCoalescing.Adaptive.gauge(SystemNanoClock)
+        val gauge = WriteCoalescing.Adaptive.gauge(SystemNanoClock, SendCostLevel.Cheap)
         gauge.feed(2_200, 64)
         assertEquals(SendCostLevel.Cheap, gauge.level, "between the thresholds from Cheap stays Cheap")
         gauge.feed(10_000, 32)
@@ -63,8 +63,24 @@ class WriteCoalescingTest {
 
     @Test
     fun oneGatherInSampleEveryIsTimed() {
-        val gauge = WriteCoalescing.Adaptive.gauge(SystemNanoClock)
+        val gauge = WriteCoalescing.Adaptive.gauge(SystemNanoClock, SendCostLevel.Cheap)
         val due = (1..SendCost.SAMPLE_EVERY * 4).count { gauge.due() }
         assertEquals(4, due)
+    }
+
+    @Test
+    fun theStartStateIsTheOsBeliefAndTheSamplesCorrectIt() {
+        assertEquals(SendCostLevel.Dear, SendCost.startFor("Windows 11"))
+        assertEquals(SendCostLevel.Dear, SendCost.startFor("Mac OS X"))
+        assertEquals(SendCostLevel.Cheap, SendCost.startFor("Linux"))
+        assertEquals(SendCostLevel.Cheap, SendCost.startFor("FreeBSD"))
+        assertEquals(SendCostLevel.Cheap, SendCost.startFor(""))
+        val dear = WriteCoalescing.Adaptive.gauge(SystemNanoClock, SendCostLevel.Dear)
+        assertEquals(SendCostLevel.Dear, dear.level)
+        dear.feed(700, SendCost.WARMUP + 32)
+        assertEquals(SendCostLevel.Cheap, dear.level, "a Dear start on a cheap link corrects itself")
+        val cheap = WriteCoalescing.Adaptive.gauge(SystemNanoClock, SendCostLevel.Cheap)
+        cheap.feed(10_000, SendCost.WARMUP + 8)
+        assertEquals(SendCostLevel.Dear, cheap.level, "a Cheap start on a dear link corrects itself")
     }
 }
