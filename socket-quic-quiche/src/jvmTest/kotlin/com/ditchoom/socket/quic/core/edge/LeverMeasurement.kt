@@ -76,7 +76,7 @@ import kotlin.time.Duration.Companion.seconds
  * and client's core threads and of each process; KiB allocated per MiB by the server's core threads and each process;
  * datagrams per send call at the sender and per receive call at the receiver; bytes per datagram. `MEASURE_PROFILE=1`
  * adds `MEASURE_PROFILED_ROUNDS` (3) profiled rounds per cell (the server's whole life when it runs alone) and says the
- * top frames. Reports go to build/measure/.
+ * top frames. `MEASURE_DIRECTION` (upload or download) keeps the payload lever to one direction. Reports go to build/measure/.
  */
 class LeverMeasurement {
     private val loops = ArrayList<LoopSet>()
@@ -211,6 +211,17 @@ class LeverMeasurement {
         }
 
     private val mib = MeasureKit.int("MEASURE_MIB", 256)
+
+    /** `MEASURE_DIRECTION=upload` or `download`: the payload lever runs that direction only (a profile of one). */
+    private val directions =
+        when (val asked = MeasureKit.env("MEASURE_DIRECTION")) {
+            null -> Direction.entries
+            else ->
+                listOf(
+                    Direction.entries.firstOrNull { it.name.equals(asked, ignoreCase = true) }
+                        ?: fail("MEASURE_DIRECTION is upload or download, not $asked"),
+                )
+        }
     private val payloads = MeasureKit.ints("MEASURE_PAYLOADS", listOf(1200, 1350, 1452, 8950))
     private val serverLoops = MeasureKit.ints("MEASURE_SERVER_LOOPS", listOf(1, 2, 4))
 
@@ -476,7 +487,7 @@ class LeverMeasurement {
                     }
                 Lever.Payload ->
                     for (payload in payloads) {
-                        for (direction in Direction.entries) {
+                        for (direction in directions) {
                             cells += listOfNotNull(bulk("payload $payload, ${direction.name.lowercase()}", direction, 1, payload = payload))
                         }
                     }
