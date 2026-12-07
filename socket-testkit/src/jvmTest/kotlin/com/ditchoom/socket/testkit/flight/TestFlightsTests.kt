@@ -83,6 +83,28 @@ class TestFlightsTests {
         assertTrue(File(files.paths[3]).readText().contains("server-closed"))
     }
 
+    /**
+     * Every connection's end is named in full in the failure, the file list's cut notwithstanding: the end is kept beside
+     * the recording, never only inside a ring that may have wrapped past the close.
+     */
+    @Test
+    fun theFailureNamesEveryConnectionsEndInFullEvenPastTheNamedFiles() {
+        val failure =
+            assertFailsWith<RecordedFailure> {
+                recordedBlocking {
+                    for (n in 0 until 12) {
+                        FlightEvidence.add(EndedFlight(FlightSide.Client, emptyList(), "peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason \"n$n\""))
+                    }
+                    throw IllegalStateException("planted")
+                }
+            }
+        val message = failure.message.orEmpty()
+        assertTrue("connections ended (12):" in message, message)
+        for (n in 0 until 12) {
+            assertTrue("client-$n: peer: transport ProtocolViolation (0xa), frame CRYPTO (0x6), reason \"n$n\"" in message, message)
+        }
+    }
+
     @Test
     fun aStoppedLoopIsWrittenWithItsStackNamedInTheFailureAndListedInTheManifest() {
         val thrown = IllegalStateException("thrown by a pass")
