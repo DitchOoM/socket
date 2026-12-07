@@ -73,12 +73,15 @@ class ReceiverAllocationTests {
         measured { port ->
             val connection = connect(port)
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
-            val count = Counting(WARM_READS)
+            val count = Counting(WARM_BYTES)
             assertSame(StreamReceive.Receiving, stream.receive.receive(count))
             if (stream.send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
             withTimeout(WAIT_SECONDS.seconds) { count.end.await() }
             assertTrue(count.bytes == CHUNK.toLong() * CHUNKS, "every byte arrived: ${count.bytes}")
-            val row = count.from.per(count.calls - WARM_READS)
+            val measuring = count.warmup as? Warmup.Measuring ?: fail("still warming after ${count.bytes} B")
+            val reads = count.calls - measuring.atCall
+            assertTrue(reads >= MIN_MEASURED_READS, "too few reads measured to weigh a read: $reads")
+            val row = measuring.from.per(reads)
             report("16 MiB one way into a receiver, per call", row)
             row.gate(DOWNLOAD_LANE_GATE, DOWNLOAD_LOOP_GATE, CALLER_GATE)
         }
@@ -149,20 +152,33 @@ class ReceiverAllocationTests {
         override fun onEnd(end: ScopedRead.End) = Unit
     }
 
-    /** Counts what arrives; takes the counters once [warm] calls went by. */
+    /** Before [Measuring], reads only warm up; from it on, each is weighed against [Measuring.from]. */
+    private sealed interface Warmup {
+        data object Warming : Warmup
+
+        class Measuring(
+            val from: Counters,
+            val atCall: Long,
+        ) : Warmup
+    }
+
+    /**
+     * Counts what arrives; takes the counters once [warm] bytes went by. Bytes, not calls: how many reads a
+     * download takes is the loop's batching, which this test does not pin.
+     */
     private class Counting(
         private val warm: Long,
     ) : QuicStreamReceiver {
         var calls = 0L
         var bytes = 0L
-        lateinit var from: Counters
+        var warmup: Warmup = Warmup.Warming
         val end = CompletableDeferred<ScopedRead.End>()
 
         override fun onBytes(bytes: ReadBuffer) {
             calls++
             this.bytes += bytes.remaining()
             bytes.position(bytes.limit())
-            if (calls == warm) from = Counters(callerThread = NO_THREAD)
+            if (warmup === Warmup.Warming && this.bytes >= warm) warmup = Warmup.Measuring(Counters(callerThread = NO_THREAD), calls)
         }
 
         override fun onEnd(end: ScopedRead.End) {
@@ -289,7 +305,8 @@ class ReceiverAllocationTests {
         const val CHUNKS = 16_384
         const val ECHO_WARM_UP = 2_000
         const val ECHOES = 5_000
-        const val WARM_READS = 1_000L
+        const val WARM_BYTES = CHUNK.toLong() * CHUNKS / 4
+        const val MIN_MEASURED_READS = 100L
         const val NEW_WARM_UP = 500
         const val NEW_STREAMS = 2_000
         const val WAIT_SECONDS = 120L
