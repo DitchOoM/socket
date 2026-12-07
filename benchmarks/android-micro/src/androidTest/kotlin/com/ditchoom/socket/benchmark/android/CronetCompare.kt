@@ -31,7 +31,7 @@ import kotlin.concurrent.thread
  *   both sides do it).
  *
  * Arguments: host, port, coldPort, resumePort, proto (h1|h2|h3), stack (ours|cronet), phases, warmupS (3), measureS (10),
- * small (/1k), big (/10m), connects (10), tls (true; false = cleartext h1 or h2c), tcp (default|loop: this library's JVM TCP transport).
+ * small (/1k), big (/10m), connects (10), connectKinds (cold,resumed), tls (true; false = cleartext h1 or h2c), tcp (default|loop: this library's JVM TCP transport).
  * Results: lines `CC <stack> <proto> <phase> key=value…` in logcat (tag CronetCompare) and the instrumentation output.
  */
 @RunWith(AndroidJUnit4::class)
@@ -68,6 +68,7 @@ class CronetCompare {
         val small = arg("small", "/1k")
         val big = arg("big", "/10m")
         val tag = "$stack ${proto.alpn}${if (tls) "" else "-cleartext"}"
+        Runtime.getRuntime().gc()
         val before = readMemory()
         report("CC $tag mem-before $before")
 
@@ -86,8 +87,9 @@ class CronetCompare {
         }
         if ("connect" in phases) {
             val n = arg("connects", "10").toInt()
-            connect(tag, "cold", stack, proto, CompareTarget(host, arg("coldPort", "9445").toInt()), n, small, cold = true)
-            connect(tag, "resumed", stack, proto, CompareTarget(host, arg("resumePort", "9444").toInt()), n, small, cold = false)
+            val kinds = arg("connectKinds", "cold,resumed").split(',')
+            if ("cold" in kinds) connect(tag, "cold", stack, proto, CompareTarget(host, arg("coldPort", "9445").toInt()), n, small, cold = true)
+            if ("resumed" in kinds) connect(tag, "resumed", stack, proto, CompareTarget(host, arg("resumePort", "9444").toInt()), n, small, cold = false)
         }
     }
 
@@ -297,7 +299,12 @@ class CronetCompare {
                 val before = Process.getElapsedCpuTime()
                 if (sampleMemory) {
                     Thread.sleep(measureS * 500)
-                    mem = readMemory()
+                    // PSS first (what the pages cost now), then the live heap after one collection: without it the
+                    // heap figure is whatever garbage the allocator has not collected yet.
+                    val pss = readMemory()
+                    Runtime.getRuntime().gc()
+                    val live = readMemory()
+                    mem = Mem(live.heapKb, pss.nativePssKb, pss.dalvikPssKb, pss.totalPssKb)
                     Thread.sleep(measureS * 500)
                 } else {
                     Thread.sleep(measureS * 1000)
