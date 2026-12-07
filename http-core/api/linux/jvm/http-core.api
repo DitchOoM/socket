@@ -280,6 +280,13 @@ public final class com/ditchoom/http/HttpFailure$Rejected$Unsupported : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/HttpFailure$Rejected$Untrusted : com/ditchoom/http/HttpFailure$Rejected {
+	public fun <init> (Lcom/ditchoom/sansio/End;)V
+	public final fun getEnd ()Lcom/ditchoom/sansio/End;
+	public fun getKind-pDjNLQc ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/HttpFailure$Unavailable : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Unavailable {
 }
 
@@ -309,6 +316,13 @@ public final class com/ditchoom/http/HttpFailure$Unavailable$Later : com/ditchoo
 	public fun getContent ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun getKind-pDjNLQc ()I
 	public fun getStatus-kktcdmY ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/HttpFailure$Unavailable$NotConnected : com/ditchoom/http/HttpFailure$Unavailable {
+	public fun <init> (Lcom/ditchoom/sansio/End;)V
+	public final fun getEnd ()Lcom/ditchoom/sansio/End;
+	public fun getKind-pDjNLQc ()I
 	public fun toString ()Ljava/lang/String;
 }
 

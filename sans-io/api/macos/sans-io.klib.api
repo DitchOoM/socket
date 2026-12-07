@@ -701,6 +701,8 @@ final value class com.ditchoom.sansio/FailureKind { // com.ditchoom.sansio/Failu
             final fun <get-Truncated>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/FailureKind.Companion.Truncated.<get-Truncated>|<get-Truncated>(){}[0]
         final val Unreachable // com.ditchoom.sansio/FailureKind.Companion.Unreachable|{}Unreachable[0]
             final fun <get-Unreachable>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/FailureKind.Companion.Unreachable.<get-Unreachable>|<get-Unreachable>(){}[0]
+        final val Untrusted // com.ditchoom.sansio/FailureKind.Companion.Untrusted|{}Untrusted[0]
+            final fun <get-Untrusted>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/FailureKind.Companion.Untrusted.<get-Untrusted>|<get-Untrusted>(){}[0]
         final val Violation // com.ditchoom.sansio/FailureKind.Companion.Violation|{}Violation[0]
             final fun <get-Violation>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio/FailureKind.Companion.Violation.<get-Violation>|<get-Violation>(){}[0]
     }
