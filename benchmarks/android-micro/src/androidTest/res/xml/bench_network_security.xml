@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trusts the self-signed bench.test certificate, so Cronet verifies the benchmark server as it would any other. -->
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/bench_test_cert" />
+        </trust-anchors>
+    </base-config>
+    <!-- Replaces androidx.benchmark's own config, so its one rule is carried over. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

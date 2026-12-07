@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The loopback QUIC server and client open UDP sockets. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- From API 37 an app without it never receives a datagram from a local-network peer. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <application android:gwpAsanMode="${gwpAsanMode}">
+    <application
+        android:gwpAsanMode="${gwpAsanMode}"
+        android:networkSecurityConfig="@xml/bench_network_security"
+        tools:replace="android:networkSecurityConfig">
         <profileable android:shell="true" />
     </application>
 </manifest>

@@ -1,0 +1,333 @@
+package com.ditchoom.socket.benchmark.android
+
+import android.os.Bundle
+import android.os.Debug
+import android.os.Process
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.socket.quic.QuicSessionStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
+
+/**
+ * The same HTTP workloads through this library and through Cronet, to one server both reach (a stock server, the same
+ * protocol for both). One stack and one protocol per process, so each stack's memory is its own: the host script
+ * (cronet-compare.sh) runs the stacks interleaved. Runs only when the `host` argument is given.
+ *
+ * Phases (`phases`, default "lat,bulk,c64,connect"):
+ * - `lat`: `GET <small>` back to back on one connection: p50/p99 latency;
+ * - `bulk`: `GET <big>` back to back on one connection: MiB/s and CPU ms/MiB;
+ * - `c64`: `GET <small>` from 64 coroutines at once on one connection: req/s, CPU µs/req, and the process's Java heap
+ *   and native PSS (Debug.getMemoryInfo, dumpsys meminfo's source) sampled mid-window, beside the same before the client;
+ * - `connect`: a new connection and its first `GET <small>`, against `coldPort` (a server issuing no session tickets:
+ *   a full handshake every time) and `resumePort` (tickets on, idle connections closed: a resumed handshake, 0-RTT where
+ *   both sides do it).
+ *
+ * Arguments: host, port, coldPort, resumePort, proto (h2|h3), stack (ours|cronet), phases, warmupS (3), measureS (10),
+ * small (/1k), big (/10m), connects (10), tcp (default|loop: this library's JVM TCP transport).
+ * Results: lines `CC <stack> <proto> <phase> key=value…` in logcat (tag CronetCompare) and the instrumentation output.
+ */
+@RunWith(AndroidJUnit4::class)
+class CronetCompare {
+    private val args = InstrumentationRegistry.getArguments()
+    private val context = InstrumentationRegistry.getInstrumentation().context
+
+    private fun arg(
+        name: String,
+        default: String,
+    ): String = args.getString(name, default)
+
+    private val anchorPem: String by lazy {
+        context.resources
+            .openRawResource(
+                context.resources.getIdentifier("bench_test_cert", "raw", context.packageName),
+            ).bufferedReader()
+            .readText()
+    }
+
+    @Test
+    fun compare() {
+        val host = arg("host", "")
+        assumeTrue("no host argument", host.isNotEmpty())
+        val proto = Proto.valueOf(arg("proto", "h3").uppercase())
+        val stack = arg("stack", "ours")
+        if (stack == "ours" && proto == Proto.H3) assertJniBackend()
+        // `tcp=loop` puts this library's TCP on the owned loops (the system property the socket module reads); NIO2 otherwise.
+        if (arg("tcp", "default") == "loop") System.setProperty("socket.jvm.tcp", "loop")
+        val target = CompareTarget(host, arg("port", "9443").toInt())
+        val phases = arg("phases", "lat,bulk,c64,connect").split(',').map { it.trim() }
+        val window = Window(arg("warmupS", "3").toLong(), arg("measureS", "10").toLong())
+        val small = arg("small", "/1k")
+        val big = arg("big", "/10m")
+        val tag = "$stack ${proto.alpn}"
+        val before = readMemory()
+        report("CC $tag mem-before $before")
+
+        val open: (CompareTarget) -> CompareClient = { t -> open(stack, proto, t) }
+        if (phases.any { it != "connect" }) {
+            open(target).use { client ->
+                if (client is CronetClient) report("CC $tag version ${client.version}")
+                for (phase in phases) {
+                    when (phase) {
+                        "lat" -> latency(tag, client, 1, window, small, null)
+                        "c64" -> latency(tag, client, 64, window, small, before)
+                        "bulk" -> bulk(tag, client, window, big)
+                    }
+                }
+            }
+        }
+        if ("connect" in phases) {
+            val n = arg("connects", "10").toInt()
+            connect(tag, "cold", stack, proto, CompareTarget(host, arg("coldPort", "9445").toInt()), n, small, cold = true)
+            connect(tag, "resumed", stack, proto, CompareTarget(host, arg("resumePort", "9444").toInt()), n, small, cold = false)
+        }
+    }
+
+    private fun open(
+        stack: String,
+        proto: Proto,
+        target: CompareTarget,
+    ): CompareClient =
+        when (stack) {
+            "cronet" -> CronetClient(context, target, proto)
+            "ours" -> if (proto == Proto.H3) OursH3Client(target, anchorPem) else OursH2Client(target)
+            else -> error("stack must be ours or cronet, was $stack")
+        }
+
+    private fun latency(
+        tag: String,
+        client: CompareClient,
+        concurrency: Int,
+        window: Window,
+        path: String,
+        before: Mem?,
+    ) {
+        val run = window.start(sampleMemory = before != null)
+        val perWorker = MAX_SAMPLES / concurrency
+        val samples = Array(concurrency) { LongArray(perWorker) }
+        val counts = IntArray(concurrency)
+        runBlocking(Dispatchers.Default) {
+            repeat(concurrency) { i ->
+                launch {
+                    while (!run.done()) {
+                        val t0 = System.nanoTime()
+                        client.get(path)
+                        val dt = System.nanoTime() - t0
+                        if (run.measuring() && counts[i] < perWorker) samples[i][counts[i]++] = dt
+                    }
+                }
+            }
+        }
+        val all = LongArray(counts.sum())
+        var at = 0
+        for (i in 0 until concurrency) {
+            samples[i].copyInto(all, at, 0, counts[i])
+            at += counts[i]
+        }
+        all.sort()
+        val phase = if (concurrency == 1) "lat" else "c$concurrency"
+        val mem = run.memory()?.let { " $it heapDeltaKb=${it.heapKb - before!!.heapKb} nativePssDeltaKb=${it.nativePssKb - before.nativePssKb}" } ?: ""
+        report(
+            "CC $tag $phase n=%d rps=%.0f p50us=%.1f p99us=%.1f cpuUsPerReq=%.1f%s".format(
+                all.size,
+                all.size / window.seconds,
+                pct(all, 0.50),
+                pct(all, 0.99),
+                run.cpuMs() * 1000.0 / all.size.coerceAtLeast(1),
+                mem,
+            ),
+        )
+    }
+
+    private fun bulk(
+        tag: String,
+        client: CompareClient,
+        window: Window,
+        path: String,
+    ) {
+        val run = window.start(sampleMemory = false)
+        var bytes = 0L
+        var gets = 0
+        runBlocking(Dispatchers.Default) {
+            while (!run.done()) {
+                val n = client.get(path)
+                if (run.measuring()) {
+                    bytes += n
+                    gets++
+                }
+            }
+        }
+        val mib = bytes / 1048576.0
+        report("CC $tag bulk gets=%d mibps=%.1f cpuMsPerMib=%.2f".format(gets, mib / window.seconds, run.cpuMs() / mib.coerceAtLeast(1e-9)))
+    }
+
+    /** A new connection and its first response, [n] times after one unmeasured warm-up; close is not timed. */
+    private fun connect(
+        tag: String,
+        kind: String,
+        stack: String,
+        proto: Proto,
+        target: CompareTarget,
+        n: Int,
+        path: String,
+        cold: Boolean,
+    ) {
+        val times = DoubleArray(n)
+        val reused = IntArray(1)
+        val connectMs = ArrayList<Double>()
+        if (stack == "cronet") {
+            // Cold: a new engine (no session cache) per sample, its build untimed. Resumed: one engine whose idle
+            // connection is gone (server idle close for h2, a 1 s QUIC idle timeout for h3) before each sample.
+            var shared: CronetClient? = null
+            for (i in -1 until n) {
+                val client = if (cold || shared == null) CronetClient(context, target, proto, connectMetrics = true, quicIdleS = 1) else shared
+                if (!cold) shared = client
+                if (!cold && i >= 0) Thread.sleep(IDLE_WAIT_MS)
+                val t0 = System.nanoTime()
+                runBlocking { client.get(path) }
+                val dt = (System.nanoTime() - t0) / 1e6
+                client.awaitMetrics()
+                if (i >= 0) {
+                    times[i] = dt
+                    if (client.lastReused) reused[0]++
+                    if (client.lastConnectMs >= 0) connectMs.add(client.lastConnectMs)
+                }
+                if (cold) client.close()
+            }
+            shared?.close()
+        } else {
+            for (i in -1 until n) {
+                val t0 = System.nanoTime()
+                val client: CompareClient =
+                    if (proto == Proto.H3) {
+                        OursH3Client(target, anchorPem, if (cold) QuicSessionStore.NotKept else QuicSessionStore.Default)
+                    } else {
+                        OursH2Client(target)
+                    }
+                runBlocking { client.get(path) }
+                val dt = (System.nanoTime() - t0) / 1e6
+                client.close()
+                if (i >= 0) times[i] = dt
+            }
+        }
+        times.sort()
+        connectMs.sort()
+        val cm = if (connectMs.isEmpty()) "" else " cronetConnectP50ms=%.1f".format(connectMs[connectMs.size / 2])
+        report(
+            "CC $tag connect-$kind n=$n p50ms=%.1f minms=%.1f maxms=%.1f reused=${reused[0]}$cm".format(
+                times[n / 2],
+                times.first(),
+                times.last(),
+            ),
+        )
+    }
+
+    private fun pct(
+        sorted: LongArray,
+        q: Double,
+    ): Double = if (sorted.isEmpty()) Double.NaN else sorted[(sorted.size * q).toInt().coerceAtMost(sorted.size - 1)] / 1000.0
+
+    private fun report(line: String) {
+        Log.i(TAG, line)
+        val bundle = Bundle()
+        bundle.putString(android.app.Instrumentation.REPORT_KEY_STREAMRESULT, "$line\n")
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, bundle)
+    }
+
+    /** The process's Java heap in use and its PSS, as dumpsys meminfo reports them. */
+    class Mem(
+        val heapKb: Long,
+        val nativePssKb: Long,
+        val dalvikPssKb: Long,
+        val totalPssKb: Long,
+    ) {
+        override fun toString() = "heapKb=$heapKb nativePssKb=$nativePssKb dalvikPssKb=$dalvikPssKb totalPssKb=$totalPssKb"
+    }
+
+    private class Window(
+        private val warmupS: Long,
+        private val measureS: Long,
+    ) {
+        val seconds: Double get() = measureS.toDouble()
+
+        fun start(sampleMemory: Boolean): Run = Run(warmupS, measureS, sampleMemory)
+    }
+
+    /** One phase's clock; a sampler thread reads the process's CPU time at the edges of the measured span. */
+    private class Run(
+        warmupS: Long,
+        measureS: Long,
+        sampleMemory: Boolean,
+    ) {
+        private val startNs = System.nanoTime()
+        private val measureFromNs = warmupS * NANOS
+        private val endNs = (warmupS + measureS) * NANOS
+        private val cpuUsedMs = AtomicLong(0)
+
+        /** A phase still running 30 s after its window logs every thread's stack once: a hang leaves evidence. */
+        private val watchdog =
+            thread(isDaemon = true, name = "compare-watchdog") {
+                try {
+                    Thread.sleep((warmupS + measureS + 30) * 1000)
+                } catch (_: InterruptedException) {
+                    return@thread
+                }
+                for ((t, frames) in Thread.getAllStackTraces()) {
+                    Log.w(TAG, "STALL thread ${t.name} ${t.state}\n" + frames.joinToString("\n") { "  at $it" })
+                }
+            }
+
+        @Volatile private var mem: Mem? = null
+        private val sampler =
+            thread(isDaemon = true, name = "compare-sampler") {
+                Thread.sleep(warmupS * 1000)
+                val before = Process.getElapsedCpuTime()
+                if (sampleMemory) {
+                    Thread.sleep(measureS * 500)
+                    mem = readMemory()
+                    Thread.sleep(measureS * 500)
+                } else {
+                    Thread.sleep(measureS * 1000)
+                }
+                cpuUsedMs.set(Process.getElapsedCpuTime() - before)
+            }
+
+        private fun elapsed(): Long = System.nanoTime() - startNs
+
+        fun done(): Boolean = elapsed() >= endNs
+
+        fun measuring(): Boolean = elapsed() in measureFromNs..<endNs
+
+        fun cpuMs(): Double {
+            sampler.join()
+            watchdog.interrupt()
+            return cpuUsedMs.get().toDouble()
+        }
+
+        fun memory(): Mem? {
+            sampler.join()
+            return mem
+        }
+    }
+
+    private companion object {
+        const val TAG = "CronetCompare"
+        const val MAX_SAMPLES = 200_000
+        const val NANOS = 1_000_000_000L
+        const val IDLE_WAIT_MS = 2_500L
+
+        fun readMemory(): Mem {
+            val info = Debug.MemoryInfo()
+            Debug.getMemoryInfo(info)
+            val rt = Runtime.getRuntime()
+            return Mem((rt.totalMemory() - rt.freeMemory()) / 1024, info.nativePss.toLong(), info.dalvikPss.toLong(), info.totalPss.toLong())
+        }
+    }
+}
