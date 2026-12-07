@@ -9,7 +9,6 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import kotlin.time.Duration
@@ -18,8 +17,8 @@ import kotlin.time.Duration
  * The TLS record layer over [engine]: seals the caller's bytes into records and sends them, and reads and opens the
  * peer's.
  *
- * One writer at a time seals AND sends ([writeOrder]). The engine numbers each record as it seals it, and the peer
- * opens records in that order, so a record sent ahead of one sealed before it fails the peer's MAC check
+ * Records are sealed and sent through one [SealingLane] ([writes]). The engine numbers each record as it seals it, and
+ * the peer opens records in that order, so a record sent ahead of one sealed before it fails the peer's MAC check
  * (`bad_record_mac`) and the peer closes the connection. A write's records also stay together, as a plain write's
  * bytes do. One reader at a time reads and opens ([readOrder]): a record arrives in pieces, and a second reader would
  * take the middle of one.
@@ -30,7 +29,16 @@ internal class TlsRecords(
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
     private val bufferFactory: BufferFactory,
 ) {
-    private val writeOrder = Mutex()
+    /** The holder of the lane seals a queued writer's work here. */
+    private val sealer =
+        RecordSealer { sealing, plainText, timeout ->
+            when (sealing) {
+                Sealing.Write -> sealWrite(plainText, timeout)
+                Sealing.Handshake -> sendRecord(plainText, timeout).plaintextConsumed.count
+                Sealing.CloseNotify -> sealCloseNotify(timeout)
+            }
+        }
+    private val writes = SealingLane(sealer)
     private val readOrder = Mutex()
 
     /** Ciphertext read but not opened yet; touched only under [readOrder]. */
@@ -47,40 +55,59 @@ internal class TlsRecords(
         plainText: BaseJvmBuffer,
         timeout: Duration,
     ): BytesWritten {
-        // lock/unlock by hand, not withLock: its inlined locals would ride in this frame across every send, 16 B a write.
-        writeOrder.lock()
+        // The lane's holder path spelled out here, not through SealingLane.submit: one suspend frame per write, not three.
+        if (!writes.tryHold()) return BytesWritten(writes.queued(Sealing.Write, plainText, timeout))
+        var plaintextConsumed = 0
         try {
-            var plaintextConsumed = 0
+            // sealWrite's loop, written out: inlined, its marker would ride in this frame (16 B a write).
             while (plainText.hasRemaining()) {
                 val record = sendRecord(plainText, timeout)
                 plaintextConsumed += record.plaintextConsumed.count
                 if (record.ciphertextSent.count == 0) break
             }
-            return BytesWritten(plaintextConsumed)
-        } finally {
-            writeOrder.unlock()
+        } catch (e: Throwable) {
+            writes.passOn(null)
+            throw e
         }
+        if (writes.finishTurn()) writes.serve()
+        return BytesWritten(plaintextConsumed)
     }
 
     /** A handshake message the engine has to send (it asked to wrap): sealed from no plaintext. */
     suspend fun sendHandshake(timeout: Duration) {
-        writeOrder.withLock { sendRecord(emptyPlainText(), timeout) }
+        writes.submit(Sealing.Handshake, emptyPlainText(), timeout)
     }
 
     /** Ends our direction: seals close_notify after every record already sealed, and sends it. [unwrap] goes on until the peer's. */
     suspend fun sendCloseNotify(timeout: Duration) {
-        writeOrder.withLock {
-            engine.closeOutbound()
-            val empty = emptyPlainText()
-            while (!engine.isOutboundDone) {
-                if (sendRecord(empty, timeout).ciphertextSent.count == 0) break
-            }
+        writes.submit(Sealing.CloseNotify, emptyPlainText(), timeout)
+    }
+
+    private suspend fun sealWrite(
+        plainText: BaseJvmBuffer,
+        timeout: Duration,
+    ): Int {
+        var plaintextConsumed = 0
+        while (plainText.hasRemaining()) {
+            val record = sendRecord(plainText, timeout)
+            plaintextConsumed += record.plaintextConsumed.count
+            if (record.ciphertextSent.count == 0) break
         }
+        return plaintextConsumed
+    }
+
+    private suspend fun sealCloseNotify(timeout: Duration): Int {
+        engine.closeOutbound()
+        val empty = emptyPlainText()
+        while (!engine.isOutboundDone) {
+            if (sendRecord(empty, timeout).ciphertextSent.count == 0) break
+        }
+        return 0
     }
 
     /**
      * Seals at most one TLS record from [plainText] (none for a handshake message) and writes all of
-     * its ciphertext through [rawWrite]. Only under [writeOrder].
+     * its ciphertext through [rawWrite]. Only by the holder of [writes].
      */
     private suspend fun sendRecord(
         plainText: BaseJvmBuffer,

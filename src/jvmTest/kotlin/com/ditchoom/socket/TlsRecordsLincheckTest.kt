@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
+import kotlinx.coroutines.CompletableDeferred
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -11,6 +12,7 @@ import org.jetbrains.lincheck.datastructures.Validate
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLSession
@@ -111,6 +113,55 @@ class UnorderedModel : TlsRecordsModel() {
     }
 }
 
+/**
+ * A lane that lets go without a second look at its queue: a turn queued between the holder's last look and its
+ * letting go is stranded, and its writer never resumes. The control for [SealingLane]'s release; it MUST fail.
+ */
+class LaneWithoutSecondLookModel : TlsRecordsModel() {
+    private val held = AtomicBoolean(false)
+    private val queue = ConcurrentLinkedQueue<Pair<suspend () -> Unit, CompletableDeferred<Unit>>>()
+
+    override suspend fun send(text: String) {
+        val plainText = plain(text)
+        through { while (plainText.hasRemaining()) sealOne(plainText) }
+    }
+
+    override suspend fun closeNotify() =
+        through {
+            engine.closeOutbound()
+            val empty = plain("")
+            while (!engine.isOutboundDone) sealOne(empty)
+        }
+
+    private suspend fun through(seal: suspend () -> Unit) {
+        if (held.compareAndSet(false, true)) {
+            seal()
+            serve()
+            return
+        }
+        val done = CompletableDeferred<Unit>()
+        queue.offer(seal to done)
+        if (held.compareAndSet(false, true)) serve()
+        done.await()
+    }
+
+    private suspend fun serve() {
+        while (true) {
+            val (seal, done) = queue.poll() ?: break
+            seal()
+            done.complete(Unit)
+        }
+        held.set(false) // no second look
+    }
+
+    private suspend fun sealOne(plainText: BaseJvmBuffer) {
+        val out = BufferFactory.Default.allocate(SequencingEngine.PACKET).unwrapFully() as BaseJvmBuffer
+        engine.wrap(plainText.byteBuffer, out.byteBuffer)
+        out.resetForRead()
+        rawWrite(out)
+    }
+}
+
 private fun options(): ModelCheckingOptions =
     ModelCheckingOptions()
         .iterations(0)
@@ -131,6 +182,12 @@ class TlsRecordsLincheckTest {
     @Test
     fun recordsLeaveInTheOrderTheyWereSealed() {
         options().check(TlsRecordsOrderedModel::class.java)
+    }
+
+    @Test
+    fun aLaneThatLetsGoWithoutASecondLookStrandsATurn() {
+        val failure = assertFailsWith<LincheckAssertionError> { options().check(LaneWithoutSecondLookModel::class.java) }
+        assertContains(failure.message.orEmpty(), "SUSPENDED")
     }
 
     @Test

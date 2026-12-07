@@ -7,7 +7,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.unwrapFully
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.yield
 import java.lang.management.ManagementFactory
 import java.lang.reflect.Proxy
@@ -23,7 +22,7 @@ import kotlin.time.Duration
 /**
  * The TLS write path's own bytes, apart from the engine's crypto and the record buffer's memory: [TlsRecords.wrap] over
  * an engine that seals without allocating and a factory that hands back one buffer. The order across seal and send
- * (an uncontended [Mutex]) must cost nothing: the lock's bytes are gated at 0 against the same suspend call unlocked,
+ * (an idle [SealingLane], taken and let go) must cost nothing: its bytes are gated at 0 against the same call without it,
  * and the whole write at [WRAP_BYTES]. `jvmAllocationC1Test` runs this with C2 off as well.
  */
 class TlsRecordsAllocationTest {
@@ -40,28 +39,25 @@ class TlsRecordsAllocationTest {
     }
 
     @Test
-    fun anUncontendedWriteOrderCostsNothing() =
+    fun anIdleLaneCostsNothing() =
         runBlocking {
-            val mutex = Mutex()
+            val lane = SealingLane({ _, _, _ -> error("nothing is queued here") })
             val sends = Sends()
-            val unlocked = bytesPerRound { repeat(WRITES_PER_ROUND) { sends.send(it) } }
-            val locked =
+            val bare = bytesPerRound { repeat(WRITES_PER_ROUND) { sends.send(it) } }
+            val laned =
                 bytesPerRound {
                     repeat(WRITES_PER_ROUND) {
-                        mutex.lock()
-                        try {
-                            sends.send(it)
-                        } finally {
-                            mutex.unlock()
-                        }
+                        check(lane.tryHold())
+                        sends.send(it)
+                        check(!lane.finishTurn())
                     }
                 }
             check(sends.count == 2L * (WARM_UP + ROUNDS) * WRITES_PER_ROUND)
-            // A round's own lambda differs by a few bytes between the two; per send the lock must add none.
+            // A round's own lambda differs by a few bytes between the two; per send the lane must add none.
             assertEquals(
-                unlocked.min() / WRITES_PER_ROUND,
-                locked.min() / WRITES_PER_ROUND,
-                "bytes per round of $WRITES_PER_ROUND sends, unlocked $unlocked, locked $locked",
+                bare.min() / WRITES_PER_ROUND,
+                laned.min() / WRITES_PER_ROUND,
+                "bytes per round of $WRITES_PER_ROUND sends, bare $bare, laned $laned",
             )
         }
 
