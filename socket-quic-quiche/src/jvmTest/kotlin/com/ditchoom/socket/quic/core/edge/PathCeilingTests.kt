@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.udp.InterfaceMtu
 import com.ditchoom.socket.quic.core.udp.InterfaceReach
 import com.ditchoom.socket.quic.core.udp.scanInterfaceMtus
+import com.ditchoom.socket.quic.core.udp.toPathKey
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
