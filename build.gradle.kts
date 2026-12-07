@@ -1513,6 +1513,30 @@ if (jvmLogs) {
     }
 }
 
+// CI's Windows test lanes start every test JVM with the native abort() reporter agent (.ci/native-abort-agent, built by
+// .github/scripts/native-abort-agent.sh): `-PtestJvmAgent=<jar>`. A report goes to stderr and the worker's
+// build/jvm-logs, which the lanes upload. Unset, nothing changes.
+providers.gradleProperty("testJvmAgent").orNull?.let { agent ->
+    allprojects {
+        tasks.withType<Test>().configureEach {
+            jvmArgs("-javaagent:$agent=build/jvm-logs", "--enable-native-access=ALL-UNNAMED")
+        }
+    }
+}
+
+// A test a lane's last red left unexplained gets the heavy capture on the lane's next run (.github/actions/
+// capture-escalation sets CORE_CAPTURE_HEAVY to its ids; socket-testkit's TestFlights reads them).
+val captureHeavy = providers.environmentVariable("CORE_CAPTURE_HEAVY").orElse("")
+allprojects {
+    tasks.withType<Test>().configureEach { systemProperty("core.capture.heavy", captureHeavy.get()) }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        environment("CORE_CAPTURE_HEAVY", captureHeavy.get())
+    }
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        environment("SIMCTL_CHILD_CORE_CAPTURE_HEAVY", captureHeavy.get())
+    }
+}
+
 // ─── Built on JDK 25, run on JDK 17+ ───────────────────────────────────────────────────────────
 //
 // Every module compiles with the JDK 25 toolchain, but published bytecode stays where consumers are: Java 17
