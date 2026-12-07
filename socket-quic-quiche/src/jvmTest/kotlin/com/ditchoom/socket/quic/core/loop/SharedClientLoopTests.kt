@@ -85,7 +85,7 @@ class SharedClientLoopTests {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withCoreEchoServer { server ->
                     val port = server.port
-                    val loops = LoopSet(2, stack = testNetStack)
+                    val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
                     try {
                         val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connect(port, loops) } }
                         val perLoop = clients.groupingBy { it.loop.name }.eachCount()
@@ -255,7 +255,7 @@ class SharedClientLoopTests {
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
-                    val loops = LoopSet(2, stack = testNetStack)
+                    val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
                     // The loop's Error is reported on its thread, not contained; on Android the default handler would
                     // end the test process, so the report is captured here.
                     val reported = java.util.concurrent.CompletableFuture<Throwable>()
@@ -429,7 +429,7 @@ class SharedClientLoopTests {
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withEchoServer { port ->
-                    val loops = LoopSet(2, stack = testNetStack)
+                    val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
                     try {
                         val first = withContext(Dispatchers.IO) { connect(port, loops) }
                         first.connection.close(QuicError.NoError)
