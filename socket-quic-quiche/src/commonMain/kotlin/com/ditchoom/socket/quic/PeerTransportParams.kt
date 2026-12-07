@@ -18,7 +18,7 @@ package com.ditchoom.socket.quic
  * Reading only the `bool` gives a plausible-looking answer with no way to notice it came from the wrong
  * offset; reading its neighbours too lets a test assert them against values the connection *configured*,
  * so a layout drift fails a build instead of silently switching migration off. See
- * `PeerTransportParamsLayoutTestSuite` and `patchQuicheTransportParamsRepr` in the module's `build.gradle.kts`.
+ * `CoreBackendBindingTests` and `patchQuicheTransportParamsRepr` in the module's `build.gradle.kts`.
  */
 sealed interface PeerTransportParams {
     /**
@@ -83,7 +83,7 @@ sealed interface PeerMigrationPermission {
      * ⚠️ **quiche does not enforce this itself.** `Connection::migrate()` and `probe_path()` never
      * consult the peer's parameter; the only uses of it in the library are setting *our* local one and
      * encoding/decoding it on the wire (verified against 0.29.3). So the short-circuit in
-     * `QuicheDriver.handleMigrate` is the only thing implementing RFC 9000 §9's "MUST NOT initiate
+     * the core's migration check is the only thing implementing RFC 9000 §9's "MUST NOT initiate
      * migration if the peer sent `disable_active_migration`" anywhere in this stack — which is why the
      * check stays, and why the ABI it reads through has a regression guard.
      */
@@ -91,7 +91,7 @@ sealed interface PeerMigrationPermission {
 
     /**
      * The handshake has not processed the peer's transport parameters yet. It cannot be confirmed either,
-     * so a migration asked for now waits ([MigrationReadiness.AwaitingConfirmation]), never `Impossible`.
+     * so a migration asked for now waits, never `Impossible`.
      */
     data object NotYetNegotiated : PeerMigrationPermission
 }
@@ -117,28 +117,3 @@ internal val PeerTransportParams.migrationPermission: PeerMigrationPermission
 /** [migrationPermission] read straight off [conn]. */
 internal fun QuicheApi.connPeerMigrationPermission(conn: QuicheConn): PeerMigrationPermission =
     connPeerTransportParams(conn).migrationPermission
-
-/**
- * Whether this endpoint may initiate a migration now (RFC 9000 §9): the peer must allow it, and the
- * handshake must be **confirmed** (RFC 9001 §4.1.2), not merely complete. A client completes one round
- * trip before it confirms, and in between it knows the peer's parameters but must not move.
- */
-internal sealed interface MigrationReadiness {
-    /** Confirmed, and the peer permits migration. */
-    data object Ready : MigrationReadiness
-
-    /** The peer set `disable_active_migration`. Permanent, and known as soon as its parameters are read. */
-    data object PeerForbids : MigrationReadiness
-
-    /** Not confirmed yet. Resolves on its own as HANDSHAKE_DONE arrives, so a migration waits for it. */
-    data object AwaitingConfirmation : MigrationReadiness
-}
-
-/** [MigrationReadiness] read off [conn]: the peer's permission first, since a refusal is final either way. */
-internal fun QuicheApi.connMigrationReadiness(conn: QuicheConn): MigrationReadiness =
-    when (connPeerMigrationPermission(conn)) {
-        PeerMigrationPermission.Forbidden -> MigrationReadiness.PeerForbids
-        PeerMigrationPermission.NotYetNegotiated -> MigrationReadiness.AwaitingConfirmation
-        PeerMigrationPermission.Permitted ->
-            if (connIsHandshakeConfirmed(conn)) MigrationReadiness.Ready else MigrationReadiness.AwaitingConfirmation
-    }

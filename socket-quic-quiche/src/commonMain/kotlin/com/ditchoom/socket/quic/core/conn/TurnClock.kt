@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.QuicheClockPin
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.time.ClockBase
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.LoopPin
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 
 /** Where a connection's reads inside come from, chosen once from its loop's [QuicheTime]. */

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.socket.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.socket.nwhelpers.SocketErrorTypeTls
@@ -15,24 +16,19 @@ import com.ditchoom.socket.nwhelpers.nw_helper_cancel
 import com.ditchoom.socket.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.socket.nwhelpers.nw_helper_local_port
 import com.ditchoom.socket.nwhelpers.nw_helper_remote_port
-import com.ditchoom.socket.nwhelpers.nw_helper_send_tcp
+import com.ditchoom.socket.nwhelpers.nw_helper_send_tcp_final
 import com.ditchoom.socket.nwhelpers.nw_helper_tcp_receive
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
-import platform.Foundation.NSData
 import platform.Network.nw_connection_t
 import platform.posix.ECONNABORTED
 import platform.posix.ECONNRESET
 import platform.posix.EPIPE
 import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicReference
 import kotlin.concurrent.Volatile
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.ref.createCleaner
 import kotlin.time.Duration
@@ -70,7 +66,6 @@ open class NWSocketWrapper(
     }
 
     private val readMutex = Mutex()
-    private val writeMutex = Mutex()
 
     /**
      * The single outstanding native receive, if one is in flight — enforces single-flight (RFC §3.2).
@@ -121,19 +116,13 @@ open class NWSocketWrapper(
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
         return readMutex.withLock {
             val pending = inFlightRead ?: startReceive(conn).also { inFlightRead = it }
-            val buffer =
+            val waited =
                 try {
                     if (deadline.isInfinite()) {
-                        pending.await()
+                        WithinDeadline.Completed(pending.await())
                     } else {
-                        withTimeout(deadline) { pending.await() }
+                        withinDeadline(deadline) { pending.await() }
                     }
-                } catch (e: TimeoutCancellationException) {
-                    // Deadline elapsed: leave the native receive outstanding (single-flight) and abandon
-                    // only the wait — the next read() re-awaits this same receive. Do NOT cancel the
-                    // connection (RFC §3.2, Axis 2). withTimeout leaks kotlinx's
-                    // TimeoutCancellationException; surface the uniform type (§4.1, Axis 3).
-                    throw SocketTimeoutException(TimeoutContext.Read(deadline), cause = e)
                 } catch (e: Throwable) {
                     // Only a receive that itself failed or hit EOF (its deferred completed exceptionally)
                     // ends single-flight: the next read() starts a fresh receive. A waiter cancelled from
@@ -145,8 +134,16 @@ open class NWSocketWrapper(
                     if (pending.isCancelled) inFlightRead = null
                     throw e
                 }
-            inFlightRead = null
-            buffer
+            when (waited) {
+                is WithinDeadline.Completed -> {
+                    inFlightRead = null
+                    waited.value
+                }
+                // Deadline elapsed: leave the native receive outstanding (single-flight) and abandon only
+                // the wait — the next read() re-awaits this same receive. Do NOT cancel the connection
+                // (RFC §3.2, Axis 2).
+                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline))
+            }
         }
     }
 
@@ -178,10 +175,8 @@ open class NWSocketWrapper(
                     closeInternal()
                     deferred.completeExceptionally(mapSocketException(errorDomain, errorDesc, errorCode = errorCode))
                 }
-                isComplete?.boolValue == true -> {
-                    closeInternal()
-                    deferred.completeExceptionally(SocketClosedException.EndOfStream())
-                }
+                // The peer's end ends reads only: this side may still write, until it closes.
+                isComplete?.boolValue == true -> deferred.completeExceptionally(SocketClosedException.EndOfStream())
                 else -> {
                     deferred.complete(EMPTY_BUFFER)
                 }
@@ -191,12 +186,23 @@ open class NWSocketWrapper(
     }
 
     /**
-     * Zero-copy write operation.
-     * Passes NSData directly to Network.framework without copying.
-     *
-     * Advances [buffer]'s position by the number of bytes accepted, matching the JVM NIO
-     * contract (`socket.write(byteBuffer)` moves position). [ReadBuffer.toNSData] always
-     * produces an NSData whose length equals `buffer.remaining()` at call time.
+     * Every write on this connection: one goes out at once when the connection is free, and writes that arrive while
+     * one is in flight leave together, copied into one block and sent with one `nw_connection_send` (opportunistic
+     * packing). Built on the first write, once the connection exists.
+     */
+    private fun packerFor(conn: nw_connection_t): PackingWriter {
+        packerCell.value?.let { return it }
+        val sink = NwGatherSink(conn)
+        val made = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+        return if (packerCell.compareAndSet(null, made)) made else packerCell.value!!
+    }
+
+    private val packerCell = AtomicReference<PackingWriter?>(null)
+
+    /**
+     * Writes [buffer]'s remaining bytes and advances its position past them, matching the JVM NIO contract. The
+     * bytes are copied when the gather that carries them starts, so a cancelled caller's buffer is never read after
+     * it gets the buffer back, and the connection stays open.
      */
     override suspend fun write(
         buffer: ReadBuffer,
@@ -204,61 +210,49 @@ open class NWSocketWrapper(
     ): BytesWritten {
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
-        val nsData = buffer.toNSData()
-        val bytesToWrite = nsData.length.toInt()
-
-        val bytesWritten =
-            try {
-                writeMutex.withLock {
-                    // The default WritePolicy.UntilClosed passes an infinite deadline: suspend on
-                    // back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1) without arming a timeout that could
-                    // kill the connection. Only an opt-in Bounded(d) write bounds the send.
-                    if (deadline.isInfinite()) {
-                        performSend(conn, nsData)
-                    } else {
-                        withTimeout(deadline) { performSend(conn, nsData) }
+        val packer = packerFor(conn)
+        // The default WritePolicy.UntilClosed passes an infinite deadline: suspend on back-pressure
+        // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
+        // (RFC §4): Network.framework has no per-send cancel, so cancel the connection. A caller's enclosing timeout
+        // is a cancellation from outside and, like any other, leaves the connection open.
+        val written =
+            if (deadline.isInfinite()) {
+                packer.write(buffer)
+            } else {
+                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
+                    is WithinDeadline.Completed -> waited.value
+                    WithinDeadline.Expired -> {
+                        closeInternal()
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
                     }
-                    // Committed here, on the awaiting caller, only once the send completed and this call
-                    // is still the buffer's owner. The completion block runs on a dispatch thread at any
-                    // time up to cancel, including after a cancelled write returned the buffer to its
-                    // caller, so it must never touch the buffer.
-                    buffer.position(buffer.position() + bytesToWrite)
-                    bytesToWrite
                 }
-            } catch (e: TimeoutCancellationException) {
-                // An opt-in Bounded(d) write blew its deadline. DESTRUCTIVE (RFC §4): Network.framework
-                // has no per-send cancel, so cancel the connection to abandon the outstanding send, then
-                // surface the uniform typed Write timeout. (No blanket invokeOnCancellation close here —
-                // that would also kill an infinite write cancelled from outside, which must stay
-                // non-destructive.)
-                closeInternal()
-                throw SocketTimeoutException(TimeoutContext.Write(deadline), cause = e)
             }
-        return BytesWritten(bytesWritten)
+        // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
+        buffer.position(buffer.position() + written)
+        return BytesWritten(written)
     }
 
     /**
-     * Issues a single native `nw_helper_send_tcp` and suspends until Network.framework reports the send
-     * completed (or failed). Runs no timeout of its own — enforcement is the caller's `withTimeout` — so
-     * an infinite (default) write simply suspends on back-pressure. The completion block captures only
-     * the continuation, never the caller's buffer: a cancelled caller's send is already queued in
-     * Network.framework and completes later, whoever owns the buffer by then.
+     * Ends our direction with the final send (a FIN) after every earlier one; reads go on.
+     *
+     * Not under TLS, where it answers [WriteShutdown.Unsupported]: Network.framework completes the final send
+     * without error but puts nothing on the wire, neither close_notify nor a FIN; the FIN goes only when the socket
+     * closes. Reads go on and deliver whatever the peer sends, but a peer that waits for our end never gets it.
+     * Measured on macOS 27.2.1 (26B131, Xcode 27.2) with a standalone C client and a byte-logging proxy, TLS 1.2 and
+     * 1.3, for the shared final context, a custom `is_final` context, the final context carrying data, and the default
+     * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
-    private suspend fun performSend(
-        conn: nw_connection_t,
-        nsData: NSData,
-    ): Unit =
-        suspendCancellableCoroutine { continuation ->
-            nw_helper_send_tcp(conn, nsData) { errorDomain, _, errorDesc ->
-                if (errorDomain != 0) {
-                    continuation.resumeWithException(
-                        mapSocketException(errorDomain, errorDesc),
-                    )
-                } else {
-                    continuation.resume(Unit)
-                }
-            }
+    internal suspend fun shutdownWrite(): WriteShutdown {
+        if (config.handshakeTls != null) return WriteShutdown.Unsupported
+        if (closedLocally) throw SocketClosedException.General("Socket is closed")
+        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        val sent = CompletableDeferred<Unit>()
+        nw_helper_send_tcp_final(conn) { domain, code, description ->
+            if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
         }
+        sent.await()
+        return WriteShutdown.Sent
+    }
 
     internal fun closeInternal() {
         if (closedLocally) return
@@ -272,6 +266,7 @@ open class NWSocketWrapper(
 
     override suspend fun close() {
         closeInternal()
+        packerCell.value?.close(SocketClosedException.General("Socket is closed"))
     }
 
     companion object {

@@ -1,8 +1,12 @@
 package com.ditchoom.socket.quic.core.ready
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.socket.loop.NextDue
+import com.ditchoom.socket.loop.ReadyTokens
+import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.loop.WakeCause
+import com.ditchoom.socket.loop.WriteInterest
 import com.ditchoom.socket.quic.NetBinding
-import com.ditchoom.socket.quic.NextDue
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
@@ -81,7 +85,7 @@ class NativePollerTests {
         poller.interest(9, WriteInterest.Wanted)
         val records = native(NativeIo.SEND_RECORD * 1)
         val send = SendBatch(native(1500), BatchLimits(1, 1500))
-        send.commit(100, SendTarget.ConnectedPeer)
+        send.commit(100, 0L, SendTarget.ConnectedPeer)
         NativeIo(shim, client, listOf(records), native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE)).send(send)
         val ready = ReadyTokens(8)
         val seen = HashSet<Int>()

@@ -1,14 +1,14 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.LoopPort
 import com.ditchoom.socket.quic.core.sched.LoopWork
 
 /** Puts a connection in the loop's next pass. One per connection, queued at most once at a time. */
 internal class ServeConn(
     private val conn: Conn,
 ) : LoopWork() {
-    override fun run(port: LoopPort) = conn.touchedByLoop()
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = conn.touchedByLoop()
 
     override fun gone(end: ConnEnd) = Unit
 }
@@ -30,3 +30,10 @@ internal class EndWork(
 
     override fun gone(end: ConnEnd) = Unit
 }
+
+/** Whether a [ServeConn] or a [TimerWork] is queued already: each is queued once at a time. */
+internal const val IDLE = 0
+internal const val QUEUED = 1
+
+/** The token of every caller that enters a connection in place. */
+internal const val CALLER_TOKEN = 1L

@@ -44,6 +44,7 @@ internal actual suspend fun pinnedRadioOpener(
                 when (val reason = settled.reason) {
                     is RadioRequestRefusal.MissingPermission -> PinnedRadioUnavailable.NotPermitted(reason.cause)
                     RadioRequestRefusal.NoApplicationContext -> PinnedRadioUnavailable.NoPlatformContext
+                    is RadioRequestRefusal.TooManyRequests -> PinnedRadioUnavailable.NotPermitted(reason.cause)
                 },
             )
         // Only [lifetime] closes the request: the connect it belonged to has already been torn down.

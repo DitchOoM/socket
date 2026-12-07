@@ -4,11 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.core.edge.connectCore
 import com.ditchoom.socket.quic.core.edge.echoOver
+import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Rule
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -21,7 +23,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Version Negotiation and Retry: the packets a server answers with before it has a connection. */
 class CoreServerStatelessTests {
@@ -29,14 +30,14 @@ class CoreServerStatelessTests {
     val noLeak: org.junit.rules.TestRule = NoServerLoopLeft()
 
     /** Client loops of this class's own, so connections it leaves ending never share a thread with another test's. */
-    private val loops = LoopSet(2)
+    private val loops = LoopSet(2, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun anInitialOfAnUnsupportedVersionGetsAVersionNegotiationListingQuichesVersionsAndNoConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val dcid = Random(1).nextBytes(16)
                 val scid = Random(2).nextBytes(8)
@@ -59,21 +60,21 @@ class CoreServerStatelessTests {
 
     @Test
     fun aRuntInitialOfAnUnsupportedVersionIsDroppedUnanswered() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val runt = initial(version = 0x1a2a3a4a, dcid = Random(1).nextBytes(8), scid = Random(2).nextBytes(8), size = 600)
-                DatagramChannel.open().use { socket ->
-                    socket.send(ByteBuffer.wrap(runt), InetSocketAddress("127.0.0.1", server.port))
-                }
-                delay(300.milliseconds)
-                assertEquals(0L, server.counts.versionNegotiationsSent)
+                // A full-size Initial of the same version after it is answered once the server's loop has taken the runt.
+                val marker = initial(version = 0x1a2a3a4a, dcid = Random(3).nextBytes(8), scid = Random(4).nextBytes(8))
+                val reply = answerAfter(server.port, runt, marker)
+                assertEquals(0, reply.getInt(1), "the marker got a Version Negotiation")
+                assertEquals(1L, server.counts.versionNegotiationsSent, "the marker's alone")
                 assertEquals(1L, server.counts.droppedRunt)
             }
         }
 
     @Test
     fun aClientCompletesTheHandshakeThroughRetry() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {
@@ -89,24 +90,24 @@ class CoreServerStatelessTests {
 
     @Test
     fun anInitialWithAForgedRetryTokenIsDroppedAndCreatesNoConnection() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 // A Retry token says so in its first byte; one that fails its check is dropped (RFC 9000 §8.1.2).
                 val token = Random(3).nextBytes(45).also { it[0] = 0x52 }
                 val forged = initial(version = 1, dcid = Random(1).nextBytes(16), scid = Random(2).nextBytes(8), token = token)
-                DatagramChannel.open().use { socket ->
-                    socket.send(ByteBuffer.wrap(forged), InetSocketAddress("127.0.0.1", server.port))
-                }
-                delay(300.milliseconds)
+                // An Initial with no token after it is answered with a Retry once the server's loop has taken the forged one.
+                val marker = initial(version = 1, dcid = Random(4).nextBytes(16), scid = Random(5).nextBytes(8))
+                val reply = answerAfter(server.port, forged, marker)
+                assertEquals(0xF0, reply.get(0).toInt() and 0xF0, "the marker got a Retry")
                 assertEquals(1L, server.counts.droppedToken)
                 assertEquals(0L, server.counts.accepted)
-                assertEquals(0L, server.counts.retriesSent)
+                assertEquals(1L, server.counts.retriesSent, "the marker's alone")
             }
         }
 
     @Test
     fun anInitialWithATokenThatIsNotARetryTokenIsAnsweredWithRetryAsIfItHadNone() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer(ServerConfig(addressValidation = AddressValidation.Retry())) { server ->
                 // RFC 9000 §8.1.3: an unusable NEW_TOKEN token (another server's, a lost key's) must not cost the connection.
                 val token = Random(3).nextBytes(45).also { it[0] = 0x4E }
@@ -124,7 +125,7 @@ class CoreServerStatelessTests {
     @Test
     fun aTokenIsCheckedAgainstItsPeerItsConnectionIdItsKeyAndItsLifetime() {
         val factory = BufferFactory.Default
-        val tokens = AddressTokens(factory, Random(1), lifetimeNanos = 1_000L)
+        val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000L)
         val peer = PathKey(family = 4, port = 5_000, hi = 0L, lo = 0x7f000001L)
         val original = CidRead().apply { set(1L, 2L, 3L, 20) }
         val newCid = CidRead().apply { set(10L, 20L, 0L, 16) }
@@ -146,7 +147,7 @@ class CoreServerStatelessTests {
         assertSame(TokenCheck.Malformed, tokens.check(token, length - 1, 200L, newCid, peer), "a truncated token")
         assertSame(TokenCheck.Malformed, tokens.check(token, 10, 200L, newCid, peer), "a runt token")
 
-        val elsewhere = AddressTokens(factory, Random(2), lifetimeNanos = 1_000L)
+        val elsewhere = AddressTokens(factory, SystemEntropy.unshared(), lifetimeNanos = 1_000L)
         assertSame(TokenCheck.Forged, elsewhere.check(token, length, 200L, newCid, peer), "another server's key")
 
         for (i in 0 until length) {
@@ -161,7 +162,7 @@ class CoreServerStatelessTests {
     @Test
     fun aTokenSurvivesBeingReadBackFromAnotherBuffer() {
         val factory = BufferFactory.Default
-        val tokens = AddressTokens(factory, Random(1), lifetimeNanos = 1_000_000L)
+        val tokens = AddressTokens(factory, SystemEntropy.shared, lifetimeNanos = 1_000_000L)
         val peer = PathKey(family = 6, port = 1, hi = 0x20010db800000000L, lo = 1L)
         val newCid = CidRead().apply { set(7L, 8L, 0L, 16) }
         val minted = factory.allocate(256)
@@ -195,10 +196,23 @@ class CoreServerStatelessTests {
     private fun exchange(
         port: Int,
         datagram: ByteArray,
+    ): ByteBuffer = answerAfter(port, null, datagram)
+
+    /**
+     * Sends [first] (when there is one) and then [marker] from one socket, and returns the reply to [marker]. The server's
+     * loop takes its socket's datagrams in the order they arrived, so once [marker] is answered [first] was handled: an
+     * ordering, where a wait would be a guess at how far behind the loop is.
+     */
+    private fun answerAfter(
+        port: Int,
+        first: ByteArray?,
+        marker: ByteArray,
     ): ByteBuffer =
         DatagramChannel.open().use { socket ->
             socket.socket().soTimeout = 5_000
-            socket.send(ByteBuffer.wrap(datagram), InetSocketAddress("127.0.0.1", port))
+            val to = InetSocketAddress("127.0.0.1", port)
+            first?.let { socket.send(ByteBuffer.wrap(it), to) }
+            socket.send(ByteBuffer.wrap(marker), to)
             val packet = java.net.DatagramPacket(ByteArray(2_000), 2_000)
             socket.socket().receive(packet)
             ByteBuffer.wrap(packet.data, 0, packet.length)

@@ -40,10 +40,21 @@ Exactly the RFCs the codebase actually cites, by citation count at the time of v
 | [9002](rfc9002.txt) | QUIC Loss Detection and Congestion Control | 12 |
 | [7301](rfc7301.txt) | TLS Application-Layer Protocol Negotiation Extension | 8 |
 | [5280](rfc5280.txt) | Internet X.509 PKI Certificate and CRL Profile | 8 |
+| [9112](rfc9112.txt) | HTTP/1.1 | the `http1` head codec: start lines, field lines, framing, chunked (§2–§7, §11) |
+| [9110](rfc9110.txt) | HTTP Semantics | `http-core`: methods, status codes, field syntax, Content-Length (§5, §8.6, §9, §15) |
 | [9001](rfc9001.txt) | Using TLS to Secure QUIC | session resumption and 0-RTT (§4.6, §9.2) |
 | [8446](rfc8446.txt) | The Transport Layer Security (TLS) Protocol Version 1.3 | session tickets and 0-RTT replay (§2.2, §4.6.1, §8) |
 
-Cited fewer than eight times and deliberately not vendored: 8489, 8305, 9287, 9113, 7983, 9147, 9110,
+One Internet-Draft is vendored beside them, because the WebTransport work implements it before it is an RFC:
+
+| Draft | Title | Used for |
+|---|---|---|
+| [draft-ietf-webtrans-http3-17](draft-ietf-webtrans-http3-17.txt) | WebTransport over HTTP/3 | SETTINGS and error codepoints, stream header, capsules, flow control |
+
+A draft revision is as immutable as an RFC (a new revision is a new file); it is not a standard and can be replaced
+wholesale by the RFC that supersedes it. Fetch one with `./fetch.sh draft-ietf-webtrans-http3-17`.
+
+Cited fewer than eight times and deliberately not vendored: 8489, 8305, 9287, 9113, 7983, 9147,
 and the documentation-only address ranges 5737 / 3849. Fetch one with `./fetch.sh 8489` if a piece of
 work starts leaning on it, and move it into the table above in the same change.
 

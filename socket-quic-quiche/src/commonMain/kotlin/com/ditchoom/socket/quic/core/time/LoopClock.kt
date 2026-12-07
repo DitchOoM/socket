@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.time
 
+import com.ditchoom.socket.loop.Nanos
+
 /** Whose clock a [LoopClock] reads: what a time libquiche stamps can be compared with. */
 internal sealed interface ClockBase {
     /** The platform's monotonic clock as libquiche reads it: its send times are comparable with this clock's readings. */

@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicConnectionState
+import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
@@ -14,15 +15,15 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A core connection still says how its handshake went once the peer has closed it: a block that reads
- * `resumption` or `negotiatedAlpn` after a server that replied and returned must not find the state `Closed`.
+ * `resumption` or `applicationProtocol` after a server that replied and returned must not find the state `Closed`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CoreHandshakeOutcomeAfterCloseTests {
     private val options =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
         )
 
@@ -31,14 +32,14 @@ class CoreHandshakeOutcomeAfterCloseTests {
         VirtualPair.with(options) { pair ->
             val serverSide = pair.accept()
             launch { serverSide.close(QuicError.NoError) }
-            pair.runUntil { pair.client.connection.state.value is QuicConnectionState.Closed }
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Closed }
             val connection = pair.client.connection
-            assertIs<QuicConnectionState.Closed>(connection.state.value)
+            assertIs<ConnectionPhase.Closed>(connection.state.value)
             assertEquals(
                 QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered),
                 connection.resumption,
                 "the outcome the handshake settled, read after the peer closed",
             )
-            assertEquals("test", connection.negotiatedAlpn)
+            assertEquals(ApplicationProtocol("test"), connection.applicationProtocol)
         }
 }

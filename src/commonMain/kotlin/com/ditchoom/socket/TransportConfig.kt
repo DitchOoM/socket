@@ -4,6 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Limit
+import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.socket.transport.NetworkId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -37,7 +40,7 @@ import kotlin.time.Duration.Companion.seconds
  *   [NameResolution.Platform] TCP paths ignore it, each handing one endpoint to the platform's own
  *   family race; an injected resolver is paced on every platform, and a QUIC connect is paced on every
  *   platform because it races the handshake itself.
- * - [tls] — the unified [TlsConfig]; `null` = plaintext.
+ * - [tls] — deprecated: open TLS with `ClientSocket.connectTls`, which takes the [TlsConfig].
  * - [io] — platform I/O + TCP knobs ([IoTuning]), injected rather than read from a process-global.
  * - [networkId] — typed identity of the network path this connect happens over
  *   ([com.ditchoom.socket.transport.NetworkId], sealed/exhaustive — never a bare string or null).
@@ -49,7 +52,11 @@ import kotlin.time.Duration.Companion.seconds
  *   from the platform `NetworkMonitor.state` via the total `NetworkState.networkId` projection —
  *   either stamped per connect by `FallbackTransport(networkId = { monitor.state.value.networkId })`,
  *   or set here explicitly (an explicit value always wins over the producer).
+ * - [heldBytes] — the most bytes a sans-io session's connection ([com.ditchoom.socket.sansio.transport]) holds read
+ *   and not yet released by its machine or caller ([withHeldBytes]): past it the connection stops reading, so a slow
+ *   consumer (an HTTP streaming handler) holds the peer back at this bound. 64 MiB by default.
  */
+@OptIn(ExperimentalSansIoApi::class)
 data class TransportConfig(
     val bufferFactory: BufferFactory = BufferFactory.Default,
     val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds),
@@ -60,23 +67,52 @@ data class TransportConfig(
     // asymmetry with the non-destructive read-timeout contract. See RFC_WRITE_TIMEOUT_CONTRACT.md.
     val writePolicy: WritePolicy = WritePolicy.UntilClosed,
     val connectTimeout: Duration = 15.seconds,
+    @Deprecated("Open TLS with ClientSocket.connectTls, which takes the TlsConfig and returns a TlsClientSocket")
     val tls: TlsConfig? = null,
     val io: IoTuning = IoTuning(),
     val networkId: NetworkId = NetworkId.Unidentified,
     val nameResolution: NameResolution = NameResolution.Platform,
     val connectPacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
+    val heldBytes: Long = DEFAULT_HELD_BYTES,
 ) {
+    init {
+        if (heldBytes < 1) throw LimitOutOfRange(Limit.HeldBytes, heldBytes)
+    }
+
+    /**
+     * This configuration holding at most [bytes] read and not yet released per connection ([heldBytes]).
+     *
+     * @throws LimitOutOfRange when [bytes] is less than one.
+     */
+    fun withHeldBytes(bytes: Long): TransportConfig = copy(heldBytes = bytes)
+
     companion object {
+        /** 64 MiB: `Limits.Default.maxHeldBytes`. */
+        const val DEFAULT_HELD_BYTES: Long = 64L shl 20
+
         /** Good defaults for interactive protocols (WebSocket, MQTT, HTTP): TCP_NODELAY on. */
         val LOW_LATENCY = TransportConfig(io = IoTuning(tcpNoDelay = true))
 
-        /** TLS with low latency and default certificate validation. */
-        fun tlsDefault() = TransportConfig(tls = TlsConfig.DEFAULT, io = IoTuning(tcpNoDelay = true))
+        @Deprecated(
+            "Open TLS with ClientSocket.connectTls(port, host, TlsConfig.Default, TransportConfig.LOW_LATENCY)",
+            ReplaceWith("TransportConfig.LOW_LATENCY"),
+        )
+        fun tlsDefault() = TransportConfig(tls = TlsConfig.Default, io = IoTuning(tcpNoDelay = true))
 
-        /** TLS with all validation disabled. For development only. */
-        fun tlsInsecure() = TransportConfig(tls = TlsConfig.INSECURE, io = IoTuning(tcpNoDelay = true))
+        @Deprecated(
+            "Open TLS with ClientSocket.connectTls(port, host, TlsConfig.Insecure, TransportConfig.LOW_LATENCY)",
+            ReplaceWith("TransportConfig.LOW_LATENCY"),
+        )
+        fun tlsInsecure() = TransportConfig(tls = TlsConfig.Insecure, io = IoTuning(tcpNoDelay = true))
     }
 }
+
+/**
+ * The TLS the platform socket's `open` performs, or null for plaintext: set only by `ClientSocket.connectTls`
+ * and by callers still on the deprecated [TransportConfig.tls].
+ */
+@Suppress("DEPRECATION") // The one read of the deprecated property; platform sockets read this.
+internal val TransportConfig.handshakeTls: TlsConfig? get() = tls
 
 /**
  * Platform I/O tuning + TCP socket options, injected rather than read from a process-global object.

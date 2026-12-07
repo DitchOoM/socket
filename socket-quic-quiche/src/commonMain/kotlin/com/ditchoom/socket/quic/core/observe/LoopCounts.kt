@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.observe
 
+import com.ditchoom.socket.testkit.trace.LoopTally
+
 /** What one loop did, counted on its thread; read on that thread or after the loop stopped. */
 @LoopOnly
 internal class LoopCounts {
@@ -14,6 +16,10 @@ internal class LoopCounts {
     var sendRefusals = 0L
         private set
     var receiveFailures = 0L
+        private set
+
+    /** Datagrams larger than a receive slot: dropped before quiche, whose decryption would fail on the cut bytes. */
+    var datagramsTruncated = 0L
         private set
     var work = 0L
         private set
@@ -59,6 +65,10 @@ internal class LoopCounts {
         receiveFailures++
     }
 
+    fun truncated(count: Int) {
+        datagramsTruncated += count
+    }
+
     /** Times the loop cut a socket from lanes that stalled past their bound. */
     var lanesCut = 0L
         private set
@@ -70,4 +80,17 @@ internal class LoopCounts {
     fun ran(count: Int) {
         work += count
     }
+
+    /** What these counts say, as a failure's evidence keeps it. */
+    fun tally(): LoopTally =
+        LoopTally(
+            passes = passes,
+            waits = waits,
+            datagramsIn = datagramsIn,
+            datagramsOut = datagramsOut,
+            sendRefusals = sendRefusals,
+            receiveFailures = receiveFailures,
+            datagramsTruncated = datagramsTruncated,
+            lanesCut = lanesCut,
+        )
 }

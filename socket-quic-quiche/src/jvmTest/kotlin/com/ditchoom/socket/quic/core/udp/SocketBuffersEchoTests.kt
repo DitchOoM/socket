@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.edge.connectCore
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class SocketBuffersEchoTests {
     @Test
     fun aServerAndAClientBothReportTheirGrantedBuffers() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val client = connectCore(server.port)
                 try {

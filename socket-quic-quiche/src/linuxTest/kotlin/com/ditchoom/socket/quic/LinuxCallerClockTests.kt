@@ -8,12 +8,14 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.quiche.QUICHE_PROTOCOL_VERSION
 import com.ditchoom.socket.quic.quiche.quiche_config_free
 import com.ditchoom.socket.quic.quiche.quiche_config_new
 import com.ditchoom.socket.quic.quiche.quiche_config_set_application_protos
 import com.ditchoom.socket.quic.quiche.quiche_config_set_max_idle_timeout
 import com.ditchoom.socket.quic.quiche.quiche_connect
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.linuxSockAddrLayout
@@ -24,7 +26,6 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.rawValue
 import kotlinx.cinterop.toCPointer
-import kotlinx.coroutines.runBlocking
 import platform.posix.sockaddr
 import kotlin.random.Random
 import kotlin.test.Test
@@ -52,7 +53,7 @@ class LinuxCallerClockTests {
 
     @Test
     fun virtualTimeDrivesQuicheInternalClock() =
-        runBlocking {
+        recordedBlocking {
             val api = CinteropQuicheApi
             val codec = SocketAddressCodec(linuxSockAddrLayout)
             // Numeric literals → no DNS; no socket is opened, the sockaddrs only seed quiche's path state.
@@ -60,9 +61,9 @@ class LinuxCallerClockTests {
             val local = UdpSocket.resolve("127.0.0.1", 55555)
             val peerSA = codec.encodeToNative(peer, bufferFactory)
             val localSA = codec.encodeToNative(local, bufferFactory)
-            val scid = generateScid(bufferFactory, Random(42))
+            val scid = testScid(bufferFactory, Random(42))
             val scidPtr = scid.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
-            val alpn = encodeAlpnList(listOf("test"), bufferFactory)
+            val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), bufferFactory)
             val alpnPtr = alpn.nativeMemoryAccess!!.nativeAddress.toCPointer<UByteVar>()!!
 
             val config = quiche_config_new(QUICHE_PROTOCOL_VERSION.convert()) ?: error("quiche_config_new failed")

@@ -2,9 +2,12 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.core.conn.FlightArena
+import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.nativeBytes
 
 /**
  * Every piece of native memory one client connection, or one server, holds from the caller's factory, freed together
@@ -16,11 +19,17 @@ internal class EdgeMemory(
     private val factory: BufferFactory,
 ) {
     private val owned = ArrayList<NativeBytes>()
-    private val claims = ArrayList<MemoryHold.Claim>()
+    private val claims = ArrayList<MemoryHold<*>.Claim>()
+    private val releases = ArrayList<() -> Unit>()
 
     /** Releases [claim], taken by the caller, with the rest of this memory. */
-    fun releasing(claim: MemoryHold.Claim) {
+    fun releasing(claim: MemoryHold<*>.Claim) {
         claims.add(claim)
+    }
+
+    /** Runs [release], which lets go of a platform request the connection holds (a pinned radio's), with the rest. */
+    fun alsoReleases(release: () -> Unit) {
+        releases.add(release)
     }
 
     fun native(size: Int): NativeBytes {
@@ -44,10 +53,20 @@ internal class EdgeMemory(
 
     fun factory(): BufferFactory = factory
 
+    /** A server loop's shared memory: its own from here, and the copy slots it makes on use, freed with the rest. */
+    fun loopMemory(arenaBytes: Int): LoopMemory =
+        LoopMemory(
+            List(LoopMemory.COPY_SLOTS) { native(MAX_DATAGRAM) },
+            List(LoopMemory.DRAIN_SLOTS) { native(LoopMemory.DRAIN_BYTES) },
+            FlightArena(native(arenaBytes)),
+        ) { factory.nativeBytes(MAX_DATAGRAM) }.also { shared -> alsoReleases(shared::close) }
+
     fun freeAll() {
         for (bytes in owned) bytes.free()
         owned.clear()
         for (claim in claims) claim.release()
         claims.clear()
+        for (release in releases) release()
+        releases.clear()
     }
 }

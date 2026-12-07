@@ -11,7 +11,7 @@ import java.io.File
  * middleware). It closes the gap where Android ran only the 4-test `WebTransportTestSuite` while
  * JVM/Linux/Apple ran this comprehensive 27-test suite.
  *
- * Android runs the same quiche backing as the JVM (the in-process [withQuicServer]/[withHttp3Connection]
+ * Android runs the same quiche backing as the JVM (the in-process [serveQuic]/[withHttp3Connection]
  * resolve to :socket-quic-quiche), and the quiche JNI `.so` (`libquiche_jni.so`) merges into this test
  * APK transitively from :socket-quic-quiche's `androidMain/jniLibs` — so the loopback links and runs
  * on-device, and the default pass-through [wrapTestBody] is kept (no `UnsatisfiedLinkError` to skip).

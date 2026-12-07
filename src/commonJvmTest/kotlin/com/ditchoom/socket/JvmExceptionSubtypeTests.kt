@@ -22,15 +22,11 @@ class JvmExceptionSubtypeTests {
     @Test
     fun connectionRefused_isSocketConnectionExceptionRefused() =
         runTestNoTimeSkipping {
-            // Windows NIO2 maps connect-refused through the generic IOException
-            // branch in JvmExceptionMapping (→ SocketIOException) instead of
-            // the ConnectException branch (→ SocketConnectionException.Refused).
-            // TODO(JVM/Windows): detect Iocp connect-refused codes explicitly.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                    // Windows retries a refused SYN before it reports the refusal (about 2 s), so the bound sits well past it.
+                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 15.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")

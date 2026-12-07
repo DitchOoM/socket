@@ -12,6 +12,7 @@ linkerOpts = -framework Network -framework Foundation -framework Security
 #include <arpa/inet.h>
 #include <errno.h>
 #include <string.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <time.h>
 
@@ -74,7 +75,7 @@ void nw_helper_send(
 // ============================================================
 
 static nw_parameters_t _Nonnull create_tcp_parameters(
-    bool use_tls, bool verify_certs, int32_t timeout_seconds, bool no_delay)
+    bool use_tls, bool verify_certs, int32_t timeout_seconds, bool no_delay, NSArray<NSString *> * _Nullable alpn)
 {
     nw_parameters_t params;
     if (use_tls) {
@@ -82,6 +83,9 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
             ^(nw_protocol_options_t _Nonnull tls_options) {
                 sec_protocol_options_t sec_options =
                     nw_tls_copy_sec_protocol_options(tls_options);
+                for (NSString *protocol in alpn) {
+                    sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
+                }
                 if (verify_certs) {
                     // Custom verify block with iOS Simulator workaround.
                     //
@@ -148,13 +152,37 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSNumber * _Nonnull use_tls,
     NSNumber * _Nonnull verify_certs,
     int32_t timeout_seconds,
-    NSNumber * _Nonnull no_delay)
+    NSNumber * _Nonnull no_delay,
+    NSArray<NSString *> * _Nullable alpn)
 {
     nw_endpoint_t endpoint = nw_endpoint_create_host(host,
         [[NSString stringWithFormat:@"%u", port] UTF8String]);
     nw_parameters_t params = create_tcp_parameters(
-        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, no_delay.boolValue);
+        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, no_delay.boolValue, alpn);
     return nw_connection_create(endpoint, params);
+}
+
+static sec_protocol_metadata_t _Nullable copy_tls_metadata(nw_connection_t _Nonnull conn)
+{
+    nw_protocol_definition_t tls = nw_protocol_copy_tls_definition();
+    nw_protocol_metadata_t metadata = nw_connection_copy_protocol_metadata(conn, tls);
+    if (metadata == NULL || !nw_protocol_metadata_is_tls(metadata)) return NULL;
+    return nw_tls_copy_sec_protocol_metadata(metadata);
+}
+
+NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull conn)
+{
+    sec_protocol_metadata_t sec = copy_tls_metadata(conn);
+    if (sec == NULL) return nil;
+    const char *protocol = sec_protocol_metadata_get_negotiated_protocol(sec);
+    return protocol == NULL ? nil : [NSString stringWithUTF8String:protocol];
+}
+
+int32_t nw_helper_tls_negotiated_version(nw_connection_t _Nonnull conn)
+{
+    sec_protocol_metadata_t sec = copy_tls_metadata(conn);
+    if (sec == NULL) return 0;
+    return (int32_t)sec_protocol_metadata_get_negotiated_tls_protocol_version(sec);
 }
 
 nw_connection_t _Nullable nw_helper_create_ws_connection(
@@ -171,7 +199,7 @@ nw_connection_t _Nullable nw_helper_create_ws_connection(
     // no_delay=false: keep the platform default for the NW-managed WebSocket stack;
     // framing/batching is the framework's concern on this path.
     nw_parameters_t params = create_tcp_parameters(
-        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, false);
+        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, false, nil);
 
     // Add WebSocket protocol to the stack
     nw_protocol_options_t ws_options = nw_ws_create_options(nw_ws_version_13);
@@ -355,6 +383,51 @@ void nw_helper_send_tcp(
             }
             completion(error_domain, error_code, error_desc);
         });
+}
+
+void nw_helper_send_tcp_final(
+    nw_connection_t _Nonnull connection,
+    nw_helper_tcp_send_handler_t _Nonnull completion)
+{
+    nw_connection_send(connection, NULL, NW_CONNECTION_FINAL_MESSAGE_CONTEXT, true,
+        ^(nw_error_t _Nullable error) {
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            if (error != NULL) {
+                describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            }
+            completion(error_domain, error_code, error_desc);
+        });
+}
+
+int32_t nw_helper_send_tcp_gather(
+    nw_connection_t _Nonnull connection,
+    const uint8_t * _Nonnull const * _Nonnull pointers,
+    const size_t * _Nonnull lengths,
+    int32_t count,
+    nw_helper_tcp_send_handler_t _Nonnull completion)
+{
+    size_t total = 0;
+    for (int32_t i = 0; i < count; i++) total += lengths[i];
+    uint8_t *block = malloc(total);
+    if (block == NULL) return -1;
+    size_t at = 0;
+    for (int32_t i = 0; i < count; i++) {
+        memcpy(block + at, pointers[i], lengths[i]);
+        at += lengths[i];
+    }
+    dispatch_data_t data = dispatch_data_create(block, total,
+        dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_FREE);
+    nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
+        ^(nw_error_t _Nullable error) {
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            if (error != NULL) {
+                describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            }
+            completion(error_domain, error_code, error_desc);
+        });
+    return 0;
 }
 
 // ============================================================

@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.Wanted
+import com.ditchoom.socket.loop.Wanted
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

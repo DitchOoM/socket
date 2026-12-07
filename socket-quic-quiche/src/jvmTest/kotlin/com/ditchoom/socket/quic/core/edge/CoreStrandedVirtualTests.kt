@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -22,9 +24,9 @@ import kotlin.time.Duration.Companion.seconds
 class CoreStrandedVirtualTests {
     private val limitTwo =
         QuicOptions(
-            alpnProtocols = listOf("test"),
+            applicationProtocols = listOf(ApplicationProtocol("test")),
             verifyPeer = false,
-            idleTimeout = 30.seconds,
+            idleTimeout = IdleTimeout.After(30.seconds),
             enablePmtuDiscovery = false,
             activeConnectionIdLimit = 2,
         )
@@ -126,7 +128,7 @@ class CoreStrandedVirtualTests {
             assertEquals(7L, pair.clientSpareIds())
         }
 
-    private fun move(pair: VirtualPair) = pair.client.parts.migrate(ANY, RttPrior.CONFIGURED)
+    private fun move(pair: VirtualPair) = pair.client.parts.migrate(ANY, RttPrior.CONFIGURED, pair.freshNetwork())
 
     private suspend fun marks(pair: VirtualPair): List<String> {
         val recorded = ArrayList<TraceEvent>()

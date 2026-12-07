@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -8,7 +9,7 @@ import kotlin.test.assertTrue
 class FlowWindowDefaultsTests {
     @Test
     fun theDefaultStreamCeilingSustainsEightyPercentOfTwoPointFiveGigabitAtFiftyMilliseconds() {
-        val handed = windowsHandedToQuiche(QuicOptions(alpnProtocols = listOf("test")))
+        val handed = windowsHandedToQuiche(QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))))
         val perRoundTrip = handed.stream / 2
         val needed = (0.8 * LINK_BYTES_PER_SECOND * 0.051).toLong()
         assertTrue(perRoundTrip >= needed, "stream window ${handed.stream} carries $perRoundTrip per RTT, needs $needed")
@@ -18,7 +19,7 @@ class FlowWindowDefaultsTests {
     @Test
     fun aCallerChosenCeilingIsHandedThroughUnchanged() {
         val fc = FlowControl(maxStreamWindow = 8_000_000, maxConnectionWindow = 9_000_000)
-        val handed = windowsHandedToQuiche(QuicOptions(alpnProtocols = listOf("test"), flowControl = fc))
+        val handed = windowsHandedToQuiche(QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), flowControl = fc))
         assertEquals(8_000_000L, handed.stream)
         assertEquals(9_000_000L, handed.connection)
     }

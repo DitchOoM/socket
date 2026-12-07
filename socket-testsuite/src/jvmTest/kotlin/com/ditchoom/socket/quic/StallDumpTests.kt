@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testkit.flight.RecordedFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
@@ -8,6 +9,7 @@ import java.io.PrintStream
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -22,11 +24,13 @@ class StallDumpTests {
     fun aRunQuicTestThatTimesOutNamesTheCallItWasBlockedIn() {
         val printed =
             capturingStdout {
-                assertFailsWith<TimeoutCancellationException>("the blocked call must outlast runQuicTest's deadline") {
-                    runQuicTest(timeout = DEADLINE) {
-                        withContext(Dispatchers.IO) { blockedPastTheDeadline() }
+                val failure =
+                    assertFailsWith<RecordedFailure>("the blocked call must outlast runQuicTest's deadline") {
+                        runQuicTest(timeout = DEADLINE) {
+                            withContext(Dispatchers.IO) { blockedPastTheDeadline() }
+                        }
                     }
-                }
+                assertIs<TimeoutCancellationException>(failure.cause)
             }
         assertTrue("STALL-DUMP runQuicTest deadline" in printed, "no stall dump was printed:\n$printed")
         assertTrue("blockedPastTheDeadline" in printed, "the dump does not name the blocking call:\n$printed")

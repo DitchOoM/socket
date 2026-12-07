@@ -3,8 +3,9 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.udp.Granted
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -13,14 +14,14 @@ import kotlin.test.assertIs
 
 /** On Apple a core client's datagrams ride Network.framework, not a socket of the loop's stack. */
 class AppleCoreClientRideTests {
-    private val loops = LoopSet(1)
+    private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun aClientRidesNetworkFrameworkAndEchoes() =
-        runBlocking {
+        recordedBlocking {
             assertIs<ClientRide.NetworkFramework>(clientRideOfThisPlatform)
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)

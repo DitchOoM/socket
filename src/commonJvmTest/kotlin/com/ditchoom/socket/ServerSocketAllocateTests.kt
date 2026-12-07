@@ -4,6 +4,8 @@ import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.nio.NioServerSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
+import com.ditchoom.socket.nio.seat.JvmTcpTransport
+import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import com.ditchoom.socket.nio2.AsyncServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -32,15 +34,20 @@ import kotlin.time.Duration.Companion.seconds
 class ServerSocketAllocateTests {
     private var savedAsync = true
     private var savedBlocking = false
+    private var savedTransport = JvmTcpTransport.Default
 
     @BeforeTest
     fun save() {
         savedAsync = useAsyncChannels
         savedBlocking = useNioBlocking
+        savedTransport = jvmTcpTransport
+        // These tests are about the NIO and NIO2 implementations themselves: they run on them whatever -PjvmTcpTransport says.
+        jvmTcpTransport = JvmTcpTransport.Default
     }
 
     @AfterTest
     fun restore() {
+        jvmTcpTransport = savedTransport
         useAsyncChannels = savedAsync
         useNioBlocking = savedBlocking
     }

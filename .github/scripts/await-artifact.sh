@@ -8,7 +8,8 @@
 # Each poll is one API request, and every fourth adds a jobs listing. The run's token shares one budget per
 # repository (1,000 requests an hour), so a caller with many waiting jobs polls less often (default 30 s).
 #
-# Fails at once when the producing job ended without the artifact, and after the timeout.
+# Fails at once when the producing job ended without the artifact, and after the timeout. A listing the API fails to
+# answer (a 5xx, a rate limit) says nothing: gh prints the error body on stdout, so only a request that succeeded is read.
 #
 # An artifact counts once its upload is finalized, which is when it gets its digest: the listing shows it as soon as
 # the upload starts, and a download in that window answers "Artifact not found".
@@ -23,21 +24,28 @@ case "$POLL_SECONDS" in
 esac
 
 run="repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+# The number of finalized artifacts named $NAME; 0 when the listing failed.
+finalized() {
+  local out
+  out=$(gh api "$run/artifacts?name=$NAME" --jq '[.artifacts[] | select((.digest // "") != "")] | length' 2>/dev/null) || out=0
+  case "$out" in '' | *[!0-9]*) out=0 ;; esac
+  echo "$out"
+}
 deadline=$((SECONDS + TIMEOUT_MIN * 60))
 polls=0
 while :; do
-  count=$(gh api "$run/artifacts?name=$NAME" --jq '[.artifacts[] | select((.digest // "") != "")] | length' 2>/dev/null || echo 0)
-  if [ "$count" -gt 0 ]; then
+  if [ "$(finalized)" -gt 0 ]; then
     echo "$NAME is in this run after ${SECONDS}s"
     exit 0
   fi
   # Every fourth poll: has the producer finished without it?
   if [ $((polls % 4)) -eq 0 ]; then
+    # A failed listing leaves $ended empty: the producer's state is unknown, so the wait goes on.
     ended=$(gh api --paginate "$run/jobs?per_page=100" \
-      --jq ".jobs[] | select(.name | contains(\"$PRODUCER\")) | select(.status == \"completed\") | .conclusion" 2>/dev/null || true)
+      --jq ".jobs[] | select(.name | contains(\"$PRODUCER\")) | select(.status == \"completed\") | .conclusion" 2>/dev/null) || ended=""
     if [ -n "$ended" ]; then
-      count=$(gh api "$run/artifacts?name=$NAME" --jq '[.artifacts[] | select((.digest // "") != "")] | length' 2>/dev/null || echo 0)
-      [ "$count" -gt 0 ] && { echo "$NAME is in this run after ${SECONDS}s"; exit 0; }
+      [ "$(finalized)" -gt 0 ] && { echo "$NAME is in this run after ${SECONDS}s"; exit 0; }
       echo "::error::$PRODUCER ended ($ended) without uploading $NAME"
       exit 1
     fi

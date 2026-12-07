@@ -11,6 +11,16 @@ on:
         description: "Version being published"
         required: true
         type: string
+      promote-run-id:
+        description: "Promote the bundle a dry run staged (alpha.yaml): the id of that run. Empty = use this run's own maven-local-merged artifact."
+        required: false
+        default: ""
+        type: string
+      promote-alpha:
+        description: "Two-digit alpha number, with promote-run-id: names the staged bundle and manifest."
+        required: false
+        default: ""
+        type: string
     secrets:
       GPG_KEY_CONTENTS:
         required: true
@@ -37,16 +47,69 @@ jobs:
     outputs:
       deployment-id: ${{ steps.upload.outputs.deployment-id }}
     steps:
+      - name: Checkout the release scripts
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts/release-entropy-guard.py
+            .github/scripts/release-entropy-lookup.py
+            .github/scripts/release-promote.sh
+          sparse-checkout-cone-mode: false
+
       - name: Download merged artifacts
+        if: ${{ inputs.promote-run-id == '' }}
         uses: actions/download-artifact@v8
         with:
           name: maven-local-merged
           path: /tmp/maven-repo
 
+      # Promotion: no rebuild. The bytes signed below are the ones a dry run validated; they are checked against
+      # that run's manifest HERE, in the job that signs them, so nothing can be swapped in between.
+      - name: Download the staged bundle and its manifest
+        if: ${{ inputs.promote-run-id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.promote-run-id }}
+          ALPHA: ${{ inputs.promote-alpha }}
+        run: |
+          set -euo pipefail
+          for kind in manifest bundle; do
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "alpha-${kind}-alpha${ALPHA}-${GITHUB_SHA}" --dir "/tmp/promote-${kind}" || {
+              echo "::error title=ARTIFACTS_EXPIRED::could not download alpha-${kind}-alpha${ALPHA}-${GITHUB_SHA} from run ${RUN_ID} (expired or removed); re-run the dry run"
+              exit 1
+            }
+          done
+          mv /tmp/promote-bundle /tmp/maven-repo
+
+      - name: Verify the bundle against its manifest
+        if: ${{ inputs.promote-run-id != '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+          ALPHA: ${{ inputs.promote-alpha }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/release-promote.sh verify-manifest /tmp/promote-manifest/manifest.json "$VERSION" "$ALPHA" "$GITHUB_SHA"
+          bash .github/scripts/release-promote.sh verify-files /tmp/promote-manifest/manifest.json /tmp/maven-repo
+
       - name: Clean local metadata
         run: |
           find /tmp/maven-repo -name "maven-metadata-local.xml" -delete
           find /tmp/maven-repo -name "_remote.repositories" -delete
+
+      # The last look at what is about to be signed and uploaded: the same guards validate-artifacts ran on
+      # this artifact, run again on the files in hand. Nothing here can seed, pin or replace a QUIC
+      # endpoint's randomness, and nothing here belongs to the simulation module. Fails closed.
+      - name: Release entropy guards
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-entropy-guard.py /tmp/maven-repo
+          QUIC_DIR="$(find /tmp/maven-repo/com/ditchoom/socket-quic-quiche-jvm -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          QUIC_JAR="$QUIC_DIR/socket-quic-quiche-jvm-$(basename "$QUIC_DIR").jar"
+          [ -f "$QUIC_JAR" ] || { echo "::error::no socket-quic-quiche-jvm jar in the artifacts to publish"; exit 1; }
+          mkdir -p /tmp/entropy-lookup
+          unzip -q -o "$QUIC_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
+          python3 .github/scripts/release-entropy-lookup.py /tmp/entropy-lookup/META-INF/native/linux-x64/libquiche.so
 
       - name: Import GPG key
         env:
@@ -84,6 +147,13 @@ jobs:
 
       - name: Create bundle
         run: cd /tmp/maven-repo && zip -r /tmp/bundle.zip .
+
+      # The last TOCTOU window: re-ask Central right before the upload, however long the dry run's artifacts sat.
+      - name: Version is still unpublished
+        if: ${{ inputs.promote-run-id != '' }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/release-promote.sh central-absent "$VERSION"
 
       - name: Upload bundle to Central Portal
         id: upload

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.time
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.QuicheClockPin
 import com.ditchoom.socket.quic.QuicheClockPins
@@ -7,7 +8,7 @@ import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.runBlocking
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -38,7 +39,7 @@ class QuicheTimeTests {
     /** The loaded backend pins where an `Instant` is a `CLOCK_MONOTONIC` timespec (Linux, Android), and nowhere else. */
     @Test
     fun theLoadedBackendPinsOnLinuxAndAndroidOnly() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(QuicheTimeTests::class) {
                 val os = System.getProperty("os.name").lowercase()
                 val time = QuicheTime.of(loadQuicheApi(), MonotonicClock)

@@ -1,0 +1,137 @@
+package com.ditchoom.http.json
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.http.Method
+import com.ditchoom.http.client.Authority
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.orThrow
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.testkit.MachineHarness
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.sansio.testkit.VirtualTransport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.Json
+import java.lang.management.ManagementFactory
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * What one generated call allocates once warm, on one thread: the caller's coroutine started on a reused completion,
+ * the connection pumped inline (an Unconfined pool dispatcher over a scripted origin), the response fed from a reused
+ * buffer. Each round is measured alone and the smallest is gated (a JIT compile request charges one round, a per-call
+ * allocation every round). `jvmAllocationC1Test` runs it again with -XX:TieredStopAtLevel=1, so a gate cannot pass only
+ * through C2's escape analysis.
+ */
+class GeneratedGetAllocationTest {
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    private val net = VirtualTransport(VirtualClock())
+    private val http =
+        Http(net, Authority("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+    private val api = ItemApi(http, Json)
+    private lateinit var link: MachineHarness
+
+    private var answered = 0L
+    private val completion =
+        object : Continuation<Any?> {
+            override val context: CoroutineContext get() = EmptyCoroutineContext
+
+            override fun resumeWith(result: Result<Any?>) {
+                val v = result.getOrThrow()
+                answered += if (v is Item) v.id else 1
+            }
+        }
+
+    private val json = wire("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 23\r\n\r\n{\"id\":7,\"name\":\"seven\"}")
+    private val empty = wire("HTTP/1.1 204 No Content\r\n\r\n")
+
+    private val itemCall: suspend () -> Any? = { api.item(7) }
+    private val pingCall: suspend () -> Any? = { api.ping() }
+    private val nothing: suspend () -> Any? = { 1 }
+    private val route = Route(Method.Get, ReplaySafety.Safe)
+    private val handCall: suspend () -> Any? = {
+        val call = http.begin(route)
+        call.path("/ping")
+        call.receive(Bodies.Discard).orThrow()
+    }
+    private val decoder = JsonBody.decoder(Json, Item.serializer())
+    private val content = wire("{\"id\":7,\"name\":\"seven\"}")
+    private val decodeOnly: suspend () -> Any? = {
+        content.position(0)
+        decoder.decode(content, BufferFactory.managed())
+    }
+
+    private fun wire(text: String): ReadBuffer = text.toReadBuffer()
+
+    private fun once(
+        call: suspend () -> Any?,
+        response: ReadBuffer?,
+    ) {
+        call.startCoroutine(completion)
+        if (response == null) return
+        if (!::link.isInitialized) link = net.open()
+        link.discardOutput()
+        response.position(0)
+        link.feed(response)
+    }
+
+    private fun perCall(
+        call: suspend () -> Any?,
+        response: ReadBuffer?,
+    ): LongArray {
+        repeat(WARM_UP * PER_ROUND) { once(call, response) }
+        val id = Thread.currentThread().id
+        return LongArray(ROUNDS) {
+            val start = threads.getThreadAllocatedBytes(id)
+            repeat(PER_ROUND) { once(call, response) }
+            (threads.getThreadAllocatedBytes(id) - start) / PER_ROUND
+        }
+    }
+
+    @AfterTest
+    fun close() = http.close()
+
+    @Test
+    fun aGeneratedGetAllocatesAtMostItsPinnedBytes() {
+        val before = answered
+        once(itemCall, json)
+        assertEquals(7, answered - before, "the call answered the decoded item")
+        val baseline = perCall(nothing, null).min()
+        val discard = perCall(pingCall, empty).min()
+        val item = perCall(itemCall, json).min()
+        val hand = perCall(handCall, empty).min()
+        val codec = perCall(decodeOnly, null).min()
+        val c1 = "-XX:TieredStopAtLevel=1" in ManagementFactory.getRuntimeMXBean().inputArguments
+        println(
+            "ALLOC per call (${if (c1) "C1" else "C2"}, min of $ROUNDS rounds of $PER_ROUND): start-only=$baseline B, " +
+                "hand-driven Exchange GET Unit=$hand B, generated GET Unit=$discard B, generated GET JSON Item=$item B, " +
+                "JSON decode alone=$codec B",
+        )
+        // Pinned from JDK 25 (Zulu) on Apple silicon, about 10 % over the measured value (184 B and 776 B, the same under
+        // C1 and C2): a regression fails here. Over the start: one frame (`receiveOrThrow`'s, 48 B) and the wait for the
+        // response (suspendCancellableCoroutine's continuation, its cancel handler and completed state, 96 B); JSON adds
+        // kotlinx-serialization's decode (616 B) and the Ok holding the value.
+        val (unitCeiling, itemCeiling) = 200L to 848L
+        assertTrue(discard <= unitCeiling, "generated GET Unit: $discard B per call > $unitCeiling B")
+        assertTrue(item <= itemCeiling, "generated GET JSON: $item B per call > $itemCeiling B")
+        // The generated method ends in `receiveOrThrow` as a tail call: no frame of its own over the hand-driven Exchange.
+        assertTrue(discard <= hand, "the generated method costs ${discard - hand} B over the hand-driven Exchange")
+    }
+
+    private companion object {
+        const val WARM_UP = 20
+        const val ROUNDS = 8
+        const val PER_ROUND = 2_000
+    }
+}

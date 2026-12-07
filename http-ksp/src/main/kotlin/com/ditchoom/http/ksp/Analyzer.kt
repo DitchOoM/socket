@@ -1,0 +1,607 @@
+package com.ditchoom.http.ksp
+
+import com.google.devtools.ksp.isAbstract
+import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.ClassKind
+import com.google.devtools.ksp.symbol.KSAnnotation
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSNode
+import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSValueParameter
+import com.google.devtools.ksp.symbol.Modifier
+
+/** The annotation packages read, ours first: Retrofit's and Ktorfit's are the migration front end. */
+internal enum class FrontEnd(
+    val packageName: String,
+    /** The argument holding a method annotation's path, and a parameter annotation's name. */
+    val pathArgument: String,
+    val nameArgument: String,
+) {
+    Ours("com.ditchoom.http.api", "path", "name"),
+    Retrofit("retrofit2.http", "value", "value"),
+    Ktorfit("de.jensklingenberg.ktorfit.http", "value", "value"),
+}
+
+internal val methodAnnotations = listOf("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "HTTP")
+
+/** Every method annotation's qualified name, in every front end. */
+internal val methodAnnotationNames: List<String> =
+    FrontEnd.entries.flatMap { f -> methodAnnotations.map { "${f.packageName}.$it" } }
+
+/** Parameter and method annotations of the foreign front ends this processor has no equivalent for yet. */
+private val unsupported =
+    setOf(
+        "QueryMap",
+        "HeaderMap",
+        "Field",
+        "FieldMap",
+        "FormUrlEncoded",
+        "Multipart",
+        "Part",
+        "PartMap",
+        "Url",
+        "Tag",
+        "Streaming",
+        "QueryName",
+        "ReqBuilder",
+    )
+
+/** A request field the connection writes itself. */
+private val reservedFields = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive")
+
+private const val TCHARS = "!#$%&'*+-.^_`|~"
+
+internal fun isToken(text: String): Boolean = text.isNotEmpty() && text.all { it.isLetterOrDigit() && it.code < 0x80 || it in TCHARS }
+
+/** Octets a request target may hold literally (RFC 3986, no `#`, no whitespace). */
+private fun isTargetLiteral(c: Char): Boolean = c.code in 0x21..0x7E && c !in "\"<>\\^`{|}#"
+
+/**
+ * Reads one interface into an [ApiModel], reporting every problem at the declaration it is about. Answers null when
+ * there was any: nothing is generated for an interface the processor refused.
+ */
+internal class Analyzer(
+    private val resolver: Resolver,
+    private val logger: KSPLogger,
+) {
+    private var failed = false
+    private val readBuffer = resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.buffer.ReadBuffer"))
+
+    /** Whether a type of the interface does not resolve yet (another processor's output): process it next round. */
+    fun needsAnotherRound(api: KSClassDeclaration): Boolean =
+        api.getAllFunctions().any { fn ->
+            fn.returnType?.resolve()?.isError == true || fn.parameters.any { it.type.resolve().isError }
+        }
+
+    fun analyze(api: KSClassDeclaration): ApiModel? {
+        failed = false
+        if (api.classKind != ClassKind.INTERFACE) {
+            error(
+                "HTTP method annotations belong on the functions of an interface; ${api.simpleName.asString()} is a ${api.classKind}",
+                api,
+            )
+            return null
+        }
+        if (api.typeParameters.isNotEmpty()) error("a generated API interface cannot have type parameters", api)
+        if (api.parentDeclaration != null) error("a generated API interface must be top level", api)
+        val methods = mutableListOf<MethodModel>()
+        for (fn in api.getAllFunctions()) {
+            val name = fn.simpleName.asString()
+            if (name == "equals" || name == "hashCode" || name == "toString") continue
+            if (!fn.isAbstract) continue
+            method(fn)?.let(methods::add)
+        }
+        api.getAllProperties().filter { it.isAbstract() }.forEach {
+            error("an API interface has methods only; ${it.simpleName.asString()} is a property", it)
+        }
+        return if (failed) null else ApiModel(api, methods)
+    }
+
+    private fun method(fn: KSFunctionDeclaration): MethodModel? {
+        val found = fn.annotations.mapNotNull { a -> methodOf(a)?.let { a to it } }.toList()
+        if (found.isEmpty()) {
+            error(
+                "${fn.simpleName.asString()} has no HTTP method annotation (@GET, @POST, …): every abstract function of an API is a call",
+                fn,
+            )
+            return null
+        }
+        if (found.size > 1) {
+            error("${fn.simpleName.asString()} has ${found.size} HTTP method annotations; it needs exactly one", fn)
+            return null
+        }
+        val (annotation, front) = found.single()
+        if (front !=
+            FrontEnd.Ours
+        ) {
+            note(
+                "${fn.simpleName.asString()}: ${annotation.qualified()} read as com.ditchoom.http.api.${annotation.shortName.asString()}",
+                fn,
+            )
+        }
+        fn.annotations.forEach { a ->
+            if (a.packageName() in foreignPackages && a.shortName.asString() == "Streaming") {
+                error(
+                    "@Streaming: take the content as a FlowCollector<ReadBuffer> parameter instead (each piece is valid in " +
+                        "the handler and released when it returns) and return Unit or HttpResult<Unit>",
+                    fn,
+                )
+            } else if (a.packageName() in foreignPackages && a.shortName.asString() in unsupported) {
+                error("@${a.shortName.asString()} has no equivalent in the generated HTTP client yet", fn)
+            }
+        }
+        if (Modifier.SUSPEND !in fn.modifiers) {
+            error("${fn.simpleName.asString()} must be a suspend function (a call suspends until its answer)", fn)
+            return null
+        }
+        if (fn.typeParameters.isNotEmpty()) {
+            error(
+                "${fn.simpleName.asString()} cannot have type parameters: its codec is chosen when the API is processed",
+                fn,
+            )
+        }
+        val short = annotation.shortName.asString()
+        val token: String
+        val path: String
+        if (short == "HTTP") {
+            token = annotation.string("method")
+            path = annotation.string(front.pathArgument)
+            if (!isToken(token)) error("\"$token\" is not a method token", fn)
+        } else {
+            token = short
+            path = annotation.string(front.pathArgument)
+        }
+        val template = template(path, fn) ?: return null
+        val parameters = mutableListOf<ParameterModel>()
+        var body: BodyModel? = null
+        var stream: KSValueParameter? = null
+        for (p in fn.parameters) {
+            val placed = parameter(p, front)
+            when {
+                placed == null && isStreamHandler(p) -> {
+                    if (stream != null) error("only one FlowCollector<ReadBuffer> per method: the content streams to one handler", p)
+                    stream = p
+                }
+                placed == null && isBody(p) -> {
+                    if (body != null) error("only one @Body per method", p)
+                    val codec = codec(p.type.resolve(), p, encoding = true) ?: continue
+                    body = BodyModel(p, codec)
+                }
+                placed != null -> parameters.add(placed)
+                else ->
+                    error(
+                        "${p.name?.asString()} has no @Path, @Query, @Header or @Body (and is not a FlowCollector<ReadBuffer> content handler)",
+                        p,
+                    )
+            }
+        }
+        if (body != null && (token == "GET" || token == "HEAD")) error("a $token request has no body", fn)
+        checkHoles(template, parameters, fn)
+        val returns = returnOf(fn) ?: return null
+        if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Unit or HttpResult<Unit>", fn)
+        if (stream != null && token == "HEAD") error("a HEAD response has no content to stream", stream)
+        if (stream != null && returns.codec !is Codec.Discard) {
+            error(
+                "${fn.simpleName.asString()} streams its content to ${stream.name?.asString()}: it returns Unit or HttpResult<Unit>",
+                fn,
+            )
+        }
+        val safe =
+            replayOf(fn) ?: (body == null && (token == "GET" || token == "HEAD" || token == "OPTIONS"))
+        val fields = staticFields(fn)
+        return MethodModel(fn, token, template, parameters, body, stream, returns, safe, fields)
+    }
+
+    private fun methodOf(a: KSAnnotation): FrontEnd? {
+        val qualified = a.qualified()
+        return FrontEnd.entries.firstOrNull { f -> methodAnnotations.any { qualified == "${f.packageName}.$it" } }
+    }
+
+    private fun template(
+        path: String,
+        at: KSNode,
+    ): List<TemplatePart>? {
+        val text = if (path.startsWith("/")) path else "/$path"
+        if (path.startsWith("http:") || path.startsWith("https:") || path.startsWith("//")) {
+            error("\"$path\": a path is relative to the client's origin; an absolute URL is a different Http", at)
+            return null
+        }
+        val parts = mutableListOf<TemplatePart>()
+        var i = 0
+        val literal = StringBuilder()
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '{') {
+                val close = text.indexOf('}', i)
+                val name = if (close < 0) "" else text.substring(i + 1, close)
+                if (close < 0 || name.isEmpty() || !name.all { it.isLetterOrDigit() || it == '_' || it == '-' }) {
+                    error("\"$path\": a hole is {name}, a name of letters, digits, '_' or '-'", at)
+                    return null
+                }
+                if (text.indexOf('?').let { it in 0 until i }) {
+                    error("\"$path\": a {hole} in the query part; use @Query", at)
+                    return null
+                }
+                if (literal.isNotEmpty()) parts.add(TemplatePart.Literal(literal.toString()))
+                literal.setLength(0)
+                parts.add(TemplatePart.Hole(name))
+                i = close + 1
+                continue
+            }
+            if (!isTargetLiteral(c)) {
+                error("\"$path\": '$c' at $i cannot appear in a request target; percent-encode it", at)
+                return null
+            }
+            if (c == '%' && (i + 2 >= text.length || !text[i + 1].isHex() || !text[i + 2].isHex())) {
+                error("\"$path\": '%' at $i does not start a percent-encoded octet", at)
+                return null
+            }
+            literal.append(c)
+            i++
+        }
+        if (literal.isNotEmpty()) parts.add(TemplatePart.Literal(literal.toString()))
+        return parts
+    }
+
+    private fun checkHoles(
+        template: List<TemplatePart>,
+        parameters: List<ParameterModel>,
+        at: KSNode,
+    ) {
+        val holes = template.filterIsInstance<TemplatePart.Hole>().map { it.name }
+        holes
+            .groupBy { it }
+            .filter { it.value.size > 1 }
+            .keys
+            .forEach { error("{$it} appears more than once in the path", at) }
+        val paths = parameters.filter { it.place == Place.Path || it.place == Place.RawPath }
+        for (p in paths) if (p.name !in holes) error("@Path(\"${p.name}\") has no {${p.name}} in the path", p.parameter)
+        for (h in holes) {
+            val n = paths.count { it.name == h }
+            if (n == 0) error("{$h} in the path has no @Path parameter", at)
+            if (n > 1) error("{$h} has $n @Path parameters", at)
+        }
+    }
+
+    /** `FlowCollector<ReadBuffer>`, unannotated: the handler the response's content streams to. */
+    private fun isStreamHandler(p: KSValueParameter): Boolean {
+        if (p.annotations.any { a -> a.packageName() in allPackages }) return false
+        val type = p.type.resolve()
+        if (type.declaration.qualifiedName?.asString() != "kotlinx.coroutines.flow.FlowCollector") return false
+        val element =
+            type.arguments
+                .firstOrNull()
+                ?.type
+                ?.resolve()
+        if (element?.declaration?.qualifiedName?.asString() != "com.ditchoom.buffer.ReadBuffer" || type.isMarkedNullable) {
+            error("a content handler is a FlowCollector<ReadBuffer>: each piece is a borrowed ReadBuffer", p)
+        }
+        return true
+    }
+
+    private fun isBody(p: KSValueParameter): Boolean =
+        p.annotations.any { a -> a.shortName.asString() == "Body" && a.packageName() in allPackages }
+
+    private fun parameter(
+        p: KSValueParameter,
+        front: FrontEnd,
+    ): ParameterModel? {
+        val a =
+            p.annotations.firstOrNull { a -> a.packageName() in allPackages && a.shortName.asString() in setOf("Path", "Query", "Header") }
+                ?: return null
+        val own = FrontEnd.entries.first { it.packageName == a.packageName() }
+        if (own != front &&
+            own != FrontEnd.Ours
+        ) {
+            error(
+                "@${a.shortName.asString()} from ${own.packageName} on a ${front.packageName} method: use one front end per method",
+                p,
+            )
+        }
+        val short = a.shortName.asString()
+        val given = a.stringOrNull(own.nameArgument).orEmpty()
+        val name = given.ifEmpty { p.name?.asString().orEmpty() }
+        val type = p.type.resolve()
+        val nullable = type.isMarkedNullable
+        val (scalar, repeated) = scalarOf(type.makeNotNullable(), p, allowRepeated = short == "Query") ?: return null
+        val place =
+            when (short) {
+                "Path" -> {
+                    if (nullable) error("a @Path value cannot be null: the path has no way to leave it out", p)
+                    val raw =
+                        when (own) {
+                            FrontEnd.Ours -> a.enumName("encoding") == "Raw"
+                            else -> a.boolean("encoded")
+                        }
+                    if (raw) Place.RawPath else Place.Path
+                }
+                "Query" -> {
+                    if (own != FrontEnd.Ours &&
+                        a.boolean("encoded")
+                    ) {
+                        error("@Query(encoded = true) is not supported: the client encodes every query value", p)
+                    }
+                    Place.Query
+                }
+                else -> {
+                    if (!isToken(name)) error("\"$name\" is not a field name", p)
+                    if (name.lowercase() in reservedFields) error("\"$name\" is a field the connection writes itself", p)
+                    Place.Header
+                }
+            }
+        if (nullable && own == FrontEnd.Ours) note("${p.name?.asString()}: a null value is left out of the request", p)
+        return ParameterModel(p, place, name, scalar, nullable, repeated)
+    }
+
+    private fun scalarOf(
+        type: KSType,
+        at: KSNode,
+        allowRepeated: Boolean,
+    ): Pair<Scalar, Boolean>? {
+        val q = type.declaration.qualifiedName?.asString()
+        val element =
+            when (q) {
+                "kotlin.collections.List", "kotlin.collections.Set", "kotlin.collections.Collection", "kotlin.collections.Iterable",
+                "kotlin.Array",
+                ->
+                    type.arguments
+                        .firstOrNull()
+                        ?.type
+                        ?.resolve()
+                else -> null
+            }
+        if (element != null) {
+            if (!allowRepeated) {
+                error("a collection repeats only a @Query parameter", at)
+                return null
+            }
+            if (element.isMarkedNullable) error("a repeated @Query element cannot be null", at)
+            val s = scalarOf(element, at, allowRepeated = false) ?: return null
+            return s.first to true
+        }
+        val scalar =
+            when {
+                q == "kotlin.String" || q == "kotlin.CharSequence" -> Scalar.Text
+                q == "kotlin.Long" || q == "kotlin.Int" || q == "kotlin.Short" || q == "kotlin.Byte" -> Scalar.Integer
+                q == "kotlin.Boolean" || q == "kotlin.Double" || q == "kotlin.Float" || q == "kotlin.Char" -> Scalar.Other
+                (type.declaration as? KSClassDeclaration)?.classKind == ClassKind.ENUM_CLASS -> Scalar.Enum
+                else -> {
+                    error(
+                        "$q cannot be written as a path, query or field value: use String, a whole number, Boolean, Double, Float, Char or an enum",
+                        at,
+                    )
+                    return null
+                }
+            }
+        return scalar to false
+    }
+
+    private fun returnOf(fn: KSFunctionDeclaration): ReturnModel? {
+        val declared = fn.returnType?.resolve() ?: return null
+        val q = declared.declaration.qualifiedName?.asString()
+        val foreign =
+            mapOf(
+                "retrofit2.Call" to "Call<T>",
+                "retrofit2.Response" to "Response<T>",
+                "kotlinx.coroutines.flow.Flow" to "Flow<T>",
+                "kotlinx.coroutines.Deferred" to "Deferred<T>",
+            )
+        foreign[q]?.let {
+            error(
+                "${fn.simpleName.asString()} returns $it: a generated method returns T (failures throw HttpException) or HttpResult<T>",
+                fn,
+            )
+            return null
+        }
+        val result = resultValue(declared)
+        val value = result ?: declared
+        if (value.isMarkedNullable) {
+            error("${fn.simpleName.asString()} returns a nullable type: a call answers a value or a typed failure, never null", fn)
+            return null
+        }
+        val codec = codec(value, fn, encoding = false) ?: return null
+        return ReturnModel(value, codec, throws = result == null)
+    }
+
+    /** `T` of `HttpResult<T>` or `CallResult<T, HttpFailure>`; null for any other type. */
+    private fun resultValue(type: KSType): KSType? {
+        val d = type.declaration
+        val q = d.qualifiedName?.asString()
+        if (q == "com.ditchoom.http.client.HttpResult") {
+            return type.arguments
+                .firstOrNull()
+                ?.type
+                ?.resolve()
+        }
+        if (d is KSTypeAlias) return resultValue(d.type.resolve())
+        if (q == "com.ditchoom.sansio.call.CallResult") {
+            val failure =
+                type.arguments
+                    .getOrNull(1)
+                    ?.type
+                    ?.resolve()
+                    ?.declaration
+                    ?.qualifiedName
+                    ?.asString()
+            if (failure == "com.ditchoom.http.HttpFailure") {
+                return type.arguments
+                    .firstOrNull()
+                    ?.type
+                    ?.resolve()
+            }
+        }
+        return null
+    }
+
+    /** The codec for [type]: raw bytes, text, nothing, or JSON for a kotlinx-serialization type. */
+    private fun codec(
+        type: KSType,
+        at: KSNode,
+        encoding: Boolean,
+    ): Codec? {
+        val q = type.declaration.qualifiedName?.asString()
+        if (type.isMarkedNullable) {
+            error("a body cannot be null", at)
+            return null
+        }
+        return when {
+            q == "kotlin.Unit" ->
+                if (encoding) {
+                    error("a @Body of Unit sends nothing: drop the parameter", at)
+                    null
+                } else {
+                    Codec.Discard
+                }
+            q == "kotlin.String" -> Codec.Text
+            q == "com.ditchoom.buffer.ReadBuffer" ||
+                (
+                    readBuffer != null &&
+                        readBuffer.asStarProjectedType().isAssignableFrom(type) &&
+                        q?.startsWith("com.ditchoom.buffer.") == true
+                ) ->
+                Codec.Bytes
+            serializable(type) -> {
+                if (resolver.getClassDeclarationByName(resolver.getKSNameFromString("com.ditchoom.http.json.JsonBody")) == null) {
+                    error("$q is a kotlinx-serialization type: add com.ditchoom:http-json to use JSON bodies", at)
+                    return null
+                }
+                Codec.Json(type)
+            }
+            else -> {
+                error(
+                    "no codec for $q: a body is a ReadBuffer (raw bytes), a String (UTF-8 text), Unit (no content) or a " +
+                        "@Serializable type (JSON through com.ditchoom:http-json)",
+                    at,
+                )
+                null
+            }
+        }
+    }
+
+    private fun serializable(type: KSType): Boolean {
+        val d = type.declaration
+        val q = d.qualifiedName?.asString() ?: return false
+        if (q in builtinSerializable) return true
+        if (q in collections) return type.arguments.all { arg -> arg.type?.resolve()?.let { serializable(it.makeNotNullable()) } ?: false }
+        if (d is KSClassDeclaration && d.classKind == ClassKind.ENUM_CLASS) return true
+        return d.annotations.any { it.qualified() == "kotlinx.serialization.Serializable" }
+    }
+
+    private fun replayOf(fn: KSFunctionDeclaration): Boolean? {
+        val a = fn.annotations.firstOrNull { it.qualified() == "com.ditchoom.http.api.Replay" } ?: return null
+        return a.enumName("safety") == "Safe"
+    }
+
+    private fun staticFields(fn: KSFunctionDeclaration): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+
+        fun add(
+            name: String,
+            value: String,
+        ) {
+            when {
+                !isToken(name) -> error("\"$name\" is not a field name", fn)
+                name.lowercase() in reservedFields -> error("\"$name\" is a field the connection writes itself", fn)
+                value != value.trim() || value.any { it.code < 0x20 && it != '\t' || it.code == 0x7F || it.code > 0xFF } ->
+                    error("\"$value\" is not a field value", fn)
+                else -> out.add(name to value)
+            }
+        }
+        for (a in fn.annotations) {
+            val q = a.qualified()
+            when {
+                q == "com.ditchoom.http.api.StaticHeader" -> add(a.string("name"), a.string("value"))
+                q == "com.ditchoom.http.api.StaticHeader.Container" ->
+                    (a.arguments.firstOrNull()?.value as? List<*>)?.filterIsInstance<KSAnnotation>()?.forEach {
+                        add(
+                            it.string("name"),
+                            it.string("value"),
+                        )
+                    }
+                a.shortName.asString() == "Headers" && a.packageName() in foreignPackages -> {
+                    val lines = (a.arguments.firstOrNull()?.value as? List<*>)?.map { it.toString() }.orEmpty()
+                    for (line in lines) {
+                        val colon = line.indexOf(':')
+                        if (colon <= 0) {
+                            error("@Headers(\"$line\") is not \"Name: value\"", fn)
+                            continue
+                        }
+                        add(line.substring(0, colon).trim(), line.substring(colon + 1).trim())
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun error(
+        message: String,
+        at: KSNode,
+    ) {
+        failed = true
+        logger.error("http-ksp: $message", at)
+    }
+
+    private fun note(
+        message: String,
+        at: KSNode,
+    ) = logger.info("http-ksp: $message", at)
+
+    private companion object {
+        val allPackages = FrontEnd.entries.map { it.packageName }.toSet()
+        val foreignPackages = allPackages - FrontEnd.Ours.packageName
+        val builtinSerializable =
+            setOf(
+                "kotlin.String",
+                "kotlin.Int",
+                "kotlin.Long",
+                "kotlin.Short",
+                "kotlin.Byte",
+                "kotlin.Boolean",
+                "kotlin.Double",
+                "kotlin.Float",
+                "kotlin.Char",
+                "kotlinx.serialization.json.JsonElement",
+                "kotlinx.serialization.json.JsonObject",
+                "kotlinx.serialization.json.JsonArray",
+            )
+        val collections =
+            setOf("kotlin.collections.List", "kotlin.collections.Set", "kotlin.collections.Map", "kotlin.collections.Collection")
+    }
+}
+
+private fun Char.isHex(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+internal fun KSAnnotation.qualified(): String =
+    annotationType
+        .resolve()
+        .declaration.qualifiedName
+        ?.asString()
+        .orEmpty()
+
+internal fun KSAnnotation.packageName(): String =
+    annotationType
+        .resolve()
+        .declaration.packageName
+        .asString()
+
+private fun KSAnnotation.argument(name: String): Any? =
+    arguments.firstOrNull { it.name?.asString() == name }?.value ?: defaultArguments.firstOrNull { it.name?.asString() == name }?.value
+
+private fun KSAnnotation.string(name: String): String = argument(name)?.toString().orEmpty()
+
+private fun KSAnnotation.stringOrNull(name: String): String? = argument(name)?.toString()
+
+private fun KSAnnotation.boolean(name: String): Boolean = argument(name) == true
+
+/** An enum argument's entry name, whether KSP hands it as a type or as the entry's declaration. */
+private fun KSAnnotation.enumName(name: String): String =
+    when (val v = argument(name)) {
+        is KSType -> v.declaration.simpleName.asString()
+        is KSClassDeclaration -> v.simpleName.asString()
+        null -> ""
+        else -> v.toString().substringAfterLast('.')
+    }

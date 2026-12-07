@@ -3,10 +3,15 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3Request
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -42,9 +47,9 @@ class Http3DockerInteropTests {
 
     private val quicOptions =
         QuicOptions(
-            alpnProtocols = listOf(HTTP3_ALPN),
+            applicationProtocols = listOf(ApplicationProtocol.H3),
             verifyPeer = false, // the local server uses a self-signed cert; we are testing QPACK, not PKI
-            idleTimeout = 20.seconds,
+            idleTimeout = IdleTimeout.After(20.seconds),
         )
 
     // Zero-copy stream I/O reads each buffer's native address ⇒ native-memory factory on K/N.
@@ -52,7 +57,7 @@ class Http3DockerInteropTests {
 
     @Test
     fun evictingEncoderRoundTripsAgainstAioquic_orSkips() =
-        runTest(timeout = 90.seconds) {
+        recordedTest(timeout = 90.seconds) {
             withContext(Dispatchers.Default) {
                 var connected = false
                 try {
@@ -104,7 +109,7 @@ class Http3DockerInteropTests {
                         }
                         assertNull(connectionError, "eviction churn must not raise a QPACK connection error")
                         println("[Http3DockerInteropTests] OK — $total evicting requests round-tripped through aioquic/lsqpack")
-                    }
+                    }.getOrElse { why -> throw IllegalStateException("not connected: $why") }
                 } catch (t: Throwable) {
                     if (connected) throw t // a post-handshake failure is a real eviction/QPACK regression
                     println(

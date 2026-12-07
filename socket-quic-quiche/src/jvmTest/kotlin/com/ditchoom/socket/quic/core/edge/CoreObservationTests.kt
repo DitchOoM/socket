@@ -17,8 +17,8 @@ import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.observe.CountsSeen
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 class CoreObservationTests {
     @Test
     fun statsCountTheEchoAndMeasureTheActivePathAndAnEndedConnectionSaysSo() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreObservationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())
@@ -62,7 +62,7 @@ class CoreObservationTests {
 
     @Test
     fun aConnectionHeldInsideReportsNoAnswerAndOnceFreeReportsWhatAParkedReadWaitsOn() =
-        runBlocking {
+        recordedBlocking {
             skipOnMissingNativeLib(CoreObservationTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
                     val client = connectCore(port, factory = BufferFactory.network())

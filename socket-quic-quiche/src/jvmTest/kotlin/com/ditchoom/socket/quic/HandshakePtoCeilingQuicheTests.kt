@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import java.net.InetSocketAddress
 import kotlin.random.Random
 import kotlin.test.Test
@@ -23,7 +24,7 @@ class HandshakePtoCeilingQuicheTests {
     /** A client connection whose first flight left at virtual time [T0], with quiche's PTO armed. */
     private fun firstFlight(initialRttNanos: Long?): QuicheConn {
         val config = api.configNew(1)
-        val alpn = encodeAlpnList(listOf("test"), factory)
+        val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), factory)
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         api.configSetMaxIdleTimeout(config, 30_000L)
         if (initialRttNanos != null) api.configSetInitialRtt(config, initialRttNanos)
@@ -33,7 +34,7 @@ class HandshakePtoCeilingQuicheTests {
                 writeByte(0)
                 resetForRead()
             }
-        val scid = generateScid(factory, Random(7))
+        val scid = testScid(factory, Random(7))
         val peer = InetSocketAddress("127.0.0.1", 4433).toNativeSockAddr(factory)
         val local = InetSocketAddress("127.0.0.1", 55555).toNativeSockAddr(factory)
         api.setThreadVirtualTimeNanos(T0)

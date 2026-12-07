@@ -1,8 +1,9 @@
 package com.ditchoom.socket.quic.core.demux
 
+import com.ditchoom.socket.loop.SleepPlan
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicCloseReason
+import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.CallerPlace
@@ -13,10 +14,11 @@ import com.ditchoom.socket.quic.core.demux.BoundedIo.Companion.CLOSED
 import com.ditchoom.socket.quic.core.demux.BoundedIo.Companion.SENT
 import com.ditchoom.socket.quic.core.demux.ServerRig.Companion.initial
 import com.ditchoom.socket.quic.core.demux.ServerRig.Companion.peer
-import com.ditchoom.socket.quic.core.edge.closeReasonOf
 import com.ditchoom.socket.quic.core.edge.endedWith
+import com.ditchoom.socket.quic.core.edge.publicEndOf
+import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.SleepPlan
+import com.ditchoom.socket.quic.quicError
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
@@ -111,14 +113,11 @@ class ServerShutdownTests {
                 .single()
                 .ended
                 .single()
-        val reason = closeReasonOf(end)
-        assertNotEquals<QuicCloseReason>(
-            QuicCloseReason.ByLocal(QuicError.NoError),
-            reason,
-            "a close the peer never got is not a clean one",
-        )
-        assertEquals<QuicCloseReason>(QuicCloseReason.ByLocal(QuicError.ServerStoppedBeforeCloseSent), reason)
-        assertEquals(reason, (endedWith(end, QuicCloseCircumstance.Ended) as QuicCloseException).closeReason)
+        val reason = publicEndOf(end)
+        assertNotEquals<QuicError>(QuicError.NoError, reason.quicError, "a close the peer never got is not a clean one")
+        assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Lifecycle.ServerClosedUnsettled, reason)
+        assertEquals(QuicError.ServerStoppedBeforeCloseSent, reason.quicError)
+        assertEquals(reason, (endedWith(end, QuicCloseCircumstance.Ended) as QuicCloseException).end)
     }
 
     @Test
@@ -149,6 +148,28 @@ class ServerShutdownTests {
         assertTrue(rig.loop.callerCounts.sendsCut >= 1, "the late send was refused as cut")
         assertEquals(0L, rig.loop.callerCounts.sendsInPlace)
         assertEquals(0, rig.socket.lanesOut(), "the lane came back")
+    }
+
+    @Test
+    fun withNobodyInsideAConnectionWhoseDrainNeverEndsIsToldAtTheCloseLimitBeforeTheDrainBound() {
+        val api =
+            StubQuicheApi().apply {
+                emitOneDatagramOnClose = true
+                streamDataUnacknowledged = true
+            }
+        val rig = ServerRig(api, lanes = 2)
+        rig.io.arrive(initial(Random(12).nextBytes(8)), peer(1))
+        rig.pass(0)
+        rig.demux.beginShutdown()
+        rig.pass(0)
+        rig.pass(CloseChoice.DEFAULT_LIMIT_NANOS - 1)
+        assertEquals(emptyList(), rig.io.events, "the peer has not acknowledged: the graceful close still waits")
+        // Each pass is the loop's own: no caller is inside, and the loop serves the limit when it falls due.
+        rig.pass(CloseChoice.DEFAULT_LIMIT_NANOS)
+        assertEquals(listOf(SENT, CLOSED), rig.io.events.toList(), "the CONNECTION_CLOSE went at the close limit, then the socket closed")
+        assertEquals(ServerPhase.Stopped, rig.demux.phase(), "the server stopped a second before its drain bound")
+        assertEquals(0L, rig.counts.closesUnsettled, "no close was left unsent")
+        assertEquals<List<ConnEnd>>(listOf(ConnEnd.ServerClosed), rig.sinks.single().ended)
     }
 
     @Test
@@ -196,7 +217,8 @@ class ServerShutdownTests {
     }
 
     private companion object {
-        const val DRAIN_BOUND = 1_000_000_000L
+        /** The drain bound: a graceful close's default limit, and a second for a stalled thread inside. */
+        const val DRAIN_BOUND = CloseChoice.DEFAULT_LIMIT_NANOS + 1_000_000_000L
         const val LANE_BOUND = 1_000_000_000L
     }
 }

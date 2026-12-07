@@ -1,0 +1,464 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.http.ConnectionUse
+import com.ditchoom.http.HttpFailure
+import com.ditchoom.http.Phase
+import com.ditchoom.sansio.call.Around
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The HTTP/1.1 pool's rules, each on a scripted origin: reuse, the cap and its FIFO wait, retiring before the server's
+ * Keep-Alive timeout, the stale-connection rules (a zero-bytes or replay-safe call is sent again on a fresh connection,
+ * an unsafe one fails typed and is never sent again), and the races between a give-back, a link end and a cancel.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class PoolTest {
+    private fun <T> HttpResult<T>.value(): T = assertIs<CallResult.Ok<T>>(this, "expected Ok, was $this").value
+
+    private fun <T> HttpResult<T>.failure(): HttpFailure =
+        assertIs<CallResult.Failed<HttpFailure>>(this, "expected Failed, was $this").failure
+
+    @Test
+    fun aSecondCallReusesTheIdleConnection() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            assertEquals("GET /a HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("one"))
+            runCurrent()
+            assertEquals("one", first.await().value())
+            val second = async { o.get("/b") }
+            runCurrent()
+            assertEquals("GET /b HTTP/1.1", link.requestLine(), "sent on the same link")
+            link.feed(Origin.ok("two"))
+            assertEquals("two", second.await().value())
+            assertEquals(1, o.net.dials)
+            link.assertNothingKept()
+        }
+
+    @Test
+    fun theHostFieldAndThePercentEncodedTargetGoOut() =
+        runTest {
+            val o = Origin()
+            val call =
+                async {
+                    val ex = o.http.begin(Origin.GET)
+                    ex.path("/users/")
+                    ex.segment("a b/ü")
+                    ex.query("q", "x&y=z")
+                    ex.query("n", 7)
+                    ex.receive(Bodies.Text)
+                }
+            runCurrent()
+            val link = o.open()
+            val sent = link.written()
+            assertEquals("GET /users/a%20b%2F%C3%BC?q=x%26y%3Dz&n=7 HTTP/1.1", sent.substringBefore("\r\n"))
+            assertTrue(sent.contains("host: example.test\r\n", ignoreCase = true), sent)
+            link.feed(Origin.ok(""))
+            assertEquals("", call.await().value())
+        }
+
+    @Test
+    fun aResponseThatClosesIsNotReused() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed(Origin.ok("one", "connection: close"))
+            assertEquals("one", first.await().value())
+            assertTrue(link.isEnded, "the client closed it")
+            val second = async { o.get("/b") }
+            runCurrent()
+            assertEquals(2, o.net.dials, "a closing connection is never lent again")
+            o.open().feed(Origin.ok("two"))
+            assertEquals("two", second.await().value())
+        }
+
+    @Test
+    fun aConnectionIsRetiredBeforeTheServersKeepAliveTimeout() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed(Origin.ok("one", "keep-alive: timeout=5, max=100"))
+            first.await().value()
+            // 3.9 s idle: inside 5 s less the 1 s margin, reused.
+            o.clock.advance(3_900_000_000)
+            val second = async { o.get("/b") }
+            runCurrent()
+            assertEquals(1, o.net.dials)
+            link.requestLine()
+            link.feed(Origin.ok("two", "keep-alive: timeout=5"))
+            second.await().value()
+            // 4.1 s idle: past the margin, so it is never lent into the server's close.
+            o.clock.advance(4_100_000_000)
+            val third = async { o.get("/c") }
+            runCurrent()
+            assertEquals(2, o.net.dials, "retired before the server's timeout")
+            assertEquals("", link.written(), "nothing was sent on the old link")
+            o.open().feed(Origin.ok("three"))
+            assertEquals("three", third.await().value())
+        }
+
+    @Test
+    fun anIdleConnectionTheServerClosedIsEvictedBeforeItIsLent() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            link.feed(Origin.ok("one"))
+            first.await().value()
+            link.finish() // the server closes the idle connection; the pump sees it at once
+            assertEquals(0, o.pool.idleCount())
+            val second = async { o.get("/b") }
+            runCurrent()
+            assertEquals(2, o.net.dials)
+            o.open().feed(Origin.ok("two"))
+            assertEquals("two", second.await().value())
+        }
+
+    @Test
+    fun aSafeCallOnAStaleConnectionIsSentAgainOnAFreshOne() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            link.feed(Origin.ok("one"))
+            first.await().value()
+            val second = async { o.get("/b") }
+            runCurrent()
+            assertEquals("GET /b HTTP/1.1", link.requestLine())
+            link.finish() // the server had closed it as the request went out: no response byte
+            runCurrent()
+            assertEquals(2, o.net.dials, "a replay-safe call goes again, on a fresh connection")
+            val fresh = o.open()
+            assertEquals("GET /b HTTP/1.1", fresh.requestLine())
+            fresh.feed(Origin.ok("two"))
+            assertEquals("two", second.await().value())
+        }
+
+    @Test
+    fun anUnsafeCallOnAStaleConnectionFailsTypedAndIsNeverSentAgain() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            link.feed(Origin.ok("one"))
+            first.await().value()
+            o.clock.advance(2_000_000_000)
+            val post = async { o.post("/pay", "42") }
+            runCurrent()
+            assertEquals("POST /pay HTTP/1.1", link.requestLine())
+            link.finish()
+            val failure = assertIs<HttpFailure.Unavailable.Interrupted>(post.await().failure())
+            assertEquals(Phase.ResponseHead, failure.phase)
+            assertEquals(2.seconds, assertIs<ConnectionUse.Reused>(failure.use).idleFor)
+            assertEquals(1, o.net.dials, "never sent again")
+            assertEquals(0, o.net.waiting)
+        }
+
+    @Test
+    fun anIdempotencyKeyMakesAnUnsafeMethodReplaySafe() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            link.feed(Origin.ok("one"))
+            first.await().value()
+            val post = async { o.post("/pay", "42", idempotencyKey = "k-1") }
+            runCurrent()
+            link.requestLine()
+            link.finish()
+            runCurrent()
+            assertEquals(2, o.net.dials)
+            val fresh = o.open()
+            assertEquals("POST /pay HTTP/1.1", fresh.requestLine())
+            fresh.feed(Origin.ok("paid"))
+            assertEquals("paid", post.await().value())
+        }
+
+    @Test
+    fun aRequestNothingOfWhichWasSentGoesAgainWhateverTheMethod() =
+        runTest {
+            // Forced interleaving: the server's close lands between the lease and the request (zero bytes flushed).
+            lateinit var o: Origin
+            var link: com.ditchoom.sansio.testkit.MachineHarness? = null
+            var armed = false
+            o =
+                Origin(pause = { at ->
+                    if (at == Pool.AFTER_LEASE && armed) {
+                        armed = false
+                        link!!.finish()
+                    }
+                })
+            val first = async { o.get("/a") }
+            runCurrent()
+            link = o.open()
+            link.requestLine()
+            link.feed(Origin.ok("one"))
+            first.await().value()
+            armed = true
+            val post = async { o.post("/pay", "42") }
+            runCurrent()
+            assertEquals("", link.written(), "nothing reached the closed connection")
+            assertEquals(2, o.net.dials, "zero bytes flushed: sent again even though POST is unsafe")
+            val fresh = o.open()
+            assertEquals("POST /pay HTTP/1.1", fresh.requestLine())
+            fresh.feed(Origin.ok("paid"))
+            assertEquals("paid", post.await().value())
+        }
+
+    @Test
+    fun pastTheCapCallsWaitFirstComeFirstServed() =
+        runTest {
+            val o = Origin(maxConnections = 1)
+            val a = async { o.get("/a") }
+            val b = async { o.get("/b") }
+            val c = async { o.get("/c") }
+            runCurrent()
+            assertEquals(1, o.net.dials)
+            val link = o.open()
+            assertEquals("GET /a HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("a"))
+            runCurrent()
+            assertEquals("GET /b HTTP/1.1", link.requestLine(), "the first waiter is served first")
+            link.feed(Origin.ok("b"))
+            runCurrent()
+            assertEquals("GET /c HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("c"))
+            assertEquals(listOf("a", "b", "c"), listOf(a.await().value(), b.await().value(), c.await().value()))
+            assertEquals(1, o.net.dials)
+        }
+
+    @Test
+    fun aWaiterPastItsWritePolicyFailsBusy() =
+        runTest {
+            val o = Origin(maxConnections = 1, wait = WritePolicy.Bounded(1.seconds))
+            val a = async { o.get("/a") }
+            val b = async { o.get("/b") }
+            runCurrent()
+            advanceTimeBy(1.seconds + 1.seconds / 1000)
+            assertIs<HttpFailure.Unavailable.Busy>(b.await().failure())
+            o.open().feed(Origin.ok("a"))
+            assertEquals("a", a.await().value())
+        }
+
+    @Test
+    fun aCancelledCallEndsItsConnectionAndFreesItsPermit() =
+        runTest {
+            val o = Origin(maxConnections = 1)
+            val a = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            a.cancel()
+            runCurrent()
+            assertTrue(link.isEnded, "a connection with an unread response is never reused")
+            val b = async { o.get("/b") }
+            runCurrent()
+            assertEquals(2, o.net.dials, "the permit came back")
+            o.open().feed(Origin.ok("b"))
+            assertEquals("b", b.await().value())
+        }
+
+    @Test
+    fun aCancelRacingTheGiveBackReleasesThePermitOnce() =
+        runTest {
+            // Forced interleaving: the caller is cancelled after the response ended and before its place is settled, so
+            // its cancel retires the connection while the lane is about to give it back.
+            var cancel: () -> Unit = {}
+            val o = Origin(maxConnections = 1, pause = { at -> if (at == Pool.BEFORE_SETTLE) cancel() })
+            val a = async { o.get("/a") }
+            cancel = {
+                cancel = {}
+                a.cancel()
+            }
+            runCurrent()
+            val link = o.open()
+            link.feed(Origin.ok("a"))
+            runCurrent()
+            assertEquals(0, o.pool.lentCount())
+            // One permit: two calls now must not both get a connection.
+            val b = async { o.get("/b") }
+            val c = async { o.get("/c") }
+            runCurrent()
+            assertTrue(link.isEnded, "the cancel won: the connection with the abandoned exchange is ended")
+            assertEquals(1, o.pool.lentCount(), "the permit was released once, not twice")
+            assertEquals(1, o.net.waiting)
+            val second = o.open()
+            second.requestLine()
+            second.feed(Origin.ok("b"))
+            runCurrent()
+            second.requestLine()
+            second.feed(Origin.ok("c"))
+            assertEquals("b", b.await().value())
+            assertEquals("c", c.await().value())
+        }
+
+    @Test
+    fun anIdleConnectionIsClosedAfterIdleFor() =
+        runTest {
+            val o = Origin()
+            val a = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed(Origin.ok("a"))
+            a.await().value()
+            o.clock.advance(54_000_000_000)
+            assertTrue(!link.isEnded)
+            o.clock.advance(2_000_000_000)
+            assertTrue(link.isEnded, "the reaper closed it on the transport's clock")
+            assertEquals(0, o.pool.idleCount())
+        }
+
+    @Test
+    fun aStatusTheCallDoesNotTakeIsTypedWithItsBody() =
+        runTest {
+            val o = Origin()
+            val a = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed("HTTP/1.1 404 Not Found\r\ncontent-length: 7\r\n\r\nmissing")
+            val refused = assertIs<HttpFailure.Rejected.Refused>(a.await().failure())
+            assertEquals(404, refused.status.code)
+            assertEquals("missing", refused.body(Bodies.Text, o.http.buffers))
+            val b = async { o.get("/b") }
+            runCurrent()
+            link.requestLine()
+            link.feed("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n")
+            assertEquals(503, assertIs<HttpFailure.Unavailable.Later>(b.await().failure()).status.code)
+            assertEquals(1, o.net.dials, "a complete error response leaves the connection reusable")
+        }
+
+    @Test
+    fun aTruncatedBodyIsInterruptedAndTheConnectionNotReused() =
+        runTest {
+            val o = Origin()
+            val a = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n12345")
+            link.finish()
+            val failure = assertIs<HttpFailure.Unavailable.Interrupted>(a.await().failure())
+            assertEquals(Phase.ResponseBody, failure.phase)
+            assertEquals(ConnectionUse.Fresh, failure.use)
+            val b = async { o.get("/b") }
+            runCurrent()
+            assertEquals(2, o.net.dials)
+            o.open().feed(Origin.ok("b"))
+            assertEquals("b", b.await().value())
+        }
+
+    @Test
+    fun contentInSeveralPiecesIsAssembledAndReleased() =
+        runTest {
+            val o = Origin()
+            val a = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed("HTTP/1.1 200 OK\r\ncontent-length: 6\r\n\r\nab")
+            link.feed("cd")
+            link.feed("ef")
+            assertEquals("abcdef", a.await().value())
+            link.assertNothingKept()
+        }
+
+    @Test
+    fun aCallAfterCloseFailsClosed() =
+        runTest {
+            val o = Origin()
+            o.http.close()
+            assertIs<HttpFailure.Closed.Ended>(o.get("/a").failure())
+        }
+
+    @Test
+    fun aRepeatedTargetGoesOutAgainAndAChangedMethodOrTargetAsChanged() =
+        runTest {
+            // The exchange keeps its last head for a call that asks for the same one.
+            val o = Origin()
+            var link: com.ditchoom.sansio.testkit.MachineHarness? = null
+            for (request in listOf("GET /a", "GET /a", "POST /a", "GET /a", "GET /ab", "GET /a")) {
+                val path = request.substringAfter(' ')
+                val next = async { if (request.startsWith("POST")) o.post(path, "x") else o.get(path) }
+                runCurrent()
+                val l = link ?: o.open().also { link = it }
+                assertEquals("$request HTTP/1.1", l.requestLine())
+                l.feed(Origin.ok("1"))
+                assertEquals("1", next.await().value())
+            }
+            assertEquals(1, o.net.dials)
+        }
+
+    @Test
+    fun anInterceptorThatRunsTheAttemptTwiceSendsTwiceAndAnswersTheSecond() =
+        runTest {
+            val o = Origin()
+            val twice =
+                object : Around {
+                    override suspend fun <R, F : Any> around(
+                        call: CallInfo,
+                        attempt: Attempt<R, F>,
+                    ): CallResult<R, F> {
+                        attempt.run().let { }
+                        return attempt.run()
+                    }
+                }
+            val http = o.http.around(twice)
+            val call =
+                async {
+                    val ex = http.begin(Origin.GET)
+                    ex.path("/a")
+                    ex.receiveOrThrow(Bodies.Text)
+                }
+            runCurrent()
+            val link = o.open()
+            assertEquals("GET /a HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("one"))
+            runCurrent()
+            assertEquals("GET /a HTTP/1.1", link.requestLine(), "the second run, on the connection the first gave back")
+            link.feed(Origin.ok("two"))
+            assertEquals("two", call.await())
+            link.assertNothingKept()
+        }
+
+    @Test
+    fun receiveOrThrowThrowsTheFailureTyped() =
+        runTest {
+            val o = Origin()
+            val call =
+                async {
+                    val ex = o.http.begin(Origin.GET)
+                    ex.path("/a")
+                    assertFailsWith<HttpException> { ex.receiveOrThrow(Bodies.Text) }
+                }
+            runCurrent()
+            o.open().feed("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
+            assertEquals(404, assertIs<HttpFailure.Rejected.Refused>(call.await().reason).status.code)
+        }
+}

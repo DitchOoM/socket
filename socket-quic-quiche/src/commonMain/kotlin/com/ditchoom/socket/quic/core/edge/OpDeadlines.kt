@@ -2,9 +2,10 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.DeadlineFired
-import com.ditchoom.socket.quic.Rearmable
-import com.ditchoom.socket.quic.Wanted
+import com.ditchoom.socket.loop.DeadlineFired
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.Rearmable
+import com.ditchoom.socket.loop.Wanted
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -12,7 +13,6 @@ import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.quic.core.time.Nanos
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -109,7 +109,8 @@ internal class DeadlineSlot(
     ) = when (operation) {
         is ReadOp -> operation.expired(inside)
         is WriteOp -> operation.expired(inside)
-        is StreamTransfer -> operation.expired(inside)
+        is OpenOp -> operation.expired(inside)
+        is ReadInbox -> operation.expired(inside)
         is Bounded.NoOperation -> Unit
     }
 }
@@ -133,7 +134,7 @@ internal class OpDeadlines(
     ): Lease {
         if (!bound.isFinite()) return Lease.None
         val slot = if (spare.isEmpty()) DeadlineSlot(conn, inside) else spare.removeAt(spare.size - 1)
-        slot.hold(operation, Nanos(inside.now().value + bound.inWholeNanoseconds), inside)
+        slot.hold(operation, inside.now() + bound.inWholeNanoseconds, inside)
         return slot
     }
 

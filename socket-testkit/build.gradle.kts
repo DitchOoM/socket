@@ -39,7 +39,7 @@ repositories {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -83,7 +83,17 @@ kotlin {
             // production modules can use it without this harness. `api`: testkit users keep seeing
             // those types exactly as before.
             api(project(":socket-trace"))
+            // recordedTest wraps runTest; recordedBlocking wraps runBlocking.
+            api(libs.kotlinx.coroutines.core)
+            api(libs.kotlinx.coroutines.test)
         }
+        // recordedBlocking: every target that can block a thread (not JS or Wasm).
+        val blockingMain by creating { dependsOn(commonMain.get()) }
+        // The JVM and Android share how a failed test's files are written and how its stack names it.
+        val commonJvmMain by creating { dependsOn(blockingMain) }
+        jvmMain.get().dependsOn(commonJvmMain)
+        androidMain.get().dependsOn(commonJvmMain)
+        nativeMain.get().dependsOn(blockingMain)
         androidMain.dependencies {
             // compileOnly, NOT implementation: this module is published, and an instrumented-test
             // registry has no business on a consumer's runtime classpath. TestSkip.android.kt reads
@@ -92,12 +102,45 @@ kotlin {
             // class being absent off-device is a null, not a crash.
             compileOnly("androidx.test:runner:1.7.0")
         }
+        jvmMain.dependencies {
+            // compileOnly: published module. CoroutineDump reads DebugProbes only when a test's classpath carries the
+            // library, so a consumer's runtime never does unless its tests add it.
+            compileOnly(libs.kotlinx.coroutines.debug)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlinx.coroutines.debug)
+            implementation(libs.lincheck)
+        }
         commonTest {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
             }
         }
+    }
+}
+
+// Lincheck on a JVM of its own, as for :socket-udp (see the root build.gradle.kts): it fails open under another agent.
+tasks.register<Test>("lincheckTest") {
+    description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
+    group = "verification"
+    dependsOn("compileTestKotlinJvm")
+}
+
+afterEvaluate {
+    val jvmTestTask = tasks.named<Test>("jvmTest").get()
+    tasks.named<Test>("lincheckTest") {
+        testClassesDirs = jvmTestTask.testClassesDirs
+        classpath = jvmTestTask.classpath
+        filter { includeTestsMatching("*Lincheck*") }
+    }
+    tasks.named<Test>("jvmTest") {
+        filter {
+            excludeTestsMatching("*Lincheck*")
+            isFailOnNoMatchingTests = false
+        }
+        // settledRounds needs the JIT to compile on the calling thread, as the allocation gates' JVMs do.
+        jvmArgs("-Xbatch")
     }
 }
 

@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.socket.loop.InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio2
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -11,21 +13,21 @@ import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.WithinDeadline
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio2.util.aRead
-import com.ditchoom.socket.nio2.util.aWrite
 import com.ditchoom.socket.nio2.util.assignedPort
 import com.ditchoom.socket.offTheAndroidMainThread
-import com.ditchoom.socket.resumeOffThisThread
 import com.ditchoom.socket.translateRead
+import com.ditchoom.socket.withinDeadline
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.net.StandardSocketOptions
 import java.nio.channels.AsynchronousSocketChannel
@@ -51,8 +53,6 @@ abstract class AsyncBaseClientSocket(
             throw wrapJvmException(e)
         }
     }
-
-    private val writeMutex = Mutex()
 
     /**
      * The single outstanding read, if one is in flight — enforces single-flight (§3.2), and is the
@@ -182,17 +182,13 @@ abstract class AsyncBaseClientSocket(
     private suspend fun orphanedReadRaw(deadline: Duration): ReadBuffer =
         readMutex.withLock {
             val inFlight = inFlightRead ?: startOrphanedRead().also { inFlightRead = it }
-            val bytesRead =
+            val waited =
                 try {
                     if (deadline.isInfinite()) {
-                        inFlight.await()
+                        WithinDeadline.Completed(inFlight.await())
                     } else {
-                        withTimeout(deadline) { inFlight.await() }
+                        withinDeadline(deadline) { inFlight.await() }
                     }
-                } catch (e: TimeoutCancellationException) {
-                    // Our deadline elapsed: orphan the read (keep the buffer + single-flight state) and
-                    // abandon only the wait. The next read() re-awaits this same background read.
-                    throw SocketTimeoutException(TimeoutContext.Read(deadline))
                 } catch (e: CancellationException) {
                     // The waiter was cancelled from outside; the read still owns the buffer, so leave it
                     // orphaned for the next read() and let the cancellation propagate. (A close() is not a
@@ -204,6 +200,13 @@ abstract class AsyncBaseClientSocket(
                     inFlightRead = null
                     inFlight.buffer.freeNativeMemory()
                     throw e
+                }
+            val bytesRead =
+                when (waited) {
+                    is WithinDeadline.Completed -> waited.value
+                    // Our deadline elapsed: orphan the read (keep the buffer + single-flight state) and
+                    // abandon only the wait. The next read() re-awaits this same background read.
+                    WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline))
                 }
             inFlightRead = null
             if (bytesRead < 0) {
@@ -262,46 +265,43 @@ abstract class AsyncBaseClientSocket(
     ): BytesWritten =
         offTheAndroidMainThread {
             if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-            tlsHandler?.let { return@offTheAndroidMainThread it.wrap(buffer.unwrapFully() as BaseJvmBuffer, deadline) }
-            BytesWritten(rawSocketWrite(buffer, deadline))
+            writeAny(buffer) { jvm ->
+                tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline))
+            }
+        }
+
+    /**
+     * Every write on this channel, plain or TLS records: one goes out at once when the channel is free, and writes
+     * that arrive while one is in flight leave together in one gathering write (opportunistic packing). Built on the
+     * first write, once the channel exists.
+     */
+    private val packer: Lazy<PackingWriter> =
+        lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val sink = Nio2GatherSink(socket)
+            PackingWriter(sink) { cont, result -> cont.resumeOffThisThread(result) }.also { sink.writer = it }
         }
 
     internal override suspend fun rawSocketWrite(
-        buffer: ReadBuffer,
+        buffer: BaseJvmBuffer,
         timeout: Duration,
     ): Int {
-        val byteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
-        var totalWritten = 0
-        try {
-            writeMutex.withLock {
-                while (byteBuffer.hasRemaining()) {
-                    val bytesWritten = socket.aWrite(byteBuffer, timeout)
-                    if (bytesWritten < 0) {
-                        throw SocketClosedException.EndOfStream("Received $bytesWritten from server indicating a socket close.")
-                    }
-                    totalWritten += bytesWritten
-                }
+        if (timeout.isInfinite()) return packer.value.write(buffer)
+        // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4): a write
+        // still queued is dropped untouched, one in flight closes the channel; either way the connection's write
+        // capacity is gone, so close, then surface the uniform typed Write timeout. UntilClosed never arms one.
+        return when (val waited = withinDeadline(timeout) { packer.value.write(buffer) }) {
+            is WithinDeadline.Completed -> waited.value
+            WithinDeadline.Expired -> {
+                close()
+                throw SocketTimeoutException(TimeoutContext.Write(timeout))
             }
-        } catch (e: SocketTimeoutException) {
-            // An opt-in Bounded(d) write blew its deadline: the JDK timed write's InterruptedByTimeout
-            // has already been mapped to SocketTimeoutException by asyncIOHandler().failed(). This is
-            // DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4): the send buffer is wedged and the connection's
-            // write capacity is gone, so auto-close, then surface the uniform typed Write timeout. An
-            // UntilClosed/infinite write uses the untimed overload and never reaches here.
-            close()
-            throw SocketTimeoutException(TimeoutContext.Write(timeout), cause = e)
-        } catch (e: IOException) {
-            // Route every platform IOException (Broken pipe, Connection reset, etc.)
-            // through the single mapper. The async failed() callback also wraps; this
-            // catches synchronous throws and passes already-wrapped SocketException through.
-            throw wrapJvmException(e)
         }
-        return totalWritten
     }
 
     override suspend fun close() {
         // Closing the channel (in super.close) is what completes the outstanding JDK read, exceptionally,
-        // so no read leaks past close.
+        // so no read leaks past close, and the gather in flight; writes still queued fail here.
         offTheAndroidMainThread { super.close() }
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed."))
     }
 }

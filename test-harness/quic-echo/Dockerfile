@@ -8,7 +8,7 @@
 #   - ./testcerts/cert.crt|.key — self-signed cert (CN=quic.tech) shipped
 #                                  in-repo at socket-quic/testcerts/
 #
-# JDK 21 matches the repo's toolchain (CLAUDE.md → JDK 21 toolchain).
+# JDK 21: a consumer's runtime. The jar is Java 17 bytecode plus the JDK 21 FFM tier (the build is JDK 25).
 # `-noble` (Ubuntu 24.04, glibc 2.39) is required:
 #   - alpine/musl: JNI shim links against ld-linux-x86-64.so.2 → fails at load.
 #   - jammy (Ubuntu 22.04, glibc 2.35): JNI shim is built against the host

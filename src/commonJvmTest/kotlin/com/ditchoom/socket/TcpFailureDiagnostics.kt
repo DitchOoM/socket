@@ -1,6 +1,5 @@
 package com.ditchoom.socket
 
-import com.ditchoom.socket.nio.util.SelectorLoopGroup
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -8,8 +7,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /**
  * Prints, only when a test of the class that applies it fails, what this JVM looked like at that moment: the
  * tests that ran just before (a leaked socket or loop from one of them is the usual way a failure appears only
- * in a full run), which client implementation was selected, the shared selector loops' parked and registered
- * counts, and the live threads by kind and state. A passing test costs one queue append.
+ * in a full run), which client implementation was selected, and the live threads by kind and state (the shared
+ * owned loops are the `socket-loop` threads). A passing test costs one queue append.
  */
 class TcpFailureDiagnostics : TestWatcher() {
     override fun starting(description: Description) {
@@ -21,7 +20,6 @@ class TcpFailureDiagnostics : TestWatcher() {
         e: Throwable,
         description: Description,
     ) {
-        val loops = SelectorLoopGroup.shared.running()
         val threads =
             Thread
                 .getAllStackTraces()
@@ -36,10 +34,7 @@ class TcpFailureDiagnostics : TestWatcher() {
                 )
                 appendLine("  tests run just before: ${recent.toList().dropLast(1).joinToString(" | ")}")
                 appendLine("  useAsyncChannels=$useAsyncChannels useNioBlocking=$useNioBlocking")
-                appendLine(
-                    "  selector loops: ${loops.size} running, parked channels ${loops.sumOf { it.parkedChannelCount }}, " +
-                        "registered keys ${loops.sumOf { it.registeredKeyCount }}",
-                )
+                appendLine("  transport: ${com.ditchoom.socket.nio.seat.jvmTcpTransport}")
                 append("  threads: $threads")
             },
         )
@@ -47,7 +42,7 @@ class TcpFailureDiagnostics : TestWatcher() {
 
     private fun kindOf(name: String) =
         when {
-            name.startsWith("socket-nio-loop") -> "socket-nio-loop"
+            name.startsWith("socket-loop") -> "socket-loop"
             name.startsWith("DefaultDispatcher-worker") -> "DefaultDispatcher-worker"
             name.startsWith("InnocuousThread") -> "InnocuousThread(JDK NIO2 pool)"
             name.startsWith("Thread-") -> "Thread-N"

@@ -30,6 +30,8 @@ ktlint = "14.2.0"
 mavenPublish = "0.37.0"
 dokka = "2.3.0"
 kotlinxCoroutines = "1.11.0"
+junitJupiter = "5.14.4"
+junitPlatform = "1.14.4"
 # Lincheck — model checks concurrent code by enumerating interleavings under a deterministic
 # scheduler and reporting a minimal failing schedule, instead of sampling them the way a thread
 # prober does. JVM-only. Group id is `org.jetbrains.lincheck` as of 3.x.
@@ -133,7 +135,7 @@ kotlinWrappers = "2026.11.0"
 # stress test never reaches, so no iteration count would have found it. Now increment-if-nonzero (CAS),
 # which never makes a rejected reference visible; cost unchanged (the atomic RMW is the expense, and a
 # retry loop measured the same as fetch-and-add). Drop-in, no source changes here.
-buffer = "6.30.9"
+buffer = "6.31.5"
 ksp = "2.3.13"
 # 1.19.0 requires consumers to compile against compileSdk 37; every module moved to 37 so this is
 # no longer held back. AAR-metadata enforces it, so a compileSdk regression fails the build loudly
@@ -154,6 +156,10 @@ jazzer = "0.30.0"
 # against an Android-release mapping.txt). Isolated in that module's classpath, NOT the Gradle
 # plugin/buildSrc classpath (would collide with AGP's bundled R8). 9.1.x matches AGP 9.x.
 r8 = "9.1.31"
+# Shark (LeakCanary's heap reader) and dexlib2 — the :hprof-suspended CI tool alone, which reads a failed Android test's
+# heap dump for its suspended coroutines and the test APK's dex for their debug metadata. Never a published module's dependency.
+shark = "2.14"
+dexlib2 = "3.0.9"
 
 [libraries]
 buffer = { module = "com.ditchoom:buffer", version.ref = "buffer" }
@@ -161,6 +167,10 @@ buffer-flow = { module = "com.ditchoom:buffer-flow", version.ref = "buffer" }
 buffer-codec = { module = "com.ditchoom:buffer-codec", version.ref = "buffer" }
 buffer-codec-processor = { module = "com.ditchoom:buffer-codec-processor", version.ref = "buffer" }
 buffer-crypto = { module = "com.ditchoom:buffer-crypto", version.ref = "buffer" }
+# sans-io-testkit compiles JUnit 5's @Test in beside JUnit 4's (compileOnly) and proves discovery under each in its tests.
+junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junitJupiter" }
+junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junitJupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-debug = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-debug", version.ref = "kotlinxCoroutines" }
@@ -172,6 +182,8 @@ androidx-startup-runtime = { module = "androidx.startup:startup-runtime", versio
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 jazzer = { module = "com.code-intelligence:jazzer", version.ref = "jazzer" }
 r8 = { module = "com.android.tools:r8", version.ref = "r8" }
+shark-graph = { module = "com.squareup.leakcanary:shark-graph", version.ref = "shark" }
+dexlib2 = { module = "com.android.tools.smali:smali-dexlib2", version.ref = "dexlib2" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

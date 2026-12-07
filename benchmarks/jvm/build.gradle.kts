@@ -15,7 +15,7 @@ import org.gradle.process.ExecOperations
 // Backend selection. :socket-quic-quiche ships a multi-release jar: the JDK 21 FFM loader lives under
 // META-INF/versions/21 and shadows the base JNI loader.
 //
-//   -PquicheJvmBackend=ffm (default)  the jar as published: FFM on this JDK 21 run.
+//   -PquicheJvmBackend=ffm (default)  the jar as published: FFM on this JDK 25 run.
 //   -PquicheJvmBackend=jni            the same classes with META-INF/versions/** stripped from the quiche
 //                                     jar ONLY, so quiche runs JNI and everything else (buffer's own JDK 21
 //                                     classes included) is unchanged: an A/B of the quiche backend alone.
@@ -39,7 +39,7 @@ repositories {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 val quicheBackend = providers.gradleProperty("quicheJvmBackend").getOrElse("ffm")
@@ -70,6 +70,8 @@ dependencies {
     implementation(project(":socket-quic-default"))
     implementation(project(":socket-quic-quiche"))
     implementation(project(":socket-http3"))
+    implementation(project(":sans-io"))
+    implementation(project(":sans-io-call"))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
     implementation(libs.buffer.flow)
@@ -107,6 +109,8 @@ benchmark {
     configurations {
         named("main") {
             exclude(comparisonOnly)
+            exclude(".*OrderedCompletion.*")
+            exclude(".*SessionInbox.*")
             warmups = 5
             iterations = 10
             iterationTime = 1
@@ -118,6 +122,8 @@ benchmark {
         // so it trades the main config's second fork for wall-clock.
         register("ci") {
             exclude(comparisonOnly)
+            exclude(".*OrderedCompletion.*")
+            exclude(".*SessionInbox.*")
             warmups = 3
             iterations = 5
             iterationTime = 1
@@ -129,6 +135,8 @@ benchmark {
         // numbers are not for comparison.
         register("smoke") {
             exclude(comparisonOnly)
+            exclude(".*OrderedCompletion.*")
+            exclude(".*SessionInbox.*")
             warmups = 1
             iterations = 1
             iterationTime = 1
@@ -147,6 +155,31 @@ benchmark {
             iterationTimeUnit = "s"
             reportFormat = "json"
             advanced("jvmForks", 1)
+        }
+        // `orderedBenchmark`: the ordered-completion ring against a lock, a channel and the serial floor (D9), and the
+        // session's inbox and in-flight table at 1, 8, 64 callers against its single-thread floor (D10), with
+        // allocation per message when run from the JMH jar with `-prof gc`.
+        register("ordered") {
+            include(".*OrderedCompletion.*")
+            include(".*SessionInbox.*")
+            warmups = 3
+            iterations = 5
+            iterationTime = 1
+            iterationTimeUnit = "s"
+            reportFormat = "json"
+            advanced("jvmForks", 1)
+        }
+        // `seatBenchmark`: TCP on the owned loops' seats against NIO2, round trip and many callers' small writes.
+        register("seat") {
+            include(".*TcpRoundTrip.*")
+            include(".*TcpBurst.*")
+            param("backend", "nio2", "loop")
+            warmups = 5
+            iterations = 10
+            iterationTime = 1
+            iterationTimeUnit = "s"
+            reportFormat = "json"
+            advanced("jvmForks", 2)
         }
         register("compareSmoke") {
             include(comparisonSet)

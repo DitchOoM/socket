@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.ready
 
+import com.ditchoom.socket.loop.Poller
+import com.ditchoom.socket.loop.SelectedKeys
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.core.time.WaitResolution
 
@@ -29,14 +31,14 @@ internal sealed interface NetStack {
 /** A JDK to run NIO on: made only by the JVM. */
 internal expect class JdkRuntime
 
-/** The stack of this process, chosen once: a stack that cannot open a socket fails that connect, it never switches. */
-internal expect val netStackOfThisRuntime: NetStack
+/**
+ * Makes the stack of this process, on the setup lane: the first make loads its native shim. The lane makes it once and
+ * keeps it; a stack that cannot open a socket fails that connect, it never switches.
+ */
+internal expect fun SetupLaneProof.loadNetStack(): NetStack
 
 /** The JDK stack's poller: NIO's selector. */
 internal expect fun jdkPoller(stack: NetStack.Jdk): Poller
-
-/** How a selector's ready keys are read: the consumer form allocates nothing; the set form allocates a node per key. */
-internal enum class SelectedKeys { ByConsumer, BySet }
 
 /** Where a server bound to a wildcard address sends each reply from, on a stack. */
 internal sealed interface WildcardReplySource {

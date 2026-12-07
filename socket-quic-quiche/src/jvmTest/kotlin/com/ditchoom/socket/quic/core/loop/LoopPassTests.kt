@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.QuicheApi
@@ -9,13 +11,12 @@ import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheRecvInfo
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.life.ConnEnd
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.observe.failure
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.EchoQuiche
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.time.ClockBase
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.BatchCapability
@@ -74,7 +75,7 @@ class LoopPassTests {
         var ran = 0
         rig.loop.port.submit(
             object : LoopWork() {
-                override fun run(port: LoopPort) {
+                override fun run(port: LoopPort<LoopWork, ConnEnd>) {
                     ran++
                 }
 
@@ -127,13 +128,13 @@ class LoopPassTests {
     @Test
     fun aFloodIsTakenAtMostOneBoundPerPass() {
         val rig = Rig()
-        repeat(1500) { rig.io.arrive(byteArrayOf(1), peer(it)) }
+        repeat(800) { rig.io.arrive(byteArrayOf(1), peer(it)) }
 
         rig.loop.pass(Nanos(0))
-        assertEquals(1024L, rig.loop.counts.datagramsIn)
+        assertEquals(512L, rig.loop.counts.datagramsIn)
 
         rig.loop.pass(Nanos(1))
-        assertEquals(1500L, rig.loop.counts.datagramsIn)
+        assertEquals(800L, rig.loop.counts.datagramsIn)
     }
 
     @Test
@@ -200,14 +201,14 @@ class LoopPassTests {
         // leave the loop's next pass due at once, and that pass must finish the backlog with nothing new arriving.
         val rig = Rig()
         rig.io.holdsBacklog = true
-        repeat(1500) { rig.io.arrive(byteArrayOf(1), peer(it)) }
+        repeat(800) { rig.io.arrive(byteArrayOf(1), peer(it)) }
 
         val next = rig.loop.pass(Nanos(0))
-        assertEquals(1024L, rig.loop.counts.datagramsIn)
+        assertEquals(512L, rig.loop.counts.datagramsIn)
         assertEquals(NextDue.at(0L), next, "with datagrams held inside the io the loop must not sleep")
 
         val last = rig.loop.pass(Nanos(1))
-        assertEquals(1500L, rig.loop.counts.datagramsIn, "the backlog is delivered with no new datagram")
+        assertEquals(800L, rig.loop.counts.datagramsIn, "the backlog is delivered with no new datagram")
         assertEquals(NextDue.None, last, "and once it is empty the loop may sleep")
     }
 
@@ -218,7 +219,7 @@ class LoopPassTests {
         var gone = 0
         rig.loop.port.submit(
             object : LoopWork() {
-                override fun run(port: LoopPort) = throw failure
+                override fun run(port: LoopPort<LoopWork, ConnEnd>) = throw failure
 
                 override fun gone(end: ConnEnd) = Unit
             },
@@ -232,10 +233,10 @@ class LoopPassTests {
                     .single(),
                 "the loop stopped and ended its connection, once",
             )
-        assertSame(failure, end.thrown.throwable)
+        assertSame(failure, end.loop.failure)
         rig.loop.port.submit(
             object : LoopWork() {
-                override fun run(port: LoopPort) = Unit
+                override fun run(port: LoopPort<LoopWork, ConnEnd>) = Unit
 
                 override fun gone(end: ConnEnd) {
                     gone++
@@ -350,9 +351,6 @@ private class ScriptedIo : DatagramBatchIo {
     override fun probe(): SocketProbe = SocketProbe.Open
 
     override fun reopen(): Reopened = Reopened.SameEndpoint
-
-    override fun moveTo(bind: com.ditchoom.socket.quic.PathKey): com.ditchoom.socket.quic.core.udp.Moved =
-        com.ditchoom.socket.quic.core.udp.Moved.Unsupported
 
     override fun close(): SocketClosed = SocketClosed
 }

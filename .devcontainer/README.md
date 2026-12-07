@@ -2,7 +2,7 @@
 
 [`Dockerfile`](./Dockerfile) is the **single source of truth** for the native
 toolchain this project's build needs (Rust → quiche → BoringSSL, `cargo-ndk`,
-cross-compilers, `liburing`, JDK 17 + 21). It mirrors the steps in
+cross-compilers, `liburing`, JDK 17 + 21 + 25). It mirrors the steps in
 [`.github/workflows/build-linux.yaml`](../.github/workflows/build-linux.yaml) so
 local dev, Codespaces, and (later) CI can share one definition.
 
@@ -30,10 +30,10 @@ docker run --rm -it -v "$PWD":/workspace -w /workspace ditchoom-socket \
 ```
 
 VS Code / Codespaces: "Reopen in Container" picks up `devcontainer.json`
-(JDK 21 default, cached `~/.gradle` / `~/.konan` / cargo registry volumes).
+(JDK 25 default, cached `~/.gradle` / `~/.konan` / cargo registry volumes).
 
-`JAVA_HOME` defaults to **JDK 21** (required to compile the FFM/Panama quiche
-bindings). JDK 17 is at `/opt/java-17` for the JNI-on-JDK<21 test path.
+`JAVA_HOME` defaults to **JDK 25**, the build's JDK. JDK 21 (`/opt/java-21`) and
+JDK 17 (`/opt/java-17`) are the compatibility test launchers (`-PjvmTestLauncher=21|17`).
 
 ## What builds where (architecture note)
 

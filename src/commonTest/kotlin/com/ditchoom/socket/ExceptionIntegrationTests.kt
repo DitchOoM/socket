@@ -223,11 +223,13 @@ class ExceptionIntegrationTests {
             val connectStarted = TimeSource.Monotonic.markNow()
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds.scaled))
-                    socket.open(
-                        port = server.port(),
-                        hostname = "127.0.0.1",
-                    )
+                    val socket =
+                        ClientSocket.connectTls(
+                            port = server.port(),
+                            hostname = "127.0.0.1",
+                            tls = TlsConfig.Default,
+                            config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds.scaled),
+                        )
                     socket.close()
                     fail("TLS handshake should have failed on non-TLS server")
                 } catch (e: SocketException) {

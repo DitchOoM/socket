@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -10,6 +11,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +36,10 @@ class LinuxClientSocket(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig = TransportConfig(),
 ) : ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
+
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage()
 
@@ -46,7 +52,7 @@ class LinuxClientSocket(
     private val closeRequested = CompletableDeferred<Unit>()
     private var sslCtx: CPointer<SSL_CTX>? = null
     private var ssl: CPointer<SSL>? = null
-    private var currentTlsConfig: TlsConfig = TlsConfig.DEFAULT
+    private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
     /**
      * Cached socket receive buffer size from SO_RCVBUF.
@@ -71,8 +77,8 @@ class LinuxClientSocket(
     ) {
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
-        val tlsConfig = config.tls
-        this.currentTlsConfig = tlsConfig ?: TlsConfig.DEFAULT
+        val tlsConfig = config.handshakeTls
+        this.currentTlsConfig = tlsConfig ?: TlsConfig.Default
 
         try {
             descriptor.adopt(connectUnlessClosed(host, port, timeout))
@@ -238,12 +244,51 @@ class LinuxClientSocket(
             }
         }
 
-        // Attach socket to SSL
-        SSL_set_fd(ssl, fd)
+        val offer = currentTlsConfig.applicationProtocols
+        if (offer.isNotEmpty() && setAlpnOffer(offer) != 0) {
+            throw SSLProtocolException("Failed to configure the ALPN offer $offer")
+        }
+
+        // Attach socket to SSL: its writes send with MSG_NOSIGNAL, so a reset peer is an error, not SIGPIPE.
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, timeout)
+        handshake = TlsHandshake(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
     }
+
+    /** Offers [offer] in ALPN's wire form: each name's UTF-8 octets after one length octet. 0 on success. */
+    private fun setAlpnOffer(offer: List<ApplicationProtocol>): Int =
+        memScoped {
+            var total = 0
+            for (protocol in offer) total += 1 + protocol.octets
+            val wire = allocArray<UByteVar>(total)
+            var at = 0
+            for (protocol in offer) {
+                wire[at++] = protocol.octets.toUByte()
+                memcpy(wire + at, protocol.name.cstr.getPointer(this), protocol.octets.convert())
+                at += protocol.octets
+            }
+            SSL_set_alpn_protos(ssl, wire, total.convert())
+        }
+
+    /** The answer to the offer: the protocol the server picked, which OpenSSL has checked was offered. */
+    private fun alpnSettled(): ProtocolNegotiation =
+        memScoped {
+            val picked = alloc<CPointerVar<UByteVar>>()
+            val length = alloc<UIntVar>()
+            SSL_get0_alpn_selected(ssl, picked.ptr, length.ptr)
+            val octets = length.value.toInt()
+            val name = picked.value
+            if (octets == 0 || name == null) {
+                currentTlsConfig.noneAgreed()
+            } else {
+                val terminated = allocArray<ByteVar>(octets + 1)
+                memcpy(terminated, name, octets.convert())
+                terminated[octets] = 0
+                currentTlsConfig.agreedOn(terminated.toKString())
+            }
+        }
 
     /**
      * Non-blocking TLS handshake using io_uring poll.
@@ -281,6 +326,10 @@ class LinuxClientSocket(
                     waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining)
                 }
                 else -> {
+                    if (ssl_peer_refused_alpn() != 0) {
+                        val detail = getOpenSSLError()
+                        throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
+                    }
                     val errorStr = getOpenSSLError()
                     throw SSLHandshakeFailedException(Exception("SSL handshake failed: $errorStr (error=$error)"))
                 }
@@ -347,10 +396,8 @@ class LinuxClientSocket(
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         if (ssl != null) {
                             handleSslReadError(bytesRead, deadline)
@@ -381,10 +428,8 @@ class LinuxClientSocket(
                         buffer.resetForRead()
                         buffer
                     }
-                    bytesRead == 0 -> {
-                        closeInternal()
-                        throw SocketClosedException.EndOfStream()
-                    }
+                    // The peer's end ends reads only: this side may still write, until it closes.
+                    bytesRead == 0 -> throw SocketClosedException.EndOfStream()
                     else -> {
                         if (ssl != null) {
                             handleSslReadError(bytesRead, deadline)
@@ -467,10 +512,8 @@ class LinuxClientSocket(
             SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
                 throw SocketTimeoutException(TimeoutContext.Read(deadline))
             }
-            SSL_ERROR_ZERO_RETURN -> {
-                closeInternal()
-                throw SocketClosedException.EndOfStream()
-            }
+            // The peer's close_notify ends reads only: this side may still write, until it closes.
+            SSL_ERROR_ZERO_RETURN -> throw SocketClosedException.EndOfStream()
             else -> {
                 throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
             }
@@ -486,7 +529,45 @@ class LinuxClientSocket(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
+    ): BytesWritten =
+        if (ssl == null) {
+            writePacked(buffer, deadline)
+        } else {
+            descriptor.withOpen { fd -> writeOpen(fd, buffer, deadline) }
+        }
+
+    /**
+     * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
+     * in flight leave together in one gathering `sendmsg` (opportunistic packing). Every byte of [buffer] is written.
+     */
+    private val packer: Lazy<PackingWriter> =
+        lazy(LazyThreadSafetyMode.PUBLICATION) {
+            val sink = IoUringGatherSink(descriptor, ::closeInternal)
+            PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
+        }
+
+    private suspend fun writePacked(
+        buffer: ReadBuffer,
+        deadline: Duration,
+    ): BytesWritten {
+        if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
+        val written =
+            if (deadline.isInfinite()) {
+                packer.value.write(buffer)
+            } else {
+                // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4).
+                when (val waited = withinDeadline(deadline) { packer.value.write(buffer) }) {
+                    is WithinDeadline.Completed -> waited.value
+                    WithinDeadline.Expired -> {
+                        closeInternal()
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                    }
+                }
+            }
+        // Moved by the caller that owns the buffer again, only once its bytes were sent.
+        buffer.position(buffer.position() + written)
+        return BytesWritten(written)
+    }
 
     private suspend fun writeOpen(
         fd: Int,
@@ -528,19 +609,17 @@ class LinuxClientSocket(
 
         // Fallback: neither native nor managed access (e.g. a sliced/composite ReadBuffer).
         // Stage into a deterministic native scratch buffer so sslWrite/io_uring
-        // get a pointer without going through a Kotlin-heap ByteArray. Scratch
-        // is freed unconditionally; source position is advanced by the actual
-        // bytes-sent count via handleWriteResult, not by the amount we staged.
+        // get a pointer without going through a Kotlin-heap ByteArray. The source is
+        // read by index and never moved while staging, so a reader of it on another
+        // thread never sees a staged-but-unsent position; its position is advanced
+        // once, by the bytes actually sent, in handleWriteResult. Scratch is freed
+        // unconditionally.
         val scratch = BufferFactory.deterministic().allocate(remaining)
         try {
             val sourcePos = buffer.position()
-            scratch.write(buffer) // consumes `remaining` bytes from source
-            buffer.position(sourcePos) // handleWriteResult will re-advance
-            scratch.resetForRead()
-            val ptr =
-                scratch.nativeMemoryAccess!!
-                    .nativeAddress
-                    .toCPointer<ByteVar>()!!
+            val address = scratch.nativeMemoryAccess!!.nativeAddress.toLong()
+            for (i in 0 until remaining) UnsafeMemory.putByte(address + i, buffer[sourcePos + i])
+            val ptr = address.toCPointer<ByteVar>()!!
             val bytesSent =
                 if (ssl != null) {
                     sslWrite(fd, ptr, remaining, deadline).toLong()
@@ -661,6 +740,27 @@ class LinuxClientSocket(
         return cachedReadBufferSize
     }
 
+    /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
+    internal suspend fun shutdownWrite(): WriteShutdown =
+        descriptor.withOpen { fd ->
+            if (ssl != null) sslSendCloseNotify(fd)
+            if (platform.posix.shutdown(fd, platform.posix.SHUT_WR) != 0) throwSocketException("shutdown")
+            WriteShutdown.Sent
+        }
+
+    /** Sends close_notify, waiting for the socket to take it; the peer's own is not awaited (reads see it). */
+    private suspend fun sslSendCloseNotify(fd: Int) {
+        while (true) {
+            val result = SSL_shutdown(ssl)
+            if (result >= 0) return
+            when (SSL_get_error(ssl, result)) {
+                SSL_ERROR_WANT_WRITE -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLOUT.toShort(), Duration.INFINITE)
+                SSL_ERROR_WANT_READ -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLIN.toShort(), Duration.INFINITE)
+                else -> throw SSLProtocolException("SSL shutdown error: ${getOpenSSLError()}")
+            }
+        }
+    }
+
     /**
      * Refuses further reads and writes and cancels any parked one at once — closing the descriptor alone
      * does not wake a parked recv on Linux ARM64 (issue #83) — and ends a connect still in flight. The
@@ -687,6 +787,7 @@ class LinuxClientSocket(
 
     override suspend fun close() {
         closeInternal()
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
     /**

@@ -30,10 +30,12 @@ class IoUringSocketCountTests {
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { it.close() } }
             try {
                 val withServer = IoUringManager.activeSockets
-                val client = ClientSocket.allocate(TransportConfig.tlsDefault().copy(connectTimeout = 5.seconds))
-                val opened = runCatching { client.open(server.port(), "127.0.0.1") }
+                val opened =
+                    runCatching {
+                        ClientSocket.connectTls(server.port(), "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 5.seconds))
+                    }
+                opened.getOrNull()?.close()
                 assertTrue(opened.isFailure, "a TLS handshake with a server that hangs up must fail")
-                client.close()
                 assertSocketCountReturnsTo(withServer)
             } finally {
                 acceptJob.cancel()

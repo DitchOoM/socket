@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.NextDue
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.PinAnswer
 import com.ditchoom.socket.quic.QuicheApi
@@ -15,7 +16,6 @@ import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.time.ClockBase
 import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.trace.TraceCapture
@@ -110,7 +110,7 @@ class PacingClockMismatchTests {
 
     @Test
     fun theFlightRecordingNamesAMismatchAsATypedError() {
-        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L)
+        val flight = ConnFlight(FlightSize(8), FlightArena(nativeBytes(64)), PathKey(4, 1, 0L, 1L), TraceCapture.Off, 0L, MonotonicClock)
         flight.pacingClockMismatch(Nanos(5 * ms), offsetNanos = -123_456L)
         val seen = ArrayList<TraceEvent>()
 

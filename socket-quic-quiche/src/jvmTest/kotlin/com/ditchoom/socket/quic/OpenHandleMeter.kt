@@ -1,13 +1,10 @@
 package com.ditchoom.socket.quic
 
 import com.sun.management.UnixOperatingSystemMXBean
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -165,30 +162,3 @@ internal fun runMeterCommand(
 private val METER_COMMAND_BUDGET = 20.seconds
 
 private val NULL_INPUT = File(if (System.getProperty("os.name").startsWith("Windows")) "NUL" else "/dev/null")
-
-/**
- * Runs [block] with every QUIC event loop held, so each loop's thread and selector (a few descriptors:
- * kqueue or epoll plus its wakeup pipe) are open from before a descriptor baseline to after it. A
- * connection placed on a loop that was idle would otherwise open them mid-measurement and read as a
- * leak. Those descriptors are bounded by the loop count, not by connections.
- */
-@OptIn(com.ditchoom.socket.udp.InternalDatagramLoopApi::class)
-internal inline fun <T> holdingEveryQuicLoop(block: () -> T): T {
-    val holds = quicLoopGroup.loops.map { it.hold() }
-    try {
-        return block()
-    } finally {
-        holds.forEach { it.release() }
-    }
-}
-
-/**
- * Returns once every QUIC event loop has made a selection that began after this call. A closed channel's
- * descriptor is released by its loop's selector in the selection that follows the close, on the loop's
- * thread, so a descriptor count read straight after `close()` returns can still include it. A loop
- * timer is what guarantees the selection: the loop cannot fire it without selecting first.
- */
-@OptIn(com.ditchoom.socket.udp.InternalDatagramLoopApi::class)
-internal suspend fun everyQuicLoopSelects() {
-    for (loop in quicLoopGroup.loops) withContext(loop) { delay(1.milliseconds) }
-}

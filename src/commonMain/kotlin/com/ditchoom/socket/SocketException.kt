@@ -27,6 +27,7 @@ import kotlin.time.Instant
  * ├── SocketWriteStalledException        — sink reported no progress with bytes pending
  * └── sealed SSLSocketException          — TLS/SSL errors                   (ConnectionFailure)
  *     ├── SSLHandshakeFailedException    — certificate / handshake failure
+ *     ├── NoApplicationProtocolException — the server refused every offered ALPN protocol
  *     └── SSLProtocolException           — other TLS protocol errors
  * ```
  *
@@ -369,6 +370,17 @@ class SSLProtocolException(
     cause: Throwable? = null,
     override val reason: ConnectionFailureReason = ConnectionFailureReason.TlsProtocolMismatch,
 ) : SSLSocketException(message, cause)
+
+/**
+ * The server answered the ALPN offer with a `no_application_protocol` alert (RFC 7301 §3.2): it speaks none of
+ * [offered]. Retrying with the same offer fails the same way.
+ */
+class NoApplicationProtocolException(
+    val offered: List<ApplicationProtocol>,
+    cause: Throwable? = null,
+) : SSLSocketException("The server accepts none of the offered application protocols $offered", cause) {
+    override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsNoApplicationProtocol
+}
 
 /**
  * Leaf-certificate hash pinning (W3C `serverCertificateHashes`) rejected the peer. Thrown by the quiche

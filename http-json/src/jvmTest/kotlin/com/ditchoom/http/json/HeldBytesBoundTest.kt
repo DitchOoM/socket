@@ -1,0 +1,113 @@
+package com.ditchoom.http.json
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
+import com.ditchoom.http.Method
+import com.ditchoom.http.client.Authority
+import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.Route
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.IoTuning
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.sansio.transport
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * [TransportConfig.heldBytes] over a real TCP socket: a streaming handler that stops holds the server back at the bound
+ * (the connection stops reading once that much is held), not at the 64 MiB default; released, it reads the rest whole.
+ */
+class HeldBytesBoundTest {
+    @Test
+    fun aSlowStreamingHandlerStallsReadsAtTheConfiguredHeldBytes() =
+        runBlocking {
+            val bound = 256L * 1024
+            val stalled = stalledAt(tuned.withHeldBytes(bound))
+            // The kernel's buffers (16 KiB each way, as asked) and one read in flight are on top of the bound.
+            assertTrue(stalled <= bound + SLACK, "the server got $stalled bytes out against a $bound byte bound")
+        }
+
+    @Test
+    fun theDefaultBoundLetsTheSameHandlerFallFarBehind() =
+        runBlocking {
+            val stalled = stalledAt(tuned)
+            assertTrue(stalled > 4 * SLACK, "with 64 MiB held the server is not held back at a small bound: $stalled")
+        }
+
+    private val tuned = TransportConfig(io = IoTuning(receiveBuffer = KERNEL_BUFFER, readBufferSize = 16 * 1024))
+
+    /** How far a server writing [SIZE] bytes got while the handler sat on its first piece; then the rest is read. */
+    private suspend fun CoroutineScope.stalledAt(config: TransportConfig): Long {
+        val written = AtomicLong()
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+        val writer =
+            thread {
+                server.accept().use { s ->
+                    s.sendBufferSize = KERNEL_BUFFER
+                    val input = s.getInputStream()
+                    var tail = 0
+                    while (tail != 0x0d0a0d0a) tail = (tail shl 8) or input.read()
+                    val out = s.getOutputStream()
+                    out.write("HTTP/1.1 200 OK\r\ncontent-length: $SIZE\r\n\r\n".encodeToByteArray())
+                    val block = ByteArray(4 * 1024)
+                    while (written.get() < SIZE) {
+                        out.write(block)
+                        written.addAndGet(block.size.toLong())
+                    }
+                    out.flush()
+                }
+            }
+        val http = Http(ClientSocket.transport(server.localPort, "127.0.0.1", config), Authority("127.0.0.1"), BufferFactory.managed())
+        try {
+            val gate = CompletableDeferred<Unit>()
+            var read = 0L
+            val call =
+                async(Dispatchers.Default) {
+                    val ex = http.begin(GET)
+                    ex.path("/")
+                    ex.receiveEach { piece ->
+                        gate.await()
+                        read += piece.remaining()
+                    }
+                }
+            // Stalled once the server makes no progress for a while.
+            var last = -1L
+            while (true) {
+                delay(400)
+                val now = written.get()
+                if (now == last || now >= SIZE) break
+                last = now
+            }
+            val stalled = written.get()
+            gate.complete(Unit)
+            assertIs<CallResult.Ok<Unit>>(call.await())
+            assertEquals(SIZE, read, "released, the handler reads the rest whole")
+            writer.join()
+            return stalled
+        } finally {
+            http.close()
+            server.close()
+        }
+    }
+
+    private companion object {
+        val GET = Route(Method.Get, ReplaySafety.Safe)
+        const val SIZE = 12L * 1024 * 1024
+        const val KERNEL_BUFFER = 16 * 1024
+        const val SLACK = 1024L * 1024
+    }
+}

@@ -83,7 +83,8 @@ object DefaultFallbackPolicy : FallbackPolicy {
             error is SocketConnectionException.Refused -> FallbackVerdict.capability(CacheScope.PerHost)
             error is SocketClosedException.ConnectionReset -> FallbackVerdict.capability(CacheScope.PerHost)
             error is SSLProtocolException ||
-                reason == ConnectionFailureReason.TlsProtocolMismatch ->
+                reason == ConnectionFailureReason.TlsProtocolMismatch ||
+                reason == ConnectionFailureReason.TlsNoApplicationProtocol ->
                 FallbackVerdict.capability(CacheScope.PerHost)
 
             // Transient / ambiguous → fall forward, never poison the cache.

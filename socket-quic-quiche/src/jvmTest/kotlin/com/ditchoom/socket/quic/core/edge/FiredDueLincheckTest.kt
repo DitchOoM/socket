@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.loop.Wanted
 import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.Wanted
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate

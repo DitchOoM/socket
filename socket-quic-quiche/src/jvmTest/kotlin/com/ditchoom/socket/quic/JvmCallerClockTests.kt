@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import java.net.InetSocketAddress
 import kotlin.random.Random
 import kotlin.test.Test
@@ -50,7 +51,7 @@ class JvmCallerClockTests {
         val localAddr = InetSocketAddress("127.0.0.1", 55555)
 
         val config = api.configNew(QUICHE_PROTOCOL_VERSION)
-        val alpn = encodeAlpnList(listOf("test"), bufferFactory)
+        val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), bufferFactory)
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         api.configSetMaxIdleTimeout(config, 1000L) // 1s idle
         alpn.freeNativeMemory()
@@ -60,7 +61,7 @@ class JvmCallerClockTests {
         serverNameBuf.writeString(serverName, Charset.UTF8)
         serverNameBuf.writeByte(0)
         serverNameBuf.resetForRead()
-        val scid = generateScid(bufferFactory, Random(42))
+        val scid = testScid(bufferFactory, Random(42))
         val connectPeer = peerAddr.toNativeSockAddr(bufferFactory)
         val connectLocal = localAddr.toNativeSockAddr(bufferFactory)
 

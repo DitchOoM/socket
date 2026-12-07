@@ -39,23 +39,23 @@ class ConnectAttemptTests {
         assertEquals(SessionEnd.ScopeFailed, established.report.end)
     }
 
-    /** #689: a connection that dies cancels its scope; the session records the death, not a scope failure. */
+    /** A connection that dies under its block: the session records the death, not a scope failure. */
     @Test
     fun aConnectionThatDiedUnderItsScopeEndsConnectionDead() {
         val attempt = ConnectAttempt()
         attempt.established(at = 0.seconds)
 
-        val outcome = attempt.failed(ConnectFailure.Threw("QuicCloseException"), SessionEnd.ConnectionDead, at = 5.minutes)
+        val outcome = attempt.failed(ConnectFailure.NotConnected("IdleTimeout"), SessionEnd.ConnectionDead, at = 5.minutes)
 
         assertEquals(SessionEnd.ConnectionDead, assertIs<AttemptOutcome.Established>(outcome).report.end)
     }
 
-    /** A close during the handshake is still an attempt that never established, whatever the session would have said. */
+    /** A connect that answered no connection is still an attempt that never established, whatever the session would have said. */
     @Test
     fun aCloseBeforeTheHandshakeCompletedIsNeverEstablished() {
-        val outcome = ConnectAttempt().failed(ConnectFailure.Threw("QuicCloseException"), SessionEnd.ConnectionDead, at = 3.seconds)
+        val outcome = ConnectAttempt().failed(ConnectFailure.NotConnected("HandshakeTimedOut"), SessionEnd.ConnectionDead, at = 3.seconds)
 
-        assertEquals(AttemptOutcome.NeverEstablished(ConnectFailure.Threw("QuicCloseException")), outcome)
+        assertEquals(AttemptOutcome.NeverEstablished(ConnectFailure.NotConnected("HandshakeTimedOut")), outcome)
     }
 
     @Test
@@ -98,7 +98,7 @@ class ConnectAttemptTests {
     fun laneTotalsSumIntoTheRun() {
         val v4 =
             AttemptTotals().apply {
-                absorb(ConnectAttempt().failed(ConnectFailure.Threw("QuicCloseException"), SessionEnd.ConnectionDead, 1.seconds))
+                absorb(ConnectAttempt().failed(ConnectFailure.NotConnected("HandshakeTimedOut"), SessionEnd.ConnectionDead, 1.seconds))
             }
         val v6 =
             AttemptTotals().apply {
@@ -113,6 +113,6 @@ class ConnectAttemptTests {
                 add(v6)
             }
 
-        assertEquals("CONNECT-TOTALS attempts=2 established=0 neverEstablished=[QuicCloseException=1,UnresolvedRoute=1]", run.line)
+        assertEquals("CONNECT-TOTALS attempts=2 established=0 neverEstablished=[HandshakeTimedOut=1,UnresolvedRoute=1]", run.line)
     }
 }

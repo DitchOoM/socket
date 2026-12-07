@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.time
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 
 /** Whether anything asked for a wake since the last [WakeSink.reset]. */

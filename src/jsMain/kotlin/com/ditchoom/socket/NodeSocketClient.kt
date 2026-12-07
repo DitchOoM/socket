@@ -6,17 +6,10 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.unwrapFully
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
+import com.ditchoom.socket.io.PackingWriter
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import org.khronos.webgl.Int8Array
-import org.khronos.webgl.Uint8Array
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 /**
@@ -100,8 +93,22 @@ open class NodeSocket(
     internal var isClosed = true
     internal var netSocket: Socket? = null
     internal val incomingMessageChannel = Channel<SocketDataRead<ReadBuffer>>(Channel.UNLIMITED)
+
+    /**
+     * One data event's bytes, queued for the next read; the socket then pauses until a read wants more. Without the
+     * pause Node reads on as fast as the peer sends and the queue grows without bound while nobody reads, and the
+     * peer never sees TCP back-pressure: a caller that stops reading must stop the bytes, not only stop looking.
+     */
+    internal fun received(
+        socket: Socket,
+        buffer: ReadBuffer,
+        length: Int,
+    ) {
+        incomingMessageChannel.trySend(SocketDataRead(buffer, length))
+        socket.pause()
+    }
+
     internal var hadTransmissionError = false
-    private val writeMutex = Mutex()
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
     override val writePolicy: WritePolicy get() = config.writePolicy
@@ -123,24 +130,26 @@ open class NodeSocket(
         // "data" events that fired before a "close" event set isClosed=true.
         // Draining the channel first prevents a race where fast-closing servers
         // (like Autobahn) send a response and close before read() is called.
-        socket.resume()
-        val message =
-            try {
-                withTimeout(timeout) {
-                    try {
-                        incomingMessageChannel.receive()
-                    } catch (e: ClosedReceiveChannelException) {
-                        throw SocketClosedException.General(
-                            "Socket is already closed. transmissionError=$hadTransmissionError",
-                            e,
-                        )
-                    }
+        // Each data event pauses the socket (see [received]): reading takes what is buffered, else lets one more in.
+        if (incomingMessageChannel.isEmpty) socket.resume()
+        // This read's own deadline surfaces as the uniform timeout type (RFC_READ_TIMEOUT_CONTRACT §4.1,
+        // Axis 3); a caller's enclosing timeout stays the caller's cancellation. Node reads are
+        // non-destructive, so the connection stays usable either way.
+        val waited =
+            withinDeadline(timeout) {
+                try {
+                    incomingMessageChannel.receive()
+                } catch (e: ClosedReceiveChannelException) {
+                    throw SocketClosedException.General(
+                        "Socket is already closed. transmissionError=$hadTransmissionError",
+                        e,
+                    )
                 }
-            } catch (e: TimeoutCancellationException) {
-                // withTimeout expiry leaks kotlinx's TimeoutCancellationException; surface the uniform
-                // timeout type instead (RFC_READ_TIMEOUT_CONTRACT §4.1, Axis 3). Node reads are already
-                // non-destructive, so the connection stays usable after this throws.
-                throw SocketTimeoutException(TimeoutContext.Read(timeout), cause = e)
+            }
+        val message =
+            when (waited) {
+                is WithinDeadline.Completed -> waited.value
+                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(timeout))
             }
         if (message.bytesRead < 0) {
             throw SocketClosedException.General(
@@ -148,6 +157,27 @@ open class NodeSocket(
             )
         }
         return message.result
+    }
+
+    /**
+     * Every write on this socket: one goes out at once when the socket is free, and writes that arrive while one is
+     * in flight leave together, corked and flushed as one `writev` (opportunistic packing). Built on the first write.
+     */
+    private var packer: PackingWriter? = null
+    private var packedSocket: Socket? = null
+
+    private fun packerFor(socket: Socket): PackingWriter {
+        packer?.takeIf { packedSocket === socket }?.let { return it }
+        val sink =
+            NodeGatherSink(socket) {
+                cleanSocket(socket)
+                if (netSocket === socket) netSocket = null
+            }
+        return PackingWriter(sink) { cont, result -> cont.resumeWith(result) }.also {
+            sink.writer = it
+            packer = it
+            packedSocket = socket
+        }
     }
 
     override suspend fun write(
@@ -158,62 +188,26 @@ open class NodeSocket(
         if (socket == null || !isOpen) {
             throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
         }
-        val bytesToWrite = buffer.remaining()
-        // unwrapFully traverses any BufferWrapper chain (PooledBuffer,
-        // TrackedSlice, LeakTrackingBuffer, …) so we reach the concrete
-        // JsBuffer regardless of how many decorators sit on top.
-        val unwrapped = buffer.unwrapFully()
-        val dataToWrite =
-            if (unwrapped is JsBuffer) {
-                val array = unwrapped.buffer
-                Uint8Array(array.buffer, array.byteOffset + unwrapped.position(), bytesToWrite)
-            } else {
-                // Non-JsBuffer ReadBuffer (e.g. a sliced/composite ReadBuffer) — at the
-                // Node.js socket.write boundary a materialise-into-Uint8Array
-                // is unavoidable. ByteArray IS Int8Array at runtime on Kotlin/JS,
-                // so the unsafeCast below is zero-copy; the only allocation is
-                // the Int8Array that readByteArray produces.
-                @Suppress("NoByteArrayInProd") // JS platform boundary — no zero-copy path
-                val bytes = buffer.readByteArray(bytesToWrite)
-                buffer.position(buffer.position() - bytesToWrite) // undo readByteArray advance
-                Uint8Array(bytes.unsafeCast<Int8Array>().buffer, 0, bytesToWrite)
-            }
-        // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): Node's socket.write queues into an unbounded
-        // JS-side buffer and returns immediately, so a naive write acknowledges bytes it only *queued*.
-        // Await the write's flush callback instead — it fires when the chunk is actually handed to the
-        // OS, which a peer that isn't draining delays — so the writer suspends on back-pressure rather
-        // than letting bytes pile up. The default WritePolicy.UntilClosed passes an infinite deadline and
-        // simply suspends; an opt-in Bounded(d) bounds the wait.
-        val flushed = CompletableDeferred<Unit>()
-        writeMutex.withLock { socket.write(dataToWrite) { flushed.complete(Unit) } }
-        buffer.position(buffer.position() + bytesToWrite)
-        try {
+        val packer = packerFor(socket)
+        // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
+        // a peer that isn't draining delays, so the writer suspends on back-pressure rather than letting bytes pile
+        // up in Node's unbounded queue. An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (§4).
+        val written =
             if (deadline.isInfinite()) {
-                flushed.await()
+                packer.write(buffer)
             } else {
-                withTimeout(deadline) { flushed.await() }
+                when (val waited = withinDeadline(deadline) { packer.write(buffer) }) {
+                    is WithinDeadline.Completed -> waited.value
+                    WithinDeadline.Expired -> {
+                        cleanSocket(socket)
+                        netSocket = null
+                        throw SocketTimeoutException(TimeoutContext.Write(deadline))
+                    }
+                }
             }
-        } catch (e: TimeoutCancellationException) {
-            // Bounded write-timeout is DESTRUCTIVE (§4): the send buffer is wedged. Tear the socket down
-            // and null it so isOpen is deterministically false, then surface the uniform typed timeout.
-            cleanSocket(socket)
-            netSocket = null
-            throw SocketTimeoutException(TimeoutContext.Write(deadline), cause = e)
-        } catch (e: CancellationException) {
-            // An outer cancel (not the deadline above) while the chunk is still queued: Node holds a
-            // view of the caller's own ArrayBuffer, not a copy, and the caller owns the buffer again
-            // the moment this throws. Left alone, Node flushes the queued tail later from memory the
-            // caller has since reused, and the peer receives the new bytes inside the old message.
-            // Destroying the socket drops the queue before this returns, exactly as the bounded
-            // timeout does and as every JVM cancelled write does (closeOnCancel). A flush that already
-            // completed has nothing queued, so a cancel racing that completion leaves the socket alone.
-            if (!flushed.isCompleted) {
-                cleanSocket(socket)
-                netSocket = null
-            }
-            throw e
-        }
-        return BytesWritten(bytesToWrite)
+        // Moved by the caller that owns the buffer again, only once Node flushed its bytes.
+        buffer.position(buffer.position() + written)
+        return BytesWritten(written)
     }
 
     /**
@@ -226,9 +220,22 @@ open class NodeSocket(
         incomingMessageChannel.close(cause)
     }
 
+    /** Ends our direction (`end()`: close_notify under TLS, then a FIN) after what was written; reads go on. */
+    internal fun shutdownWrite(): WriteShutdown {
+        val socket = netSocket
+        if (socket == null || !isOpen) {
+            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+        }
+        socket.end {}
+        return WriteShutdown.Sent
+    }
+
     fun cleanSocket(socket: Socket) {
         endIncoming(SocketClosedException.General("Socket closed during read"))
         socket.removeAllListeners()
+        // A write still queued fails once more as the socket goes (EPIPE behind a peer's end): reads already have
+        // their cause, and an `error` with no listener would be thrown at the process.
+        socket.on("error") { _ -> }
         socket.end {}
         socket.destroy()
         socket.unref()
@@ -238,6 +245,7 @@ open class NodeSocket(
     override suspend fun close() {
         val socket = netSocket ?: return
         cleanSocket(socket)
+        packer?.close(SocketClosedException.General("Socket is closed"))
     }
 }
 
@@ -245,11 +253,15 @@ class NodeClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : NodeSocket(config),
     ClientToServerSocket {
+    /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
+    internal var handshake: TlsHandshake? = null
+        private set
+
     override suspend fun open(
         port: Int,
         hostname: String?,
     ) {
-        val tls = config.tls
+        val tls = config.handshakeTls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         // Load system CAs when connecting with TLS and certificate verification is enabled
@@ -276,9 +288,24 @@ class NodeClientSocket(
                         rejectUnauthorized = rejectUnauthorized,
                         servername = hostname,
                         ca = caCerts,
+                        alpnProtocols =
+                            tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer ->
+                                Array(offer.size) { offer[it].name }
+                            },
                     )
-                connect(useTls, options, config.connectTimeout)
+                // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
+                options.asDynamic().allowHalfOpen = true
+                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty())
             }
+        if (tls != null) {
+            handshake =
+                try {
+                    nodeHandshake(netSocket, tls)
+                } catch (e: Throwable) {
+                    netSocket.destroy()
+                    throw e
+                }
+        }
         isClosed = false
         this@NodeClientSocket.netSocket = netSocket
         if (config.io.tcpNoDelay == true) {
@@ -289,8 +316,10 @@ class NodeClientSocket(
             val buffer = JsBuffer(result)
             buffer.position(result.length)
             buffer.resetForRead()
-            incomingMessageChannel.trySend(SocketDataRead(buffer, result.length))
+            received(netSocket, buffer, result.length)
         }
+        // The peer's end: reads drain what came before it, then end; this side may still write.
+        netSocket.on("end") { _ -> endIncoming(SocketClosedException.EndOfStream()) }
         netSocket.on("error") { e ->
             hadTransmissionError = true
             endIncoming(wrapNodeError(e, hostname))
@@ -325,4 +354,25 @@ class NodeClientSocket(
             }
         """,
         ) as Int8Array
+}
+
+/**
+ * What [socket]'s completed TLS handshake settled: `alpnProtocol` is the picked name's octets, each as one char,
+ * or `false` for none.
+ */
+private fun nodeHandshake(
+    socket: Socket,
+    tls: TlsConfig,
+): TlsHandshake {
+    val picked = socket.asDynamic().alpnProtocol as? String
+    val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked, ApplicationProtocol::octetString)
+    val version =
+        when (val protocol = socket.asDynamic().getProtocol() as? String) {
+            "TLSv1" -> TlsVersion.Tls10
+            "TLSv1.1" -> TlsVersion.Tls11
+            "TLSv1.2" -> TlsVersion.Tls12
+            "TLSv1.3" -> TlsVersion.Tls13
+            else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+        }
+    return TlsHandshake(negotiation, version)
 }

@@ -79,7 +79,9 @@ open class JvmTlsWriteTests {
     ) : AutoCloseable {
         private val keyStoreDir: File = Files.createTempDirectory("jvm-tls-write").toFile()
         private val serverSocket: SSLServerSocket =
-            serverContext(keyStoreDir).serverSocketFactory.createServerSocket(0) as SSLServerSocket
+            serverContext(
+                keyStoreDir,
+            ).serverSocketFactory.createServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress()) as SSLServerSocket
         private val receivedBytes = CompletableFuture<ByteArray>()
         val port: Int = serverSocket.localPort
 
@@ -107,7 +109,7 @@ open class JvmTlsWriteTests {
          * server has not read yet.
          */
         suspend fun connectClient(writes: suspend (ClientSocket) -> Unit) =
-            ClientSocket.connect(port, LOOPBACK, TransportConfig.tlsInsecure()) { socket ->
+            ClientSocket.connectTls(port, LOOPBACK, TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
                 writes(socket)
                 val ack = socket.readBuffer(10.seconds)
                 assertEquals(ACK.toByte(), ack.readByte())

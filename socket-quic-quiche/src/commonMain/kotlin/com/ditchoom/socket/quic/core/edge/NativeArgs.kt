@@ -3,7 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 
@@ -24,7 +24,7 @@ internal fun nullTerminated(
     factory: BufferFactory,
 ): com.ditchoom.buffer.PlatformBuffer =
     factory.allocate(text.length + 1).apply {
-        writeString(text, Charset.UTF8)
+        writeText(text, Utf8.Strict)
         writeByte(0)
         resetForRead()
     }

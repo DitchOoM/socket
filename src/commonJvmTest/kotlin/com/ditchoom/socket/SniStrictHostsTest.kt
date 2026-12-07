@@ -29,10 +29,11 @@ class SniStrictHostsTest {
     fun handshakeSucceedsAgainstSniStrictHosts() =
         runTestNoTimeSkipping {
             for (host in sniStrictHosts) {
-                ClientSocket.connect(
+                ClientSocket.connectTls(
                     port = 443,
                     hostname = host,
-                    config = TransportConfig.tlsDefault().copy(connectTimeout = 15.seconds),
+                    tls = TlsConfig.Default,
+                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 15.seconds),
                 ) { socket ->
                     assertTrue(socket.isOpen, "TLS handshake should succeed against $host")
                     socket.writeString("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n")

@@ -24,11 +24,10 @@ jobs:
       - uses: actions/checkout@v7
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
-      - name: Set up JDK 21
-        uses: actions/setup-java@v6
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
-          java-version: '21'
+          java-version: '25'
 
       # cache-disabled — see docs.yaml for the full reasoning. This job and docs.yaml are the only
       # NOTE:(merged.yaml now runs on `push` to main rather than pull_request_target; same ref scope, so the reasoning holds.)
@@ -167,9 +166,13 @@ jobs:
           # resolve them (the gap validate-resolution now guards against, having
           # previously only exercised `socket`). Per-module guard: a module missing
           # its Apple .module is simply left Linux-only (no worse than before).
-          # socket-testsuite joined in W7 (RFC_DETERMINISTIC_SIMULATION §8) when it
-          # became a published consumer-facing artifact — the #188 lesson below.
-          for module in socket socket-trace socket-testkit network-monitor socket-udp socket-quic socket-quic-quiche socket-quic-default socket-http3 socket-webtransport socket-testsuite; do
+          # The modules are read from the Apple repo, not listed: a hand-kept list missed
+          # sans-io, sans-io-call and sans-io-testkit when :socket began to depend on them, so
+          # their root .module stayed Linux-only and an iOS consumer of socket failed to resolve
+          # (run 47650379094). Per-target dirs (socket-iosarm64, …) have no Linux root .module
+          # and fall through both guards below.
+          for apple_dir in "$APPLE_BASE"/*/; do
+            module=$(basename "$apple_dir")
             LINUX_MODULE="$LINUX_BASE/$module/$version/$module-$version.module"
             APPLE_MODULE="$APPLE_BASE/$module/$version/$module-$version.module"
             MERGED_MODULE="$MERGED/$module/$version/$module-$version.module"
@@ -305,14 +308,32 @@ jobs:
         uses: actions/checkout@v7
         with:
           # The wrapper too, so validation runs the Gradle this project pins, not the runner's own.
+          # setup-jdk too: its post step runs from the workspace this checkout replaces.
           sparse-checkout: |
             .ci/validate-resolution
+            .github/actions/setup-jdk
             .github/scripts/gradle-retry.sh
             gradle/libs.versions.toml
             gradle/wrapper/
             /gradlew
             .github/scripts/verify-quiche-jvm-natives.sh
+            .github/scripts/assert-windows-abort-reporter.sh
+            .github/scripts/release-entropy-guard.py
+            .github/scripts/release-entropy-lookup.py
           sparse-checkout-cone-mode: false
+
+      # Nothing staged for publication can seed, pin or replace a QUIC endpoint's randomness: no native has
+      # the simulation library's entropy pin (G1), no file has the seeding API's classes (G3), nothing staged
+      # belongs to the simulation module (G4), and the dynamic loader finds no pin in the library the jar
+      # ships for this runner (G2). Each fails closed, and the publish job needs this one.
+      - name: Release entropy guards
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-entropy-guard.py /tmp/maven-local
+          QUIC_JAR="/tmp/maven-local/com/ditchoom/socket-quic-quiche-jvm/${RESOLVED_VERSION}/socket-quic-quiche-jvm-${RESOLVED_VERSION}.jar"
+          mkdir -p /tmp/entropy-lookup
+          unzip -q -o "$QUIC_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
+          python3 .github/scripts/release-entropy-lookup.py /tmp/entropy-lookup/META-INF/native/linux-x64/libquiche.so
 
       # Under gradle-retry.sh: this resolves from Maven Central, whose edge sometimes answers 403 for
       # public artifacts (job 110651316487: the plugin classpath's coroutines + error_prone jars). A
@@ -374,10 +395,11 @@ jobs:
           # Apple klibs sit on Central unreferenced and Apple consumers can't resolve it — exactly
           # how socket-webtransport shipped Apple-broken in 3.6.6..3.6.9 (absent from the loop).
           # Assert, for every module that published an Apple root .module, that every Apple variant
-          # in it survived into the merged root .module. This catches a future module addition that
-          # forgets to extend the merge loop, which the socket-only checks above cannot see.
+          # in it survived into the merged root .module. Both loops read the module set from the
+          # Apple repo, so this checks the merge itself, which the socket-only checks above cannot see.
           APPLE_BASE="/tmp/apple-repo/com/ditchoom"
-          for module in socket socket-trace socket-testkit network-monitor socket-udp socket-quic socket-quic-quiche socket-quic-default socket-http3 socket-webtransport socket-testsuite; do
+          for apple_dir in "$APPLE_BASE"/*/; do
+            module=$(basename "$apple_dir")
             APPLE_MODULE="$APPLE_BASE/$module/${version}/$module-${version}.module"
             MERGED_MODULE="$MERGED/$module/${version}/$module-${version}.module"
             [ -f "$APPLE_MODULE" ] || continue
@@ -451,6 +473,16 @@ jobs:
             echo "FAIL: socket-quic-quiche JVM JAR not found at $QUIC_JAR"
             FAILED=true
           fi
+          # No staged quiche_jni.dll, in any jar, carries the CI-only abort reporter (-DQJ_ABORT_REPORTER).
+          DLL_DIR=$(mktemp -d)
+          while IFS= read -r jar; do
+            while IFS= read -r entry; do
+              dll="$DLL_DIR/$(basename "$jar")-$(basename "$entry")"
+              unzip -p "$jar" "$entry" > "$dll"
+              .github/scripts/assert-windows-abort-reporter.sh absent "$dll" || FAILED=true
+            done < <(unzip -Z1 "$jar" | grep 'quiche_jni\.dll$' || true)
+          done < <(find /tmp/maven-local -name '*.jar')
+          rm -rf "$DLL_DIR"
 
           # ── 6. Signing coverage — detect uncovered file types ──
           SIGNED_EXTENSIONS="jar klib pom module aar json"
@@ -474,7 +506,7 @@ jobs:
           echo "=== ALL VALIDATIONS PASSED ==="
 
   # The published JVM jar as a Windows user resolves it, from the merged repo `validate` just checked: the
-  # HTTP/3 loopback smoke on JDK 21 with the multi-release classes on (FFM, what every JDK 21+ consumer
+  # HTTP/3 loopback smoke on JDK 21 (a consumer's JDK, not the build's) with the multi-release classes on (FFM, what every JDK 21+ consumer
   # gets) and with them off (JNI, what a JDK < 21 consumer gets). On the release path this gates publish.
   windows-consumer:
     name: "Windows consumer (JVM ${{ matrix.backend }})"
@@ -500,11 +532,30 @@ jobs:
           [ -n "$version" ] || { echo "::error::No socket version in the merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=$version" >> "$GITHUB_ENV"
           echo "MERGED_REPO=$(cygpath -m "$PWD/maven-local-merged")" >> "$GITHUB_ENV"
-      - uses: actions/setup-java@v6
+      - uses: ./.github/actions/setup-jdk
         with:
-          distribution: 'zulu'
           java-version: '21'
       - name: HTTP/3 loopback against the published jar
         run: |
           ./gradlew -p .ci/consumer-smoke jvmTest --tests LoopbackSmokeTest \
             -PsocketVersion="$RESOLVED_VERSION" -PmavenRepoPath="$MERGED_REPO" -PsmokeBackend=${{ matrix.backend }} --no-daemon
+      # A test JVM that died leaves only "exit value N" above; the phase markers and a native abort's frames are
+      # in the log, and a JVM crash's hs_err file is printed here and kept with the test results.
+      - name: Print the test JVM's crash file
+        if: failure()
+        run: |
+          shopt -s nullglob
+          crashes=(.ci/consumer-smoke/build/jvm-crash/hs_err_pid*.log)
+          [ ${#crashes[@]} -gt 0 ] || { echo "No hs_err file: the test JVM did not end in the JVM's own crash handler."; exit 0; }
+          for crash in "${crashes[@]}"; do echo "=== $crash"; cat "$crash"; done
+      - name: Keep the test JVM's evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-consumer-${{ matrix.backend }}-evidence
+          path: |
+            .ci/consumer-smoke/build/jvm-crash
+            .ci/consumer-smoke/build/test-results
+            .ci/consumer-smoke/build/reports/tests
+          if-no-files-found: ignore
+          retention-days: 14

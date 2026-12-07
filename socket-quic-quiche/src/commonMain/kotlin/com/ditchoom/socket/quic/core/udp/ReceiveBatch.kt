@@ -27,6 +27,26 @@ internal class ReceiveBatch(
     /** A buffer to receive the next datagram into, or [Taken.Empty] when the batch is full or the pool is empty. */
     fun take(): Taken = if (held.size == limits.maxDatagrams) Taken.Empty else pool.tryTake()
 
+    /**
+     * A buffer to copy the next datagram into, for an io with no receive records of its own: from the pool, else from a
+     * slot a native socket armed, which its next arm refills. [Taken.Empty] only when the batch is full.
+     */
+    fun takeToCopyInto(): Taken {
+        val taken = take()
+        return if (taken is ReceiveBuffer || held.size == limits.maxDatagrams) taken else slots.takeArmed()
+    }
+
+    /** Datagrams larger than a slot received since [takeTruncated]: dropped, never handed up. */
+    private var truncated = 0
+
+    /** A datagram larger than a slot arrived; its bytes are not the datagram's, so it is dropped and counted. */
+    fun truncated() {
+        truncated++
+    }
+
+    /** The datagrams [truncated] since the last call. */
+    fun takeTruncated(): Int = truncated.also { truncated = 0 }
+
     /** A buffer from [take] that received nothing. */
     fun giveBack(buffer: ReceiveBuffer) = pool.give(buffer)
 

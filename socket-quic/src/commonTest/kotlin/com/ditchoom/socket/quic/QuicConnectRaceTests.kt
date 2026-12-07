@@ -1,14 +1,15 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,28 +81,23 @@ class QuicConnectRaceTests {
     /** One connection the scripted engine minted, so the script can tell it was closed. */
     private class Dialled(
         val endpoint: QuicEndpoint,
-        private val delegate: MockQuicConnection = MockQuicConnection(),
-    ) : QuicConnection by delegate {
+    ) {
         var closeCalls = 0
             private set
 
-        override suspend fun close(error: QuicError) {
+        fun close() {
             closeCalls++
-            delegate.close(error)
         }
     }
 
     /**
-     * A [QuicEngine] whose single-endpoint connect answers from [answers], recording when each first
+     * An engine whose single-endpoint connect answers from [answers], recording when each first
      * flight left, which identity it was dialled for, and every connection it minted.
      */
     private class ScriptedEngine(
         private val scope: TestScope,
         private val answers: Map<QuicEndpoint, Answer>,
-    ) : QuicEngine {
-        override val capabilities =
-            EngineCapabilities(supportsMigration = false, supportsDatagrams = false, supportsServer = false)
-
+    ) {
         val startedAt = ArrayList<Long>()
         val dialled = ArrayList<QuicEndpoint>()
         val identities = ArrayList<String>()
@@ -110,14 +106,22 @@ class QuicConnectRaceTests {
         /** Connections the engine minted that nothing has closed — zero except the winner, always. */
         fun open(): List<QuicEndpoint> = minted.filter { it.closeCalls == 0 }.map { it.endpoint }
 
-        override suspend fun connect(
-            binding: QuicClientBinding,
-            endpoint: QuicEndpoint,
-            serverName: String,
+        /** The racer over this engine's single-endpoint connect. */
+        suspend fun connectRacing(
+            peer: QuicPeer,
             quicOptions: QuicOptions,
             transport: TransportConfig,
             timeout: Duration,
-        ): QuicConnection {
+        ): QuicRacedConnect<Dialled> =
+            peer.raceCandidates(transport, close = { late: Dialled -> late.close() }) { endpoint ->
+                connect(endpoint, peer.serverName, quicOptions)
+            }
+
+        private suspend fun connect(
+            endpoint: QuicEndpoint,
+            serverName: String,
+            quicOptions: QuicOptions,
+        ): Dialled {
             startedAt += scope.testScheduler.currentTime
             dialled += endpoint
             identities += serverName
@@ -126,45 +130,42 @@ class QuicConnectRaceTests {
                 is Answer.Fails -> {
                     delay(answer.after)
                     throw QuicCloseException(
-                        QuicCloseReason.ByLocal(QuicError.ConnectionRefused),
-                        "no QUIC endpoint at $endpoint",
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.InternalError("no QUIC endpoint at $endpoint")),
+                        QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
                 is Answer.Completes -> delay(answer.after)
                 is Answer.CompletesRegardless -> withContext(NonCancellable) { delay(answer.after) }
                 Answer.RefusesTheArguments ->
-                    throw EarlyDataProtocolNotOfferedException("resume-proto", quicOptions.alpnProtocols)
+                    throw QuicRefusedException(
+                        QuicRefusal.Option.EarlyData.ProtocolNotOffered(
+                            ApplicationProtocol("resume-proto"),
+                            quicOptions.applicationProtocols,
+                        ),
+                    )
                 is Answer.RejectsTheCertificate -> {
                     delay(answer.after)
                     // unknown_ca (48), exactly as quiche reports a TLS alert through a CRYPTO_ERROR.
                     throw QuicCloseException(
-                        QuicCloseReason.ByLocal(QuicError.CryptoError(48)),
-                        "the peer's certificate is not trusted",
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(48)),
+                        QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
             }
             return Dialled(endpoint).also { minted += it }
         }
-
-        override suspend fun bind(
-            binding: QuicPortBinding,
-            tlsConfig: QuicTlsConfig,
-            quicOptions: QuicOptions,
-            timeout: Duration,
-        ): QuicServer = throw UnsupportedOperationException("the racer never binds")
     }
 
-    private val options = QuicOptions(alpnProtocols = listOf("race"))
+    private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("race")))
 
     private suspend fun TestScope.race(
         vararg script: Pair<QuicEndpoint, Answer>,
         pacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
         serverName: String = "peer.example",
-    ): Pair<QuicRacedConnect, ScriptedEngine> {
+    ): Pair<QuicRacedConnect<Dialled>, ScriptedEngine> {
         val engine = ScriptedEngine(this, script.toMap())
         val peer = QuicPeer.Candidates(script.map { it.first }, serverName)
         return engine.connectRacing(
-            QuicClientBinding.OwnSocket,
             peer,
             options,
             TransportConfig(connectPacing = pacing),
@@ -174,7 +175,7 @@ class QuicConnectRaceTests {
 
     private fun assertNothingLeaked(
         engine: ScriptedEngine,
-        winner: QuicRacedConnect,
+        winner: QuicRacedConnect<Dialled>,
     ) {
         val expected = listOf((winner.candidateRace as QuicCandidateRace.Raced).winner)
         assertEquals(
@@ -187,7 +188,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aBlackholedFirstCandidateCostsOneAttemptDelayNotAConnectTimeout() =
-        runTest {
+        recordedTest {
             val dark = v6(1)
             val live = v4(2)
             val (connection, engine) = race(dark to Answer.Silent, live to Answer.Completes(120.milliseconds))
@@ -208,7 +209,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aDarkIpv4CandidateCostsTheSameAsADarkIpv6One() =
-        runTest {
+        recordedTest {
             val dark = v4(1)
             val live = v6(2)
             val (connection, engine) = race(dark to Answer.Silent, live to Answer.Completes(120.milliseconds))
@@ -220,7 +221,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aFailingCandidateStartsTheNextAtOnceRatherThanAfterTheDelay() =
-        runTest {
+        recordedTest {
             val (connection, engine) =
                 race(v4(1) to Answer.Fails(40.milliseconds), v6(2) to Answer.Completes(120.milliseconds))
 
@@ -231,7 +232,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun everyCandidateIsDialledForTheOnePeerIdentityAndNeverForItsAddress() =
-        runTest {
+        recordedTest {
             val (connection, engine) =
                 race(
                     v6(1) to Answer.Silent,
@@ -251,7 +252,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aCandidateThatCompletesAfterTheRaceIsDecidedIsClosedAndReportedAsLate() =
-        runTest {
+        recordedTest {
             val late = v6(1)
             val live = v4(2)
             val (connection, engine) =
@@ -269,7 +270,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aCandidateThePacerNeverReachedIsReportedAsNeverAttempted() =
-        runTest {
+        recordedTest {
             val fast = v6(1)
             val untouched = v4(2)
             val (connection, engine) = race(fast to Answer.Completes(120.milliseconds), untouched to Answer.Silent)
@@ -284,7 +285,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun simultaneousPacingSendsEveryCandidatesFirstFlightAtOnce() =
-        runTest {
+        recordedTest {
             val (connection, engine) =
                 race(
                     v6(1) to Answer.Silent,
@@ -305,7 +306,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aRejectedCertificateEndsTheRaceInsteadOfBeingRetriedAtEveryAddress() =
-        runTest {
+        recordedTest {
             val engine =
                 ScriptedEngine(
                     this,
@@ -317,7 +318,6 @@ class QuicConnectRaceTests {
             val thrown =
                 assertFailsWith<QuicCloseException> {
                     engine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
                         TransportConfig(connectPacing = ConnectPacing.Staggered(250.milliseconds)),
@@ -325,7 +325,7 @@ class QuicConnectRaceTests {
                     )
                 }
 
-            assertEquals(QuicCloseReason.ByLocal(QuicError.CryptoError(48)), thrown.closeReason)
+            assertEquals(QuicError.CryptoError(48), thrown.quicError)
             assertEquals(
                 listOf(0L),
                 engine.startedAt,
@@ -337,15 +337,14 @@ class QuicConnectRaceTests {
 
     @Test
     fun aConnectRefusedForItsOwnArgumentsEndsTheRaceAtTheFirstCandidate() =
-        runTest {
+        recordedTest {
             val engine =
                 ScriptedEngine(
                     this,
                     mapOf(v6(1) to Answer.RefusesTheArguments, v4(2) to Answer.Completes(10.milliseconds)),
                 )
-            assertFailsWith<EarlyDataProtocolNotOfferedException> {
+            assertFailsWith<QuicRefusedException> {
                 engine.connectRacing(
-                    QuicClientBinding.OwnSocket,
                     QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                     options,
                     TransportConfig(),
@@ -365,12 +364,11 @@ class QuicConnectRaceTests {
 
     @Test
     fun aSingleCandidateIsUnopposedRatherThanARaceWithNoLosers() =
-        runTest {
+        recordedTest {
             val only = v4(1)
             val engine = ScriptedEngine(this, mapOf(only to Answer.Completes(120.milliseconds)))
             val connection =
                 engine.connectRacing(
-                    QuicClientBinding.OwnSocket,
                     QuicPeer.Candidates(listOf(only), "peer.example"),
                     options,
                     TransportConfig(),
@@ -383,7 +381,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun aRaceEveryCandidateLosesReportsTheLastFailure() =
-        runTest {
+        recordedTest {
             val engine =
                 ScriptedEngine(
                     this,
@@ -392,7 +390,6 @@ class QuicConnectRaceTests {
             val thrown =
                 assertFailsWith<QuicCloseException> {
                     engine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
                         TransportConfig(),
@@ -406,7 +403,7 @@ class QuicConnectRaceTests {
 
     @Test
     fun twoPeersRacingEachOthersCandidateSetsBothConnectWithoutLeavingAnythingOpen() =
-        runTest {
+        recordedTest {
             // Each peer publishes three candidates and only the third works — a global address its NAT
             // does not carry, a stale server-reflexive pair, and the one that answers.
             fun candidatesOf(n: Int) = listOf(v6(n), v4(n), v4(n + 10, port = 4433))
@@ -428,7 +425,6 @@ class QuicConnectRaceTests {
             val a =
                 async {
                     aliceEngine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(bob, "bob"),
                         options,
                         config,
@@ -438,7 +434,6 @@ class QuicConnectRaceTests {
             val b =
                 async {
                     bobEngine.connectRacing(
-                        QuicClientBinding.OwnSocket,
                         QuicPeer.Candidates(alice, "alice"),
                         options,
                         config,

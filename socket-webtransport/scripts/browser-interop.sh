@@ -5,7 +5,7 @@
 # both browser backends' reset → neutral-exception mapping is exercised, not just compile-checked. The
 # harness binds an ephemeral port and writes its config
 # (url + leaf SHA-256) to build/wt-interop/config.properties; generateBrowserInteropConfig bakes that
-# into the compiled test. Requires JAVA_HOME=<JDK21> and Chrome on PATH (or set CHROME_BIN).
+# into the compiled test. Requires JAVA_HOME=<JDK 25> and Chrome on PATH (or set CHROME_BIN).
 #
 # The server build runs with --no-daemon (its own JVM, so it can block on the stop file without holding
 # the shared Gradle daemon that jsBrowserTest needs). A stop file ends it; an EXIT trap always cleans up.
@@ -13,7 +13,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
-: "${JAVA_HOME:?set JAVA_HOME to a JDK 21 (e.g. the provisioned Temurin 21)}"
+: "${JAVA_HOME:?set JAVA_HOME to a JDK 25, the build's JDK}"
 
 WORK="$ROOT/socket-webtransport/build/wt-interop"
 CFG="$WORK/config.properties"

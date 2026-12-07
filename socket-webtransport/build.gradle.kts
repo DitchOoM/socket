@@ -48,19 +48,15 @@ repositories {
 // Linux-native only on Linux — both modules must expose the same per-host target set or the
 // :socket-http3 dependency fails to resolve.
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
         publishLibraryVariants("release")
     }
     jvm {
-        // Java 17 bytecode, the JVM floor shared by every module (the toolchain is 21).
+        // Java 17 bytecode, the JVM floor shared by every module; the root build adds -Xjdk-release to match.
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
-        // -Xjdk-release=17 limits the visible JDK API to 17 on the main compilation. See :socket-http3.
-        compilations.named("main").configure {
-            compileTaskProvider.configure { compilerOptions.freeCompilerArgs.add("-Xjdk-release=17") }
-        }
     }
     js {
         browser {
@@ -148,6 +144,8 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
+            // recordedTest: a failing test writes and names its connections' flight recordings.
+            implementation(project(":socket-testkit"))
         }
 
         // --- The split (see the module comment above) ---
@@ -189,6 +187,8 @@ kotlin {
         // would break the browser test compilations. The Jvm*/Linux* subclasses live in those source
         // sets and supply testTlsConfig + wrapTestBody.
         jvmTest.dependencies {
+            // recordedTest / recordedBlocking dump every coroutine of a failed test through DebugProbes when it is on the classpath.
+            implementation(libs.kotlinx.coroutines.debug)
             implementation(project(":socket-testsuite"))
         }
         if (linuxTargets) {
@@ -212,19 +212,6 @@ kotlin {
                 dependencies {
                     implementation(project(":socket-testsuite"))
                 }
-            }
-        }
-        // Android instrumented (on-device) WebTransport conformance. Android runs the same quiche backing
-        // as JVM; the quiche JNI `.so` is merged into the test APK transitively from :socket-quic-quiche's
-        // androidMain/jniLibs. androidInstrumentedTest does NOT dependsOn commonTest, so the suite +
-        // coroutines-test must be pulled in explicitly here (mirrors :socket-quic-quiche).
-        val androidInstrumentedTest by getting {
-            dependencies {
-                implementation(kotlin("test"))
-                implementation(libs.kotlinx.coroutines.test)
-                implementation("androidx.test:runner:1.7.0")
-                implementation("androidx.test.ext:junit:1.3.0")
-                implementation(project(":socket-testsuite"))
             }
         }
     }
@@ -435,19 +422,6 @@ if (project.hasProperty("wtBrowserInterop")) {
     }
     tasks.named("compileTestKotlinJs") { dependsOn(generateBrowserInteropConfig) }
     tasks.named("compileTestKotlinWasmJs") { dependsOn(generateBrowserInteropConfig) }
-    // ktlint over the js/wasmJs test source sets reads the generated srcDir (even though the file is
-    // excluded from linting), so declare the producer dependency to avoid Gradle's implicit-dependency
-    // validation error.
-    tasks
-        .matching {
-            it.name in
-                setOf(
-                    "runKtlintCheckOverJsTestSourceSet",
-                    "runKtlintFormatOverJsTestSourceSet",
-                    "runKtlintCheckOverWasmJsTestSourceSet",
-                    "runKtlintFormatOverWasmJsTestSourceSet",
-                )
-        }.configureEach { dependsOn(generateBrowserInteropConfig) }
 }
 
 // --- Publishing ---

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ditchoom.socket.RetryTests" tests="1" skipped="0" failures="0" errors="0" time="0.9">
+  <testcase name="sometimes" classname="com.ditchoom.socket.RetryTests" time="0.9">
+    <flakyFailure message="first attempt" type="java.lang.AssertionError">java.lang.AssertionError: first attempt</flakyFailure>
+  </testcase>
+</testsuite>

@@ -39,6 +39,14 @@ nw_connection_t _Nullable nw_udp_create_dont_fragment(
     const char * _Nonnull host,
     const char * _Nonnull port);
 
+// nw_udp_create_dont_fragment, and the connection may only use an interface of [interface_type]
+// (nw_parameters_set_required_interface_type; nw_interface_type_t: 1=wifi, 2=cellular). With no such interface NW parks
+// it `waiting` on an unsatisfied path.
+nw_connection_t _Nullable nw_udp_create_dont_fragment_requiring(
+    const char * _Nonnull host,
+    const char * _Nonnull port,
+    int32_t interface_type);
+
 // nw_udp_create, but the connection may only use an interface of [interface_type] (nw_interface_type_t:
 // 1=wifi, 2=cellular). With no such interface NW parks it `waiting` on an unsatisfied path.
 nw_connection_t _Nullable nw_udp_create_requiring(

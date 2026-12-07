@@ -16,7 +16,7 @@ import kotlin.system.exitProcess
  * from inside the namespace: a `RTMGRP_LINK` event that wakes the monitor's recv loop and drops eth-a's
  * default route, leaving `eth-b` as the sole default. The `networkId` flow must flip to `eth-b`.
  *
- * A plain `main()` (not a JUnit test) so the harness can exec it under a JDK 21 `java` inside
+ * A plain `main()` (not a JUnit test) so the harness can exec it under a JDK 21+ `java` inside
  * `unshare -rnm`, exit code = pass/fail. Self-skips unless `NETMON_REACT_PRIMARY` is set.
  */
 private fun rEnv(name: String): String? = System.getenv(name)?.takeIf { it.isNotEmpty() }

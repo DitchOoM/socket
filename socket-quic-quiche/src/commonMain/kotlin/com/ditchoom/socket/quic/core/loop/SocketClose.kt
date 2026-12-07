@@ -1,12 +1,14 @@
 package com.ditchoom.socket.quic.core.loop
 
-import com.ditchoom.socket.quic.DeadlineNode
+import com.ditchoom.socket.loop.DeadlineNode
+import com.ditchoom.socket.loop.LoopPort
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.sched.Closer
-import com.ditchoom.socket.quic.core.sched.LoopPort
+import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.sched.Shutdown
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import kotlinx.coroutines.Runnable
 
@@ -44,7 +46,7 @@ internal class SocketClose(
      */
     fun ask(
         now: Nanos,
-        port: LoopPort,
+        port: LoopPort<LoopWork, ConnEnd>,
     ): Shutdown =
         when (val wait = lanes) {
             is LaneWait.NotAsked -> {

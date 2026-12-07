@@ -79,6 +79,11 @@ sealed interface ConnectionFailureReason {
         override val description get() = "TLS protocol mismatch (plaintext peer or record error)"
     }
 
+    /** The server accepts none of the application protocols the client offered (RFC 7301 §3.2). */
+    data object TlsNoApplicationProtocol : ConnectionFailureReason {
+        override val description get() = "Server accepts none of the offered application protocols"
+    }
+
     /** The platform could not allocate memory to establish the connection (ENOMEM / equivalent). */
     data object OutOfMemory : ConnectionFailureReason {
         override val description get() = "Out of memory establishing connection"

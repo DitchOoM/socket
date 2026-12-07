@@ -56,6 +56,131 @@
 #define JNIEXPORT __declspec(dllexport)
 #endif
 
+/* Windows: abort() ends the process with exit code 3 and prints nothing, from this DLL's msvcrt (BoringSSL
+ * aborts on a freed object's refcount, for one) and from the JVM's UCRT alike, so a test JVM that dies
+ * there says only "exit value 3". While this DLL is loaded, an abort first writes its thread and native
+ * frames to stderr, each as module+offset and the nearest name the module exports (this DLL exports all of
+ * quiche's and BoringSSL's). Nothing runs unless abort does.
+ * CI diagnostic only: compiled when QJ_ABORT_REPORTER is defined, which build-linux.yaml does for the DLL its
+ * Windows test lanes load and never for the published one (.github/scripts/assert-windows-abort-reporter.sh
+ * checks both). */
+#if defined(_WIN32) && defined(QJ_ABORT_REPORTER)
+#include <signal.h>
+
+typedef void (__cdecl *qj_signal_handler)(int);
+typedef qj_signal_handler (__cdecl *qj_signal_fn)(int, qj_signal_handler);
+
+static qj_signal_handler qj_prior_msvcrt_abort = SIG_DFL;
+static qj_signal_handler qj_prior_ucrt_abort = SIG_DFL;
+
+static void qj_err(const char *text, DWORD length) {
+    DWORD written;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), text, length, &written, NULL);
+}
+
+static void qj_err_str(const char *text) { qj_err(text, (DWORD)strlen(text)); }
+
+static void qj_err_hex(unsigned long long value) {
+    char digits[20];
+    int at = (int)sizeof(digits);
+    do {
+        digits[--at] = "0123456789abcdef"[value & 0xF];
+        value >>= 4;
+    } while (value != 0);
+    digits[--at] = 'x';
+    digits[--at] = '0';
+    qj_err(digits + at, (DWORD)(sizeof(digits) - at));
+}
+
+/* The exported name at or below [rva] in [module]'s export table, NULL when none is; its distance in [distance]. */
+static const char *qj_nearest_export(HMODULE module, DWORD rva, DWORD *distance) {
+    const BYTE *base = (const BYTE *)module;
+    const IMAGE_NT_HEADERS *nt = (const IMAGE_NT_HEADERS *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY *table = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (table->VirtualAddress == 0) return NULL;
+    const IMAGE_EXPORT_DIRECTORY *exports = (const IMAGE_EXPORT_DIRECTORY *)(base + table->VirtualAddress);
+    const DWORD *names = (const DWORD *)(base + exports->AddressOfNames);
+    const WORD *ordinals = (const WORD *)(base + exports->AddressOfNameOrdinals);
+    const DWORD *functions = (const DWORD *)(base + exports->AddressOfFunctions);
+    const char *nearest = NULL;
+    DWORD nearest_rva = 0;
+    for (DWORD i = 0; i < exports->NumberOfNames; i++) {
+        DWORD function = functions[ordinals[i]];
+        if (function <= rva && function >= nearest_rva) {
+            nearest = (const char *)(base + names[i]);
+            nearest_rva = function;
+        }
+    }
+    *distance = rva - nearest_rva;
+    return nearest;
+}
+
+static void qj_report_abort(const char *runtime) {
+    void *frames[64];
+    WORD count = RtlCaptureStackBackTrace(1, 64, frames, NULL);
+    qj_err_str("\nquiche_jni: abort() via ");
+    qj_err_str(runtime);
+    qj_err_str(" on thread ");
+    qj_err_hex(GetCurrentThreadId());
+    qj_err_str("; native frames as module+offset (nearest export+distance):\n");
+    for (WORD i = 0; i < count; i++) {
+        HMODULE module = NULL;
+        char path[MAX_PATH] = "?";
+        if (!GetModuleHandleExA(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                (LPCSTR)frames[i], &module)) {
+            qj_err_str("  ?+");
+            qj_err_hex((unsigned long long)(uintptr_t)frames[i]);
+            qj_err_str("\n");
+            continue;
+        }
+        GetModuleFileNameA(module, path, MAX_PATH);
+        const char *name = strrchr(path, '\\');
+        DWORD rva = (DWORD)((uintptr_t)frames[i] - (uintptr_t)module);
+        DWORD distance = 0;
+        const char *nearest = qj_nearest_export(module, rva, &distance);
+        qj_err_str("  ");
+        qj_err_str(name != NULL ? name + 1 : path);
+        qj_err_str("+");
+        qj_err_hex(rva);
+        if (nearest != NULL) {
+            qj_err_str(" (");
+            qj_err_str(nearest);
+            qj_err_str("+");
+            qj_err_hex(distance);
+            qj_err_str(")");
+        }
+        qj_err_str("\n");
+    }
+}
+
+static void qj_chain(qj_signal_handler prior, int sig) {
+    if (prior != SIG_DFL && prior != SIG_IGN && prior != SIG_ERR) prior(sig);
+}
+
+static void __cdecl qj_on_msvcrt_abort(int sig) {
+    qj_report_abort("this DLL's C runtime");
+    qj_chain(qj_prior_msvcrt_abort, sig);
+}
+
+static void __cdecl qj_on_ucrt_abort(int sig) {
+    qj_report_abort("ucrtbase, the JVM's C runtime");
+    qj_chain(qj_prior_ucrt_abort, sig);
+}
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
+    (void)instance;
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH) {
+        qj_prior_msvcrt_abort = signal(SIGABRT, qj_on_msvcrt_abort);
+        HMODULE ucrt = GetModuleHandleA("ucrtbase.dll");
+        qj_signal_fn ucrt_signal = ucrt != NULL ? (qj_signal_fn)(void (*)(void))GetProcAddress(ucrt, "signal") : NULL;
+        if (ucrt_signal != NULL) qj_prior_ucrt_abort = ucrt_signal(SIGABRT, qj_on_ucrt_abort);
+    }
+    return TRUE;
+}
+#endif /* _WIN32 && QJ_ABORT_REPORTER */
+
 /* Package: com.ditchoom.socket.quic */
 /* Class: JniQuicheApi */
 
@@ -190,6 +315,13 @@ JNIEXPORT jint JNICALL JNI_FN(nConfigSetTicketKey)(
         (quiche_config *)(uintptr_t)config,
         (const uint8_t *)(uintptr_t)key_addr,
         (size_t)key_len);
+}
+
+JNIEXPORT void JNICALL JNI_FN(nConfigSetStatelessResetToken)(
+    JNIEnv *env, jclass cls, jlong config, jlong token_addr) {
+    quiche_config_set_stateless_reset_token(
+        (quiche_config *)(uintptr_t)config,
+        (const uint8_t *)(uintptr_t)token_addr);
 }
 
 JNIEXPORT void JNICALL JNI_FN(nConfigGrease)(
@@ -387,7 +519,7 @@ JNIEXPORT jint JNICALL JNI_FN(nConnSourceId)(
  * Returns JNI_FALSE when no close frame applies (still open / we closed first). On JNI_TRUE
  * it writes out[0]=is_app (1/0) and out[1]=code (the uint64 wire code, reinterpreted as jlong)
  * so JniQuicheApi can map it to QuicError.ApplicationError vs QuicError.fromTransportCode.
- * Mirrors FfmQuicheApi.readConnError; the reason string is intentionally ignored (errors stay typed).
+ * Mirrors FfmQuicheApi.readConnError; the peer's reason phrase is read by nConnPeerClose.
  */
 JNIEXPORT jboolean JNICALL JNI_FN(nConnError)(
     JNIEnv *env, jclass cls, jlong conn, jboolean peer, jlongArray out) {
@@ -403,6 +535,34 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConnError)(
     vals[0] = (jlong)(is_app ? 1 : 0);
     vals[1] = (jlong)code;
     (*env)->SetLongArrayRegion(env, out, 0, 2, vals);
+    return JNI_TRUE;
+}
+
+/*
+ * What the peer's CONNECTION_CLOSE said besides its code. JNI_FALSE while the peer has not closed. On JNI_TRUE the
+ * first reason_cap bytes of its reason phrase are copied to reason_out, and out[0] = is_app (1/0), out[1] = its code,
+ * out[2] = 1 when it named a frame type, out[3] = that type, out[4] = the phrase's whole length. A contract with
+ * JniQuicheApi.connPeerClose.
+ */
+JNIEXPORT jboolean JNICALL JNI_FN(nConnPeerClose)(
+    JNIEnv *env, jclass cls, jlong conn, jlong reason_out, jint reason_cap, jlongArray out) {
+    bool is_app = false;
+    uint64_t code = 0;
+    const uint8_t *reason = NULL;
+    size_t reason_len = 0;
+    const quiche_conn *c = (const quiche_conn *)(uintptr_t)conn;
+    if (!quiche_conn_peer_error(c, &is_app, &code, &reason, &reason_len)) return JNI_FALSE;
+    size_t copied = reason_len < (size_t)reason_cap ? reason_len : (size_t)reason_cap;
+    if (copied > 0) memcpy((void *)(uintptr_t)reason_out, reason, copied);
+    uint64_t frame_type = 0;
+    bool named = quiche_conn_peer_close_frame_type(c, &frame_type) && frame_type != 0;
+    jlong vals[5];
+    vals[0] = (jlong)(is_app ? 1 : 0);
+    vals[1] = (jlong)code;
+    vals[2] = (jlong)(named ? 1 : 0);
+    vals[3] = (jlong)frame_type;
+    vals[4] = (jlong)reason_len;
+    (*env)->SetLongArrayRegion(env, out, 0, 5, vals);
     return JNI_TRUE;
 }
 
@@ -472,6 +632,22 @@ JNIEXPORT jint JNICALL JNI_FN(nConnPathStats)(
 }
 
 /*
+ * nConnActivePathProbes: the active path's index in the top 16 bits and its total_pto_count in the low 48, packed in
+ * one jlong (QuicheApi.connActivePathProbes), or -1 when no path is active. One crossing and no Java array, so a
+ * timer wake that samples the path allocates nothing on either side.
+ */
+JNIEXPORT jlong JNICALL JNI_FN(nConnActivePathProbes)(JNIEnv *env, jclass cls, jlong conn) {
+    quiche_path_stats stats;
+    for (size_t index = 0;; index++) {
+        memset(&stats, 0, sizeof(stats));
+        if (quiche_conn_path_stats((const quiche_conn *)(uintptr_t)conn, index, &stats) < 0) return (jlong)-1;
+        if (stats.active) {
+            return (jlong)(((uint64_t)index << 48) | ((uint64_t)stats.total_pto_count & 0xFFFFFFFFFFFFULL));
+        }
+    }
+}
+
+/*
  * nConnPeerTransportParams slots (13), in quiche_transport_params declaration order:
  *   peer_max_idle_timeout, peer_max_udp_payload_size, peer_initial_max_data,
  *   peer_initial_max_stream_data_bidi_local, peer_initial_max_stream_data_bidi_remote,
@@ -538,6 +714,34 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnDgramRecv)(
     return (jlong)quiche_conn_dgram_recv(
         (quiche_conn *)(uintptr_t)conn,
         (uint8_t *)(uintptr_t)buf, (size_t)buf_len);
+}
+
+/* Every queued datagram matches: dgram_purge_outgoing drops them all. */
+static bool purge_every_dgram(uint8_t *buf, size_t len) {
+    (void)buf;
+    (void)len;
+    return true;
+}
+
+/* The datagrams quiche's send queue holds, not yet written into a packet. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnDgramSendQueueLen)(JNIEnv *env, jclass cls, jlong conn) {
+    (void)env; (void)cls;
+    return (jlong)quiche_conn_dgram_send_queue_len((quiche_conn *)(uintptr_t)conn);
+}
+
+/* Drops every datagram quiche's send queue holds; returns how many it held. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnDgramPurgeOutgoing)(JNIEnv *env, jclass cls, jlong conn) {
+    (void)env; (void)cls;
+    quiche_conn *c = (quiche_conn *)(uintptr_t)conn;
+    ssize_t held = quiche_conn_dgram_send_queue_len(c);
+    quiche_conn_dgram_purge_outgoing(c, purge_every_dgram);
+    return (jlong)held;
+}
+
+/* The datagrams quiche's receive queue holds, not yet read. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnDgramRecvQueueLen)(JNIEnv *env, jclass cls, jlong conn) {
+    (void)env; (void)cls;
+    return (jlong)quiche_conn_dgram_recv_queue_len((quiche_conn *)(uintptr_t)conn);
 }
 
 JNIEXPORT jlong JNICALL JNI_FN(nConnDgramRecvFrontLen)(JNIEnv *env, jclass cls, jlong conn) {
@@ -616,6 +820,10 @@ JNIEXPORT jint JNICALL JNI_FN(nConnEarlyDataReason)(JNIEnv *env, jclass cls, jlo
     return (jint)quiche_conn_early_data_reason((const quiche_conn *)(uintptr_t)conn);
 }
 
+JNIEXPORT void JNICALL JNI_FN(nConnResetStreamsOnEarlyDataReject)(JNIEnv *env, jclass cls, jlong conn) {
+    quiche_conn_reset_streams_on_early_data_reject((quiche_conn *)(uintptr_t)conn);
+}
+
 JNIEXPORT jboolean JNICALL JNI_FN(nConnIsHandshakeConfirmed)(JNIEnv *env, jclass cls, jlong conn) {
     return (jboolean)quiche_conn_is_handshake_confirmed((const quiche_conn *)(uintptr_t)conn);
 }
@@ -649,16 +857,6 @@ JNIEXPORT void JNICALL JNI_FN(nClearVirtualTime)(JNIEnv *env, jclass cls) {
 /* Monotonic pin: production. The loop's one clock read per pass becomes libquiche's clock on this thread. */
 JNIEXPORT jint JNICALL JNI_FN(nPinMonotonicTimeNanos)(JNIEnv *env, jclass cls, jlong nanos) {
     return (jint)quiche_pin_monotonic_time_nanos((uint64_t)nanos);
-}
-
-/* Caller-entropy: pin/release this thread's seeded random stream in the patched libquiche. Thread-local,
-   no conn handle. Simulation-only — never called on production paths. */
-JNIEXPORT void JNICALL JNI_FN(nSetThreadRandomState)(JNIEnv *env, jclass cls, jlong state) {
-    quiche_set_thread_random_state((uint64_t)state);
-}
-
-JNIEXPORT void JNICALL JNI_FN(nClearThreadRandomState)(JNIEnv *env, jclass cls) {
-    quiche_clear_thread_random_state();
 }
 
 JNIEXPORT jlong JNICALL JNI_FN(nConnSendAckEliciting)(JNIEnv *env, jclass cls, jlong conn) {
@@ -698,6 +896,18 @@ JNIEXPORT jlong JNICALL JNI_FN(nConnRequeuePath)(
     /* The path carries nothing more: what it owes is resent from the active path (patched-in export).
        Returns the number of frames moved or a negative quiche error code. */
     return (jlong)quiche_conn_requeue_path(
+        (quiche_conn *)(uintptr_t)conn,
+        (const struct sockaddr *)(uintptr_t)local_addr, (socklen_t)local_len,
+        (const struct sockaddr *)(uintptr_t)peer_addr, (socklen_t)peer_len);
+}
+
+JNIEXPORT jint JNICALL JNI_FN(nConnRetirePathDcid)(
+    JNIEnv *env, jclass cls,
+    jlong conn, jlong local_addr, jint local_len,
+    jlong peer_addr, jint peer_len) {
+    /* Retires the destination id the path at local/peer uses now (patched-in export).
+       Returns 0, QUICHE_ERR_DONE when the path holds none, or a negative quiche error code. */
+    return (jint)quiche_conn_retire_path_dcid(
         (quiche_conn *)(uintptr_t)conn,
         (const struct sockaddr *)(uintptr_t)local_addr, (socklen_t)local_len,
         (const struct sockaddr *)(uintptr_t)peer_addr, (socklen_t)peer_len);
@@ -886,6 +1096,12 @@ JNIEXPORT jint JNICALL JNI_FN(nConnDrainRetiredScids)(
    nothing to notice (DitchOoM/socket#437, #395, #447). */
 JNIEXPORT jint JNICALL JNI_FN(nConnActiveScids)(JNIEnv *env, jclass cls, jlong conn) {
     return (jint)quiche_conn_active_scids((quiche_conn *)(uintptr_t)conn);
+}
+
+/* The facts a client's push-out of its own ids is decided on (patched-in quiche_conn_socket_own_ids), packed in
+   one jlong: see quiche.h. */
+JNIEXPORT jlong JNICALL JNI_FN(nConnOwnIds)(JNIEnv *env, jclass cls, jlong conn) {
+    return (jlong)quiche_conn_socket_own_ids((const quiche_conn *)(uintptr_t)conn);
 }
 
 /* Copies quiche's CURRENT source connection IDs into `out` as `max_ids` slots of
@@ -1202,3 +1418,6 @@ JNIEXPORT jlong JNICALL JNI_FN(nSockAddrV6Lo)(JNIEnv *env, jclass cls, jlong add
 
 /* The native stack (poller and UDP socket calls) rides in this library: see qnet.h. */
 #include "qnet_jni.c"
+
+/* Windows: BoringSSL's global rwlocks survive two threads' first use at once (winpthreads alone aborts the process). */
+#include "qj_win_rwlock.c"

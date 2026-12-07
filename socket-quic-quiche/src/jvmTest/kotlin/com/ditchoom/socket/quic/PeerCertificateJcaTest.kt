@@ -3,9 +3,8 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.socket.TransportConfig
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testkit.flight.recordedTest
 import java.io.File
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -27,8 +26,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
@@ -38,11 +35,11 @@ import kotlin.time.Instant
  * as the private half of the certificate's public key.
  */
 class PeerCertificateJcaTest {
-    private val engine = QuicheEngine.peerCertificates as PeerCertificateSupport.Available
+    private val engine = PeerCertificateSupport.Available(JcaPeerCertificateBackend)
 
     @Test
     fun javaSecurityParsesVerifiesAndAgreesAcrossManyCertificates() =
-        runTest {
+        recordedTest {
             repeat(CERTIFICATES) { index ->
                 engine.mint().use { certificate ->
                     val bytes = certificate.der().bytes()
@@ -76,7 +73,7 @@ class PeerCertificateJcaTest {
 
     @Test
     fun pemKeyFileIsThePrivateHalfOfTheCertificateAndIsDeletedAfterTheBind() =
-        runTest {
+        recordedTest {
             engine.mint().use { certificate ->
                 val x509 =
                     CertificateFactory
@@ -84,8 +81,8 @@ class PeerCertificateJcaTest {
                             "X.509",
                         ).generateCertificate(certificate.der().bytes().inputStream()) as X509Certificate
                 val seen = mutableListOf<File>()
-                val inspecting =
-                    FilesOnlyEngine { tls ->
+                val inspecting: (QuicTlsConfig) -> Unit =
+                    { tls ->
                         val key = File(tls.privKeyPath)
                         val cert = File(tls.certChainPath)
                         seen += listOf(key, cert)
@@ -117,41 +114,18 @@ class PeerCertificateJcaTest {
                         verifier.update(message)
                         assertTrue(verifier.verify(signer.sign()), "PEM key does not match the certificate")
                     }
-                runBlocking {
+                recordedBlocking {
                     assertFailsWith<BindInspected> {
-                        inspecting.bind(QuicPortBinding.Own(0, null), certificate, QuicOptions(alpnProtocols = listOf("test")), 1.seconds)
+                        certificate.withPemFiles { tls ->
+                            inspecting(tls)
+                            throw BindInspected()
+                        }
                     }
                 }
                 assertEquals(2, seen.size, "the engine was never handed the PEM files")
                 for (file in seen) assertFalse(file.exists(), "${file.path} survived the bind")
             }
         }
-
-    /** Runs [inspect] on the files [QuicEngine.bind] is handed, then aborts the bind. */
-    private class FilesOnlyEngine(
-        private val inspect: (QuicTlsConfig) -> Unit,
-    ) : QuicEngine {
-        override val capabilities = EngineCapabilities(supportsMigration = false, supportsDatagrams = false, supportsServer = true)
-
-        override suspend fun connect(
-            binding: QuicClientBinding,
-            endpoint: QuicEndpoint,
-            serverName: String,
-            quicOptions: QuicOptions,
-            transport: TransportConfig,
-            timeout: Duration,
-        ): QuicConnection = throw UnsupportedOperationException("bind-only test engine")
-
-        override suspend fun bind(
-            binding: QuicPortBinding,
-            tlsConfig: QuicTlsConfig,
-            quicOptions: QuicOptions,
-            timeout: Duration,
-        ): QuicServer {
-            inspect(tlsConfig)
-            throw BindInspected()
-        }
-    }
 
     private class BindInspected : Exception()
 
@@ -172,7 +146,7 @@ class PeerCertificateJcaTest {
 }
 
 /** Only [file]'s owner can reach it: `rw-------` on POSIX, one ALLOW entry for the owner on an ACL file system. */
-private fun assertOwnerOnly(file: File) {
+internal fun assertOwnerOnly(file: File) {
     val path = file.toPath()
     if ("posix" in FileSystems.getDefault().supportedFileAttributeViews()) {
         assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(path)), file.path)

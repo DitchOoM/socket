@@ -17,7 +17,7 @@ package = com.ditchoom.socket.linux
 # module ever had — lives. Two cinterops on one Kotlin/Native classpath must not declare the same C
 # header: while both defs declared these, the netlink constants in one of them went unresolved. Do not
 # add them back; a Linux netlink need in :socket should go through :network-monitor.
-headers = sys/socket.h sys/types.h netinet/in.h netinet/tcp.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h sys/select.h sys/time.h sys/eventfd.h poll.h string.h liburing.h openssl/ssl.h openssl/err.h openssl/x509.h openssl/x509v3.h ifaddrs.h net/if.h
+headers = pthread.h sys/socket.h sys/types.h netinet/in.h netinet/tcp.h arpa/inet.h netdb.h unistd.h fcntl.h errno.h sys/select.h sys/time.h sys/eventfd.h poll.h string.h liburing.h openssl/ssl.h openssl/err.h openssl/x509.h openssl/x509v3.h ifaddrs.h net/if.h
 
 # Compiler flags - include paths are set via build.gradle.kts includeDirs
 # to support both native compilation and cross-compilation
@@ -48,9 +48,79 @@ static inline int socket_accept(int sockfd, struct sockaddr *addr, socklen_t *ad
     return accept(sockfd, addr, addrlen);
 }
 
+// SSL_set_fd with a socket BIO whose writes cannot raise SIGPIPE: the stock socket BIO writes with write(2), and on
+// Linux a write to a connection the peer reset raises SIGPIPE, whose default ends the process. Kotlin/Native leaves
+// it at the default (the JVM ignores it). Reads, retries and the fd's ownership (never closed here) are the stock
+// BIO's; only the write sends with MSG_NOSIGNAL. Written against both BoringSSL and OpenSSL. 1, or 0 on failure.
+static int socket_bio_should_retry(int result) {
+    return result == -1 && (errno == EWOULDBLOCK || errno == EAGAIN || errno == EINTR || errno == ENOTCONN ||
+                            errno == EPROTO || errno == EINPROGRESS || errno == EALREADY);
+}
+
+static int socket_bio_fd(BIO *bio) { return (int) (intptr_t) BIO_get_data(bio); }
+
+static int socket_bio_write(BIO *bio, const char *data, int length) {
+    int sent = (int) send(socket_bio_fd(bio), data, (size_t) length, MSG_NOSIGNAL);
+    BIO_clear_retry_flags(bio);
+    if (sent <= 0 && socket_bio_should_retry(sent)) BIO_set_retry_write(bio);
+    return sent;
+}
+
+static int socket_bio_read(BIO *bio, char *out, int length) {
+    int read = (int) recv(socket_bio_fd(bio), out, (size_t) length, 0);
+    BIO_clear_retry_flags(bio);
+    if (read <= 0 && socket_bio_should_retry(read)) BIO_set_retry_read(bio);
+    return read;
+}
+
+static long socket_bio_ctrl(BIO *bio, int command, long number, void *pointer) {
+    (void) number;
+    switch (command) {
+    case BIO_C_GET_FD:
+        if (pointer != NULL) *(int *) pointer = socket_bio_fd(bio);
+        return socket_bio_fd(bio);
+    case BIO_CTRL_FLUSH:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static BIO_METHOD *socket_bio_nosignal;
+
+static void socket_bio_nosignal_init(void) {
+    BIO_METHOD *method = BIO_meth_new(BIO_TYPE_SOCKET, "socket, writes with MSG_NOSIGNAL");
+    if (method == NULL) return;
+    if (BIO_meth_set_write(method, socket_bio_write) != 1 || BIO_meth_set_read(method, socket_bio_read) != 1 ||
+        BIO_meth_set_ctrl(method, socket_bio_ctrl) != 1) {
+        BIO_meth_free(method);
+        return;
+    }
+    socket_bio_nosignal = method;
+}
+
+static inline int ssl_set_fd_nosignal(SSL *ssl, int fd) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, socket_bio_nosignal_init);
+    if (socket_bio_nosignal == NULL) return 0;
+    BIO *bio = BIO_new(socket_bio_nosignal);
+    if (bio == NULL) return 0;
+    BIO_set_data(bio, (void *) (intptr_t) fd);
+    BIO_set_init(bio, 1);
+    SSL_set_bio(ssl, bio, bio);
+    return 1;
+}
+
 // OpenSSL wrapper for setting SNI hostname (SSL_set_tlsext_host_name is a macro)
 static inline int ssl_set_hostname(SSL *ssl, const char *hostname) {
     return SSL_set_tlsext_host_name(ssl, hostname);
+}
+
+// Whether the TLS failure on top of this thread's OpenSSL error queue is the server's
+// no_application_protocol alert (RFC 7301 §3.2): it accepts none of the offered ALPN protocols.
+static inline int ssl_peer_refused_alpn(void) {
+    unsigned long e = ERR_peek_last_error();
+    return ERR_GET_LIB(e) == ERR_LIB_SSL && ERR_GET_REASON(e) == SSL_R_TLSV1_ALERT_NO_APPLICATION_PROTOCOL;
 }
 
 // OpenSSL wrapper for SSL_CTX_set_verify (to avoid callback parameter issues)

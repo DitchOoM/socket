@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicSessionKey
 import com.ditchoom.socket.quic.QuicSessionMemory
@@ -15,11 +17,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TestTimeSource
 
 /** The library's ticket store: one use per ticket, newest wins, bounded in age and in servers, and lock-free. */
 class SessionMemoryTests {
-    private val options = QuicOptions(alpnProtocols = listOf("test"))
+    private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
     private val key = QuicSessionKey.of("example.test", 443, options)
 
     @Test
@@ -72,10 +75,10 @@ class SessionMemoryTests {
 
     @Test
     fun aKeyIsTheServerItsProtocolsAndHowItsCertificateIsChecked() {
-        assertEquals(key, QuicSessionKey.of("example.test", 443, options.copy(idleTimeout = options.idleTimeout * 2)))
+        assertEquals(key, QuicSessionKey.of("example.test", 443, options.copy(idleTimeout = IdleTimeout.After(1.minutes))))
         assertNotEquals(key, QuicSessionKey.of("example.test", 8443, options))
         assertNotEquals(key, QuicSessionKey.of("other.test", 443, options))
-        assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(alpnProtocols = listOf("h3"))))
+        assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(applicationProtocols = listOf(ApplicationProtocol.H3))))
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
         assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(verifyPeer = false)))
         val memory = QuicSessionMemory()
@@ -124,7 +127,7 @@ class SessionMemoryTests {
         val bytes = BufferFactory.managed().allocate(4)
         bytes.writeInt(n)
         bytes.resetForRead()
-        return QuicSessionTicket.restore(bytes, "test")
+        return QuicSessionTicket.restore(bytes, ApplicationProtocol("test"))
     }
 
     private companion object {

@@ -1,21 +1,26 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.NioClientSocket
 import com.ditchoom.socket.nio.NioServerSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
+import com.ditchoom.socket.nio.seat.JvmTcpTransport
+import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
+import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import com.ditchoom.socket.nio2.AsyncClientSocket
 import com.ditchoom.socket.nio2.AsyncServerSocket
 
 actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket =
-    // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
-    if (useAsyncChannels && nio2Available) {
-        AsyncClientSocket(config)
-    } else {
-        NioClientSocket(useNioBlocking, config)
+    when {
+        jvmTcpTransport == JvmTcpTransport.OwnedLoop -> SeatClientToServerSocket(config)
+        // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
+        useAsyncChannels && nio2Available -> AsyncClientSocket(config)
+        useNioBlocking -> NioClientSocket(config)
+        else -> SeatClientToServerSocket(config)
     }
 
 // Per-JVM-process knobs for which client-socket implementation `allocate()`
-// returns: NIO2 async channel (the default) vs NIO blocking vs NIO selector.
+// returns: NIO2 async channel (the default) vs NIO blocking vs non-blocking NIO on the owned loops.
 //
 // ⚠ Process-wide mutable state. The Simple{Nio,NioNonBlocking,Async}SocketTests
 // classes flip these to verify all three paths against the same SimpleSocketTests
@@ -43,7 +48,7 @@ internal sealed interface ServerBacking {
     /** NIO2 asynchronous channels. */
     data object Nio2 : ServerBacking
 
-    /** Plain NIO whose accepts and reads wait on the shared selector loops. */
+    /** Plain NIO whose accepts and connections are seated on the shared owned loops. */
     data object NioSelector : ServerBacking
 
     /** Plain NIO that parks a `Dispatchers.IO` thread per listener and per connection read. */
@@ -52,10 +57,11 @@ internal sealed interface ServerBacking {
 
 /**
  * NIO2 wherever the runtime has it, whatever `useAsyncChannels` and `useNioBlocking` say (they choose the
- * client). Without NIO2 (Android below API 26) plain NIO: selector loops, unless `useNioBlocking` asks for blocking.
+ * client). Without NIO2 plain NIO: the owned loops, unless `useNioBlocking` asks for blocking.
  */
 internal fun serverBacking(): ServerBacking =
     when {
+        jvmTcpTransport == JvmTcpTransport.OwnedLoop -> ServerBacking.NioSelector
         nio2Available -> ServerBacking.Nio2
         useNioBlocking -> ServerBacking.NioBlocking
         else -> ServerBacking.NioSelector
@@ -75,3 +81,13 @@ internal fun serverSocketFor(
 internal val nio2Available: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
     runCatching { Class.forName("java.nio.channels.AsynchronousServerSocketChannel") }.isSuccess
 }
+
+internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
+    checkNotNull((this as ByteBufferClientSocket<*>).tlsHandler) { "No TLS handshake on $this" }.settled
+
+internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
+    when (this) {
+        // Every JVM socket this library makes, the loop-seated ones (SeatClientSocket) included.
+        is ByteBufferClientSocket<*> -> shutdownWrite()
+        else -> WriteShutdown.Unsupported
+    }

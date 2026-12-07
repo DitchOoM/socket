@@ -43,6 +43,8 @@ external class Server {
 
     fun removeAllListeners(): Server
 
+    fun removeAllListeners(event: String): Server
+
     fun unref(): Server
 
     fun getConnections(callback: (err: Any, count: Int) -> Unit): Server
@@ -86,6 +88,8 @@ external class Socket {
 
     fun setNoDelay(noDelay: Boolean = definedExternally): Socket
 
+    fun pause(): Socket
+
     fun resume(): Socket
 
     fun end(callback: () -> Unit): Socket
@@ -118,4 +122,7 @@ class Options(
     val servername: String? = null,
     @JsName("ca")
     val ca: Array<String>? = null,
+    /** The ALPN offer, most preferred first; Node puts each name on the wire as its UTF-8 octets. */
+    @JsName("ALPNProtocols")
+    val alpnProtocols: Array<String>? = null,
 )

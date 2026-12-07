@@ -1,0 +1,96 @@
+{
+ "connections": [
+  {
+   "bytes_in_flight_at_end": 31,
+   "bytes_in_flight_before_close": 31,
+   "dropped_0rtt_packets": 0,
+   "end_ms": 2847.416,
+   "fin_sent_streams": 1,
+   "first_stream_ack_ms": 275.84,
+   "first_stream_tx_ms": 242.258,
+   "handshake_done_rx_ms": 235.73,
+   "last_rx_ms": 813.401,
+   "late_probes": 0,
+   "local_closes": [],
+   "local_initial_max_streams_bidi": 100,
+   "longest_wait_in_flight_ms": 152.339,
+   "max_stream_copies": 1,
+   "max_streams_bidi_sent": 0,
+   "our_streams_unfinished": 1,
+   "path_challenges_rx": 0,
+   "path_challenges_tx": 0,
+   "path_responses_rx": 0,
+   "path_responses_tx": 0,
+   "peer_bidi_streams_opened": 0,
+   "peer_closes": [],
+   "peer_gave_up_requests": 0,
+   "peer_handshake_timeouts": [],
+   "peer_resets": [],
+   "peer_source_cid_lengths": [
+    9
+   ],
+   "peer_stateless_resets": {
+    "datagrams": 1,
+    "id_seqs": [
+     8
+    ]
+   },
+   "peer_unasked_retirements": 2,
+   "peer_unfinished_streams": 0,
+   "probes_missing_a_space": 0,
+   "pto_expiries_after_last_tx": 0,
+   "qlog": "quiche-client-15b526d9801f386c285a6dae7ddd7f8e.sqlog",
+   "qlog_end": "whole",
+   "remote_active_connection_id_limit": 4,
+   "remote_disable_active_migration": false,
+   "rx_0rtt_packets": 0,
+   "rx_handshake_acks": 0,
+   "rx_handshake_crypto": 1,
+   "rx_initial_acks": 1,
+   "rx_initial_crypto": 1,
+   "rx_initial_crypto_end": 90,
+   "rx_initial_unlogged": 0,
+   "rx_packets": 134,
+   "tx_after_last_rx": 2,
+   "tx_crypto": 2,
+   "wire": {
+    "ours_delivered_after_last_rx": 0,
+    "ours_sent": 137,
+    "ours_sent_after_last_rx": 1,
+    "peer_delivered_after_last_rx": 0,
+    "peer_packets_unread": 0,
+    "peer_sent_after_last_rx": 0,
+    "port": 54804
+   }
+  }
+ ],
+ "exits": {
+  "client": 1
+ },
+ "migrations": [],
+ "peer_backend_unanswered": [],
+ "peer_new_destinations": [
+  {
+   "datagrams": 9,
+   "first_delivered": false,
+   "last_to": true,
+   "our_bytes": 1033,
+   "peer_bytes": 2879,
+   "to": "193.167.0.224:59022"
+  }
+ ],
+ "peer_unanswered_requests": 0,
+ "runner": {},
+ "sim_droplist_from_peer": 0,
+ "sim_from_peer": [],
+ "sim_to_peer": [],
+ "sim_to_us": [],
+ "wire_path_frames": {
+  "challenges_reached_us": [],
+  "our_responses": [],
+  "peer_sent_challenges": [
+   "31e441a9d7a7fb62",
+   "eb2d73a3ffed128b"
+  ]
+ }
+}

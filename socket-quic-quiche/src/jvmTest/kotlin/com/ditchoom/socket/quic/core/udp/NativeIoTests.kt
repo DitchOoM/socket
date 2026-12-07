@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
+import com.ditchoom.socket.quic.core.testing.assumeIpv4LoopbackKeepsOrder
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.network
@@ -28,6 +29,9 @@ class NativeIoTests {
     /** The most datagrams one receive of the last [receiveAll] returned. */
     private var widestRead = 0
 
+    /** Datagrams the last [receiveAll] found larger than a slot. */
+    private var truncatedSeen = 0
+
     @AfterTest
     fun freeAll() {
         opened.forEach { it.close() }
@@ -35,7 +39,10 @@ class NativeIoTests {
     }
 
     @Test
-    fun aBatchArrivesAsItsDatagramsAtEveryBatchingOnIpv4() = UdpBatching.entries.forEach { roundTrip(it, V4_LOOPBACK) }
+    fun aBatchArrivesAsItsDatagramsAtEveryBatchingOnIpv4() {
+        assumeIpv4LoopbackKeepsOrder(NativeIoTests::class)
+        UdpBatching.entries.forEach { roundTrip(it, V4_LOOPBACK) }
+    }
 
     @Test
     fun aBatchArrivesAsItsDatagramsAtEveryBatchingOnIpv6() = UdpBatching.entries.forEach { roundTrip(it, V6_LOOPBACK) }
@@ -114,8 +121,16 @@ class NativeIoTests {
 
     @Test
     fun aSegmentedSendReachesAGroSocketAsTheDatagramsSentWithTheReceivePathReportingGro() {
-        val server = open(V4_LOOPBACK, SocketPeer.Unconnected, UdpBatching.Newest, GRO_SLOTS, GroRequest.Requested)
-        val client = open(V4_LOOPBACK, SocketPeer.Connected(server.local), UdpBatching.Newest, GRO_SLOTS)
+        assumeIpv4LoopbackKeepsOrder(NativeIoTests::class)
+        segmentedSendThroughGro(V4_LOOPBACK)
+    }
+
+    @Test
+    fun aSegmentedSendReachesAGroSocketAsTheDatagramsSentOnIpv6() = segmentedSendThroughGro(V6_LOOPBACK)
+
+    private fun segmentedSendThroughGro(host: String) {
+        val server = open(host, SocketPeer.Unconnected, UdpBatching.Newest, GRO_SLOTS, GroRequest.Requested)
+        val client = open(host, SocketPeer.Connected(server.local), UdpBatching.Newest, GRO_SLOTS)
         if (!System.getProperty("os.name").startsWith("Linux")) {
             // Only Linux and Android coalesce: elsewhere the socket says so and receives one datagram per message.
             assertIs<GroSetup.Unavailable>(server.socket.gro)
@@ -137,10 +152,37 @@ class NativeIoTests {
         sizes.forEachIndexed { i, size -> batch.put(i, size, SendTarget.ConnectedPeer) }
         assertEquals(SendBatchResult.AllTaken, client.io.send(batch))
         val got = receiveAll(server.io, sizes.size, GRO_SLOTS)
-        assertEquals(sizes, got.map { it.first }, "lengths in order")
-        assertEquals(List(sizes.size) { it }, got.map { it.second }, "each datagram's own bytes")
-        assertEquals(client.local, got.first().third, "the source is the client")
-        if (coalescing) assert(widestRead > 1) { "no read held more than one datagram: the kernel did not coalesce" }
+        assertEquals(sizes, got.map { it.first }, "$host: lengths in order")
+        assertEquals(List(sizes.size) { it }, got.map { it.second }, "$host: each datagram's own bytes")
+        assertEquals(client.local, got.first().third, "$host: the source is the client")
+        if (coalescing) assert(widestRead > 1) { "$host: no read held more than one datagram: the kernel did not coalesce" }
+    }
+
+    @Test
+    fun aDatagramLargerThanItsSlotIsCountedAsTruncatedAndNeverHandedUpAtEveryBatching() {
+        UdpBatching.entries.forEach { oversized(it, GroRequest.Declined) }
+        oversized(UdpBatching.Newest, GroRequest.Requested)
+    }
+
+    /**
+     * Whole datagrams between ones a byte and far past the slot, and a segmented run of datagrams each longer than a slot
+     * (one coalesced message on a GRO socket): only the whole ones are handed up, each with its own bytes. Over ::1, on lo
+     * everywhere: WSL2 routes 127.0.0.1 through a 1,500-byte device that refuses these with DF and loses their fragments.
+     */
+    private fun oversized(
+        ceiling: UdpBatching,
+        gro: GroRequest,
+    ) {
+        val server = open(V6_LOOPBACK, SocketPeer.Unconnected, ceiling, GRO_SLOTS, gro)
+        val client = open(V6_LOOPBACK, SocketPeer.Connected(server.local), ceiling, GRO_SLOTS)
+        val sizes = listOf(1200, 2000, DATAGRAM, DATAGRAM + 1, 700) + List(4) { 1600 } + 900
+        val batch = SendBatch(native(GRO_SLOTS * WIDE), BatchLimits(GRO_SLOTS, WIDE))
+        sizes.forEachIndexed { i, size -> batch.put(i, size, SendTarget.ConnectedPeer) }
+        assertEquals(SendBatchResult.AllTaken, client.io.send(batch), "$ceiling $gro")
+        val got = receiveAll(server.io, sizes.size, GRO_SLOTS)
+        assertEquals(listOf(1200, DATAGRAM, 700, 900), got.map { it.first }, "$ceiling $gro: the whole datagrams' lengths")
+        assertEquals(listOf(0, 2, 4, 9), got.map { it.second }, "$ceiling $gro: the whole datagrams' own bytes")
+        assertEquals(6, truncatedSeen, "$ceiling $gro: datagrams larger than a slot")
     }
 
     private fun roundTrip(
@@ -202,7 +244,7 @@ class NativeIoTests {
     ) {
         val at = nextOffset()
         for (b in 0 until length step 8) storage.putLong(at + minOf(b, length - 8), index * 0x0101010101010101L)
-        commit(length, target)
+        commit(length, 0L, target)
     }
 
     /** (length, the value every byte holds, source) of each datagram, in arrival order. */
@@ -212,12 +254,15 @@ class NativeIoTests {
         slots: Int = BATCH,
     ): List<Triple<Int, Int, PathKey>> {
         widestRead = 0
+        truncatedSeen = 0
         val buffers = List(slots) { ReceiveBuffer(it, native(DATAGRAM)) }
         val batch = ReceiveBatch(FixedPool(slots) { buffers[it] }, BatchLimits(slots, DATAGRAM))
         val got = ArrayList<Triple<Int, Int, PathKey>>()
         val until = System.nanoTime() + 5_000_000_000L
-        while (got.size < expected && System.nanoTime() < until) {
-            when (io.receive(batch)) {
+        while (got.size + truncatedSeen < expected && System.nanoTime() < until) {
+            val result = io.receive(batch)
+            truncatedSeen += batch.takeTruncated()
+            when (result) {
                 is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
                     widestRead = maxOf(widestRead, batch.count)
                     for (i in 0 until batch.count) {
@@ -243,6 +288,9 @@ class NativeIoTests {
         const val BATCH = 16
         const val GRO_SLOTS = 64
         const val DATAGRAM = 1500
+
+        /** A send slot wider than a receive slot, for datagrams no receive slot holds. */
+        const val WIDE = 2048
         const val V4_LOOPBACK = "127.0.0.1"
         const val V6_LOOPBACK = "::1"
     }

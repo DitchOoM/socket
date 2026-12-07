@@ -3,13 +3,14 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -22,14 +23,14 @@ import kotlin.time.Duration.Companion.seconds
  * Android a direct buffer lives on the Java heap, so this decides how many connections a process holds.
  */
 class CoreClientMemoryTests {
-    private val loops = LoopSet(LOOPS)
+    private val loops = LoopSet(LOOPS, stack = testNetStack)
 
     @AfterTest
     fun closeLoops() = loops.close()
 
     @Test
     fun anIdleClientConnectionHoldsUnderItsBudgetOfNativeMemory() =
-        runBlocking {
+        recordedBlocking {
             withCoreEchoServer { server ->
                 val factory = FreeCountingFactory(BufferFactory.network(), setOf(FreeCountingFactory.Site.Core))
                 val clients = ArrayList<CoreClient>()
@@ -77,7 +78,7 @@ class CoreClientMemoryTests {
             if (stream.read(10.seconds) {
                     received += it.remaining()
                     it.position(it.limit())
-                } !is ScopedRead.Data<*>
+                } !is ScopedReadResult.Data<*>
             ) {
                 break
             }

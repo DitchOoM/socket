@@ -1,7 +1,8 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.quic.CongestionControl
-import com.ditchoom.socket.quic.NextDue
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuichePairByHand
@@ -13,14 +14,13 @@ import com.ditchoom.socket.quic.core.testing.CoreTestRules
 import com.ditchoom.socket.quic.core.testing.FakeIo
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.core.time.ClockBase
-import com.ditchoom.socket.quic.core.time.Nanos
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.time.WakeState
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
-import kotlinx.coroutines.test.runTest
+import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -52,7 +52,7 @@ class PacingCollapseTests {
      */
     @Test
     fun aConnectionWhoseLinkCollapsedIsHeldForItsPacingTimeNotEnded() =
-        runTest {
+        recordedTest {
             skipOnMissingNativeLib(PacingCollapseTests::class) {
                 val paced = drive(CongestionControl.Bbr2, loopLagNanos = 0L)
                 assertTrue(paced.furthestNanos > FORMER_LIMIT, "the link collapsed: ${paced.furthestNanos.nanoseconds}\n${paced.trace}")
@@ -66,7 +66,7 @@ class PacingCollapseTests {
     /** BBR2 paces past a second with the pin (both clocks one instant) and without it (the loop read a little earlier). */
     @Test
     fun bbr2PacesPastASecondOnOneClockWithAndWithoutThePin() =
-        runTest {
+        recordedTest {
             skipOnMissingNativeLib(PacingCollapseTests::class) {
                 for (lag in longArrayOf(0L, PIN_OFF_LAG)) {
                     val paced = drive(CongestionControl.Bbr2, loopLagNanos = lag)
@@ -82,7 +82,7 @@ class PacingCollapseTests {
     /** quiche 0.30's CUBIC (its legacy recovery) stamps every datagram with its own now: it is never paced ahead. */
     @Test
     fun cubicIsNeverPacedAheadOnTheSameLink() =
-        runTest {
+        recordedTest {
             skipOnMissingNativeLib(PacingCollapseTests::class) {
                 val paced = drive(CongestionControl.Cubic(), loopLagNanos = 0L)
                 println("[pacing collapse] CUBIC furthest=${paced.furthestNanos.nanoseconds}")
