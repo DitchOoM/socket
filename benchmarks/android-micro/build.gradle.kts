@@ -133,6 +133,13 @@ dependencies {
             androidTestImplementation(project(":$module"))
         }
     }
+    // CronetCompare: this library's HTTP/1.1 (the consumer :http client), HTTP/2 (the :http2 machine on a sans-io session over TLS) and HTTP/3, against Cronet.
+    androidTestImplementation(project(":http"))
+    androidTestImplementation(project(":http2"))
+    androidTestImplementation(project(":socket-http3"))
+    // Cronet with its own Chromium network stack inside the APK (cronet-bundled, what cronet-embedded now pulls),
+    // so the stack measured is this version and not whatever Play Services ships on the device.
+    androidTestImplementation("org.chromium.net:cronet-bundled:${providers.gradleProperty("cronetVersion").get()}")
     androidTestImplementation(libs.buffer)
     androidTestImplementation(libs.buffer.flow)
     androidTestImplementation(libs.kotlinx.coroutines.core)
