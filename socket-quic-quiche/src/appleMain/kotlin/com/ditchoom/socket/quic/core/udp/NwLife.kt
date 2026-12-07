@@ -70,7 +70,14 @@ internal class NwLife {
                 NW_FAILED, NW_CANCELLED -> NwState.Ended(refusal)
                 // Waiting on a path that cannot be satisfied (no route of the peer's family), or for a descriptor no
                 // descriptor of its own frees: it would wait for ever, or until other code closes one.
-                NW_WAITING -> if (change.pathStatus == PATH_UNSATISFIED || waitsForADescriptor(change)) NwState.Ended(refusal) else return NwSettled.Not
+                NW_WAITING ->
+                    if (change.pathStatus == PATH_UNSATISFIED ||
+                        waitsForADescriptor(change)
+                    ) {
+                        NwState.Ended(refusal)
+                    } else {
+                        return NwSettled.Not
+                    }
                 else -> return NwSettled.Not
             }
         while (true) {

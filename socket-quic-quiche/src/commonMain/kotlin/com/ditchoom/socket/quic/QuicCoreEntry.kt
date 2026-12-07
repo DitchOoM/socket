@@ -196,4 +196,3 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
             SocketOpenRefusal.NotARefusal -> throw thrown
         }
     }
-

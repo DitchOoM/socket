@@ -33,7 +33,10 @@ class CoreDescriptorExhaustionNativeTests {
     @Test
     fun aConnectWithNoDescriptorLeftEndsWithTheExhaustionAndTheLimit() =
         recordedBlocking {
-            val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
+            val listener =
+                assertIs<QuicServe.Serving<QuicListener>>(
+                    serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions),
+                ).value
             val serving = launch { listener.handleConnections { it.awaitEnd() } }
             try {
                 val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")

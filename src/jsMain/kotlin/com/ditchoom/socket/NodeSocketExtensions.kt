@@ -139,8 +139,21 @@ internal fun wrapNodeError(
         code == "EHOSTUNREACH" ->
             SocketConnectionException.HostUnreachable(errorStr)
         code == "EMFILE" || code == "ENFILE" -> {
-            val exhaustion = DescriptorExhaustion(if (code == "ENFILE") DescriptorTable.System else DescriptorTable.Process, readDescriptorLimit())
-            SocketConnectionException.Other(ConnectionFailureReason.DescriptorsExhausted(exhaustion), "$errorStr: ${exhaustion.description}")
+            val exhaustion =
+                DescriptorExhaustion(
+                    if (code ==
+                        "ENFILE"
+                    ) {
+                        DescriptorTable.System
+                    } else {
+                        DescriptorTable.Process
+                    },
+                    readDescriptorLimit(),
+                )
+            SocketConnectionException.Other(
+                ConnectionFailureReason.DescriptorsExhausted(exhaustion),
+                "$errorStr: ${exhaustion.description}",
+            )
         }
         errorStr.contains("getaddrinfo") ->
             SocketUnknownHostException(host ?: "unknown host")

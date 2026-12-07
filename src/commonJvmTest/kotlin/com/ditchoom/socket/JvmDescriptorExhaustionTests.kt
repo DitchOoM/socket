@@ -1,11 +1,11 @@
 package com.ditchoom.socket
 
 import java.io.IOException
-import java.net.SocketException as JdkSocketException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import java.net.SocketException as JdkSocketException
 
 /**
  * The JDK reports a full descriptor table as strerror's phrase in a `SocketException` (`SocketChannel.open`,

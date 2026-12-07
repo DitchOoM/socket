@@ -29,8 +29,15 @@ private fun managementLimit(): DescriptorLimit? {
 }
 
 private fun procLimit(): DescriptorLimit? {
-    val line = File("/proc/self/limits").takeIf { it.canRead() }?.readLines()?.firstOrNull { it.startsWith("Max open files") } ?: return null
-    val soft = line.removePrefix("Max open files").trim().split(Regex("\\s+")).firstOrNull()?.toLongOrNull() ?: return null
+    val line =
+        File("/proc/self/limits").takeIf { it.canRead() }?.readLines()?.firstOrNull { it.startsWith("Max open files") } ?: return null
+    val soft =
+        line
+            .removePrefix("Max open files")
+            .trim()
+            .split(Regex("\\s+"))
+            .firstOrNull()
+            ?.toLongOrNull() ?: return null
     return DescriptorLimit.Soft(soft)
 }
 
