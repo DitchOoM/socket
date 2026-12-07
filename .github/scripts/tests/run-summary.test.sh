@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+#
+# Tests for run-summary.py: every job's junit-summary.json becomes one row, every failure one entry with its lane, cause,
+# artifact and rerun command; a job that failed without a summary is named from `needs`; no summaries is never a pass.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+script="$here/../run-summary.py"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+pass=0
+fail=0
+expect() { if grep -qF -- "$3" <<<"$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); printf 'FAIL %s: missing\n    %s\nin:\n%s\n' "$1" "$3" "$2"; fi; }
+
+mkdir -p "$tmp/a/junit-summary-win" "$tmp/a/junit-summary-mac"
+cat >"$tmp/a/junit-summary-win/junit-summary.json" <<'JSON'
+{"schema": 1, "job": "Windows JVM Tests", "lane": "Windows-X64", "verdict": "failed",
+ "totals": {"passed": 10, "failed": 1, "skipped": 2, "flaky": 0, "seconds": 3.0},
+ "failures": [{"id": "p.Canary.silent", "module": "m", "task": "jvmTest", "lane": "Windows-X64", "artifact": "windows-jvm-test-results",
+   "message_head": "java.lang.AssertionError: nothing to go on", "rerun": "./gradlew :m:jvmTest --tests \"p.Canary.silent\" -PquicheJvmBackend=jni",
+   "evidence": [], "cause": "unnamed", "cause_detail": "x", "heavy": false}],
+ "failures_omitted": 0, "evidence": [], "job_url": "https://x/job/1", "run_url": "https://x"}
+JSON
+echo '{"schema": 1, "job": "JVM quiche (FFM)", "verdict": "passed", "totals": {"passed": 5, "failed": 0, "skipped": 0, "flaky": 0}, "failures": [], "failures_omitted": 0}' >"$tmp/a/junit-summary-mac/junit-summary.json"
+out="$(python3 "$script" --dir "$tmp/a" --needs '{"build-windows": {"result": "failure"}, "version": {"result": "success"}}' --run-url https://x)"
+expect "red heading" "$out" "# ❌ Run summary — 1 failed test(s) across 2 test job(s)"
+expect "totals" "$out" "✅ 15 passed, ❌ 1 failed, ⏭️ 2 skipped."
+expect "failure line" "$out" '- `p.Canary.silent` · Windows JVM Tests · artifact `windows-jvm-test-results` · ⚠️ no cause named: heavy capture next run'
+expect "rerun" "$out" './gradlew :m:jvmTest --tests "p.Canary.silent" -PquicheJvmBackend=jni'
+expect "message head" "$out" "> java.lang.AssertionError: nothing to go on"
+expect "failed job from needs" "$out" '- `build-windows`: failure'
+expect "job row" "$out" "| [Windows JVM Tests](https://x/job/1) | ❌ failed | 10 | 1 | 2 |"
+expect "passed row" "$out" "| JVM quiche (FFM) | ✅ passed | 5 | 0 | 0 |"
+expect "artifacts link" "$out" "[All artifacts](https://x#artifacts)"
+mkdir -p "$tmp/none"
+out="$(python3 "$script" --dir "$tmp/none")"
+expect "no summaries is not a pass" "$out" "nothing here proves tests ran"
+
+if [ "$fail" -ne 0 ]; then echo "$fail failed, $pass passed"; exit 1; fi
+echo "ok: $pass checks"

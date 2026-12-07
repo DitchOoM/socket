@@ -8,7 +8,9 @@ description: >-
 # The work is .github/scripts/junit-summary.py (tested by tests/junit-summary.test.sh). It reads every
 # build/test-results and build/outputs/androidTest-results XML under the workspace, Kotlin/Native and
 # the iOS simulator included. The machine-readable JSON is a block at the end of the summary: this step
-# runs after the uploads, so a file it wrote would miss them.
+# runs after the uploads, so a file it wrote would miss them; it is also uploaded on its own, as junit-summary-<lane>,
+# for review.yaml's run summary. The lane's capture escalation (the capture-escalation action restores it) is updated
+# from this job's results and saved for the lane's next run.
 
 inputs:
   title:
@@ -26,16 +28,33 @@ inputs:
     description: "Also run the skip-inventory action. Pass false when the job already has its own step."
     required: false
     default: "true"
+  gradle-args:
+    description: "What the job adds to its Gradle test call (a backend, a test launcher), appended to every rerun command."
+    required: false
+    default: ""
 
 runs:
   using: "composite"
   steps:
+    - name: Name the lane
+      id: lane
+      shell: bash
+      env:
+        ARTIFACT: ${{ inputs.artifact }}
+        TITLE: ${{ inputs.title }}
+        BRANCH: ${{ github.head_ref || github.ref_name }}
+      run: |
+        lane=$(printf '%s' "${ARTIFACT:-$TITLE}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9.-' '-')
+        branch=$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')
+        echo "lane=$lane" >> "$GITHUB_OUTPUT"
+        echo "prefix=capture-escalation-$lane-$branch-" >> "$GITHUB_OUTPUT"
     - name: Summarise test results
       shell: bash
       env:
         TITLE: ${{ inputs.title }}
         ARTIFACT: ${{ inputs.artifact }}
         STATUS: ${{ inputs.status }}
+        GRADLE_ARGS: ${{ inputs.gradle-args }}
         LANE: ${{ runner.os }}-${{ runner.arch }}
         GH_TOKEN: ${{ github.token }}
       run: |
@@ -55,8 +74,28 @@ runs:
         "$py" -I "$GITHUB_ACTION_PATH/../../scripts/junit-summary.py" --root "$GITHUB_WORKSPACE" \
           --title "$TITLE" --lane "$LANE" --artifact "$ARTIFACT" --status "$STATUS" \
           --artifacts-file "$work/artifacts.jsonl" --run-url "$run_url" --job-url "$job_url" \
+          --gradle-args="$GRADLE_ARGS" --json-out "$work/json/junit-summary.json" \
+          --escalation-in "$RUNNER_TEMP/capture-escalation/capture-escalation.json" \
+          --escalation-out "$RUNNER_TEMP/capture-escalation/capture-escalation.json" \
           >> "$out" \
           || echo "::warning title=Test summary::junit-summary.py failed; the job summary has no test table"
         exit 0
+    # One small file per job, which review.yaml's run summary gathers into the run's own summary.
+    - name: Keep the summary for the run's summary
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        name: junit-summary-${{ steps.lane.outputs.lane }}
+        path: ${{ runner.temp }}/test-summary/json/junit-summary.json
+        retention-days: 14
+        if-no-files-found: ignore
+    - name: Save the lane's capture escalation
+      if: ${{ !cancelled() }}
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/capture-escalation
+        key: ${{ steps.lane.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
     - uses: ./.github/actions/skip-inventory
       if: ${{ inputs.skip-inventory == 'true' && !cancelled() }}

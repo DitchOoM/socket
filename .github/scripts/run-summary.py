@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""The run's one summary: every job's junit-summary.json (the test-summary action uploads each as junit-summary-<lane>)
+gathered into a table per job and one list of every failed test, each with its lane, its cause, the artifact holding its
+bundle and the command that reruns it alone. Jobs that ended badly without a test summary are listed from `needs`.
+
+Usage: run-summary.py --dir DIR [--needs JSON] [--run-url U]
+
+  dir    where the junit-summary-* artifacts were downloaded (each a junit-summary.json, at any depth)
+  needs  the calling job's `toJSON(needs)`: {"<job id>": {"result": "success" | "failure" | "cancelled" | "skipped"}}
+"""
+import argparse
+import json
+import os
+import sys
+
+ICON = {"passed": "✅", "failed": "❌", "build-failed": "❌", "no-results": "⚠️", "cancelled": "⚠️"}
+
+
+def summaries(root):
+    out = []
+    for dirpath, _, names in os.walk(root):
+        for name in sorted(names):
+            if name == "junit-summary.json":
+                try:
+                    d = json.load(open(os.path.join(dirpath, name), encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(d, dict) and d.get("schema") == 1:
+                    out.append(d)
+    return sorted(out, key=lambda d: (d.get("verdict") == "passed", d.get("job", "")))
+
+
+def render(a):
+    jobs = summaries(a.dir)
+    try:
+        needs = json.loads(a.needs) if a.needs else {}
+    except ValueError:
+        needs = {}
+    failures = [(j, f) for j in jobs for f in j.get("failures", [])]
+    bad_jobs = sorted(k for k, v in needs.items() if isinstance(v, dict) and v.get("result") in ("failure", "cancelled"))
+    red = bool(failures) or any(j.get("verdict") not in ("passed",) for j in jobs) or bool(bad_jobs)
+    t = [sum(j.get("totals", {}).get(k, 0) for j in jobs) for k in ("passed", "failed", "skipped", "flaky")]
+    out = [f"# {'❌' if red else '✅'} Run summary — {len(failures)} failed test(s) across {len(jobs)} test job(s)", ""]
+    out += [f"✅ {t[0]} passed, ❌ {t[1]} failed, ⏭️ {t[2]} skipped" + (f", ⚠️ {t[3]} flaky" if t[3] else "") + ".", ""]
+    if failures:
+        out += [f"## ❌ Failed tests ({len(failures)})", ""]
+        for j, f in failures:
+            artifact = f.get("artifact") or "-"
+            cause = "cause named" if f.get("cause") == "named" else "⚠️ no cause named: heavy capture next run"
+            out += [f"- `{f.get('id')}` · {j.get('job')} · artifact `{artifact}` · {cause}" + (" · ran heavy" if f.get("heavy") else ""),
+                    "", "  ```sh", f"  {f.get('rerun', '')}", "  ```"]
+            head = (f.get("message_head") or "").splitlines()[:2]
+            if head:
+                out += [f"  > {h}" for h in head]
+            out += [""]
+        omitted = sum(j.get("failures_omitted", 0) for j in jobs)
+        if omitted:
+            out += [f"⚠️ {omitted} more failure(s) are only in their jobs' summaries.", ""]
+    if bad_jobs:
+        out += ["## Jobs that did not succeed", ""] + [f"- `{k}`: {needs[k]['result']}" for k in bad_jobs] + [""]
+    if jobs:
+        out += ["## Test jobs", "", "| Job | Verdict | ✅ | ❌ | ⏭️ |", "| --- | --- | ---: | ---: | ---: |"]
+        for j in jobs:
+            tot = j.get("totals", {})
+            name = f"[{j.get('job')}]({j['job_url']})" if j.get("job_url") else j.get("job", "")
+            out += [f"| {name} | {ICON.get(j.get('verdict'), '⚠️')} {j.get('verdict')} | {tot.get('passed', 0)} | {tot.get('failed', 0)} | {tot.get('skipped', 0)} |"]
+        out += [""]
+    else:
+        out += ["No test job left a summary (junit-summary-* artifacts), so nothing here proves tests ran.", ""]
+    if a.run_url:
+        out += [f"[All artifacts]({a.run_url}#artifacts)", ""]
+    return "\n".join(out)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dir", required=True)
+    ap.add_argument("--needs", default="")
+    ap.add_argument("--run-url", default="")
+    sys.stdout.buffer.write((render(ap.parse_args(argv)) + "\n").encode("utf-8"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

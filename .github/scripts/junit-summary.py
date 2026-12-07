@@ -3,6 +3,8 @@
 
 Usage: junit-summary.py [--root DIR] [--title T] [--lane L] [--artifact NAME] [--status S]
                         [--max-failures N] [--json-out FILE] [--artifacts-file F] [--run-url U] [--job-url U]
+                        [--gradle-args ARGS] [--escalation-in F] [--escalation-out F] [--clear-after N]
+       junit-summary.py --heavy-ids F
 
   root          where to look (default "."): every build/test-results/**.xml (JVM, JS, K/N, iOS simulator)
                 and build/outputs/androidTest-results/**.xml (AGP connected tests) beneath it
@@ -18,6 +20,19 @@ Usage: junit-summary.py [--root DIR] [--title T] [--lane L] [--artifact NAME] [-
                   #artifacts anchor with the artifact's name when the listing lacks it
   run-url       https://<server>/<repo>/actions/runs/<id>, the base of artifact links
   job-url       this job's own log page
+  gradle-args   what this job adds to its Gradle call (a backend, a test launcher), appended to every rerun command;
+                a failure's own `[REPRO] <arg>` lines (a seed, -D/-P properties, NAME=value env) are added to its own
+  escalation-in / escalation-out / clear-after
+                the capture escalation file before and after this job (below); clear-after (default 3) is how many
+                green runs in a row take a test off it
+  heavy-ids     print the escalation file's test ids, comma separated, for CORE_CAPTURE_HEAVY, and exit
+
+Capture escalation: a failure whose evidence names no cause (no typed connection end with a code, no crash report)
+is put on the lane's escalation file, and the next run of that lane gives that test alone the heavy capture
+(socket-testkit's TestFlights: a pcap of its own datagrams, the stall watch armed early; the Apple ring at its high
+rate). Each green run of it counts up and the clear-after'th takes it off. The file, its only reader being this script:
+  {"schema": 1, "clear_after": int, "tests": {"<Class.method id>": {"task": str, "why": str, "first_run": str,
+   "greens": int}}}
 
 Layout, always in this order, an empty section omitted:
   "## <emoji> <title> — <verdict>", a counts sentence, Failures, Flaky, Skips, Totals, Artifacts, Evidence,
@@ -35,11 +50,13 @@ Machine-readable record (schema 1), the same JSON in the summary block and in js
    "verdict": "passed" | "failed" | "build-failed" | "no-results" | "cancelled",
    "totals": {"passed": int, "failed": int, "skipped": int, "flaky": int, "seconds": float},
    "failures": [{"id": "<fully.qualified.Class.method>", "module": str, "task": str, "lane": str,
-                 "message_head": str, "artifact": str, "rerun": str, "evidence": [Evidence]}],
+                 "message_head": str, "artifact": str, "rerun": str, "evidence": [Evidence],
+                 "cause": "named" | "unnamed", "cause_detail": str, "heavy": bool}],
    "failures_omitted": int, "evidence": [Evidence], "job_url": str, "run_url": str}
   Evidence = {"kind": "flight"|"coroutines"|"heap"|"perfetto"|"jfr"|"qlog"|"keylog"|"crash"|"logcat"|"simulator-log"|"report",
               "artifact": str, "artifact_url": str, "path": str}
-A failure's id is what `./gradlew <task> --tests "<id>"` takes; `rerun` is that command.
+A failure's id is what `./gradlew <task> --tests "<id>"` takes; `rerun` is that command, with the job's Gradle
+arguments and the failure's [REPRO] arguments.
 
 A task is the directory under build/test-results (or the path under androidTest-results) and its module
 is whatever precedes /build/. Counts come from the <testcase> elements, so nested or repeated <testsuite>
@@ -103,6 +120,7 @@ def clip(text, lines=MESSAGE_LINES, chars=MESSAGE_CHARS):
 def collect(root):
     tasks = {}  # (module, task, android) -> [passed, failed, skipped, flaky, seconds]
     failures, flaky, unreadable = [], [], []
+    outcomes = {}  # id -> "passed" | "failed" | "skipped", a failure anywhere winning
     skip_reasons = collections.Counter()
     for path, key in sorted(results_files(root)):
         try:
@@ -121,19 +139,86 @@ def collect(root):
                 bad = case.find("error")
             if bad is not None:
                 row[1] += 1
-                failures.append((key, ident, clip((bad.text or "").strip() or bad.get("message"))))
+                full = (bad.text or "").strip() or bad.get("message") or ""
+                failures.append((key, ident, clip(full), full))
+                outcomes[ident] = "failed"
                 continue
             skipped = case.find("skipped")
             if skipped is not None:
                 row[2] += 1
+                outcomes.setdefault(ident, "skipped")
                 if skipped.get("message"):
                     skip_reasons[clip(skipped.get("message"), 1, 80)] += 1
                 continue
             row[0] += 1
+            if outcomes.get(ident) != "failed":
+                outcomes[ident] = "passed"
             if case.find("flakyFailure") is not None or case.find("flakyError") is not None:
                 row[3] += 1
                 flaky.append((key, ident))
-    return tasks, failures, flaky, skip_reasons, unreadable
+    return tasks, failures, flaky, skip_reasons, unreadable, outcomes
+
+
+REPRO = re.compile(r"\[REPRO\] (\S+)")
+# What lets a red be explained without running it again: a typed connection end that is not a clean close (socket-quic's
+# QuicConnectionEnd.describe(): a peer's or our close with an error code, a timeout, the network, a refusal, our own
+# failure; a sans-io End that failed or was reset by the peer), a test's own [CAUSE] line, or a crash report. A close
+# with NoError / 0x0 is how every test ends its connections, so it names nothing.
+TYPED_END = re.compile(
+    r"\b(?:peer: transport (?!NoError\b)\S+ \(0x[0-9a-f]+\)"
+    r"|peer: application (?!0x0\b)0x[0-9a-f]+"
+    r"|local: (?!NoError\b)\S.*?\(0x[0-9a-f]+\)"
+    r"|(?:timed out|network|refused|our failure): \S+)"
+    r"|End\.(?:ByPeer\.Reset|Failed\.\w+)\(|\[CAUSE\] \S")
+HEAVY_MARK = "heavy capture: on"
+
+
+def rerun_of(gtask, ident, gradle_args, full_message):
+    """The command that reruns one failure where it failed: env first, the job's Gradle arguments, its own [REPRO] ones."""
+    env, args = [], []
+    for token in REPRO.findall(full_message or ""):
+        (env if re.fullmatch(r"[A-Z_][A-Z0-9_]*=\S*", token) else args).append(token)
+    head = " ".join(env + [f'./gradlew {gtask} --tests "{ident}"'])
+    return " ".join([head] + ([gradle_args] if gradle_args else []) + list(dict.fromkeys(args)))
+
+
+def cause_of(full_message, evidence):
+    """("named" | "unnamed", why): whether the bundle says what ended the test without running it again."""
+    if any(e["kind"] == "crash" for e in evidence):
+        return "named", "a crash report"
+    m = TYPED_END.search(full_message or "")
+    if m:
+        return "named", "a typed end: " + m.group(0)[:160]
+    return "unnamed", "no typed connection end with a code and no crash report in the failure"
+
+
+def read_escalation(path):
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    tests = data.get("tests") if isinstance(data, dict) and data.get("schema") == 1 else None
+    return {k: v for k, v in tests.items() if isinstance(v, dict)} if isinstance(tests, dict) else {}
+
+
+def update_escalation(previous, records, outcomes, clear_after, run_url):
+    """The escalation after this job: unnamed reds added (or kept, their green count reset), greens counted, cleared at
+    clear_after. Returns (tests, added ids, cleared ids)."""
+    tests = {k: dict(v) for k, v in previous.items()}
+    added, cleared = [], []
+    for r in records:
+        if r["cause"] == "unnamed" and r["id"] not in tests:
+            tests[r["id"]] = {"task": r["task_path"], "why": r["cause_detail"], "first_run": run_url, "greens": 0}
+            added.append(r["id"])
+        elif r["id"] in tests:
+            tests[r["id"]]["greens"] = 0
+    for ident in list(tests):
+        if outcomes.get(ident) == "passed":
+            tests[ident]["greens"] = int(tests[ident].get("greens", 0)) + 1
+            if tests[ident]["greens"] >= clear_after:
+                del tests[ident]
+                cleared.append(ident)
+    return tests, added, cleared
 
 
 # kind -> (path pattern, artifact-name keywords); the first that fits wins, so a qlog or crash log under a core-flight
@@ -289,7 +374,8 @@ def count(n, word):
 
 
 def render(a):
-    tasks, failures, flaky, skip_reasons, unreadable = collect(a.root)
+    tasks, failures, flaky, skip_reasons, unreadable, outcomes = collect(a.root)
+    escalated = read_escalation(a.escalation_in) if a.escalation_in else {}
     artifacts = read_artifacts(a.artifacts_file)
     files, manifest_files = evidence_files(a.root)
     manifest = manifest_entries(a.root, manifest_files)
@@ -326,15 +412,20 @@ def render(a):
     if failures:
         out += [f"### ❌ Failures ({len(failures)})", ""]
         used = len("\n".join(out))
-        for (module, task, android), ident, message in failures[:a.max_failures]:
+        for (module, task, android), ident, message, full in failures[:a.max_failures]:
             gtask = gradle_task(module, task, android)
-            rerun = f'./gradlew {gtask} --tests "{ident}"'
+            rerun = rerun_of(gtask, ident, a.gradle_args, full)
             lane = a.lane or "-"
-            ev, paths = evidence_for(ident, message, files, manifest, a, artifacts)
+            ev, paths = evidence_for(ident, full, files, manifest, a, artifacts)
             claimed |= paths
+            cause, cause_detail = cause_of(full, ev)
+            heavy = HEAVY_MARK in full or ident in escalated
             block = [f"<details><summary>❌ <code>{html.escape(ident)}</code> · {html.escape(module)} · {html.escape(task)}</summary>", "",
                      f"Lane: {lane} · Artifact: {'`' + a.artifact + '`' if a.artifact else '-'}", "",
-                     "```text", message or "(no failure message)", "```", "", "Rerun:", "", "```sh", rerun, "```", ""]
+                     "```text", message or "(no failure message)", "```", "",
+                     ("Cause: named, " + cause_detail if cause == "named" else "⚠️ Cause: not named (" + cause_detail + "); the next run of this lane gives it the heavy capture")
+                     + (" · ran with the heavy capture" if heavy else "") + ".", "",
+                     "Rerun:", "", "```sh", rerun, "```", ""]
             if ev:
                 block += ["Evidence:", ""] + [show_evidence(e) for e in ev] + [""]
             block += ["</details>", ""]
@@ -345,7 +436,8 @@ def render(a):
             used += size
             shown += 1
             records.append({"id": ident, "module": module, "task": task, "lane": a.lane, "artifact": a.artifact,
-                            "message_head": clip(message, JSON_HEAD_LINES, 500), "rerun": rerun, "evidence": ev})
+                            "message_head": clip(message, JSON_HEAD_LINES, 500), "rerun": rerun, "evidence": ev,
+                            "cause": cause, "cause_detail": cause_detail, "heavy": heavy})
         if shown < len(failures):
             out += [f"⚠️ {len(failures) - shown} more failure(s) are not listed (cap {a.max_failures}, 1 MiB summary limit).", ""]
     if flaky:
@@ -383,6 +475,29 @@ def render(a):
         out += [""]
     if unreadable:
         out += ["⚠️ Could not parse: " + ", ".join(f"`{u}`" for u in unreadable[:5]), ""]
+    if a.escalation_out:
+        task_paths = {r["id"]: gradle_task(r["module"], r["task"], False) for r in records}
+        for r in records:
+            r["task_path"] = task_paths[r["id"]]
+        tests, added, cleared = update_escalation(escalated, records, outcomes, a.clear_after, a.run_url)
+        for r in records:
+            del r["task_path"]
+        os.makedirs(os.path.dirname(os.path.abspath(a.escalation_out)), exist_ok=True)
+        with open(a.escalation_out, "w", encoding="utf-8") as f:
+            json.dump({"schema": 1, "clear_after": a.clear_after, "tests": tests}, f, indent=2, sort_keys=True)
+            f.write("\n")
+        if escalated or tests:
+            out += [f"### 🔬 Capture escalation ({len(tests)} test(s) on the next run)", ""]
+            ran = sorted(set(escalated) & set(outcomes))
+            if ran:
+                out += [f"- ran with the heavy capture: " + ", ".join(f"`{t}` ({outcomes[t]})" for t in ran[:20])]
+            if added:
+                out += [f"- added (no cause named): " + ", ".join(f"`{t}`" for t in added[:20])]
+            if cleared:
+                out += [f"- cleared after {a.clear_after} green runs: " + ", ".join(f"`{t}`" for t in cleared[:20])]
+            for t, v in sorted(tests.items())[:20]:
+                out += [f"- next run: `{t}` · {v.get('task', '')} · {v.get('greens', 0)}/{a.clear_after} green"]
+            out += [""]
     out += [LEGEND, ""]
 
     record = {"schema": 1, "job": title, "lane": a.lane, "verdict": verdict_id,
@@ -410,8 +525,17 @@ def main(argv):
     ap.add_argument("--artifacts-file", default="")
     ap.add_argument("--run-url", default="")
     ap.add_argument("--job-url", default="")
+    ap.add_argument("--gradle-args", default="")
+    ap.add_argument("--escalation-in", default="")
+    ap.add_argument("--escalation-out", default="")
+    ap.add_argument("--clear-after", type=int, default=3)
+    ap.add_argument("--heavy-ids", default="")
+    a = ap.parse_args(argv)
+    if a.heavy_ids:
+        print(",".join(sorted(read_escalation(a.heavy_ids))))
+        return 0
     # Bytes, not text: the job summary is UTF-8, and a Windows console's code page (cp1252) cannot encode it.
-    sys.stdout.buffer.write((render(ap.parse_args(argv)) + "\n").encode("utf-8"))
+    sys.stdout.buffer.write((render(a) + "\n").encode("utf-8"))
     sys.stdout.buffer.flush()
     return 0
 
