@@ -15,6 +15,7 @@
 
 #include "qnet.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -27,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/uio.h>
@@ -35,6 +37,8 @@
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <sys/event.h>
 #define QN_KQUEUE 1
 #if TARGET_OS_IPHONE

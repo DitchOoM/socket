@@ -87,6 +87,7 @@ internal class ClientParts(
             listOf(w.running.out.first.storage) + lanes.storages(),
             MAX_CACHED_TARGETS,
             PeerKeys.CLIENT_SETS,
+            SocketRole.Client,
             w.running.loop.port::poke,
         )
     private val io = w.wrapIo(socketIo.io)
@@ -156,6 +157,7 @@ internal class ClientParts(
                     w.peer,
                     w.socket.local(),
                     SendTarget.ConnectedPeer,
+                    SocketTicket.FIRST,
                 ),
             memory = ConnMemory(w.running.shared, w.memory.factory(), alpn),
             flight = w.flight,

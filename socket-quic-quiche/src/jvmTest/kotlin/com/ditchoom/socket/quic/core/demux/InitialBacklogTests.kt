@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.demux
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -28,7 +29,7 @@ class InitialBacklogTests {
 
     private fun InitialBacklog.holdNumbered(n: Int): Held {
         datagram.putInt(0, n)
-        return hold(datagram, 1200, from(n), ArrivedOn.Unreported)
+        return hold(datagram, 1200, from(n), ArrivedOn.Unreported, SocketTicket.FIRST)
     }
 
     private fun InitialBacklog.dropChecked(n: Int) {
@@ -83,6 +84,20 @@ class InitialBacklogTests {
     @Test
     fun aDatagramLargerThanASlotIsNotHeld() {
         val backlog = InitialBacklog(capacity = 8, CountingChunks())
-        assertEquals(Held.Full, backlog.hold(nativeBytes(2048), InitialBacklog.SLOT_BYTES + 1, from(0), ArrivedOn.Unreported))
+        assertEquals(
+            Held.Full,
+            backlog.hold(nativeBytes(2048), InitialBacklog.SLOT_BYTES + 1, from(0), ArrivedOn.Unreported, SocketTicket.FIRST),
+        )
+    }
+
+    @Test
+    fun eachHeldInitialKeepsTheSocketItArrivedOn() {
+        val backlog = InitialBacklog(capacity = 8, CountingChunks())
+        val on = SocketTicket.of(index = 5, generation = 3)
+        backlog.hold(datagram, 1200, from(0), ArrivedOn.Unreported, SocketTicket.FIRST)
+        backlog.hold(datagram, 1200, from(1), ArrivedOn.Unreported, on)
+        assertEquals(SocketTicket.FIRST, backlog.oldestOn())
+        backlog.dropOldest()
+        assertEquals(on, backlog.oldestOn())
     }
 }

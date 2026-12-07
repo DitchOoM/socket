@@ -61,6 +61,7 @@ import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.BatchLimits
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
+import com.ditchoom.socket.quic.core.udp.ListenerPlan
 import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.PeerKeys
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
@@ -165,9 +166,12 @@ internal class ServerSetup(
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
         configureServer(api, quicheConfig, tls, options, factory, handshake)
         val socket = port.open(loopIo, memory, buffers, batching, limits.maxDatagrams, factory)
-        val socketIo = socket.ioOf(listOf(send.storage) + lanes.storages(), MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, poller::wake)
+        val sends = listOf(send.storage) + lanes.storages()
+        // The plan is made before the listener's table: its slots are the sockets the bounds and descriptors left allow.
+        val plan = socket.listenerPlan(config.socketBounds, config.sockets, memory)
+        val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server(plan.bounds.slots), poller::wake)
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
-        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, receiveBuffers, backlog, scratch, moved)
+        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, receiveBuffers, backlog, scratch, plan, moved)
     }
 
     private fun serve(
@@ -181,6 +185,7 @@ internal class ServerSetup(
         receiveBuffers: List<ReceiveBuffer>,
         backlog: InitialBacklog,
         scratch: DemuxScratch,
+        plan: ListenerPlan,
         /** Told each time what the setup opened passes to a new owner. */
         moved: (SetupOwner) -> Unit,
     ): CoreServer {
@@ -258,7 +263,8 @@ internal class ServerSetup(
                 LoopDriver.Caller -> Readiness.EveryPass
             }
         val left = Runnable { loop.close(finished) }
-        loop.place(Endpoint(socketIo.refs, io, sendPort, Route.Demux(demux, OwnBatch(send)), left, readiness, socket.ownership()))
+        val route = Route.Demux(demux, OwnBatch(send), plan.planner, plan.listener)
+        loop.place(Endpoint(socketIo.refs, io, sendPort, route, left, readiness, socket.ownership()))
         moved(SetupOwner.Placed(loop))
         when (driver) {
             LoopDriver.OwnThread -> {
@@ -289,6 +295,6 @@ internal class ServerSetup(
         const val CALLER_BATCH = 16
         const val SCID_BYTES = 16
         const val MAX_PEERS_CACHED = 1 shl 16
-        const val READY_EVENTS = 64 // The ready sockets one native wait reports.
+        const val READY_EVENTS = 64 // The ready sockets one native wait reports: the listener and its members (32 at most).
     }
 }

@@ -37,6 +37,8 @@ internal class NativeSocket internal constructor(
     private val request: GroRequest,
     val capability: BatchCapability,
     val receiving: Receiving,
+    /** What the kernel lets this socket, as a wildcard listener, open beside itself. */
+    val siblings: KernelSiblings = KernelSiblings.None,
 ) {
     private val options = OptionsCell(firstOptions)
 
@@ -113,6 +115,29 @@ internal class NativeSocket internal constructor(
         putRecord(spec, SpecLayout.LOCAL, carryingLocal)
         pair.store(NativePair.Two(carrying.carrying(), carrying.family(), carrying.cell(), second))
         return Beside.Opened(second.local)
+    }
+
+    /**
+     * Loop thread, a wildcard listener's: opens a socket bound to [address] on this socket's port, beside it, which takes
+     * that address's datagrams from it (`QN_SHARE_ADDRESS`), with the options this one has. The spec block is left as
+     * it was, so [reopen] still opens this socket.
+     */
+    fun openSibling(address: PathKey): SiblingOpened {
+        val listener = local
+        val granted = grantedReceive
+        val grantedSend = grantedSend
+        putRecord(spec, SpecLayout.BIND, PathKey(address.family, listener.port, address.hi, address.lo))
+        spec.putInt(SpecLayout.SHARE, PortShare.Address.code)
+        val fd = shim.udpOpenSocket(spec.address)
+        spec.putInt(SpecLayout.SHARE, PortShare.Alone.code)
+        val bound = recordAt(spec, SpecLayout.LOCAL)
+        putRecord(spec, SpecLayout.BIND, listener)
+        putRecord(spec, SpecLayout.LOCAL, listener)
+        spec.putInt(SpecLayout.GRANTED_RCV, granted)
+        spec.putInt(SpecLayout.GRANTED_SND, grantedSend)
+        if (fd < 0) return SiblingOpened.Refused(SocketRefusal.of(-fd))
+        applyOptions(shim, fd, address.family, GroRequest.Declined)
+        return SiblingOpened.Opened(fd, bound)
     }
 
     /**

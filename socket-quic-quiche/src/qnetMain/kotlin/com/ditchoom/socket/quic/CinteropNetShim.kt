@@ -3,6 +3,8 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.quic.qnet.qn_close
+import com.ditchoom.socket.quic.qnet.qn_fd_budget
+import com.ditchoom.socket.quic.qnet.qn_host_has
 import com.ditchoom.socket.quic.qnet.qn_poller_add
 import com.ditchoom.socket.quic.qnet.qn_poller_close
 import com.ditchoom.socket.quic.qnet.qn_poller_modify
@@ -104,6 +106,10 @@ internal object CinteropNetShim : NetShim {
     ): Long = qn_udp_recv_coalesced(fd, records, count, size)
 
     override fun udpError(fd: Int): Int = qn_udp_error(fd)
+
+    override fun fdBudget(): Int = qn_fd_budget()
+
+    override fun hostHas(record: Long): Int = qn_host_has(record)
 
     override fun close(fd: Int): Int = qn_close(fd)
 }

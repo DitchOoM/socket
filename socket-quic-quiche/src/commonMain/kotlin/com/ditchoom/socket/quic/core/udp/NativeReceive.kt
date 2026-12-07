@@ -6,7 +6,7 @@ import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.pool.Pooled
 import com.ditchoom.socket.quic.core.pool.Taken
 
-/** Which of a socket's descriptors a receive reads: the carrying one, or the second one beside it. */
+/** Which of a socket's descriptors a receive reads: the carrying one, the second one beside it, or a listener's [Sibling]. */
 internal sealed interface ReceiveOn {
     data object Carrying : ReceiveOn
 }
@@ -41,6 +41,7 @@ internal class NativeReceive(
             when (on) {
                 is ReceiveOn.Carrying -> socket.cell
                 is SecondDescriptor -> on.cell
+                is Sibling -> on.cell
             }
         val result =
             cell.use(
@@ -98,12 +99,15 @@ internal class NativeReceive(
         offset: Int,
         on: ReceiveOn,
     ): ArrivedOn {
+        // A sibling is bound to one address, which every datagram it reads was sent to.
+        if (on is Sibling) return on.arrived
         val family = receiveRecords.intAt(offset)
         if (family == 0) return ArrivedOn.Unreported
         val port =
             when (on) {
                 is ReceiveOn.Carrying -> socket.local.port
                 is SecondDescriptor -> on.local.port
+                is Sibling -> on.arrived.local.port
             }
         val hi = receiveRecords.longAt(offset + 8)
         val lo = receiveRecords.longAt(offset + 16)

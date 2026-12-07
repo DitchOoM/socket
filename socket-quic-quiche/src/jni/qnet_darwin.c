@@ -269,7 +269,7 @@ static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t 
             if (code != 0) return qn_result(taken, code, 0);
             continue;
         }
-        socklen_t used = target_family == 0 || source == QN_SOURCE_BOUND ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
+        socklen_t used = target_family == 0 || source != QN_SOURCE_NAMED ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
         memset(msgs, 0, sizeof(struct qn_msghdr_x) * (size_t)n);
         for (int i = 0; i < n; i++) {
             int32_t length;

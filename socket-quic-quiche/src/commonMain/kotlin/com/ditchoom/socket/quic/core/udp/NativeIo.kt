@@ -21,10 +21,21 @@ internal class NativeIo(
     peers: PeerKeys = PeerKeys(PeerKeys.CLIENT_SETS),
     /** The batching the socket starts at: what its probe found. */
     first: BatchCapability = socket.capability,
+    /** Which sockets sends leave from: a client's pair, or a server's table with the listener in slot 0. */
+    sendFrom: SendFrom = SendFrom.Pair,
 ) : DatagramBatchIo {
     private val mode = CapabilityCell(first)
-    private val sending = NativeSend(shim, socket, sendRecords, mode)
+    private val sending = NativeSend(shim, socket, sendRecords, mode, sendFrom)
     private val receiving = NativeReceive(shim, socket, receiveRecords, mode, peers)
+    private val maker: SocketMaker =
+        when (sendFrom) {
+            is SendFrom.Pair -> SocketMaker.None
+            is SendFrom.Table ->
+                when (socket.siblings) {
+                    is KernelSiblings.None -> SocketMaker.None
+                    is KernelSiblings.ByAddress -> SiblingMaker(socket, SocketSlots(sendFrom.table) { fd -> shim.close(fd) })
+                }
+        }
 
     override val capability: BatchCapability get() = mode.load()
 
@@ -40,6 +51,13 @@ internal class NativeIo(
     override fun send(batch: SendBatch): SendBatchResult = sending.send(batch)
 
     override fun receive(into: ReceiveBatch): ReceiveBatchResult = receiving.receive(into, ReceiveOn.Carrying)
+
+    override fun maker(): SocketMaker = maker
+
+    override fun receiveOn(
+        sibling: Sibling,
+        into: ReceiveBatch,
+    ): ReceiveBatchResult = receiving.receive(into, sibling)
 
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
         when (val pair = socket.pair()) {

@@ -528,6 +528,13 @@ public class CoreDefaultsCheck {
         // second, test-only queue runs the same contract suite.
         SEAMS.put("SendOutbox", "edge");
         SEAMS.put("OutboxHost", "edge");
+        // Which sockets a server's listener holds beside itself, a strategy per implementation, and what opens and retires
+        // them: a test drives each on a virtual clock over fake sockets.
+        SEAMS.put("SocketPlanner", "udp");
+        SEAMS.put("SocketMaker", "udp");
+        // Where a listener's siblings are watched and read, and whether the host still has an address: a test fakes each.
+        SEAMS.put("SiblingHome", "udp");
+        SEAMS.put("HostAddresses", "udp");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */

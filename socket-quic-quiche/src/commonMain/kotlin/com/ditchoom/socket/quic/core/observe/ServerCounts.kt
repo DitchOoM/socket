@@ -18,6 +18,9 @@ internal class ServerCounts {
     private val resets = Counter()
     private val recvInfos = Counter()
     private val unsettled = Counter()
+    private val opened = Counter()
+    private val retired = Counter()
+    private val refused = Counter()
 
     /** Datagrams handed to a connection. */
     val routed: Long get() = routedCount.value()
@@ -57,6 +60,19 @@ internal class ServerCounts {
 
     /** `recv_info` structures built: one per accepted connection, never per datagram. */
     val recvInfosBuilt: Long get() = recvInfos.value()
+
+    /** Sockets the listener opened beside itself, retired, and was refused (by the platform or its bounds). */
+    val socketsOpened: Long get() = opened.value()
+
+    val socketsRetired: Long get() = retired.value()
+
+    val socketsRefused: Long get() = refused.value()
+
+    fun socketOpened() = opened.increment()
+
+    fun socketRetired() = retired.increment()
+
+    fun socketRefused() = refused.increment()
 
     fun routedOne() = routedCount.increment()
 

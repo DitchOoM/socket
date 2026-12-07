@@ -22,9 +22,11 @@ import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.NativeOpened
 import com.ditchoom.socket.quic.core.udp.NativeSocket
 import com.ditchoom.socket.quic.core.udp.PeerKeys
+import com.ditchoom.socket.quic.core.udp.SendFrom
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.SocketReport
+import com.ditchoom.socket.quic.core.udp.listenerTable
 import com.ditchoom.socket.quic.isWildcard
 
 /**
@@ -127,6 +129,16 @@ internal fun StackSocket.readiness(): Readiness =
         is StackSocket.Network, is StackSocket.Lent -> Readiness.EveryPass
     }
 
+/** Whose socket an io serves: a client's connection, or a server's listener, whose sends a [SocketTable] routes. */
+internal sealed interface SocketRole {
+    data object Client : SocketRole
+
+    /** A listener's, with a table of [slots]: its own and one per socket it may open beside itself. */
+    class Server(
+        val slots: Int,
+    ) : SocketRole
+}
+
 /** A socket's batch io and the handles its loop's poller watches. */
 internal class SocketIo(
     val io: DatagramBatchIo,
@@ -134,20 +146,26 @@ internal class SocketIo(
 )
 
 /**
- * The io of [this] socket over the send batches in [sends] (the loop's batch first, then each caller lane's, by lane). A
- * server's socket keeps up to [maxPeersCached] reply addresses on the JDK stack, and the keys of [peerSets] pairs of
- * recent senders on the native stack. A socket that reports by completion calls [wake] when the loop has news to read.
+ * The io of [this] socket, serving [role], over the send batches in [sends] (the loop's batch first, then each caller
+ * lane's, by lane). A server's socket keeps up to [maxPeersCached] reply addresses on the JDK stack, and the keys of
+ * [peerSets] pairs of recent senders on the native stack. A socket that reports by completion calls [wake] when the loop has news to read.
  */
 internal fun StackSocket.ioOf(
     sends: List<NativeBytes>,
     maxPeersCached: Int,
     peerSets: Int,
+    role: SocketRole,
     wake: () -> Unit,
 ): SocketIo =
     when (this) {
         is StackSocket.Jdk -> jdkSocketIo(this, sends, maxPeersCached)
         is StackSocket.Native -> {
-            val native = NativeIo(loop.shim, socket, loop.sendRecords, loop.receiveRecords, PeerKeys(peerSets))
+            val from =
+                when (role) {
+                    is SocketRole.Client -> SendFrom.Pair
+                    is SocketRole.Server -> SendFrom.Table(socket.listenerTable(role.slots))
+                }
+            val native = NativeIo(loop.shim, socket, loop.sendRecords, loop.receiveRecords, PeerKeys(peerSets), sendFrom = from)
             SocketIo(native, SocketRefs(descriptorRef(native), secondDescriptorRef(native)))
         }
         is StackSocket.Network -> nwSocketIo(this, wake)

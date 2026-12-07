@@ -1,14 +1,16 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.loop.Poller
 import com.ditchoom.socket.quic.core.conn.CarriedCell
 import com.ditchoom.socket.quic.core.observe.LoopOnly
+import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketPin
 
 /**
  * Where an endpoint keeps which of its sockets carries: the loop's one record of it. Its kind is fixed by the route: a
- * client's ([OfClient]) holds a [Carriage], a server's ([OfServer]) only a [Carriage.Single], which has no state with a
- * second socket. Each one's `take` is the only place its state is written. The loop thread only.
+ * client's ([OfClient]) holds a [Carriage], a server's ([OfServer]) a [Carriage.Single] for its listener, which has no
+ * state with a second socket, and the [SocketSet] of sockets its listener holds beside itself. Each one's `take` is the only place its state is written. The loop thread only.
  */
 internal sealed interface Seat {
     /**
@@ -59,20 +61,52 @@ internal sealed interface Seat {
         }
     }
 
-    /** A server's: one socket, stepped by [Carriage.Single.held]. */
+    /**
+     * A server's: its listener, stepped by [Carriage.Single.held], and the [sockets] beside it, [route]'s planner deciding
+     * and [io]'s maker acting, each watched and read in [siblings]. The listener leaves only after every socket beside it
+     * was retired.
+     */
     @LoopOnly
-    class OfServer : Seat {
+    class OfServer(
+        route: Route,
+        io: DatagramBatchIo,
+        readiness: Readiness,
+    ) : Seat {
+        private val sockets = SocketSet(route.planner(), io.maker(), route.serverCounts())
+        private val siblings = SiblingSeats(io, route, readiness)
+
         var held: Carriage.Single = Carriage.Unplaced
             private set
 
-        /** Takes [event]'s step on the socket polled as [token], through [io] and [poller]. */
+        /** Takes [event]'s step on the listener polled as [token], through [io] and [poller]. */
         fun take(
             event: SocketEvent,
             io: CarriageIo,
             poller: Poller,
             token: Int,
-        ): Step<Carriage.Single> = held.held(event, io, poller, token).also { held = it.nextOr(held) }
+        ): Step<Carriage.Single> {
+            if (event is SocketEvent.Leave) sockets.leave(siblings)
+            return held.held(event, io, poller, token).also { held = it.nextOr(held) }
+        }
+
+        /** The serve phase on [loop]: what the planner asks of the sockets beside the listener is done now. */
+        fun plan(
+            now: Nanos,
+            loop: Loop,
+        ) {
+            siblings.on(loop)
+            sockets.plan(now, siblings)
+        }
     }
+}
+
+/** The serve phase's look at a server's sockets beside its listener; a client's seat has none. */
+internal fun Seat.planSockets(
+    now: Nanos,
+    loop: Loop,
+) = when (this) {
+    is Seat.OfClient -> Unit
+    is Seat.OfServer -> plan(now, loop)
 }
 
 /** The state the seat holds now. */

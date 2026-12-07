@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.pool.MemoryHold
 import com.ditchoom.socket.quic.core.udp.ArrivedOn
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SockAddr
+import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /** Whether an admission chunk left Initials that this pass may still start. */
 internal enum class Admitted { Done, More }
@@ -85,8 +86,8 @@ internal class Admission(
     fun spareId(): SpareId = resets.spare(random.nextLong(), random.nextLong())
 
     /**
-     * Holds the Initial at [datagram], whose destination id is [cid], for the next admission chunk, or drops it when a
-     * bound is reached. A held Initial's 0-RTT may wait with it ([early]).
+     * Holds the Initial at [datagram], whose destination id is [cid], which arrived on the socket [on] names, for the
+     * next admission chunk, or drops it when a bound is reached. A held Initial's 0-RTT may wait with it ([early]).
      */
     fun hold(
         cid: CidRead,
@@ -94,23 +95,32 @@ internal class Admission(
         length: Int,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
     ) {
         if (full()) return counts.admissionDropped()
-        when (backlog.hold(datagram, length, from, to)) {
+        when (backlog.hold(datagram, length, from, to, on)) {
             Held.Yes -> counts.backlogHeld().also { early.expect(cid) }
             Held.Full -> counts.backlogDropped()
         }
     }
 
-    /** Holds 0-RTT for no connection with the held Initial its id names; drops it as unknown otherwise. */
+    /**
+     * Holds 0-RTT for no connection, read while the demux was in [mode], with the held Initial its id names; drops it as
+     * unknown otherwise, and always while admitting: the Initial it would wait for is being started now.
+     */
     fun holdEarly(
+        mode: DemuxMode,
         cid: CidRead,
         datagram: NativeBytes,
         length: Int,
         from: PathKey,
-    ) = when (early.hold(cid, datagram, length, from)) {
-        EarlyHeld.Yes -> Unit
-        EarlyHeld.No -> counts.unknownDropped()
+        on: SocketTicket,
+    ) {
+        if (mode == DemuxMode.Admitting) return counts.unknownDropped()
+        when (early.hold(cid, datagram, length, from, on)) {
+            EarlyHeld.Yes -> Unit
+            EarlyHeld.No -> counts.unknownDropped()
+        }
     }
 
     /** A held Initial whose id is [cid] left the backlog: the 0-RTT it held and nothing took is dropped. */
@@ -133,8 +143,9 @@ internal class Admission(
     fun owesPass(): Boolean = backlog.size > 0 && !full()
 
     /**
-     * Starts a connection for the Initial at [datagram], read into [header], that came [from] and arrived [to]; its id is
-     * left in [newCid]. The connection's local address is the one the Initial arrived on, which every reply leaves from.
+     * Starts a connection for the Initial at [datagram], read into [header], that came [from] and arrived [to] on the
+     * socket [on] names; its id is left in [newCid]. The connection's local address is the one the Initial arrived on,
+     * which every reply leaves from, by that socket.
      */
     fun accept(
         how: Admit,
@@ -142,6 +153,7 @@ internal class Admission(
         header: PacketHeader,
         from: PathKey,
         to: ArrivedOn,
+        on: SocketTicket,
         scratch: DemuxScratch,
     ): Accepted {
         if (full()) {
@@ -237,6 +249,7 @@ internal class Admission(
                 from,
                 local.key,
                 SendTarget.ServerReply(to = from, from = ReplySource.Recorded(local.key)),
+                on,
             )
         val build = ConnBuild(parts, QuicheConnRef(api, handle), address, memory, inProgress)
         val opened = hooks.open(AcceptedPeer(from, newCid.c0, newCid.c1), build)

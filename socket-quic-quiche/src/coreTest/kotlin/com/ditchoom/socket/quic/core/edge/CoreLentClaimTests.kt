@@ -70,7 +70,13 @@ class CoreLentClaimTests {
                 val lent = lentChannelOf(shared.quic)
                 val peers = onePeerOn(lent, sender.localAddress, sender.localAddress.toPathKey())
                 // The io a setup made, and a raise right after: nobody closes it; the connect gives its claim back.
-                StackSocket.Lent(lent, peers, shared.localAddress.toPathKey(), BufferFactory.network()).ioOf(emptyList(), 0, 0) { }
+                StackSocket
+                    .Lent(
+                        lent,
+                        peers,
+                        shared.localAddress.toPathKey(),
+                        BufferFactory.network(),
+                    ).ioOf(emptyList(), 0, 0, SocketRole.Client) { }
                 lent.claim.entryFailed()
                 sender.send(quicShaped(), shared.localAddress)
                 val got = assertIs<DatagramReadResult.Received>(withTimeout(LENT_WAIT) { shared.quic.receive() })

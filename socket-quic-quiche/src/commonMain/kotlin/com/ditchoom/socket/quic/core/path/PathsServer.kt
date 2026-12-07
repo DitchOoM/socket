@@ -34,10 +34,26 @@ internal class PeerAddr(
     val from: PathKey,
     val key: PathKey,
     val recvInfo: QuicheRecvInfo,
-    val to: Outgoing.To,
+    to: Outgoing.To,
     val sockAddr: Made,
 ) {
     val info = RecvFrom.Info(recvInfo)
+
+    /** Where replies to this address go: by the socket its latest datagram arrived on, the most specific one it has. */
+    var to: Outgoing.To = to
+        private set
+
+    /** The socket it arrived on before, kept so a path that moves between two sockets allocates nothing. */
+    private var before: Outgoing.To = to
+
+    /** A datagram from this address arrived on the socket [on] names; whether its replies leave by another one now. */
+    fun arrivedOn(on: SocketTicket): Boolean {
+        if (to.socket == on) return false
+        val next = if (before.socket == on) before else Outgoing.To(to.target, on)
+        before = to
+        to = next
+        return true
+    }
 
     var check = PeerCheck.Done
         private set
@@ -87,7 +103,8 @@ internal class IdsRetired {
 /**
  * A server connection's paths: quiche follows a peer that moves (RFC 9000 §9), and this tells it where each datagram
  * came from and sends each reply where quiche addresses it, always from the server's own address. While quiche
- * validates a new peer address its datagrams are at most 1200 bytes. The loop routes the ids the peer may move with
+ * validates a new peer address its datagrams are at most 1200 bytes. Each peer address's replies leave by the socket its
+ * first datagram arrived on: the [arrival] one for the first. The loop routes the ids the peer may move with
  * ([IdsWanted]) before this connection hands them to quiche ([issue]). Inside the connection only.
  */
 @Confined
@@ -96,14 +113,18 @@ internal class ServerPaths(
     private val first: SinglePath,
     peerKey: PathKey,
     private val localKey: PathKey,
+    arrival: SocketTicket,
     private val factory: BufferFactory,
     private val ids: IdIssuer,
     val wanted: IdsWanted,
     val retired: IdsRetired,
     private val free: (QuicheRecvInfo, Made) -> Unit,
 ) {
-    private val firstTo = Outgoing.To(first.target, SocketTicket.FIRST)
-    private val fixed = Sorting.Fixed(firstTo)
+    private val firstTo = Outgoing.To(first.target, arrival)
+    private var fixed = Sorting.Fixed(firstTo)
+
+    /** The sorting of each socket the lone peer address has arrived on: its first, and the last other one. */
+    private var fixedBefore = fixed
     private val peers = ArrayList<PeerAddr>(1)
     private var events: EventMemory = EventMemory.None
     private val retiredIds = RetiredReader(factory)
@@ -125,25 +146,40 @@ internal class ServerPaths(
 
     fun stats(): QuicStatsRead = first.stats()
 
-    /** What quiche is told about a datagram that came from [from]: a peer address not seen before is followed. */
-    fun recvInfo(from: PathKey): RecvFrom {
+    /**
+     * What quiche is told about a datagram that came from [from] on the socket [on] names: a peer address not seen before
+     * is followed, its replies leaving by that socket.
+     */
+    fun recvInfo(
+        from: PathKey,
+        on: SocketTicket,
+    ): RecvFrom {
         arrived++
         for (i in peers.indices) {
-            if (peers[i].from == from) {
+            val peer = peers[i]
+            if (peer.from == from) {
                 latest = i
-                return peers[i].info
+                if (peer.arrivedOn(on) && peers.size == 1) refix(peer.to)
+                return peer.info
             }
         }
         if (peers.size == MAX_PEERS && !evictOne()) return RecvFrom.TooManyAddresses
         val sockAddr = from.encodeToNative(factory)
         val recvInfo = q.api.recvInfoNew(sockAddr.address, sockAddr.length, first.local.address, first.local.length)
-        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), SocketTicket.FIRST)
+        val target = Outgoing.To(SendTarget.ServerReply(to = from, from = ReplySource.Recorded(localKey)), on)
         val peer = PeerAddr(from, q.api.decodePathKey(sockAddr.address), recvInfo, target, Made.Here(sockAddr))
         peer.checking(PeerCheck.Validating)
         peers.add(peer)
         latest = peers.size - 1
         wanted.want(q.api.connScidsLeft(q.handle).toInt())
         return peer.info
+    }
+
+    /** The lone peer address's replies leave by [to] now. */
+    private fun refix(to: Outgoing.To) {
+        val next = if (fixedBefore.to === to) fixedBefore else Sorting.Fixed(to)
+        fixedBefore = fixed
+        fixed = next
     }
 
     fun window(full: Window): Window = if (validating()) full.whileValidating() else full

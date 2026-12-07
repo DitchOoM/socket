@@ -39,6 +39,7 @@ internal object SocketOpening {
         spec.putInt(SpecLayout.RCVBUF, receiveBytes)
         spec.putInt(SpecLayout.SNDBUF, sendBytes)
         putNetwork(spec, network)
+        spec.putInt(SpecLayout.SHARE, PortShare.Alone.code)
         val fd = shim.udpOpenSocket(spec.address)
         if (fd < 0) return NativeOpened.Refused(SocketRefusal.of(-fd))
         val applied = applyOptions(shim, fd, spec.intAt(SpecLayout.BIND), request)
@@ -54,7 +55,7 @@ internal object SocketOpening {
             }
         val capabilities = shim.udpCapabilities(fd)
         val capability = capabilityOf(capabilities and CAP_MASK, capabilities ushr SEGMENTS_SHIFT, ceiling, maxDatagrams, coalescing)
-        return NativeOpened.Opened(NativeSocket(shim, spec, fd, applied, request, capability, receiving))
+        return NativeOpened.Opened(NativeSocket(shim, spec, fd, applied, request, capability, receiving, siblingsOf(capabilities)))
     }
 
     /** The newest batching both the kernel and [batching] allow, chosen once per socket. */
@@ -90,6 +91,16 @@ internal object SocketOpening {
             else -> BatchCapability.OneByOne
         }
 
+    /** What the kernel lets a wildcard listener open beside itself, from its `QN_CAP_*` bits. */
+    fun siblingsOf(caps: Int): KernelSiblings =
+        when {
+            caps and CAP_SIBLINGS == 0 -> KernelSiblings.None
+            caps and CAP_DARWIN != 0 -> KernelSiblings.ByAddress(Kernel.Darwin)
+            else -> KernelSiblings.ByAddress(Kernel.Linux)
+        }
+
+    private const val CAP_SIBLINGS = 16
+    private const val CAP_DARWIN = 32
     private const val CAP_MULTI = 1
     private const val CAP_GSO = 2
     private const val CAP_PRIVATE = 8

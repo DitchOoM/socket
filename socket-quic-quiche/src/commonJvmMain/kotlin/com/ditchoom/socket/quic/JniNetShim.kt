@@ -84,6 +84,10 @@ internal object JniNetShim : NetShim {
 
     override fun udpError(fd: Int): Int = nUdpError(fd)
 
+    override fun fdBudget(): Int = nFdBudget()
+
+    override fun hostHas(record: Long): Int = nHostHas(record)
+
     override fun close(fd: Int): Int = nClose(fd)
 
     @JvmStatic private external fun nPollerOpen(capacity: Int): Long
@@ -161,6 +165,10 @@ internal object JniNetShim : NetShim {
     ): Long
 
     @JvmStatic private external fun nUdpError(fd: Int): Int
+
+    @JvmStatic private external fun nFdBudget(): Int
+
+    @JvmStatic private external fun nHostHas(record: Long): Int
 
     @JvmStatic private external fun nClose(fd: Int): Int
 }

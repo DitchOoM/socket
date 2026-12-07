@@ -20,7 +20,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 
 /**
- * A server's routing: each datagram from the one unconnected socket goes to the connection its destination id names;
+ * A server's routing: each datagram, whichever socket it arrived on, goes to the connection its destination id names;
  * an unsupported version is answered with Version Negotiation, an Initial without a token that proves its address
  * with Retry when address validation is on, and otherwise an Initial starts a connection through [admission]. Serves
  * every connection it routes to and removes each one that ended. Every connection owns its peer's address and
@@ -33,10 +33,13 @@ internal class Demux(
     private val scratch: DemuxScratch,
     private val port: LoopPort<LoopWork, ConnEnd>,
     private val clock: LoopClock,
-    private val counts: ServerCounts,
+    val counts: ServerCounts,
     close: CloseChoice,
 ) {
     private val header = PacketHeader()
+
+    /** The socket the datagram being routed arrived on, as [header] is its header: its replies leave by that socket. */
+    private var arrival = SocketTicket.FIRST
     private val table = RouteTable<ServerPeer>()
     private val spares = SpareRoutes(table, admission)
     private val peers = ArrayList<ServerPeer>()
@@ -60,12 +63,14 @@ internal class Demux(
         admission.passBegins()
     }
 
-    /** Routes every datagram of [batch]; replies without a connection are written into [out]. */
+    /** Routes every datagram of [batch], read on the socket [on] names; replies without a connection go into [out]. */
     fun route(
         batch: ReceiveBatch,
         out: SendBatch,
         at: Nanos,
+        on: SocketTicket,
     ) {
+        arrival = on
         for (i in 0 until batch.count) routeOne(batch.bufferAt(i).bytes, batch.lengthAt(i), batch.fromAt(i), batch.toAt(i), out, at)
     }
 
@@ -76,6 +81,7 @@ internal class Demux(
         val backlog = admission.backlog
         val at = clock.now()
         while (admission.mayTakeMore()) {
+            arrival = backlog.oldestOn()
             routeOne(backlog.oldest(), backlog.oldestLength(), backlog.oldestFrom(), backlog.oldestTo(), out, at)
             admission.settled(header.cid) // The header still reads the Initial just routed.
             backlog.dropOldest()
@@ -163,13 +169,10 @@ internal class Demux(
         at: Nanos,
     ) {
         when (header.read(datagram, length)) {
-            Wire.Short -> deliver(datagram, length, from, at) { stateless.reset(header, length, from, to, out, at) }
+            Wire.Short -> deliver(datagram, length, from, at) { stateless.reset(header, length, from, to, arrival, out, at) }
             // 0-RTT for no connection waits with the held Initial whose id it names ([EarlyHold]): the 0-RTT a client sent
             // with its Initial reaches the connection that Initial starts. Any other long header for no connection is dropped.
-            Wire.ZeroRttV1 ->
-                deliver(datagram, length, from, at) {
-                    if (mode == DemuxMode.Receiving) admission.holdEarly(header.cid, datagram, length, from) else counts.unknownDropped()
-                }
+            Wire.ZeroRttV1 -> deliver(datagram, length, from, at) { admission.holdEarly(mode, header.cid, datagram, length, from, arrival) }
             Wire.OtherV1 -> deliver(datagram, length, from, at) { counts.unknownDropped() }
             Wire.InitialV1 ->
                 when (val route = table.find(header.cid)) {
@@ -181,7 +184,7 @@ internal class Demux(
                         }
                 }
             Wire.UnsupportedVersion ->
-                if (length < MIN_INITIAL) counts.runtDropped() else stateless.negotiate(header, datagram, from, to, out, at)
+                if (length < MIN_INITIAL) counts.runtDropped() else stateless.negotiate(header, datagram, from, to, arrival, out, at)
             Wire.Unroutable -> counts.unknownDropped()
         }
     }
@@ -205,7 +208,8 @@ internal class Demux(
         at: Nanos,
     ) {
         counts.routedOne()
-        peer.conn.received(datagram, length, from, at, SocketTicket.FIRST)
+        // Whatever socket it arrived on, it goes to the connection its id names: a socket is a route, not an identity.
+        peer.conn.received(datagram, length, from, at, arrival)
     }
 
     /** An Initial that names no connection: a new one, if the server takes it. */
@@ -222,7 +226,7 @@ internal class Demux(
         when (val tokens = stateless.tokens) {
             is Tokens.None -> admit(Admit.Fresh, datagram, length, from, to, at)
             is Tokens.Of ->
-                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, scratch, clock.now(), out)) {
+                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out)) {
                     is Screened.Start -> admit(screened.how, datagram, length, from, to, at)
                     is Screened.Answered -> Unit
                 }
@@ -238,11 +242,11 @@ internal class Demux(
         at: Nanos,
     ) {
         when (mode) {
-            DemuxMode.Receiving -> return admission.hold(header.cid, datagram, length, from, to)
+            DemuxMode.Receiving -> return admission.hold(header.cid, datagram, length, from, to, arrival)
             DemuxMode.Admitting -> Unit
         }
         val accepted =
-            when (val accepted = admission.accept(how, datagram, header, from, to, scratch)) {
+            when (val accepted = admission.accept(how, datagram, header, from, to, arrival, scratch)) {
                 is Accepted.Peer -> accepted
                 is Accepted.Refused -> return
             }
@@ -254,11 +258,13 @@ internal class Demux(
                 is Admit.Redeemed -> RouteLink.End
             }
         peer.routed(table.add(admission.newCid, peer), original)
-        peer.listedAt(peers.size)
-        peers.add(peer)
-        peer.conn.received(datagram, length, from, at, SocketTicket.FIRST)
+        peers.list(peer)
+        peer.conn.received(datagram, length, from, at, arrival)
         val early = admission.early
-        while (early.take(header.cid) == EarlyHeld.Yes) deliverTo(peer, early.taken(), early.takenLength(), early.takenFrom(), at)
+        while (early.take(header.cid) == EarlyHeld.Yes) {
+            arrival = early.takenOn()
+            deliverTo(peer, early.taken(), early.takenLength(), early.takenFrom(), at)
+        }
     }
 
     /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
@@ -275,17 +281,7 @@ internal class Demux(
             is RouteLink.End -> Unit
         }
         peer.spareRoutes { table.remove(it) }
-        when (peer.listing) {
-            Listing.Listed -> {
-                val last = peers.removeAt(peers.size - 1)
-                if (last !== peer) {
-                    peers[peer.index] = last
-                    last.listedAt(peer.index)
-                }
-            }
-            Listing.Unlisted -> Unit
-        }
-        peer.unlisted()
+        peers.unlist(peer)
         peer.conn.release(peer.freed)
     }
 

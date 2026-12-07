@@ -60,6 +60,14 @@
 #define QN_IO_ONE 0     /* one system call per datagram, looped here */
 #define QN_IO_MULTI 1   /* sendmmsg / recvmmsg */
 #define QN_IO_SEGMENT 2 /* sendmmsg of UDP_SEGMENT groups */
+/* A send's mode carries, above QN_SOURCE_SHIFT, how the socket treats each record's source: QN_SOURCE_NAMED names it
+ * (PKTINFO, a wildcard socket), QN_SOURCE_BOUND leaves it out (the socket is bound to it), QN_SOURCE_CONNECTED leaves
+ * the target out too (the socket is connected to it). */
+#define QN_SOURCE_SHIFT 8
+#define QN_IO_MASK ((1 << QN_SOURCE_SHIFT) - 1)
+#define QN_SOURCE_NAMED 0
+#define QN_SOURCE_BOUND 1
+#define QN_SOURCE_CONNECTED 2
 
 /* Capability bits returned by qn_udp_capabilities (low 8 bits; the GSO segment ceiling is above them). */
 #define QN_CAP_SEGMENTS_SHIFT 8
@@ -67,6 +75,12 @@
 #define QN_CAP_GSO 2
 #define QN_CAP_GRO 4
 #define QN_CAP_PRIVATE 8 /* QN_CAP_MULTI rides calls outside the public SDK (Darwin sendmsg_x/recvmsg_x) */
+/* A sibling bound to one address of a wildcard socket's port (QN_SHARE_ADDRESS) opens beside it and takes that address's
+ * datagrams: the kernel delivers to the most specific socket. Reported on Darwin, whose (BSD) bind asks SO_REUSEADDR of the
+ * sibling alone; Linux would ask it of the wildcard socket too, which qnet does not set. */
+#define QN_CAP_SIBLINGS 16
+/* The kernel is Darwin's: its unconnected sends pay a source selection and route lookup per datagram, serialized. */
+#define QN_CAP_DARWIN 32
 
 /* Socket spec block (caller memory, QN_SPEC_BYTES) for qn_udp_open_socket: in = bind, peer, buffer sizes and network; out = granted
  * buffer sizes and the local address. Socket options are not in it: each is a call on the open descriptor with its own
@@ -82,14 +96,19 @@
 /* int64 in: the network the socket is pinned to before it binds and connects, 0 = the default route. On Android it is
  * a Network.getNetworkHandle() value, pinned with android_setsocknetwork; elsewhere any other value is QN_EUNPINNABLE. */
 #define QN_SPEC_NET 88
-#define QN_SPEC_BYTES 96
+/* int32 in: how the socket shares its port. QN_SHARE_NONE opens it alone; QN_SHARE_ADDRESS binds a sibling to one address
+ * of a port a wildcard socket holds (SO_REUSEADDR, IPV6_V6ONLY, no PKTINFO: its address is its own). */
+#define QN_SPEC_SHARE 96
+#define QN_SHARE_NONE 0
+#define QN_SHARE_ADDRESS 1
+#define QN_SPEC_BYTES 104
 
 /* qn_spec_layout(): a fingerprint of the offsets above, folded as h = h * 31 + offset over QN_SPEC_BYTES, BIND, PEER, RCVBUF,
- * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL, NET in that order, then over the send and receive records' sizes and their
+ * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL, NET, SHARE in that order, then over the send and receive records' sizes and their
  * source and destination offsets (QN_SEND_RECORD, QN_SEND_SOURCE, QN_RECV_RECORD, QN_RECV_DEST), then QN_RECV_OUTCOME. */
 #define QN_SPEC_FOLD(h, offset) ((h) * 31u + (uint32_t)(offset))
 #define QN_SPEC_LAYOUT                                                                                              \
-    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(            \
+    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD( \
         QN_SPEC_FOLD(                                                                                                \
             QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD((uint32_t)QN_SPEC_BYTES, QN_SPEC_BIND), \
                                                                 QN_SPEC_PEER),                                       \
@@ -97,7 +116,7 @@
                                       QN_SPEC_SNDBUF),                                                               \
                          QN_SPEC_GRANTED_RCV),                                                                       \
             QN_SPEC_GRANTED_SND),                                                                                    \
-        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST), QN_RECV_OUTCOME))
+        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SPEC_SHARE), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST), QN_RECV_OUTCOME))
 
 /* Send record, one per datagram (QN_SEND_RECORD bytes): int32 length, then the target record at +8 (family 0 =
  * the connected peer), then the source record at +32: the local address the datagram leaves from (family 0 or the
@@ -177,6 +196,12 @@ QN_EXPORT int64_t qn_udp_gro_scratch(int32_t fd);
 /* Receive syscalls made so far by the batched qn_udp_recv and qn_udp_recv_coalesced on Linux (0 elsewhere): a diagnostic. */
 QN_EXPORT int64_t qn_udp_recv_syscalls(void);
 QN_EXPORT int32_t qn_udp_error(int32_t fd);
+/* Descriptors this process may still open: the RLIMIT_NOFILE soft limit less those open now (capped at INT32_MAX), or a
+ * negated QN_E* code. Read only: the limit is never raised here. */
+QN_EXPORT int32_t qn_fd_budget(void);
+/* 1 when the host has the address the record at `record` names on an interface that is up (the port is not compared),
+ * 0 when not, a negated QN_E* code when the interfaces could not be listed. */
+QN_EXPORT int32_t qn_host_has(int64_t record);
 QN_EXPORT int32_t qn_close(int32_t fd);
 
 #endif

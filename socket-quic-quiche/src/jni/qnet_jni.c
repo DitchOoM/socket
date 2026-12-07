@@ -65,5 +65,9 @@ JNIEXPORT jlong JNICALL QN_JNI(nUdpRecvCoalesced)(JNIEnv *env, jclass cls, jint 
 
 JNIEXPORT jint JNICALL QN_JNI(nUdpError)(JNIEnv *env, jclass cls, jint fd) { return qn_udp_error(fd); }
 
+JNIEXPORT jint JNICALL QN_JNI(nFdBudget)(JNIEnv *env, jclass cls) { return qn_fd_budget(); }
+
+JNIEXPORT jint JNICALL QN_JNI(nHostHas)(JNIEnv *env, jclass cls, jlong record) { return qn_host_has(record); }
+
 JNIEXPORT jint JNICALL QN_JNI(nClose)(JNIEnv *env, jclass cls, jint fd) { return qn_close(fd); }
 #endif

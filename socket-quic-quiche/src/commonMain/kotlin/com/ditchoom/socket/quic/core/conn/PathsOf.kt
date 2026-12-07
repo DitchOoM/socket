@@ -32,7 +32,7 @@ internal fun Paths.recvFrom(
 ): RecvFrom =
     when (this) {
         is Paths.Client -> paths.recvFrom(on, now)
-        is Paths.Server -> paths.recvInfo(from)
+        is Paths.Server -> paths.recvInfo(from, on)
     }
 
 /**

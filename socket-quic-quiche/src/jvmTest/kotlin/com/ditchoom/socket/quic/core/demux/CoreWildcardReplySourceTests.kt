@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.core.edge.coreTestOptions
 import com.ditchoom.socket.quic.core.edge.echoOver
 import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.assumeWildcardRepliesLeaveFromArrival
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -67,12 +68,21 @@ class CoreWildcardReplySourceTests {
                     client.connection.close(QuicError.NoError)
                 }
                 assertEquals(1L, server.counts.accepted)
+                if (siblingsByAddress()) {
+                    // Darwin's listener answers through a socket bound to the dialed address, opened on its first datagram.
+                    assertEquals(1L, server.counts.socketsOpened, "one member, for the dialed address")
+                    assertEquals(0L, server.counts.socketsRefused)
+                }
             }
         }
     }
 }
 
 private const val LOOPBACK = "127.0.0.1"
+
+/** Whether the test stack's wildcard listener opens a socket per local address beside itself: native `qnet` on Darwin. */
+private fun siblingsByAddress(): Boolean =
+    testNetStack is NetStack.Native && System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
 
 /**
  * An IPv4 address of this host other than 127.0.0.1: 127.0.0.2 where it can be bound (every Linux host, a Mac with the

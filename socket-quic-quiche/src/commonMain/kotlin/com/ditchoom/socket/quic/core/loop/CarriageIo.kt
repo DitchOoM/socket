@@ -269,9 +269,7 @@ internal class CarriageIo(
         counts.truncated(cut)
         return read
     }
-
-    private companion object {
-        /** Per socket and pass, so a flood starves no deadline: half a default receive queue, which holds two passes' reads. */
-        const val MAX_PER_PASS = 512
-    }
 }
+
+/** Per socket and pass, so a flood starves no deadline: half a default receive queue, which holds two passes' reads. */
+internal const val MAX_PER_PASS = 512

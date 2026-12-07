@@ -63,6 +63,7 @@ QN_EXPORT int32_t qn_udp_capabilities(int32_t fd) {
     if (getsockopt(fd, SOL_UDP, UDP_GRO, &value, &len) == 0) caps |= QN_CAP_GRO;
 #else
     (void)fd;
+    caps |= QN_CAP_SIBLINGS | QN_CAP_DARWIN;
     if (qn_msg_x_available()) caps |= QN_CAP_MULTI | QN_CAP_PRIVATE;
 #endif
     return caps | segments << QN_CAP_SEGMENTS_SHIFT;
@@ -155,11 +156,6 @@ static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int
 /* RFC 9000 §14: a datagram is never fragmented by the sender's IP layer; one over the link's MTU is refused with
  * EMSGSIZE, which is what path MTU discovery needs. Linux/Android: PROBE sets DF and ignores the kernel's cached
  * PMTU, so only quiche's own discovery moves the size. Darwin: DONTFRAG. 0 when set, else the negated QN_E* code. */
-#if QN_KQUEUE
-static void qn_group_dont_fragment(int fd);
-static void qn_group_open(int fd, int port, int rcvbuf, int sndbuf);
-#endif
-
 QN_EXPORT int32_t qn_udp_set_dont_fragment(int32_t fd, int32_t family_of_socket) {
     int first = 0;
     int family = family_of_socket == 6 ? AF_INET6 : AF_INET;
@@ -179,7 +175,6 @@ QN_EXPORT int32_t qn_udp_set_dont_fragment(int32_t fd, int32_t family_of_socket)
     } else if (setsockopt(fd, IPPROTO_IP, IP_DONTFRAG, &on, sizeof on) < 0) {
         first = qn_code(errno);
     }
-    if (first == 0) qn_group_dont_fragment(fd);
 #endif
     return -first;
 }
@@ -235,7 +230,14 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     }
     int e = 0;
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) goto failed;
-    if (family == AF_INET6) {
+    int32_t share = qn_spec_int(spec, QN_SPEC_SHARE);
+    if (share == QN_SHARE_ADDRESS) {
+        /* A sibling of a wildcard socket on the same port, bound to one address: the kernel hands it that address's
+         * datagrams. It is one family's alone, and knows its own address, so it asks for no PKTINFO. */
+        int on = 1;
+        if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) goto failed;
+        if (family == AF_INET6 && setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, sizeof on) < 0) goto failed;
+    } else if (family == AF_INET6) {
         int off = 0;
         setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
     }
@@ -269,13 +271,6 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     memset(&local, 0, sizeof local);
     if (getsockname(fd, (struct sockaddr *)&local, &local_len) < 0) goto failed;
     qn_from_sockaddr(&local, s + QN_SPEC_LOCAL);
-#if QN_KQUEUE
-    if (qn_spec_int(spec, QN_SPEC_PEER) == 0 && qn_is_wildcard(s + QN_SPEC_BIND)) {
-        int32_t port;
-        memcpy(&port, s + QN_SPEC_LOCAL + 4, 4);
-        qn_group_open(fd, port, qn_spec_int(spec, QN_SPEC_RCVBUF), qn_spec_int(spec, QN_SPEC_SNDBUF));
-    }
-#endif
     return fd;
 failed:
     e = errno;
@@ -286,10 +281,6 @@ failed:
 static inline int64_t qn_result(int32_t count, int32_t code, int64_t flags) {
     return (int64_t)(uint32_t)count | ((int64_t)code << 32) | flags;
 }
-
-/* How a send treats its records' sources: named in PKTINFO, or left out because the socket is bound to the source. */
-#define QN_SOURCE_NAMED 0
-#define QN_SOURCE_BOUND 1
 
 /* One datagram per system call, each from the source its record names. */
 static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
@@ -457,23 +448,21 @@ static int64_t qn_recv_each(int fd, uint8_t *recs, int32_t count, int32_t size) 
 
 #if QN_KQUEUE
 #include "qnet_darwin.c"
-#include "qnet_group_darwin.c"
 #endif
 
 QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode, int64_t base, int32_t stride,
                               int64_t records, int32_t count, int32_t segments) {
     int family = family_of_socket == 6 ? AF_INET6 : AF_INET;
+    int source = (mode >> QN_SOURCE_SHIFT) & QN_IO_MASK;
+    mode &= QN_IO_MASK;
 #if QN_EPOLL
     if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, qn_at(base), stride, qn_at(records), count, 1);
     if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, qn_at(base), stride, qn_at(records), count, segments);
 #else
     (void)segments;
-    struct qn_group *g = qn_group_of(fd);
-    if (g != NULL && g->wild == fd) return qn_group_send(g, family, mode, qn_at(base), stride, qn_at(records), count);
-    if (mode != QN_IO_ONE && qn_msg_x_available())
-        return qn_send_x(fd, family, QN_SOURCE_NAMED, qn_at(base), stride, qn_at(records), count);
+    if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, qn_at(base), stride, qn_at(records), count);
 #endif
-    return qn_send_one(fd, family, QN_SOURCE_NAMED, qn_at(base), stride, qn_at(records), count);
+    return qn_send_one(fd, family, source, qn_at(base), stride, qn_at(records), count);
 }
 
 #if QN_EPOLL
@@ -525,8 +514,6 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
         return qn_result(r, 0, 0);
     }
 #else
-    struct qn_group *g = qn_group_of(fd);
-    if (g != NULL && g->wild == fd) return qn_group_recv(g, mode, recs, count, size);
     if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_recv_x(fd, recs, count, size);
 #endif
     return qn_recv_each(fd, recs, count, size);
@@ -663,10 +650,51 @@ QN_EXPORT int32_t qn_udp_error(int32_t fd) {
     return value == 0 ? 0 : qn_code(value);
 }
 
+QN_EXPORT int32_t qn_fd_budget(void) {
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) < 0) return -qn_code(errno);
+    int64_t soft = limit.rlim_cur == RLIM_INFINITY ? INT32_MAX : (int64_t)limit.rlim_cur;
+    /* /dev/fd lists this process's open descriptors on Darwin and (as /proc/self/fd) on Linux and Android. */
+    DIR *dir = opendir("/dev/fd");
+    if (dir == NULL) return -qn_code(errno);
+    int64_t open_now = -1; /* the listing's own descriptor */
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] != '.') open_now++;
+    }
+    closedir(dir);
+    int64_t left = soft - open_now;
+    return left < 0 ? 0 : (int32_t)(left > INT32_MAX ? INT32_MAX : left);
+}
+
+#if QN_KQUEUE
+QN_EXPORT int32_t qn_host_has(int64_t record) {
+    const uint8_t *key = qn_at(record);
+    struct ifaddrs *all = NULL;
+    if (getifaddrs(&all) != 0) return -qn_code(errno);
+    int has = 0;
+    for (struct ifaddrs *a = all; a != NULL && !has; a = a->ifa_next) {
+        if (a->ifa_addr == NULL || !(a->ifa_flags & IFF_UP)) continue;
+        if (a->ifa_addr->sa_family != AF_INET && a->ifa_addr->sa_family != AF_INET6) continue;
+        struct sockaddr_storage s;
+        memset(&s, 0, sizeof s);
+        memcpy(&s, a->ifa_addr, a->ifa_addr->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
+        uint8_t k[24];
+        qn_from_sockaddr(&s, k);
+        has = memcmp(k, key, 4) == 0 && memcmp(k + 8, key + 8, 16) == 0;
+    }
+    freeifaddrs(all);
+    return has;
+}
+#else
+/* Only Darwin opens siblings bound to an address (QN_CAP_SIBLINGS), so only Darwin asks after one. */
+QN_EXPORT int32_t qn_host_has(int64_t record) {
+    (void)record;
+    return -QN_ENOSYS;
+}
+#endif
+
 QN_EXPORT int32_t qn_close(int32_t fd) {
     qn_gro_release(fd);
-#if QN_KQUEUE
-    qn_group_close(fd);
-#endif
     return close(fd) < 0 ? -qn_code(errno) : 0;
 }
