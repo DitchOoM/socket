@@ -42,20 +42,33 @@ api_job_running() { # 0 when a listed repository's matching runner is busy (or t
     for repo in $BENCH_GUARD_RUNNER_REPOS; do
       if ! out=$(gh api "repos/$repo/actions/runners?per_page=100" \
         --jq ".runners[] | select(.busy) | .name" 2>/dev/null); then
-        api_busy=0; break
+        api_busy=0; busy_reason="the runners API of $repo did not answer (counted as busy)"; break
       fi
-      if grep -Eq "${BENCH_GUARD_RUNNER_NAMES:-.}" <<<"$out"; then api_busy=0; break; fi
+      if grep -Eq "${BENCH_GUARD_RUNNER_NAMES:-.}" <<<"$out"; then
+        api_busy=0; busy_reason="$repo runner busy: $(grep -E "${BENCH_GUARD_RUNNER_NAMES:-.}" <<<"$out" | tr '\n' ' ')"; break
+      fi
     done
     api_busy_at=$SECONDS
   fi
   return "$api_busy"
 }
-job_running() { pgrep -f 'Runner\.Worker' >/dev/null 2>&1 || api_job_running; }
+busy_reason=""
+job_running() {
+  local pids
+  if pids=$(pgrep -f 'Runner\.Worker' 2>/dev/null); then
+    busy_reason="local Runner.Worker pid(s) $(tr '\n' ' ' <<<"$pids")"; return 0
+  fi
+  api_job_running
+}
 
 wait_quiet() { # until no job for $quiet s in a row; false if $max_wait passes first
-  local waited=0 calm=0
+  local waited=0 calm=0 said=""
   while [ "$calm" -lt "$quiet" ]; do
-    if job_running; then calm=0; else calm=$((calm + 2)); fi
+    if job_running; then
+      calm=0
+      # Say why it waits, once per reason change and at least every 5 minutes.
+      if [ "$busy_reason" != "$said" ] || [ $((waited % 300)) -eq 0 ]; then say "waiting: $busy_reason"; said=$busy_reason; fi
+    else calm=$((calm + 2)); fi
     if [ "$waited" -ge "$max_wait" ]; then say "a CI job kept running for ${max_wait}s; giving up"; return 1; fi
     sleep 2; waited=$((waited + 2))
   done
