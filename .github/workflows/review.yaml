@@ -45,16 +45,20 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - name: Run .github/scripts tests
-        run: |
-          for t in .github/scripts/tests/*.test.sh; do
-            echo "== $t"
-            bash "$t"
-          done
+      # First: native-abort-agent.test.sh builds the agent with a JDK 22+.
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
+      # Every test runs, and the step names each that failed: stopping at the first red hid the rest.
+      - name: Run .github/scripts tests
+        run: |
+          failed=()
+          for t in .github/scripts/tests/*.test.sh; do
+            echo "== $t"
+            bash "$t" || { failed+=("$t"); echo "::error title=CI script test::$t failed"; }
+          done
+          [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}"; exit 1; }
       - name: No public entry point depends on a 4.x internal
         run: |
           set -euo pipefail
@@ -231,6 +235,20 @@ jobs:
             grep -rh "consumer-smoke" .ci/consumer-smoke/build/test-results/jvmTest/ || true
             exit 1
           fi
+      # A red smoke keeps its reports, flight recordings and any JVM crash file, as every test lane does.
+      - name: Keep the smoke's evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: consumer-smoke-linux-evidence
+          path: |
+            .ci/consumer-smoke/build/test-results/
+            .ci/consumer-smoke/build/reports/tests/
+            .ci/consumer-smoke/build/core-flight/
+            .ci/consumer-smoke/build/jvm-crash/
+            .ci/consumer-smoke/**/hs_err_pid*.log
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Tear down harness
         if: always()
         run: docker compose -f test-harness/docker-compose.yml down -v || true
@@ -783,6 +801,18 @@ jobs:
       # JniQuicheApi: this is the JNI backend against the DLL above, on every JDK, NOT FFM. There is
       # no Windows FFM lane (no plain quiche.dll is published for windows-x64 — nativeLibsByPlatform
       # lists quiche_jni.dll alone), so JNI is the only Windows path there is to exercise.
+      # Every test JVM starts with the native abort() reporter (.ci/native-abort-agent): an abort() anywhere in the JVM,
+      # not only in quiche_jni.dll, prints every Java thread's stack to the log and to the worker's build/jvm-logs.
+      - name: Build the native abort() reporter agent
+        shell: bash
+        run: |
+          jar="$(cygpath -m "$RUNNER_TEMP/native-abort-agent.jar")"
+          .github/scripts/native-abort-agent.sh "$jar"
+          echo "NATIVE_ABORT_AGENT=$jar" >> "$GITHUB_ENV"
+      # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY).
+      - uses: ./.github/actions/capture-escalation
+        with:
+          artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
       - uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: start
@@ -794,7 +824,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       - name: Run JVM tests
-        run: ./gradlew :jvmTest :socket-quic-quiche:jvmTest --no-configuration-cache ${{ matrix.args }}
+        run: ./gradlew :jvmTest :socket-quic-quiche:jvmTest --no-configuration-cache ${{ matrix.args }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -807,12 +837,15 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
+          # Module-agnostic, as on Linux and macOS: the root module's own flight recordings and a JVM's crash file
+          # (in its worker's directory) were left out when this named two modules' directories.
           path: |
-            build/test-results/jvmTest
-            socket-quic-quiche/build/test-results/jvmTest
-            socket-quic-quiche/build/core-flight
-            build/jvm-logs
-            socket-quic-quiche/build/jvm-logs
+            **/build/test-results/jvmTest/
+            **/build/reports/tests/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
           if-no-files-found: warn
 
       # Every gated count and allocation, whatever the outcome: perf-trend.py (review.yaml's perf-trend job) compares
@@ -842,6 +875,7 @@ jobs:
           title: "Windows JVM Tests${{ matrix.jfr == 'true' && ' (JFR ring)' || '' }}${{ matrix.launcher == '21' && ' (JDK 21)' || '' }}"
           artifact: windows-jvm-test-results${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
           status: ${{ job.status }}
+          gradle-args: ${{ matrix.args }}
 
   # The trend of every gated count and allocation (coreAllocationTest's PerfGates records), merged into one
   # `perf-gates` artifact per run and compared with the median of the last 10 successful runs on the integration
@@ -950,3 +984,31 @@ jobs:
       - name: Build docs site
         working-directory: docs
         run: npm run build
+
+  # The run's one summary: every test job's summary (junit-summary-* artifacts, written by the test-summary action)
+  # gathered into one list of every failed test, with its lane, cause, bundle artifact and rerun command, beside a
+  # row per job and the jobs that failed without one. Never fails the run; the jobs' own results do that.
+  run-summary:
+    name: "Run summary"
+    needs: [ci-scripts, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download every job's test summary
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: junit-summary-*
+          path: run-summary
+      - name: Write the run summary
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p run-summary
+          python3 -I .github/scripts/run-summary.py --dir run-summary --needs "$NEEDS" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

@@ -1731,6 +1731,11 @@ jobs:
       # commonizeCInterop, commonizeNativeDistribution and a K/N toolchain download (this job restores
       # no ~/.konan), all ahead of the first test. The host's quiche .so + JNI shim are host tasks, not
       # K/N ones, so they stay. Every other job leaves the property unset.
+      # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
+      # capture's start, which samples faster when it is.
+      - uses: ./.github/actions/capture-escalation
+        with:
+          artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
       - name: Run socket-quic-quiche JVM tests (${{ matrix.leg.name }})
         timeout-minutes: 24
         env:
@@ -1972,6 +1977,7 @@ jobs:
           title: "QUIC quiche JVM (${{ matrix.leg.name }})"
           artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
           status: ${{ job.status }}
+          gradle-args: ${{ matrix.leg.args }}
           skip-inventory: "false"
 
   # ── Stage 2b'': every other module's JVM suite, on a JDK 21 launcher ─────────────────────────────
