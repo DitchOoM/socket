@@ -1,9 +1,6 @@
 package com.ditchoom.socket.quic.trace
 
-import com.ditchoom.socket.testkit.trace.TraceSink as NeutralTraceSink
-
-// `as NeutralTraceSink`: the bare `TraceSink` in this package is the deprecated compat typealias
-// (DeprecatedTraceAliases.kt); aliasing lets this class reference the real neutral type clash-free.
+import com.ditchoom.socket.testkit.trace.TraceSink
 
 /**
  * Consumer opt-in for capturing a QUIC connection's deterministic-replay trace — the public door to
@@ -78,7 +75,7 @@ class QuicTraceCapture(
      * server diagnostics; for per-connection replay across concurrent connections use the
      * [captureFor] factory and return a fresh capture each call.
      */
-    constructor(sink: NeutralTraceSink, recordNetworkObservations: Boolean = false) :
+    constructor(sink: TraceSink, recordNetworkObservations: Boolean = false) :
         this({ QuicConnectionCapture(sink) }, QlogDeclaration.NotBudgeted, recordNetworkObservations)
 
     companion object {
@@ -89,7 +86,7 @@ class QuicTraceCapture(
          * signature.
          */
         operator fun invoke(
-            sinkFor: () -> NeutralTraceSink,
+            sinkFor: () -> TraceSink,
             recordNetworkObservations: Boolean = false,
         ): QuicTraceCapture = QuicTraceCapture({ QuicConnectionCapture(sinkFor()) }, QlogDeclaration.NotBudgeted, recordNetworkObservations)
     }
