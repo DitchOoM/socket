@@ -196,7 +196,8 @@ watch() { # <dir> <budget-minutes> <kill>
   fi
   echo "$(date -u) budget of ${budget} min reached with test processes alive; dumping stacks" >"$dir/watchdog.log"
   dump_stacks "$dir/hang" >>"$dir/watchdog.log" 2>&1
-  touch "$dir/watchdog-fired"
+  # What collect words its verdict by: whether this watchdog ended the step, and its budget.
+  echo "kill=$kill budget=$budget" >"$dir/watchdog-fired"
   if [ "$kill" = "1" ]; then
     # Now that the stacks exist, end the step so the job keeps time to run the capture and upload
     # steps. A job-level timeout would cancel it with neither.
@@ -393,7 +394,10 @@ PREDICATE='(process CONTAINS "test.kexe") OR (process == "java") OR (process IN 
 # nothing fails the step.
 TEST_PROGRESS_LOG="${CAPTURE_TEST_PROGRESS_LOG:-}"
 budget_message() { # <hang dir> <capture dir>
-  local hang="$1" dir="$2" log line state age last unfinished
+  local hang="$1" dir="$2" log line state age last unfinished fired kill budget
+  fired="$(cat "$dir/watchdog-fired" 2>/dev/null)"
+  kill="${fired#kill=}"; kill="${kill%% *}"
+  budget="${fired#* budget=}"
   log="${TEST_PROGRESS_LOG:-$(dirname "$dir")/gradle-test-step.log}"
   line=""
   if [ -s "$log" ] && command -v python3 >/dev/null 2>&1; then
@@ -407,6 +411,10 @@ budget_message() { # <hang dir> <capture dir>
       unfinished="${line#*unfinished=}"
       case "$state" in
         progressing)
+          if [ "$kill" = "0" ]; then
+            echo "::warning title=Past the watchdog budget::tests were still running normally when the ${budget} min budget passed; this lane's watchdog does not end the step, so the step ended on its own and its failures are in the test results. Stacks taken at the budget are in $hang (sample-*.txt, jvm-threads-*.txt)"
+            return
+          fi
           echo "::error title=Out of time, tests progressing::the step budget ended while tests were still running normally: the last test event was ${age} s before this check (${last}); unfinished test: ${unfinished}. This is the budget, not a hang. Stacks taken at the watchdog are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
         silent)
           echo "::error title=Hang watchdog::a test process was still running at the budget and no test started or finished for ${age} s (last event: ${last}); unfinished test: ${unfinished}. Its stacks are in $hang (sample-*.txt, jvm-threads-*.txt)" ;;
