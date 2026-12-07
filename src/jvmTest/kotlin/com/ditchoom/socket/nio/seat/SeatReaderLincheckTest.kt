@@ -1,6 +1,7 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.LocalStall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.seconds
 
 /** What the model drives: a seat reader's caller side, loop side and close. */
 internal interface ModelledReader {
@@ -23,6 +25,27 @@ internal interface ModelledReader {
     fun readable(): Boolean
 
     fun fail(cause: Throwable)
+
+    /** The loop's deadline fired, naming the wait it was armed for. */
+    fun expire(due: Long)
+}
+
+/** The model's read deadline: records the dues armed (the loop's fires name them, possibly long after) and what disarmed. */
+internal class RecordedDeadlines : ReadDeadlines {
+    private val next = AtomicInteger()
+    val armed = ConcurrentLinkedQueue<Long>()
+
+    @Volatile
+    var latest = 0L
+
+    override fun dueIn(timeout: kotlin.time.Duration): Long = next.incrementAndGet().toLong()
+
+    override fun arm(due: Long) {
+        latest = due
+        armed += due
+    }
+
+    override fun disarm() = Unit
 }
 
 /**
@@ -66,9 +89,14 @@ abstract class SeatReaderModel {
         channel: ChannelRead,
         chunks: ChunkSource,
         arms: ReadInterest,
+        deadlines: RecordedDeadlines,
     ): ModelledReader
 
-    private val reader: ModelledReader by lazy { reader(channel, chunks, arms) }
+    private val deadlines = RecordedDeadlines()
+    private val fired = ConcurrentLinkedQueue<Long>()
+    private val expired = ConcurrentLinkedQueue<Long>()
+
+    private val reader: ModelledReader by lazy { reader(channel, chunks, arms, deadlines) }
 
     private suspend fun readOnce() {
         reading.incrementAndGet()
@@ -79,6 +107,8 @@ abstract class SeatReaderModel {
             throw e
         } catch (e: Closed) {
             Unit
+        } catch (e: ReadDeadlineExpired) {
+            expired += e.due
         } catch (e: Throwable) {
             failures += e.toString()
         } finally {
@@ -111,6 +141,22 @@ abstract class SeatReaderModel {
         }
     }
 
+    /** The deadline of the first wait ever armed fires, however late: usually a wait that is long over. */
+    @Operation(nonParallelGroup = LOOP)
+    fun firstDeadlineFires() {
+        val due = deadlines.armed.firstOrNull() ?: return
+        fired += due
+        reader.expire(due)
+    }
+
+    /** The deadline of the latest wait armed fires. */
+    @Operation(nonParallelGroup = LOOP)
+    fun latestDeadlineFires() {
+        val due = deadlines.armed.lastOrNull() ?: return
+        fired += due
+        reader.expire(due)
+    }
+
     @Operation(nonParallelGroup = PEER)
     fun send() = channel.send()
 
@@ -123,6 +169,7 @@ abstract class SeatReaderModel {
     @Validate
     fun chunksArriveOnceInOrderAndNoneIsLost() {
         check(failures.isEmpty()) { "a read failed with something other than the close: $failures" }
+        check(expired.all { it in fired }) { "a wait ended by a deadline that named another wait: expired $expired, fired $fired" }
         check(doubleQueued.get() == 0) { "the arm task was queued while already queued" }
         val ids = got.toList()
         check(ids == ids.indices.toList()) { "reads got $ids: a chunk was skipped, repeated or reordered" }
@@ -147,11 +194,27 @@ private const val CLOSER = "closer"
 private class Current(
     private val seat: SeatReader,
 ) : ModelledReader {
-    override suspend fun read() = seat.read { EndOfStream() }
+    override suspend fun read() = seat.read(30.seconds) { EndOfStream() }
 
     override fun readable() = seat.readable()
 
     override fun fail(cause: Throwable) = seat.fail(cause)
+
+    override fun expire(due: Long) = seat.expire(due, LocalStall.Observed.None)
+}
+
+/** Control: a deadline that ends whatever wait is current, not the wait it was armed for. */
+private class ExpiresAnyWait(
+    private val seat: SeatReader,
+    private val deadlines: RecordedDeadlines,
+) : ModelledReader {
+    override suspend fun read() = seat.read(30.seconds) { EndOfStream() }
+
+    override fun readable() = seat.readable()
+
+    override fun fail(cause: Throwable) = seat.fail(cause)
+
+    override fun expire(due: Long) = seat.expire(deadlines.latest, LocalStall.Observed.None)
 }
 
 private class Old(
@@ -162,6 +225,8 @@ private class Old(
     override fun readable() = seat.readable()
 
     override fun fail(cause: Throwable) = seat.fail(cause)
+
+    override fun expire(due: Long) = Unit
 }
 
 class SeatReaderHonestModel : SeatReaderModel() {
@@ -169,7 +234,17 @@ class SeatReaderHonestModel : SeatReaderModel() {
         channel: ChannelRead,
         chunks: ChunkSource,
         arms: ReadInterest,
-    ): ModelledReader = Current(SeatReader(channel, chunks, arms))
+        deadlines: RecordedDeadlines,
+    ): ModelledReader = Current(SeatReader(channel, chunks, arms, deadlines = deadlines))
+}
+
+class ExpiresWhateverWaits : SeatReaderModel() {
+    override fun reader(
+        channel: ChannelRead,
+        chunks: ChunkSource,
+        arms: ReadInterest,
+        deadlines: RecordedDeadlines,
+    ): ModelledReader = ExpiresAnyWait(SeatReader(channel, chunks, arms, deadlines = deadlines), deadlines)
 }
 
 class ClaimsWhatItSaw : SeatReaderModel() {
@@ -177,6 +252,7 @@ class ClaimsWhatItSaw : SeatReaderModel() {
         channel: ChannelRead,
         chunks: ChunkSource,
         arms: ReadInterest,
+        deadlines: RecordedDeadlines,
     ): ModelledReader = Old(OldSeatReader(channel, chunks, arms, OldReading.ClaimsWhatItSaw))
 }
 
@@ -185,6 +261,7 @@ class HandsBytesAcrossTheResume : SeatReaderModel() {
         channel: ChannelRead,
         chunks: ChunkSource,
         arms: ReadInterest,
+        deadlines: RecordedDeadlines,
     ): ModelledReader = Old(OldSeatReader(channel, chunks, arms, OldReading.HandsBytesAcrossTheResume))
 }
 
@@ -243,12 +320,41 @@ private fun options(): ModelCheckingOptions =
                 thread { actor(SeatReaderModel::send) }
                 thread { actor(SeatReaderModel::close) }
             }
+        }.addCustomScenario {
+            // A wait's deadline fires after the wait is over and another is parked: the first read waited and was woken,
+            // the second now waits, and the first wait's deadline (still queued on the loop) falls due.
+            initial {
+                actor(SeatReaderModel::startRead)
+                actor(SeatReaderModel::runReader)
+                actor(SeatReaderModel::loopTurn)
+                actor(SeatReaderModel::send)
+                actor(SeatReaderModel::loopTurn)
+                actor(SeatReaderModel::runReader)
+                actor(SeatReaderModel::startRead)
+                actor(SeatReaderModel::runReader)
+            }
+            parallel {
+                thread {
+                    actor(SeatReaderModel::firstDeadlineFires)
+                    actor(SeatReaderModel::runReader)
+                }
+                thread {
+                    actor(SeatReaderModel::send)
+                    actor(SeatReaderModel::loopTurn)
+                }
+            }
         }
 
 class SeatReaderLincheckTest {
     @Test
     fun readsCancelsDeliveriesAndACloseLoseDoubleAndStrandNothing() {
         options().check(SeatReaderHonestModel::class.java)
+    }
+
+    @Test
+    fun aDeadlineThatEndsAnotherWaitThanTheOneItNamedFails() {
+        val failure = assertFailsWith<LincheckAssertionError> { options().check(ExpiresWhateverWaits::class.java) }
+        assertContains(failure.message.orEmpty(), "named another wait")
     }
 
     @Test

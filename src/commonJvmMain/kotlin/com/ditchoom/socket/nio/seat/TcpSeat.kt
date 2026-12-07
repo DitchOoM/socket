@@ -3,10 +3,9 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.socket.InternalSocketApi
-import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.WriterResume
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.ChannelLoopGroup
 import com.ditchoom.socket.loop.ChannelSeat
@@ -15,7 +14,6 @@ import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
 import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.util.blockingClose
-import com.ditchoom.socket.observedStall
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -24,6 +22,7 @@ import java.net.SocketAddress
 import java.nio.channels.SelectionKey
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
 
 /** A seat's key on its loop. Loop thread only. */
 private sealed interface Key {
@@ -68,22 +67,31 @@ internal class TcpSeat(
     val loop: ChannelLoop,
     buffers: ChunkSource,
 ) : ChannelSeat {
+    /**
+     * Resumes a caller whose write finished. On the loop: hand the caller back through its dispatcher. On a caller's
+     * thread: resume as it stands, so a write that completed inline returns without a dispatch.
+     */
+    internal val resumeWrite =
+        WriterResume {
+            cont,
+            result,
+            ->
+            if (loop.onLoop) cont.resumeOffThisThread(result) else cont.resumeWith(result)
+        }
+
     private var key: Key = Key.Unregistered
     private var interest = 0
     private var connecting: Connecting = Connecting.None
     private val life = AtomicReference<Life>(Life.Open)
 
-    val reader = SeatReader({ channel.read(it) }, buffers, { submit(Job.ArmRead) })
+    private val readDeadline = SeatReadDeadline(loop) { due, stall -> reader.expire(due, stall) }
+
+    val reader: SeatReader = SeatReader({ channel.read(it) }, buffers, { submit(Job.ArmRead) }, deadlines = readDeadline)
 
     private val gathers = SeatGathers(ChannelWritev(channel), Sides())
 
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
-    val writer =
-        PackingWriter(gathers) { cont, result ->
-            // On the loop: hand the caller back through its dispatcher. On a caller's thread: resume as it stands, so
-            // a write that completed inline returns without a dispatch.
-            if (loop.onLoop) cont.resumeOffThisThread(result) else cont.resumeWith(result)
-        }.also { gathers.writer = it }
+    val writer = PackingWriter(gathers, resumeWrite).also { gathers.writer = it }
 
     private val tasks = Job.entries.map { SeatTask(it) }
 
@@ -98,8 +106,11 @@ internal class TcpSeat(
         }
     }
 
-    /** Reads bytes (never empty); throws [eof] at the end of the stream. */
-    suspend fun read(eof: () -> Throwable): PlatformBuffer = reader.read(eof)
+    /** Reads bytes (never empty) within [timeout]; throws [eof] at the end of the stream, [ReadDeadlineExpired] when time ran out. */
+    suspend fun read(
+        timeout: Duration,
+        eof: () -> Throwable,
+    ): PlatformBuffer = reader.read(timeout, eof)
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
@@ -239,10 +250,3 @@ internal class TcpSeat(
         val loops: ChannelLoopGroup get() = ChannelLoopGroup.shared
     }
 }
-
-/**
- * What this seat's loop shows as a bounded wait on it ends: a pass in progress that has run long is a stall of ours, not
- * the network's silence. The wait is a coroutine timer, not a deadline of the loop, so only a stall still running counts.
- */
-@OptIn(InternalSocketApi::class)
-internal fun TcpSeat.localStall(): LocalStall = observedStall(loop.lateness().passRunningFor)

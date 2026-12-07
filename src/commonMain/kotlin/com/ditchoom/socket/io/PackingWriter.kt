@@ -204,6 +204,9 @@ internal class PackingWriter(
         }
     }
 
+    /** A caller stopped waiting for [write] (a deadline passed): skipped if still queued, else the sink decides. */
+    internal fun giveUp(write: PendingWrite) = cancelled(write)
+
     private fun cancelled(write: PendingWrite) {
         if (write.cancel()) return
         if (write.isTaken) sink.takenCancelled()

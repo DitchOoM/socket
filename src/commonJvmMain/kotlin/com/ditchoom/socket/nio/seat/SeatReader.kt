@@ -5,6 +5,7 @@ package com.ditchoom.socket.nio.seat
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.wrapJvmException
@@ -16,42 +17,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
-
-/**
- * Who may read the channel, and what a read finds. The reader reads it itself while [Idle] (the loop never does), and
- * the loop reads it while a reader waits or after one gave up ([Waiting], [Abandoned]); so the channel always has one
- * reader, and bytes keep their order. Bytes the loop reads always wait in [Ahead] for a reader to take on its own
- * thread: a wake carries no bytes, so a reader cancelled after it was woken loses none.
- */
-private sealed interface ReadState {
-    /** Nobody waits and nothing is read ahead: the next read reads the channel on its own thread. */
-    data object Idle : ReadState
-
-    /** A reader waits; the loop reads for it when the channel is readable, and wakes it. */
-    class Waiting(
-        val reader: CancellableContinuation<Unit>,
-    ) : ReadState
-
-    /** The reader that waited gave up (a deadline): the loop still reads, and keeps the bytes for the next read. */
-    data object Abandoned : ReadState
-
-    /**
-     * Bytes the loop read: the next read takes them. A seat has one, reused for every delivery (so the loop delivers
-     * with nothing allocated): only the loop fills it, while the state is [Waiting] or [Abandoned], and the
-     * compare-and-set that publishes it orders the fill before any read of it.
-     */
-    class Ahead : ReadState {
-        lateinit var buffer: PlatformBuffer
-    }
-
-    /** The peer finished sending. */
-    data object Finished : ReadState
-
-    /** The channel failed or closed: every read from now fails with [cause]. */
-    class Failed(
-        val cause: Throwable,
-    ) : ReadState
-}
+import kotlin.time.Duration
 
 /**
  * A seat's read side. A read takes bytes read ahead, else reads the channel inline (no loop, no hand-off) and only
@@ -63,15 +29,39 @@ internal class SeatReader(
     private val buffers: ChunkSource,
     private val loopSide: ReadInterest,
     private val wake: Wake = Wake.OffThisThread,
+    private val deadlines: ReadDeadlines = ReadDeadlines.None,
 ) {
     private val state = AtomicReference<ReadState>(ReadState.Idle)
     private val ahead = ReadState.Ahead()
+
+    /** The latest deadline that expired a wait, by the due it named; only the loop writes it. */
+    @Volatile
+    private var expiry: Expiry = Expiry.NotExpired
+
+    /**
+     * The read's limit and the due its wait is named by, set by [read] before it looks and read back where it waits.
+     * They are fields, not parameters, so the read, the inline read and the wait carry no extra state across their
+     * suspension: a read with no deadline allocates exactly what it did before deadlines. One reader at a time.
+     */
+    private var limit: Duration = Duration.INFINITE
+    private var waitDue = 0L
+
+    /** [read] within [timeout]: a wait that outlasts it throws [ReadDeadlineExpired]. */
+    suspend fun read(
+        timeout: Duration,
+        eof: () -> Throwable,
+    ): PlatformBuffer {
+        limit = timeout
+        return readLoop(eof)
+    }
+
+    suspend fun read(eof: () -> Throwable): PlatformBuffer = read(Duration.INFINITE, eof)
 
     /**
      * Bytes, never empty. Throws [eof] at the end of the stream and the failure once the channel failed. A caller
      * already cancelled takes nothing: what was read ahead stays for the next read.
      */
-    suspend fun read(eof: () -> Throwable): PlatformBuffer {
+    private suspend fun readLoop(eof: () -> Throwable): PlatformBuffer {
         currentCoroutineContext().ensureActive()
         while (true) {
             when (val now = state.get()) {
@@ -114,8 +104,13 @@ internal class SeatReader(
      * state is read and claimed in one place, because the loop may move it between the caller's look and this wait.
      * A reader gives up here, on its own thread, never in a cancellation handler: the loop's wake then allocates
      * nothing, and bytes delivered meanwhile stay read ahead.
+     *
+     * A finite [limit] arms the seat's one read deadline only once the reader waits, and disarms it when the wait ends;
+     * a read that finds bytes arms nothing. The deadline passing wakes the reader with [ReadDeadlineExpired], and the
+     * loop keeps reading for the abandoned read, as for a cancelled one.
      */
     internal suspend fun awaitLoop() {
+        if (limit.isFinite()) waitDue = deadlines.dueIn(limit)
         try {
             suspendCancellableCoroutine<Unit> { cont -> park(cont) }
         } catch (cancelled: CancellationException) {
@@ -123,17 +118,25 @@ internal class SeatReader(
             val now = state.get()
             if (now is ReadState.Waiting && now.reader.isCancelled) state.compareAndSet(now, ReadState.Abandoned)
             throw cancelled
+        } finally {
+            if (limit.isFinite()) deadlines.disarm()
         }
+        // Written by the loop before it woke this reader, so the wake orders it before this look.
+        val said = expiry
+        if (said is Expiry.Fired && said.due == waitDue && limit.isFinite()) throw ReadDeadlineExpired(waitDue, said.stall)
     }
 
     private fun park(cont: CancellableContinuation<Unit>) {
-        val waiting = ReadState.Waiting(cont)
+        val finite = limit.isFinite()
+        val waiting = if (finite) ReadState.Timed(cont, waitDue) else ReadState.Waiting(cont)
         while (true) {
             when (val now = state.get()) {
                 // Idle arms read interest; Abandoned has it armed still.
                 ReadState.Idle, ReadState.Abandoned ->
                     if (state.compareAndSet(now, waiting)) {
                         if (now === ReadState.Idle) loopSide.armRead()
+                        // Armed only once the wait is published: a deadline that fires finds it.
+                        if (finite) deadlines.arm(waitDue)
                         return
                     }
                 // Moved since the caller looked (bytes read ahead, the end, a failure, a second reader): look again.
@@ -142,6 +145,22 @@ internal class SeatReader(
                     return
                 }
             }
+        }
+    }
+
+    /**
+     * Loop thread: the read deadline named [due] fired, with [stall] what the loop showed. A wait still waiting under that
+     * name is abandoned and its reader woken to learn it; a wait the loop delivered to, or that another deadline names,
+     * is left alone.
+     */
+    fun expire(
+        due: Long,
+        stall: LocalStall,
+    ) {
+        val now = state.get()
+        if (now is ReadState.Timed && now.due == due && state.compareAndSet(now, ReadState.Abandoned)) {
+            expiry = Expiry.Fired(due, stall)
+            wake.wake(now.reader)
         }
     }
 

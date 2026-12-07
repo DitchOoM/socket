@@ -41,17 +41,48 @@ internal object Http3StreamWriter {
         end: SendEnd,
     ) {
         val total = body.remaining()
-        if (total == 0) {
-            if (end == SendEnd.Finish) stream.finish()
-            return
-        }
+        // Each way out is the one suspension of its own function, called in tail position: this function keeps no state
+        // across a suspension, so a body of one frame (nearly all of them) is sent with no continuation of its own. A
+        // function with the loop below inline would allocate its continuation on every call, on a runtime with no
+        // escape analysis (C1, ART, Kotlin/Native) too.
+        if (total == 0) return finishOnly(stream, end)
+        if (total <= MAX_DATA_PIECE) return sendPiece(stream, body, piece, 0, total, end)
+        return writePieces(stream, body, piece, total, end)
+    }
+
+    private suspend fun finishOnly(
+        stream: H3Stream,
+        end: SendEnd,
+    ) {
+        if (end == SendEnd.Finish) stream.finish()
+    }
+
+    private suspend fun sendPiece(
+        stream: H3Stream,
+        body: ReadBuffer,
+        piece: Http3DataPiece,
+        offset: Int,
+        length: Int,
+        end: SendEnd,
+    ) {
+        piece.offset = offset
+        piece.length = length
+        stream.send(body, piece, end)
+    }
+
+    private suspend fun writePieces(
+        stream: H3Stream,
+        body: ReadBuffer,
+        piece: Http3DataPiece,
+        total: Int,
+        end: SendEnd,
+    ) {
         var offset = 0
         while (offset < total) {
             val length = minOf(MAX_DATA_PIECE, total - offset)
-            piece.offset = offset
-            piece.length = length
+            val at = offset
             offset += length
-            stream.send(body, piece, if (offset == total) end else SendEnd.More)
+            sendPiece(stream, body, piece, at, length, if (offset == total) end else SendEnd.More)
         }
     }
 

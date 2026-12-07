@@ -11,12 +11,10 @@ import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.WithinDeadline
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.translateRead
-import com.ditchoom.socket.withinDeadline
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -70,10 +68,10 @@ internal abstract class SeatClientSocket(
 
     /** A deadline abandons only the wait: what the loop reads meanwhile is the next read's. */
     private suspend fun awaitBytes(deadline: Duration): PlatformBuffer {
-        if (deadline.isInfinite()) return seat.read(::eof)
-        return when (val waited = withinDeadline(deadline) { seat.read(::eof) }) {
-            is WithinDeadline.Completed -> waited.value
-            WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(deadline), seat.localStall())
+        try {
+            return seat.read(deadline, ::eof)
+        } catch (expired: ReadDeadlineExpired) {
+            throw SocketTimeoutException(TimeoutContext.Read(deadline), expired.stall)
         }
     }
 
@@ -126,12 +124,11 @@ internal abstract class SeatClientSocket(
     ): Int {
         if (timeout.isInfinite()) return seat.writer.write(buffer)
         // Destructive like every bounded write here (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
-        return when (val waited = withinDeadline(timeout) { seat.writer.write(buffer) }) {
-            is WithinDeadline.Completed -> waited.value
-            WithinDeadline.Expired -> {
-                close()
-                throw SocketTimeoutException(TimeoutContext.Write(timeout), seat.localStall())
-            }
+        return try {
+            seat.writeWithin(buffer, timeout)
+        } catch (expired: WriteDeadlineExpired) {
+            close()
+            throw SocketTimeoutException(TimeoutContext.Write(timeout), expired.stall)
         }
     }
 

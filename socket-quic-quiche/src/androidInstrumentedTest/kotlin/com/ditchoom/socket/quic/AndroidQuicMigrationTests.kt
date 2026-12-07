@@ -205,7 +205,7 @@ class AndroidQuicMigrationTests {
         }
 
     @Test
-    fun connectionTimesOutOnProlongedLoss() =
+    fun connectionTimesOutOnProlongedLoss(): Unit =
         recordedBlocking(Dispatchers.IO) {
             // Keep-alive would hold an unimpaired connection open indefinitely, so an idle-out is the block's doing. A
             // connection that moves on its own would answer the silent path with a fresh port first; the idle timeout is
