@@ -148,7 +148,9 @@ internal class TlsRecords(
                             }
                             it.resetForRead()
                         }
-                while (encryptedReadBuffer.hasRemaining()) {
+                // At least one engine call per pass, even with no ciphertext left: after BUFFER_OVERFLOW, Conscrypt has
+                // consumed the record and holds the plaintext that did not fit, and only an unwrap hands it over.
+                do {
                     val result =
                         try {
                             engine.unwrap(encryptedReadBuffer.byteBuffer, plainTextReadBuffer.byteBuffer)
@@ -164,8 +166,13 @@ internal class TlsRecords(
                         }
                         SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
                             encryptedReadBuffer.byteBuffer.compactCompat()
-                            rawRead(encryptedReadBuffer, timeout)
+                            val bytesRead = rawRead(encryptedReadBuffer, timeout)
                             encryptedReadBuffer.resetForRead()
+                            if (bytesRead < 1) {
+                                // The stream ended inside a record: what was opened is the last of it.
+                                overflowEncryptedReadBuffer = null
+                                return if (plainTextReadBuffer.position() > 0) slicePlainText(plainTextReadBuffer) else EMPTY_BUFFER
+                            }
                             overflowEncryptedReadBuffer = encryptedReadBuffer
                         }
                         SSLEngineResult.Status.OK -> {
@@ -176,7 +183,7 @@ internal class TlsRecords(
                             return slicePlainText(plainTextReadBuffer)
                         }
                     }
-                }
+                } while (encryptedReadBuffer.hasRemaining())
                 // If we produced application data, return it
                 if (plainTextReadBuffer.position() > 0) {
                     return slicePlainText(plainTextReadBuffer)
