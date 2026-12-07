@@ -40,10 +40,15 @@ thermal() { adb shell dumpsys thermalservice | tr -d '\r' | grep -m1 -i "thermal
 one() { # <round> <stack> <proto> <tls> <port offset> <phases> <connect kinds>
   local tag=r$1-$2-$3-$4-p$5
   echo "$(date +%T) $tag $(thermal)" | tee -a "$out/progress.txt"
-  adb shell am instrument -w -r -e class com.ditchoom.socket.benchmark.android.CronetCompare \
+  # A run that outlives its windows by minutes has hung: its watchdog has logged every thread's stack, so stop it.
+  timeout "${RUN_TIMEOUT:-300}" adb shell am instrument -w -r -e class com.ditchoom.socket.benchmark.android.CronetCompare \
     -e host "$host" -e port $((base + $5)) -e resumePort $((base + 1)) -e coldPort $((base + 2)) \
     -e stack "$2" -e proto "$3" -e tls "$4" -e phases "$6" -e connectKinds "$7" -e androidx.benchmark.profiling.mode none \
-    "$runner" < /dev/null > "$out/cc-$tag.txt" 2>&1 || true
+    "$runner" < /dev/null > "$out/cc-$tag.txt" 2>&1 || {
+    echo "TIMEOUT or failure" >> "$out/cc-$tag.txt"
+    adb logcat -d -s CronetCompare > "$out/logcat-$tag.txt" 2>&1 || true
+    adb shell am force-stop "$pkg" || true
+  }
   grep -h "stream=CC\|Error in\|Exception" "$out/cc-$tag.txt" | sed 's/INSTRUMENTATION_STATUS: stream=//' | head -12 || true
 }
 
