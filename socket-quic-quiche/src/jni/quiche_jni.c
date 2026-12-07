@@ -1418,3 +1418,6 @@ JNIEXPORT jlong JNICALL JNI_FN(nSockAddrV6Lo)(JNIEnv *env, jclass cls, jlong add
 
 /* The native stack (poller and UDP socket calls) rides in this library: see qnet.h. */
 #include "qnet_jni.c"
+
+/* Windows: BoringSSL's global rwlocks survive two threads' first use at once (winpthreads alone aborts the process). */
+#include "qj_win_rwlock.c"

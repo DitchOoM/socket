@@ -509,6 +509,8 @@ jobs:
             link_windows_dll "$lib" "$WIN_TEST_DLL" -DQJ_ABORT_REPORTER || return $?
             .github/scripts/assert-windows-abort-reporter.sh absent "$WIN_DLL" || return $?
             .github/scripts/assert-windows-abort-reporter.sh present "$WIN_TEST_DLL" || return $?
+            # The rwlock wrap's red test, built by this toolchain and its winpthreads; build-windows runs it.
+            .github/scripts/win-rwlock-selftest.sh build "$WS/socket-quic-quiche/build/win-rwlock-selftest" || return $?
           }
           # Links quiche_jni.dll at <dest> from quiche's static <lib>; any further arguments are extra cflags.
           link_windows_dll() {
@@ -526,9 +528,13 @@ jobs:
             # Java_* entry points, and the FFM loader (JDK 21+) binds quiche_* by name from this same file,
             # which ld exports only when told to: without it the Rust archive's symbols stay internal and
             # FFM failed with UnsatisfiedLinkError on quiche_config_new.
+            # The rwlock wraps: BoringSSL's global rwlocks go through qj_win_rwlock.c, because winpthreads fails a
+            # second thread's first use of one while another builds it and BoringSSL then aborts (exit code 3).
+            # .github/scripts/win-rwlock-selftest.sh holds the flags and proves the wrap on Windows.
             x86_64-w64-mingw32-gcc -shared -Wall \
               -static-libgcc -static-libstdc++ \
               -Wl,--export-all-symbols \
+              "$(.github/scripts/win-rwlock-selftest.sh flags)" \
               "$@" -o "$out" "$JNI_SRC" \
               -I"${JAVA_HOME}/include" -I"${JAVA_HOME}/include/linux" \
               -I"$QUICHE_H" \
@@ -762,6 +768,16 @@ jobs:
         with:
           name: quiche-windows-natives
           path: socket-quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll
+          retention-days: 1
+          if-no-files-found: ignore
+
+      # Uploaded before the test DLL below, so a lane that awaited that artifact finds this one too.
+      - name: Upload the Windows rwlock red test
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: win-rwlock-selftest
+          path: socket-quic-quiche/build/win-rwlock-selftest/*.exe
           retention-days: 1
           if-no-files-found: ignore
 

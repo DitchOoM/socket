@@ -763,6 +763,16 @@ jobs:
           fi
           .github/scripts/assert-windows-abort-reporter.sh present "$dll"
           echo "quiche_jni.dll present ($(wc -c < "$dll" | tr -d ' ') bytes) — running Windows JVM tests."
+      # quiche_jni.dll's rwlock wrap (socket-quic-quiche/src/jni/qj_win_rwlock.c) against a forced race, on Windows,
+      # with the winpthreads the DLL links; its control must still fail. Uploaded by the natives job before the DLL.
+      - name: Download the Windows rwlock red test
+        uses: actions/download-artifact@v8
+        with:
+          name: win-rwlock-selftest
+          path: win-rwlock-selftest
+      - name: Windows rwlock red test
+        shell: bash
+        run: .github/scripts/win-rwlock-selftest.sh run win-rwlock-selftest
       # :jvmTest is the root project's suite. :socket-quic-quiche:jvmTest is now
       # included (was excluded while no Windows native existed): the DLL above
       # plus the windows-x64 entry in nativeLibsByPlatform let it stage + load.
