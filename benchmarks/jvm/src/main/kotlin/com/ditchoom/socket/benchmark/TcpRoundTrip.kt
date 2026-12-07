@@ -129,7 +129,10 @@ open class TcpRoundTrip {
     }
 }
 
-/** `-Dsocket.jvm.tcp=loop`: `allocate()` seats connections on the owned loops (the switch itself is internal). */
+/**
+ * `-Dsocket.jvm.tcp=loop` seats connections on the owned loops, `nio2` keeps them off (the switch itself is internal).
+ * Always set: the loop is the default on Linux and macOS, so clearing it would not mean NIO2.
+ */
 internal fun useOwnedLoop(on: Boolean) {
-    if (on) System.setProperty("socket.jvm.tcp", "loop") else System.clearProperty("socket.jvm.tcp")
+    System.setProperty("socket.jvm.tcp", if (on) "loop" else "nio2")
 }

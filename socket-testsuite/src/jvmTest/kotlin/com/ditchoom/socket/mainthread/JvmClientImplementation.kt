@@ -10,10 +10,10 @@ import com.ditchoom.socket.useNioBlocking
 enum class JvmClientImplementation(
     private val async: Boolean,
     private val blocking: Boolean,
-    /** `-Dsocket.jvm.tcp`: "loop" seats the connection on the shared owned loops, whatever the two flags say. */
+    /** `-Dsocket.jvm.tcp`: "loop" or "nio2" chooses the transport whatever the two flags say; empty lets the flags choose. */
     private val transport: String = "",
 ) {
-    AsyncChannel(async = true, blocking = false),
+    AsyncChannel(async = true, blocking = false, transport = "nio2"),
     NioSelector(async = false, blocking = false),
     NioBlocking(async = false, blocking = true),
     OwnedLoop(async = false, blocking = false, transport = "loop"),

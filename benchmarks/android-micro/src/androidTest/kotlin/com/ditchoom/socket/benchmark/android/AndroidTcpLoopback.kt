@@ -33,7 +33,7 @@ enum class TcpBackend {
 
     fun select() {
         useAsyncChannels = this == Nio2
-        if (this == Loop) System.setProperty(PROPERTY, "loop") else System.clearProperty(PROPERTY)
+        System.setProperty(PROPERTY, if (this == Loop) "loop" else "nio2")
     }
 
     companion object {
