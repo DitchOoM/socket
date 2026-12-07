@@ -43,6 +43,9 @@ internal class JvmTlsHandler(
 ) {
     private lateinit var engine: SSLEngine
 
+    /** The chain the server presented, kept for a refusal's report; null when the config skips verification. */
+    private var recorder: RecordingTrustManager? = null
+
     /** How [engine]'s offer went out; [EngineAlpn.Absent] when nothing was offered. */
     private var alpnPath: EngineAlpn = EngineAlpn.Absent
     private var overflowEncryptedReadBuffer: BaseJvmBuffer? = null
@@ -64,11 +67,11 @@ internal class JvmTlsHandler(
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
-            throw alpnRefusal(e) ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+            throw alpnRefusal(e) ?: chainRejection(e) ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
         } catch (e: javax.net.ssl.SSLException) {
             throw alpnRefusal(e) ?: SSLProtocolException(e.message ?: "TLS error during handshake", e)
         } catch (e: SSLHandshakeFailedException) {
-            throw alpnRefusal(e) ?: e
+            throw alpnRefusal(e) ?: chainRejection(e) ?: e
         }
         settled = TlsHandshake(negotiation(), jsseVersion(engine.session.protocol))
     }
@@ -87,6 +90,14 @@ internal class JvmTlsHandler(
         }
         return null
     }
+
+    /** [failure] as a refused certificate chain, or null when it is another failure. Reads the trust store file, so it runs where blocking is allowed. */
+    private suspend fun chainRejection(failure: Throwable): ServerCertificateRejectedException? =
+        withContext(Dispatchers.IO) {
+            JvmChainRejection
+                .of(failure, hostname ?: "the peer", recorder?.presented ?: PresentedChain.NotReported)
+                ?.let(::ServerCertificateRejectedException)
+        }
 
     private fun negotiation(): ProtocolNegotiation =
         when {
@@ -110,11 +121,12 @@ internal class JvmTlsHandler(
                 SSLContext.getInstance("TLSv1.2")
             }
 
+        recorder = if (config.isInsecure()) null else RecordingTrustManager.systemDefault()
         val trustManagers: Array<TrustManager>? =
             if (config.isInsecure()) {
                 arrayOf(InsecureTrustManager())
             } else {
-                null
+                recorder?.let { arrayOf(it) }
             }
 
         context.init(null, trustManagers, seededRandom())
