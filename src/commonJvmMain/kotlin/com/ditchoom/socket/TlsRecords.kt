@@ -134,6 +134,8 @@ internal class TlsRecords(
         // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
         readOrder.lock()
         try {
+            // The peer's close_notify was opened: it sends nothing more, and may keep the connection open waiting for ours.
+            if (engine.isInboundDone) return EMPTY_BUFFER
             val plainTextReadBuffer = allocateBuffer(engine.session.applicationBufferSize)
             // Loop until we produce application data. TLS 1.3 may send post-handshake
             // messages (e.g. NewSessionTicket) that unwrap to 0 application bytes.
