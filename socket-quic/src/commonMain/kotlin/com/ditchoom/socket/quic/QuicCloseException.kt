@@ -66,7 +66,7 @@ private fun QuicConnectionEnd.thrownForTrace(): Throwable? =
                 is QuicSocketFault.ReopenRefused -> fault.thrown
                 is QuicSocketFault.MoveRefused -> fault.thrown
                 is QuicSocketFault.OpenRefused -> fault.thrown
-                is QuicSocketFault.Closed -> null
+                is QuicSocketFault.Closed, is QuicSocketFault.DescriptorsExhausted -> null
             }
         is QuicConnectionEnd.ByASide, is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Refused, is QuicConnectionEnd.Lifecycle,
         is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Network.Lost, is QuicConnectionEnd.Network.LocalAddressGone,

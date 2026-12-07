@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.DescriptorExhaustion
 import com.ditchoom.socket.LocalStall
 import kotlin.time.Duration
 
@@ -374,6 +375,20 @@ sealed interface QuicSocketFault {
     data class OpenRefused(
         val thrown: Throwable,
     ) : QuicSocketFault
+
+    /**
+     * No socket could be opened because no file descriptor was left, as [exhaustion] says (`EMFILE` / `ENFILE`): close
+     * connections or raise the process's limit (`ulimit -n`).
+     */
+    class DescriptorsExhausted(
+        val exhaustion: DescriptorExhaustion,
+    ) : QuicSocketFault {
+        override fun equals(other: Any?): Boolean = other is DescriptorsExhausted && other.exhaustion == exhaustion
+
+        override fun hashCode(): Int = exhaustion.hashCode()
+
+        override fun toString(): String = "DescriptorsExhausted(${exhaustion.description})"
+    }
 
     /** [count] unnamed errors in a row with no datagram taken in between; [thrown] is the last. */
     data class Repeated(

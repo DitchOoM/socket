@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import com.ditchoom.socket.testkit.atDescriptorLimit
 import kotlin.test.assertIs
 
 /**

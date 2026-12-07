@@ -2,7 +2,10 @@ package com.ditchoom.socket.quic
 
 /** Whether a throwable is the platform refusing to open or bind a socket, which an entry point answers as a value. */
 internal sealed interface SocketOpenRefusal {
-    data object Refused : SocketOpenRefusal
+    /** A refusal, read as the [fault] a caller sees. */
+    class Refused(
+        val fault: QuicSocketFault,
+    ) : SocketOpenRefusal
 
     data object NotARefusal : SocketOpenRefusal
 }
@@ -12,7 +15,10 @@ internal sealed interface SocketOpenRefusal {
  * `SocketException` (a `BindException` for a port in use, say) from a stack that opens its socket through the JDK.
  */
 internal fun socketOpenRefusalOf(thrown: Throwable): SocketOpenRefusal =
-    if (thrown is NativeSocketRefusal) SocketOpenRefusal.Refused else platformSocketOpenRefusalOf(thrown)
+    if (thrown is NativeSocketRefusal || platformRefusesOpen(thrown)) SocketOpenRefusal.Refused(openFaultOf(thrown)) else SocketOpenRefusal.NotARefusal
 
-/** The platform's own socket refusals, beyond qnet's. */
-internal expect fun platformSocketOpenRefusalOf(thrown: Throwable): SocketOpenRefusal
+/** [thrown], a refused open, as the fault a caller reads. */
+internal fun openFaultOf(thrown: Throwable): QuicSocketFault = QuicSocketFault.OpenRefused(thrown)
+
+/** Whether [thrown] is the platform's own socket refusal, beyond qnet's. */
+internal expect fun platformRefusesOpen(thrown: Throwable): Boolean

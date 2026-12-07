@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalForeignApi::class)
 
-package com.ditchoom.socket
+package com.ditchoom.socket.testkit
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -20,7 +20,7 @@ import platform.posix.setrlimit
  * free descriptor number plus [spare], because a new descriptor takes the lowest free number and is refused once that
  * number reaches the soft limit. Returns the limit [block] ran under, and [block]'s result.
  */
-internal suspend fun <T> atDescriptorLimit(
+suspend fun <T> atDescriptorLimit(
     spare: Int,
     block: suspend (limit: Long) -> T,
 ): T {

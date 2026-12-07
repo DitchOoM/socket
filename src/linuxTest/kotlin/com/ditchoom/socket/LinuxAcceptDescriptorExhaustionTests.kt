@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.socket.testkit.atDescriptorLimit
 import kotlin.test.assertIs
 
 /**
