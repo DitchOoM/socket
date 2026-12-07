@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -23,6 +25,7 @@ class SeatGathersInterleavingTest {
         private val takes: Map<Int, Long> = emptyMap(),
     ) : Writev {
         val calls = ArrayList<String>()
+        val wire = ArrayList<Int>()
         val entered = Array(8) { CountDownLatch(1) }
 
         override fun write(
@@ -38,7 +41,7 @@ class SeatGathersInterleavingTest {
             for (i in 0 until count) {
                 val b = sources[i]!!
                 val step = minOf(left, b.remaining().toLong()).toInt()
-                b.position(b.position() + step)
+                repeat(step) { wire += b.get().toInt() }
                 left -= step
                 total += step
             }
@@ -62,10 +65,12 @@ class SeatGathersInterleavingTest {
         override fun closeLink() = error("nobody cancels here")
     }
 
-    private class Write : PendingWrite() {
+    private class Write(
+        id: Int = 7,
+    ) : PendingWrite() {
         override val buffer =
             BufferFactory.managed().allocate(4).also {
-                it.writeInt(7)
+                it.writeInt(id)
                 it.resetForRead()
             }
         var done = 0
@@ -153,5 +158,123 @@ class SeatGathersInterleavingTest {
         assertEquals(listOf("caller:1"), socket.calls)
         assertEquals(emptyList(), loop.asks)
         assertEquals(1, a.done)
+    }
+
+    @Test
+    fun writesQueuedWhileAHandedOffGatherWaitsForTheLoopJoinItInOneWritev() {
+        val release = CountDownLatch(1)
+        val socket = HeldSocket(gates = mapOf(0 to release))
+        val loop = Loop()
+        val (gathers, writer) = seat(socket, loop, callerGathers = 1)
+        val ws = submitted(*Array(4) { Write(it) })
+        val caller = thread(name = "caller") { writer.submit(ws[0]) }
+        assertTrue(socket.entered[0].await(10, TimeUnit.SECONDS))
+        writer.submit(ws[1])
+        release.countDown()
+        caller.join(10_000)
+        assertEquals(listOf("handOff"), loop.asks, "the caller spent its gather; write 1 waits for the loop")
+        writer.submit(ws[2])
+        writer.submit(ws[3])
+        thread(name = "loop") { gathers.resume() }.join(10_000)
+        assertEquals(listOf("caller:1", "loop:3"), socket.calls, "what queued before the loop's turn joined the gather")
+        assertEquals(List(4) { listOf(0, 0, 0, it) }.flatten(), socket.wire, "every write once, whole, in order")
+        assertEquals(List(4) { 1 }, ws.map { it.done })
+    }
+
+    /** Makes the link contended: two writes queue behind one held in the kernel, and leave as a gather of two. */
+    private fun contend(
+        socket: HeldSocket,
+        release: CountDownLatch,
+        writer: PackingWriter,
+    ) {
+        val (a, b, c) = submitted(Write(-1), Write(-1), Write(-1))
+        val caller = thread(name = "caller") { writer.submit(a) }
+        assertTrue(socket.entered[0].await(10, TimeUnit.SECONDS))
+        writer.submit(b)
+        writer.submit(c)
+        release.countDown()
+        caller.join(10_000)
+        assertEquals(listOf("caller:1", "caller:2"), socket.calls)
+    }
+
+    private fun message(id: Int) =
+        BufferFactory.managed().allocate(4).also {
+            it.writeInt(id)
+            it.resetForRead()
+        }
+
+    @Test
+    fun onAContendedLinkTheFreeLinkWriterWaitsOneTurnAndTheWritersInThatTurnLeaveInItsGather() {
+        val release = CountDownLatch(1)
+        val socket = HeldSocket(gates = mapOf(0 to release))
+        val loop = Loop()
+        val gathers = SeatGathers(socket, loop)
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        contend(socket, release, writer)
+        socket.calls.clear()
+        socket.wire.clear()
+        // One thread, so the order is decided: writer 0 finds the link free but contended, and waits out one turn;
+        // writers 1..3 run in that turn and queue behind it.
+        runBlocking {
+            repeat(4) { id -> launch { writer.write(message(id)) } }
+        }
+        assertEquals(1, socket.calls.size, "one gather: ${socket.calls}")
+        assertTrue(socket.calls.single().endsWith(":4"), "the gather carried all four: ${socket.calls}")
+        assertEquals(List(4) { listOf(0, 0, 0, it) }.flatten(), socket.wire, "every write once, whole, in order")
+        assertEquals(emptyList(), loop.asks, "no hop to the loop")
+    }
+
+    @Test
+    fun aGatherOfOneTurnsTheImmediateWriteBackOn() {
+        val release = CountDownLatch(1)
+        val socket = HeldSocket(gates = mapOf(0 to release))
+        val loop = Loop()
+        val gathers = SeatGathers(socket, loop)
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        contend(socket, release, writer)
+        val events = ArrayList<String>()
+        runBlocking {
+            // Contended: the writer waits out a turn, so the other coroutine runs before its write.
+            launch {
+                writer.write(message(7))
+                events += "write:${socket.calls.size}"
+            }
+            launch { events += "turn" }
+        }
+        assertEquals(listOf("turn", "write:3"), events, "a contended link's writer let the turn run first")
+        events.clear()
+        runBlocking {
+            // That gather carried one write: the link is quiet, and the next write goes out at once.
+            launch {
+                writer.write(message(8))
+                events += "write:${socket.calls.size}"
+            }
+            launch { events += "turn" }
+        }
+        assertEquals(listOf("write:4", "turn"), events, "a quiet link's writer wrote before anything else ran")
+        assertEquals(emptyList(), loop.asks)
+    }
+
+    @Test
+    fun aDeferredOwnerCancelledInItsTurnLeavesItsBytesUnwrittenAndTheWritersBehindItStillLeave() {
+        val release = CountDownLatch(1)
+        val socket = HeldSocket(gates = mapOf(0 to release))
+        val loop = Loop()
+        val gathers = SeatGathers(socket, loop)
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        contend(socket, release, writer)
+        socket.wire.clear()
+        var behind = false
+        runBlocking {
+            val owner = launch { writer.write(message(1)) } // defers, then waits out its turn
+            launch {
+                writer.write(message(2)) // queues behind the owner
+                behind = true
+            }
+            launch { owner.cancel() } // cancelled in the owner's turn, before its gather starts
+        }
+        assertEquals(listOf("1", "2", "1"), socket.calls.map { it.substringAfter(':') }, "one more gather, of one write")
+        assertEquals(listOf(0, 0, 0, 2), socket.wire, "the cancelled owner's bytes were never touched")
+        assertTrue(behind, "the write queued behind it was written and completed")
     }
 }

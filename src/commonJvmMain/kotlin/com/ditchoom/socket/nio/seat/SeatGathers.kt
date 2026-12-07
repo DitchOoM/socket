@@ -3,6 +3,7 @@ package com.ditchoom.socket.nio.seat
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.wrapJvmException
@@ -12,6 +13,9 @@ import java.nio.channels.SocketChannel
 
 /** Where a seat's gathers stand between drives: nothing owed, owed and waiting for writability, or handed to the loop. */
 private enum class Parked { No, Writable, Handed }
+
+/** How the link's last gather went: one write ([Quiet]) or several ([Contended]). */
+private enum class Contention { Quiet, Contended }
 
 /**
  * A [PackingWriter]'s gathers on a non-blocking [SocketChannel], written by whoever owns the writer's queue: the
@@ -36,16 +40,29 @@ internal class SeatGathers(
     @Volatile
     private var parked = Parked.No
 
+    /** The queue's owner's: handed from one owner to the next by the queue's compare-and-set, like the batch. */
+    private var contention = Contention.Quiet
+
+    /**
+     * A caller on a quiet link writes at once (one system call, no hop). On a contended one it waits out one turn of
+     * its dispatcher first: an inline write is in flight for a single system call, too short for the writers it just
+     * completed (queued on its own thread) to queue behind it, so without the turn each of them writes alone.
+     */
+    override val start: GatherStart
+        get() =
+            if (contention == Contention.Contended && !loopSide.onLoop) GatherStart.AfterCallersTurn else GatherStart.Now
+
     /** The queue's new owner (a caller whose write found the link free) writes the gather now, then drains. */
     override fun gather(
         first: PendingWrite,
         count: Int,
     ) = drive(if (loopSide.onLoop) LOOP_GATHERS else callerGathers)
 
-    /** Loop thread: the socket can take bytes again, or a hand-off reached the loop. */
+    /** Loop thread: the socket can take bytes again, or a hand-off reached the loop. What queued meanwhile joins the gather. */
     fun resume() {
         if (parked == Parked.No) return
         parked = Parked.No
+        writer.joinQueued()
         drive(LOOP_GATHERS)
     }
 
@@ -63,11 +80,7 @@ internal class SeatGathers(
     private fun drive(budget: Int) {
         var left = budget
         while (true) {
-            if (left-- == 0) {
-                parked = Parked.Handed
-                loopSide.handOff()
-                return
-            }
+            if (left-- == 0) return handOff()
             val count = writer.stagedCount
             val asked = load(writer.stagedFirst, count)
             val written =
@@ -79,6 +92,7 @@ internal class SeatGathers(
                     return
                 }
             clear(count)
+            contention = if (count > 1) Contention.Contended else Contention.Quiet
             if (!writer.advance(written)) return
             if (written < asked) {
                 // The send buffer is full: the rest waits for the loop to see the socket writable.
@@ -87,6 +101,11 @@ internal class SeatGathers(
                 return
             }
         }
+    }
+
+    private fun handOff() {
+        parked = Parked.Handed
+        loopSide.handOff()
     }
 
     private fun load(
