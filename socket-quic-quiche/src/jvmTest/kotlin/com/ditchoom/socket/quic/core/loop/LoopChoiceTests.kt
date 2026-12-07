@@ -62,7 +62,7 @@ class LoopChoiceTests {
     }
 
     @Test
-    fun spreadStartsEveryLoopBeforeAnyTakesASecond() {
+    fun spreadTakesTheFewestCountingAnUnstartedSlotAsNone() {
         val c = LoopChoice(LoopPlacing.Spread)
         c.running(0, 1L, idle)
         c.unstarted(1)
@@ -71,6 +71,15 @@ class LoopChoiceTests {
         all.running(0, 2L, idle)
         all.running(1, 1L, idle)
         assertEquals(1, all.chosen())
+    }
+
+    @Test
+    fun spreadKeepsAnEmptiedLoopOverStartingAnother() {
+        // A failed connect gave its seat back: the started loop holds none, as many as the slot not started.
+        val c = LoopChoice(LoopPlacing.Spread)
+        c.running(0, 0L, idle)
+        c.unstarted(1)
+        assertEquals(0, c.chosen())
     }
 
     @Test

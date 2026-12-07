@@ -26,7 +26,7 @@ internal sealed interface LoopPlacing {
         val busyPermille: Int = LoopChoice.BUSY_PERMILLE,
     ) : LoopPlacing
 
-    /** Every loop started before any takes a second connection, then the one with the fewest. */
+    /** The loop with the fewest connections, a slot not started counting none; of equals, the first. */
     data object Spread : LoopPlacing
 
     companion object {
@@ -60,9 +60,8 @@ internal val placingOfThisRuntime: LoopPlacing = placingOf(kernelOfThisRuntime)
  */
 @Confined
 internal class LoopChoice(
-    placing: LoopPlacing,
+    private val placing: LoopPlacing,
 ) {
-    /** Spread counts every started loop as busy, and full. */
     private val busyPermille =
         when (placing) {
             is LoopPlacing.Dense -> placing.busyPermille
@@ -74,12 +73,16 @@ internal class LoopChoice(
             is LoopPlacing.Spread -> 0L
         }
 
-    private var dense: Pick = Pick.None
+    private var densest: Pick = Pick.None
     private var fewest: Pick = Pick.None
     private var unstarted: Pick = Pick.None
 
+    /** The fewest over every slot offered, a slot not started counting none: what [LoopPlacing.Spread] takes. */
+    private var fewestOfAll: Pick = Pick.None
+
     fun unstarted(index: Int) {
         if (unstarted === Pick.None) unstarted = Pick.At(index, 0L)
+        if (fewerPicked(fewestOfAll, 0L)) fewestOfAll = Pick.At(index, 0L)
     }
 
     fun running(
@@ -87,13 +90,19 @@ internal class LoopChoice(
         connections: Long,
         busy: Int,
     ) {
-        if (busy < busyPermille && connections < cap && morePicked(dense, connections)) dense = Pick.At(index, connections)
+        if (busy < busyPermille && connections < cap && morePicked(densest, connections)) densest = Pick.At(index, connections)
         if (fewerPicked(fewest, connections)) fewest = Pick.At(index, connections)
+        if (fewerPicked(fewestOfAll, connections)) fewestOfAll = Pick.At(index, connections)
     }
 
     /** The slot chosen; offered no slot at all, the first. */
     fun chosen(): Int {
-        for (pick in arrayOf(dense, unstarted, fewest)) if (pick is Pick.At) return pick.index
+        val order =
+            when (placing) {
+                is LoopPlacing.Dense -> arrayOf(densest, unstarted, fewest)
+                is LoopPlacing.Spread -> arrayOf(fewestOfAll)
+            }
+        for (pick in order) if (pick is Pick.At) return pick.index
         return 0
     }
 
