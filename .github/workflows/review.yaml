@@ -17,6 +17,7 @@ jobs:
       matrix:
         transport: [loop, nio2]
     env:
+      ORG_GRADLE_PROJECT_version: 0.0.0-bench
       # The forked test JVM does not inherit -D from Gradle; JAVA_TOOL_OPTIONS reaches every JVM.
       JAVA_TOOL_OPTIONS: "-Dsocket.jvm.tcp=${{ matrix.transport }}"
     steps:
@@ -45,6 +46,8 @@ jobs:
     name: "Interleaved loop vs nio2 (4 rounds)"
     runs-on: windows-latest
     timeout-minutes: 120
+    env:
+      ORG_GRADLE_PROJECT_version: 0.0.0-bench
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-jdk
