@@ -208,11 +208,11 @@ internal class JvmTlsHandler(
                         if (cachedBuffer != null) {
                             cachedBuffer
                         } else {
-                            val plainTextReadBuffer =
-                                allocateBuffer(engine.session.applicationBufferSize)
-                            rawRead(plainTextReadBuffer, timeout)
-                            plainTextReadBuffer.resetForRead()
-                            plainTextReadBuffer
+                            // Ciphertext: sized to hold a whole record, as the read path's buffers are.
+                            val encrypted = allocateBuffer(engine.session.packetBufferSize)
+                            rawRead(encrypted, timeout)
+                            encrypted.resetForRead()
+                            encrypted
                         }
                     val result = engine.unwrap(dataRead.byteBuffer, emptyBuffer.byteBuffer)
                     cachedBuffer =
@@ -237,6 +237,9 @@ internal class JvmTlsHandler(
                 }
             }
         }
+        // Records the server wrote right after its Finished (a TLS 1.3 NewSessionTicket, or data) can share the
+        // handshake's last read; they are the next records to open, so the read path starts with them.
+        cachedBuffer?.let { records.readAhead(it) }
     }
 
     private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size).unwrapFully() as BaseJvmBuffer

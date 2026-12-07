@@ -145,6 +145,17 @@ internal class TlsRecords(
         }
     }
 
+    /**
+     * Ciphertext read past the end of the handshake: [unwrap] opens it before reading more. Called once, by the
+     * handshake, before any reader exists. Kept in a buffer that fits a whole record after it, as [unwrap]'s do.
+     */
+    fun readAhead(ciphertext: BaseJvmBuffer) {
+        val kept = allocateBuffer(maxOf(engine.session.packetBufferSize, ciphertext.remaining()))
+        kept.byteBuffer.put(ciphertext.byteBuffer)
+        kept.resetForRead()
+        overflowEncryptedReadBuffer = kept
+    }
+
     /** The next application data the peer sent, or [EMPTY_BUFFER] at the end of its stream. */
     suspend fun unwrap(timeout: Duration): ReadBuffer {
         // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
