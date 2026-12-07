@@ -37,6 +37,8 @@ internal class JvmTlsHandler(
     private val rawRead: suspend (BaseJvmBuffer, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
     private val bufferFactory: BufferFactory = BufferFactory.Default,
+    /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
+    private val engineFor: (SSLEngine) -> SSLEngine = { it },
 ) {
     private lateinit var engine: SSLEngine
 
@@ -61,7 +63,7 @@ internal class JvmTlsHandler(
         // builds the ClientHello (random, session id, key share).
         engine =
             withContext(Dispatchers.IO) {
-                newClientEngine().also { it.beginHandshake() }
+                engineFor(newClientEngine()).also { it.beginHandshake() }
             }
         records = TlsRecords(engine, rawRead, rawWrite, bufferFactory)
         try {
@@ -72,6 +74,11 @@ internal class JvmTlsHandler(
             throw alpnRefusal(e) ?: SSLProtocolException(e.message ?: "TLS error during handshake", e)
         } catch (e: SSLHandshakeFailedException) {
             throw alpnRefusal(e) ?: chainRejection(e) ?: e
+        } catch (e: java.security.cert.CertificateException) {
+            // Conscrypt lets the trust manager's verdict out of the engine bare, not wrapped in an SSLHandshakeException.
+            throw chainRejection(e) ?: e
+        } catch (e: java.security.cert.CertPathValidatorException) {
+            throw chainRejection(e) ?: e
         }
         settled = TlsHandshake(negotiation(), jsseVersion(engine.session.protocol))
     }
