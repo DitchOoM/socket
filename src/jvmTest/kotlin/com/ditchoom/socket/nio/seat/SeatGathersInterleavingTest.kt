@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BufferFactory
@@ -5,6 +7,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.loop.InternalSocketLoopApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer

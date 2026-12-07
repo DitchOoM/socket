@@ -1,4 +1,9 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.seat
+
+import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.LoopClock
 
 /**
  * Whether a contended link's free-link writer waits one dispatcher turn so the writers in that turn leave in its
@@ -17,7 +22,7 @@ internal sealed interface WriteCoalescing {
 
     /** A new link's cost gauge in this mode. */
     fun gauge(
-        clock: NanoClock,
+        clock: LoopClock,
         start: SendCostLevel,
     ): SendCost =
         when (this) {

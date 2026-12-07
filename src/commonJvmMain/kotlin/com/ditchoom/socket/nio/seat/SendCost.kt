@@ -1,13 +1,9 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.seat
 
-/** A monotonic clock in nanoseconds; a test's fake moves it by what its fake sends cost. */
-internal fun interface NanoClock {
-    fun now(): Long
-}
-
-internal object SystemNanoClock : NanoClock {
-    override fun now(): Long = System.nanoTime()
-}
+import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.LoopClock
 
 /** What a link's gather write costs: [Cheap] (write at once) or [Dear] (batch the writers in a turn). */
 internal enum class SendCostLevel { Cheap, Dear }
@@ -26,13 +22,13 @@ internal sealed interface SendCost {
     fun record(nanos: Long)
 
     /** The clock the owner times a due gather with. */
-    val clock: NanoClock
+    val clock: LoopClock
 
     /** A level that never moves: the forced modes. */
     class Fixed(
         override val level: SendCostLevel,
     ) : SendCost {
-        override val clock: NanoClock get() = SystemNanoClock
+        override val clock: LoopClock get() = LoopClock.System
 
         override fun due() = false
 
@@ -50,7 +46,7 @@ internal sealed interface SendCost {
      * 4.76x, macOS 1.12x) and loses 8-9% where it is cheap (Linux).
      */
     class Smoothed(
-        override val clock: NanoClock,
+        override val clock: LoopClock,
         start: SendCostLevel,
     ) : SendCost {
         /**

@@ -1,9 +1,12 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.loop.InternalSocketLoopApi
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions

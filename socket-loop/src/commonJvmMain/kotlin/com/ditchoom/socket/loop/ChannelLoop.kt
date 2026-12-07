@@ -67,7 +67,8 @@ private sealed interface Run {
 class ChannelLoop internal constructor(
     val name: String,
     readyOps: ReadyOps,
-    private val clock: LoopClock,
+    /** The loop's clock; a seat times its own work with it. */
+    val clock: LoopClock,
 ) : Runnable {
     constructor(name: String) : this(name, ReadyOps.OfKey, LoopClock.System)
 
@@ -231,7 +232,8 @@ class ChannelLoop internal constructor(
 }
 
 /** The loop's clock: [System] everywhere but in a test that moves time on while a pass works. */
-internal fun interface LoopClock {
+@InternalSocketLoopApi
+fun interface LoopClock {
     fun nanos(): Long
 
     object System : LoopClock {

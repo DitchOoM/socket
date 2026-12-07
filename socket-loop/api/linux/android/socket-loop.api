@@ -12,6 +12,7 @@ public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun attach (Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/socket/loop/ChannelSeat;)Ljava/nio/channels/SelectionKey;
 	public final fun detach (Ljava/nio/channels/SelectionKey;)V
+	public final fun getClock ()Lcom/ditchoom/socket/loop/LoopClock;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getOnLoop ()Z
 	public final fun getPort ()Lcom/ditchoom/socket/loop/LoopPort;
@@ -141,6 +142,15 @@ public final class com/ditchoom/socket/loop/LatenessCell {
 	public final fun passBegan (J)V
 	public final fun passEnded ()V
 	public final fun read-spI44Bk (J)Lcom/ditchoom/socket/loop/LoopLateness;
+}
+
+public abstract interface class com/ditchoom/socket/loop/LoopClock {
+	public abstract fun nanos ()J
+}
+
+public final class com/ditchoom/socket/loop/LoopClock$System : com/ditchoom/socket/loop/LoopClock {
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/LoopClock$System;
+	public fun nanos ()J
 }
 
 public final class com/ditchoom/socket/loop/LoopLateness {

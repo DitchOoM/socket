@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -6,6 +8,8 @@ import com.ditchoom.socket.io.GatherSink
 import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.LoopClock
 import com.ditchoom.socket.wrapJvmException
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -33,7 +37,7 @@ internal class SeatGathers(
     /** Gathers a caller writes before the loop takes over. */
     private val callerGathers: Int = CALLER_GATHERS,
     coalescing: WriteCoalescing,
-    clock: NanoClock = SystemNanoClock,
+    clock: LoopClock = LoopClock.System,
     /** Where an adaptive link's gauge starts: the transport's belief about this OS ([SendCost.startFor]). */
     start: SendCostLevel = SendCostLevel.Cheap,
 ) : GatherSink {
@@ -99,7 +103,7 @@ internal class SeatGathers(
             val count = writer.stagedCount
             val asked = load(writer.stagedFirst, count)
             val timed = cost.due()
-            val began = if (timed) cost.clock.now() else 0L
+            val began = if (timed) cost.clock.nanos() else 0L
             val written =
                 try {
                     channel.write(sources, count)
@@ -108,7 +112,7 @@ internal class SeatGathers(
                     writer.gatherFailed(wrapJvmException(e))
                     return
                 }
-            if (timed) cost.record(cost.clock.now() - began)
+            if (timed) cost.record(cost.clock.nanos() - began)
             clear(count)
             contention = if (count > 1) Contention.Contended else Contention.Quiet
             if (!writer.advance(written)) return
