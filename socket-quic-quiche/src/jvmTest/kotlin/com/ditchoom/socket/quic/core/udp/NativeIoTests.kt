@@ -8,7 +8,7 @@ import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeIpv4LoopbackKeepsOrder
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import kotlin.test.AfterTest
@@ -22,7 +22,7 @@ import kotlin.test.assertIs
  * the rest unsent, which is what a send lane's [SendBatch.took] relies on.
  */
 class NativeIoTests {
-    private val shim by lazy { loadNetShim() }
+    private val shim by lazy { nativeShim(NativeIoTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val opened = ArrayList<NativeIo>()
 

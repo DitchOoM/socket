@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.jdk
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
  * from it, and closing the second socket closes it.
  */
 class LeftSocketIoTests {
-    private val shim by lazy { loadNetShim() }
+    private val shim by lazy { nativeShim(LeftSocketIoTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val channels = ArrayList<DatagramChannel>()
     private val buffers by lazy { List(BATCH) { ReceiveBuffer(it, native(DATAGRAM)) } }

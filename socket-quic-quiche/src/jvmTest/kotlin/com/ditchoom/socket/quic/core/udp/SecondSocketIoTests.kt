@@ -5,7 +5,7 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
  * a close closes both, and a promotion never sends a datagram tagged for the old socket out of the new one.
  */
 class SecondSocketIoTests {
-    private val shim by lazy { loadNetShim() }
+    private val shim by lazy { nativeShim(SecondSocketIoTests::class) }
     private val owned = ArrayList<NativeBytes>()
     private val channels = ArrayList<DatagramChannel>()
 

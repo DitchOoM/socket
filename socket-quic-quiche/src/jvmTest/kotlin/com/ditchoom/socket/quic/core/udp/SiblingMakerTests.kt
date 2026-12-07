@@ -4,7 +4,11 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.nativeBytes
-import com.ditchoom.socket.quic.loadNetShim
+import com.ditchoom.socket.quic.core.testing.nativeShim
+import com.ditchoom.socket.testkit.skip.SkipGate
+import com.ditchoom.socket.testkit.skip.SkipReason
+import com.ditchoom.socket.testkit.skip.recordSkip
+import org.junit.AssumptionViolatedException
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
@@ -20,7 +24,7 @@ import kotlin.test.assertTrue
  * sender is inside its call is closed by that sender as it leaves, never under it.
  */
 class SiblingMakerTests {
-    private val shim = loadNetShim()
+    private val shim by lazy { nativeShim(SiblingMakerTests::class) }
     private val limits = BatchLimits(maxDatagrams = 8, maxDatagramSize = 1500)
     private val listener = openWildcard()
     private val closed = ArrayList<Int>()
@@ -36,7 +40,7 @@ class SiblingMakerTests {
 
     @Test
     fun aMemberIsWatchedAndReadDryBeforeASenderCanFindIt() {
-        if (listener.siblings !is KernelSiblings.ByAddress) return
+        assumeSiblingsByAddress()
         val opened = assertIs<PlannerAnswer.Opened>(maker.open(SocketScope.Local(loopback), SocketTicket.FIRST, home))
         assertEquals(listOf("watch"), home.events)
         assertIs<SocketSlot.Empty>(home.published.single(), "watched and read dry before a sender can find it")
@@ -47,7 +51,7 @@ class SiblingMakerTests {
 
     @Test
     fun theKernelHandsTheMemberItsAddresssDatagramsAndEachArrivesAtThatAddress() {
-        if (listener.siblings !is KernelSiblings.ByAddress) return
+        assumeSiblingsByAddress()
         maker.open(SocketScope.Local(loopback), SocketTicket.FIRST, home)
         val sibling = home.watched.single()
         DatagramChannel.open().use { client ->
@@ -77,7 +81,7 @@ class SiblingMakerTests {
 
     @Test
     fun aMemberRetiredWhileASenderIsInsideClosesAsThatSenderLeaves() {
-        if (listener.siblings !is KernelSiblings.ByAddress) return
+        assumeSiblingsByAddress()
         val opened = assertIs<PlannerAnswer.Opened>(maker.open(SocketScope.Local(loopback), SocketTicket.FIRST, home))
         val held = assertIs<SocketSlot.Held>(table.at(opened.ticket))
         val fd = held.cell.descriptor()
@@ -99,6 +103,14 @@ class SiblingMakerTests {
     fun aSocketOfAnotherScopeIsNotAMembersMakers() {
         val answer = assertIs<PlannerAnswer.Refused>(maker.open(SocketScope.Wildcard, SocketTicket.FIRST, home))
         assertEquals(OpenRefused.NoSiblings, answer.why)
+    }
+
+    /** Skips, with the inventory's marker, where qnet reports no address siblings for the listener (every host but Darwin). */
+    private fun assumeSiblingsByAddress() {
+        if (listener.siblings is KernelSiblings.ByAddress) return
+        val why = "qnet plans address siblings (KernelSiblings.ByAddress) for a Darwin wildcard listener only"
+        recordSkip(SiblingMakerTests::class, SkipReason.HostBehaviourDiffers(why), SkipGate.HostCannotProvideIt("address siblings"))
+        throw AssumptionViolatedException(why)
     }
 
     private fun receiveBatch(): ReceiveBatch {

@@ -4,13 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
+import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.core.udp.GroSetup
 import com.ditchoom.socket.quic.core.udp.NativeIo
 import com.ditchoom.socket.quic.core.udp.Receiving
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.toPathKey
-import com.ditchoom.socket.quic.loadNetShim
 import com.ditchoom.socket.quic.network
 import java.net.InetSocketAddress
 import kotlin.test.AfterTest
@@ -67,7 +67,7 @@ class CoreSocketGroTests {
         assumeNativeStack()
         val io =
             LoopIo.Native(
-                loadNetShim(),
+                nativeShim(CoreSocketGroTests::class),
                 memory.native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE),
                 listOf(memory.native(NativeIo.SEND_RECORD * CLIENT_BATCH)),
             )
