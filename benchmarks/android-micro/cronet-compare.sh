@@ -37,13 +37,13 @@ fi
 
 thermal() { adb shell dumpsys thermalservice | tr -d '\r' | grep -m1 -i "thermal status" || true; }
 
-one() { # <round> <stack> <proto> <tls> <port offset> <phases> <connect kinds>
-  local tag=r$1-$2-$3-$4-p$5
+one() { # <round> <stack> <proto> <tls> <port offset> <phases> <connect kinds> <tcp transport>
+  local tag=r$1-$2-$3-$4-p$5-$8
   echo "$(date +%T) $tag $(thermal)" | tee -a "$out/progress.txt"
   # A run that outlives its windows by minutes has hung: its watchdog has logged every thread's stack, so stop it.
   timeout "${RUN_TIMEOUT:-300}" adb shell am instrument -w -r -e class com.ditchoom.socket.benchmark.android.CronetCompare \
     -e host "$host" -e port $((base + $5)) -e resumePort $((base + 1)) -e coldPort $((base + 2)) \
-    -e stack "$2" -e proto "$3" -e tls "$4" -e phases "$6" -e connectKinds "$7" -e androidx.benchmark.profiling.mode none \
+    -e stack "$2" -e proto "$3" -e tls "$4" -e phases "$6" -e connectKinds "$7" -e tcp "$8" -e androidx.benchmark.profiling.mode none \
     "$runner" < /dev/null > "$out/cc-$tag.txt" 2>&1 || {
     echo "TIMEOUT or failure" >> "$out/cc-$tag.txt"
     adb logcat -d -s CronetCompare > "$out/logcat-$tag.txt" 2>&1 || true
@@ -52,21 +52,23 @@ one() { # <round> <stack> <proto> <tls> <port offset> <phases> <connect kinds>
   grep -h "stream=CC\|Error in\|Exception" "$out/cc-$tag.txt" | sed 's/INSTRUMENTATION_STATUS: stream=//' | head -12 || true
 }
 
-# <stacks> <protocol> <tls> <port offset> <phases> <connect kinds>. Ours over TLS runs against the tickets-off server
-# (offset 2) and skips bulk and resumed connects: on alpha05 a Go server's ticket in the handshake flight breaks the
-# record sequence (bad record MAC), and a TLS bulk read stalls. ROWS="..." (newline separated) replaces these.
+# <stacks> <protocol> <tls> <port offset> <phases> <connect kinds> [tcp: default|loop, ours only]. TLS rows need the
+# a5/tls-fixes records fix (a Go server's ticket in the handshake flight, and bulk unwrap); on bare alpha05 use the
+# tickets-off server (offset 2) without bulk. ROWS="..." (newline separated) replaces these.
 default_rows="ours,cronet h1 false 3 lat,bulk,c64 -
-ours,cronet h1 true 2 lat,c64,connect cold
-ours,cronet h2 true 2 lat,c64,connect cold
+ours,cronet h1 true 0 lat,bulk,c64,connect cold,resumed
+ours,cronet h2 true 0 lat,bulk,c64,connect cold,resumed
+ours h1 true 0 lat,bulk,c64 - loop
+ours h2 true 0 lat,bulk,c64 - loop
 ours h3 true 0 lat,bulk,c64,connect cold,resumed
 ours h2 false 3 lat,bulk,c64 -"
 mapfile -t rows <<< "${ROWS:-$default_rows}"
 for r in $(seq 1 "$rounds"); do
   for row in "${rows[@]}"; do
-    read -r stacks proto tls offset phases kinds <<< "$row"
+    read -r stacks proto tls offset phases kinds tcp <<< "$row"
     order=$stacks
     [ $((r % 2)) -eq 0 ] && order=$(echo "$stacks" | awk -F, "{for (i = NF; i > 0; i--) printf \"%s%s\", \$i, (i > 1 ? \",\" : \"\")}")
-    for s in ${order//,/ }; do one "$r" "$s" "$proto" "$tls" "$offset" "$phases" "$kinds"; done
+    for s in ${order//,/ }; do one "$r" "$s" "$proto" "$tls" "$offset" "$phases" "$kinds" "${tcp:-default}"; done
   done
 done
 echo "$(date +%T) done $(thermal)" | tee -a "$out/progress.txt"

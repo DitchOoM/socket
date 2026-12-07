@@ -17,6 +17,8 @@ for f in sorted(glob.glob(sys.argv[1] + "/cc-*.txt")):
         if not m or m.group(3) in ("mem-before", "version"):
             continue
         stack, proto, phase, rest = m.groups()
+        if f.endswith("-loop.txt"):  # ours on the owned TCP loop instead of the default transport
+            proto += "-loop"
         for k, v in re.findall(r"(\w+)=([-\d.]+)", rest):
             if k in METRICS:
                 vals[(proto, phase, k, stack)].append(float(v))
