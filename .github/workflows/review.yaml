@@ -11,7 +11,7 @@ jobs:
   tcp-suites:
     name: "TCP suites, socket.jvm.tcp=${{ matrix.transport }}"
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
@@ -33,13 +33,28 @@ jobs:
           --tests "com.ditchoom.socket.DataIntegrityTests"
           --tests "com.ditchoom.socket.ErrorHandlingTests"
           --tests "com.ditchoom.socket.ResourceCleanupTests"
-          --tests "com.ditchoom.socket.TlsErrorTests"
+          --tests "com.ditchoom.socket.TlsAlpnTests"
+          --tests "com.ditchoom.socket.harness.TlsValidPathConformanceTests"
+          --tests "com.ditchoom.socket.HalfCloseTests"
+          --tests "com.ditchoom.socket.RefusedPortTests"
+          --tests "com.ditchoom.socket.ConnectRaceTests"
+          --tests "com.ditchoom.socket.ReadEndsTruthfullyTests"
+      - name: Copy the named-suite report aside
+        if: always()
+        shell: pwsh
+        run: Copy-Item build/reports/tests/jvmTest build/reports/named-suites -Recurse -ErrorAction SilentlyContinue
+      - name: Whole root jvmTest
+        if: always()
+        shell: pwsh
+        run: ./gradlew --no-scan --continue :jvmTest -PappleTargets=false
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tcp-suites-${{ matrix.transport }}
-          path: build/reports/tests/jvmTest
+          path: |
+            build/reports/named-suites
+            build/reports/tests/jvmTest
           if-no-files-found: warn
 
   bench:
