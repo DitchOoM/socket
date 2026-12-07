@@ -39,8 +39,9 @@ run 'n=$(cat "$ATTEMPT_FILE" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" >"$AT
      exit 0' art dest
 check "a 403 that clears is retried to success" 0 "$RC" "$OUT" "retrying"
 
-# A real error: must NOT be retried, and must say so.
-run 'echo "artifact not found" >&2; exit 1' art dest
+# A real error (the run's listing answers and does not name it): must NOT be retried, and must say so.
+run 'if [ "$1" = "api" ]; then echo 0; exit 0; fi
+     echo "artifact not found" >&2; exit 1' art dest
 check "a genuine failure is not retried" 1 "$RC" "$OUT" "non-transient"
 
 # A 403 that never clears: exhausts attempts, then captures which kind of 403 it was.

@@ -119,8 +119,11 @@ cmd_verify_files() {
 
 cmd_head_matches() {
   local ref="$1" sha="$2" head
-  head="$(gh api "repos/$(repo)/commits/${ref#refs/}" --jq .sha 2>/dev/null || true)"
-  [ -n "$head" ] || die REF_MOVED "could not read the head of ${ref}"
+  # gh prints a failed request's body on stdout: only a request that succeeded, with a sha in it, is the head.
+  head="$(gh api "repos/$(repo)/commits/${ref#refs/}" --jq .sha 2>/dev/null)" || head=""
+  case "$head" in
+    '' | *[!0-9a-f]*) die REF_UNREADABLE "could not read the head of ${ref} (the API did not answer with a sha); nothing is known about whether it moved" ;;
+  esac
   [ "$head" = "$sha" ] || die REF_MOVED "this run is on ${sha} but ${ref} is now at ${head}; dispatch again from the current head (and dry-run it)"
   echo "${ref} is at ${sha}"
 }
