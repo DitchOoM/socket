@@ -884,6 +884,8 @@ afterEvaluate {
             includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.TlsRecordsAllocationTest")
+            includeTestsMatching("com.ditchoom.socket.nio.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
+            includeTestsMatching("com.ditchoom.socket.nio.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames")
         }
     }
 }
