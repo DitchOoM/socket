@@ -3,12 +3,17 @@ name: Build and Test
 
 on:
   workflow_dispatch:
+    inputs:
+      suites:
+        description: run the TCP suites
+        default: 'true'
 
 permissions:
   contents: read
 
 jobs:
   tcp-suites:
+    if: inputs.suites != 'false'
     name: "TCP suites, socket.jvm.tcp=${{ matrix.transport }}"
     runs-on: windows-latest
     timeout-minutes: 110
@@ -75,7 +80,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force bench-run | Out-Null
-          Copy-Item benchmarks/jvm/build/benchmarks/main/jars/benchmark-jvm-main-jmh-JMH.jar bench-run/bench.jar
+          $jar = Get-ChildItem -Recurse -Filter '*-JMH.jar' benchmarks/jvm/build | Select-Object -First 1
+          Write-Host $jar.FullName
+          Copy-Item $jar.FullName bench-run/bench.jar
           Copy-Item .github/bench/tls.p12 bench-run/tls.p12
           & "$env:JAVA_HOME\bin\java.exe" -version
       - name: Rounds
