@@ -45,6 +45,10 @@ transient+="|Could not (GET|HEAD) 'https://(repo\.maven\.apache\.org|repo1\.mave
 repo_hosts='(repo\.maven\.apache\.org|repo1\.maven\.org|plugins\.gradle\.org|plugins-artifacts\.gradle\.org|dl\.google\.com|maven\.google\.com)'
 transient+="|> ${repo_hosts}: (nodename nor servname provided, or not known|Temporary failure in name resolution|Name or service not known)"
 transient+="|UnknownHostException: ${repo_hosts}"
+# Gradle could not reach a repository at all ("Got socket exception during request" then "No route to host";
+# run 47905181593, dl.google.com from a macOS runner). Gradle's own wording for a failed repository fetch, so
+# a test's own socket error never matches.
+transient+="|Got socket exception during request"
 # A plugin the settings/build script asks for that no plugin repository could serve. Gradle words it
 # on two lines and never says why ("Plugin [id: 'com.gradle.develocity', version: '4.3'] was not
 # found ..." then "- Plugin Repositories (could not resolve plugin artifact '<group>:<name>:<version>')"),
