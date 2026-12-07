@@ -23,9 +23,10 @@ check() { # <name> <expected-exit> <actual-exit> <output> [<must-contain>]
   echo "ok: $name"; pass=$((pass + 1))
 }
 
-run() { # <artifacts json> <jobs json> -> sets OUT/RC; the timeout is 0, so one poll decides
-  local artifacts="$1" jobs="$2"
+run() { # <artifacts json> <jobs json> [<listing that answers 5xx: artifacts|jobs>] -> sets OUT/RC; the timeout is 0, so one poll decides
+  local artifacts="$1" jobs="$2" failing="${3:-}"
   local tmp; tmp="$(mktemp -d)"
+  [ -n "$failing" ] && touch "$tmp/$failing.500"
   # The listing's own count, as the API gives it, of every artifact listed: finalized or not.
   jq '. + {total_count: (.artifacts | length)}' <<<"$artifacts" >"$tmp/artifacts.json"
   printf '%s' "$jobs" >"$tmp/jobs.json"
@@ -40,9 +41,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# A listing the test marks as failing answers as the API does on a 5xx: gh prints the error body on stdout and exits 1.
 case "$path" in
-  *"/artifacts"*) jq -r "$expr" "$FAKE_DIR/artifacts.json" ;;
-  *"/jobs"*) jq -r "$expr" "$FAKE_DIR/jobs.json" ;;
+  *"/artifacts"*) [ -e "$FAKE_DIR/artifacts.500" ] && { echo '{"message": "Server Error"}'; exit 1; }
+                  jq -r "$expr" "$FAKE_DIR/artifacts.json" ;;
+  *"/jobs"*) [ -e "$FAKE_DIR/jobs.500" ] && { echo '{"message": "Server Error"}'; exit 1; }
+             jq -r "$expr" "$FAKE_DIR/jobs.json" ;;
 esac
 GH
   chmod +x "$tmp/gh"
@@ -73,6 +77,14 @@ check "an artifact listed without a digest field does not count" 1 "$RC" "$OUT" 
 
 run '{"artifacts":[{"name":"natives","digest":null}]}' '{"jobs":[{"name":"natives job","status":"completed","conclusion":"failure"}]}'
 check "a producer that ended with its upload unfinished fails at once" 1 "$RC" "$OUT" "ended (failure) without uploading natives"
+
+# Run 47722270806: a jobs listing that answered "Server Error" was read as the producer's conclusion, and the wait
+# failed with "ended ({ "message": "Server Error" }) without uploading" while the producer was still running.
+run '{"artifacts":[]}' "$running" jobs
+check "a jobs listing that answers 5xx is not taken for the producer's end" 1 "$RC" "$OUT" "did not appear"
+
+run '{"artifacts":[]}' '{"jobs":[{"name":"natives job","status":"completed","conclusion":"failure"}]}' artifacts
+check "an artifacts listing that answers 5xx does not count, and the re-check after the producer ended still fails it" 1 "$RC" "$OUT" "ended (failure) without uploading natives"
 
 echo "await-artifact: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
