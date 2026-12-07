@@ -1,12 +1,29 @@
+@file:OptIn(
+    com.ditchoom.http.ExperimentalHttpApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.http.client.HttpBindingApi::class,
+)
+@file:Suppress("DEPRECATION") // TransportConfig.tls: SocketTransport's only way to dial TLS in this release
+
 package com.ditchoom.socket.benchmark.android
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.http.HttpFailure
+import com.ditchoom.http.Method
+import com.ditchoom.http.client.Authority
+import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.Route
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.sansio.transport
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -61,5 +78,25 @@ class NscChainRejection {
             }
         assertTrue("connected to an untrusted server", refused != null)
         assertTrue("${refused!!.rejection}", refused.rejection is ServerCertificateRejection.ChainNotVerified)
+    }
+
+    @Test
+    fun theHttpClientAnswersAChainNobodyTrustsAsUntrusted() {
+        val target = target("untrustedPort")
+        assumeTrue("no host/untrustedPort argument", target != null)
+        val http =
+            Http(
+                ClientSocket.transport(target!!.port, CompareTarget.NAME, target.config(ApplicationProtocol.Http11)),
+                Authority(target.authority),
+                BufferFactory.Default,
+            )
+        try {
+            val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
+            ex.path("/1k")
+            val result = runBlocking { ex.receiveEach { } }
+            assertTrue("$result", result is CallResult.Failed<*> && result.failure is HttpFailure.Rejected.Untrusted)
+        } finally {
+            http.close()
+        }
     }
 }

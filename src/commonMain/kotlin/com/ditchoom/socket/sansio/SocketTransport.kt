@@ -11,12 +11,14 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.End
 import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketClosedException
@@ -170,7 +172,13 @@ internal class Thrown(
 internal fun dialEnd(e: Throwable): End<*> =
     when (e) {
         is SocketConnectionException.Refused -> End.Failed.Link.Refused(Thrown(e), PeerReason.None)
-        is SSLSocketException -> End.Failed.Link.Refused(Thrown(e), PeerReason.None)
+        // A certificate the platform does not trust is its own kind, so a caller can tell it from a handshake answered "no".
+        is SSLSocketException ->
+            if (e.reason == ConnectionFailureReason.TlsBadCertificate) {
+                End.Failed.Link.Other(FailureKind.Untrusted, Thrown(e))
+            } else {
+                End.Failed.Link.Refused(Thrown(e), PeerReason.None)
+            }
         // Unreachable: no route, no such host, no answer in time, or any other failure before the link was up.
         else -> End.Failed.Link.Unreachable(Thrown(e))
     }

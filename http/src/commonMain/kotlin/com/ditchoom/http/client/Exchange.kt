@@ -416,6 +416,7 @@ public class Exchange internal constructor(
         val c = conn
         if (c !is Conn) return false
         outcome = O_NONE
+        end = End.ByUs.Finished
         sent = 0
         offered = OFFER_NONE
         status = 0
@@ -594,10 +595,20 @@ public class Exchange internal constructor(
 
     // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
 
+    /** A request nothing of which was sent: the dial's own end when no link was made, else the peer's "not acted on". */
+    private fun notProcessed(): HttpFailure {
+        val e = end
+        return when {
+            e is End.Failed<*> && e.kind == FailureKind.Untrusted -> HttpFailure.Rejected.Untrusted(e)
+            e is End.Failed.Link.Unreachable || e is End.Failed.Link.Refused -> HttpFailure.Unavailable.NotConnected(e)
+            else -> HttpFailure.Unavailable.NotProcessed
+        }
+    }
+
     private fun answer(): CallResult<Any, HttpFailure> {
         try {
             when (outcome) {
-                O_NOT_PROCESSED -> return CallResult.failed(if (pool.isClosed) closedFailure else HttpFailure.Unavailable.NotProcessed)
+                O_NOT_PROCESSED -> return CallResult.failed(if (pool.isClosed) closedFailure else notProcessed())
                 O_ENDED -> {
                     if (pool.isClosed) return CallResult.failed(closedFailure)
                     val phase = if (status == 0) Phase.ResponseHead else Phase.ResponseBody

@@ -341,6 +341,17 @@ sealed interface com.ditchoom.http/HttpFailure { // com.ditchoom.http/HttpFailur
 
             final fun toString(): kotlin/String // com.ditchoom.http/HttpFailure.Rejected.Unsupported.toString|toString(){}[0]
         }
+
+        final class Untrusted : com.ditchoom.http/HttpFailure.Rejected { // com.ditchoom.http/HttpFailure.Rejected.Untrusted|null[0]
+            constructor <init>(com.ditchoom.sansio/End<*>) // com.ditchoom.http/HttpFailure.Rejected.Untrusted.<init>|<init>(com.ditchoom.sansio.End<*>){}[0]
+
+            final val end // com.ditchoom.http/HttpFailure.Rejected.Untrusted.end|{}end[0]
+                final fun <get-end>(): com.ditchoom.sansio/End<*> // com.ditchoom.http/HttpFailure.Rejected.Untrusted.end.<get-end>|<get-end>(){}[0]
+            final val kind // com.ditchoom.http/HttpFailure.Rejected.Untrusted.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.http/HttpFailure.Rejected.Untrusted.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http/HttpFailure.Rejected.Untrusted.toString|toString(){}[0]
+        }
     }
 
     sealed interface Unavailable : com.ditchoom.http/HttpFailure, com.ditchoom.sansio/Failure.Unavailable { // com.ditchoom.http/HttpFailure.Unavailable|null[0]
@@ -379,6 +390,17 @@ sealed interface com.ditchoom.http/HttpFailure { // com.ditchoom.http/HttpFailur
                 final fun <get-status>(): com.ditchoom.http/Status // com.ditchoom.http/HttpFailure.Unavailable.Later.status.<get-status>|<get-status>(){}[0]
 
             final fun toString(): kotlin/String // com.ditchoom.http/HttpFailure.Unavailable.Later.toString|toString(){}[0]
+        }
+
+        final class NotConnected : com.ditchoom.http/HttpFailure.Unavailable { // com.ditchoom.http/HttpFailure.Unavailable.NotConnected|null[0]
+            constructor <init>(com.ditchoom.sansio/End<*>) // com.ditchoom.http/HttpFailure.Unavailable.NotConnected.<init>|<init>(com.ditchoom.sansio.End<*>){}[0]
+
+            final val end // com.ditchoom.http/HttpFailure.Unavailable.NotConnected.end|{}end[0]
+                final fun <get-end>(): com.ditchoom.sansio/End<*> // com.ditchoom.http/HttpFailure.Unavailable.NotConnected.end.<get-end>|<get-end>(){}[0]
+            final val kind // com.ditchoom.http/HttpFailure.Unavailable.NotConnected.kind|{}kind[0]
+                final fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.http/HttpFailure.Unavailable.NotConnected.kind.<get-kind>|<get-kind>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.http/HttpFailure.Unavailable.NotConnected.toString|toString(){}[0]
         }
 
         final object Busy : com.ditchoom.http/HttpFailure.Unavailable { // com.ditchoom.http/HttpFailure.Unavailable.Busy|null[0]

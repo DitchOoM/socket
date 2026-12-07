@@ -41,6 +41,19 @@ public sealed interface HttpFailure {
             override fun toString(): String = "HttpFailure.Unavailable.NotProcessed"
         }
 
+        /**
+         * No connection was made for it: the dial ended with [end] (connection refused, no route, DNS, a timeout while
+         * dialling) before anything was sent. Safe to send again, as the client's retry rules decide.
+         */
+        public class NotConnected(
+            public val end: End<*>,
+        ) : Unavailable {
+            override val kind: FailureKind
+                get() = if (end is End.Failed<*>) end.kind else FailureKind.Unreachable
+
+            override fun toString(): String = "HttpFailure.Unavailable.NotConnected($end)"
+        }
+
         /** No connection or stream had room for it now (pool, concurrent-stream limit). */
         public object Busy : Unavailable {
             override val kind: FailureKind get() = FailureKind.Busy
@@ -108,6 +121,18 @@ public sealed interface HttpFailure {
     public sealed interface Rejected :
         HttpFailure,
         com.ditchoom.sansio.Failure.Rejected {
+        /**
+         * The server's certificate was not trusted: the dial ended with [end] (its detail names the chain's fault, as
+         * `ChainNotVerified` does). The same call fails the same way until the trust configuration changes; never retried.
+         */
+        public class Untrusted(
+            public val end: End<*>,
+        ) : Rejected {
+            override val kind: FailureKind get() = FailureKind.Untrusted
+
+            override fun toString(): String = "HttpFailure.Rejected.Untrusted($end)"
+        }
+
         /** The request's head is larger than [which] allows: [asked] where [allowed] is the bound. */
         public class HeadTooLarge(
             public val which: Limit,

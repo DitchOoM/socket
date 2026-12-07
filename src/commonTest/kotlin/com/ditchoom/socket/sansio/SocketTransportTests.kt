@@ -22,6 +22,9 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.REFUSED_PORT
+import com.ditchoom.socket.SSLHandshakeFailedException
+import com.ditchoom.socket.ServerCertificateRejectedException
+import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
@@ -49,6 +52,13 @@ import kotlin.time.TimeSource
  */
 @OptIn(ExperimentalAtomicApi::class)
 class SocketTransportTests {
+    @Test
+    fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsRefused() {
+        val untrusted = dialEnd(ServerCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate))
+        assertEquals(com.ditchoom.sansio.FailureKind.Untrusted, assertIs<End.Failed<*>>(untrusted).kind)
+        assertIs<End.Failed.Link.Refused>(dialEnd(SSLHandshakeFailedException("handshake_failure")))
+    }
+
     @Test
     fun framesEchoBackInOrderAndThePeersFinishEndsTheLink() =
         runTestNoTimeSkipping(timeout = 60.seconds) {

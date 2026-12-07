@@ -324,6 +324,7 @@ public value class FailureKind(
             RetryBudgetExhausted -> "RetryBudgetExhausted"
             HandlerFailed -> "HandlerFailed"
             Ended -> "Ended"
+            Untrusted -> "Untrusted"
             else -> "FailureKind($id)"
         }
 
@@ -369,6 +370,9 @@ public value class FailureKind(
 
         /** The object the call was made on had ended. */
         public val Ended: FailureKind = FailureKind(14)
+
+        /** A secure link was refused because the peer's identity (its certificate chain) was not trusted. */
+        public val Untrusted: FailureKind = FailureKind(15)
     }
 }
 
