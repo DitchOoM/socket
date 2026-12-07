@@ -297,6 +297,15 @@ open class NWSocketWrapper(
                 SocketErrorTypeDns -> SocketUnknownHostException(hostname, message)
                 SocketErrorTypeTls -> {
                     when {
+                        hostname != null && errorCode in SEC_TRUST_REFUSALS ->
+                            ServerCertificateRejectedException(
+                                ServerCertificateRejection.ChainNotVerified(
+                                    serverName = hostname,
+                                    verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
+                                    trustStore = TrustStoreUsed.SystemAnchors,
+                                    chain = PresentedChain.NotReported,
+                                ),
+                            )
                         // A certificate rejection is a distinct typed reason from a generic handshake
                         // failure — pick TlsBadCertificate when the NW/Sec error names a cert.
                         msgLower.contains("certificate") ||
@@ -363,3 +372,35 @@ internal class NwConnectionRelease(
         nw_helper_force_cancel(conn)
     }
 }
+
+/**
+ * The `errSSL*` statuses (SecBase.h) Network.framework fails a handshake with when Security.framework's trust
+ * evaluation refused the server's chain. NW reports most refusals, an untrusted root included, as `errSSLBadCert`.
+ */
+private val SEC_TRUST_REFUSALS =
+    setOf(
+        ERR_SSL_BAD_CERT,
+        ERR_SSL_X_CERT_CHAIN_INVALID,
+        ERR_SSL_UNKNOWN_ROOT_CERT,
+        ERR_SSL_NO_ROOT_CERT,
+        ERR_SSL_CERT_EXPIRED,
+        ERR_SSL_CERT_NOT_YET_VALID,
+        ERR_SSL_HOST_NAME_MISMATCH,
+    )
+
+private fun chainFaultOf(status: Int): ChainFault =
+    when (status) {
+        ERR_SSL_X_CERT_CHAIN_INVALID, ERR_SSL_UNKNOWN_ROOT_CERT, ERR_SSL_NO_ROOT_CERT -> ChainFault.UntrustedIssuer
+        ERR_SSL_CERT_EXPIRED -> ChainFault.Expired
+        ERR_SSL_CERT_NOT_YET_VALID -> ChainFault.NotYetValid
+        ERR_SSL_HOST_NAME_MISMATCH -> ChainFault.NameMismatch
+        else -> ChainFault.Other
+    }
+
+private const val ERR_SSL_X_CERT_CHAIN_INVALID = -9807
+private const val ERR_SSL_BAD_CERT = -9808
+private const val ERR_SSL_UNKNOWN_ROOT_CERT = -9812
+private const val ERR_SSL_NO_ROOT_CERT = -9813
+private const val ERR_SSL_CERT_EXPIRED = -9814
+private const val ERR_SSL_CERT_NOT_YET_VALID = -9815
+private const val ERR_SSL_HOST_NAME_MISMATCH = -9843
