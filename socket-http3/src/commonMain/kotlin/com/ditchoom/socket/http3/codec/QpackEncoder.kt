@@ -73,6 +73,9 @@ class QpackEncoder(
     /** Current dynamic-table insert count — for tests/diagnostics. */
     val insertCountValue: InsertCount get() = table.insertCount
 
+    /** How many streams have a section the peer has not acknowledged. */
+    internal fun outstandingStreams(): Int = outstandingSections.size
+
     /**
      * Raise the dynamic table capacity to [capacity] (≤ [peerMaxCapacity]) and tell the peer's decoder
      * via a Set Dynamic Table Capacity instruction (RFC 9204 §4.3.1). Call once after the peer's
