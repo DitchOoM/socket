@@ -1,21 +1,60 @@
 package com.ditchoom.outcome
 
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
+private const val LENT = 0
+private const val RELEASED = 1
+
 /**
  * Bytes a failure keeps for later analysis (an error body, trailers, offending bytes): an OWNED copy, never a lent or
- * pooled buffer, so it is safe to keep and to log. Bounded so a bad peer cannot cause an out-of-memory: [EvidenceBudget]
- * caps each copy and the sum of them. Past a cap the copy is cut short and says so: [truncated] and [originalSize].
- * A success path never makes one.
+ * pooled buffer. Bounded so a bad peer cannot cause an out-of-memory: [EvidenceBudget] caps each copy, the sum of them
+ * per owner, and the sum across the process. Past a cap the copy is cut short and says so: [truncated] and
+ * [originalSize]. A success path never makes one.
+ *
+ * Evidence is LENT: the handling blocks (`orReturn { }`, `getOrElse { }`, the `no` arm of `fold`) return it to its
+ * budget when the block ends, and [EvidenceBudget.close] returns what is still out when the owner ends. After either,
+ * [get], [decodeToString] and [copy] throw [EvidenceReleased]; [size], [originalSize], [truncated] and [toString] still
+ * answer. Take a [copy] inside the block to keep the bytes: it is owned, unbudgeted and stays valid.
  */
+@OptIn(ExperimentalAtomicApi::class)
 public class Evidence private constructor(
     // The one place this module holds a ByteArray: the owned copy itself. Never exposed; read through get/decodeToString.
     @Suppress("NoByteArrayInProd") // owned evidence copy; the module has no buffer dependency to hold it in
     private val bytes: ByteArray,
     /** How many bytes there were before the cap. */
     public val originalSize: Long,
+    private val hold: Hold,
 ) {
+    // What a copy is lent from: a budget (until the block ends or the budget closes), or nothing (it stays valid).
+    private sealed interface Hold {
+        fun live(): Boolean
+
+        fun release(bytes: Int)
+
+        object Unbudgeted : Hold {
+            override fun live(): Boolean = true
+
+            override fun release(bytes: Int) = Unit
+        }
+
+        class Lent(
+            private val budget: EvidenceBudget,
+        ) : Hold {
+            private val state = AtomicInt(LENT)
+
+            override fun live(): Boolean = state.load() == LENT && !budget.isClosed()
+
+            override fun release(bytes: Int) {
+                if (state.compareAndSet(LENT, RELEASED)) budget.giveBack(bytes)
+            }
+        }
+    }
+
+    private val live: Boolean get() = hold.live()
+
     /** How many bytes were kept. */
     public val size: Int get() = bytes.size
 
@@ -23,13 +62,41 @@ public class Evidence private constructor(
     public val truncated: Boolean get() = originalSize > bytes.size
 
     /** The kept byte at [index], `0 until `[size]. */
-    public operator fun get(index: Int): Byte = bytes[index]
+    public operator fun get(index: Int): Byte {
+        ensureLive()
+        return bytes[index]
+    }
 
     /** The kept bytes as UTF-8 text; what is not well-formed reads as U+FFFD. */
-    public fun decodeToString(): String = bytes.decodeToString()
+    public fun decodeToString(): String {
+        ensureLive()
+        return bytes.decodeToString()
+    }
+
+    /** An owned copy that holds no budget and stays valid after this one is released. Take it inside the block. */
+    public fun copy(): Evidence {
+        ensureLive()
+        @Suppress("NoByteArrayInProd") // owned evidence copy
+        val own = bytes.copyOf()
+        return Evidence(own, originalSize, Hold.Unbudgeted)
+    }
+
+    /** Gives the bytes back to the budget; once. Called by the handling blocks. */
+    @PublishedApi
+    internal fun release() {
+        hold.release(bytes.size)
+    }
+
+    private fun ensureLive() {
+        if (!live) throw EvidenceReleased(bytes.size)
+    }
 
     override fun toString(): String =
-        if (truncated) "Evidence(size=$size, originalSize=$originalSize, truncated)" else "Evidence(size=$size)"
+        when {
+            !live -> "<$size bytes, released>"
+            truncated -> "Evidence(size=$size, originalSize=$originalSize, truncated)"
+            else -> "Evidence(size=$size)"
+        }
 
     /** Fills an [Evidence] byte by byte; made by [EvidenceBudget.capture]. */
     public class Fill
@@ -37,6 +104,7 @@ public class Evidence private constructor(
         internal constructor(
             granted: Int,
             private val originalSize: Long,
+            private val owner: EvidenceBudget,
         ) {
             @Suppress("NoByteArrayInProd") // owned evidence copy
             private val bytes = ByteArray(granted)
@@ -53,13 +121,13 @@ public class Evidence private constructor(
             internal fun granted(): Int = bytes.size
 
             @PublishedApi
-            internal fun done(): Evidence = Evidence(bytes, originalSize)
+            internal fun done(): Evidence = Evidence(bytes, originalSize, if (bytes.isEmpty()) Hold.Unbudgeted else Hold.Lent(owner))
         }
 
     public companion object {
         /** No bytes, and none dropped. */
         @Suppress("NoByteArrayInProd") // the empty owned copy
-        public val None: Evidence = Evidence(ByteArray(0), 0)
+        public val None: Evidence = Evidence(ByteArray(0), 0, Hold.Unbudgeted)
     }
 }
 
@@ -93,23 +161,38 @@ public class EvidenceLimitOutOfRange(
     public val asked: Long,
 ) : IllegalArgumentException()
 
+/** [Evidence] was used after it was released; it holds [size] bytes you can no longer read. Take `copy()` in the block. */
+public class EvidenceReleased internal constructor(
+    public val size: Int,
+) : IllegalStateException() {
+    override val message: String get() = releasedMessage(size)
+}
+
+private fun releasedMessage(size: Int): String =
+    "Evidence of $size bytes was used after it was released: it is lent to the handling block " +
+        "(orReturn, getOrElse, fold) and its owner's close(). Call copy() on it inside the block to keep the bytes."
+
 /**
- * The global (per-connection) evidence budget: every failure's copy is taken from it, so many failures cannot add up
- * past [EvidenceLimits.totalBytes]. Lock-free; safe from any thread.
+ * Where evidence is taken from: one per owner (a connection), so a long-lived connection cannot run another's budget
+ * dry, under a process-wide ceiling of [PROCESS_CEILING_BYTES] across every budget. Lock-free; safe from any thread.
+ * The handling blocks hand each failure's bytes back as they end; [close] hands back everything still out when the
+ * owner ends, and evidence still out after that reads as released.
  */
 @OptIn(ExperimentalAtomicApi::class)
 public class EvidenceBudget(
     public val limits: EvidenceLimits = EvidenceLimits.Default,
 ) {
     private val left = AtomicLong(limits.totalBytes)
+    private val closed = AtomicBoolean(false)
 
-    /** Bytes still available to later failures. */
+    /** Bytes still available to later failures of this owner. */
     public fun remaining(): Long = left.load()
 
     /**
      * Copies up to `min(originalSize, available, perFailureBytes, remaining)` bytes, reading byte `i` from [byteAt]
-     * (`0 until available`). The result owns them; where fewer were kept than [originalSize], it says so.
-     * [originalSize] is how many bytes the failure had, [available] how many [byteAt] can read of them.
+     * (`0 until available`). The result owns them until the handling block ends or [close]; where fewer were kept than
+     * [originalSize], it says so. [originalSize] is how many bytes the failure had, [available] how many [byteAt] can
+     * read of them.
      */
     public inline fun capture(
         originalSize: Long,
@@ -117,29 +200,82 @@ public class EvidenceBudget(
         byteAt: (Int) -> Byte,
     ): Evidence {
         if (originalSize <= 0) return Evidence.None
-        val fill = Evidence.Fill(reserve(minOf(originalSize, available.toLong())), originalSize)
+        val fill = Evidence.Fill(reserve(minOf(originalSize, available.toLong())), originalSize, this)
         for (i in 0 until fill.granted()) fill.set(i, byteAt(i))
         return fill.done()
     }
 
-    /** Hands [evidence]'s bytes back, once it is dropped, so a long-lived connection does not run its budget dry. */
-    public fun release(evidence: Evidence) {
-        val back = evidence.size.toLong()
+    /** The owner ended: returns everything still held, to this budget and to the process; later captures keep nothing. */
+    public fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        val back = limits.totalBytes - left.exchange(limits.totalBytes)
+        returnToProcess(back)
+    }
+
+    internal fun isClosed(): Boolean = closed.load()
+
+    internal fun giveBack(bytes: Int) {
+        if (closed.load()) return
+        val back = bytes.toLong()
         while (true) {
             val now = left.load()
-            val next = minOf(limits.totalBytes, now + back)
-            if (left.compareAndSet(now, next)) return
+            if (left.compareAndSet(now, minOf(limits.totalBytes, now + back))) break
         }
+        returnToProcess(back)
     }
 
     @PublishedApi
     internal fun reserve(want: Long): Int {
+        if (closed.load()) return 0
         val ask = minOf(want, limits.perFailureBytes.toLong())
+        val own = takeFrom(left, ask)
+        if (own <= 0) return 0
+        val granted = takeFrom(process, own)
+        if (granted < own) giveBackOwn(own - granted)
+        if (closed.load()) {
+            returnToProcess(granted)
+            return 0
+        }
+        return granted.toInt()
+    }
+
+    private fun giveBackOwn(bytes: Long) {
         while (true) {
             val now = left.load()
-            val take = minOf(ask, now)
-            if (take <= 0) return 0
-            if (left.compareAndSet(now, now - take)) return take.toInt()
+            if (left.compareAndSet(now, minOf(limits.totalBytes, now + bytes))) return
         }
     }
+
+    private fun takeFrom(
+        pool: AtomicLong,
+        ask: Long,
+    ): Long {
+        while (true) {
+            val now = pool.load()
+            val take = minOf(ask, now)
+            if (take <= 0) return 0
+            if (pool.compareAndSet(now, now - take)) return take
+        }
+    }
+
+    public companion object {
+        /** The most evidence every budget in the process may hold together: 64 MiB. */
+        public const val PROCESS_CEILING_BYTES: Long = 64L * 1_024 * 1_024
+
+        private val process = AtomicLong(PROCESS_CEILING_BYTES)
+
+        private fun returnToProcess(bytes: Long) {
+            if (bytes <= 0) return
+            while (true) {
+                val now = process.load()
+                if (process.compareAndSet(now, minOf(PROCESS_CEILING_BYTES, now + bytes))) return
+            }
+        }
+    }
+}
+
+/** Returns what a failure kept to its budget; called by the handling blocks when they end. */
+@PublishedApi
+internal fun Failure.releaseEvidence() {
+    if (this is End.Violated) evidence.release()
 }

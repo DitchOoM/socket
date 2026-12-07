@@ -43,7 +43,8 @@ class FailureToStringTests {
             "Failure/End/ByPeer/PeerClosed(code=CANCEL(0x8), reason=Text(bye))",
             End.PeerClosed(Cancel, PeerReason.of("bye")).toString(),
         )
-        assertEquals("Failure/End/ByPeer/PeerReset(code=TCP_RST)", End.PeerReset(ResetCode.Tcp).toString())
+        assertEquals("Failure/End/ByPeer/PeerClosed(code=NONE, reason=None)", End.PeerClosed(EndCode.None, PeerReason.None).toString())
+        assertEquals("Failure/End/ByPeer/PeerReset(code=NONE)", End.PeerReset(EndCode.None).toString())
         assertEquals("Failure/End/ByPeer/PeerReset(code=CANCEL(0x8))", End.PeerReset(Cancel).toString())
         assertEquals("Failure/End/ByPeer/PeerReset(code=RAW(0x1f))", End.PeerReset(RawCode(31)).toString())
     }
@@ -52,7 +53,8 @@ class FailureToStringTests {
     fun endByUs() {
         assertEquals("Failure/End/ByUs/WeFinished", End.WeFinished.toString())
         assertEquals("Failure/End/ByUs/WeClosed(code=CANCEL(0x8))", End.WeClosed(Cancel).toString())
-        assertEquals("Failure/End/ByUs/WeReset(code=TCP_RST)", End.WeReset(ResetCode.Tcp).toString())
+        assertEquals("Failure/End/ByUs/WeClosed(code=NONE)", End.WeClosed(EndCode.None).toString())
+        assertEquals("Failure/End/ByUs/WeReset(code=NONE)", End.WeReset(EndCode.None).toString())
     }
 
     @Test

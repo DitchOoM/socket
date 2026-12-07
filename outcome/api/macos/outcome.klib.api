@@ -14,7 +14,9 @@ abstract interface com.ditchoom.outcome/Rejected : com.ditchoom.outcome/Failure 
 
 abstract interface com.ditchoom.outcome/Unavailable : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Unavailable|null[0]
 
-abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/ResetCode { // com.ditchoom.outcome/WireCode|null[0]
+abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/EndCode { // com.ditchoom.outcome/WireCode|null[0]
+    abstract val name // com.ditchoom.outcome/WireCode.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.outcome/WireCode.name.<get-name>|<get-name>(){}[0]
     abstract val wire // com.ditchoom.outcome/WireCode.wire|{}wire[0]
         abstract fun <get-wire>(): kotlin/Long // com.ditchoom.outcome/WireCode.wire.<get-wire>|<get-wire>(){}[0]
 }
@@ -60,10 +62,10 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
     }
 
     final class PeerClosed : com.ditchoom.outcome/End.ByPeer { // com.ditchoom.outcome/End.PeerClosed|null[0]
-        constructor <init>(com.ditchoom.outcome/WireCode, com.ditchoom.outcome/PeerReason) // com.ditchoom.outcome/End.PeerClosed.<init>|<init>(com.ditchoom.outcome.WireCode;com.ditchoom.outcome.PeerReason){}[0]
+        constructor <init>(com.ditchoom.outcome/EndCode, com.ditchoom.outcome/PeerReason) // com.ditchoom.outcome/End.PeerClosed.<init>|<init>(com.ditchoom.outcome.EndCode;com.ditchoom.outcome.PeerReason){}[0]
 
         final val code // com.ditchoom.outcome/End.PeerClosed.code|{}code[0]
-            final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/End.PeerClosed.code.<get-code>|<get-code>(){}[0]
+            final fun <get-code>(): com.ditchoom.outcome/EndCode // com.ditchoom.outcome/End.PeerClosed.code.<get-code>|<get-code>(){}[0]
         final val reason // com.ditchoom.outcome/End.PeerClosed.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.outcome/PeerReason // com.ditchoom.outcome/End.PeerClosed.reason.<get-reason>|<get-reason>(){}[0]
 
@@ -71,10 +73,10 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
     }
 
     final class PeerReset : com.ditchoom.outcome/End.ByPeer { // com.ditchoom.outcome/End.PeerReset|null[0]
-        constructor <init>(com.ditchoom.outcome/ResetCode) // com.ditchoom.outcome/End.PeerReset.<init>|<init>(com.ditchoom.outcome.ResetCode){}[0]
+        constructor <init>(com.ditchoom.outcome/EndCode) // com.ditchoom.outcome/End.PeerReset.<init>|<init>(com.ditchoom.outcome.EndCode){}[0]
 
         final val code // com.ditchoom.outcome/End.PeerReset.code|{}code[0]
-            final fun <get-code>(): com.ditchoom.outcome/ResetCode // com.ditchoom.outcome/End.PeerReset.code.<get-code>|<get-code>(){}[0]
+            final fun <get-code>(): com.ditchoom.outcome/EndCode // com.ditchoom.outcome/End.PeerReset.code.<get-code>|<get-code>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.outcome/End.PeerReset.toString|toString(){}[0]
     }
@@ -93,19 +95,19 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
     }
 
     final class WeClosed : com.ditchoom.outcome/End.ByUs { // com.ditchoom.outcome/End.WeClosed|null[0]
-        constructor <init>(com.ditchoom.outcome/WireCode) // com.ditchoom.outcome/End.WeClosed.<init>|<init>(com.ditchoom.outcome.WireCode){}[0]
+        constructor <init>(com.ditchoom.outcome/EndCode) // com.ditchoom.outcome/End.WeClosed.<init>|<init>(com.ditchoom.outcome.EndCode){}[0]
 
         final val code // com.ditchoom.outcome/End.WeClosed.code|{}code[0]
-            final fun <get-code>(): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/End.WeClosed.code.<get-code>|<get-code>(){}[0]
+            final fun <get-code>(): com.ditchoom.outcome/EndCode // com.ditchoom.outcome/End.WeClosed.code.<get-code>|<get-code>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.outcome/End.WeClosed.toString|toString(){}[0]
     }
 
     final class WeReset : com.ditchoom.outcome/End.ByUs { // com.ditchoom.outcome/End.WeReset|null[0]
-        constructor <init>(com.ditchoom.outcome/ResetCode) // com.ditchoom.outcome/End.WeReset.<init>|<init>(com.ditchoom.outcome.ResetCode){}[0]
+        constructor <init>(com.ditchoom.outcome/EndCode) // com.ditchoom.outcome/End.WeReset.<init>|<init>(com.ditchoom.outcome.EndCode){}[0]
 
         final val code // com.ditchoom.outcome/End.WeReset.code|{}code[0]
-            final fun <get-code>(): com.ditchoom.outcome/ResetCode // com.ditchoom.outcome/End.WeReset.code.<get-code>|<get-code>(){}[0]
+            final fun <get-code>(): com.ditchoom.outcome/EndCode // com.ditchoom.outcome/End.WeReset.code.<get-code>|<get-code>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.outcome/End.WeReset.toString|toString(){}[0]
     }
@@ -116,6 +118,12 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
 
     final object WeFinished : com.ditchoom.outcome/End.ByUs { // com.ditchoom.outcome/End.WeFinished|null[0]
         final fun toString(): kotlin/String // com.ditchoom.outcome/End.WeFinished.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.outcome/EndCode { // com.ditchoom.outcome/EndCode|null[0]
+    final object None : com.ditchoom.outcome/EndCode { // com.ditchoom.outcome/EndCode.None|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.outcome/EndCode.None.toString|toString(){}[0]
     }
 }
 
@@ -140,18 +148,6 @@ sealed interface com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerR
 
     final object None : com.ditchoom.outcome/PeerReason { // com.ditchoom.outcome/PeerReason.None|null[0]
         final fun toString(): kotlin/String // com.ditchoom.outcome/PeerReason.None.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.outcome/ResetCode { // com.ditchoom.outcome/ResetCode|null[0]
-    abstract val name // com.ditchoom.outcome/ResetCode.name|{}name[0]
-        abstract fun <get-name>(): kotlin/String // com.ditchoom.outcome/ResetCode.name.<get-name>|<get-name>(){}[0]
-
-    final object Tcp : com.ditchoom.outcome/ResetCode { // com.ditchoom.outcome/ResetCode.Tcp|null[0]
-        final val name // com.ditchoom.outcome/ResetCode.Tcp.name|{}name[0]
-            final fun <get-name>(): kotlin/String // com.ditchoom.outcome/ResetCode.Tcp.name.<get-name>|<get-name>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.outcome/ResetCode.Tcp.toString|toString(){}[0]
     }
 }
 
@@ -188,12 +184,14 @@ final class com.ditchoom.outcome/Evidence { // com.ditchoom.outcome/Evidence|nul
     final val truncated // com.ditchoom.outcome/Evidence.truncated|{}truncated[0]
         final fun <get-truncated>(): kotlin/Boolean // com.ditchoom.outcome/Evidence.truncated.<get-truncated>|<get-truncated>(){}[0]
 
+    final fun copy(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.copy|copy(){}[0]
     final fun decodeToString(): kotlin/String // com.ditchoom.outcome/Evidence.decodeToString|decodeToString(){}[0]
     final fun get(kotlin/Int): kotlin/Byte // com.ditchoom.outcome/Evidence.get|get(kotlin.Int){}[0]
+    final fun release() // com.ditchoom.outcome/Evidence.release|release(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/Evidence.toString|toString(){}[0]
 
     final class Fill { // com.ditchoom.outcome/Evidence.Fill|null[0]
-        constructor <init>(kotlin/Int, kotlin/Long) // com.ditchoom.outcome/Evidence.Fill.<init>|<init>(kotlin.Int;kotlin.Long){}[0]
+        constructor <init>(kotlin/Int, kotlin/Long, com.ditchoom.outcome/EvidenceBudget) // com.ditchoom.outcome/Evidence.Fill.<init>|<init>(kotlin.Int;kotlin.Long;com.ditchoom.outcome.EvidenceBudget){}[0]
 
         final fun done(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidence.Fill.done|done(){}[0]
         final fun granted(): kotlin/Int // com.ditchoom.outcome/Evidence.Fill.granted|granted(){}[0]
@@ -212,10 +210,15 @@ final class com.ditchoom.outcome/EvidenceBudget { // com.ditchoom.outcome/Eviden
     final val limits // com.ditchoom.outcome/EvidenceBudget.limits|{}limits[0]
         final fun <get-limits>(): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.outcome/EvidenceBudget.limits.<get-limits>|<get-limits>(){}[0]
 
-    final fun release(com.ditchoom.outcome/Evidence) // com.ditchoom.outcome/EvidenceBudget.release|release(com.ditchoom.outcome.Evidence){}[0]
+    final fun close() // com.ditchoom.outcome/EvidenceBudget.close|close(){}[0]
     final fun remaining(): kotlin/Long // com.ditchoom.outcome/EvidenceBudget.remaining|remaining(){}[0]
     final fun reserve(kotlin/Long): kotlin/Int // com.ditchoom.outcome/EvidenceBudget.reserve|reserve(kotlin.Long){}[0]
     final inline fun capture(kotlin/Long, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Byte>): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/EvidenceBudget.capture|capture(kotlin.Long;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Byte>){}[0]
+
+    final object Companion { // com.ditchoom.outcome/EvidenceBudget.Companion|null[0]
+        final const val PROCESS_CEILING_BYTES // com.ditchoom.outcome/EvidenceBudget.Companion.PROCESS_CEILING_BYTES|{}PROCESS_CEILING_BYTES[0]
+            final fun <get-PROCESS_CEILING_BYTES>(): kotlin/Long // com.ditchoom.outcome/EvidenceBudget.Companion.PROCESS_CEILING_BYTES.<get-PROCESS_CEILING_BYTES>|<get-PROCESS_CEILING_BYTES>(){}[0]
+    }
 }
 
 final class com.ditchoom.outcome/EvidenceLimitOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.outcome/EvidenceLimitOutOfRange|null[0]
@@ -239,6 +242,13 @@ final class com.ditchoom.outcome/EvidenceLimits { // com.ditchoom.outcome/Eviden
         final val Default // com.ditchoom.outcome/EvidenceLimits.Companion.Default|{}Default[0]
             final fun <get-Default>(): com.ditchoom.outcome/EvidenceLimits // com.ditchoom.outcome/EvidenceLimits.Companion.Default.<get-Default>|<get-Default>(){}[0]
     }
+}
+
+final class com.ditchoom.outcome/EvidenceReleased : kotlin/IllegalStateException { // com.ditchoom.outcome/EvidenceReleased|null[0]
+    final val message // com.ditchoom.outcome/EvidenceReleased.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.outcome/EvidenceReleased.message.<get-message>|<get-message>(){}[0]
+    final val size // com.ditchoom.outcome/EvidenceReleased.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.outcome/EvidenceReleased.size.<get-size>|<get-size>(){}[0]
 }
 
 final class com.ditchoom.outcome/LimitExceeded : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/LimitExceeded|null[0]
@@ -437,6 +447,7 @@ final value class com.ditchoom.outcome/SpecRef { // com.ditchoom.outcome/SpecRef
 }
 
 final fun (com.ditchoom.outcome/End.Violated).com.ditchoom.outcome/render(): kotlin/String // com.ditchoom.outcome/render|render@com.ditchoom.outcome.End.Violated(){}[0]
-final fun (com.ditchoom.outcome/ResetCode).com.ditchoom.outcome/describe(): kotlin/String // com.ditchoom.outcome/describe|describe@com.ditchoom.outcome.ResetCode(){}[0]
+final fun (com.ditchoom.outcome/EndCode).com.ditchoom.outcome/describe(): kotlin/String // com.ditchoom.outcome/describe|describe@com.ditchoom.outcome.EndCode(){}[0]
+final fun (com.ditchoom.outcome/Failure).com.ditchoom.outcome/releaseEvidence() // com.ditchoom.outcome/releaseEvidence|releaseEvidence@com.ditchoom.outcome.Failure(){}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.outcome/Outcome<#B>).com.ditchoom.outcome/getOrElse(kotlin/Function1<com.ditchoom.outcome/Failure, #A>): #A // com.ditchoom.outcome/getOrElse|getOrElse@com.ditchoom.outcome.Outcome<0:1>(kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
 final inline fun <#A: kotlin/Any?> (com.ditchoom.outcome/Outcome<#A>).com.ditchoom.outcome/orReturn(kotlin/Function1<com.ditchoom.outcome/Failure, kotlin/Nothing>): #A // com.ditchoom.outcome/orReturn|orReturn@com.ditchoom.outcome.Outcome<0:0>(kotlin.Function1<com.ditchoom.outcome.Failure,kotlin.Nothing>){0§<kotlin.Any?>}[0]

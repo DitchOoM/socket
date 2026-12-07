@@ -36,7 +36,7 @@ public final class com/ditchoom/outcome/CodeOutOfRange : java/lang/IllegalArgume
 }
 
 public final class com/ditchoom/outcome/CodesKt {
-	public static final fun describe (Lcom/ditchoom/outcome/ResetCode;)Ljava/lang/String;
+	public static final fun describe (Lcom/ditchoom/outcome/EndCode;)Ljava/lang/String;
 }
 
 public final class com/ditchoom/outcome/DeadlinePassed : com/ditchoom/outcome/Unavailable {
@@ -71,8 +71,8 @@ public final class com/ditchoom/outcome/End$Overrun : com/ditchoom/outcome/End$B
 }
 
 public final class com/ditchoom/outcome/End$PeerClosed : com/ditchoom/outcome/End$ByPeer {
-	public fun <init> (Lcom/ditchoom/outcome/WireCode;Lcom/ditchoom/outcome/PeerReason;)V
-	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun <init> (Lcom/ditchoom/outcome/EndCode;Lcom/ditchoom/outcome/PeerReason;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
 	public final fun getReason ()Lcom/ditchoom/outcome/PeerReason;
 	public fun toString ()Ljava/lang/String;
 }
@@ -83,8 +83,8 @@ public final class com/ditchoom/outcome/End$PeerFinished : com/ditchoom/outcome/
 }
 
 public final class com/ditchoom/outcome/End$PeerReset : com/ditchoom/outcome/End$ByPeer {
-	public fun <init> (Lcom/ditchoom/outcome/ResetCode;)V
-	public final fun getCode ()Lcom/ditchoom/outcome/ResetCode;
+	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -105,8 +105,8 @@ public abstract interface class com/ditchoom/outcome/End$Violated : com/ditchoom
 }
 
 public final class com/ditchoom/outcome/End$WeClosed : com/ditchoom/outcome/End$ByUs {
-	public fun <init> (Lcom/ditchoom/outcome/WireCode;)V
-	public final fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -116,8 +116,16 @@ public final class com/ditchoom/outcome/End$WeFinished : com/ditchoom/outcome/En
 }
 
 public final class com/ditchoom/outcome/End$WeReset : com/ditchoom/outcome/End$ByUs {
-	public fun <init> (Lcom/ditchoom/outcome/ResetCode;)V
-	public final fun getCode ()Lcom/ditchoom/outcome/ResetCode;
+	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/outcome/EndCode {
+}
+
+public final class com/ditchoom/outcome/EndCode$None : com/ditchoom/outcome/EndCode {
+	public static final field INSTANCE Lcom/ditchoom/outcome/EndCode$None;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -127,11 +135,13 @@ public final class com/ditchoom/outcome/EndKt {
 
 public final class com/ditchoom/outcome/Evidence {
 	public static final field Companion Lcom/ditchoom/outcome/Evidence$Companion;
+	public final fun copy ()Lcom/ditchoom/outcome/Evidence;
 	public final fun decodeToString ()Ljava/lang/String;
 	public final fun get (I)B
 	public final fun getOriginalSize ()J
 	public final fun getSize ()I
 	public final fun getTruncated ()Z
+	public final fun release ()V
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -140,21 +150,30 @@ public final class com/ditchoom/outcome/Evidence$Companion {
 }
 
 public final class com/ditchoom/outcome/Evidence$Fill {
-	public fun <init> (IJ)V
+	public fun <init> (IJLcom/ditchoom/outcome/EvidenceBudget;)V
 	public final fun done ()Lcom/ditchoom/outcome/Evidence;
 	public final fun granted ()I
 	public final fun set (IB)V
 }
 
 public final class com/ditchoom/outcome/EvidenceBudget {
+	public static final field Companion Lcom/ditchoom/outcome/EvidenceBudget$Companion;
+	public static final field PROCESS_CEILING_BYTES J
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/outcome/EvidenceLimits;)V
 	public synthetic fun <init> (Lcom/ditchoom/outcome/EvidenceLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun capture (JILkotlin/jvm/functions/Function1;)Lcom/ditchoom/outcome/Evidence;
+	public final fun close ()V
 	public final fun getLimits ()Lcom/ditchoom/outcome/EvidenceLimits;
-	public final fun release (Lcom/ditchoom/outcome/Evidence;)V
 	public final fun remaining ()J
 	public final fun reserve (J)I
+}
+
+public final class com/ditchoom/outcome/EvidenceBudget$Companion {
+}
+
+public final class com/ditchoom/outcome/EvidenceKt {
+	public static final fun releaseEvidence (Lcom/ditchoom/outcome/Failure;)V
 }
 
 public final class com/ditchoom/outcome/EvidenceLimitOutOfRange : java/lang/IllegalArgumentException {
@@ -173,6 +192,11 @@ public final class com/ditchoom/outcome/EvidenceLimits {
 
 public final class com/ditchoom/outcome/EvidenceLimits$Companion {
 	public final fun getDefault ()Lcom/ditchoom/outcome/EvidenceLimits;
+}
+
+public final class com/ditchoom/outcome/EvidenceReleased : java/lang/IllegalStateException {
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getSize ()I
 }
 
 public abstract interface class com/ditchoom/outcome/Failure {
@@ -347,16 +371,6 @@ public final class com/ditchoom/outcome/RawCode$Companion {
 public abstract interface class com/ditchoom/outcome/Rejected : com/ditchoom/outcome/Failure {
 }
 
-public abstract interface class com/ditchoom/outcome/ResetCode {
-	public abstract fun getName ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/outcome/ResetCode$Tcp : com/ditchoom/outcome/ResetCode {
-	public static final field INSTANCE Lcom/ditchoom/outcome/ResetCode$Tcp;
-	public fun getName ()Ljava/lang/String;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/outcome/SpecRef {
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/outcome/SpecRef;
 	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
@@ -381,7 +395,8 @@ public final class com/ditchoom/outcome/TooLarge : com/ditchoom/outcome/Rejected
 public abstract interface class com/ditchoom/outcome/Unavailable : com/ditchoom/outcome/Failure {
 }
 
-public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/outcome/ResetCode {
+public abstract interface class com/ditchoom/outcome/WireCode : com/ditchoom/outcome/EndCode {
+	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun getWire ()J
 }
 

@@ -64,9 +64,9 @@ class ExhaustiveWhenTests {
             is End.Overrun -> "overrun"
         }
 
-    private fun code(c: ResetCode): String =
+    private fun code(c: EndCode): String =
         when (c) {
-            ResetCode.Tcp -> "tcp"
+            EndCode.None -> "none"
             is WireCode -> "wire"
         }
 
@@ -92,10 +92,10 @@ class ExhaustiveWhenTests {
         assertEquals("peer", who(End.PeerFinished))
         assertEquals("us", who(End.WeFinished))
         assertEquals("broke", who(End.Lost(LossKind.Other)))
-        assertEquals("reset", byPeer(End.PeerReset(ResetCode.Tcp)))
+        assertEquals("reset", byPeer(End.PeerReset(EndCode.None)))
         assertEquals("closed", byUs(End.WeClosed(Code)))
         assertEquals("violated", broke(UnexpectedFrame))
-        assertEquals("tcp", code(ResetCode.Tcp))
+        assertEquals("none", code(EndCode.None))
         assertEquals("wire", code(RawCode(1)))
         assertEquals("none", reason(PeerReason.None))
         assertEquals("unexpected", violation(UnexpectedFrame))

@@ -3,18 +3,14 @@ package com.ditchoom.outcome
 import kotlin.jvm.JvmInline
 
 /**
- * A reset or close code a peer or this side ended a stream or link with. Exactly two shapes: [Tcp], a reset that has no
- * number, and a [WireCode], the number a protocol puts on the wire. A `when` over it needs no `else`.
+ * The code a stream or link ended with, for a close and for a reset alike. Exactly two shapes: [None], a transport that
+ * carries no code, and a [WireCode], the number a protocol puts on the wire. A `when` over it needs no `else`. No
+ * protocol is named here: a transport without codes says [None], a protocol with them implements [WireCode].
  */
-public sealed interface ResetCode {
-    /** The code's name, as the protocol's specification spells it (`CANCEL`, `H3_REQUEST_CANCELLED`, `TCP_RST`). */
-    public val name: String
-
-    /** A TCP RST: it carries no number, so there is nothing to put in a [WireCode]. */
-    public object Tcp : ResetCode {
-        override val name: String get() = "TCP_RST"
-
-        override fun toString(): String = name
+public sealed interface EndCode {
+    /** This transport carries no code, so there is nothing to put in a [WireCode]. */
+    public object None : EndCode {
+        override fun toString(): String = "EndCode.None"
     }
 }
 
@@ -22,9 +18,12 @@ public sealed interface ResetCode {
  * A code the protocol numbers on the wire. Each protocol implements it with its own sealed type, an `Unknown(wire)` leaf
  * included, so a `when` over that type needs no `else` and an off-spec number still has a value.
  */
-public interface WireCode : ResetCode {
+public interface WireCode : EndCode {
     /** The number on the wire. */
     public val wire: Long
+
+    /** The code's name, as the protocol's specification spells it (`CANCEL`, `H3_REQUEST_CANCELLED`). */
+    public val name: String
 }
 
 /**
@@ -62,10 +61,10 @@ public class CodeOutOfRange(
     public val wire: Long,
 ) : IllegalArgumentException()
 
-/** The code as logs print it: `TCP_RST`, or `NAME(0x1f)` with the number in hex. */
-public fun ResetCode.describe(): String =
+/** The code as logs print it: `NONE`, or `NAME(0x1f)` with the number in hex. */
+public fun EndCode.describe(): String =
     when (this) {
-        is ResetCode.Tcp -> name
+        EndCode.None -> "NONE"
         is WireCode -> "$name(0x${wire.toString(16)})"
     }
 

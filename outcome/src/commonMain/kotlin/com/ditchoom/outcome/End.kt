@@ -26,15 +26,15 @@ public sealed interface End : Failure {
 
     /** The peer closed with [code] and [reason]: a WebSocket Close, MQTT DISCONNECT, GOAWAY, CONNECTION_CLOSE. */
     public class PeerClosed(
-        public val code: WireCode,
+        public val code: EndCode,
         public val reason: PeerReason,
     ) : ByPeer {
         override fun toString(): String = "Failure/End/ByPeer/PeerClosed(code=${code.describe()}, reason=$reason)"
     }
 
-    /** The peer reset it with [code]: a TCP RST ([ResetCode.Tcp]), RST_STREAM, RESET_STREAM, STOP_SENDING. */
+    /** The peer reset it with [code]: a transport with no reset code ([EndCode.None]), RST_STREAM, RESET_STREAM, STOP_SENDING. */
     public class PeerReset(
-        public val code: ResetCode,
+        public val code: EndCode,
     ) : ByPeer {
         override fun toString(): String = "Failure/End/ByPeer/PeerReset(code=${code.describe()})"
     }
@@ -46,14 +46,14 @@ public sealed interface End : Failure {
 
     /** This side closed with [code]. The result of `close()`. */
     public class WeClosed(
-        public val code: WireCode,
+        public val code: EndCode,
     ) : ByUs {
         override fun toString(): String = "Failure/End/ByUs/WeClosed(code=${code.describe()})"
     }
 
     /** This side reset it with [code]. */
     public class WeReset(
-        public val code: ResetCode,
+        public val code: EndCode,
     ) : ByUs {
         override fun toString(): String = "Failure/End/ByUs/WeReset(code=${code.describe()})"
     }

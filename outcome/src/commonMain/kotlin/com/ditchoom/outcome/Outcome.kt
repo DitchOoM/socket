@@ -20,7 +20,10 @@ public value class Outcome<out R>
     internal constructor(
         @PublishedApi internal val held: Any?,
     ) {
-        /** [ok] of the value, or [no] of why there is none. */
+        /**
+         * [ok] of the value, or [no] of why there is none. The failure's evidence is lent to [no] and returned when it ends:
+         * read it inside, `copy()` it to keep it.
+         */
         public inline fun <T> fold(
             ok: (R) -> T,
             no: (Failure) -> T,
@@ -30,14 +33,24 @@ public value class Outcome<out R>
                     @Suppress("UNCHECKED_CAST")
                     ok(now.value as R)
                 }
-                is Failure -> no(now)
+                is Failure ->
+                    try {
+                        no(now)
+                    } finally {
+                        now.releaseEvidence() // lent to the block: back to its budget when the block ends
+                    }
                 else -> {
                     @Suppress("UNCHECKED_CAST")
                     ok(now as R)
                 }
             }
 
-        override fun toString(): String = fold({ "Outcome.Ok($it)" }, { it.toString() })
+        override fun toString(): String =
+            when (val now = held) {
+                is Kept -> "Outcome.Ok(${now.value})"
+                is Failure -> now.toString() // printing is not handling: the evidence stays lent to its owner
+                else -> "Outcome.Ok($now)"
+            }
 
         /** A success whose value is itself a [Failure], kept apart from the reason a call failed. */
         @PublishedApi
