@@ -19,6 +19,14 @@ import kotlin.time.Duration.Companion.seconds
  * before the first task, and none left once idle.
  */
 class PumpsTest {
+    @Test
+    fun `the shared pumps use half the processors, one to two lanes`() {
+        assertEquals(
+            listOf(1, 1, 2, 2, 2),
+            listOf(1, 2, 4, 8, 16).map { Pumps.lanesFor(it) },
+        )
+    }
+
     private fun threadsNamed(prefix: String): List<Thread> =
         Thread.getAllStackTraces().keys.filter {
             it.name.startsWith(prefix) &&

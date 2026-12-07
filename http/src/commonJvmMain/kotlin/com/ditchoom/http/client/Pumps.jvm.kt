@@ -54,7 +54,14 @@ internal class Pumps(
     companion object {
         val IDLE: Duration = 30.seconds
 
-        /** Half the processors, 1 to 4: a request's pump work is short, and few lanes keep its hand-offs on one thread. */
-        val shared: Pumps by lazy { Pumps((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)) }
+        /**
+         * Half the processors, 1 to 2. Measured on a Pixel (socket-bench/out/pixel-c64-2026-12-07/REPORT.md, sections 1-2):
+         * 2 lanes against 4 is the same at c1, +15% req/s and 27% less CPU per request at cleartext c64, and equal req/s
+         * with 21% less CPU per request over TLS. What remains is the pump-to-loop hand-off each request still pays; removing
+         * it is parked for beta.
+         */
+        fun lanesFor(processors: Int): Int = (processors / 2).coerceIn(1, 2)
+
+        val shared: Pumps by lazy { Pumps(lanesFor(Runtime.getRuntime().availableProcessors())) }
     }
 }
