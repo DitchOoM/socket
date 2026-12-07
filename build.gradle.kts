@@ -2178,11 +2178,12 @@ allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
 }
 
-// ─── -PjvmTcpTransport=loop: every JVM and Android unit test runs TCP on the owned loops ────────
-// The transport is internal (no public switch); this runs the same suites through it, read once per worker.
+// ─── -PjvmTcpTransport=loop|nio2: every JVM and Android unit test runs TCP on that transport ────────
+// The transport is internal (no public switch; the default is the loop on Linux and macOS, NIO2 elsewhere); this runs
+// the same suites through either one, read once per worker.
 allprojects {
     providers.gradleProperty("jvmTcpTransport").orNull?.let { transport ->
-        require(transport == "loop") { "-PjvmTcpTransport takes only 'loop', got '$transport'" }
+        require(transport == "loop" || transport == "nio2") { "-PjvmTcpTransport takes 'loop' or 'nio2', got '$transport'" }
         tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
             systemProperty("socket.jvm.tcp", transport)
             inputs.property("socket.jvm.tcp", transport)

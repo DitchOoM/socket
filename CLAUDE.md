@@ -71,8 +71,8 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 | Platform | Implementation | Source Set |
 |----------|---------------|------------|
-| JVM | `AsynchronousSocketChannel` (NIO2), fallback to `SocketChannel` (NIO) | `commonJvmMain` |
-| Android | Same as JVM (shared via `commonJvmMain` source set) | `commonJvmMain` + `androidMain` |
+| JVM | Linux/macOS: owned selector loops over non-blocking `SocketChannel` (`nio/seat`); Windows/other: `AsynchronousSocketChannel` (NIO2). `-Dsocket.jvm.tcp=loop\|nio2` overrides (`JvmTcpTransport`) | `commonJvmMain` |
+| Android | NIO2 (plain NIO below API 26), shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
 | Apple | `NWConnection` via C helpers in `nw_helpers.h` | `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
 

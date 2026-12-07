@@ -10,8 +10,8 @@ import kotlin.test.Test
  * the full six-implementation table of `RFC_READ_TIMEOUT_CONTRACT.md` §2 is proven, not just the
  * platform defaults.
  *
- * The base [ReadTimeoutContractTests] already exercises the JVM **NIO2** path (the `allocate()`
- * default, `useAsyncChannels = true`). These subclasses flip the process-global mode knobs — with
+ * The base [ReadTimeoutContractTests] exercises the platform's default transport (the owned loop on Linux and macOS,
+ * NIO2 elsewhere; [Nio2ReadTimeoutContractTests] pins NIO2). These subclasses flip the process-global mode knobs — with
  * the same save/restore discipline as [SimpleNioBlockingSocketTests] — to reach the other two rows:
  *
  *  - **NIO blocking** (`useNioBlocking = true`): **Phase 3 landed** — the read now honors the

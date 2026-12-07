@@ -34,18 +34,18 @@ import kotlin.time.Duration.Companion.seconds
  * which has no loop of ours to watch, is [LocalStall.Unsupported].
  */
 class LocalStallTests {
-    private var saved = JvmTcpTransport.Default
+    private var saved = SavedTransportChoice()
     private var savedAsync = true
 
     @BeforeTest
     fun remember() {
-        saved = jvmTcpTransport
+        saved = SavedTransportChoice()
         savedAsync = useAsyncChannels
     }
 
     @AfterTest
     fun restore() {
-        jvmTcpTransport = saved
+        saved.restore()
         useAsyncChannels = savedAsync
     }
 
@@ -156,7 +156,7 @@ class LocalStallTests {
 
     @Test
     fun nio2HasNoLoopOfOursToWatch() {
-        jvmTcpTransport = JvmTcpTransport.Default
+        jvmTcpTransport = JvmTcpTransport.Nio2
         useAsyncChannels = true
         assertIs<LocalStall.Unsupported>(stallOf(READ))
     }

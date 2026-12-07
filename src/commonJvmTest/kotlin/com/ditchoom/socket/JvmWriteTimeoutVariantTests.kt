@@ -7,9 +7,9 @@ import kotlin.test.Test
 
 /**
  * Re-runs the [WriteTimeoutContractTests] matrix against the JVM's non-default client I/O paths, so the
- * full write contract is proven on every JVM write path, not just the [allocate] default (NIO2).
+ * full write contract is proven on every JVM write path, not just the [allocate] default.
  *
- * The base [WriteTimeoutContractTests] already exercises the JVM **NIO2** path (`useAsyncChannels = true`).
+ * The base [WriteTimeoutContractTests] exercises the platform's default transport ([Nio2WriteTimeoutContractTests] pins NIO2).
  * These subclasses flip the process-global mode knobs — with the same save/restore discipline as
  * [SimpleNioBlockingSocketTests] — to reach the other two rows:
  *

@@ -22,9 +22,10 @@ import java.util.concurrent.atomic.LongAdder
 import kotlin.concurrent.thread
 
 /**
- * Many connections echoing 64 bytes against this library's server: the server under test is `nio2` (the default
- * listener) or `nio` ([SelectorServerSocket]); the load comes from plain NIO client threads that cost the
- * server nothing. Prints throughput, process CPU per operation minus the load generator's, and threads.
+ * Many connections echoing 64 bytes against this library's server: the server under test is `ServerSocket.allocate`'s
+ * listener (the platform's transport, or `-Dsocket.jvm.tcp=nio2|loop`) or `nio` ([SelectorServerSocket]); the load
+ * comes from plain NIO client threads that cost the server nothing. Prints throughput, process CPU per operation minus
+ * the load generator's, and threads.
  *
  * `-Dconns=1024 -Dsecs=4 -Dbackend=nio2|nio -Ddispatcher=io|default`: where the echo coroutines run.
  */
