@@ -11,16 +11,21 @@ import com.ditchoom.socket.nio2.AsyncClientSocket
 import com.ditchoom.socket.nio2.AsyncServerSocket
 
 actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket =
-    when {
-        jvmTcpTransport == JvmTcpTransport.OwnedLoop -> SeatClientToServerSocket(config)
-        // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
-        useAsyncChannels && nio2Available -> AsyncClientSocket(config)
-        useNioBlocking -> NioClientSocket(config)
-        else -> SeatClientToServerSocket(config)
+    when (jvmTcpTransport) {
+        JvmTcpTransport.OwnedLoop -> SeatClientToServerSocket(config)
+        JvmTcpTransport.Nio2 ->
+            when {
+                // Chosen up front: without NIO2 constructing AsyncClientSocket succeeds and only open() fails.
+                useAsyncChannels && nio2Available -> AsyncClientSocket(config)
+                useNioBlocking -> NioClientSocket(config)
+                else -> SeatClientToServerSocket(config)
+            }
     }
 
-// Per-JVM-process knobs for which client-socket implementation `allocate()`
-// returns: NIO2 async channel (the default) vs NIO blocking vs non-blocking NIO on the owned loops.
+// The transport is per platform: the owned loops on Linux and macOS, NIO2 on Android, Windows and other JVMs
+// (`JvmTcpTransport.defaultFor`). `-Dsocket.jvm.tcp=nio2` asks for NIO2 where the loop is the default, `loop` for
+// the loop anywhere. Under NIO2 these per-JVM-process knobs choose further: NIO2 async channel (the default) vs NIO
+// blocking vs non-blocking NIO on the owned loops.
 //
 // ⚠ Process-wide mutable state. The Simple{Nio,NioNonBlocking,Async}SocketTests
 // classes flip these to verify all three paths against the same SimpleSocketTests
@@ -56,15 +61,19 @@ internal sealed interface ServerBacking {
 }
 
 /**
- * NIO2 wherever the runtime has it, whatever `useAsyncChannels` and `useNioBlocking` say (they choose the
- * client). Without NIO2 plain NIO: the owned loops, unless `useNioBlocking` asks for blocking.
+ * The owned loops where they are the transport. Otherwise NIO2 wherever the runtime has it, whatever
+ * `useAsyncChannels` and `useNioBlocking` say (they choose the client); without NIO2 plain NIO: the owned loops,
+ * unless `useNioBlocking` asks for blocking.
  */
 internal fun serverBacking(): ServerBacking =
-    when {
-        jvmTcpTransport == JvmTcpTransport.OwnedLoop -> ServerBacking.NioSelector
-        nio2Available -> ServerBacking.Nio2
-        useNioBlocking -> ServerBacking.NioBlocking
-        else -> ServerBacking.NioSelector
+    when (jvmTcpTransport) {
+        JvmTcpTransport.OwnedLoop -> ServerBacking.NioSelector
+        JvmTcpTransport.Nio2 ->
+            when {
+                nio2Available -> ServerBacking.Nio2
+                useNioBlocking -> ServerBacking.NioBlocking
+                else -> ServerBacking.NioSelector
+            }
     }
 
 internal fun serverSocketFor(

@@ -34,20 +34,20 @@ import kotlin.time.Duration.Companion.seconds
 class ServerSocketAllocateTests {
     private var savedAsync = true
     private var savedBlocking = false
-    private var savedTransport = JvmTcpTransport.Default
+    private var savedTransport = SavedTransportChoice()
 
     @BeforeTest
     fun save() {
         savedAsync = useAsyncChannels
         savedBlocking = useNioBlocking
-        savedTransport = jvmTcpTransport
+        savedTransport = SavedTransportChoice()
         // These tests are about the NIO and NIO2 implementations themselves: they run on them whatever -PjvmTcpTransport says.
-        jvmTcpTransport = JvmTcpTransport.Default
+        jvmTcpTransport = JvmTcpTransport.Nio2
     }
 
     @AfterTest
     fun restore() {
-        jvmTcpTransport = savedTransport
+        savedTransport.restore()
         useAsyncChannels = savedAsync
         useNioBlocking = savedBlocking
     }

@@ -30,7 +30,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
-import java.net.StandardSocketOptions
 import java.nio.channels.AsynchronousSocketChannel
 import java.nio.channels.CompletionHandler
 import java.util.concurrent.atomic.AtomicReference
@@ -42,18 +41,6 @@ abstract class AsyncBaseClientSocket(
     private val readMutex = Mutex()
 
     override fun toString() = "${super.toString()} orphanedReadPending=${inFlightRead != null}"
-
-    /**
-     * One `getsockopt` for the connection's life; a failed query is not cached. A close() landing between
-     * `readRaw`'s open check and here makes it throw, mapped like every platform IOException to this side's close.
-     */
-    private val receiveBuffer: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        try {
-            socket.getOption(StandardSocketOptions.SO_RCVBUF)
-        } catch (e: IOException) {
-            throw wrapJvmException(e)
-        }
-    }
 
     /**
      * The single outstanding read, if one is in flight — enforces single-flight (§3.2), and is the
@@ -225,7 +212,7 @@ abstract class AsyncBaseClientSocket(
      * timeout (RFC §3.2).
      */
     private fun startOrphanedRead(): InFlightRead {
-        val buffer = readBufferSource.acquire(effectiveReadBufferSize(receiveBuffer))
+        val buffer = readBufferSource.acquire(readChunk)
         // Started right here and completed by the JDK's completion handler: no coroutine is launched for the
         // read, so there is no dispatch to start it and none to resume it.
         val read = InFlightRead(buffer)

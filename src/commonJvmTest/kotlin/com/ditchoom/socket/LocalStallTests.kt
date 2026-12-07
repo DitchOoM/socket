@@ -34,18 +34,18 @@ import kotlin.time.Duration.Companion.seconds
  * which has no loop of ours to watch, is [LocalStall.Unsupported].
  */
 class LocalStallTests {
-    private var saved = JvmTcpTransport.Default
+    private var saved = SavedTransportChoice()
     private var savedAsync = true
 
     @BeforeTest
     fun remember() {
-        saved = jvmTcpTransport
+        saved = SavedTransportChoice()
         savedAsync = useAsyncChannels
     }
 
     @AfterTest
     fun restore() {
-        jvmTcpTransport = saved
+        saved.restore()
         useAsyncChannels = savedAsync
     }
 
@@ -146,12 +146,17 @@ class LocalStallTests {
     @Test
     fun aSilentPeerWithTheLoopFreeIsNone() {
         jvmTcpTransport = JvmTcpTransport.OwnedLoop
-        assertIs<LocalStall.Observed.None>(stallOf(READ))
+        // The claim is about a free loop, not a cold one: on a slow Windows runner the first timed-out read of the
+        // JVM (class loading and interpretation on the loop thread) fired >= 50 ms late and was truthfully Seen
+        // (run 47814934511, the class's first test). One unmeasured timeout first, so the measured one runs warm.
+        stallOf(READ)
+        val stall = stallOf(READ)
+        assertIs<LocalStall.Observed.None>(stall, "a free, warm loop reported $stall")
     }
 
     @Test
     fun nio2HasNoLoopOfOursToWatch() {
-        jvmTcpTransport = JvmTcpTransport.Default
+        jvmTcpTransport = JvmTcpTransport.Nio2
         useAsyncChannels = true
         assertIs<LocalStall.Unsupported>(stallOf(READ))
     }

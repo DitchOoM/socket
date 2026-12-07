@@ -54,6 +54,13 @@ abstract class TcpLoadAndIdle(
     @Test
     fun idle16() = idle(16)
 
+    /** Many idle connections, for what each holds while it waits on a read (`dumpsys meminfo` from the host). */
+    @Test
+    fun idle128() = idle(128)
+
+    @Test
+    fun idle256() = idle(256)
+
     /** The same process with no connection, as the floor the idle numbers compare against. */
     @Test
     fun idle0() = idle(0)

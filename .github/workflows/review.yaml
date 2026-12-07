@@ -744,6 +744,10 @@ jobs:
       # cross-build is REQUIRED in build-linux.yaml's natives job now, and this job `needs:` it, so
       # by the time these steps run the artifact exists unless the artifact round-trip itself broke.
       # That is a defect worth a red step, not a silent skip.
+      # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
+      # compile needs no native, and the test step below then starts with its classes up to date.
+      - name: Compile the JVM tests while the DLL is built
+        run: ./gradlew :compileTestKotlinJvm :socket-quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives

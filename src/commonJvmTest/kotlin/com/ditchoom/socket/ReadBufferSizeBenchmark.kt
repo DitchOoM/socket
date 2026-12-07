@@ -21,9 +21,8 @@ import kotlin.time.TimeSource
  *
  * A server thread blasts a fixed total over loopback; the client drains it to EOF with a range of
  * read-buffer sizes and we report throughput, the number of `read()` calls, and pool allocations.
- * This isolates the userspace read buffer as the only variable — every size below is non-default so
- * `effectiveReadBufferSize` returns it verbatim (65536 is the "query SO_RCVBUF" sentinel, so 65535
- * stands in for ~64 KiB), and SO_RCVBUF is left at the OS default (constant across runs).
+ * This isolates the userspace read buffer as the only variable: every size is used as it is, and SO_RCVBUF is left
+ * at the OS default (constant across runs).
  *
  * Opt-in: the body no-ops unless the `SOCKET_READBUF_BENCHMARK` env var is set, so CI never spends
  * time on it (Gradle forwards the environment to the test JVM, so no build-config wiring is needed).
