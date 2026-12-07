@@ -43,7 +43,7 @@ internal fun mapErrnoToException(
 }
 
 /** `EMFILE` / `ENFILE` as the exhaustion it is, with the process's limit read now. */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
 private fun descriptorsExhausted(
     errorCode: Int,
     message: String,

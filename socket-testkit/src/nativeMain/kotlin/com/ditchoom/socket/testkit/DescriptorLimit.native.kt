@@ -3,16 +3,8 @@
 package com.ditchoom.socket.testkit
 
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import platform.posix.RLIMIT_NOFILE
 import platform.posix.close
 import platform.posix.dup
-import platform.posix.getrlimit
-import platform.posix.rlimit
-import platform.posix.setrlimit
 
 /**
  * Runs [block] with the soft descriptor limit set so that [spare] more descriptors can be opened, then puts it back:
@@ -36,20 +28,10 @@ suspend fun <T> atDescriptorLimit(
     }
 }
 
-private fun softLimit(): ULong =
-    memScoped {
-        val now = alloc<rlimit>()
-        check(getrlimit(RLIMIT_NOFILE, now.ptr) == 0) { "getrlimit failed" }
-        now.rlim_cur.convert()
-    }
+/** `RLIMIT_NOFILE`'s soft limit. Kotlin/Native binds `getrlimit` in `platform.posix` on Apple, `platform.linux` on Linux. */
+internal expect fun softLimit(): ULong
 
 private fun setSoftLimit(value: Long) = setSoftLimit(value.toULong())
 
-private fun setSoftLimit(value: ULong) {
-    memScoped {
-        val now = alloc<rlimit>()
-        check(getrlimit(RLIMIT_NOFILE, now.ptr) == 0) { "getrlimit failed" }
-        now.rlim_cur = value.convert()
-        check(setrlimit(RLIMIT_NOFILE, now.ptr) == 0) { "setrlimit($value) failed" }
-    }
-}
+/** Sets `RLIMIT_NOFILE`'s soft limit to [value], keeping the hard limit. */
+internal expect fun setSoftLimit(value: ULong)
