@@ -150,7 +150,7 @@ internal class TlsRecords(
             while (true) {
                 when (nextPass) {
                     NextPass.Read ->
-                        // Empty unless a read failed (a timeout) partway into a record: then the rest of it comes next.
+                        // Empty unless the last read ended partway into a record: then the rest of it comes next.
                         if (!ciphertext.byteBuffer.hasRemaining()) {
                             ciphertext.byteBuffer.clear()
                             if (readInto(ciphertext, timeout) < 1) return EMPTY_BUFFER
@@ -174,10 +174,12 @@ internal class TlsRecords(
                             return slicePlainText(plainTextReadBuffer)
                         }
                         SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
+                            // The caller's now: the wait for the rest of the next record may throw, and would lose it.
+                            if (plainTextReadBuffer.position() > 0) return slicePlainText(plainTextReadBuffer)
                             if (readInto(roomForRecord(), timeout) < 1) {
-                                // The stream ended inside a record: what was opened is the last of it.
+                                // The stream ended inside a record.
                                 ciphertext.byteBuffer.limit(0)
-                                return if (plainTextReadBuffer.position() > 0) slicePlainText(plainTextReadBuffer) else EMPTY_BUFFER
+                                return EMPTY_BUFFER
                             }
                         }
                         SSLEngineResult.Status.OK -> Unit
