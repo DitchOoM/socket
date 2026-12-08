@@ -22,7 +22,10 @@ import kotlin.time.Duration.Companion.hours
  * the buffer keeps bytes and has not yet told the connection. A block may grow the buffer before it returns, as a
  * receive does for a frame: the buffer it had goes back at once and [storage] names the one that replaces it.
  */
-internal class HoldModel : ReadHoldCell() {
+internal class HoldModel(
+    /** The control: a last read's return that settles nothing, as a return that skipped the loop's settle would. */
+    private val skipsSettle: Boolean = false,
+) : ReadHoldCell() {
     private var from = 0
     private var until = 0
     private val total = AtomicInt(0)
@@ -52,6 +55,24 @@ internal class HoldModel : ReadHoldCell() {
         }
     }
 
+    private val settlePending = AtomicInt(0)
+    private val lastReturned = AtomicInt(0)
+    private val ranAfterLast = AtomicInt(0)
+
+    /** The loop lends what is kept, with the stream's end, to a read's block that keeps it. */
+    fun lendsLastToBlock() {
+        if (keptCount() > 0 && moved(ReadHold.Idle, ReadHold.LentLast)) {
+            blockHas.store(1)
+            lastReturned.store(1)
+        }
+    }
+
+    /** After a last read returned and the loop ran, a buffer that keeps nothing was not given back, though the stream is not stopped. */
+    fun neverFreed(): Boolean {
+        val given = freed.load() > 0
+        return ranAfterLast.load() == 1 && stopped.load() == 0 && !given && keptCount() == 0 && now() is ReadHold.Idle
+    }
+
     /** The loop lends what is kept to a read's block. */
     fun lendsToBlock() {
         if (keptCount() > 0 && moved(ReadHold.Idle, ReadHold.Lent)) blockHas.store(1)
@@ -79,6 +100,10 @@ internal class HoldModel : ReadHoldCell() {
         blockHas.store(0)
         returned()
     }
+
+    /** How often the loop was handed the buffer, and how often the stream was settled from the thread the read was made on. */
+    val handedToLoop = AtomicInt(0)
+    val settled = AtomicInt(0)
 
     /** The block the loop lent to takes [take] bytes, moves the rest into a larger buffer, and returns. */
     fun blockGrowsAndReturns(take: Int) {
@@ -117,6 +142,8 @@ internal class HoldModel : ReadHoldCell() {
     /** The loop runs a move the stream asked of it. */
     fun runs() {
         if (now() is ReadHold.Leaving) leave()
+        if (settlePending.compareAndSet(1, 0)) spent(ReadEnd.Ended(END))
+        if (lastReturned.load() == 1 && blockHas.load() == 0) ranAfterLast.store(1)
     }
 
     /** No block out, nothing stopped: every byte held was seen or is still kept. */
@@ -172,7 +199,14 @@ internal class HoldModel : ReadHoldCell() {
         if (endPublished.load() == 1) unread.store(0)
     }
 
-    override fun toLoop() = Unit
+    override fun settle() {
+        settled.incrementAndFetch()
+        if (!skipsSettle) settlePending.store(1)
+    }
+
+    override fun toLoop() {
+        handedToLoop.incrementAndFetch()
+    }
 
     override fun afterEnd(need: Int): ReadNext {
         if (stopped.load() == 0 && seen.load() < total.load()) endBeforeBytes.incrementAndFetch()

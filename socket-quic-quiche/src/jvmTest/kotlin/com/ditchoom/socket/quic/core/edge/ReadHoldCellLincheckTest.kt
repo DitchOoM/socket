@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.LincheckBudget
+import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -10,6 +11,7 @@ import org.jetbrains.lincheck.datastructures.Param
 import org.jetbrains.lincheck.datastructures.Validate
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /**
  * The real [ReadHoldCell] ([HoldModel]) under every interleaving of the loop (holds bytes, lends them to a block, ends
@@ -20,8 +22,10 @@ import kotlin.test.Test
  * unread at the end exactly while its buffer keeps bytes.
  */
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
-class ReadHoldCellLincheckTest {
-    private val hold = HoldModel()
+abstract class ReadHoldCellModel(
+    skipsSettle: Boolean,
+) {
+    private val hold = HoldModel(skipsSettle)
 
     @Operation(nonParallelGroup = "loop")
     fun holds(
@@ -30,6 +34,9 @@ class ReadHoldCellLincheckTest {
 
     @Operation(nonParallelGroup = "loop")
     fun lendsToBlock() = hold.lendsToBlock()
+
+    @Operation(nonParallelGroup = "loop")
+    fun lendsLastToBlock() = hold.lendsLastToBlock()
 
     @Operation(nonParallelGroup = "loop")
     fun end() = hold.end()
@@ -66,74 +73,96 @@ class ReadHoldCellLincheckTest {
         check(hold.grewAfterFree.load() == 0) { "a block grew a buffer that had gone back" }
         check(!hold.gaveBackStale()) { "the buffer given back was not the one a block last grew into" }
         check(!hold.lost()) { "kept bytes were lost" }
+        check(!hold.neverFreed()) { "a last read returned and the loop ran, yet the buffer that keeps nothing was never given back" }
         check(!hold.unreadWrong()) { "the stream's place among the unread ones disagrees with what its buffer keeps" }
     }
 
-    @Test
-    fun keptBytesAreSeenOnceNeverLostNeverSeenAfterTheBufferWentBackAndUnreadOnlyWhileKept() {
+    protected fun options(): ModelCheckingOptions =
         ModelCheckingOptions()
             .sequentialSpecification(ReadHoldCellSpec::class.java)
             // The orders the end's publish and notice race with: a read after the end, a lent block's return, a stop.
             .addCustomScenario {
-                initial { actor(ReadHoldCellLincheckTest::holds, 2) }
+                initial { actor(ReadHoldCellModel::holds, 2) }
                 parallel {
-                    thread { actor(ReadHoldCellLincheckTest::end) }
+                    thread { actor(ReadHoldCellModel::end) }
                     thread {
-                        actor(ReadHoldCellLincheckTest::read, 1)
-                        actor(ReadHoldCellLincheckTest::read, 1)
+                        actor(ReadHoldCellModel::read, 1)
+                        actor(ReadHoldCellModel::read, 1)
                     }
-                    thread { actor(ReadHoldCellLincheckTest::stop) }
+                    thread { actor(ReadHoldCellModel::stop) }
                 }
-                post { actor(ReadHoldCellLincheckTest::runs) }
+                post { actor(ReadHoldCellModel::runs) }
             }.addCustomScenario {
                 initial {
-                    actor(ReadHoldCellLincheckTest::holds, 3)
-                    actor(ReadHoldCellLincheckTest::lendsToBlock)
+                    actor(ReadHoldCellModel::holds, 3)
+                    actor(ReadHoldCellModel::lendsToBlock)
                 }
                 parallel {
-                    thread { actor(ReadHoldCellLincheckTest::end) }
+                    thread { actor(ReadHoldCellModel::end) }
                     thread {
-                        actor(ReadHoldCellLincheckTest::blockReturns, 1)
-                        actor(ReadHoldCellLincheckTest::read, 2)
+                        actor(ReadHoldCellModel::blockReturns, 1)
+                        actor(ReadHoldCellModel::read, 2)
                     }
                 }
             }.addCustomScenario {
-                initial { actor(ReadHoldCellLincheckTest::holds, 2) }
+                initial { actor(ReadHoldCellModel::holds, 2) }
                 parallel {
-                    thread { actor(ReadHoldCellLincheckTest::end) }
-                    thread { actor(ReadHoldCellLincheckTest::read, 2) }
+                    thread { actor(ReadHoldCellModel::end) }
+                    thread { actor(ReadHoldCellModel::read, 2) }
                 }
             }.addCustomScenario {
                 // A receive's block grows the buffer while the connection ends and the caller stops the stream.
                 initial {
-                    actor(ReadHoldCellLincheckTest::holds, 3)
-                    actor(ReadHoldCellLincheckTest::lendsToBlock)
+                    actor(ReadHoldCellModel::holds, 3)
+                    actor(ReadHoldCellModel::lendsToBlock)
                 }
                 parallel {
                     thread {
-                        actor(ReadHoldCellLincheckTest::end)
-                        actor(ReadHoldCellLincheckTest::runs)
+                        actor(ReadHoldCellModel::end)
+                        actor(ReadHoldCellModel::runs)
                     }
                     thread {
-                        actor(ReadHoldCellLincheckTest::blockGrowsAndReturns, 1)
-                        actor(ReadHoldCellLincheckTest::read, 1)
+                        actor(ReadHoldCellModel::blockGrowsAndReturns, 1)
+                        actor(ReadHoldCellModel::read, 1)
                     }
-                    thread { actor(ReadHoldCellLincheckTest::stop) }
+                    thread { actor(ReadHoldCellModel::stop) }
                 }
+            }.addCustomScenario {
+                // A stream per request: the last read's return, whatever it kept, and the loop's pass after it.
+                initial {
+                    actor(ReadHoldCellModel::holds, 3)
+                    actor(ReadHoldCellModel::lendsLastToBlock)
+                }
+                parallel {
+                    thread { actor(ReadHoldCellModel::blockReturns, 3) }
+                    thread { actor(ReadHoldCellModel::runs) }
+                }
+                post { actor(ReadHoldCellModel::runs) }
+            }.addCustomScenario {
+                initial {
+                    actor(ReadHoldCellModel::holds, 3)
+                    actor(ReadHoldCellModel::lendsLastToBlock)
+                }
+                parallel {
+                    thread { actor(ReadHoldCellModel::blockReturns, 1) }
+                    thread { actor(ReadHoldCellModel::end) }
+                    thread { actor(ReadHoldCellModel::stop) }
+                }
+                post { actor(ReadHoldCellModel::runs) }
             }.threads(3)
             .actorsPerThread(3)
             .actorsBefore(1)
             .actorsAfter(1)
             .iterations(LincheckBudget.scaled(100))
             .invocationsPerIteration(LincheckBudget.scaled(5_000))
-            .check(this::class)
-    }
 }
 
 class ReadHoldCellSpec {
     fun holds(count: Int) = Unit
 
     fun lendsToBlock() = Unit
+
+    fun lendsLastToBlock() = Unit
 
     fun end() = Unit
 
@@ -146,4 +175,21 @@ class ReadHoldCellSpec {
     fun blockGrowsAndReturns(take: Int) = Unit
 
     fun stop() = Unit
+}
+
+@Param(name = "count", gen = IntGen::class, conf = "1:4")
+class ReadHoldCellLincheckTest : ReadHoldCellModel(skipsSettle = false) {
+    @Test
+    fun keptBytesAreSeenOnceNeverLostNeverSeenAfterTheBufferWentBackAndUnreadOnlyWhileKept() {
+        options().check(this::class)
+    }
+}
+
+/** The control: a last read's return that settles nothing leaves the buffer out. The model must catch it. */
+@Param(name = "count", gen = IntGen::class, conf = "1:4")
+class ReadHoldCellUnsettledLincheckTest : ReadHoldCellModel(skipsSettle = true) {
+    @Test
+    fun theModelCatchesAnEndedStreamsBufferNeverGivenBack() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
 }
