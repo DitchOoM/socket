@@ -2,13 +2,20 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.HeadLimits
-import com.ditchoom.http.HttpFailure
+import com.ditchoom.http.HeadTooLarge
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Later
 import com.ditchoom.http.Method
+import com.ditchoom.http.NotProcessed
 import com.ditchoom.http.RequestContent
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.http.RetryHint
+import com.ditchoom.http.Status
+import com.ditchoom.http.Unsupported
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.testkit.ContractSuite
 import com.ditchoom.sansio.testkit.EventLog
@@ -19,11 +26,11 @@ internal val contractSettings: H1Settings = H1Settings.Default.withHeadLimits(He
 
 internal val httpFailures: Failures =
     Failures.of(
-        HttpFailure.Unavailable.NotProcessed,
-        HttpFailure.Unavailable.Busy,
-        HttpFailure.Closed.Ended(End.Failed.Link.Lost(EndDetail.None)),
-        HttpFailure.Rejected.HeadTooLarge(HttpLimit.HeadBytes, 300, 256),
-        HttpFailure.Rejected.Unsupported(HttpVersion.Http10),
+        NotProcessed(EndCode.None),
+        Later(Status.ServiceUnavailable, RetryHint.Unstated, Evidence.None),
+        End.Lost(LossKind.Other),
+        HeadTooLarge(HttpLimit.HeadBytes, 300, 256),
+        Unsupported(HttpVersion.Http10),
     )
 
 /** A head past [contractSettings]' 256 bytes, with no empty line. */

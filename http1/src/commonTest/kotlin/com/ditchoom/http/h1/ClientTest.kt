@@ -7,8 +7,10 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
-import com.ditchoom.sansio.End
+import com.ditchoom.http.ResponseEvents
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.testkit.EventLog
@@ -37,7 +39,7 @@ class ClientTest {
         assertEquals("GET /a HTTP/1.1\r\nhost: h\r\n\r\n", h.written())
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")
         assertEquals(
-            "head 200 [content-length=2] Framing.length(2);message(6869);exchange Finished End.ByPeer.Finished(Complete, PeerReason.None, trailers=0) trailers=;",
+            "head 200 [content-length=2] Framing.length(2);message(6869);exchange PeerFinished Failure/End/ByPeer/PeerFinished trailers=;",
             log.transcript(),
         )
         assertEquals(Begun.Started, client.send(get("/b"), RequestContent.None, events), "the connection is reused")
@@ -73,10 +75,36 @@ class ClientTest {
         assertTrue(h.isEnded)
         assertEquals(
             "head 200  Framing.UntilClose;message(616c6c206f66206974);" +
-                "exchange Finished End.ByPeer.Finished(UntilClose, PeerReason.None, trailers=0) trailers=;" +
-                "end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));",
+                "exchange PeerFinished Failure/End/ByPeer/PeerFinished trailers=;" +
+                "end(Failure/End/ByPeer/PeerFinished);",
             log.transcript(),
         )
+    }
+
+    /** What ended such content is the server's finish, whatever its fields say of persistence: it is never reused. */
+    @Test
+    fun aConnectionReadUntilCloseTakesNoOtherRequestWhenItsExchangeEnds() {
+        for (persistence in listOf("", "Connection: keep-alive\r\n")) {
+            val c = H1Client(H1Settings.Default)
+            val harness = MachineHarness(c)
+            val ready = ArrayList<Begun>()
+            val to = LoggedResponse(EventLog())
+            val watching =
+                object : ResponseEvents<ReceivedResponse> by to {
+                    override fun ended(
+                        end: End,
+                        trailers: Fields,
+                    ) {
+                        ready += c.readiness()
+                        to.ended(end, trailers)
+                    }
+                }
+            c.send(get(), RequestContent.None, watching)
+            harness.room(Int.MAX_VALUE)
+            harness.feed("HTTP/1.1 200 OK\r\n$persistence\r\nall of it")
+            harness.finish()
+            assertEquals(listOf(Begun.Closed), ready, persistence)
+        }
     }
 
     @Test
@@ -92,7 +120,10 @@ class ClientTest {
             c.send(requestHead(method, "/", "Host" to "h"), RequestContent.None, LoggedResponse(l))
             hh.room(Int.MAX_VALUE)
             hh.feed(response)
-            assertTrue(l.transcript().contains("exchange Finished End.ByPeer.Finished(Complete,"), "$method $response: ${l.transcript()}")
+            assertTrue(
+                l.transcript().contains("exchange PeerFinished Failure/End/ByPeer/PeerFinished"),
+                "$method $response: ${l.transcript()}",
+            )
             assertEquals(
                 Begun.Started,
                 c.send(get(), RequestContent.None, LoggedResponse(l)),
@@ -231,9 +262,9 @@ class ClientTest {
         h.lose()
         assertEquals(
             "head 101 [upgrade=websocket][connection=Upgrade] Framing.Switched;" +
-                "message();exchange Finished End.ByPeer.Finished(Switched, PeerReason.None, trailers=0) trailers=;" +
-                "above opened;message(6672616d656d6f7265);above ended End.Failed.Link.Lost(EndDetail.None);" +
-                "end(End.Failed.Link.Lost(EndDetail.None));",
+                "message();exchange PeerFinished Failure/End/ByPeer/PeerFinished trailers=;" +
+                "above opened;message(6672616d656d6f7265);above ended Failure/End/Broke/Lost(why=Other);" +
+                "end(Failure/End/Broke/Lost(why=Other));",
             log.transcript(),
         )
     }
@@ -263,7 +294,7 @@ class ClientTest {
         client.send(get(), RequestContent.None, events)
         h.room(0)
         h.feed("HTTP/1.1 200 OK\r\n\r\n")
-        assertViolation(H1Violation.UnexpectedResponse)
+        assertViolation(H1Violation.Response.UnexpectedResponse)
     }
 
     @Test
@@ -272,7 +303,7 @@ class ClientTest {
         h.room(Int.MAX_VALUE)
         // A server (or a smuggled body) answering twice: the second answer must not wait for our next request.
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nokHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nevil")
-        assertViolation(H1Violation.UnexpectedResponse, exchangeEnded = 1)
+        assertViolation(H1Violation.Response.UnexpectedResponse, exchangeEnded = 1)
         assertEquals(Begun.Closed, client.send(get(), RequestContent.None, events))
     }
 
@@ -281,7 +312,7 @@ class ClientTest {
         client.send(get(), RequestContent.None, events)
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 101 Switching Protocols\r\nUpgrade: h2c\r\n\r\n")
-        assertViolation(H1Violation.UnrequestedSwitch)
+        assertViolation(H1Violation.Response.UnrequestedSwitch)
     }
 
     @Test
@@ -289,10 +320,10 @@ class ClientTest {
         client.send(get(), RequestContent.None, events)
         h.room(Int.MAX_VALUE)
         h.finish()
-        val cut = assertIs<End.Failed.Protocol.Truncated>(lastExchangeEnd())
+        val cut = assertIs<End.Truncated>(lastExchangeEnd())
         assertEquals(0, cut.receivedBytes)
-        assertEquals(H1Frame.Head, cut.frame)
-        assertIs<End.ByPeer.Finished<*>>(log.lastEnd, "the connection itself ended in order")
+        assertEquals(H1Frame.Head, cut.at)
+        assertIs<End.PeerFinished>(log.lastEnd, "the connection itself ended in order")
     }
 
     @Test
@@ -301,14 +332,14 @@ class ClientTest {
         h.room(Int.MAX_VALUE)
         h.feed("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc")
         h.finish()
-        val cut = assertIs<End.Failed.Protocol.Truncated>(log.lastEnd)
-        assertEquals(H1Frame.Content, cut.frame)
+        val cut = assertIs<End.Truncated>(log.lastEnd)
+        assertEquals(H1Frame.Content, cut.at)
         assertEquals(39L + 10, cut.expectedBytes)
         assertEquals(39L + 3, cut.receivedBytes)
         h.assertNothingKept()
     }
 
-    private fun lastExchangeEnd(): End<*> = events.endList.last()
+    private fun lastExchangeEnd(): End = events.endList.last()
 
     private fun assertViolation(
         code: H1Violation,
@@ -317,8 +348,8 @@ class ClientTest {
         assertTrue(h.hasRefused, "refused")
         h.flush()
         assertTrue(h.isEnded, "the connection ended")
-        val end = assertIs<End.Failed.Protocol.Violation<*>>(log.lastEnd)
-        assertEquals(code, end.code)
+        val end = log.lastEnd
+        assertEquals<Any>(code, end)
         assertEquals(exchangeEnded, events.ends)
     }
 }

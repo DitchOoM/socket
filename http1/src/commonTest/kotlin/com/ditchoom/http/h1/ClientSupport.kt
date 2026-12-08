@@ -11,7 +11,8 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
@@ -50,18 +51,21 @@ class LoggedResponse(
     private val log: EventLog,
 ) : ResponseEvents<ReceivedResponse> {
     var ends = 0
-    val endList = ArrayList<End<*>>()
+    val endList = ArrayList<End>()
 
     override fun head(response: ReceivedResponse) = log.event("head ${response.status} ${render(response.fields)} ${response.framing}")
 
     override fun piece(content: Kept) = log.piece(content, Mark.None)
 
-    override fun ended(end: End<*>) {
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) {
         ends++
         endList.add(end)
         log.piece(ReadBuffer.EMPTY_BUFFER, Mark.EndOfMessage)
-        val trailers = if (end is End.ByPeer.Finished<*>) " trailers=${render(end.trailers)}" else ""
-        log.event("exchange ${end::class.simpleName} $end$trailers")
+        val shown = if (end is End.PeerFinished) " trailers=${render(trailers)}" else ""
+        log.event("exchange ${end::class.simpleName} $end$shown")
     }
 }
 
@@ -71,7 +75,7 @@ class LoggedClient(
     private val log: EventLog,
 ) : Machine by client {
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         client.onEnd(end, now)
@@ -123,7 +127,7 @@ class RecordingMachine(
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         log.piece(ReadBuffer.EMPTY_BUFFER, Mark.EndOfMessage)

@@ -2,15 +2,14 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Fields
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -43,7 +42,7 @@ class ClientSwitchFinishTest {
         ): Next = Next.Idle
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = Unit
     }
@@ -75,7 +74,7 @@ class ClientSwitchFinishTest {
         rest.position(cut)
         h.feed(rest, Mark.Finished)
         if (!h.isEnded) h.flush()
-        if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+        if (!h.isEnded) h.end(End.PeerFinished)
         h.assertNothingKept()
         return seen.text.toString()
     }

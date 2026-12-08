@@ -7,25 +7,6 @@ import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * Why an HTTP/1.1 exchange finished in order: the code of its `End.ByPeer.Finished`. HTTP/1.1 sends no such code, so
- * these are what delimited the response (RFC 9112 §6.3). Closed: a `when` over them needs no `else`.
- */
-@ExperimentalHttpApi
-public enum class H1Code {
-    /** The response's own framing ended it: no content (HEAD, 204, 304), its Content-Length, or the last chunk. */
-    Complete,
-
-    /**
-     * The response had no length and the server finished the connection, which is what ends such content (§6.3 rule 8).
-     * HTTP/1.1 cannot tell this from a cut connection.
-     */
-    UntilClose,
-
-    /** The server switched protocols (101 to an Upgrade, 2xx to CONNECT): later bytes are the next protocol's. */
-    Switched,
-}
-
 /** Whether an HTTP/1.1 client connection started an exchange. An open set. */
 @ExperimentalHttpApi
 @JvmInline

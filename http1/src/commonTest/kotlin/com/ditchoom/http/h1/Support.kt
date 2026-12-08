@@ -6,7 +6,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.Method
 import com.ditchoom.http.valueText
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Fields
 
 /** The ASCII (ISO-8859-1) bytes of [text]. */
@@ -33,10 +33,10 @@ const val PAD = 3
 
 fun render(fields: Fields): String = (0 until fields.size).joinToString("") { "[${fields.name(it).text}=${fields.valueText(it)}]" }
 
-fun render(failed: End.Failed<H1Violation>): String =
+fun render(failed: End.Broke): String =
     when (failed) {
-        is End.Failed.Protocol.Violation -> "FAIL ${failed.code}"
-        is End.Failed.Bound.Overrun -> "OVER ${failed.which} ${failed.bound}"
+        is H1Violation -> "FAIL ${failed.path.substringAfterLast('/')}"
+        is End.Overrun -> "OVER ${failed.which} ${failed.bound}"
         else -> "FAIL? $failed"
     }
 

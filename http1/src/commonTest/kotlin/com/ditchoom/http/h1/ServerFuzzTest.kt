@@ -64,7 +64,7 @@ class ServerFuzzTest {
                 withoutContinue(runServerCase(stream, IntArray(size) { it + 1 }, fuzzSettings, answer)),
                 "byte by byte: $stream",
             )
-            if (whole.contains("End.ByUs.Finished;")) answered++
+            if (whole.contains("Failure/End/ByUs/WeFinished;")) answered++
         }
         check(
             answered > ROUNDS / 10,

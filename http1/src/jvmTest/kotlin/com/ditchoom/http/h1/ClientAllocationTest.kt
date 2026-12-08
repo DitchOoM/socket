@@ -10,7 +10,7 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
@@ -89,8 +89,11 @@ class ClientAllocationTest {
                 content.release()
             }
 
-            override fun ended(end: End<*>) {
-                sink += if (end is End.ByPeer.Finished<*>) end.trailers.size + 1 else -1000
+            override fun ended(
+                end: End,
+                trailers: Fields,
+            ) {
+                sink += if (end is End.PeerFinished) trailers.size + 1 else -1000
             }
         }
 

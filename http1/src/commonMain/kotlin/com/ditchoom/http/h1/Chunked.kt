@@ -6,7 +6,7 @@ import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.Syntax
 import com.ditchoom.http.quotedStringEnd
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 
 /**
  * Removes the chunked coding (RFC 9112 §7.1) from one body after another, handing the content up as runs of bytes in
@@ -40,7 +40,7 @@ public class ChunkedDecoder(
         data: (length: Int) -> R,
         more: () -> R,
         done: (trailers: NamedFields) -> R,
-        failed: (End.Failed<H1Violation>) -> R,
+        failed: (End.Broke) -> R,
     ): R =
         when (step(input)) {
             STEP_DATA -> {
@@ -109,7 +109,7 @@ public class ChunkedDecoder(
     }
 
     @PublishedApi
-    internal fun failure(): End.Failed<H1Violation> =
+    internal fun failure(): End.Broke =
         if (failCode ==
             TRAILER_FAILED
         ) {

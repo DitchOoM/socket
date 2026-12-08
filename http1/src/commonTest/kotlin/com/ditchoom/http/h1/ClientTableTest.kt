@@ -5,9 +5,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.PeerReason
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
@@ -52,7 +50,7 @@ fun runCase(
     val written = h.written()
     if (!h.isEnded) h.flush()
     if (!h.isEnded && !h.hasRefused) h.finish()
-    if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+    if (!h.isEnded) h.end(End.PeerFinished)
     h.assertNothingKept()
     return "written: $written\n${log.transcript()}"
 }
@@ -97,8 +95,8 @@ class ClientTableTest {
             out.contains("message(${hello.encodeToByteArray().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }})"),
             out,
         )
-        assertTrue(out.contains("exchange Finished"), out)
-        assertTrue(out.endsWith("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"), out)
+        assertTrue(out.contains("exchange PeerFinished"), out)
+        assertTrue(out.endsWith("end(Failure/End/ByPeer/PeerFinished);"), out)
     }
 
     @Test
@@ -114,7 +112,7 @@ class ClientTableTest {
             )
         assertTrue(out.contains("message(57696b69706564696120696e0d0a0d0a6368756e6b732e)"), out)
         assertTrue(out.contains("trailers=[expires=Wed, 21 Oct 2015 07:28:00 GMT]"), out)
-        assertTrue(out.contains("exchange Finished End.ByPeer.Finished(Complete, PeerReason.None, trailers=1)"), out)
+        assertTrue(out.contains("exchange PeerFinished Failure/End/ByPeer/PeerFinished"), out)
     }
 
     @Test
@@ -126,8 +124,8 @@ class ClientTableTest {
             Method.Get to "HTTP/1.1 304 Not Modified\r\nETag: \"x\"\r\nContent-Length: 9\r\n\r\n",
         )) {
             val out = assertSameAtEverySplit(Case("rule 1 $method", requestHead(method, "/", "Host" to "h"), response))
-            assertTrue(out.contains("message();exchange Finished"), out)
-            assertTrue(out.endsWith("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"), out)
+            assertTrue(out.contains("message();exchange PeerFinished"), out)
+            assertTrue(out.endsWith("end(Failure/End/ByPeer/PeerFinished);"), out)
         }
     }
 
@@ -144,7 +142,7 @@ class ClientTableTest {
             )
         assertTrue(out.startsWith("written: CONNECT www.example.com:80 HTTP/1.1\r\nhost: www.example.com\r\n\r\n"), out)
         assertTrue(out.contains("above opened;"), out)
-        assertTrue(out.contains("exchange Finished End.ByPeer.Finished(Switched,"), out)
+        assertTrue(out.contains("exchange PeerFinished Failure/End/ByPeer/PeerFinished"), out)
     }
 
     @Test
@@ -153,7 +151,10 @@ class ClientTableTest {
             assertSameAtEverySplit(
                 Case("rule 8", get("/", "Host" to "h"), "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\nto the end"),
             )
-        assertTrue(out.contains("Framing.UntilClose;message(746f2074686520656e64);exchange Finished End.ByPeer.Finished(UntilClose,"), out)
+        assertTrue(
+            out.contains("Framing.UntilClose;message(746f2074686520656e64);exchange PeerFinished Failure/End/ByPeer/PeerFinished"),
+            out,
+        )
     }
 
     @Test
@@ -162,12 +163,12 @@ class ClientTableTest {
             assertSameAtEverySplit(
                 Case("1.0 keep-alive", get("/", "Host" to "h"), "HTTP/1.0 200 OK\r\nConnection: keep-alive\r\nContent-Length: 1\r\n\r\nx"),
             )
-        assertTrue(keep.contains("exchange Finished End.ByPeer.Finished(Complete,"), keep)
+        assertTrue(keep.contains("exchange PeerFinished Failure/End/ByPeer/PeerFinished"), keep)
         val close =
             assertSameAtEverySplit(
                 Case("close", get("/", "Host" to "h"), "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 1\r\n\r\nx"),
             )
-        assertTrue(close.contains("exchange Finished End.ByPeer.Finished(Complete,"), close)
+        assertTrue(close.contains("exchange PeerFinished Failure/End/ByPeer/PeerFinished"), close)
     }
 
     @Test
@@ -176,7 +177,7 @@ class ClientTableTest {
             assertSameAtEverySplit(
                 Case("42, 42", get("/", "Host" to "h"), "HTTP/1.1 200 OK\r\nContent-Length: 2, 2\r\nContent-Length: 2\r\n\r\nok"),
             )
-        assertTrue(out.contains("message(6f6b);exchange Finished"), out)
+        assertTrue(out.contains("message(6f6b);exchange PeerFinished"), out)
     }
 
     @Test
@@ -209,7 +210,7 @@ class ClientTableTest {
             assertSameAtEverySplit(
                 Case("head bytes", get("/", "Host" to "h"), "HTTP/1.1 200 OK\r\nX: " + "a".repeat(80) + "\r\n\r\n", settings = small),
             )
-        assertTrue(over.contains("End.Failed.Bound.Overrun"), over)
+        assertTrue(over.contains("Failure/End/Broke/Overrun"), over)
         val fields =
             assertSameAtEverySplit(
                 Case(
@@ -219,6 +220,6 @@ class ClientTableTest {
                     settings = small,
                 ),
             )
-        assertTrue(fields.contains("End.Failed.Bound.Overrun"), fields)
+        assertTrue(fields.contains("Failure/End/Broke/Overrun"), fields)
     }
 }
