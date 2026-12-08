@@ -60,9 +60,9 @@ on:
         default: ""
         type: string
       run-h3spec:
-        description: "Run the h3spec HTTP/3 conformance lane against withHttp3Server (staged-dormant; needs buffer on Central)."
+        description: "Run the h3spec HTTP/3 conformance lane against withHttp3Server (its failures held to socket-http3/h3spec/expected-failures.txt)."
         required: false
-        default: false
+        default: true
         type: boolean
       version:
         # REQUIRED, with no fallback to computing it here on purpose — see the matching note in
@@ -1326,12 +1326,11 @@ jobs:
         if: always()
         run: socket-http3/qpack-diff/run-qpack-diff.sh stop
 
-      # HTTP/3 error-path conformance (Phase 2 STEP 2): probe the PRODUCTION withHttp3Server with the
-      # external h3spec client (socket-http3/h3spec) to externally prove the typed Http3Violation error
-      # codes the deterministic Http3ServerConnectionTests assert in-process. STAGED-BUT-DORMANT: gated
-      # off by default (run-h3spec=false) and the branch is buffer-blocked; flip run-h3spec=true to enable
-      # this lane once it's proven. See socket-http3/h3spec/README.md.
-      - name: HTTP/3 conformance (h3spec vs withHttp3Server) [staged-dormant]
+      # HTTP/3 error-path conformance: the external h3spec client (socket-http3/h3spec) probes the PRODUCTION
+      # withHttp3Server for the typed Http3Violation error codes the deterministic Http3ServerConnectionTests assert
+      # in-process. Strict: its failures must be exactly socket-http3/h3spec/expected-failures.txt (QUIC transport
+      # cases quiche owns); a new failure or a listed case that now passes fails the lane. See socket-http3/h3spec/README.md.
+      - name: HTTP/3 conformance (h3spec vs withHttp3Server)
         if: ${{ inputs.run-h3spec }}
         run: socket-http3/h3spec/run-h3spec.sh
 

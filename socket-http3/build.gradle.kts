@@ -538,9 +538,7 @@ tasks.register<JavaExec>("http3RoundTripFuzz") {
 // The QUIC transport needs :socket-quic-quiche's native lib on the classpath, so this stages it exactly
 // like the jvmTest task does (the afterEvaluate block above). Driven by socket-http3/h3spec/run-h3spec.sh.
 //
-// NOTE: this is staged-but-dormant — it is wired but not run by CI (the build-linux `run-h3spec` input
-// defaults false, and the whole redesign branch is buffer-blocked until buffer 5.13.2 publishes to
-// Central). Run it locally via socket-http3/h3spec/run-h3spec.sh once Docker + a built quiche native exist.
+// Run by CI's Linux lane (build-linux `run-h3spec`) and locally via socket-http3/h3spec/run-h3spec.sh (Docker + a built quiche native).
 afterEvaluate {
     val quicProject = project(":socket-quic-quiche")
     val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")

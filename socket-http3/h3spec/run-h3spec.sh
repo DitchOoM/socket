@@ -9,10 +9,9 @@
 #   H3SPEC_ARGS='-d'  socket-http3/h3spec/run-h3spec.sh # extra flags passed to h3spec
 #   H3SPEC_HOST=::1 socket-http3/h3spec/run-h3spec.sh   # the address h3spec connects to (default 127.0.0.1)
 #
-# The exit code is h3spec's, so once wired live this lane GATES on conformance. It is currently
-# STAGED-BUT-DORMANT: the build-linux `run-h3spec` input defaults false and the whole redesign branch
-# is buffer-blocked until buffer 5.13.2 publishes to Central. Needs Docker and a built
-# :socket-quic-quiche quiche native (the server links it via the FFM backend).
+# The lane GATES on conformance, strictly: the failures must be exactly expected-failures.txt (known QUIC
+# transport cases quiche owns); a new failure, or a listed one that passes, exits non-zero. Needs Docker and a
+# built :socket-quic-quiche quiche native (the server links it via the FFM backend).
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,5 +75,23 @@ done
 # -n (--no-validate) is h3spec's own switch for the client not checking the server certificate: the server here
 # presents the self-signed CN=localhost test certificate. Nothing of our library's TLS checking is weakened.
 echo "[h3spec] running: h3spec -n ${H3SPEC_ARGS:-} $HOST $PORT"
+OUT="$(mktemp "${TMPDIR:-/tmp}/h3spec-out.XXXXXX")"
+trap 'cleanup; rm -f "$OUT"' EXIT
 # shellcheck disable=SC2086
-docker run --rm --network host "$IMAGE" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT"
+docker run --rm --network host "$IMAGE" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT" 2>&1 | tee "$OUT" || true
+
+# 4. The lane holds the run to expected-failures.txt exactly (strict): a failing case not on it fails the lane, and a
+#    listed case that now passes fails it too, so the list can only shrink by being edited.
+grep -qE '^[0-9]+ examples, ' "$OUT" || { echo "ERROR: h3spec did not finish (no summary line)" >&2; exit 1; }
+ACTUAL="$(sed -nE 's/^ +[0-9]+\) (.*)$/\1/p' "$OUT" | sort)"
+EXPECTED="$(grep -v '^#' "$DIR/expected-failures.txt" | cut -f1 | sort)"
+if [ "$ACTUAL" = "$EXPECTED" ]; then
+  echo "[h3spec] OK: exactly the $(printf '%s\n' "$EXPECTED" | grep -c .) known failures (expected-failures.txt) and nothing else"
+  exit 0
+fi
+echo "[h3spec] FAIL: the failures differ from expected-failures.txt" >&2
+echo "--- unexpected failures (fix, or list with a reason):" >&2
+comm -13 <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$ACTUAL") >&2
+echo "--- unexpected passes (remove from the list):" >&2
+comm -23 <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$ACTUAL") >&2
+exit 1
