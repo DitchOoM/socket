@@ -34,7 +34,7 @@ sealed interface LocalStall {
         data object None : Observed
     }
 
-    /** The transport has no loop of its own to watch (NIO2, Network.framework). */
+    /** The transport has no loop of its own to watch (Network.framework). */
     data object Unsupported : LocalStall
 }
 

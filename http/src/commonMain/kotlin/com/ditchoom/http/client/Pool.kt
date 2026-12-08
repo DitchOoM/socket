@@ -20,6 +20,8 @@ import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
 import kotlin.time.Duration
 
 /** A pool slot: nothing, or a connection (a retired one is free to take). */
@@ -240,9 +242,21 @@ internal class Pool(
 
     /**
      * On the lane, an exchange on [conn] under [lease] ended: idle again when [reusable], else retired. [keepAlive] is
-     * the server's `Keep-Alive: timeout` in nanoseconds, or [NO_KEEP_ALIVE].
+     * the server's `Keep-Alive: timeout` in nanoseconds, or [NO_KEEP_ALIVE]. Resumes [caller] last, so a call it makes
+     * next finds the connection idle instead of dialling another.
      */
     fun giveBack(
+        conn: Conn,
+        lease: Long,
+        reusable: Boolean,
+        keepAlive: Long,
+        caller: Continuation<Unit>,
+    ) {
+        putBack(conn, lease, reusable, keepAlive)
+        caller.resume(Unit)
+    }
+
+    private fun putBack(
         conn: Conn,
         lease: Long,
         reusable: Boolean,

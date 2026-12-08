@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -50,6 +51,107 @@ class PoolTest {
             assertEquals("two", second.await().value())
             assertEquals(1, o.net.dials)
             link.assertNothingKept()
+        }
+
+    /** What the next give-back runs on the lane, the connection not yet idle: whatever a caller resumed too early does. */
+    private class AtGiveBack {
+        private var once: () -> Unit = {}
+
+        fun run(block: () -> Unit) {
+            once = block
+        }
+
+        fun pause(at: Int) {
+            if (at != Pool.BEFORE_IDLE) return
+            val block = once
+            once = {}
+            block()
+        }
+    }
+
+    @Test
+    fun aCallMadeAsTheLastOneAnswersFindsItsConnectionIdle() =
+        runTest {
+            // Forced interleaving: the lane stops just before the connection goes idle while its caller runs on.
+            val giveBack = AtGiveBack()
+            val o = Origin(pause = giveBack::pause)
+            val calls =
+                async {
+                    val first = o.get("/a").value()
+                    first + o.get("/b").value()
+                }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            giveBack.run { runCurrent() }
+            link.feed(Origin.ok("one"))
+            runCurrent()
+            assertEquals(1, o.net.dials, "the second call takes the connection the first gave back")
+            assertEquals("GET /b HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("two"))
+            assertEquals("onetwo", calls.await())
+        }
+
+    @Test
+    fun aCallMadeAsOneHandledOnTheConnectionsThreadEndsFindsItsConnectionIdle() =
+        runTest {
+            val giveBack = AtGiveBack()
+            val o = Origin(pause = giveBack::pause)
+            val calls =
+                async {
+                    val ex = o.http.begin(Origin.GET)
+                    ex.path("/a")
+                    ex.receiveEach(PieceDelivery.ConnectionThread { it.position(it.limit()) }).value()
+                    o.get("/b").value()
+                }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            giveBack.run { runCurrent() }
+            link.feed(Origin.ok("one"))
+            runCurrent()
+            assertEquals(1, o.net.dials, "the second call takes the connection the first gave back")
+            assertEquals("GET /b HTTP/1.1", link.requestLine())
+            link.feed(Origin.ok("two"))
+            assertEquals("two", calls.await())
+        }
+
+    @Test
+    fun theEndOfOneCallNeverEndsTheNextCallsStream() =
+        runTest {
+            // The same interleaving, the next call a streamed one on the same pooled exchange: were it under way on
+            // another connection before the lane finished the first, the first one's end would cut its content.
+            val giveBack = AtGiveBack()
+            val o = Origin(pause = giveBack::pause)
+            val got = StringBuilder()
+            val calls =
+                async {
+                    o.get("/a").value()
+                    val ex = o.http.begin(Origin.GET)
+                    ex.path("/b")
+                    ex.receiveEach { got.append(it.readString(it.remaining())) }
+                }
+            runCurrent()
+            val first = o.open()
+            var second = first
+            first.requestLine()
+            val half = "HTTP/1.1 200 OK\r\ncontent-length: 6\r\n\r\nabc"
+            giveBack.run {
+                runCurrent()
+                if (o.net.waiting > 0) {
+                    second = o.open()
+                    second.feed(half)
+                    runCurrent()
+                }
+            }
+            first.feed(Origin.ok("one"))
+            runCurrent()
+            if (second === first) first.feed(half)
+            runCurrent()
+            if (calls.isCompleted) fail("answered ${calls.await()} with \"$got\", half of its content")
+            second.feed("def")
+            assertIs<CallResult.Ok<Unit>>(calls.await())
+            assertEquals("abcdef", got.toString())
         }
 
     @Test

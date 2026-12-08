@@ -18,7 +18,7 @@ Socket provides suspend-based async socket I/O with platform-native implementati
 - **Compression** — compose `mapBuffer { decompress(it) }` into any read pipeline
 - **Sealed exception hierarchy** — `SocketClosedException`, `SocketConnectionException`, `SSLSocketException`, etc. — deterministic error types across all platforms
 - **Lambda-scoped connections** — auto-cleanup, no try-finally
-- **Platform-native performance** — io_uring on Linux, NWConnection on Apple, NIO2 on JVM
+- **Platform-native performance** — io_uring on Linux, NWConnection on Apple, owned selector loops on JVM
 
 ## Platform Implementations
 
@@ -27,7 +27,7 @@ below.
 
 | Platform | Native Type | Notes |
 |----------|-------------|-------|
-| JVM | [`AsynchronousSocketChannel`](https://docs.oracle.com/en/java/javase/12/docs/api/java.base/java/nio/channels/AsynchronousSocketChannel.html) | NIO2 with NIO fallback |
+| JVM | [`SocketChannel`](https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/nio/channels/SocketChannel.html) | Non-blocking, on the library's own selector loops |
 | Android | Same as JVM | Shared `commonJvmMain` source set |
 | iOS/macOS/tvOS/watchOS | [`NWConnection`](https://developer.apple.com/documentation/network/nwconnection) | Network.framework, zero-copy |
 | Linux (x64/arm64) | [`io_uring`](https://kernel.dk/io_uring.pdf) | Kernel 5.1+, zero-copy, static OpenSSL |

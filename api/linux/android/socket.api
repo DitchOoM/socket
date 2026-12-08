@@ -1173,10 +1173,6 @@ public final class com/ditchoom/socket/SocketKt {
 	public static final fun allocate (Lcom/ditchoom/socket/ServerSocket$Companion;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ServerSocket;
 	public static synthetic fun allocate$default (Lcom/ditchoom/socket/ClientSocket$Companion;Lcom/ditchoom/socket/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/socket/ClientToServerSocket;
 	public static synthetic fun allocate$default (Lcom/ditchoom/socket/ServerSocket$Companion;Lcom/ditchoom/socket/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/socket/ServerSocket;
-	public static final fun getUseAsyncChannels ()Z
-	public static final fun getUseNioBlocking ()Z
-	public static final fun setUseAsyncChannels (Z)V
-	public static final fun setUseNioBlocking (Z)V
 }
 
 public final class com/ditchoom/socket/SocketTimeoutException : com/ditchoom/socket/SocketException, com/ditchoom/socket/ConnectionFailure {
@@ -1562,92 +1558,6 @@ public final class com/ditchoom/socket/nio/SelectorServerSocket : com/ditchoom/s
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun isListening ()Z
 	public fun port ()I
-}
-
-public abstract class com/ditchoom/socket/nio2/AsyncBaseClientSocket : com/ditchoom/socket/nio/ByteBufferClientSocket {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/socket/TransportConfig;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
-	public fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;
-	public fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun toString ()Ljava/lang/String;
-	public fun write-OVV_2m0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/nio2/AsyncClientSocket : com/ditchoom/socket/nio2/AsyncBaseClientSocket, com/ditchoom/socket/ClientToServerSocket {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/socket/TransportConfig;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun open (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/nio2/AsyncServerSocket : com/ditchoom/socket/ServerSocket {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/socket/TransportConfig;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun bind (ILjava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun isListening ()Z
-	public fun port ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/nio2/AsyncServerToClientSocket : com/ditchoom/socket/nio2/AsyncBaseClientSocket {
-	public fun <init> (Ljava/nio/channels/AsynchronousSocketChannel;Lcom/ditchoom/socket/TransportConfig;)V
-	public synthetic fun <init> (Ljava/nio/channels/AsynchronousSocketChannel;Lcom/ditchoom/socket/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-}
-
-public final class com/ditchoom/socket/nio2/util/AcceptCompletionHandler : java/nio/channels/CompletionHandler {
-	public fun <init> (Lkotlinx/coroutines/CancellableContinuation;)V
-	public synthetic fun completed (Ljava/lang/Object;Ljava/lang/Object;)V
-	public fun completed (Ljava/nio/channels/AsynchronousSocketChannel;Lkotlinx/coroutines/CancellableContinuation;)V
-	public final fun component1 ()Lkotlinx/coroutines/CancellableContinuation;
-	public final fun copy (Lkotlinx/coroutines/CancellableContinuation;)Lcom/ditchoom/socket/nio2/util/AcceptCompletionHandler;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/nio2/util/AcceptCompletionHandler;Lkotlinx/coroutines/CancellableContinuation;ILjava/lang/Object;)Lcom/ditchoom/socket/nio2/util/AcceptCompletionHandler;
-	public fun equals (Ljava/lang/Object;)Z
-	public synthetic fun failed (Ljava/lang/Throwable;Ljava/lang/Object;)V
-	public fun failed (Ljava/lang/Throwable;Lkotlinx/coroutines/CancellableContinuation;)V
-	public final fun getContinuation ()Lkotlinx/coroutines/CancellableContinuation;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/nio2/util/AsyncHandlersKt {
-	public static final fun asyncIOHandler ()Ljava/nio/channels/CompletionHandler;
-	public static final fun asyncIOIntHandler ()Ljava/nio/channels/CompletionHandler;
-}
-
-public final class com/ditchoom/socket/nio2/util/AsynchronousChannelGroupExtensionsKt {
-	public static final fun openAsyncServerSocketChannel (Ljava/nio/channels/AsynchronousChannelGroup;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun openAsyncServerSocketChannel$default (Ljava/nio/channels/AsynchronousChannelGroup;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/nio2/util/AsynchronousServerSocketChannelExtensionsKt {
-	public static final fun aAccept (Ljava/nio/channels/AsynchronousServerSocketChannel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun aBind (Ljava/nio/channels/AsynchronousServerSocketChannel;Ljava/net/SocketAddress;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun aBind$default (Ljava/nio/channels/AsynchronousServerSocketChannel;Ljava/net/SocketAddress;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/nio2/util/AsynchronousSocketChannelExtensionsKt {
-	public static final fun aClose (Ljava/nio/channels/AsynchronousSocketChannel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun aConnect-exY8QGI (Ljava/nio/channels/AsynchronousSocketChannel;Ljava/net/SocketAddress;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun aRead-exY8QGI (Ljava/nio/channels/AsynchronousSocketChannel;Ljava/nio/ByteBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun aRemoteAddress (Ljava/nio/channels/AsynchronousSocketChannel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun aWrite-exY8QGI (Ljava/nio/channels/AsynchronousSocketChannel;Ljava/nio/ByteBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun assignedPort (Ljava/nio/channels/AsynchronousSocketChannel;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun assignedPort$default (Ljava/nio/channels/AsynchronousSocketChannel;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun asyncSocket (Ljava/nio/channels/AsynchronousChannelGroup;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun asyncSocket$default (Ljava/nio/channels/AsynchronousChannelGroup;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/nio2/util/ChannelExtensionsKt {
-	public static final fun blockingClose (Ljava/nio/channels/Channel;)V
-	public static final fun closeOnCancel (Ljava/nio/channels/AsynchronousFileChannel;Lkotlinx/coroutines/CancellableContinuation;)V
-	public static final fun closeOnCancel (Ljava/nio/channels/NetworkChannel;Lkotlinx/coroutines/CancellableContinuation;)V
 }
 
 public final class com/ditchoom/socket/sansio/AcceptedTransportKt {

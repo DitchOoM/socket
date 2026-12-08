@@ -21,23 +21,21 @@ import kotlin.time.Duration
  *
  * Not a test: a `main` run by hand on the jvmTest classpath. The server is outside this process (so the CPU counted is
  * the client's alone): `openssl s_server -WWW -accept <port> -cert c.pem -key k.pem` in a directory holding the file.
- * Args: `host port path transport(loop|nio2) engine(jsse|conscrypt|plain) warmups lines total [downloads-per-line [read-chunk]]`, where
+ * Args: `host port path engine(jsse|conscrypt|plain) warmups lines total [downloads-per-line [read-chunk]]`, where
  * `total` is the response's length, header included. One line per `downloads-per-line` downloads:
- * `transport engine MiB MiB/s cpu-ms/MiB reads/MiB read-syscalls/MiB` (syscalls from `/proc/self/io`, Linux only).
+ * `engine MiB MiB/s cpu-ms/MiB reads/MiB read-syscalls/MiB` (syscalls from `/proc/self/io`, Linux only).
  */
 fun main(args: Array<String>) {
     val host = args[0]
     val port = args[1].toInt()
     val path = args[2]
-    val transport = args[3]
-    val engine = args[4]
-    val warmups = args[5].toInt()
-    val rounds = args[6].toInt()
-    val total = args[7].toLong()
-    val perLine = args.getOrElse(8) { "1" }.toInt()
+    val engine = args[3]
+    val warmups = args[4].toInt()
+    val rounds = args[5].toInt()
+    val total = args[6].toLong()
+    val perLine = args.getOrElse(7) { "1" }.toInt()
     // The transport's read chunk (IoTuning.readBufferSize); the default when absent.
-    val chunk = args.getOrNull(9)?.toInt()
-    System.setProperty("socket.jvm.tcp", transport)
+    val chunk = args.getOrNull(8)?.toInt()
     if (engine == "conscrypt") {
         val provider = Class.forName("org.conscrypt.Conscrypt").getMethod("newProvider").invoke(null) as Provider
         Security.insertProviderAt(provider, 1)
@@ -60,7 +58,6 @@ fun main(args: Array<String>) {
         val mib = bytes.toDouble() / (1 shl 20)
         println(
             listOf(
-                transport,
                 engine,
                 "%.1f".format(mib),
                 "%.1f".format(mib / ((t1 - t0) / 1e9)),

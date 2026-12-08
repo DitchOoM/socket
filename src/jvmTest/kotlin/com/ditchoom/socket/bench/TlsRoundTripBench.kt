@@ -20,20 +20,18 @@ import kotlin.time.Duration
 /**
  * TLS round trips: a small write echoed back by a JSSE server in this process, one at a time on one connection.
  *
- * Not a test: a `main` run by hand on the jvmTest classpath. Args: `host transport(loop|nio2) engine(jsse|conscrypt)
- * warmups trips lines [size]`. One line per `trips` round trips: `transport engine p50-us p99-us`.
+ * Not a test: a `main` run by hand on the jvmTest classpath. Args: `host engine(jsse|conscrypt)
+ * warmups trips lines [size]`. One line per `trips` round trips: `engine p50-us p99-us`.
  */
 fun main(args: Array<String>) {
     val host = args[0]
-    val transport = args[1]
-    val engine = args[2]
-    val warmups = args[3].toInt()
-    val trips = args[4].toInt()
-    val lines = args[5].toInt()
-    val size = args.getOrElse(6) { "64" }.toInt()
+    val engine = args[1]
+    val warmups = args[2].toInt()
+    val trips = args[3].toInt()
+    val lines = args[4].toInt()
+    val size = args.getOrElse(5) { "64" }.toInt()
     // The server's context is made before Conscrypt is installed, so the server stays JSSE in every cell.
     val server = testServerTlsContext().serverSocketFactory.createServerSocket(0, 1, InetAddress.getByName(host)) as SSLServerSocket
-    System.setProperty("socket.jvm.tcp", transport)
     if (engine == "conscrypt") {
         val provider = Class.forName("org.conscrypt.Conscrypt").getMethod("newProvider").invoke(null) as Provider
         Security.insertProviderAt(provider, 1)
@@ -83,7 +81,6 @@ fun main(args: Array<String>) {
                 samples.sort()
                 println(
                     listOf(
-                        transport,
                         engine,
                         "%.1f".format(samples[trips / 2] / 1e3),
                         "%.1f".format(samples[trips * 99 / 100] / 1e3),

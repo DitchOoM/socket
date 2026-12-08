@@ -27,18 +27,6 @@ internal fun wrapJvmException(
     // Already wrapped — pass through
     if (ex is SocketException) return ex
 
-    // NIO2's read/write timeout (RFC_READ_TIMEOUT_CONTRACT §4.1, Axis 3). Matched reflectively: Android
-    // below API 26 lacks the class, and an `is` check there throws NoClassDefFoundError.
-    if (isInterruptedByTimeout(ex)) {
-        return com.ditchoom.socket.SocketTimeoutException(
-            ex.message ?: "Socket operation timed out",
-            LocalStall.Unsupported,
-            host,
-            port,
-            ex,
-        )
-    }
-
     // A full descriptor table (`SocketChannel.open`, `accept`) arrives as strerror's phrase in any IOException.
     if (ex is java.io.IOException) {
         val read = descriptorErrnoOf(ex)
@@ -104,7 +92,7 @@ internal fun wrapJvmException(
                 // the remote host" — without this arm its "closed" fell to General below.
                 msg.contains("connection reset") || msg.contains("forcibly closed by the remote host") ->
                     SocketClosedException.ConnectionReset("Connection reset", ex)
-                // Windows NIO2 fails a refused connect with a plain IOException, not a ConnectException: the
+                // Windows can fail a refused connect with a plain IOException, not a ConnectException: the
                 // system's text for ERROR_CONNECTION_REFUSED (1225), "The remote computer refused the network connection".
                 msg.contains("refused the network connection") ->
                     SocketConnectionException.Refused(host, port, ex, ex.message)
@@ -144,10 +132,4 @@ private fun isCertificateFailure(ex: Throwable): Boolean {
         msg.contains("certificate") ||
         msg.contains("unable to find valid") ||
         msg.contains("pkix")
-}
-
-/** `is java.nio.channels.InterruptedByTimeoutException`; always false where the runtime lacks NIO2. */
-private val isInterruptedByTimeout: (Throwable) -> Boolean by lazy {
-    runCatching { Class.forName("java.nio.channels.InterruptedByTimeoutException") }
-        .fold(onSuccess = { type -> { ex: Throwable -> type.isInstance(ex) } }, onFailure = { { _: Throwable -> false } })
 }

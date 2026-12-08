@@ -5,14 +5,13 @@ title: JVM & Android
 
 # JVM & Android
 
-On JVM and Android, socket uses Java NIO2's `AsynchronousSocketChannel` with a fallback to `SocketChannel` (NIO).
+On JVM and Android, socket uses Java NIO's non-blocking `SocketChannel`, driven by the library's own selector loops, on every OS.
 
 ## Implementation Details
 
 The JVM and Android targets share code via a custom `commonJvmMain` source set:
 
-- **Primary**: `AsynchronousSocketChannel` (NIO2) - fully async, callback-based
-- **Fallback**: `SocketChannel` (NIO) - for environments where NIO2 is unavailable
+- **Transport**: `SocketChannel` (NIO), non-blocking, seated on shared selector loops (`nio/seat`)
 - **Buffer allocation**: Uses `BufferFactory.deterministic()` by default for I/O buffers, providing direct `ByteBuffer` with explicit cleanup. This is required because the TLS handler (`SSLEngine`) and NIO channels need native memory access via `nativeAddress`.
 
 ## TLS

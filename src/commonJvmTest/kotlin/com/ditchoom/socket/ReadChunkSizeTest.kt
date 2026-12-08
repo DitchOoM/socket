@@ -5,10 +5,8 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.socket.nio.NioClientSocket
 import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
 import com.ditchoom.socket.nio.seat.sharedSeatReads
-import com.ditchoom.socket.nio2.AsyncClientSocket
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -19,27 +17,17 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * What one read holds on every JVM transport is [IoTuning.readBufferSize], never the socket's SO_RCVBUF: a connection
+ * What one read holds is [IoTuning.readBufferSize], never the socket's SO_RCVBUF: a connection
  * with a read outstanding pins that buffer, and on Android (direct buffers in the Java heap, SO_RCVBUF 2 MB on a Pixel)
  * 128 SO_RCVBUF-sized ones ran the heap out. SO_RCVBUF is set to 4 MiB here, so a read sized by it cannot pass.
  */
 class ReadChunkSizeTest {
     @Test
-    fun nio2ReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::AsyncClientSocket)
-
-    @Test
     fun ownedLoopReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::SeatClientToServerSocket)
-
-    @Test
-    fun blockingNioReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::NioClientSocket)
 
     /** A chunk below the read pool's own 64 KiB minimum is honoured, not rounded back up to it. */
     @Test
-    fun aSmallerChunkIsHonouredOnEveryTransport() {
-        for (newSocket in listOf(::AsyncClientSocket, ::SeatClientToServerSocket, ::NioClientSocket)) {
-            assertReadsHoldTheChunk(newSocket, SMALL_CHUNK)
-        }
-    }
+    fun aSmallerChunkIsHonoured() = assertReadsHoldTheChunk(::SeatClientToServerSocket, SMALL_CHUNK)
 
     /**
      * Owned-loop connections on the default factory read from one shared pool, and a connection waiting on a read holds

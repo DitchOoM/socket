@@ -59,8 +59,6 @@ class CronetCompare {
         val proto = Proto.valueOf(arg("proto", "h3").uppercase())
         val stack = arg("stack", "ours")
         if (stack == "ours" && proto == Proto.H3) assertJniBackend()
-        // `tcp=loop` puts this library's TCP on the owned loops (the system property the socket module reads); NIO2 otherwise.
-        if (arg("tcp", "default") == "loop") System.setProperty("socket.jvm.tcp", "loop")
         val tls = arg("tls", "true").toBooleanStrict()
         val target = CompareTarget(host, arg("port", "9443").toInt(), tls, arg("readBufferSize", "").toIntOrNull())
         val phases = arg("phases", "lat,bulk,c64,connect").split(',').map { it.trim() }

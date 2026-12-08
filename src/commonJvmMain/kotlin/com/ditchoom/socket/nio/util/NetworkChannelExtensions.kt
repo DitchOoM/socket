@@ -7,7 +7,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.SocketAddress
-import java.nio.channels.AsynchronousSocketChannel
 import java.nio.channels.NetworkChannel
 import java.nio.channels.SocketChannel
 import kotlin.coroutines.resume
@@ -34,7 +33,6 @@ internal fun NetworkChannel.shutdownOutputNow(): WriteShutdown {
     try {
         when (this) {
             is SocketChannel -> shutdownOutput()
-            is AsynchronousSocketChannel -> shutdownOutput()
             else -> return WriteShutdown.Unsupported
         }
     } catch (e: IOException) {
@@ -45,19 +43,11 @@ internal fun NetworkChannel.shutdownOutputNow(): WriteShutdown {
 
 internal fun NetworkChannel.blockingClose() {
     try {
-        if (this is SocketChannel) {
-            shutdownInput()
-        } else if (this is AsynchronousSocketChannel) {
-            shutdownInput()
-        }
+        if (this is SocketChannel) shutdownInput()
     } catch (_: Throwable) {
     }
     try {
-        if (this is SocketChannel) {
-            shutdownOutput()
-        } else if (this is AsynchronousSocketChannel) {
-            shutdownOutput()
-        }
+        if (this is SocketChannel) shutdownOutput()
     } catch (_: Throwable) {
     }
     try {

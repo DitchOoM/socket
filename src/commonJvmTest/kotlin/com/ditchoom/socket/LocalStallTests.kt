@@ -7,8 +7,6 @@ import com.ditchoom.socket.loop.ChannelLoopGroup
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
-import com.ditchoom.socket.nio.seat.JvmTcpTransport
-import com.ditchoom.socket.nio.seat.jvmTcpTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -30,25 +26,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A read that times out says whether this process stalled: a loop thread blocked past the read's deadline is
- * [LocalStall.Observed.Seen], a peer that is silent while the loop runs free is [LocalStall.Observed.None], and NIO2,
- * which has no loop of ours to watch, is [LocalStall.Unsupported].
+ * [LocalStall.Observed.Seen], a peer that is silent while the loop runs free is [LocalStall.Observed.None].
  */
 class LocalStallTests {
-    private var saved = SavedTransportChoice()
-    private var savedAsync = true
-
-    @BeforeTest
-    fun remember() {
-        saved = SavedTransportChoice()
-        savedAsync = useAsyncChannels
-    }
-
-    @AfterTest
-    fun restore() {
-        saved.restore()
-        useAsyncChannels = savedAsync
-    }
-
     private fun <T> withPair(block: suspend (client: ClientSocket) -> T): T =
         runBlocking(Dispatchers.IO) {
             withTimeout(30.seconds) {
@@ -84,7 +64,6 @@ class LocalStallTests {
 
     @Test
     fun aLoopThreadBlockedPastTheReadDeadlineIsSeen() {
-        jvmTcpTransport = JvmTcpTransport.OwnedLoop
         val stall =
             withPair { client ->
                 pairedClient = client
@@ -115,7 +94,6 @@ class LocalStallTests {
      */
     @Test
     fun aStallThatEndedBeforeTheTimeoutWasReportedIsSeen() {
-        jvmTcpTransport = JvmTcpTransport.OwnedLoop
         val stall =
             withPair { client ->
                 val read = CoroutineScope(Dispatchers.IO).async { runCatching { client.read(READ) } }
@@ -145,20 +123,12 @@ class LocalStallTests {
 
     @Test
     fun aSilentPeerWithTheLoopFreeIsNone() {
-        jvmTcpTransport = JvmTcpTransport.OwnedLoop
         // The claim is about a free loop, not a cold one: on a slow Windows runner the first timed-out read of the
         // JVM (class loading and interpretation on the loop thread) fired >= 50 ms late and was truthfully Seen
         // (run 47814934511, the class's first test). One unmeasured timeout first, so the measured one runs warm.
         stallOf(READ)
         val stall = stallOf(READ)
         assertIs<LocalStall.Observed.None>(stall, "a free, warm loop reported $stall")
-    }
-
-    @Test
-    fun nio2HasNoLoopOfOursToWatch() {
-        jvmTcpTransport = JvmTcpTransport.Nio2
-        useAsyncChannels = true
-        assertIs<LocalStall.Unsupported>(stallOf(READ))
     }
 
     private companion object {

@@ -18,8 +18,6 @@ import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -213,25 +211,5 @@ open class JvmTlsWriteTests {
         fun pattern(size: Int): ByteArray = ByteArray(size) { (it % 251).toByte() }
 
         fun ByteArray.toReadBuffer(): ReadBuffer = BufferFactory.Default.wrap(this)
-    }
-}
-
-/** The same assertions over the NIO selector client, which has its own `write` entry into the TLS handler. */
-class NioSelectorTlsWriteTests : JvmTlsWriteTests() {
-    private var savedAsync = true
-    private var savedBlocking = false
-
-    @BeforeTest
-    fun overrideClientMode() {
-        savedAsync = useAsyncChannels
-        savedBlocking = useNioBlocking
-        useAsyncChannels = false
-        useNioBlocking = false
-    }
-
-    @AfterTest
-    fun restoreClientMode() {
-        useAsyncChannels = savedAsync
-        useNioBlocking = savedBlocking
     }
 }

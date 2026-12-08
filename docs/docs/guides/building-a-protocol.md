@@ -291,5 +291,5 @@ Each platform uses its fastest available I/O primitive — no abstraction penalt
 
 - **Linux**: `io_uring` for kernel-level async I/O with zero-copy buffer submission. OpenSSL 3.0 statically linked for glibc compatibility.
 - **Apple**: `NWConnection` via Network.framework for TCP/TLS — the same API that Safari and system services use. Zero-copy NSData buffer integration. (QUIC on Apple is quiche, not Network.framework — see [Apple platforms](../platforms/apple).)
-- **JVM/Android**: NIO2 `AsynchronousSocketChannel` with NIO `SocketChannel` fallback. Uses `BufferFactory.deterministic()` for direct `ByteBuffer` allocation with explicit cleanup.
+- **JVM/Android**: Non-blocking NIO `SocketChannel` on the library's own selector loops. Uses `BufferFactory.deterministic()` for direct `ByteBuffer` allocation with explicit cleanup.
 - **Node.js**: Native `net.Socket` and `tls` module with proper backpressure handling.

@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
  * [ServerCertificateRejectedException], not Conscrypt's bare `CertificateException`.
  *
  * Needs two TLS servers for `bench.test` reached at `host`: `trustedPort` presents the certificate the APK's network
- * security config trusts, `untrustedPort` another self-signed one. `tcp` is `loop` or `nio2`, one per process.
+ * security config trusts, `untrustedPort` another self-signed one.
  */
 @RunWith(AndroidJUnit4::class)
 class NscChainRejection {
@@ -45,7 +45,6 @@ class NscChainRejection {
         val host = args.getString("host", "")
         val port = args.getString(portArg, "")
         if (host.isEmpty() || port.isEmpty()) return null
-        args.getString("tcp")?.let { System.setProperty("socket.jvm.tcp", it) }
         return CompareTarget(host, port.toInt())
     }
 

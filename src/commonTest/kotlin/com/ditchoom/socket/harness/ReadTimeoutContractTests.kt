@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * so a failure is a *provable* per-platform divergence. Current expected colors against each
  * platform's **default** implementation (**Phases 2 + 4a + 4b landed** — all platforms conformant):
  *
- * | Assertion (contract §3)                              | Axis | JVM (NIO2 default) | Node | Apple | Linux |
+ * | Assertion (contract §3)                              | Axis | JVM                | Node | Apple | Linux |
  * |------------------------------------------------------|------|--------------------|------|-------|-------|
  * | [boundedReadOfSilentPeerTimesOut]                    | 1    | green              | green| green | green |
  * | [readTimeoutThrowsSocketTimeoutException]            | 3    | green ✅ (was IOException) | green ✅ (was TCE) | green ✅ (was TCE) | green |
@@ -36,13 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * | [untilClosedReadOfSilentPeerDoesNotTimeOut]          | opt-out | green           | green| green | green |
  * | [connectionSurvivesReadTimeoutForWriting]            | 2    | green              | green| green | green |
  *
- * The JVM *blocking* and *selector* variants are not the JVM default, so they're exercised
- * separately in `JvmReadTimeoutVariantTests` (commonJvmTest) — that's where the Axis-1 enforcement
- * RED (blocking path hangs → [ReadOutcome.WatchdogExpired]) was visible before Phase 3. **Phase 2 also
- * made the selector path fully conformant** (it previously leaked a `TimeoutCancellationException`).
- *
- * **Phase 4a** made JVM-NIO2 non-destructive via the orphaned-read single-flight
- * (`AsyncBaseClientSocket.orphanedReadRaw`, RFC §3.2); **Phase 4b** did the same for Apple
+ * **Phase 4b** made Apple non-destructive
  * (`NWSocketWrapper.readRaw` captures the outstanding native receive in a `CompletableDeferred`,
  * `closeInternal` only on real EOF/error/close — macOS-CI-validated). With 4b the whole matrix is
  * green. **Do not "fix" a regression here by weakening the assertion.** Linux is the reference impl
