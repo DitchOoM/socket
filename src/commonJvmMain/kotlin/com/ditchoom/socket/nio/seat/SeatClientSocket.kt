@@ -40,7 +40,7 @@ internal abstract class SeatClientSocket(
     private val readMutex = Mutex()
 
     /**
-     * Where this seat's reads take a buffer. The seat takes one only when the channel has bytes (an inline read, or the
+     * Where a TLS seat's reads take a buffer. A seat takes one only when the channel has bytes (an inline read, or the
      * loop's readable turn), and a read that finds none gives it straight back, so a waiting connection holds none. With
      * the default factory every seat shares [sharedSeatReads], which keeps at most 64 buffers for the whole process: read
      * memory follows the connections reading, not the connections open. (NIO2 cannot: its read owns a buffer while it
@@ -50,10 +50,12 @@ internal abstract class SeatClientSocket(
      * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A plain seat's
      * buffers go to the caller, who frees them with `freeNativeMemory()`, so they keep their handle.
      */
-    protected fun chunks(): ChunkSource {
-        val source = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
-        return if (config.tls == null) HandleChunks(source, readChunk) else RawChunks(source, readChunk)
-    }
+    protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), readChunk)
+
+    /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
+    protected fun plainChunks(): ChunkSource = HandleChunks(seatReads(), readChunk)
+
+    private fun seatReads() = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
 
     protected fun seated(seat: TcpSeat) {
         this.socket = seat.channel

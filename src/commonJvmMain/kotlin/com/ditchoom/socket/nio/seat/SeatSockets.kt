@@ -113,7 +113,7 @@ internal class SeatClientToServerSocket(
             ) { candidate ->
                 val channel = openSocketChannel()
                 channel.configureBlocking(false)
-                val attempt = TcpSeat(channel, TcpSeat.loops.next(), chunks())
+                val attempt = TcpSeat(channel, TcpSeat.loops.next(), if (config.tls == null) plainChunks() else tlsChunks())
                 try {
                     withTimeout(timeout) { attempt.connect(InetSocketAddress(InetAddress.getByName(candidate.ip), port)) }
                     attempt
@@ -135,13 +135,13 @@ internal class SeatClientToServerSocket(
     }
 }
 
-/** The server side of an accepted connection, seated on the next shared loop. */
+/** The server side of an accepted connection, seated on the next shared loop. It speaks no TLS, whatever [config] says. */
 internal class SeatServerToClientSocket(
     channel: SocketChannel,
     config: TransportConfig,
 ) : SeatClientSocket(config) {
     init {
         channel.configureBlocking(false)
-        seated(TcpSeat(channel, TcpSeat.loops.next(), chunks()))
+        seated(TcpSeat(channel, TcpSeat.loops.next(), plainChunks()))
     }
 }
