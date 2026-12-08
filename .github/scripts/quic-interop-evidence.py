@@ -60,7 +60,7 @@ import subprocess
 import sys
 
 EXIT_LINE = re.compile(r"\b(client|server|sim) exited with code (\d+)")
-HANDSHAKES = re.compile(r"Expected (\d+) handshakes\. Got: (\d+)")
+HANDSHAKES = re.compile(r"Expected (?:exactly )?(\d+) handshakes?\. Got: (\d+)")
 TIME_LIMIT = re.compile(r"took longer than (\d+)s")
 UNANSWERED_PATH_CHALLENGE = re.compile(r"PATH_CHALLENGE without a PATH_RESPONSE: \[(.*)\]")
 NO_PATH_CHALLENGE = re.compile(r"First server packet on new path .* did not contain a PATH_CHALLENGE frame")

@@ -556,6 +556,12 @@ expect "the extractor reads the handshake facts" "$ev" "1 0 1 1090.0 31091.0 0 1
 ev="$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["tests"]["handshake"]; c=t["connections"][0]; print(c["rx_initial_crypto_end"], c["first_stream_tx_ms"], c["handshake_done_rx_ms"], c["first_stream_ack_ms"], c["max_stream_copies"], c["pto_expiries_after_last_tx"], t["sim_droplist_from_peer"])' "$tmp/ev2.json")"
 expect "the extractor reads crypto coverage, the request's timeline, PTO expiries and the drop list" "$ev" "59 20.0 30.0 40.0 1 2 1"
 
+# The rebinding tests ask for "exactly 1 handshake"; their count is read too (run 48051550910).
+printf "2026-12-08 11:57:40,267 Expected exactly 1 handshake. Got: 2\n" >>"$d/output.txt"
+python3 -I "$extract" "$tmp/logs2" our-client p "$tmp/ev2b.json"
+ev="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tests"]["handshakeloss"]["runner"]["handshakes"])' "$tmp/ev2b.json")"
+expect "the extractor reads a rebinding test's handshake count" "$ev" "{'expected': 1, 'got': 2}"
+
 # The handshake family judged on the one connection that failed, from real captures (2026-11-19 runs 44543141897,
 # 44540058179, 44564256526 and 44546515447, each trimmed to the failing connection: our qlog, the simulator's two
 # captures on its 4-tuple, the runner's lines for its port, the peer's log lines naming it). Each kind asserts what
