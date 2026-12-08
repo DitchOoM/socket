@@ -24,18 +24,18 @@ class CallAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     /** An interceptor whose last act is the rest of the chain. */
-    private object Tail : Around {
-        override suspend fun <R> around(
+    private object Tail : Interceptor {
+        override suspend fun <R> intercept(
             call: CallInfo,
             attempt: Attempt<R>,
         ): CallResult<R> = attempt.run()
     }
 
     /** An interceptor with work after the rest of the chain: a coroutine frame per call. */
-    private class Counting : Around {
+    private class Counting : Interceptor {
         var answered = 0L
 
-        override suspend fun <R> around(
+        override suspend fun <R> intercept(
             call: CallInfo,
             attempt: Attempt<R>,
         ): CallResult<R> {
@@ -102,16 +102,16 @@ class CallAllocationTest {
         return best
     }
 
-    private fun chain(vararg arounds: Around): Long {
+    private fun chain(vararg interceptors: Interceptor): Long {
         val exchange = Exchange()
         val bound =
-            if (arounds.isEmpty()) {
-                Arounds.None.wrap(
+            if (interceptors.isEmpty()) {
+                Interceptors.None.wrap(
                     exchange,
                     exchange,
                 )
             } else {
-                Arounds.of(arounds[0], *arounds.copyOfRange(1, arounds.size)).wrap(exchange, exchange)
+                Interceptors.of(interceptors[0], *interceptors.copyOfRange(1, interceptors.size)).wrap(exchange, exchange)
             }
         repeat(WARMUPS) { perCall(exchange, bound) }
         return perCall(exchange, bound)
@@ -150,8 +150,8 @@ class CallAllocationTest {
      */
     @Test
     fun aTailInterceptorAddsNothingAndOneWithWorkAfterAddsOneFrame() {
-        val tail = intArrayOf(1, 3, 5).associateWith { n -> chain(*Array<Around>(n) { Tail }) }
-        val work = intArrayOf(1, 3, 5).associateWith { n -> chain(*Array<Around>(n) { Counting() }) }
+        val tail = intArrayOf(1, 3, 5).associateWith { n -> chain(*Array<Interceptor>(n) { Tail }) }
+        val work = intArrayOf(1, 3, 5).associateWith { n -> chain(*Array<Interceptor>(n) { Counting() }) }
         println("D18 B/call (${System.getProperty("java.vm.name")} ${jit()}): tail $tail, work-after $work")
         for ((n, bytes) in tail) assertTrue(bytes <= RESULT_BYTES, "$n tail layers: $bytes B, more than the one result")
         for ((n, bytes) in work) assertTrue(bytes <= RESULT_BYTES + n * FRAME_BOUND, "$n work-after layers: $bytes B")

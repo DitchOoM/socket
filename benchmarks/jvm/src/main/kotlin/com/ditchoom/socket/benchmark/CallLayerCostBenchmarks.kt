@@ -3,12 +3,12 @@
 package com.ditchoom.socket.benchmark
 
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.call.Around
-import com.ditchoom.sansio.call.Arounds
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallId
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Resume
@@ -27,9 +27,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.jvm.JvmInline
 
-// What an Around layer costs per call. "class" is the shipped CallResult (a sealed class: a pass-through layer is a
+// What an Interceptor layer costs per call. "class" is the shipped CallResult (a sealed class: a pass-through layer is a
 // tail call); "value" is the @JvmInline value class it replaced, kept here as the baseline (the Val* types: the same
-// Around/Attempt/Layer shapes, only the result type differs). "tail" layers end in the rest of the chain; "work"
+// Interceptor/Attempt/Layer shapes, only the result type differs). "tail" layers end in the rest of the chain; "work"
 // layers do something after it. answer=unit answers the shared success of Unit (no holder in the "class" arm).
 // Run from the JMH jar with -prof gc; B/op is gc.alloc.rate.norm.
 
@@ -65,8 +65,8 @@ private value class ValResult<out T>(
     }
 }
 
-private interface ValAround {
-    suspend fun <R> around(
+private interface ValInterceptor {
+    suspend fun <R> intercept(
         call: CallInfo,
         attempt: ValAttempt<R>,
     ): ValResult<R>
@@ -79,27 +79,27 @@ private interface ValAttempt<out R> {
 }
 
 private class ValLayer<R>(
-    private val around: ValAround,
+    private val interceptor: ValInterceptor,
     private val call: CallInfo,
     private val next: ValAttempt<R>,
     private val terminal: ValAttempt<R>,
 ) : ValAttempt<R> {
-    override suspend fun run(): ValResult<R> = around.around(call, next)
+    override suspend fun run(): ValResult<R> = interceptor.intercept(call, next)
 
     override fun repeat(why: Failure): Repeat = terminal.repeat(why)
 }
 
-private object ValTail : ValAround {
-    override suspend fun <R> around(
+private object ValTail : ValInterceptor {
+    override suspend fun <R> intercept(
         call: CallInfo,
         attempt: ValAttempt<R>,
     ): ValResult<R> = attempt.run()
 }
 
-private class ValCounting : ValAround {
+private class ValCounting : ValInterceptor {
     var answered = 0L
 
-    override suspend fun <R> around(
+    override suspend fun <R> intercept(
         call: CallInfo,
         attempt: ValAttempt<R>,
     ): ValResult<R> {
@@ -111,17 +111,17 @@ private class ValCounting : ValAround {
 
 // ── the shipped class's interceptors ────────────────────────────────────────────────────────────────────
 
-private object Tail : Around {
-    override suspend fun <R> around(
+private object Tail : Interceptor {
+    override suspend fun <R> intercept(
         call: CallInfo,
         attempt: Attempt<R>,
     ): CallResult<R> = attempt.run()
 }
 
-private class Counting : Around {
+private class Counting : Interceptor {
     var answered = 0L
 
-    override suspend fun <R> around(
+    override suspend fun <R> intercept(
         call: CallInfo,
         attempt: Attempt<R>,
     ): CallResult<R> {
@@ -195,12 +195,12 @@ open class CallLayerCostBenchmarks {
     fun setup() {
         exchange = Exchange(answer == "unit")
         if (shape == "class") {
-            val arounds = List(layers) { if (layerKind == "tail") Tail else Counting() }
+            val interceptors = List(layers) { if (layerKind == "tail") Tail else Counting() }
             boundShipped =
-                if (arounds.isEmpty()) {
-                    Arounds.None.wrap(exchange, exchange.shipped)
+                if (interceptors.isEmpty()) {
+                    Interceptors.None.wrap(exchange, exchange.shipped)
                 } else {
-                    Arounds.of(arounds[0], *arounds.drop(1).toTypedArray()).wrap(exchange, exchange.shipped)
+                    Interceptors.of(interceptors[0], *interceptors.drop(1).toTypedArray()).wrap(exchange, exchange.shipped)
                 }
         } else {
             var inner: ValAttempt<Any> = exchange.value

@@ -9,8 +9,8 @@ import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.Transport
-import com.ditchoom.sansio.call.Around
-import com.ditchoom.sansio.call.Arounds
+import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Step
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +36,7 @@ public annotation class HttpBindingApi
  *
  * ```
  * val http = Http(ClientSocket.transport(443, "users.example.com", TransportConfig(tls = true)), Authority("users.example.com"), BufferFactory.Default)
- * val api = UserApi(http.around(retry(RetryPolicy.Default, http.clock)), json = Json)
+ * val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
  * ```
  *
  * A call succeeds only with its response whole: every byte of its `Content-Length`, or its last chunk. The exception is a
@@ -45,17 +45,25 @@ public annotation class HttpBindingApi
  * Linux it succeeds only when the server ended it with `close_notify`, and fails [End.Lost] (`EndUnconfirmed`) otherwise; on Apple and Node,
  * whose TLS does not tell, it looks whole there too. Check such content yourself.
  *
- * A value: [around] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
+ * A value: [intercept] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
  * connections are pumped on [HttpSettings.dispatcher]. [close] ends every connection; a call after it fails
  * [End.WeClosed], and an error body not yet read is released.
  */
 @ExperimentalHttpApi
 public class Http internal constructor(
     internal val core: HttpCore,
-    private val layers: List<Around>,
+    private val layers: List<Interceptor>,
     internal val steps: Array<Step<FieldsWriter>>,
 ) {
-    internal val arounds: Arounds = if (layers.isEmpty()) Arounds.None else Arounds.of(layers[0], *layers.drop(1).toTypedArray())
+    internal val interceptors: Interceptors =
+        if (layers.isEmpty()) {
+            Interceptors.None
+        } else {
+            Interceptors.of(
+                layers[0],
+                *layers.drop(1).toTypedArray(),
+            )
+        }
     private val spare = AtomicReference(emptyArray<Exchange>())
 
     /** Where every buffer of this client comes from: what an error body's [body] decodes into. */
@@ -64,8 +72,8 @@ public class Http internal constructor(
     /** The transport's clock, the one `retry` should wait on. */
     public val clock: com.ditchoom.sansio.Clock get() = core.pool.clock
 
-    /** This client with [around] outside every interceptor it has: `http.around(a).around(b)` runs `b` first. */
-    public fun around(around: Around): Http = Http(core, listOf(around) + layers, steps)
+    /** This client with [intercept] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
+    public fun intercept(interceptor: Interceptor): Http = Http(core, listOf(interceptor) + layers, steps)
 
     /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
     public fun step(step: Step<FieldsWriter>): Http = Http(core, layers, steps + step)

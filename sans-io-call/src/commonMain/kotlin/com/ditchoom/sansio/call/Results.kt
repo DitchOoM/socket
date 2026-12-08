@@ -7,12 +7,12 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * One call's answer as an [Around] sees it: a value of type [T], or the [Failure] that says why there is none. The
+ * One call's answer as an [Interceptor] sees it: a value of type [T], or the [Failure] that says why there is none. The
  * caller gets it as an [Outcome] ([outcome]). Reading a failure here leaves its evidence with the caller's outcome, so
  * every layer may look. Branch with [fold]; build one with [ok] or [failed].
  *
  * Cost: one 16 B holder per answer (none for a success of `Unit` or `null`). It is a class, not a value class, so a
- * suspend function returning it is a tail call: an [Around] that ends in the rest of the chain adds no frame.
+ * suspend function returning it is a tail call: an [Interceptor] that ends in the rest of the chain adds no frame.
  */
 @ExperimentalSansIoApi
 public sealed class CallResult<out T> {

@@ -9,7 +9,7 @@ plugins {
 }
 
 // :sans-io-call (com.ditchoom:sans-io-call, package com.ditchoom.sansio.call): what every protocol client shares on top
-// of the pure contract, and the part that needs kotlinx-coroutines: CallResult, the Around interceptor chain, retry with
+// of the pure contract, and the part that needs kotlinx-coroutines: CallResult, the Interceptor chain, retry with
 // a budget, Resume, typed streams and SessionStates (a StateFlow). Versioned with sans-io. Everything public is
 // @ExperimentalSansIoApi until the 1.0 bar.
 

@@ -6,13 +6,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
-class AroundsTest {
+class InterceptorsTest {
     /** Records entry and exit around the rest of the chain. */
     private class Named(
         private val name: String,
         private val log: StringBuilder,
-    ) : Around {
-        override suspend fun <R> around(
+    ) : Interceptor {
+        override suspend fun <R> intercept(
             call: CallInfo,
             attempt: Attempt<R>,
         ): CallResult<R> {
@@ -24,8 +24,8 @@ class AroundsTest {
     }
 
     /** Refuses without running the rest. */
-    private object Breaker : Around {
-        override suspend fun <R> around(
+    private object Breaker : Interceptor {
+        override suspend fun <R> intercept(
             call: CallInfo,
             attempt: Attempt<R>,
         ): CallResult<R> = CallResult.failed(Busy(BusyKind.Queue))
@@ -35,13 +35,13 @@ class AroundsTest {
 
     @Test
     fun noInterceptorIsTheAttemptItself() {
-        assertSame<Attempt<*>>(call, Arounds.None.wrap(call, call))
+        assertSame<Attempt<*>>(call, Interceptors.None.wrap(call, call))
     }
 
     @Test
     fun interceptorsRunOutermostFirstAndTheBoundAttemptRunsPerCall() {
         val log = StringBuilder()
-        val bound = Arounds.of(Named("a", log), Named("b", log)).then(Named("c", log)).wrap(call, call)
+        val bound = Interceptors.of(Named("a", log), Named("b", log)).then(Named("c", log)).wrap(call, call)
         assertEquals("ok echo", Started { bound.run() }.value.fold({ "ok $it" }, { "failed" }))
         assertEquals("a>b>c><c<b<a", log.toString())
         log.clear()
@@ -53,7 +53,7 @@ class AroundsTest {
 
     @Test
     fun anInterceptorThatKnowsNothingOfTheProtocolAnswersAFailureOfItsOwn() {
-        val bound = Arounds.of(Breaker).wrap(call, call)
+        val bound = Interceptors.of(Breaker).wrap(call, call)
         val failure = Started { bound.run() }.value.fold({ error("ran") }, { it })
         assertEquals(BusyKind.Queue, (failure as Busy).what)
         assertEquals(0, call.runs)

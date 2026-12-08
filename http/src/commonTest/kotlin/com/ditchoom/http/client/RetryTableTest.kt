@@ -6,10 +6,10 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
-import com.ditchoom.sansio.call.Around
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,10 +83,10 @@ class RetryTableTest {
         )
 
     /** Counts the attempts under the retry. */
-    private class Counting : Around {
+    private class Counting : Interceptor {
         var attempts = 0
 
-        override suspend fun <R> around(
+        override suspend fun <R> intercept(
             call: CallInfo,
             attempt: Attempt<R>,
         ): CallResult<R> {
@@ -106,7 +106,7 @@ class RetryTableTest {
             o.open()
         }
         val counting = Counting()
-        val http = o.http.around(counting).around(retry(RetryPolicy.Default.withJitter(0.0), o.clock))
+        val http = o.http.intercept(counting).intercept(retry(RetryPolicy.Default.withJitter(0.0), o.clock))
         val call =
             async {
                 val ex = http.begin(route)

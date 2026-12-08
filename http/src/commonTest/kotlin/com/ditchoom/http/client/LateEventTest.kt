@@ -7,10 +7,10 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
-import com.ditchoom.sansio.call.Around
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -36,10 +36,10 @@ import kotlin.test.fail
 @OptIn(ExperimentalCoroutinesApi::class)
 class LateEventTest {
     /** Runs the attempt until the test cancels [first], and once more when it did. */
-    private class RunsAgain : Around {
+    private class RunsAgain : Interceptor {
         val first = Job()
 
-        override suspend fun <R> around(
+        override suspend fun <R> intercept(
             call: CallInfo,
             attempt: Attempt<R>,
         ): CallResult<R> =
@@ -97,7 +97,7 @@ class LateEventTest {
         val got = StringBuilder()
         val call =
             async {
-                val ex = o.http.around(again).begin(Origin.GET)
+                val ex = o.http.intercept(again).begin(Origin.GET)
                 ex.path("/")
                 takes.from(ex, got)
             }
@@ -144,7 +144,7 @@ class LateEventTest {
             val again = RunsAgain()
             val call =
                 async {
-                    val ex = o.http.around(again).begin(Origin.POST)
+                    val ex = o.http.intercept(again).begin(Origin.POST)
                     ex.path("/")
                     ex.body(Bodies.PlainText, "the content")
                     ex.receive(Bodies.Text)
@@ -164,8 +164,8 @@ class LateEventTest {
         runTest {
             val o = Origin()
             val twice =
-                object : Around {
-                    override suspend fun <R> around(
+                object : Interceptor {
+                    override suspend fun <R> intercept(
                         call: CallInfo,
                         attempt: Attempt<R>,
                     ): CallResult<R> {
@@ -177,7 +177,7 @@ class LateEventTest {
                 }
             val call =
                 async {
-                    val ex = o.http.around(twice).begin(Origin.GET)
+                    val ex = o.http.intercept(twice).begin(Origin.GET)
                     ex.path("/")
                     ex.receive(Bodies.Text)
                 }

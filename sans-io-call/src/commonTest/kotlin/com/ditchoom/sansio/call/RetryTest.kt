@@ -34,7 +34,7 @@ class RetryTest {
     @Test
     fun aSafeCallIsRetriedAfterADoublingWaitOnTheGivenClock() {
         val c = call(ReplaySafety.Safe, busy(), busy())
-        val bound = Arounds.of(retry(noJitter, clock)).wrap(c, c)
+        val bound = Interceptors.of(retry(noJitter, clock)).wrap(c, c)
         val run = Started { bound.run() }
         assertEquals(1, c.runs)
         clock.advance(100.milliseconds.inWholeNanoseconds - 1)
@@ -53,12 +53,12 @@ class RetryTest {
         val unsafe = call(ReplaySafety.Unsafe, busy())
         assertEquals(
             "failed ${EchoUnavailable.Busy}",
-            describe(Started { Arounds.of(retry(noJitter, clock)).wrap(unsafe, unsafe).run() }.value),
+            describe(Started { Interceptors.of(retry(noJitter, clock)).wrap(unsafe, unsafe).run() }.value),
         )
         assertEquals(1, unsafe.runs)
 
         val notProcessed = call(ReplaySafety.Unsafe, EchoUnavailable.NotProcessed)
-        val run = Started { Arounds.of(retry(noJitter, clock)).wrap(notProcessed, notProcessed).run() }
+        val run = Started { Interceptors.of(retry(noJitter, clock)).wrap(notProcessed, notProcessed).run() }
         clock.advance(100.milliseconds.inWholeNanoseconds)
         assertEquals("ok echo", describe(run.value))
         assertEquals(2, notProcessed.runs)
@@ -67,11 +67,11 @@ class RetryTest {
     @Test
     fun goneAndNeverThisAreNeverRetried() {
         val gone = call(ReplaySafety.Safe, End.WeFinished)
-        assertEquals("failed ${End.WeFinished}", describe(Started { Arounds.of(retry(noJitter, clock)).wrap(gone, gone).run() }.value))
+        assertEquals("failed ${End.WeFinished}", describe(Started { Interceptors.of(retry(noJitter, clock)).wrap(gone, gone).run() }.value))
         val never = call(ReplaySafety.Safe, EchoRejected.TooLarge)
         assertEquals(
             "failed ${EchoRejected.TooLarge}",
-            describe(Started { Arounds.of(retry(noJitter, clock)).wrap(never, never).run() }.value),
+            describe(Started { Interceptors.of(retry(noJitter, clock)).wrap(never, never).run() }.value),
         )
         assertEquals(1, gone.runs + never.runs - 1)
     }
@@ -84,7 +84,7 @@ class RetryTest {
             replay: ReplaySafety,
         ): Boolean {
             val c = call(replay, failure)
-            val run = Started { Arounds.of(retry(noJitter, clock)).wrap(c, c).run() }
+            val run = Started { Interceptors.of(retry(noJitter, clock)).wrap(c, c).run() }
             clock.advance(1.seconds.inWholeNanoseconds)
             check(run.result != null)
             return c.runs > 1
@@ -121,7 +121,7 @@ class RetryTest {
 
                 override fun repeat(why: Failure): Repeat = Repeat.Always
             }
-        val run = Started { Arounds.of(retry(noJitter.withAttempts(3), clock)).wrap(violating, violating).run() }
+        val run = Started { Interceptors.of(retry(noJitter.withAttempts(3), clock)).wrap(violating, violating).run() }
         repeat(2) { clock.advance(10.seconds.inWholeNanoseconds) }
         assertEquals(8L, kept.limits.totalBytes - kept.remaining(), "three failures made, one answered")
         val read = run.value.outcome().fold({ "" }, { (it as Wrong).evidence.decodeToString() })
@@ -132,7 +132,7 @@ class RetryTest {
     @Test
     fun pastTheAttemptsTheLastFailureIsTheAnswer() {
         val c = call(ReplaySafety.Safe, busy(), busy(), busy())
-        val run = Started { Arounds.of(retry(noJitter.withAttempts(2), clock)).wrap(c, c).run() }
+        val run = Started { Interceptors.of(retry(noJitter.withAttempts(2), clock)).wrap(c, c).run() }
         clock.advance(1.seconds.inWholeNanoseconds)
         assertEquals("failed ${EchoUnavailable.Busy}", describe(run.value))
         assertEquals(2, c.runs)
@@ -141,13 +141,13 @@ class RetryTest {
     @Test
     fun pastTheBudgetTheCallFailsRetryBudgetSpent() {
         val tight = noJitter.withBudget(RetryBudget.Default.withPercent(0).withMinimum(1))
-        val around = retry(tight, clock)
+        val interceptor = retry(tight, clock)
         val first = call(ReplaySafety.Safe, busy())
-        val run = Started { Arounds.of(around).wrap(first, first).run() }
+        val run = Started { Interceptors.of(interceptor).wrap(first, first).run() }
         clock.advance(100.milliseconds.inWholeNanoseconds)
         assertEquals("ok echo", describe(run.value), "the minimum allows one retry")
         val second = call(ReplaySafety.Safe, busy())
-        val refused = Started { Arounds.of(around).wrap(second, second).run() }.value
+        val refused = Started { Interceptors.of(interceptor).wrap(second, second).run() }.value
         assertEquals("failed $RetryBudgetSpent", describe(refused))
         assertTrue(refused.fold({ false }, { it is Unavailable }))
         assertEquals(1, second.runs)
@@ -179,7 +179,7 @@ class RetryTest {
         fun firstWait(id: Long): Long {
             val clock = VirtualClock()
             val c = EchoCall(CallId(id), ReplaySafety.Safe).also { it.answers = ArrayDeque(listOf(CallResult.failed(busy()))) }
-            val run = Started { Arounds.of(retry(RetryPolicy.Default.withBackoff(1.seconds, 1.seconds), clock)).wrap(c, c).run() }
+            val run = Started { Interceptors.of(retry(RetryPolicy.Default.withBackoff(1.seconds, 1.seconds), clock)).wrap(c, c).run() }
             var waited = 0L
             while (run.result == null) {
                 clock.advance(1.milliseconds.inWholeNanoseconds)
