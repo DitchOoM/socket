@@ -38,7 +38,7 @@ internal class SeatClientToServerSocket(
                 verdict = AttemptVerdict::of,
                 close = {
                     it.close()
-                    it.channel.close()
+                    it.nio.close()
                 },
             ) { candidate ->
                 val channel = openSocketChannel()
@@ -59,7 +59,7 @@ internal class SeatClientToServerSocket(
             config.tls?.let { initTls(hostname, port, it, timeout) }
         } catch (e: Throwable) {
             won.close()
-            won.channel.close()
+            won.nio.close()
             throw e
         }
     }

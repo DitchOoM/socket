@@ -616,17 +616,27 @@ kotlin {
                 implementation(kotlin("test"))
             }
         }
-        val commonJvmMain by creating {
+        // The TCP seat's loop-side logic (read state, gathers, deadlines, send cost), written once for the targets that run an
+        // owned loop: JVM, Android and Linux. Not commonMain: Apple and the JS targets have no such loop. Its OS seam
+        // (ChannelRead, Writev, ThreadMark) has one actual per target: NIO in commonJvmMain, none yet on Linux.
+        val seatShared by creating {
             dependsOn(commonMain.get())
-            // The owned selector loop the JVM TCP seat runs on; JVM and Android only (no js/wasm/native here).
+            // The owned loop the seat runs on (JVM and Android: NIO's selector; Linux: epoll).
             dependencies { implementation(project(":socket-loop")) }
+        }
+        val commonJvmMain by creating {
+            dependsOn(seatShared)
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
         // Tests for the resolvers that block a thread (JVM, Linux, Apple), shared by those test source sets.
         val blockingResolverTestDir = file("src/blockingResolverTest/kotlin")
-        val commonJvmTest by creating {
+        // The seat logic's tests that need no thread, socket or JVM: they run wherever the seat does (JVM, Android, Linux).
+        val seatSharedTest by creating {
             dependsOn(commonTest.get())
+        }
+        val commonJvmTest by creating {
+            dependsOn(seatSharedTest)
             kotlin.srcDir(blockingResolverTestDir)
         }
         jvmTest.get().dependsOn(commonJvmTest)
@@ -674,6 +684,7 @@ kotlin {
         // to downstream modules that depend on project(":") (e.g. :socket-quic-quiche).
         if (linuxTargets) {
             val linuxMain by getting {
+                dependsOn(seatShared)
                 kotlin.srcDir(posixNativeImplDir)
                 kotlin.srcDir(generateIoUring)
                 dependencies {
@@ -681,6 +692,7 @@ kotlin {
                 }
             }
             named("linuxTest") {
+                dependsOn(seatSharedTest)
                 kotlin.srcDir(generateIoUringTest)
                 kotlin.srcDir(blockingResolverTestDir)
                 kotlin.srcDir(posixNativeTestDir)

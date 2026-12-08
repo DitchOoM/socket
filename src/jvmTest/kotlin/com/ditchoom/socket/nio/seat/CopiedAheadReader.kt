@@ -52,7 +52,7 @@ internal class CopiedAheadReader(
                 is State.Waiting -> throw ConcurrentRead()
                 State.IdleArmed, State.IdleUnarmed -> {
                     val buffer = buffers.take()
-                    if (channel.read(byteBufferOf(buffer)) > 0) return buffer.also { it.resetForRead() }
+                    if (channel.read(buffer) > 0) return buffer.also { it.resetForRead() }
                     buffers.giveBack(buffer)
                     suspendCancellableCoroutine { park(it) }
                 }
@@ -86,7 +86,7 @@ internal class CopiedAheadReader(
             when (val now = state.get()) {
                 is State.Waiting -> {
                     val buffer = buffers.take()
-                    if (channel.read(byteBufferOf(buffer)) == 0) {
+                    if (channel.read(buffer) == 0) {
                         buffers.giveBack(buffer)
                         return true
                     }

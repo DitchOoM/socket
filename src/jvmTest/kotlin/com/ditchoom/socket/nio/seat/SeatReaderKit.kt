@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.managed
 import kotlinx.coroutines.CoroutineDispatcher
-import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
@@ -21,12 +20,12 @@ internal class ScriptedChannel : ChannelRead {
         sent.addAndGet(chunks)
     }
 
-    override fun read(into: ByteBuffer): Int {
+    override fun read(into: PlatformBuffer): Int {
         while (true) {
             val next = taken.get()
             if (next >= sent.get()) return 0
             if (taken.compareAndSet(next, next + 1)) {
-                into.put((next + 1).toByte())
+                into.nioBytes().put((next + 1).toByte())
                 return 1
             }
         }

@@ -1,10 +1,8 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.PlatformIOException
 import com.ditchoom.socket.io.NotNow
-import com.ditchoom.socket.nio.jvmBytes
-import com.ditchoom.socket.wrapJvmException
-import java.io.IOException
 
 /** The seat's [channel], read into buffers from [buffers], by whoever the read state says may read it. */
 internal class ChannelChunks(
@@ -16,10 +14,10 @@ internal class ChannelChunks(
         val buffer = buffers.take()
         val n =
             try {
-                channel.read(buffer.jvmBytes)
-            } catch (e: IOException) {
+                channel.read(buffer)
+            } catch (e: PlatformIOException) {
                 buffers.giveBack(buffer)
-                return ReadState.Failed(wrapJvmException(e))
+                return ReadState.Failed(e)
             }
         if (n > 0) {
             buffer.resetForRead()

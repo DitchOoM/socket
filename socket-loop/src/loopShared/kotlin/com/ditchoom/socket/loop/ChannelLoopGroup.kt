@@ -1,7 +1,9 @@
 package com.ditchoom.socket.loop
 
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReferenceArray
+import kotlin.concurrent.atomics.AtomicArray
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.fetchAndIncrement
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /**
  * [size] loops, each one owned platform thread, handed out round-robin and started on first use. A loop that stopped is
@@ -15,25 +17,21 @@ class ChannelLoopGroup internal constructor(
 ) {
     constructor(size: Int, prefix: String) : this(size, prefix, { ChannelLoop(it) })
 
-    private val loops = AtomicReferenceArray<Slot2>(size.coerceIn(1, MAX_LOOPS))
-    private val next = AtomicInteger()
-    private val made = AtomicInteger()
-
-    init {
-        for (i in 0 until loops.length()) loops.set(i, Slot2.Empty)
-    }
+    private val loops = AtomicArray<Slot2>(size.coerceIn(1, MAX_LOOPS)) { Slot2.Empty }
+    private val next = AtomicInt(0)
+    private val made = AtomicInt(0)
 
     /** How many loops the group spreads over. */
-    val size: Int get() = loops.length()
+    val size: Int get() = loops.size
 
     fun next(): ChannelLoop {
         // Masked, not floorMod: Math.floorMod(int, int) arrived in Android API 24.
-        val index = (next.getAndIncrement() and Int.MAX_VALUE) % loops.length()
+        val index = (next.fetchAndIncrement() and Int.MAX_VALUE) % loops.size
         while (true) {
-            val seen = loops.get(index)
+            val seen = loops.loadAt(index)
             if (seen is Slot2.Started && seen.loop.isRunning) return seen.loop
-            val fresh = make("$prefix-${made.incrementAndGet()}")
-            if (loops.compareAndSet(index, seen, Slot2.Started(fresh))) {
+            val fresh = make("$prefix-${made.incrementAndFetch()}")
+            if (loops.compareAndSetAt(index, seen, Slot2.Started(fresh))) {
                 fresh.start()
                 return fresh
             }
@@ -58,8 +56,12 @@ class ChannelLoopGroup internal constructor(
         private const val DEFAULT_MAX_LOOPS = 4
 
         /** `availableProcessors / 2` loops, between 1 and 4; `-Dsocket.loop.threads=N` overrides it (1..16). */
-        fun defaultSize(): Int =
-            System.getProperty("socket.loop.threads")?.toIntOrNull()
-                ?: (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, DEFAULT_MAX_LOOPS)
+        fun defaultSize(): Int {
+            val byCores = (hostProcessors() / 2).coerceIn(1, DEFAULT_MAX_LOOPS)
+            return when (val set = hostSetting("socket.loop.threads")) {
+                is HostSetting.Set -> set.value.toIntOrNull() ?: byCores
+                HostSetting.Unset -> byCores
+            }
+        }
     }
 }

@@ -107,8 +107,8 @@ class ChannelLoopTests {
         val second = pipe()
         val gone = Recorder()
         val next = Recorder()
-        var firstKey: SelectionKey? = null
-        var secondKey: SelectionKey? = null
+        var firstKey: SeatKey? = null
+        var secondKey: SeatKey? = null
         onLoop { firstKey = it.attach(first.source(), SelectionKey.OP_READ, gone) }
         onLoop {
             it.detach(firstKey!!)
