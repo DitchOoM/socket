@@ -97,6 +97,7 @@ internal class ByteStreamLink(
         if (!pending.hasRemaining()) {
             val read =
                 try {
+                    @Suppress("DEPRECATION")
                     stream.read(Duration.INFINITE)
                 } catch (e: CancellationException) {
                     throw e

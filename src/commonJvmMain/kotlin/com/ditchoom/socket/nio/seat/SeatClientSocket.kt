@@ -7,16 +7,26 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ReadBufferSource
+import com.ditchoom.socket.ScopedReads
+import com.ditchoom.socket.ScopedSends
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.io.ChunkReads
+import com.ditchoom.socket.io.NotNow
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.WriteRoute
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.moveInto
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
 import com.ditchoom.socket.offTheAndroidMainThread
+import com.ditchoom.socket.onAndroidMainThread
 import com.ditchoom.socket.translateRead
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +41,7 @@ import kotlin.time.Duration
  * while the channel can take it, waiting on a loop when it cannot. The JVM's `allocate()` hands one out when
  * [jvmTcpTransport] is [JvmTcpTransport.OwnedLoop].
  */
+@OptIn(InternalSocketApi::class)
 internal abstract class SeatClientSocket(
     config: TransportConfig,
 ) : ByteBufferClientSocket<SocketChannel>(config) {
@@ -48,12 +59,12 @@ internal abstract class SeatClientSocket(
      *
      * Under TLS no read buffer leaves the library (TLS copies the ciphertext out and the seat keeps what it did not take),
      * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A plain seat's
-     * buffers go to the caller, who frees them with `freeNativeMemory()`, so they keep their handle.
+     * buffers are as its reads need them ([PlainChunks]).
      */
     protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), readChunk)
 
     /** Where a plain seat's reads take a buffer (see [tlsChunks]). */
-    protected fun plainChunks(): ChunkSource = HandleChunks(seatReads(), readChunk)
+    protected fun plainChunks(): ChunkSource = PlainChunks(seatReads(), readChunk)
 
     private fun seatReads() = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
 
@@ -64,13 +75,76 @@ internal abstract class SeatClientSocket(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    final override val scopedReads = ScopedReads(SeatChunks())
+
+    final override val scopedSends = ScopedSends(SeatWrites(), scopedReads)
+
+    private val endOfStream = ::eof
+
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult =
         offTheAndroidMainThread(onAbandoned = { it.freeIfData() }) { translateRead { readRaw(deadline) } }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (!isOpen) throw SocketClosedException.General("Socket is closed.")
         tlsHandler?.let { return it.unwrap(deadline) }
-        return readMutex.withLock { awaitBytes(deadline) }
+        return readMutex.withLock {
+            seat.chunks.readFor(Whose.Callers)
+            seat.chunks.owned(awaitBytes(deadline))
+        }
+    }
+
+    /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
+    private inner class SeatChunks : ChunkReads {
+        override fun now(): Any {
+            if (!isOpen) return SocketClosedException.General("Socket is closed.")
+            if (tlsHandler != null || onAndroidMainThread() || !readMutex.tryLock()) return NotNow
+            try {
+                seat.chunks.readFor(Whose.Librarys)
+                return seat.reader.readNow(endOfStream)
+            } finally {
+                readMutex.unlock()
+            }
+        }
+
+        override suspend fun next(deadline: Duration): ReadResult =
+            if (tlsHandler != null) {
+                readOwned(deadline)
+            } else {
+                offTheAndroidMainThread(onAbandoned = ::abandoned) { translateRead { lendable(deadline) } }
+            }
+
+        private suspend fun lendable(deadline: Duration): ReadBuffer {
+            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            return readMutex.withLock {
+                seat.chunks.readFor(Whose.Librarys)
+                awaitBytes(deadline)
+            }
+        }
+
+        private fun abandoned(read: ReadResult) {
+            if (read is ReadResult.Data) giveBack(read.buffer)
+        }
+
+        override fun giveBack(bytes: ReadBuffer) =
+            if (tlsHandler == null && bytes is PlatformBuffer) seat.chunks.giveBack(bytes) else bytes.freeIfNeeded()
+    }
+
+    /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
+    private inner class SeatWrites : WriteRoute {
+        private val inOrder = OrderedWrites(this@SeatClientSocket::write)
+
+        override fun now(bytes: ReadBuffer): Any {
+            if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow
+            val jvm = bytes.unwrapFully()
+            return if (jvm is BaseJvmBuffer) seat.writer.writeNow(jvm) else NotNow
+        }
+
+        override suspend fun write(
+            bytes: ReadBuffer,
+            deadline: Duration,
+        ) = inOrder.write(bytes, deadline)
     }
 
     /** A deadline abandons only the wait: what the loop reads meanwhile is the next read's. */

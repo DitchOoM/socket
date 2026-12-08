@@ -7,6 +7,8 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals
@@ -19,6 +21,7 @@ import kotlin.time.Duration
  * Enqueue server responses via [enqueueRead] / [enqueueReadBytes] and
  * inspect client writes via [writtenBuffers].
  */
+@OptIn(InternalSocketApi::class)
 class MockClientToServerSocket(
     private val config: TransportConfig = TransportConfig(),
 ) : ClientToServerSocket {
@@ -61,7 +64,12 @@ class MockClientToServerSocket(
     override val readPolicy: ReadPolicy get() = config.readPolicy
     override val writePolicy: WritePolicy get() = config.writePolicy
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult =
         translateRead {
             if (!open) throw SocketClosedException.General("Mock socket is closed")
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
@@ -82,6 +90,7 @@ class MockClientToServerSocket(
     }
 
     override suspend fun close() {
+        scopedReads.close()
         open = false
         readQueue.close()
     }

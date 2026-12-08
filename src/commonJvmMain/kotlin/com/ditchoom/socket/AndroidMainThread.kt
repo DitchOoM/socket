@@ -15,6 +15,8 @@ internal val androidMainThread: Thread? =
         looperClass.getMethod("getThread").invoke(mainLooper) as Thread
     }.getOrNull()
 
+internal fun onAndroidMainThread(): Boolean = androidMainThread != null && Thread.currentThread() === androidMainThread
+
 /**
  * Runs [block] on [Dispatchers.IO] when called on the Android main thread, and in place otherwise.
  *
@@ -33,7 +35,7 @@ internal suspend inline fun <T> offTheAndroidMainThread(
     crossinline onAbandoned: (T) -> Unit = {},
     crossinline block: suspend () -> T,
 ): T {
-    if (androidMainThread == null || Thread.currentThread() !== androidMainThread) return block()
+    if (!onAndroidMainThread()) return block()
     var produced: Result<T>? = null
     try {
         return withContext(Dispatchers.IO) { block().also { produced = Result.success(it) } }

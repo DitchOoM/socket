@@ -7,12 +7,17 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.LocalStall
+import com.ditchoom.socket.ScopedReads
+import com.ditchoom.socket.ScopedSends
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WithinDeadline
+import com.ditchoom.socket.io.OneWriteAtATime
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.nio.util.readBlocking
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
 import com.ditchoom.socket.nio.util.writeBlocking
@@ -42,6 +47,7 @@ import kotlin.time.Duration
  * deadline through an orphaned background read (RFC §3.2); a bounded write that times out closes the socket.
  * Non-blocking NIO runs on the owned loops instead (`SeatClientSocket`).
  */
+@OptIn(InternalSocketApi::class)
 internal abstract class BaseClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : ByteBufferClientSocket<SocketChannel>(config) {
@@ -86,7 +92,15 @@ internal abstract class BaseClientSocket(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    @InternalSocketApi
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+
+    @InternalSocketApi
+    override val scopedSends = ScopedSends(OneWriteAtATime(::write), scopedReads)
+
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult =
         offTheAndroidMainThread(onAbandoned = { it.freeIfData() }) { translateRead { readRaw(deadline) } }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer {

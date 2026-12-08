@@ -2,6 +2,7 @@ package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.LocalStall
+import com.ditchoom.socket.io.NotNow
 import com.ditchoom.socket.nio.jvmBytes
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
@@ -46,6 +47,9 @@ internal class SeatReader(
     private var limit: Duration = Duration.INFINITE
     private var waitDue = 0L
 
+    /** Whether a [readNow] just found the channel empty: the read after it waits at once, and does not ask the channel again. */
+    private var looked = Looked.NotYet
+
     /** [read] within [timeout]: a wait that outlasts it throws [ReadDeadlineExpired]. */
     suspend fun read(
         timeout: Duration,
@@ -72,6 +76,10 @@ internal class SeatReader(
      */
     private suspend fun readLoop(eof: () -> Throwable): PlatformBuffer {
         currentCoroutineContext().ensureActive()
+        if (looked == Looked.FoundNothing) {
+            looked = Looked.NotYet
+            awaitLoop()
+        }
         while (true) {
             when (val now = state.get()) {
                 is ReadState.Ahead -> {
@@ -86,6 +94,51 @@ internal class SeatReader(
                 is ReadState.Waiting -> throw ConcurrentRead()
             }
         }
+    }
+
+    /** Reader only: the bytes there now; [NotNow] when a [read] must wait for them; or the failure, or [eof], it would throw. */
+    fun readNow(eof: () -> Throwable): Any {
+        looked = Looked.NotYet
+        while (true) {
+            when (val now = state.get()) {
+                is ReadState.Ahead -> {
+                    val bytes = slot.buffer
+                    if (state.compareAndSet(now, now.then)) return bytes
+                }
+                is ReadState.Idle -> {
+                    val got = readChannel()
+                    if (got !== Moved) return got
+                }
+                ReadState.Abandoned -> return NotNow
+                ReadState.Finished -> return eof()
+                is ReadState.Failed -> return now.cause
+                is ReadState.Waiting -> return ConcurrentRead()
+            }
+        }
+    }
+
+    /** One look at the channel: its bytes, [NotNow] when it had none, or [Moved] once its end moved the state. */
+    private fun readChannel(): Any {
+        val buffer = buffers.take()
+        val n =
+            try {
+                channel.read(buffer.jvmBytes)
+            } catch (e: IOException) {
+                buffers.giveBack(buffer)
+                end(ReadState.Failed(wrapJvmException(e)))
+                return Moved
+            }
+        if (n > 0) {
+            buffer.resetForRead()
+            return buffer
+        }
+        buffers.giveBack(buffer)
+        if (n < 0) {
+            end(ReadState.Finished)
+            return Moved
+        }
+        looked = Looked.FoundNothing
+        return NotNow
     }
 
     /** Bytes read now, or null once the state moved (the stream ended, or the reader waited): the caller looks again. */

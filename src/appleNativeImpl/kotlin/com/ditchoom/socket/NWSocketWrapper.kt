@@ -8,6 +8,8 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.socket.nwhelpers.SocketErrorTypePosix
@@ -41,7 +43,7 @@ import kotlin.time.Duration
  * Read operations return [ReadBuffer] backed by NSData without copying data.
  * Write operations pass NSData directly to Network.framework without copying.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TransportConfig = TransportConfig(),
@@ -98,7 +100,15 @@ open class NWSocketWrapper(
             nw_helper_remote_port(it).toInt()
         } ?: -1
 
-    override suspend fun read(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    @InternalSocketApi
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+
+    @InternalSocketApi
+    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     /**
      * Zero-copy read operation (RFC §3.2 orphaned-read single-flight). Returns a buffer backed by
@@ -267,6 +277,7 @@ open class NWSocketWrapper(
     }
 
     override suspend fun close() {
+        scopedReads.close()
         closeInternal()
         packerCell.value?.close(SocketClosedException.General("Socket is closed"))
     }

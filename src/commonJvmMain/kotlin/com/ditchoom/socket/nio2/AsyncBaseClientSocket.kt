@@ -9,6 +9,11 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.ScopedReads
+import com.ditchoom.socket.ScopedSends
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
@@ -35,6 +40,7 @@ import java.nio.channels.CompletionHandler
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
+@OptIn(InternalSocketApi::class)
 abstract class AsyncBaseClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : ByteBufferClientSocket<AsynchronousSocketChannel>(config) {
@@ -144,7 +150,15 @@ abstract class AsyncBaseClientSocket(
 
     override suspend fun remotePort() = socket.assignedPort(remote = true)
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    @InternalSocketApi
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+
+    @InternalSocketApi
+    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult =
         offTheAndroidMainThread(onAbandoned = { it.freeIfData() }) { translateRead { readRaw(deadline) } }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer {

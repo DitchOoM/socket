@@ -1,0 +1,94 @@
+package com.ditchoom.socket.io
+
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+
+/**
+ * The bytes a link's reader holds, in one piece: the link's own buffer while one read is enough, and a staged one the
+ * reads are copied into once it is not. Touched only by whoever has the link's reading turn.
+ */
+internal class HeldChunk(
+    private val source: ChunkReads,
+) {
+    private var held: Held = Held.Nothing
+
+    private sealed interface Held {
+        val bytes: ReadBuffer
+
+        data object Nothing : Held {
+            override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
+        }
+
+        class Staged(
+            override val bytes: PlatformBuffer,
+        ) : Held
+
+        /** The link's own buffer; one of these, reused for every buffer it answers. */
+        class FromLink : Held {
+            override var bytes: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+        }
+    }
+
+    private val fromLink = Held.FromLink()
+
+    val bytes: ReadBuffer get() = held.bytes
+
+    val remaining: Int get() = held.bytes.remaining()
+
+    /** Holds [chunk], which the link answered, after what is held already. */
+    fun add(chunk: ReadBuffer) {
+        if (remaining == 0) {
+            drop()
+            fromLink.bytes = chunk
+            held = fromLink
+            return
+        }
+        try {
+            append(chunk)
+        } finally {
+            source.giveBack(chunk)
+        }
+    }
+
+    private fun append(chunk: ReadBuffer) {
+        val needed = remaining + chunk.remaining()
+        val now = held
+        if (now is Held.Staged && now.bytes.capacity - now.bytes.position() >= needed) {
+            val into = now.bytes
+            val from = into.position()
+            into.position(into.limit().also { into.setLimit(into.capacity) })
+            into.write(chunk)
+            into.setLimit(into.position())
+            into.position(from)
+            return
+        }
+        // Doubled, so a frame in many pieces is copied a bounded number of times, and sized by what arrived, never by what
+        // a peer says is coming.
+        val larger = Staging.take(maxOf(needed, remaining * 2))
+        larger.write(now.bytes)
+        larger.write(chunk)
+        larger.resetForRead()
+        drop()
+        held = Held.Staged(larger)
+    }
+
+    /** Holds nothing more; the buffer goes back where it came from. */
+    fun drop() {
+        val was = held
+        held = Held.Nothing
+        when (was) {
+            Held.Nothing -> Unit
+            is Held.Staged -> Staging.giveBack(was.bytes)
+            is Held.FromLink -> {
+                val chunk = was.bytes
+                was.bytes = ReadBuffer.EMPTY_BUFFER
+                source.giveBack(chunk)
+            }
+        }
+    }
+
+    /** Drops what is held once all of it was read. */
+    fun dropIfRead() {
+        if (!held.bytes.hasRemaining()) drop()
+    }
+}
