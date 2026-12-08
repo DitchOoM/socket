@@ -1,3 +1,35 @@
+public final class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/socket/ClientSocket {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun enqueue (Ljava/lang/String;)V
+	public final fun finish ()V
+	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
+	public fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
+	public fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;
+	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
+	public fun isOpen ()Z
+	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun lose-CiyOTC4 (I)V
+	public fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun reset ()V
+	public final fun resumeReads ()V
+	public final fun resumeSends ()V
+	public final fun sentText ()Ljava/lang/String;
+	public final fun stallReads ()V
+	public final fun stallSends (I)V
+	public static synthetic fun stallSends$default (Lcom/ditchoom/socket/testkit/FakeClientSocket;IILjava/lang/Object;)V
+	public fun write-OVV_2m0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write-egxuoLU (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGathered-OVV_2m0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGathered-egxuoLU (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/socket/testkit/NetworkMonitorRecorder {
 	public static final field Companion Lcom/ditchoom/socket/testkit/NetworkMonitorRecorder$Companion;
 	public fun <init> (Lcom/ditchoom/socket/testkit/trace/TraceSink;Lkotlin/jvm/functions/Function0;)V

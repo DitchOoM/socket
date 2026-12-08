@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -25,9 +24,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Bytes a read's block leaves: who gets them, when, and what becomes of them when the link ends, or nobody ever reads them. */
 @OptIn(InternalSocketApi::class, ExperimentalCoroutinesApi::class)
-class ScopedUnreadTests {
-    private val chunks = ScriptedChunks()
-    private val link = ScriptedIn(chunks)
+internal abstract class ScopedUnreadTests(
+    private val rig: LinkRig,
+) {
+    private val link = rig.link
     private val seen = mutableListOf<String>()
 
     private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
@@ -39,7 +39,7 @@ class ScopedUnreadTests {
     @Test
     fun aBlockThatUsedNothingRunsAgainOnlyOnceMoreArrived() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             val loop =
                 async {
                     link.readEach {
@@ -52,12 +52,12 @@ class ScopedUnreadTests {
             assertEquals(listOf("ab"), seen)
             delay(60.seconds)
             assertEquals(listOf("ab"), seen)
-            chunks.send("c")
+            rig.send("c")
             runCurrent()
             assertEquals(listOf("ab", "abc"), seen)
-            chunks.send("d")
+            rig.send("d")
             runCurrent()
-            chunks.end(ReadResult.End)
+            rig.end(ReadResult.End)
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("ab", "abc", "abcd"), seen)
         }
@@ -71,12 +71,12 @@ class ScopedUnreadTests {
                     return
                 }
             }
-            chunks.send("ab")
+            rig.send("ab")
             glance()
             val again = launch { glance() }
             runCurrent()
             assertTrue(again.isActive, "run again on the same bytes")
-            chunks.send("c")
+            rig.send("c")
             again.join()
             assertEquals(listOf("ab", "abc"), seen)
         }
@@ -84,7 +84,7 @@ class ScopedUnreadTests {
     @Test
     fun aBlockThatUsedSomeRunsOnTheRestAtOnce() =
         runTest {
-            chunks.send("abc")
+            rig.send("abc")
             repeat(3) { seen += link.read { it.readString(1) }.value() }
             assertEquals(listOf("a", "b", "c"), seen)
         }
@@ -93,46 +93,46 @@ class ScopedUnreadTests {
     fun aDeadlineDuringTheWaitForMoreLeavesTheBytesAndTheWait() =
         runTest {
             val bounded = ReadPolicy.Bounded(1.seconds)
-            chunks.send("ab")
+            rig.send("ab")
             link.read { }.value()
             repeat(2) { assertIs<DeadlinePassed>(link.read(bounded) { error("run on ${it.peeked()}") }.failure()) }
-            chunks.send("c")
+            rig.send("c")
             assertEquals("abc", link.read(bounded) { it.readString() }.value())
         }
 
     @Test
     fun aCancelDuringTheWaitForMoreLeavesTheBytes() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             link.read { }.value()
             val waiting = launch(start = CoroutineStart.UNDISPATCHED) { link.read { error("run on ${it.peeked()}") } }
             waiting.cancel()
             waiting.join()
-            chunks.send("c")
+            rig.send("c")
             assertEquals("abc", link.read { it.readString() }.value())
         }
 
     @Test
     fun aCloseDuringTheWaitForMoreEndsItAndGivesTheBytesBack() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             link.read { }.value()
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { link.read { error("run on ${it.peeked()}") }.failure() }
             link.scopedReads.close()
-            assertTrue(chunks.back.isEmpty(), "the bytes went back under the read that has them")
+            rig.noChunkWentBack("the bytes went back under the read that has them")
             // What every link's read does when this side closes it.
-            chunks.fail(SocketClosedException.General("closed"))
+            rig.fail(SocketClosedException.General("closed"))
             assertSame<Any>(LinkFailures.weClosed, waiting.await())
-            assertEquals(chunks.given.toList(), chunks.back.toList())
+            rig.everyChunkWentBack()
         }
 
     @Test
     fun theEndGivesBytesABlockLeftOneLastRunAndThenAnswers() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             val loop = async { link.readEach { seen += it.peeked() } }
             runCurrent()
-            chunks.end(ReadResult.End)
+            rig.end(ReadResult.End)
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("ab", "ab"), seen)
             assertEquals(End.PeerFinished, link.read { error("run a third time") }.failure())
@@ -145,20 +145,20 @@ class ScopedUnreadTests {
     @Test
     fun theLastRunIsForEachBlockThatUsesSome() =
         runTest {
-            chunks.send("abc")
+            rig.send("abc")
             link.read { }.value()
-            chunks.end(ReadResult.End)
+            rig.end(ReadResult.End)
             assertEquals(End.PeerFinished, link.readEach { seen += it.readString(1) })
             assertEquals(listOf("a", "b", "c"), seen)
-            assertEquals(chunks.given.toList(), chunks.back.toList())
+            rig.everyChunkWentBack()
         }
 
     @Test
     fun aResetGivesTheLastRunToo() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             link.read { }.value()
-            chunks.end(ReadResult.Reset)
+            rig.end(ReadResult.Reset)
             assertEquals("ab", link.read { it.readString() }.value())
             assertSame<Any>(LinkFailures.peerReset, link.read { }.failure())
         }
@@ -166,8 +166,8 @@ class ScopedUnreadTests {
     @Test
     fun theEndNeverRunsABlockOnFewerBytesThanItAskedFor() =
         runTest {
-            chunks.send("ab")
-            chunks.end(ReadResult.End)
+            rig.send("ab")
+            rig.end(ReadResult.End)
             assertEquals(End.PeerFinished, link.read(atLeast = 4) { error("run on ${it.peeked()}") }.failure())
             assertEquals("ab", link.read { it.readString() }.value())
             assertEquals(End.PeerFinished, link.read { }.failure())
@@ -176,7 +176,7 @@ class ScopedUnreadTests {
     @Test
     fun aReceiveTakesTheMessagesABlockLeft() =
         runTest {
-            chunks.send(framed("one") + framed("two"))
+            rig.send(framed("one") + framed("two"))
             link.read { }.value()
             assertEquals("one", link.receive(TextCodec) { text: String -> text }.value())
             link.read { assertEquals(5, it.remaining) }.value()
@@ -186,11 +186,11 @@ class ScopedUnreadTests {
     @Test
     fun theOwnedReadTakesWhatABlockLeftAtOnce() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             link.read { }.value()
             val owned = assertIs<ReadResult.Data>(link.scopedReads.owned { ReadResult.End })
             assertEquals("ab", owned.buffer.readString(2))
-            chunks.send("c")
+            rig.send("c")
             assertEquals("c", link.read { it.readString() }.value())
         }
 
@@ -199,7 +199,7 @@ class ScopedUnreadTests {
         runTest {
             val chunk = "x".repeat(CHUNK)
             var most = 0
-            repeat(DEFAULT_MAX_FRAME_BYTES / CHUNK + 4) { chunks.send(chunk) }
+            repeat(DEFAULT_MAX_FRAME_BYTES / CHUNK + 4) { rig.send(chunk) }
             val end =
                 assertIs<End.Overrun>(
                     link.readEach {
@@ -209,20 +209,26 @@ class ScopedUnreadTests {
                 )
             assertEquals(Limit.HeldBytes, end.which)
             assertTrue(most in end.bound until end.bound + CHUNK, "held $most of ${end.bound}")
-            assertEquals(chunks.given.size, chunks.back.size)
+            rig.everyChunkWentBack()
             assertSame<Any>(end, link.read { it.skip() }.failure())
         }
 
     @Test
     fun copyingBytesUsesThem() =
         runTest {
-            chunks.send("ab")
+            rig.send("ab")
             val own = link.read { it.copy() }.value()
             assertEquals("ab", own.readString(2))
-            assertFalse(chunks.back.isEmpty())
+            rig.someChunkWentBack()
         }
 
     private companion object {
         const val CHUNK = 256 * 1024
     }
 }
+
+@OptIn(InternalSocketApi::class)
+internal class ScopedUnreadOverScriptedChunksTests : ScopedUnreadTests(ScriptedRig())
+
+@OptIn(InternalSocketApi::class)
+internal class ScopedUnreadOverMemoryLinkTests : ScopedUnreadTests(MemoryRig())
