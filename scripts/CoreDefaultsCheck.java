@@ -35,7 +35,8 @@ import java.util.stream.Stream;
  * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
  * connections' recordings; and G: no production source of a published module names a seedable random generator, and
  * no committed API dump has one in a signature or lists a class of the simulation module's seeding API; and K: every public
- * variant of a public sealed type in a published module is a `data class` or a `data object`); the
+ * variant of a public sealed type in a published module is a `data class` or a `data object`; and `package`: a published
+ * module declares nothing public in an `.internal` or `.core` package, and no two of them share a package); the
  * default `--rules=legacy` is the seven defaults only, because the old core tree is deleted in a later step.
  * `--selftest` exercises every rule of both sets.
  *
@@ -179,6 +180,12 @@ public class CoreDefaultsCheck {
                 System.exit(1);
             }
             findings.addAll(ruleDataVariants(variants));
+            List<Source> packaged = packageScope(Path.of(root));
+            if (packaged.isEmpty()) {
+                System.err.println("CoreDefaultsCheck: rule package found no production source under " + root + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            findings.addAll(rulePackage(packaged));
         } else {
             for (Path file : files) {
                 String piece = pieceOf(file);
@@ -1278,6 +1285,110 @@ public class CoreDefaultsCheck {
         return failures;
     }
 
+    static final Pattern PACKAGE = Pattern.compile("^package\\s+([\\w.]+)", Pattern.MULTILINE);
+    static final Pattern HIDDEN_PACKAGE = Pattern.compile("\\.(internal|core)(\\.|$)");
+
+    /** A declaration at column 0 (what Kotlin's layout makes top-level), with the annotations and modifiers before it. */
+    static final Pattern TOP_LEVEL = Pattern.compile(
+        "^((?:@[\\w.:]+(?:\\([^()\\n]*\\))?\\s+|[a-z]+\\s+)*)(?:class|interface|object|fun|val|var|typealias)\\b.*$", Pattern.MULTILINE);
+
+    /** The production sources of every published module: *Main, and the sets some modules add by directory (*Impl, *Shared). */
+    static boolean inPackageScope(String path) {
+        String[] parts = path.split("/");
+        if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
+        int src = parts[0].equals("src") ? 0 : 1;
+        return parts.length >= src + 3 && parts[src].equals("src") && parts[src + 1].matches(".*Main|main|.*Impl|.*Shared");
+    }
+
+    static List<Source> packageScope(Path root) throws IOException {
+        List<Source> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>(List.of(root.resolve("src")));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path p : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String rel = root.relativize(p).toString().replace('\\', '/');
+                    if (inPackageScope(rel)) out.add(new Source(rel, Files.readString(p)));
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
+     * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
+     */
+    static List<Finding> rulePackage(List<Source> sources) {
+        List<Finding> out = new ArrayList<>();
+        Map<String, String> owners = new HashMap<>();
+        for (Source source : sources) {
+            if (!inPackageScope(source.path())) continue;
+            String code = strip(source.text());
+            Matcher named = PACKAGE.matcher(code);
+            if (!named.find()) continue;
+            String pkg = named.group(1);
+            int line = 1 + (int) code.substring(0, named.start()).chars().filter(c -> c == '\n').count();
+            String module = source.path().startsWith("src/") ? "the root module" : source.path().substring(0, source.path().indexOf('/'));
+            String owner = owners.putIfAbsent(pkg, module);
+            if (owner != null && !owner.equals(module)) {
+                out.add(new Finding(source.path(), line, "package", pkg + " is also a package of " + owner));
+            }
+            if (!HIDDEN_PACKAGE.matcher(pkg).find()) continue;
+            Matcher m = TOP_LEVEL.matcher(code);
+            while (m.find()) {
+                if (Pattern.compile("\\b(private|internal)\\b").matcher(m.group(1)).find()) continue;
+                int at = 1 + (int) code.substring(0, m.start()).chars().filter(c -> c == '\n').count();
+                out.add(new Finding(source.path(), at, "package", "public in " + pkg + ": " + m.group()));
+            }
+        }
+        return out;
+    }
+
+    static int selfTestPackage() {
+        int failures = 0;
+        String in = "src/commonMain/kotlin/A.kt";
+        String hidden = "package com.ditchoom.socket.internal.io\n";
+        List<List<Source>> planted = List.of(
+            List.of(new Source(in, hidden + "class Open")),
+            List.of(new Source(in, hidden + "fun interface Open {\n}")),
+            List.of(new Source(in, hidden + "@InternalSocketApi\nsuspend inline fun <T> ByteIn.open() = 1")),
+            List.of(new Source(in, hidden + "@InternalSocketApi object Open")),
+            List.of(new Source("src/seatShared/kotlin/A.kt", "package com.ditchoom.socket.internal\nconst val OPEN = 1")),
+            List.of(new Source("network-monitor/src/appleNativeImpl/kotlin/A.kt", "package com.ditchoom.network.internal\nactual val open = 1")),
+            List.of(new Source("socket-quic/src/quicheMain/kotlin/A.kt", "package com.ditchoom.socket.quic.core.edge\ndata class Open(val a: Int)")),
+            List.of(new Source(in, "package com.ditchoom.socket\ninternal class A"),
+                new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
+            List.of(new Source("socket-trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.trace\nclass A"),
+                new Source("socket-testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.socket.trace\nclass B")));
+        for (List<Source> sources : planted) {
+            if (rulePackage(sources).stream().noneMatch(f -> f.rule().equals("package"))) {
+                System.err.println("SELFTEST: rule package missed " + sources);
+                failures++;
+            }
+        }
+        List<List<Source>> clean = List.of(
+            List.of(new Source(in, hidden + "internal class Hidden {\n    class Nested\n    fun f() = 1\n}\nprivate fun g() = 2\n@PublishedApi\ninternal val h = 3")),
+            List.of(new Source(in, hidden + "/**\nclass InAComment\n*/\ninternal sealed interface Hidden\n@Suppress(\"x\") internal expect fun f(): Int")),
+            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
+            List.of(new Source(in, "package com.ditchoom.socket.internals\nclass Open")),
+            List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")),
+            List.of(new Source("socket-quic/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.quic\nclass A"),
+                new Source("socket-quic-sim/src/main/kotlin/B.kt", "package com.ditchoom.socket.quic\nclass B")));
+        for (List<Source> sources : clean) {
+            List<Finding> found = rulePackage(sources);
+            if (!found.isEmpty()) {
+                System.err.println("SELFTEST: rule package flagged " + found);
+                failures++;
+            }
+        }
+        if (failures == 0) System.out.println("  rule package: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
     /**
      * Z: `== QuicConnectionEnd.TimedOut.Idle` (or `!=`, either side). `Idle` is a class that carries what the loop showed, so
      * an equality against the bare name is never what it reads as; `is QuicConnectionEnd.TimedOut.Idle` is.
@@ -2101,6 +2212,7 @@ public class CoreDefaultsCheck {
         failures += selfTestSansIo();
         failures += selfTestLoopSize();
         failures += selfTestIdleEquality();
+        failures += selfTestPackage();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
         System.out.println("CoreDefaultsCheck selftest: legacy rules, " + legacyCaught + " planted violations caught, clean code passes");
