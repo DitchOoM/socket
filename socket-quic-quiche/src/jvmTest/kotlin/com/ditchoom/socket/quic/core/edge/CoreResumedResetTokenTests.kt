@@ -8,8 +8,11 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPacketOpener
+import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicSessionMemory
 import com.ditchoom.socket.quic.QuicSessionStore
+import com.ditchoom.socket.quic.QuicSessionTicket
+import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.ResetKey
@@ -26,6 +29,8 @@ import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
@@ -64,7 +69,16 @@ class CoreResumedResetTokenTests {
     }
 
     @Test
-    fun aResetForTheTicketsConnectionDoesNotEndTheResumedOne() =
+    fun aResetForTheTicketsConnectionDoesNotEndTheResumedOne() = resumedAfterAResetForTheTicketsConnection(zeroRtt = false)
+
+    /**
+     * The same with 0-RTT offered: the ticket then keeps the parameters it remembers (they serve the early data), so the
+     * token is quiche's to forget, which its patch does.
+     */
+    @Test
+    fun aResetForTheTicketsConnectionDoesNotEndTheConnectionResumedWithZeroRtt() = resumedAfterAResetForTheTicketsConnection(zeroRtt = true)
+
+    private fun resumedAfterAResetForTheTicketsConnection(zeroRtt: Boolean) =
         recordedBlocking {
             skipOnMissingNativeLib(CoreResumedResetTokenTests::class) {
                 val key = ResetKey.Shared.drawn()
@@ -73,16 +87,26 @@ class CoreResumedResetTokenTests {
                 val first =
                     coreTestOptions.copy(
                         sessionStore = store,
+                        enableEarlyData = zeroRtt,
                         trace =
                             Tracing.Captured(
                                 QuicTraceCapture(captureFor = { QuicConnectionCapture(sink) }, qlog = QlogDeclaration.NotBudgeted),
                             ),
                     )
                 var port = 0
-                withCoreEchoServer(config = ServerConfig(statelessReset = key)) { server ->
+                var ticket: QuicSessionTicket? = null
+                val served = coreTestOptions.copy(enableEarlyData = zeroRtt)
+                withCoreEchoServer(config = ServerConfig(statelessReset = key), options = served) { server ->
                     port = server.port
                     val client = connectCore(server.port, options = first)
                     client.connection.echoOnce()
+                    ticket =
+                        withTimeout(WAIT) {
+                            client.connection.sessionTicket
+                                .filterIsInstance<QuicSessionTicketState.Issued>()
+                                .first()
+                                .ticket
+                        }
                     client.connection.close(QuicError.NoError)
                     val job = client.connection.coroutineContext.job
                     withTimeout(WAIT) { job.join() }
@@ -109,7 +133,17 @@ class CoreResumedResetTokenTests {
                             reset[0] = ((reset[0].toInt() and UNPREDICTABLE_FIRST) or SHORT_FIXED).toByte()
                             address.send(ByteBuffer.wrap(reset), from)
                         }
-                    val second = coreTestOptions.copy(sessionStore = store)
+                    // 0-RTT is offered by naming the ticket; a store alone resumes without it.
+                    val second =
+                        if (zeroRtt) {
+                            coreTestOptions.copy(
+                                enableEarlyData = true,
+                                sessionStore = QuicSessionStore.NotKept,
+                                resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {},
+                            )
+                        } else {
+                            coreTestOptions.copy(sessionStore = store)
+                        }
                     val failure = runCatching { connectCore(port, options = second, timeout = HANDSHAKE_BOUND) }.exceptionOrNull()
                     answering.join(WAIT.inWholeMilliseconds)
                     assertEquals(true, offeredTicket.get(), "the second connection resumed with the first one's ticket")
