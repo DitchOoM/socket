@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LimitExceeded
 import kotlin.jvm.JvmInline
 
 /**
@@ -68,10 +70,10 @@ public class Limits private constructor(
         exceeds: (LimitExceeded) -> R,
     ): R {
         val which = firstExceeded(local)
-        return if (which == Limit.None) within(local) else exceeds(LimitExceeded(which, local.bound(which), bound(which)))
+        return if (which == NoLimit) within(local) else exceeds(LimitExceeded(which, local.bound(which), bound(which)))
     }
 
-    /** The first bound of [local] larger than this one's, or [Limit.None]. */
+    /** The first bound of [local] larger than this one's, or [NoLimit]. */
     @PublishedApi
     internal fun firstExceeded(local: Limits): Limit =
         when {
@@ -80,7 +82,7 @@ public class Limits private constructor(
             local.maxHeldMessages > maxHeldMessages -> Limit.HeldMessages
             local.maxInFlightOps > maxInFlightOps -> Limit.InFlightOps
             local.maxQueuedSendBytes > maxQueuedSendBytes -> Limit.QueuedSendBytes
-            else -> Limit.None
+            else -> NoLimit
         }
 
     /** The value of [which]. */
@@ -120,48 +122,9 @@ public class Limits private constructor(
     }
 }
 
-/**
- * One bound of [Limits]. An open set: a later release may add bounds. Ids 0…0xFFFF belong to sans-io; a protocol's own
- * bounds (MQTT's store bound, say) carry its prefix in the upper half.
- */
-@ExperimentalSansIoApi
-@JvmInline
-public value class Limit(
-    public val id: Int,
-) {
-    override fun toString(): String =
-        when (this) {
-            MessageBytes -> "MessageBytes"
-            HeldBytes -> "HeldBytes"
-            HeldMessages -> "HeldMessages"
-            InFlightOps -> "InFlightOps"
-            QueuedSendBytes -> "QueuedSendBytes"
-            else -> "Limit($id)"
-        }
-
-    public companion object {
-        public val MessageBytes: Limit = Limit(1)
-        public val HeldBytes: Limit = Limit(2)
-        public val HeldMessages: Limit = Limit(3)
-        public val InFlightOps: Limit = Limit(4)
-        public val QueuedSendBytes: Limit = Limit(5)
-
-        /** No bound: what [Limits.firstExceeded] answers when every bound is within. */
-        @PublishedApi internal val None: Limit = Limit(0)
-    }
-}
-
-/** A local choice asked [asked] for the bound [which], where the federal limits allow [allowed]. */
-@ExperimentalSansIoApi
-public class LimitExceeded(
-    public val which: Limit,
-    public val asked: Long,
-    public val allowed: Long,
-) : Failure.Rejected {
-    override val kind: FailureKind get() = FailureKind.LimitExceeded
-
-    override fun toString(): String = "LimitExceeded($which, asked=$asked, allowed=$allowed)"
-}
+/** No bound: what [Limits.firstExceeded] answers when every bound is within. */
+@PublishedApi
+internal val NoLimit: Limit = Limit(0)
 
 /** A `with…` of [Limits] was given [asked] for [which], outside that bound's range. */
 @ExperimentalSansIoApi

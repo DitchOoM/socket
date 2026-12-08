@@ -1,7 +1,7 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Session
@@ -59,7 +59,7 @@ public class VirtualTransport(
                 is Opened.Link -> o.harness
             }
 
-    override suspend fun run(session: Driven): End<*> =
+    override suspend fun run(session: Driven): Failure =
         suspendCoroutine { continuation ->
             dials++
             dialling.addLast(Dial(session, continuation))
@@ -89,7 +89,7 @@ public class VirtualTransport(
      *
      * @throws NoDialWaiting when the session is not dialling.
      */
-    public fun refuse(end: End<*>) {
+    public fun refuse(end: Failure) {
         take().done.resume(end)
     }
 
@@ -108,7 +108,7 @@ public class VirtualTransport(
 
     private class Dial(
         val driven: Driven,
-        val done: Continuation<End<*>>,
+        val done: Continuation<Failure>,
     )
 
     /** The last link opened, if any. */
@@ -138,15 +138,15 @@ public class SessionStillRunning : IllegalStateException()
  * Starts `runOn(transport)` on the test's thread: it runs until it first waits (for a dial to be opened, or on the
  * clock), and goes on inside the test's later calls. Answers a handle on how it ended.
  */
-public fun <C> Session<C>.startOn(transport: VirtualTransport): VirtualRun<C> {
-    val run = VirtualRun<C>()
+public fun Session.startOn(transport: VirtualTransport): VirtualRun {
+    val run = VirtualRun()
     suspend { runOn(transport) }.startCoroutine(Continuation(EmptyCoroutineContext) { run.state = RunState.Over(it) })
     return run
 }
 
 /** A session started by [startOn]. */
-public class VirtualRun<C> internal constructor() {
-    internal var state: RunState<C> = RunState.Running
+public class VirtualRun internal constructor() {
+    internal var state: RunState = RunState.Running
 
     /** Whether `runOn` has returned (or thrown). */
     public val isOver: Boolean get() = state is RunState.Over
@@ -156,7 +156,7 @@ public class VirtualRun<C> internal constructor() {
      *
      * @throws SessionStillRunning while it runs.
      */
-    public val closed: SessionClosed<C>
+    public val closed: SessionClosed
         get() =
             when (val s = state) {
                 RunState.Running -> throw SessionStillRunning()
@@ -171,10 +171,10 @@ public class VirtualRun<C> internal constructor() {
 }
 
 /** A started session runs, then is over with what `runOn` answered or threw. */
-internal sealed interface RunState<out C> {
-    object Running : RunState<Nothing>
+internal sealed interface RunState {
+    object Running : RunState
 
-    class Over<C>(
-        val result: Result<SessionClosed<C>>,
-    ) : RunState<C>
+    class Over(
+        val result: Result<SessionClosed>,
+    ) : RunState
 }

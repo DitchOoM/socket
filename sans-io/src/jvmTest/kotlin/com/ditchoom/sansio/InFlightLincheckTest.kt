@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -37,7 +39,7 @@ abstract class TableModel {
             seen[id].append('s')
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: Failure) {
             seen[id].append('e')
         }
 
@@ -146,7 +148,7 @@ open class InFlightTableModel(
         }
     }
 
-    override fun sweepAll() = table.sweep(End.ByUs.Finished)
+    override fun sweepAll() = table.sweep(End.WeFinished)
 
     override fun reachOp(id: Int): String =
         try {

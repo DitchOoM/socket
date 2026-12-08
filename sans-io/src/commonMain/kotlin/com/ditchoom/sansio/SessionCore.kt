@@ -1,5 +1,8 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.jvm.JvmInline
@@ -7,24 +10,24 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
- * Builds the session's machine for each link, and says how the session ended a link in the protocol's codes [C]. Both
+ * Builds the session's machine for each link, and says how the session ended a link, in the protocol's codes. Both
  * run on the lane and are pure: no I/O, no user code.
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
-public interface MachineFactory<C> {
+public interface MachineFactory {
     /** The protocol machine for [link], built from the protocol's own session state when the link first reaches it. */
     public fun machine(
-        session: Session<C>,
-        link: LinkAttempt<C>,
+        session: Session,
+        link: LinkAttempt,
     ): Machine
 
     /**
      * How the session ended the link that ended with [end] (what the protocol machine got in `onEnd`, or the link's own
-     * end when the link never reached it), in the protocol's codes. `End.Failed.Link` and `End.Failed.Bound` hold no
-     * code and pass through as they are; the machine's own record (a DISCONNECT reason, a close code) decides the rest.
+     * end when the link never reached it). `End.Lost`, `End.Overrun` and every failure to make a link pass through as they
+     * are; the machine's own record (a DISCONNECT reason, a close code, a violation) decides the rest.
      */
-    public fun verdict(end: End<*>): End<C>
+    public fun verdict(end: Failure): Failure
 }
 
 /** The answer to [Session.submit]. An open set. */
@@ -67,30 +70,30 @@ public class SessionAlreadyRunning : IllegalStateException()
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
-public class Session<C> internal constructor(
-    private val machines: MachineFactory<C>,
+public class Session internal constructor(
+    private val machines: MachineFactory,
     /** The federal limits; [Limits.maxInFlightOps] bounds the places. */
     public val limits: Limits,
-    private val reconnect: Reconnect<C>,
+    private val reconnect: Reconnect,
     private val watch: SessionWatch,
     pause: Interleave,
 ) {
     public constructor(
-        machines: MachineFactory<C>,
+        machines: MachineFactory,
         limits: Limits,
-        reconnect: Reconnect<C>,
+        reconnect: Reconnect,
     ) : this(machines, limits, reconnect, SessionWatch.None, Interleave.None)
 
     /** As the other constructor, and [watch] sees every lifecycle change, on the lane. */
     public constructor(
-        machines: MachineFactory<C>,
+        machines: MachineFactory,
         limits: Limits,
-        reconnect: Reconnect<C>,
+        reconnect: Reconnect,
         watch: SessionWatch,
     ) : this(machines, limits, reconnect, watch, Interleave.None)
 
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
-    private val life = AtomicReference<Life<C>>(Life.Running)
+    private val life = AtomicReference<Life>(Life.Running)
     private val runs = AtomicInt(0)
     private val wakeNow = AtomicReference<LaneWake>(Quiet)
 
@@ -104,7 +107,7 @@ public class Session<C> internal constructor(
 
     // ── lane state ──────────────────────────────────────────────────────────────────────────────────────────────────
     private var phase: Phase = Phase.Down
-    private var attempt: LinkAttempt<C> = LinkAttempt.First
+    private var attempt: LinkAttempt = LinkAttempt.First
     private var carriers: List<Machine> = emptyList()
     private var closeAt = Long.MAX_VALUE
     private var liveSince = 0L
@@ -118,7 +121,7 @@ public class Session<C> internal constructor(
     public inline fun <R> reserve(
         op: Op,
         full: () -> R,
-        ended: (End<C>) -> R,
+        ended: (Failure) -> R,
         reserved: (Seq) -> R,
     ): R {
         val place = reservePlace(op)
@@ -138,10 +141,10 @@ public class Session<C> internal constructor(
     internal fun isFull(place: Long): Boolean = place == InFlightTable.FULL
 
     @PublishedApi
-    internal fun endedWith(): End<C> =
+    internal fun endedWith(): Failure =
         when (val l = life.load()) {
             is Life.Ended -> l.end
-            else -> End.ByUs.Finished
+            else -> End.WeFinished
         }
 
     /** How many slots the places are numbered in: at least [Limits.maxInFlightOps], under twice it. */
@@ -172,7 +175,7 @@ public class Session<C> internal constructor(
      */
     public fun close(
         within: Duration,
-        code: ResetCode,
+        code: EndCode,
     ) {
         while (true) {
             val l = life.load()
@@ -235,21 +238,21 @@ public class Session<C> internal constructor(
      * @throws SessionAlreadyRunning when called while running.
      */
     @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
-    public suspend fun runOn(transport: Transport): SessionClosed<C> {
+    public suspend fun runOn(transport: Transport): SessionClosed {
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
         try {
             return loop(transport)
         } catch (e: Throwable) {
             // Cancellation or a bug: the session is over either way, and no caller may wait forever.
-            val _ = closeLink(End.ByUs.Finished, transport.clock.now())
-            val _ = finish(End.ByUs.Finished)
+            val _ = closeLink(End.WeFinished, transport.clock.now())
+            val _ = finish(End.WeFinished)
             throw e
         } finally {
             runs.store(0)
         }
     }
 
-    private suspend fun loop(transport: Transport): SessionClosed<C> {
+    private suspend fun loop(transport: Transport): SessionClosed {
         val clock = transport.clock
         val dials = LongArray(reconnect.dials)
         var dialed = 0L
@@ -258,7 +261,7 @@ public class Session<C> internal constructor(
         while (true) {
             when (val l = life.load()) {
                 is Life.Ended -> return SessionClosed(l.end)
-                is Life.Closing -> return finish(End.ByUs.Finished)
+                is Life.Closing -> return finish(End.WeFinished)
                 Life.Running -> Unit
             }
             watch.changed(SessionState.Connecting(number))
@@ -277,7 +280,7 @@ public class Session<C> internal constructor(
             if (at < 0) return finish(end)
             val retryAt = maxOf(at, now.raw)
             if (dialed >= dials.size && retryAt - dials[(dialed % dials.size).toInt()] < reconnect.per.inWholeNanoseconds) {
-                return finish(End.Failed.Bound.Other(FailureKind.RetryBudgetExhausted, BudgetSpent(end, reconnect.dials, reconnect.per)))
+                return finish(BudgetSpent(end, reconnect.dials, reconnect.per))
             }
             watch.changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
             clock.sleepUntil(Nanos(retryAt))
@@ -288,9 +291,9 @@ public class Session<C> internal constructor(
 
     /** Ends the protocol machine if the pump did not, and answers the end it saw (or the link's, if never reached). */
     private fun closeLink(
-        linkEnd: End<*>,
+        linkEnd: Failure,
         now: Nanos,
-    ): End<*> {
+    ): Failure {
         val p = phase
         phase = Phase.Down
         carriers = emptyList()
@@ -306,7 +309,7 @@ public class Session<C> internal constructor(
         }
     }
 
-    private fun finish(end: End<C>): SessionClosed<C> {
+    private fun finish(end: Failure): SessionClosed {
         while (true) {
             val l = life.load()
             if (l is Life.Ended) return SessionClosed(l.end)
@@ -371,7 +374,7 @@ public class Session<C> internal constructor(
     }
 
     internal fun topEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         when (val p = phase) {
@@ -384,17 +387,17 @@ public class Session<C> internal constructor(
         }
     }
 
-    private sealed interface Life<out C> {
-        object Running : Life<Nothing>
+    private sealed interface Life {
+        object Running : Life
 
         class Closing(
             val within: Duration,
-            val code: ResetCode,
-        ) : Life<Nothing>
+            val code: EndCode,
+        ) : Life
 
-        class Ended<out C>(
-            val end: End<C>,
-        ) : Life<C>
+        class Ended(
+            val end: Failure,
+        ) : Life
     }
 
     private sealed interface Phase {
@@ -412,12 +415,12 @@ public class Session<C> internal constructor(
 
         /** The protocol machine was ended with [end]. */
         class Over(
-            val end: End<*>,
+            val end: Failure,
         ) : Phase
 
         /** The link ended with [end] before it reached the protocol machine. */
         class Missed(
-            val end: End<*>,
+            val end: Failure,
         ) : Phase
     }
 
@@ -428,7 +431,7 @@ public class Session<C> internal constructor(
 
 /** The session's own machine at the top of every link's stack: builds the protocol machine and runs the inbox. */
 private class Top(
-    private val session: Session<*>,
+    private val session: Session,
 ) : Machine {
     override fun onBytes(
         input: Inlet,
@@ -442,14 +445,14 @@ private class Top(
     ): Next = session.topFlush(out, now)
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) = session.topEnd(end, now)
 }
 
 /** A [Driven]: the session with [below] carriers under its machine, the last one nearest the link. */
 private class Stack(
-    private val session: Session<*>,
+    private val session: Session,
     private val below: List<Carrier>,
 ) : Driven() {
     private var bottom: Machine = session.top
@@ -488,7 +491,7 @@ private class Stack(
     ): Next = bottom.onFlush(out, now)
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) = bottom.onEnd(end, now)
 }

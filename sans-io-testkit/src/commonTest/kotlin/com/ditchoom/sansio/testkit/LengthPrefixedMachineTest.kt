@@ -3,9 +3,9 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Limit
-import com.ditchoom.sansio.LimitExceeded
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LimitExceeded
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Next
 import kotlin.test.Test
@@ -71,7 +71,7 @@ class LengthPrefixedMachineTest {
         assertEquals(false, h.isEnded)
         h.advance(1)
         assertEquals(true, h.isEnded)
-        assertEquals(LengthPrefixed.IdleTimeout, assertIs<End.ByUs.Reset<*>>(log.lastEnd).code)
+        assertEquals(LengthPrefixed.IdleTimeout, assertIs<End.WeReset>(log.lastEnd).code)
     }
 
     @Test
@@ -79,8 +79,8 @@ class LengthPrefixedMachineTest {
         h.room(64)
         h.feed(frames(7).also { it.setLimit(5) })
         h.finish()
-        val cut = assertIs<End.Failed.Protocol.Truncated>(log.lastEnd)
-        assertEquals(LengthPrefixed.Message, cut.frame)
+        val cut = assertIs<End.Truncated>(log.lastEnd)
+        assertEquals(LengthPrefixed.Message, cut.at)
         assertEquals(9L, cut.expectedBytes)
         assertEquals(5L, cut.receivedBytes)
         h.assertNothingKept()
@@ -91,7 +91,7 @@ class LengthPrefixedMachineTest {
         h.room(64)
         h.feed(frames(LIMIT + 1))
         assertEquals(true, h.isEnded)
-        assertEquals(LengthPrefixed.TooLarge, assertIs<End.ByUs.Reset<*>>(log.lastEnd).code)
+        assertEquals(LengthPrefixed.TooLarge, assertIs<End.WeReset>(log.lastEnd).code)
         assertEquals((LIMIT + 1).toLong(), h.discardedBytes)
     }
 }

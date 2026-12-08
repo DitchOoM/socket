@@ -1,5 +1,8 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -20,7 +23,7 @@ class InFlightTableTests {
             log.append("settled ${outcome.raw};")
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: Failure) {
             log.append("ended $end;")
         }
 
@@ -52,7 +55,7 @@ class InFlightTableTests {
     }
 
     private val wakes = Wakes()
-    private val end = End.Failed.Link.Lost(EndDetail.None)
+    private val end = End.Lost(LossKind.Other)
 
     private fun InFlightTable.ran(
         op: Op,
@@ -93,7 +96,7 @@ class InFlightTableTests {
 
                     override fun settled(outcome: Outcome) = Unit
 
-                    override fun ended(end: End<*>) = Unit
+                    override fun ended(end: Failure) = Unit
                 }
             }
         val seqs = ops.map { table.reserve(it) }

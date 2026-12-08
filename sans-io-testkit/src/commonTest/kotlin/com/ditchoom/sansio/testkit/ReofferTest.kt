@@ -1,7 +1,7 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -103,7 +103,7 @@ internal class Gate : Machine {
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) = Unit
 

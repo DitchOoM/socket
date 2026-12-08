@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
 
 /**
@@ -16,7 +17,7 @@ public class Fallback private constructor(
     /** The one clock every rung shares. */
     override val clock: Clock = rungs[0].clock
 
-    override suspend fun run(session: Driven): End<*> {
+    override suspend fun run(session: Driven): Failure {
         val start = preferred.load()
         var tried = 0
         while (true) {

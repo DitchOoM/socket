@@ -1,5 +1,10 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.CodeOutOfRange
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.describe
 import kotlin.jvm.JvmInline
 
 /**
@@ -12,32 +17,11 @@ public value class Nanos(
     public val raw: Long,
 )
 
-/**
- * A reset or stop code. Its meaning belongs to the layer that produced it (a QUIC application error, an HTTP/2 error
- * code, a WebSocket close code). Any code fits in 62 bits, the largest any of those protocols carries.
- *
- * @throws ResetCodeOutOfRange when [raw] is outside `0..`[MAX].
- */
-@ExperimentalSansIoApi
-@JvmInline
-public value class ResetCode(
-    public val raw: Long,
-) {
-    init {
-        if (raw !in 0..MAX) throw ResetCodeOutOfRange(raw)
-    }
-
-    public companion object {
-        /** The largest code: 2^62 − 1, a QUIC variable-length integer. */
-        public const val MAX: Long = (1L shl 62) - 1
-    }
+/** [code] as [Want] and [Next] carry it: 62 bits, the largest any protocol here puts on the wire. */
+private fun payload(code: WireCode): Long {
+    if (code.wire !in 0..RawCode.MAX) throw CodeOutOfRange(code.wire)
+    return code.wire
 }
-
-/** A [ResetCode] outside `0..`[ResetCode.MAX]. */
-@ExperimentalSansIoApi
-public class ResetCodeOutOfRange(
-    public val code: Long,
-) : IllegalArgumentException()
 
 /** A byte count a [Want] was asked for that is not at least one. */
 @ExperimentalSansIoApi
@@ -56,7 +40,7 @@ public value class Want private constructor(
         more: () -> R,
         atLeast: (bytes: Int) -> R,
         hold: () -> R,
-        stop: (code: ResetCode) -> R,
+        stop: (code: EndCode) -> R,
     ): R =
         when (case()) {
             CASE_MORE -> more()
@@ -78,9 +62,9 @@ public value class Want private constructor(
     internal fun bytes(): Int = (raw and PAYLOAD).toInt()
 
     @PublishedApi
-    internal fun code(): ResetCode = ResetCode(raw and PAYLOAD)
+    internal fun code(): EndCode = if (raw == STOP_NO_CODE) EndCode.None else RawCode(raw and PAYLOAD)
 
-    override fun toString(): String = fold({ "Want.More" }, { "Want.atLeast($it)" }, { "Want.Hold" }, { "Want.stop(${it.raw})" })
+    override fun toString(): String = fold({ "Want.More" }, { "Want.atLeast($it)" }, { "Want.Hold" }, { "Want.stop(${it.describe()})" })
 
     public companion object {
         @PublishedApi internal const val CASE_MORE: Int = 0
@@ -95,6 +79,8 @@ public value class Want private constructor(
         private const val TAG_COUNT: Long = 0
         private const val TAG_HOLD: Long = 1
         private const val TAG_STOP: Long = 2
+        private const val TAG_STOP_NO_CODE: Long = 3
+        private const val STOP_NO_CODE: Long = TAG_STOP_NO_CODE shl TAG_SHIFT
         private const val PAYLOAD: Long = (1L shl TAG_SHIFT) - 1
 
         /**
@@ -116,8 +102,17 @@ public value class Want private constructor(
             return Want(bytes.toLong())
         }
 
-        /** I will read no more: tell the peer with [code] (STOP_SENDING, RST_STREAM). */
-        public fun stop(code: ResetCode): Want = Want(TAG_STOP shl TAG_SHIFT or code.raw)
+        /**
+         * I will read no more: tell the peer with [code] (STOP_SENDING, RST_STREAM), or without one ([EndCode.None]) where
+         * the protocol has none. The number is what travels: a host reads any [WireCode] back as a [RawCode].
+         *
+         * @throws CodeOutOfRange when the code is outside `0..`[RawCode.MAX].
+         */
+        public fun stop(code: EndCode): Want =
+            when (code) {
+                EndCode.None -> Want(STOP_NO_CODE)
+                is WireCode -> Want(TAG_STOP shl TAG_SHIFT or payload(code))
+            }
     }
 }
 
@@ -132,7 +127,7 @@ public value class Next private constructor(
         idle: () -> R,
         wakeAt: (time: Nanos) -> R,
         reoffer: () -> R,
-        abort: (code: ResetCode) -> R,
+        abort: (code: EndCode) -> R,
     ): R =
         when (kind()) {
             CASE_IDLE -> idle()
@@ -149,7 +144,7 @@ public value class Next private constructor(
     public inline fun <R> fold(
         idle: () -> R,
         wakeAt: (time: Nanos) -> R,
-        abort: (code: ResetCode) -> R,
+        abort: (code: EndCode) -> R,
     ): R =
         when (case()) {
             CASE_IDLE -> idle()
@@ -164,7 +159,8 @@ public value class Next private constructor(
     @PublishedApi
     internal fun case(): Int =
         when (raw ushr TAG_SHIFT) {
-            TAG_IDLE, TAG_REOFFER -> CASE_IDLE
+            TAG_IDLE -> CASE_IDLE
+            TAG_REOFFER -> if (raw == ABORT_NO_CODE) CASE_ABORT else CASE_IDLE
             TAG_WAKE -> CASE_WAKE
             else -> CASE_ABORT
         }
@@ -175,7 +171,7 @@ public value class Next private constructor(
         when (raw ushr TAG_SHIFT) {
             TAG_IDLE -> CASE_IDLE
             TAG_WAKE -> CASE_WAKE
-            TAG_REOFFER -> CASE_REOFFER
+            TAG_REOFFER -> if (raw == ABORT_NO_CODE) CASE_ABORT else CASE_REOFFER
             else -> CASE_ABORT
         }
 
@@ -183,9 +179,12 @@ public value class Next private constructor(
     internal fun time(): Nanos = Nanos(raw and PAYLOAD)
 
     @PublishedApi
-    internal fun code(): ResetCode = ResetCode(raw and PAYLOAD)
+    internal fun code(): EndCode = if (raw == ABORT_NO_CODE) EndCode.None else RawCode(raw and PAYLOAD)
 
-    override fun toString(): String = fold({ "Next.Idle" }, { "Next.wakeAt(${it.raw})" }, { "Next.Reoffer" }, { "Next.abort(${it.raw})" })
+    override fun toString(): String =
+        fold({
+            "Next.Idle"
+        }, { "Next.wakeAt(${it.raw})" }, { "Next.Reoffer" }, { "Next.abort(${it.describe()})" })
 
     public companion object {
         @PublishedApi internal const val CASE_IDLE: Int = 0
@@ -201,6 +200,9 @@ public value class Next private constructor(
         private const val TAG_WAKE: Long = 1
         private const val TAG_ABORT: Long = 2
         private const val TAG_REOFFER: Long = 3
+
+        // The re-offer tag with a payload: every abort payload is a code.
+        private const val ABORT_NO_CODE: Long = (TAG_REOFFER shl TAG_SHIFT) or 1
         private const val PAYLOAD: Long = (1L shl TAG_SHIFT) - 1
 
         /** Call me when bytes, room, an op or a settle arrives. */
@@ -216,8 +218,17 @@ public value class Next private constructor(
                 else -> Next(TAG_WAKE shl TAG_SHIFT or time.raw.coerceAtLeast(0))
             }
 
-        /** Tear this stream down now with [code]. */
-        public fun abort(code: ResetCode): Next = Next(TAG_ABORT shl TAG_SHIFT or code.raw)
+        /**
+         * Tear this stream down now with [code], or without one ([EndCode.None]) where the protocol has none. The number is
+         * what travels: a host reads any [WireCode] back as a [RawCode].
+         *
+         * @throws CodeOutOfRange when the code is outside `0..`[RawCode.MAX].
+         */
+        public fun abort(code: EndCode): Next =
+            when (code) {
+                EndCode.None -> Next(ABORT_NO_CODE)
+                is WireCode -> Next(TAG_ABORT shl TAG_SHIFT or payload(code))
+            }
 
         /**
          * Offer me again, now, what I left unread, as though it had just arrived (honouring my last [Want]); then call
@@ -226,7 +237,7 @@ public value class Next private constructor(
          *
          * The flush that follows always runs, offered bytes or not, and sets the wake time. Answering [Reoffer] to it
          * when the re-offer read no byte and was handed no mark is a spin: the test kit fails it, and a pump
-         * ends the link with `End.Failed.Protocol.Violation`.
+         * ends the link with an `End.Violated`.
          */
         public val Reoffer: Next = Next(TAG_REOFFER shl TAG_SHIFT)
     }

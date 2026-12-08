@@ -79,6 +79,8 @@ kotlin {
         commonMain.dependencies {
             // api: ReadBuffer and WriteBuffer are in the contract's signatures. buffer has no coroutines dependency.
             api(libs.buffer)
+            // api: End, Failure, EndCode and Limit are in the contract's signatures. Depends on the Kotlin stdlib only.
+            api(project(":outcome"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

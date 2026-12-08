@@ -1,5 +1,7 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import kotlin.jvm.JvmInline
 
 /**
@@ -9,11 +11,12 @@ import kotlin.jvm.JvmInline
 @ExperimentalSansIoApi
 public interface Transport {
     /**
-     * Dials one link and pumps [session] over it until that link ends. Answers how it ended, in the link's own codes
-     * (QUIC transport errors, TLS alerts, [Unit] for a plain byte stream); no network outcome is thrown. The protocol
-     * above reads it in [Machine.onEnd] and gives its session an `End` in its own codes.
+     * Dials one link and pumps [session] over it until that link ends. Answers why it is over: an [End] for a link that
+     * was up, in the link's own codes; another [Failure] for one that was never made (unreachable, refused, untrusted).
+     * No network outcome is thrown. The protocol above reads it in [Machine.onEnd] and gives its session an answer in
+     * its own codes.
      */
-    public suspend fun run(session: Driven): End<*>
+    public suspend fun run(session: Driven): Failure
 
     /**
      * The one clock this transport's pump reads. A wrapper (a carrier stacked on another transport) returns its inner
@@ -82,7 +85,7 @@ public abstract class Op {
      * On the lane, once, instead of [settled]: the session ended for good with [end] while this operation held a place
      * (run or not). Resume the waiter here; do nothing else.
      */
-    public abstract fun ended(end: End<*>)
+    public abstract fun ended(end: Failure)
 
     /**
      * On the lane, for each milestone short of settling the protocol reports for this operation's place (MQTT QoS 2's
@@ -100,45 +103,45 @@ public value class Outcome(
     public val raw: Long,
 )
 
-/** Which link a machine is built for. Closed by construction: the first, or one after an end in codes [C]. */
+/** Which link a machine is built for. Closed by construction: the first, or one after another. */
 @ExperimentalSansIoApi
-public sealed interface LinkAttempt<out C> {
+public sealed interface LinkAttempt {
     /** The session's first link. */
-    public object First : LinkAttempt<Nothing> {
+    public object First : LinkAttempt {
         override fun toString(): String = "LinkAttempt.First"
     }
 
     /** Link [number] (two or more), after [previous] ended. */
-    public class After<out C>(
+    public class After(
         public val number: Int,
-        public val previous: End<C>,
-    ) : LinkAttempt<C> {
+        public val previous: Failure,
+    ) : LinkAttempt {
         override fun toString(): String = "LinkAttempt.After($number, $previous)"
     }
 }
 
 /** Why a session stopped running: closed by us, or the reconnect plan gave up after [last]. */
 @ExperimentalSansIoApi
-public class SessionClosed<out C>(
-    public val last: End<C>,
+public class SessionClosed(
+    public val last: Failure,
 ) {
     override fun toString(): String = "SessionClosed($last)"
 }
 
 /**
- * Decides, after a link ended, whether and when to dial again. Pure, over values; runs on the lane. It gets the whole
- * [End] in the protocol's (or the application's) codes [C], so a policy is an exhaustive `when` over its own codes.
+ * Decides, after a link ended, whether and when to dial again. Pure, over values; runs on the lane. It gets the
+ * whole [Failure]: how the link ended, or why none was made, with the protocol's own code in it.
  * Each protocol ships a default over its spec codes; a peer's reason text is never an input to it.
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
-public fun interface ReconnectDecide<in C> {
+public fun interface ReconnectDecide {
     /**
-     * [end] is how the last link ended, at [now]. [attempt] counts the ends in a row since a link last stayed up for
+     * [end] is why the last link is over, at [now]. [attempt] counts the ends in a row since a link last stayed up for
      * the plan's `stableAfter`: 1 after a link that lived, more while dials keep failing.
      */
     public fun decide(
-        end: End<C>,
+        end: Failure,
         attempt: Int,
         now: Nanos,
     ): ReconnectDecision
