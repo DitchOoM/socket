@@ -13,7 +13,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * lending of that slot it is. Ending a lease ends that number for good, so a stale one is refused even while its slot
  * lends other bytes. A slot is out only while a block runs, so a link that is never closed leaves nothing here.
  *
- * Lock-free. Slots are never removed: there are as many as blocks have ever run at once. Free slots wait in [STRIPES]
+ * Lock-free. Slots are never removed: a stripe has at most about twice as many as blocks have ever run at once on it. Free slots wait in [STRIPES]
  * stacks, a link always using one, so links on different threads rarely meet; a stack's top carries a count that makes
  * its compare-and-set fail when the same slot left and came back meanwhile.
  */
@@ -85,6 +85,9 @@ internal class LeaseTable(
         return bytes
     }
 
+    /** How many slots the table holds, out or free. */
+    internal fun slotCount(): Int = slots.load().size
+
     private fun indexOf(lease: Long): Int = (lease and INDEX_MASK).toInt()
 
     private fun take(stripe: Int): Slot {
@@ -116,10 +119,10 @@ internal class LeaseTable(
         place: Int,
     ): Long = (((seen ushr 32) + 1) shl 32) or place.toLong()
 
-    /** Doubles the slots; the new ones are [stripe]'s. */
+    /** Doubles [stripe]'s slots: its own, not the table's, or the first block on each of the stripes would double it. */
     private fun grow(stripe: Int) {
         val now = slots.load()
-        val added = maxOf(firstSlots, now.size)
+        val added = maxOf(firstSlots, now.count { it.stripe == stripe })
         if (now.size + added > INDEX_MASK) throw TooManyLeases()
         val grown = Array(now.size + added) { if (it < now.size) now[it] else Slot(it, stripe) }
         // Lost to another stripe's growth: look again, for this one's may have grown too.
