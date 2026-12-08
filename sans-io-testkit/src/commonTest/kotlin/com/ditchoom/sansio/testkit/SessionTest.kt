@@ -652,6 +652,20 @@ class SessionTest {
     }
 
     @Test
+    fun theDefaultPlanStopsAtAFailureTheSameDialWouldMeetAgainAndReportsIt() {
+        val session = session(reconnect = Reconnect.Default)
+        val run = Running(session, transport)
+        transport.dial.fail(Unreachable)
+        clock.advance(SECOND)
+        assertEquals(2, transport.dials.size, "a peer that may come back is dialled again")
+        val untrusted = UpgradeRefused(403)
+        transport.dial.fail(untrusted)
+        clock.advance(60 * SECOND)
+        assertSame(untrusted, run.closed.last)
+        assertEquals(2, transport.dials.size, "a rejection is not")
+    }
+
+    @Test
     fun aSubmitAfterTheEndIsGone() {
         val session = session(reconnect = Reconnect.Never)
         val run = Running(session, transport)
