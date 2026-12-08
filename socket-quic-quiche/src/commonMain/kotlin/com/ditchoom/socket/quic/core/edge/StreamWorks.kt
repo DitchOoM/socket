@@ -5,6 +5,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.stream.Retry
 import com.ditchoom.socket.quic.core.stream.ShutdownSide
 import com.ditchoom.socket.quic.core.stream.Side
 import com.ditchoom.socket.quic.core.stream.StreamTable
@@ -29,7 +30,21 @@ internal fun StreamTable.resetBothWays(
 ) {
     stopReading(stream, code)
     io.shutdown(stream, ShutdownSide.Write, code.value)
+    sendReset(stream, code)
+}
+
+/**
+ * Inside: our sending direction of [stream] ended in a reset made by a caller, not by a write. A send queue's feed parked for
+ * room has nothing left to wait for, and quiche reports no more room on a reset stream, so nothing else would wake it:
+ * the feed lets go now, and the stream's entry with it.
+ */
+private fun StreamTable.sendReset(
+    stream: QuicStreamId,
+    code: QuicAppErrorCode,
+) {
     sendEnded(stream, Side.Reset(code))
+    val parked = writerOf(stream)
+    if (parked is OutboxFeed && parked.retry(this) == Retry.Settled) unpark(stream, parked)
 }
 
 /** Resets our sending direction of a stream with [code] (RESET_STREAM), inside the connection. */
@@ -39,7 +54,7 @@ internal class ResetSendWork(
 ) : ConnWork() {
     override fun run(inside: Inside) {
         inside.streams.io.shutdown(stream, ShutdownSide.Write, code.value)
-        inside.streams.sendEnded(stream, Side.Reset(code))
+        inside.streams.sendReset(stream, code)
     }
 
     override fun gone(end: ConnEnd) = Unit

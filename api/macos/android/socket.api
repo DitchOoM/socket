@@ -1591,6 +1591,11 @@ public final class com/ditchoom/socket/Untrusted : com/ditchoom/outcome/Rejected
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/io/LeasesKt {
+	public static final fun leaseSlotCount ()I
+	public static final fun openLeaseCount ()I
+}
+
 public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditchoom/socket/ClientSocket {
 	protected field socket Ljava/nio/channels/NetworkChannel;
 	public fun <init> ()V
