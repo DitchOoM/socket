@@ -3,7 +3,10 @@ package com.ditchoom.socket.io
 import com.ditchoom.buffer.ReadBuffer
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -29,6 +32,12 @@ internal interface GatherSink {
     /** A caller whose bytes are in the gather now in flight stopped waiting. */
     fun takenCancelled()
 
+    /**
+     * What a caller whose bytes are in flight does once it stopped waiting and [takenCancelled] ran: a gather that read
+     * the caller's memory must be over first, or the caller may free what the kernel is still reading.
+     */
+    val cancelledCaller: CancelledCaller get() = CancelledCaller.Leaves
+
     /** When a suspending caller that found the link free writes its gather. Read by that caller, the queue's new owner. */
     val start: GatherStart get() = GatherStart.Now
 
@@ -37,6 +46,15 @@ internal interface GatherSink {
      * that never does runs the immediate path with none of the deferral's bookkeeping.
      */
     val mayDefer: GatherStart get() = GatherStart.Now
+}
+
+/** When a cancelled caller whose bytes are in a gather in flight returns to its own caller. */
+internal enum class CancelledCaller {
+    /** At once: the gather holds copies, or nothing of the caller's. */
+    Leaves,
+
+    /** Once the gather is over, uncancellably: it reads the caller's memory in place, and [GatherSink.takenCancelled] ends it. */
+    WaitsForTheGather,
 }
 
 /** When the queue's new owner, a suspending caller, writes the gather it starts. */
@@ -112,7 +130,7 @@ internal class PackingWriter(
                 submit(write)
             }
         } catch (cancelled: CancellationException) {
-            cancelled(write)
+            cancelledAndOver(write)
             throw cancelled
         }
         return total
@@ -162,7 +180,7 @@ internal class PackingWriter(
                 if (write.entry == Entry.Deferred) cont.resumeWith(Result.success(Unit))
             }
         } catch (cancelled: CancellationException) {
-            if (write.entry == Entry.Deferred) dropDeferred(write) else cancelled(write)
+            if (write.entry == Entry.Deferred) dropDeferred(write) else cancelledAndOver(write)
             throw cancelled
         }
         if (write.entry == Entry.Deferred) gatherAfterTurn(write)
@@ -186,7 +204,7 @@ internal class PackingWriter(
                 startDeferred()
             }
         } catch (cancelled: CancellationException) {
-            cancelled(write)
+            cancelledAndOver(write)
             throw cancelled
         }
     }
@@ -391,6 +409,18 @@ internal class PackingWriter(
         if (write.isTaken) sink.takenCancelled()
     }
 
+    /**
+     * [cancelled] for a suspended caller on its way out: where the sink's gather reads the caller's memory in place, the
+     * caller leaves only once the gather is over. The sink's [GatherSink.takenCancelled] ends it, so the wait is short;
+     * it is uncancellable because the caller is already cancelled and its next step may free what the kernel reads.
+     */
+    private suspend fun cancelledAndOver(write: PendingWrite) {
+        if (write.cancel()) return
+        if (!write.isTaken) return
+        sink.takenCancelled()
+        if (sink.cancelledCaller == CancelledCaller.WaitsForTheGather) withContext(NonCancellable) { write.awaitOver() }
+    }
+
     internal companion object {
         /** IOV_MAX on Linux and Darwin: the most buffers one gather names. */
         const val MAX_BATCH = 1024
@@ -446,6 +476,7 @@ internal abstract class PendingWrite : QueueTop() {
         sent = 0
         nextInBatch = null
         below = BusyTop
+        watcher.store(null)
         state.store(QUEUED)
     }
 
@@ -458,10 +489,32 @@ internal abstract class PendingWrite : QueueTop() {
         state.compareAndSet(TAKEN, CANCELLED)
     }
 
-    internal fun complete(): Boolean = state.compareAndSet(TAKEN, DONE)
+    internal fun complete(): Boolean = (state.compareAndSet(TAKEN, DONE)).also { if (it) wakeWatcher() }
 
     /** Ends a write that is queued or taken; a cancelled or done one is left alone. */
-    internal fun completeAny(): Boolean = state.compareAndSet(QUEUED, DONE) || state.compareAndSet(TAKEN, DONE)
+    internal fun completeAny(): Boolean =
+        (state.compareAndSet(QUEUED, DONE) || state.compareAndSet(TAKEN, DONE)).also { if (it) wakeWatcher() }
+
+    /** Set only by a cancelled caller that waits for its write to be over: a write nobody cancels never allocates it. */
+    private val watcher = AtomicReference<CompletableDeferred<Unit>?>(null)
+
+    private fun wakeWatcher() {
+        watcher.load()?.complete(Unit)
+    }
+
+    /** Suspends until this write is over. */
+    internal suspend fun awaitOver() = watchOver().await()
+
+    /**
+     * Completes when this write is over. The watcher is published before the state is read, and the state moves to DONE
+     * before the watcher is read, so one of the two sees the other: no wake-up is lost.
+     */
+    internal fun watchOver(): CompletableDeferred<Unit> {
+        val over = CompletableDeferred<Unit>()
+        watcher.store(over)
+        if (state.load() == DONE) over.complete(Unit)
+        return over
+    }
 
     private companion object {
         const val QUEUED = 0

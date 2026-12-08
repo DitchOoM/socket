@@ -18,6 +18,7 @@ private class ManualSink : GatherSink {
     lateinit var writer: PackingWriter
     val gathers = mutableListOf<List<String>>()
     var takenCancels = 0
+    override var cancelledCaller = CancelledCaller.Leaves
     private var first: PendingWrite? = null
     private var count = 0
 
@@ -193,6 +194,47 @@ class PackingWriterTests {
             w.cancel()
             runCurrent()
             assertEquals(1, sink.takenCancels)
+            sink.complete()
+        }
+
+    @Test
+    fun aCancelledCallerWhoseGatherReadsItsMemoryLeavesOnlyOnceTheGatherIsOver() =
+        runTest {
+            sink.cancelledCaller = CancelledCaller.WaitsForTheGather
+            val w = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("a")) }
+            w.cancel()
+            runCurrent()
+            assertEquals(1, sink.takenCancels)
+            // The gather is held, as the kernel holds an unfinished send: its caller must not be back with its buffer yet.
+            assertTrue(!w.isCompleted, "the cancelled caller returned while its gather was still in flight")
+            sink.complete()
+            runCurrent()
+            assertTrue(w.isCancelled && w.isCompleted)
+        }
+
+    @Test
+    fun aCancelledCallerWhoseGatherFailsLeavesWhenItFails() =
+        runTest {
+            sink.cancelledCaller = CancelledCaller.WaitsForTheGather
+            val w = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("a")) }
+            w.cancel()
+            runCurrent()
+            assertTrue(!w.isCompleted)
+            sink.fail(Broken())
+            runCurrent()
+            assertTrue(w.isCancelled && w.isCompleted)
+        }
+
+    @Test
+    fun aCancelledCallerWhoseWriteWasStillQueuedDoesNotWaitForTheGatherInFlight() =
+        runTest {
+            sink.cancelledCaller = CancelledCaller.WaitsForTheGather
+            async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("a")) }
+            val queued = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("b")) }
+            queued.cancel()
+            runCurrent()
+            assertTrue(queued.isCompleted && queued.isCancelled, "a queued write's bytes are untouched: its caller has nothing to wait for")
+            assertEquals(0, sink.takenCancels)
             sink.complete()
         }
 
