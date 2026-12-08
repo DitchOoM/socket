@@ -1,0 +1,11 @@
+iosArm64ApiElements socket
+iosSimulatorArm64ApiElements socket
+jsRuntimeElements socket
+jvmRuntimeElements socket
+macosArm64ApiElements socket
+metadataApiElements socket
+tvosArm64ApiElements socket
+tvosSimulatorArm64ApiElements socket
+wasmJsRuntimeElements socket
+watchosDeviceArm64ApiElements socket
+watchosSimulatorArm64ApiElements socket

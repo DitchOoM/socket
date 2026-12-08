@@ -2195,3 +2195,6 @@ tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSimNeverPub
 allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
 }
+
+// Per published artifact, the checked-in list of its published runtime dependencies, run by `check`.
+apply(from = "gradle/runtime-graph.gradle.kts")

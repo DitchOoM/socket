@@ -1,0 +1,6 @@
+iosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
