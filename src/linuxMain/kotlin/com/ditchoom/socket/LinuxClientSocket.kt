@@ -439,13 +439,7 @@ class LinuxClientSocket(
                     }
                     // The peer's end ends reads only: this side may still write, until it closes.
                     bytesRead == 0 -> throw SocketClosedException.EndOfStream()
-                    else -> {
-                        if (ssl != null) {
-                            handleSslReadError(bytesRead, deadline)
-                        } else {
-                            handleReadError(-bytesRead)
-                        }
-                    }
+                    else -> handleReadError(-bytesRead)
                 }
             }
 
@@ -471,13 +465,7 @@ class LinuxClientSocket(
                     }
                     // The peer's end ends reads only: this side may still write, until it closes.
                     bytesRead == 0 -> throw SocketClosedException.EndOfStream()
-                    else -> {
-                        if (ssl != null) {
-                            handleSslReadError(bytesRead, deadline)
-                        } else {
-                            handleReadError(-bytesRead)
-                        }
-                    }
+                    else -> handleReadError(-bytesRead)
                 }
             }
 
@@ -492,7 +480,7 @@ class LinuxClientSocket(
 
     /**
      * SSL read with io_uring polling for non-blocking sockets.
-     * Handles WANT_READ/WANT_WRITE by polling until data is available.
+     * Handles WANT_READ/WANT_WRITE by polling until data is available. 0 is the peer's close_notify.
      */
     private suspend fun sslRead(
         fd: Int,
@@ -505,25 +493,25 @@ class LinuxClientSocket(
         while (true) {
             val result = SSL_read(ssl, ptr, size)
             if (result > 0) return result
-            if (result == 0) return 0 // Connection closed
+            val failure = errno
 
-            val error = SSL_get_error(ssl, result)
-            when (error) {
+            when (SSL_get_error(ssl, result)) {
                 SSL_ERROR_WANT_READ -> {
                     val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) {
-                        return -1 // Will trigger timeout error
-                    }
+                    if (remaining.isNegative()) throw readTimeout(timeout)
                     waitForPoll(fd, SocketDescriptor.Lane.Read, POLLIN.toShort(), remaining)
                 }
                 SSL_ERROR_WANT_WRITE -> {
                     val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) {
-                        return -1
-                    }
+                    if (remaining.isNegative()) throw readTimeout(timeout)
                     waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining)
                 }
-                else -> return result // Other error, let caller handle
+                // The peer's close_notify ends reads only: this side may still write, until it closes.
+                SSL_ERROR_ZERO_RETURN -> return 0
+                // The socket itself: its end with no close_notify before it (a read of 0), or its error.
+                SSL_ERROR_SYSCALL ->
+                    throw if (result == 0) SocketClosedException.TlsTruncated() else mapErrnoToException(failure, "recv")
+                else -> throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
             }
         }
     }
@@ -561,22 +549,7 @@ class LinuxClientSocket(
             io_uring_prep_recv(sqe, open, ptr, size.convert(), 0)
         }
 
-    private fun handleSslReadError(
-        result: Int,
-        deadline: Duration,
-    ): Nothing {
-        val error = SSL_get_error(ssl, result)
-        when (error) {
-            SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
-                throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
-            }
-            // The peer's close_notify ends reads only: this side may still write, until it closes.
-            SSL_ERROR_ZERO_RETURN -> throw SocketClosedException.EndOfStream()
-            else -> {
-                throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
-            }
-        }
-    }
+    private fun readTimeout(deadline: Duration) = SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
 
     private fun handleReadError(errorCode: Int): Nothing {
         val ex = mapErrnoToException(errorCode, "recv")
