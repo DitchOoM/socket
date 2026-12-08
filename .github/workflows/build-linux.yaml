@@ -1134,6 +1134,7 @@ jobs:
           DUMP=/tmp/hang-threaddump.txt
           VERDICT=/tmp/hang-verdict.txt
           : > "$LOG"
+          began=$(date +%s)
           (
             while sleep 30; do
               [ -f "$LOG" ] || continue
@@ -1141,7 +1142,9 @@ jobs:
               idle=$(( now - mtime ))
               # 15 min of TOTAL output silence = deadlocked (the real hang is ~46 min silent);
               # a slow-but-healthy native link/test suite is never quiet this long.
-              if [ "$idle" -ge 900 ]; then
+              # Near this step's own 45 min, 5 min of silence is enough: past it the step is cut with no dump
+              # (run 47961146325 went silent at 31 min and was cut 874 s later).
+              if [ "$idle" -ge 900 ] || { [ $(( now - began )) -ge 2520 ] && [ "$idle" -ge 300 ]; }; then
                 group="HANG WATCHDOG dump (${idle}s silent)"
                 echo "::group::${group}"
                 {
@@ -1245,7 +1248,7 @@ jobs:
             :sans-io-call:jvmTest :sans-io-call:lincheckTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
             :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
             :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
-            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
+            :http:jvmTest :http:lincheckTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
             :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \

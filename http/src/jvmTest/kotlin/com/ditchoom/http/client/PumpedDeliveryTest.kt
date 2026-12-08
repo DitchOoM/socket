@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -68,10 +69,27 @@ class PumpedDeliveryTest {
     /** The next connection's server side, once its request head was read whole. */
     private fun nextRequest(): Socket {
         val s = accepted.poll(10, TimeUnit.SECONDS) ?: error("no connection")
-        val input = s.getInputStream()
-        var tail = 0
-        while (tail != 0x0D0A0D0A) tail = (tail shl 8) or input.read()
+        s.readRequestHead { "a new connection" }
         return s
+    }
+
+    /** Reads one request head whole; fails at once at the end of the stream, or after 10 s without a byte. */
+    private fun Socket.readRequestHead(evidence: () -> String) {
+        soTimeout = 10_000
+        val got = StringBuilder()
+        var tail = 0
+        while (tail != 0x0D0A0D0A) {
+            val b =
+                try {
+                    getInputStream().read()
+                } catch (e: SocketTimeoutException) {
+                    throw AssertionError("no request head within 10 s, got \"$got\": ${evidence()}", e)
+                }
+            if (b < 0) throw AssertionError("the client ended the connection before a request head, got \"$got\": ${evidence()}")
+            got.append(b.toChar())
+            check(got.length <= 16 * 1024) { "a request head past 16 KiB: ${evidence()}" }
+            tail = (tail shl 8) or b
+        }
     }
 
     private fun Socket.send(text: String) {
@@ -160,8 +178,10 @@ class PumpedDeliveryTest {
                 assertEquals("hello world", text.toString())
                 val next = async { getText(http) }
                 // The same connection: no new accept, the next request read on it.
-                var tail = 0
-                while (tail != 0x0D0A0D0A) tail = (tail shl 8) or server.getInputStream().read()
+                server.readRequestHead {
+                    val pool = http.core.pool
+                    "${pool.dialled.load()} dialled, ${pool.idleCount()} idle, ${pool.lentCount()} lent, ${accepted.size} accepted beside this one"
+                }
                 server.send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
                 assertEquals("ok", (withTimeout(5.seconds) { next.await() } as CallResult.Ok).value)
                 assertTrue(accepted.isEmpty(), "the connection was reused")
