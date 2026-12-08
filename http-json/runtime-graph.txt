@@ -10,6 +10,12 @@ jsRuntimeElements org.jetbrains.kotlinx:kotlinx-serialization-json-io
 jvmRuntimeElements com.ditchoom:buffer-kotlinx-io
 jvmRuntimeElements http
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-serialization-json-io
+linuxArm64ApiElements com.ditchoom:buffer-kotlinx-io
+linuxArm64ApiElements http
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-serialization-json-io
+linuxX64ApiElements com.ditchoom:buffer-kotlinx-io
+linuxX64ApiElements http
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-serialization-json-io
 macosArm64ApiElements com.ditchoom:buffer-kotlinx-io
 macosArm64ApiElements http
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-serialization-json-io

@@ -8,6 +8,10 @@ jsRuntimeElements org.jetbrains.kotlin:kotlin-test
 jsRuntimeElements sans-io
 jvmRuntimeElements org.jetbrains.kotlin:kotlin-test
 jvmRuntimeElements sans-io
+linuxArm64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxArm64ApiElements sans-io
+linuxX64ApiElements org.jetbrains.kotlin:kotlin-test
+linuxX64ApiElements sans-io
 macosArm64ApiElements org.jetbrains.kotlin:kotlin-test
 macosArm64ApiElements sans-io
 macosX64ApiElements org.jetbrains.kotlin:kotlin-test

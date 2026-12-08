@@ -3,6 +3,8 @@ iosSimulatorArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jsRuntimeElements org.jetbrains.kotlin-wrappers:kotlin-js
 jsRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 metadataApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements androidx.startup:startup-runtime

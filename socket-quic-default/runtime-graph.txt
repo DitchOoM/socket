@@ -9,6 +9,12 @@ jsRuntimeElements socket-quic
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements socket-quic
 jvmRuntimeElements socket-quic-quiche
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements socket-quic
+linuxArm64ApiElements socket-quic-quiche
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements socket-quic
+linuxX64ApiElements socket-quic-quiche
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements socket-quic
 macosArm64ApiElements socket-quic-quiche

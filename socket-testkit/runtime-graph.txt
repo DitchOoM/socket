@@ -14,6 +14,14 @@ jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 jvmRuntimeElements socket
 jvmRuntimeElements socket-trace
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+linuxArm64ApiElements socket
+linuxArm64ApiElements socket-trace
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
+linuxX64ApiElements socket
+linuxX64ApiElements socket-trace
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-test
 macosArm64ApiElements socket

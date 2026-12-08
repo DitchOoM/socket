@@ -2,6 +2,8 @@ iosArm64ApiElements http-core
 iosSimulatorArm64ApiElements http-core
 jsRuntimeElements http-core
 jvmRuntimeElements http-core
+linuxArm64ApiElements http-core
+linuxX64ApiElements http-core
 macosArm64ApiElements http-core
 metadataApiElements http-core
 tvosArm64ApiElements http-core

@@ -8,6 +8,10 @@ jsRuntimeElements com.ditchoom:buffer
 jsRuntimeElements outcome
 jvmRuntimeElements com.ditchoom:buffer
 jvmRuntimeElements outcome
+linuxArm64ApiElements com.ditchoom:buffer
+linuxArm64ApiElements outcome
+linuxX64ApiElements com.ditchoom:buffer
+linuxX64ApiElements outcome
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements outcome
 macosX64ApiElements com.ditchoom:buffer

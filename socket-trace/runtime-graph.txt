@@ -2,6 +2,8 @@ iosArm64ApiElements socket
 iosSimulatorArm64ApiElements socket
 jsRuntimeElements socket
 jvmRuntimeElements socket
+linuxArm64ApiElements socket
+linuxX64ApiElements socket
 macosArm64ApiElements socket
 metadataApiElements socket
 tvosArm64ApiElements socket

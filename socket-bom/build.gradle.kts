@@ -1,7 +1,12 @@
 plugins {
     `java-platform`
+    alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+}
+
+repositories {
+    mavenCentral()
 }
 
 // :socket-bom (com.ditchoom:socket-bom): one version for every published socket-repo artifact. A consumer imports it
@@ -46,13 +51,25 @@ val checkSocketBom =
         description = "Fails if the BOM's artifacts differ from published-artifacts.txt, or list a module that never publishes"
         val listed = publishedArtifacts
         val expectedFile = layout.projectDirectory.file("published-artifacts.txt").asFile
-        val neverPublished = setOf(":socket-quic-sim", ":hprof-suspended", ":ios-probe", ":benchmark-jvm", ":benchmark-android", ":benchmark-android-app", ":benchmark-baselineprofile")
+        val neverPublished =
+            setOf(
+                ":socket-quic-sim",
+                ":hprof-suspended",
+                ":ios-probe",
+                ":benchmark-jvm",
+                ":benchmark-android",
+                ":benchmark-android-app",
+                ":benchmark-baselineprofile",
+            )
         doLast {
             val expected = expectedFile.readLines().filter { it.isNotBlank() }.toSet()
             val problems = mutableListOf<String>()
             (listed.keys - expected).forEach { problems += "published but not in ${expectedFile.name}: $it" }
             (expected - listed.keys).forEach { problems += "in ${expectedFile.name} but not published: $it" }
-            listed.filterValues { it in neverPublished }.forEach { (artifact, path) -> problems += "$path must never publish, yet $artifact is listed" }
+            listed.filterValues { it in neverPublished }.forEach { (artifact, path) ->
+                problems +=
+                    "$path must never publish, yet $artifact is listed"
+            }
             if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n", "checkSocketBom:\n"))
         }
     }
@@ -104,4 +121,10 @@ mavenPublishing {
             url.set(siteUrl)
         }
     }
+}
+
+ktlint {
+    verbose.set(true)
+    outputToConsole.set(true)
+    android.set(true)
 }

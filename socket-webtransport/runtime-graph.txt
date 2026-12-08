@@ -17,6 +17,16 @@ jvmRuntimeElements com.ditchoom:buffer-flow
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements socket
 jvmRuntimeElements socket-http3
+linuxArm64ApiElements com.ditchoom:buffer
+linuxArm64ApiElements com.ditchoom:buffer-flow
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements socket
+linuxArm64ApiElements socket-http3
+linuxX64ApiElements com.ditchoom:buffer
+linuxX64ApiElements com.ditchoom:buffer-flow
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements socket
+linuxX64ApiElements socket-http3
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-flow
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

@@ -14,6 +14,14 @@ jvmRuntimeElements com.ditchoom:buffer-crypto
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements socket
 jvmRuntimeElements socket-trace
+linuxArm64ApiElements com.ditchoom:buffer-crypto
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxArm64ApiElements socket
+linuxArm64ApiElements socket-trace
+linuxX64ApiElements com.ditchoom:buffer-crypto
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements socket
+linuxX64ApiElements socket-trace
 macosArm64ApiElements com.ditchoom:buffer-crypto
 macosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements socket

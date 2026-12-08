@@ -10,6 +10,12 @@ jsRuntimeElements sans-io-call
 jvmRuntimeElements com.ditchoom:buffer-flow
 jvmRuntimeElements http1
 jvmRuntimeElements sans-io-call
+linuxArm64ApiElements com.ditchoom:buffer-flow
+linuxArm64ApiElements http1
+linuxArm64ApiElements sans-io-call
+linuxX64ApiElements com.ditchoom:buffer-flow
+linuxX64ApiElements http1
+linuxX64ApiElements sans-io-call
 macosArm64ApiElements com.ditchoom:buffer-flow
 macosArm64ApiElements http1
 macosArm64ApiElements sans-io-call

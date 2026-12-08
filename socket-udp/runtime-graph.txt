@@ -15,6 +15,14 @@ jvmRuntimeElements com.ditchoom:buffer-codec
 jvmRuntimeElements com.ditchoom:buffer-flow
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements socket-loop
+linuxArm64ApiElements com.ditchoom:buffer
+linuxArm64ApiElements com.ditchoom:buffer-codec
+linuxArm64ApiElements com.ditchoom:buffer-flow
+linuxArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+linuxX64ApiElements com.ditchoom:buffer
+linuxX64ApiElements com.ditchoom:buffer-codec
+linuxX64ApiElements com.ditchoom:buffer-flow
+linuxX64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 macosArm64ApiElements com.ditchoom:buffer
 macosArm64ApiElements com.ditchoom:buffer-codec
 macosArm64ApiElements com.ditchoom:buffer-flow
