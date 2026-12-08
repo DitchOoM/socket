@@ -192,6 +192,13 @@ class ScopedReads internal constructor(
             turn.finish()
         }
 
+    /** An owned read got [bytes] just as it was cancelled: they are the next read's, or go back once the link closed. */
+    internal fun keep(bytes: ReadBuffer) {
+        if (!turn.start()) return source.giveBack(bytes)
+        held.add(bytes)
+        turn.finish()
+    }
+
     private fun look(atLeast: Int): Any {
         while (true) {
             when (val now = ending) {

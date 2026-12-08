@@ -1102,6 +1102,9 @@ public final class com/ditchoom/socket/SocketClosedException$General : com/ditch
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
+public final class com/ditchoom/socket/SocketClosedException$TlsTruncated : com/ditchoom/socket/SocketClosedException {
+}
+
 public abstract class com/ditchoom/socket/SocketConnectionException : com/ditchoom/socket/SocketException, com/ditchoom/socket/ConnectionFailure {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCause ()Ljava/lang/Throwable;

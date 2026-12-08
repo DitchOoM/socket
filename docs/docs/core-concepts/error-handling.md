@@ -15,6 +15,7 @@ sealed SocketException
 │   ├── ConnectionReset                   — peer sent RST (ECONNRESET)
 │   ├── BrokenPipe                        — wrote to closed peer (EPIPE)
 │   ├── EndOfStream                       — clean EOF (peer closed gracefully)
+│   ├── TlsTruncated                      — TLS connection ended without close_notify: data may be missing
 │   └── General                           — closed, reason not categorized
 ├── sealed SocketConnectionException      — failed to connect
 │   ├── Refused                           — nothing listening (ECONNREFUSED)
@@ -94,6 +95,12 @@ try {
     println("Peer closed the connection")
 }
 ```
+
+### TLS Truncation
+
+Over TLS, a peer ends its stream with `close_notify`. A connection that ends without it may have been cut short, so once
+the bytes that arrived are read, reads fail with `SocketClosedException.TlsTruncated` (`End.Lost` from the scoped reads)
+instead of the clean end. JVM, Android and Linux tell the two apart; Apple and Node do not.
 
 ### DNS Failure
 
