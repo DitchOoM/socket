@@ -45,6 +45,14 @@ inputs:
     required: false
     default: ""
 
+  natives:
+    description: >-
+      Whether this job takes the prebuilt natives at all. `false` is for a job that only compiles JVM code (the
+      `jvm-compile` job): it restores the JDK and the Gradle caches and no more, so it starts at once and waits for
+      nothing. Needs `await-natives-producer` empty and `simulation-natives` `not-needed`.
+    required: false
+    default: "true"
+
   await-natives-producer:
     description: >-
       When set, wait here (after the JDK and cache restores, before the natives download) until this run
@@ -63,9 +71,13 @@ runs:
       shell: bash
       env:
         SIMULATION_NATIVES: ${{ inputs.simulation-natives }}
+        NATIVES: ${{ inputs.natives }}
       run: |
         case "$SIMULATION_NATIVES" in
-          required|not-needed) echo "simulation-natives: $SIMULATION_NATIVES" ;;
+          required|not-needed)
+            if [ "$SIMULATION_NATIVES" = required ] && [ "${NATIVES:-true}" != true ]; then
+              echo "::error::simulation-natives: required needs natives: 'true'"; exit 1
+            fi echo "simulation-natives: $SIMULATION_NATIVES" ;;
           *) echo "::error::simulation-natives must be 'required' or 'not-needed', got '$SIMULATION_NATIVES'"; exit 1 ;;
         esac
 
@@ -168,7 +180,7 @@ runs:
     # Every build-apple consumer waits here (a dozen jobs) beside the interop lanes, on the repository's
     # one token budget of 1,000 requests an hour, so the poll is 60 s, not the default 30.
     - name: Wait for the natives of this run
-      if: inputs.await-natives-producer != ''
+      if: inputs.natives == 'true' && inputs.await-natives-producer != ''
       uses: ./.github/actions/await-artifact
       with:
         name: quiche-apple-natives
@@ -180,7 +192,7 @@ runs:
     # exact paths the Gradle build and the K/N `-force_load` link expect.
     - name: Download prebuilt Apple quiche natives (this run)
       id: natives-download
-      if: inputs.natives-run-id == ''
+      if: inputs.natives == 'true' && inputs.natives-run-id == ''
       continue-on-error: true
       uses: actions/download-artifact@v8
       with:
@@ -189,7 +201,7 @@ runs:
 
     - name: Download prebuilt Apple quiche natives (another run)
       id: natives-download-run
-      if: inputs.natives-run-id != ''
+      if: inputs.natives == 'true' && inputs.natives-run-id != ''
       continue-on-error: true
       uses: actions/download-artifact@v8
       with:
@@ -203,7 +215,7 @@ runs:
     # The action gives up at once on an edge 403, and on a Not Found the artifact service can answer for an
     # artifact it listed seconds after the upload finalized (run 44967402750). Retried here.
     - name: Retry the natives download
-      if: steps.natives-download.outcome == 'failure' || steps.natives-download-run.outcome == 'failure'
+      if: inputs.natives == 'true' && (steps.natives-download.outcome == 'failure' || steps.natives-download-run.outcome == 'failure')
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token || github.token }}
@@ -232,6 +244,7 @@ runs:
     #     than the checkout, which is the true state of affairs: these natives were built from this
     #     very commit's source, by the `natives` job in this same run.
     - name: Make restored quiche markers authoritative
+      if: inputs.natives == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -254,6 +267,7 @@ runs:
     # -force_load on each libquiche.a existing at CONFIGURATION time, so a missing archive surfaces
     # as a confusing unresolved-symbol link error many minutes later instead of a clear message here.
     - name: Verify Apple quiche static libs are present
+      if: inputs.natives == 'true'
       shell: bash
       run: |
         set -euo pipefail

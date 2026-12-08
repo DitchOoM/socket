@@ -707,6 +707,47 @@ jobs:
           status: ${{ job.status }}
           skip-inventory: "false"
 
+  # ── Stage 2a: one Kotlin compile of the JVM quiche suites, for the three legs below ──────────
+  # Each `JVM quiche` leg is a fresh VM that compiled the same sources (3.4 to 8 minutes, 12+ on a slow runner; the
+  # dependencies and natives are cached, compiled Kotlin never was). This job compiles them once, beside `natives`
+  # (it needs none: nothing here is linked or run), stores the result in the local Gradle build cache and hands the
+  # NEW entries to the legs as an artifact, which they install into theirs: their compile then reports FROM-CACHE.
+  # Not an Actions cache (the repository sits at its 10 GB limit): a run artifact, one day, ~30 MB.
+  # Why it is safe: an entry is named by the hash of its task's inputs, so one that does not match is never used, and
+  # the artifact is this run's own. A leg that finds no artifact, or an entry that does not match, compiles itself.
+  # The tests are never cached: only compile and KSP tasks run here. macOS on purpose: the generated
+  # QuicHarnessConfig embeds the checkout's absolute path, so the key is the runner's workspace path, identical on every
+  # macos-26 runner and different on Linux. The task graph is the legs', gradle-args included (-PappleTargets=false
+  # keeps K/N out). The legs' -PquicheJvmBackend/-PjvmTestLauncher do not reach any compile task (the key is the same).
+  jvm-compile:
+    name: "Apple JVM build cache"
+    if: ${{ !inputs.natives-only }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apple-quiche-env
+        with:
+          konan: "false"
+          natives: "false"
+      - name: Mark the start of the compile
+        run: touch "$RUNNER_TEMP/build-cache-marker"
+      - name: Compile the JVM tests of every module the legs build
+        run: >-
+          .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :jvmTestClasses
+          -PappleTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
+      - name: Stage the build-cache entries it stored
+        run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/apple-jvm-build-cache"
+      # The entries are gzip files already: no further compression.
+      - name: Upload the build-cache entries
+        uses: actions/upload-artifact@v7
+        with:
+          name: apple-jvm-build-cache
+          path: ${{ runner.temp }}/apple-jvm-build-cache/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   # ── Stage 2b: JVM quiche suites (FFM on JDK 25, plus JNI and FFM on a JDK 21 launcher) ──────
   # :socket-quic on the JVM — the only place FFM-on-macOS and the IS_BSD sockaddr decode run.
   # Independent legs, so parallel jobs. The backend defaults to the one the multi-release jar selects on
@@ -796,6 +837,33 @@ jobs:
           finally:
               s.close()
           PY
+
+      # The compile from the `Apple JVM build cache` job, when it is there. It starts beside `natives`, and this leg has
+      # just waited for them, so it is usually ready; the wait is capped and every failure here is ignored: no
+      # artifact, a failed download or an entry that does not match just means this leg compiles for itself, below.
+      - name: Wait for the shared compile
+        id: cache-wait
+        continue-on-error: true
+        uses: ./.github/actions/await-artifact
+        with:
+          name: apple-jvm-build-cache
+          producer: "Apple JVM build cache"
+          timeout-minutes: "6"
+          github-token: ${{ github.token }}
+          poll-seconds: "20"
+      - name: Take the shared compile
+        id: cache-take
+        if: steps.cache-wait.outcome == 'success'
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact-retry
+        with:
+          name: apple-jvm-build-cache
+          path: ${{ runner.temp }}/apple-jvm-build-cache
+          github-token: ${{ github.token }}
+      - name: Install the shared compile into the build cache
+        if: steps.cache-take.outcome == 'success'
+        continue-on-error: true
+        run: .github/scripts/jvm-build-cache.sh install "$RUNNER_TEMP/apple-jvm-build-cache"
 
       # Everything the tests need that is not test execution: every JVM module's main and test
       # classes (each backend lane is its own job, so this compiles from cold) and the staged quiche
