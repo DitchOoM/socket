@@ -111,6 +111,9 @@ class Http3ServerConnection internal constructor(
     private val pushIdMutex = Mutex()
     private var nextPushId: Long = 0
 
+    // The push id of the client's last GOAWAY (§5.2), which a later one may not exceed; read only by the control reader.
+    private var clientGoawayId: Long = Long.MAX_VALUE
+
     // RFC 9114 §6.2 / RFC 9204 §4.2: one control and one of each QPACK stream per peer. Every later
     // one is a connection error — see CriticalStreamGuard for what a duplicate actually breaks.
     private val criticalStreams = CriticalStreamGuard()
@@ -199,18 +202,17 @@ class Http3ServerConnection internal constructor(
                 // The client's QPACK encoder stream drives our decoder's dynamic table (RFC 9204 §4.3).
                 Http3StreamType.QPACK_ENCODER ->
                     claimCriticalStream(CriticalStreamType.QPACK_ENCODER) {
-                        serverDecoder?.let { readClientEncoderInstructions(stream, it) }
-                            ?: drainCriticalStream(stream, CriticalStreamType.QPACK_ENCODER)
+                        // With no dynamic table the instructions are still read, against a table of no capacity: one
+                        // that sets a capacity or inserts is the client's QPACK_ENCODER_STREAM_ERROR (RFC 9204 §4.3).
+                        readClientEncoderInstructions(stream, serverDecoder ?: noTableDecoder())
                     }
                 // The client's QPACK decoder stream acks our encoder's inserts/sections (§4.4).
                 Http3StreamType.QPACK_DECODER ->
                     claimCriticalStream(CriticalStreamType.QPACK_DECODER) {
-                        if (serverDecoder != null) {
-                            readClientDecoderInstructions(stream)
-                        } else {
-                            drainCriticalStream(stream, CriticalStreamType.QPACK_DECODER)
-                        }
+                        readClientDecoderInstructions(stream)
                     }
+                // Only a server opens a push stream (RFC 9114 §6.2.2).
+                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Violation.PushStreamFromClient))
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
@@ -319,6 +321,7 @@ class Http3ServerConnection internal constructor(
     private suspend fun readClientDecoderInstructions(stream: H3Stream) =
         readCriticalQpackStream(QpackStream.DECODER) {
             val reader = QpackInstructionReader.decoder(stream)
+            val noInsertsEncoder = QpackEncoder(0) {}
             while (true) {
                 // Read FIRST, then dispatch. `serverEncoder?.process(reader.next() ?: break)` reads like a
                 // loop over instructions, but a safe call does not evaluate its argument when the receiver is
@@ -337,8 +340,9 @@ class Http3ServerConnection internal constructor(
                     criticalStreamClosed(CriticalStreamType.QPACK_DECODER)
                     break
                 }
-                // Dropped when we have no encoder: these acknowledge insertions we never made.
-                serverEncoder?.processDecoderInstruction(instruction)
+                // With no encoder these acknowledge insertions never made: read against a table that holds none, so
+                // an increment or a section acknowledgment is the client's QPACK_DECODER_STREAM_ERROR (RFC 9204 §4.4).
+                (serverEncoder ?: noInsertsEncoder).processDecoderInstruction(instruction)
             }
         }
 
@@ -451,9 +455,21 @@ class Http3ServerConnection internal constructor(
                     break
                 }
                 // MAX_PUSH_ID is client→server (§7.2.7); it is non-decreasing, so take the latest.
-                is Http3Frame.MaxPushId -> clientMaxPushId = frame.pushId
-                // A client may send GOAWAY (§5.2) / CANCEL_PUSH (§7.2.3) on its control stream — accept.
-                is Http3Frame.GoAway, is Http3Frame.CancelPush -> {}
+                is Http3Frame.MaxPushId -> {
+                    val previous = clientMaxPushId
+                    if (frame.pushId < previous) throw Http3StreamException(Http3Violation.MaxPushIdDecreased(previous, frame.pushId))
+                    clientMaxPushId = frame.pushId
+                }
+                // A client's GOAWAY (§5.2) names a push id and never raises it.
+                is Http3Frame.GoAway -> {
+                    if (frame.id > clientGoawayId) throw Http3StreamException(Http3Violation.GoawayIncreased(clientGoawayId, frame.id))
+                    clientGoawayId = frame.id
+                }
+                // CANCEL_PUSH (§7.2.3) withdraws a push this server has promised: one it never mentioned is the client's error.
+                is Http3Frame.CancelPush -> {
+                    val promised = pushIdMutex.withLock { nextPushId }
+                    if (frame.pushId >= promised) throw Http3StreamException(Http3Violation.CancelPushNotPromised(frame.pushId))
+                }
                 // GREASE/unknown frames are ignored (§9); a reserved HTTP/2 type is FRAME_UNEXPECTED (§7.1).
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
                 // PUSH_PROMISE is a request-stream frame and never valid on the control stream (§7.2.5).
@@ -538,7 +554,7 @@ class Http3ServerConnection internal constructor(
         // An early request's HEADERS are read at once — whether it may run before the handshake is
         // confirmed depends on what they say ([replaySafety]); what runs on it is held below until then.
         stream.markReplaySafe()
-        val reader = Http3StreamReader(stream)
+        val reader = Http3StreamReader(stream, StreamFrames.Message)
         try {
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
@@ -833,8 +849,7 @@ class Http3ServerConnection internal constructor(
 
     /**
      * Read and discard a client unidirectional stream this server does not interpret — a reserved/GREASE
-     * type (RFC 9114 §6.2/§9), a WebTransport stream with WebTransport disabled, or (via
-     * [drainCriticalStream]) a QPACK instruction stream on a static-only server — until the client ends
+     * type (RFC 9114 §6.2/§9), or a WebTransport stream with WebTransport disabled, until the client ends
      * or resets it. The point is flow control: nothing else will read those bytes, and unread bytes hold
      * the client's window for that stream shut.
      *
@@ -851,39 +866,16 @@ class Http3ServerConnection internal constructor(
      * which on a critical stream is the wrong remedy (RFC 9204 §4.2 has closing one be a connection
      * error, not something to ask the client for).
      *
-     * What a *critical* stream's ending then means is [drainCriticalStream]'s business, not this one's:
-     * every caller that hands a QPACK instruction stream here goes through that wrapper, and what is left
-     * reaching this function directly — GREASE, a reserved type, WebTransport with WebTransport disabled —
-     * really may end whenever the client likes.
+     * What reaches this function — GREASE, a reserved type, WebTransport with WebTransport disabled — really may
+     * end whenever the client likes; a critical stream's ending is the business of the QPACK and control readers.
      */
     private suspend fun drain(stream: H3Stream) = stream.discardToEnd(Duration.INFINITE)
 
-    /**
-     * [drain] a stream that is **critical** — a QPACK instruction stream on a static-only server, where
-     * `qpackCapacity = 0` means there is no dynamic table to apply its instructions to and so no pump to
-     * read it.
-     *
-     * Draining is still required: RFC 9204 §4.2 says "An endpoint MUST allow its peer to create an
-     * encoder stream and a decoder stream even if the connection's settings prevent their use", and
-     * unread bytes hold the client's flow-control window for that stream shut. But the drain *ending* is
-     * not the neutral event it is for a GREASE stream — §4.2's "Closure of either unidirectional stream
-     * type MUST be treated as a connection error of type H3_CLOSED_CRITICAL_STREAM" applies to a stream
-     * nobody is interpreting exactly as it does to one being pumped.
-     *
-     * This is the reason the escalation could not live in the pumps alone: on this configuration the
-     * pumps never run, and this is the only place the FIN is ever observed. [drain] itself stays neutral
-     * — it is also the GREASE/WebTransport-disabled path, where end-of-stream really is just the end.
-     *
-     * §8.1 makes the code cover a stream "closed **or reset**", which is why both terminal read results
-     * come out of [drain] the same way and both land here.
-     */
-    private suspend fun drainCriticalStream(
-        stream: H3Stream,
-        type: CriticalStreamType,
-    ) {
-        drain(stream)
-        criticalStreamClosed(type)
-    }
+    /** A decoder of no dynamic table, for a client's encoder stream on a server that keeps none (RFC 9204 §4.3). */
+    private fun noTableDecoder() =
+        QpackDecoder(0, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE, 0) {
+            Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
+        }
 
     private fun pseudo(
         fields: List<QpackHeaderField>,

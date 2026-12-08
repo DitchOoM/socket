@@ -376,6 +376,42 @@ sealed interface Http3Violation {
         override fun describe() = "received a push but MAX_PUSH_ID was never sent (push disabled)"
     }
 
+    /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
+    data class MaxPushIdDecreased(
+        val previous: Long,
+        val requested: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "MAX_PUSH_ID $requested is below the $previous received before it"
+    }
+
+    /** A GOAWAY of [requested] after one of [previous]: the identifier never goes up (§5.2). */
+    data class GoawayIncreased(
+        val previous: Long,
+        val requested: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "GOAWAY $requested is above the $previous sent before it"
+    }
+
+    /** A CANCEL_PUSH for [pushId], which no PUSH_PROMISE of this server has mentioned (§7.2.3). */
+    data class CancelPushNotPromised(
+        val pushId: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "CANCEL_PUSH for push id $pushId, which no PUSH_PROMISE has mentioned"
+    }
+
+    /** A client opened a push stream: only a server does (§6.2.2). */
+    data object PushStreamFromClient : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.STREAM_CREATION_ERROR
+
+        override fun describe() = "a client opened a push stream"
+    }
+
     /** A push id exceeded the current maximum the client advertised. */
     data class PushIdExceedsMax(
         val pushId: Long,
@@ -680,6 +716,7 @@ enum class Http3FrameContext(
     REQUEST_HEAD("as the request's first frame, expected HEADERS"),
     REQUEST_BODY("in the request body"),
     PUSH_STREAM("on a push stream"),
+    MESSAGE_STREAM("on a request or response stream"),
 }
 
 /** A QPACK unidirectional instruction stream (RFC 9204 §4.2) and its critical-stream error code. */

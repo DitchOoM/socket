@@ -413,7 +413,7 @@ class Http3Connection private constructor(
         stream: H3Stream,
         requestMethod: String,
     ): Http3Response {
-        val reader = Http3StreamReader(stream)
+        val reader = Http3StreamReader(stream, StreamFrames.Message)
         // PUSH_PROMISE on a request stream is decoded against this stream's id (RFC 9204 stream context).
         val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId(), reader) }
         try {
