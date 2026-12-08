@@ -1287,10 +1287,10 @@ abstract class Http3LoopbackTestSuite {
                                         handleStreams { incoming ->
                                             val (send, receive) = incoming as QuicStream
                                             val text = StringBuilder()
-                                            receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                            receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
                                             val out = textBuffer("raw:$text")
                                             try {
-                                                send.write(out, SendEnd.Finish)
+                                                send.seam.write(out, SendEnd.Finish)
                                             } finally {
                                                 out.freeIfNeeded()
                                             }
@@ -1329,12 +1329,12 @@ abstract class Http3LoopbackTestSuite {
                                         .openStream { (send, receive) ->
                                             val ping = textBuffer("ping")
                                             try {
-                                                assertEquals(StreamWrite.Written, send.write(ping, SendEnd.Finish))
+                                                assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))
                                             } finally {
                                                 ping.freeIfNeeded()
                                             }
                                             val text = StringBuilder()
-                                            receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                            receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
                                             text.toString()
                                         }.getOrElse { fail("no raw stream: $it") }
                                 echoed to connection.handshake.applicationProtocol

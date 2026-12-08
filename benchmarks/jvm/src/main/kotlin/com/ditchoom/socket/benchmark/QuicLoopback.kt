@@ -1,8 +1,11 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -18,9 +21,10 @@ import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.read
+import com.ditchoom.socket.readEach
+import com.ditchoom.socket.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -183,7 +187,7 @@ internal suspend fun sinkOrEchoForLoad(stream: QuicIncomingStream) = sinkOrEcho(
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = ReadPolicy.Bounded(10.minutes)
     when (incoming) {
-        is QuicReceiveStream -> incoming.readEach { }
+        is QuicReceiveStream -> incoming.readEach { it.skip() }
         is QuicStream -> {
             val send = incoming.send
             var echo = false
@@ -194,13 +198,14 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                     incoming.receive.read(policy) { chunk ->
                         if (first) {
                             first = false
-                            val marker = if (chunk.remaining() > 0) chunk[chunk.position()] else 0
+                            val marker = chunk[0]
                             echo = marker == ECHO_MARKER || marker == BLOCKING_ECHO_MARKER
                             blocking = marker == BLOCKING_ECHO_MARKER
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo) send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) send.send(chunk.unguarded(), WritePolicy.Bounded(IO_TIMEOUT))
+                        chunk.skip()
                     }
                 if (read.fold({ false }, { true })) break
             }

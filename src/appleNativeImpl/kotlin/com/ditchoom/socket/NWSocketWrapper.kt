@@ -100,14 +100,16 @@ open class NWSocketWrapper(
             nw_helper_remote_port(it).toInt()
         } ?: -1
 
-    @InternalSocketApi
-    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+    private val linkReads = ScopedReads(OwnedChunks(::readOwned))
 
     @InternalSocketApi
-    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+    override val scopedReads: ScopedReads get() = linkReads
+
+    @InternalSocketApi
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+    override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
 
     private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 

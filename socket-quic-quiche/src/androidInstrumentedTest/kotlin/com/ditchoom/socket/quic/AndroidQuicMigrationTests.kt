@@ -164,7 +164,7 @@ class AndroidQuicMigrationTests {
             out.resetForRead()
             assertEquals<StreamWrite>(
                 StreamWrite.Written,
-                send.write(out, policy = WritePolicy.Bounded(5.seconds)),
+                send.seam.write(out, policy = WritePolicy.Bounded(5.seconds)),
                 "'$payload' was not written",
             )
         } finally {
@@ -173,7 +173,7 @@ class AndroidQuicMigrationTests {
     }
 
     private suspend fun QuicStream.receiveText(deadline: Duration): ScopedRead<String> =
-        receive.read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+        receive.seam.read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
 
     private suspend fun QuicStream.assertEchoes(payload: String) {
         sendText(payload)

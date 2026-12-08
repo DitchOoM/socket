@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.asEnd
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -74,8 +75,6 @@ internal class StreamInbox(
 
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
     private val again = QueuedOnce<ConnWork>(Again(), connection::handToLoop)
-
-    // ---- the loop ----
 
     override fun run(inside: Inside) {
         takeOver(inside.streams)
@@ -238,7 +237,7 @@ internal class StreamInbox(
         when (val now = ending) {
             is InboxEnding.With ->
                 if (held == 0) {
-                    receiver.onEnd(now.end)
+                    receiver.onEnd(now.end.asEnd())
                     return letGo()
                 }
             is InboxEnding.Not -> Unit
@@ -276,7 +275,7 @@ internal class StreamInbox(
 
         /** The connection ended with no delivery out: the receiver hears the end now, on the lane that handed this. */
         override fun gone(end: ConnEnd) {
-            receiver.onEnd(ScopedRead.End.ConnectionEnded(publicEndOf(end)))
+            receiver.onEnd(publicEndOf(end).asEnd())
             letGo()
         }
     }

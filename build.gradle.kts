@@ -1443,6 +1443,9 @@ val acceptedSocketScopeDir = layout.projectDirectory.dir("src/acceptedSocketScop
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(acceptedSocketScopeDir) }
 kotlin.sourceSets.named("androidInstrumentedTest") { kotlin.srcDir(acceptedSocketScopeDir) }
 
+// The random model of the byte verbs, which QUIC streams' tests (:socket-quic-quiche) run too.
+kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/scopedIoModel/kotlin")) }
+
 tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
     dependsOn(generateHarnessConfig)
     // Gradle's console formatter walks an exception's cause chain but never its suppressed exceptions;

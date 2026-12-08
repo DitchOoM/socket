@@ -81,7 +81,7 @@ class CoreEntryTests {
                 val reply =
                     client
                         .openStream { (send, receive) ->
-                            assertIs<StreamWrite.Written>(send.write(bytes(payload()), SendEnd.Finish))
+                            assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
                             collect(receive)
                         }.orFail()
                 assertContentEquals(payload(), reply)
@@ -119,7 +119,7 @@ class CoreEntryTests {
                 assertIs<QuicPeerLeaf.NotPresented>(server.handshake.peerLeaf, "a client presents no certificate")
                 val got = CompletableDeferred<ByteArray>()
                 launch { server.handleStreams { incoming -> got.complete(collect(receiveOf(incoming))) } }
-                client.openSendStream { send -> send.write(bytes(payload()), SendEnd.Finish) }.orFail()
+                client.openSendStream { send -> send.seam.write(bytes(payload()), SendEnd.Finish) }.orFail()
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
                 client.close(QuicCloseChoice.Immediate())
                 server.close(QuicCloseChoice.Immediate())
@@ -173,7 +173,7 @@ class CoreEntryTests {
                             opened.complete(
                                 server
                                     .openSendStream {
-                                        it.write(
+                                        it.seam.write(
                                             bytes(payload()),
                                             SendEnd.Finish,
                                         )
@@ -204,14 +204,14 @@ class CoreEntryTests {
                         listener.handleConnections { server ->
                             server.handleStreams { incoming ->
                                 release.await()
-                                why.complete(receiveOf(incoming).readEach { })
+                                why.complete(receiveOf(incoming).seam.readEach { })
                             }
                         }
                     }
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
                 val client = connect(listener.port, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.openStream().orFail()
-                val cut = send.write(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, WritePolicy.Bounded(300.milliseconds))
+                val cut = send.seam.write(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, WritePolicy.Bounded(300.milliseconds))
                 assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
                 release.complete(Unit)
                 val reset = assertIs<ScopedRead.End.PeerReset>(withTimeout(WAIT) { why.await() })
@@ -231,7 +231,7 @@ class CoreEntryTests {
                         listener.handleConnections { server ->
                             val seen = ArrayList<ScopedRead.NoData>()
                             server.handleStreams { incoming ->
-                                val end = receiveOf(incoming).readEach { }
+                                val end = receiveOf(incoming).seam.readEach { }
                                 synchronizedAdd(seen, end, ends)
                             }
                         }
@@ -245,9 +245,9 @@ class CoreEntryTests {
                         WAIT,
                     ) { client ->
                         val (open, _) = client.openStream().orFail()
-                        assertIs<StreamWrite.Written>(open.write(bytes(payload())))
+                        assertIs<StreamWrite.Written>(open.seam.write(bytes(payload())))
                         val (finished, _) = client.openStream().orFail()
-                        assertIs<StreamWrite.Written>(finished.write(bytes(payload()), SendEnd.Finish))
+                        assertIs<StreamWrite.Written>(finished.seam.write(bytes(payload()), SendEnd.Finish))
                         "returned"
                     }
                 assertEquals("returned", assertIs<QuicConnect.Connected<String>>(ran).value)
@@ -271,7 +271,7 @@ class CoreEntryTests {
                                 // The reader starts only once the client's close ended the connection.
                                 server.awaitEnd()
                                 var bytes = 0
-                                val end = receiveOf(incoming).readEach { bytes += it.remaining() }
+                                val end = receiveOf(incoming).seam.readEach { bytes += it.remaining() }
                                 ends.send("$bytes $end")
                             }
                         }
@@ -285,9 +285,9 @@ class CoreEntryTests {
                             WAIT,
                         ) { client ->
                             val (open, _) = client.openStream().orFail()
-                            assertIs<StreamWrite.Written>(open.write(bytes(payload())))
+                            assertIs<StreamWrite.Written>(open.seam.write(bytes(payload())))
                             val (finished, _) = client.openStream().orFail()
-                            assertIs<StreamWrite.Written>(finished.write(bytes(payload()), SendEnd.Finish))
+                            assertIs<StreamWrite.Written>(finished.seam.write(bytes(payload()), SendEnd.Finish))
                         }
                     assertIs<QuicConnect.Connected<Unit>>(ran)
                     val seen = withTimeout(WAIT) { List(2) { ends.receive() } }
@@ -399,7 +399,7 @@ class CoreEntryTests {
                         val reply =
                             client
                                 .openStream { (send, receive) ->
-                                    send.write(bytes(payload()), SendEnd.Finish)
+                                    send.seam.write(bytes(payload()), SendEnd.Finish)
                                     collect(receive)
                                 }.orFail()
                         assertContentEquals(payload(), reply, "echoed over $address")
@@ -445,14 +445,14 @@ class CoreEntryTests {
 
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
-            is QuicReceiveStream -> incoming.readEach { }
+            is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+            is QuicReceiveStream -> incoming.seam.readEach { }
         }
     }
 
     private suspend fun collect(receive: QuicReceiveStream): ByteArray {
         val got = ReceivedBytes(PAYLOAD)
-        assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.readEach { got.add(it) } })
+        assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.seam.readEach { got.add(it) } })
         return got.toByteArray()
     }
 

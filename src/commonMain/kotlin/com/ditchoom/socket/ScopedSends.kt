@@ -5,61 +5,42 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Failure
-import com.ditchoom.socket.io.NotNow
-import com.ditchoom.socket.io.NowWrite
-import com.ditchoom.socket.io.Staging
-import com.ditchoom.socket.io.WriteRoute
 
 /**
  * A link's scoped sends: what the [ByteOut] verbs are inlined over. As [ScopedReads], a send the link takes at once makes
  * no call that suspends, and so allocates nothing.
  */
 @InternalSocketApi
-class ScopedSends internal constructor(
-    private val route: WriteRoute,
-    private val reads: ScopedReads,
-) {
-    /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with. A bounded send always waits there. */
-    @PublishedApi
-    internal fun sendNow(
+abstract class ScopedSends protected constructor() {
+    /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
+    abstract fun sendNow(
         bytes: ReadBuffer,
         policy: WritePolicy,
-    ): Any =
-        when {
-            !bytes.hasRemaining() -> Unit
-            policy == WritePolicy.UntilClosed -> settled(route.now(bytes))
-            else -> NotNow
-        }
+    ): Any
 
     /** After [sendNow] answered neither: the rest of it, waiting as [policy] allows. */
-    @PublishedApi
-    internal suspend fun sendWaiting(
+    abstract suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,
         policy: WritePolicy,
-    ): Any =
-        try {
-            if (now is NowWrite) now.await() else route.write(bytes, policy.toDeadline())
-            Unit
-        } catch (e: SocketException) {
-            reads.sendFailure(e)
-        }
+    ): Any
 
-    /** [value] encoded into a buffer [sendDone] takes back. */
-    @PublishedApi
-    internal fun <T> encoded(
+    /**
+     * [value] for a link that encodes it in a buffer: a [PlatformBuffer] to send, which [sendDone] takes back. A link that
+     * encodes into its own queue answers [Unit] or the [Failure] why not, or what [valueWaiting] goes on with.
+     */
+    abstract fun <T> valueNow(
         value: T,
         encoder: Encoder<T>,
-    ): PlatformBuffer = Staging.encoded(value, encoder)
+    ): Any
+
+    /** After [valueNow] answered none of the three: the rest of it, waiting as [policy] allows. */
+    abstract suspend fun <T> valueWaiting(
+        value: T,
+        encoder: Encoder<T>,
+        policy: WritePolicy,
+    ): Any
 
     /** The send of [bytes] answered [Unit]: nothing reads them any more. After any other answer the link may still, so they are left to the collector. */
-    @PublishedApi
-    internal fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
-
-    private fun settled(answer: Any): Any =
-        when (answer) {
-            is SocketException -> reads.sendFailure(answer)
-            is Throwable -> throw answer
-            else -> answer
-        }
+    abstract fun sendDone(bytes: PlatformBuffer)
 }

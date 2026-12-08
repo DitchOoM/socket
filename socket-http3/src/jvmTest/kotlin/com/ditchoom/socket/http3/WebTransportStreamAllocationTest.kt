@@ -77,7 +77,7 @@ class WebTransportStreamAllocationTest {
             val cores = ArrayList<Long>()
             repeat(WARM_UP + ROUNDS) { round ->
                 var before = allocated()
-                repeat(SENDS) { check(raw.send(Tick, TickCodec) === StreamWrite.Written) }
+                repeat(SENDS) { check(raw.seam.writeValue(Tick, TickCodec) === StreamWrite.Written) }
                 if (round >= WARM_UP) cores += allocated() - before
                 delay(DRAIN)
                 before = allocated()
@@ -95,13 +95,15 @@ class WebTransportStreamAllocationTest {
             // Each stream's first value (ours with the header) has the peer answer with every frame of the test.
             check(stream.send.send(Tick, TickCodec, SendEnd.Finish) === WebTransportWrite.Written)
             val (rawSend, raw) = quic.openStream().getOrElse { fail("no stream was opened: $it") }
-            check(rawSend.send(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
+            check(rawSend.seam.writeValue(Tick, TickCodec, SendEnd.Finish) === StreamWrite.Written)
             var got = 0L
             val ours = ArrayList<Long>()
             val cores = ArrayList<Long>()
             repeat(WARM_UP + ROUNDS) { round ->
                 var before = allocated()
-                repeat(RECEIVES) { raw.receive(TickCodec, TickCodec, MAX_FRAME) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
+                repeat(
+                    RECEIVES,
+                ) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
                 if (round >= WARM_UP) cores += allocated() - before
                 before = allocated()
                 repeat(RECEIVES) {
@@ -150,11 +152,11 @@ class WebTransportStreamAllocationTest {
 
     private suspend fun peer(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicReceiveStream -> incoming.readEach { it.position(it.limit()) }
+            is QuicReceiveStream -> incoming.seam.readEach { it.position(it.limit()) }
             is QuicStream -> {
-                incoming.receive.readEach { it.position(it.limit()) }
+                incoming.receive.seam.readEach { it.position(it.limit()) }
                 repeat((WARM_UP + ROUNDS) * RECEIVES) {
-                    if (incoming.send.send(Tick, TickCodec) !== StreamWrite.Written) return
+                    if (incoming.send.seam.writeValue(Tick, TickCodec) !== StreamWrite.Written) return
                 }
                 incoming.send.finish()
             }

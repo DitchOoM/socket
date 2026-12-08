@@ -19,6 +19,7 @@ connection and closes it when the block returns:
 ```kotlin
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
+import com.ditchoom.socket.*
 import com.ditchoom.socket.quic.*
 
 val connected = connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
@@ -28,13 +29,12 @@ val connected = connectQuic("example.com", 443, QuicOptions(applicationProtocols
         connection.bufferFactory.allocate(11).use { out ->
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
-            stream.send.write(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
+            stream.send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
         }
 
-        // Read the response. The scoped read gives the block the bytes and releases the buffer on
-        // every exit path, so the free is not yours to remember.
-        stream.receive.read { it.readString(it.remaining(), Charset.UTF8) }
-            .fold({ text -> text }, { noData -> "no response: $noData" })
+        // Read the response: the block is lent the bytes, and those it leaves unread are the next read's.
+        stream.receive.read { it.readString() }
+            .fold({ text -> text }, { why -> "no response: $why" })
     }
 }
 when (connected) {
@@ -64,8 +64,7 @@ serveQuic(
         // One handler per peer-opened stream; returns how the connection ended.
         connection.handleStreams { incoming ->
             if (incoming is QuicStream) {
-                // Echo, leak-free: `write` copies out of the buffer, and the read releases it on the way out.
-                incoming.receive.read { bytes -> incoming.send.write(bytes) }
+                incoming.receive.readEach { bytes -> bytes.copy().use { incoming.send.send(it) } }
             }
         }
     }
@@ -89,34 +88,40 @@ methods map directly onto QUIC frames:
 
 | Call | Effect |
 |------|--------|
-| `send.write(buffer)` | Send every remaining byte, in pieces as room appears, suspending while the send queue is full. `buffer` is read in place and never moved; you keep it. `end = SendEnd.Finish` sends our FIN after them. |
+| `send.send(buffer)` | Send every remaining byte, in pieces as room appears, suspending while the send queue is full, and move `buffer` past them; you keep it. |
 | `send.trySend(buffer)` | Queue all of `buffer` or none and return at once, never suspending; `buffer` is never moved. |
-| `send.trySend(value, encoder)` / `send.send(value, encoder)` | Encode a value on your thread and queue all of it or none: at once, or waiting for room. `Bytes` is the encoder of raw bytes. |
-| `send.write(buffer, SendEnd.Finish)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
+| `send.send(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. |
+| `send.send(buffer, SendEnd.Finish)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
 | `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
-| `receive.read { bytes -> … }` | Run your block on the next chunk. Answers `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). |
-| `receive.readEach { bytes -> … }` | Run your block on every chunk until there is no more data, and answer why. |
-| `receive.receive(decoder, framing, maxFrameBytes) { value -> … }` | Wait for the next whole frame, decode it in place, and run your block on the value. `receive(codec, maxFrameBytes)` answers an owned value. |
+| `receive.read { bytes -> … }` | Lend your block the next bytes; those it leaves unread are the next read's. `atLeast` waits for more in one piece. Answers an `Outcome`: your block's value, or the `Failure` why it did not run. |
+| `receive.readEach { bytes -> … }` | `read` again and again until the stream ends, and answer how it did. |
+| `receive.receive(decoder, maxFrameBytes) { value -> … }` / `receive.receiveEach(…)` | Wait for the next whole message, decode it in place, and run your block on the value; `receiveEach` until the stream ends. |
 | `receive.stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
 
-A write or send that did not go answers why, grouped by what you do next: `Gone` (stop: `Finished`, `PeerStopped`,
-`ConnectionEnded`, a write's `DeadlinePassed`), `NotNow` (wait or retry: `SenderBusy`, `WindowFull`, a datagram's
-`QueueFull`) or `NeverThis` (`TooLarge`: split the value). Each reason is one type shared by `StreamWrite`, `StreamSend`
-and `DatagramSend`, so a `when` branches on the group (`is Gone`) or on the case. A `Gone` write ends the send side:
-every later write answers the same at once, so you may write without looking and read `finish()`'s answer.
+These are TCP's verbs, answering TCP's `Outcome` and `Failure`. A stream's own ends are:
+
+| What happened | `Failure` |
+|---|---|
+| The peer finished its side | `End.PeerFinished` |
+| The peer reset its side, or told us to stop sending | `End.PeerReset(code)`, a `QuicAppErrorCode` |
+| The peer closed the connection | `End.PeerClosed(code, reason)`: a `QuicAppErrorCode`, or a `QuicErrorCode` for a transport error |
+| We finished, reset or closed | `End.WeFinished`, `End.WeReset(code)`, `End.WeClosed(code)` |
+| The connection was lost | `End.Lost(kind)`: `LossKind.IdleTimeout`, `LossKind.NetworkGone`, or one of `QuicLoss` |
+| A deadline passed | `DeadlinePassed(bytesTaken)`; a send's also resets the stream, so the peer takes no part for the whole |
+
+Every later call answers the same end. `connection.awaitEnd()` has the connection's end in full.
 
 A value is atomic: it is queued whole or not at all. One whose encoding needs more than a stream takes for one value
-(1 MiB) answers `NeverThis.TooLarge(neededBytes, maxBytes)`, queues nothing and leaves the send side open. Your encoder runs once, on
+(1 MiB) answers `TooLarge`, queues nothing and leaves the send side open. Your encoder runs once, on
 your thread, and must not suspend or block; what it throws is rethrown unchanged, with nothing queued.
 
-A frame is held in one piece up to `maxFrameBytes`. A frame over it, one whose size the framing cannot tell, or one the
-decoder throws on answers `ScopedRead.Broken` with its `QuicFrameFailure`, and the stream is stopped; a stream finished
-inside a frame answers `Broken(Truncated)`. Frames and `read`/`readKeeping` take turns on one stream: the bytes after a
-frame stay for the next read.
+A message is held in one piece up to `maxFrameBytes`. One the decoder throws on answers `DecodeRejected` and is skipped. One
+over the limit (`End.Overrun`), or whose size cannot be told, ends the reads and stops the stream; a stream finished
+inside a message answers `End.Truncated`.
 
-A send side has one sender at a time. `write`, `send`, `finish`, `trySend`, `tryFinish` and a `WindowFull.awaitRoom`
-hold it until they return, a write waiting for room included. A call made while another holds it does not wait: it
-sends nothing and answers `NotNow.SenderBusy`, which ends nothing.
+A send side has one sender at a time: `send` and `finish` from many coroutines take turns, in the order they came, and each is
+sent whole. `trySend` and `tryFinish` never wait: they answer `Busy(BusyKind.Sender)` while another call sends and
+`Busy(BusyKind.FlowWindow)` without room, which `awaitRoom` waits for.
 `reset` is never refused.
 
 Each stream carries an `id: QuicStreamId` whose bits tell you `isClientInitiated` /
@@ -220,7 +225,7 @@ handed to your block, so no application data is sent. A resumed connection's tru
 ## Error Handling
 
 A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:
-`QuicConnect`, `StreamOpen`, `ScopedRead`, `StreamWrite`, `DatagramSend`. A result that ends because
+`QuicConnect`, `StreamOpen`, `Outcome`, `DatagramSend`. A connect, open or datagram send that ends because
 the connection did carries the `QuicConnectionEnd` it ended with, a sealed type grouped by who or what ended it:
 `ByASide` (`ByLocal`, `ByPeerApplication`, `ByPeerTransport`), `TimedOut` (`Idle`, `Handshake`), `Network` (`Lost`,
 `LocalAddressGone`, `NoUsablePath`, `SocketFailed`, `NoErrorRecorded`), `Refused` (`AccessDenied`, `ServerCertificate`,
@@ -241,16 +246,16 @@ Exceptions are for a call-site bug or a failure the library did not name:
   connection a buffer without native memory. Not a peer event: nothing was sent, the stream is
   untouched; fix the allocation (see [Buffers](#buffers-bufferfactorynetwork)). `target` says whether
   it was a stream write or a datagram send.
-- **`QuicStreamClosedException`**: a read on a stream this side stopped or closed. A write after this side finished the
-  direction is a value, `Gone.Finished`.
+- **`QuicStreamClosedException`**: a read on a stream a `QuicStreamReceiver` took.
 
 ```kotlin
-when (val written = stream.send.write(buf)) {
-    StreamWrite.Written -> Unit
-    is NeverThis.TooLarge -> { /* split the value: written.maxBytes is the most one takes */ }
-    NotNow.SenderBusy -> { /* another call sends on this stream; nothing was sent */ }
-    is Gone.ConnectionEnded -> { /* written.end: how the connection ended */ }
-    is Gone -> { /* Finished, PeerStopped or DeadlinePassed: stop sending */ }
+stream.send.send(buf).orReturn { why ->
+    when (why) {
+        is End.PeerReset -> println("the peer wants no more: ${why.code}")
+        is End -> println("the stream is over: $why")
+        else -> println("not sent: $why")
+    }
+    return
 }
 ```
 

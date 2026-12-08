@@ -114,10 +114,10 @@ class CoreApplicationCodeTests {
                         client
                             .openStream { (send, receive) ->
                                 probe.note("client stream block")
-                                assertIs<StreamWrite.Written>(send.write(bytes(ByteArray(PAYLOAD) { it.toByte() }), SendEnd.Finish))
+                                assertIs<StreamWrite.Written>(send.seam.write(bytes(ByteArray(PAYLOAD) { it.toByte() }), SendEnd.Finish))
                                 probe.note("client after the write")
                                 var got = 0
-                                receive.readEach {
+                                receive.seam.readEach {
                                     probe.note("client read scope")
                                     got += it.remaining()
                                 }
@@ -180,12 +180,12 @@ class CoreApplicationCodeTests {
     ) {
         when (incoming) {
             is QuicStream ->
-                incoming.receive.readEach {
+                incoming.receive.seam.readEach {
                     probe.note("server read scope")
-                    incoming.send.write(it)
+                    incoming.send.seam.write(it)
                     probe.note("server after the write")
                 }
-            is QuicReceiveStream -> incoming.readEach { probe.note("server read scope") }
+            is QuicReceiveStream -> incoming.seam.readEach { probe.note("server read scope") }
         }
     }
 

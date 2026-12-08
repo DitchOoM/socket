@@ -71,7 +71,7 @@ connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(Applic
         connection.bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
-            stream.send.write(out)
+            stream.send.send(out)
         }
     }
 }

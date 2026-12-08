@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSupport
@@ -274,9 +275,9 @@ class CoreEarlyEdgeTests {
                             withTimeout(STEP) { ended.await() }
                             val taken = receive.receive(NothingReceived)
                             val notTaken = assertIs<StreamReceive.NotReceiving.Ended>(taken, "a receiver of it is told the end")
-                            assertIs<ScopedRead.End.ConnectionEnded>(notTaken.end)
+                            assertIs<com.ditchoom.outcome.End.Lost>(notTaken.end)
                             val read =
-                                receive.read(ReadPolicy.Bounded(STEP)) { it.remaining() }.fold(
+                                receive.seam.read(ReadPolicy.Bounded(STEP)) { it.remaining() }.fold(
                                     { throw AssertionError("an early stream of a failed handshake was read") },
                                     { it },
                                 )
@@ -297,7 +298,7 @@ class CoreEarlyEdgeTests {
     private object NothingReceived : QuicStreamReceiver {
         override fun onBytes(bytes: ReadBuffer) = throw AssertionError("an early stream of a failed handshake was read")
 
-        override fun onEnd(end: ScopedRead.End) = Unit
+        override fun onEnd(end: End) = Unit
     }
 
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */

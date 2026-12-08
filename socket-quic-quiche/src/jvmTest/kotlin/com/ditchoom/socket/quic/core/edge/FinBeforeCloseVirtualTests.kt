@@ -56,18 +56,18 @@ class FinBeforeCloseVirtualTests {
             var opened = false
             launch {
                 stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                assertIs<StreamWrite.Written>(stream.send.write(bytes()))
+                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes()))
                 opened = true
             }
             pair.runUntil { opened && incoming.isCompleted }
             val receive = receiveOf(incoming.await())
             var first = 0
-            launch { receive.read { first = it.remaining() } }
+            launch { receive.seam.read { first = it.remaining() } }
             pair.runUntil { first > 0 }
 
             var closed = false
             launch {
-                assertIs<StreamWrite.Written>(stream.send.write(bytes(), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), SendEnd.Finish))
                 client.close(QuicCloseChoice.Graceful())
                 closed = true
             }
@@ -78,7 +78,7 @@ class FinBeforeCloseVirtualTests {
             var done = false
             launch {
                 while (!done) {
-                    receive.read { it.remaining() }.fold({ after += "data $it" }, {
+                    receive.seam.read { it.remaining() }.fold({ after += "data $it" }, {
                         after += it.toString()
                         done = true
                     })
@@ -110,14 +110,14 @@ class FinBeforeCloseVirtualTests {
             var finished = false
             launch {
                 val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                assertIs<StreamWrite.Written>(stream.send.write(bytes(), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), SendEnd.Finish))
                 finished = true
             }
             pair.runUntil { finished && incoming.isCompleted }
             pair.runFor(pair.oneWay * 4)
             val receive = receiveOf(incoming.await())
             var first = 0
-            launch { receive.read { first = it.remaining() } }
+            launch { receive.seam.read { first = it.remaining() } }
             pair.runUntil { first > 0 }
             assertEquals(PAYLOAD, first, "the one read took every byte, with the FIN behind them")
 
@@ -129,7 +129,7 @@ class FinBeforeCloseVirtualTests {
             pair.runUntil { closed && server.life() !is QuicConnectionLife.Open }
 
             var after = ""
-            launch { after = receive.read { it.remaining() }.fold({ "data $it" }, { it.toString() }) }
+            launch { after = receive.seam.read { it.remaining() }.fold({ "data $it" }, { it.toString() }) }
             pair.runUntil { after.isNotEmpty() }
             release.complete(Unit)
             assertEquals(ScopedRead.End.PeerFinished.toString(), after)

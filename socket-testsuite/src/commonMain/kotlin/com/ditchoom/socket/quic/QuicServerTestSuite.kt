@@ -153,7 +153,7 @@ abstract class QuicServerTestSuite {
                                         buf.writeText(payload, Utf8.Strict)
                                         buf.resetForRead()
                                         if (buf.nativeMemoryAccess == null) heapBuffersSeen++
-                                        assertIs<StreamWrite.Written>(send.write(buf), "$name is written")
+                                        assertIs<StreamWrite.Written>(send.seam.write(buf), "$name is written")
                                         assertEquals(payload, receive.readExactly(payload.length, BOUNDED_READ), "$name should round-trip")
                                     } finally {
                                         buf.freeIfNeeded()
@@ -578,7 +578,7 @@ abstract class QuicServerTestSuite {
                                     serverGotData.complete(receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" }))
                                     clientMayReset.complete(Unit)
                                     // After the peer's RESET_STREAM the next read must end, not deliver data.
-                                    serverSecondRead.complete(receive.read(BOUNDED_READ) { it.remaining() })
+                                    serverSecondRead.complete(receive.seam.read(BOUNDED_READ) { it.remaining() })
                                 }
                             }
                         }
@@ -619,7 +619,7 @@ abstract class QuicServerTestSuite {
                                     val stream = assertIs<QuicStream>(incoming)
                                     if (firstStream.incrementAndFetch() == 1) {
                                         // First stream: read the priming bytes, then abort both directions.
-                                        stream.receive.read(BOUNDED_READ) { it.remaining() }
+                                        stream.receive.seam.read(BOUNDED_READ) { it.remaining() }
                                         serverReadFirst.complete(Unit)
                                         stream.receive.stop(QuicAppErrorCode(STREAM_RESET_CODE.value))
                                         stream.send.reset(QuicAppErrorCode(STREAM_RESET_CODE.value))
@@ -701,7 +701,7 @@ abstract class QuicServerTestSuite {
                                     val primed = CompletableDeferred<Unit>()
                                     launch {
                                         connection.handleStreams { incoming ->
-                                            receiveOf(incoming).read(BOUNDED_READ) { it.remaining() }
+                                            receiveOf(incoming).seam.read(BOUNDED_READ) { it.remaining() }
                                             primed.complete(Unit)
                                         }
                                     }

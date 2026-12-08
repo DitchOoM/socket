@@ -133,10 +133,10 @@ class CoreRemoteLoad {
                             request.writeByte('E'.code.toByte())
                             repeat(63) { request.writeByte('r'.code.toByte()) }
                             request.resetForRead()
-                            stream.send.write(request, policy = WritePolicy.Bounded(30.seconds))
+                            stream.send.seam.write(request, policy = WritePolicy.Bounded(30.seconds))
                             var got = 0
                             while (got < 64) {
-                                val r = stream.receive.read(ReadPolicy.Bounded(30.seconds)) { got += it.remaining() }
+                                val r = stream.receive.seam.read(ReadPolicy.Bounded(30.seconds)) { got += it.remaining() }
                                 r.fold({ }, { error("stream ended after $got of 64 bytes: $it") })
                             }
                             val dt = System.nanoTime() - t0

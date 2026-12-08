@@ -11,7 +11,6 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
-import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
@@ -35,7 +34,7 @@ class StreamBytesSendTests {
     fun aTrySendOfBytesTakesAllOfThemOrNoneAndNeverMovesThem() =
         withHeldStream { send ->
             val payload = ValueSendTests.bytes(ByteArray(LARGE) { it.toByte() })
-            val sent = send.trySend(payload)
+            val sent = send.seam.tryWriteValue(payload)
             assertTrue(sent === StreamSend.Sent || sent is NotNow.WindowFull, "answered $sent")
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
         }
@@ -44,7 +43,7 @@ class StreamBytesSendTests {
     fun aWriteNeverMovesTheCallersBuffer() =
         withDrainedStream { send ->
             val payload = ValueSendTests.bytes(ByteArray(SMALL) { it.toByte() })
-            assertSame<StreamWrite>(StreamWrite.Written, send.write(payload, policy = WritePolicy.UntilClosed))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, policy = WritePolicy.UntilClosed))
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
         }
 
@@ -53,7 +52,7 @@ class StreamBytesSendTests {
         val content = ByteArray(LARGE) { (it * 7).toByte() }
         withCollectingStream { send, received ->
             val payload = ValueSendTests.bytes(content)
-            assertSame<StreamWrite>(StreamWrite.Written, send.write(payload, SendEnd.Finish, WritePolicy.UntilClosed))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, SendEnd.Finish, WritePolicy.UntilClosed))
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
             assertEquals(LARGE, payload.limit(), "the caller's limit changed")
             assertContentEquals(content, received())
@@ -67,7 +66,7 @@ class StreamBytesSendTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val kept = ByteArrayOutputStream()
-                    ValueSendTests.receiveOf(incoming).readEach { kept.write(it.readByteArray(it.remaining())) }
+                    ValueSendTests.receiveOf(incoming).seam.readEach { kept.write(it.readByteArray(it.remaining())) }
                     got.complete(kept.toByteArray())
                 }
             }) { server ->
@@ -83,7 +82,7 @@ class StreamBytesSendTests {
         recordedBlocking {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
-                    ValueSendTests.receiveOf(incoming).readEach { it.position(it.limit()) }
+                    ValueSendTests.receiveOf(incoming).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->
                 val client = connect(server.port)

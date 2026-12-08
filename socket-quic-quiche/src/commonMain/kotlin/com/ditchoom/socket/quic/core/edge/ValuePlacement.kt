@@ -45,7 +45,7 @@ internal fun SendEnd.writeEnd(): WriteEnd =
     }
 
 /** What a try-send of one value answers. */
-internal fun Placed.answer(full: NotNow.WindowFull): StreamSend =
+internal inline fun Placed.answer(full: () -> NotNow.WindowFull): StreamSend =
     when (this) {
         is Queued -> answer(full)
         is Placed.TooLarge -> NeverThis.TooLarge(needed, VALUE_MAX_BYTES)

@@ -183,11 +183,11 @@ class CoreEarlyDataServerTests {
                     val (send, receive) = incoming
                     receive.markReplaySafe()
                     val payload = StringBuilder()
-                    receive.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                    receive.seam.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
                     origins.send(receive.origin)
-                    send.write(text("ack:$payload"), SendEnd.Finish, WritePolicy.Bounded(STREAM_DEADLINE))
+                    send.seam.write(text("ack:$payload"), SendEnd.Finish, WritePolicy.Bounded(STREAM_DEADLINE))
                 }
-                is QuicReceiveStream -> incoming.readEach { }
+                is QuicReceiveStream -> incoming.seam.readEach { }
             }
         }
     }
@@ -444,7 +444,7 @@ class CoreEarlyDataServerTests {
     /** Reads to the stream's end, dropping its bytes, and returns that end; the test fails on a read that had none. */
     private suspend fun QuicReceiveStream.readToItsEnd(): ScopedRead.End {
         while (true) {
-            read(ReadPolicy.Bounded(STREAM_DEADLINE)) { }.fold(
+            seam.read(ReadPolicy.Bounded(STREAM_DEADLINE)) { }.fold(
                 { },
                 { why -> return why as? ScopedRead.End ?: fail("stream ${id.id} read nothing: $why") },
             )

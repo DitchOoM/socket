@@ -77,12 +77,9 @@ class ScopedReadTests {
     private class ScriptedReceive(
         private var chunks: Int,
         private val then: ScopedRead.NoData,
-    ) : QuicReceiveStream {
+    ) : QuicReadSeam {
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.UntilClosed
-        override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
-
-        override fun markReplaySafe() = Unit
 
         override suspend fun readNext(policy: ReadPolicy): Any {
             if (chunks == 0) return then
@@ -112,8 +109,6 @@ class ScopedReadTests {
         override fun receiveDone() = Unit
 
         override fun stop(code: QuicAppErrorCode) = Unit
-
-        override fun receive(receiver: QuicStreamReceiver): StreamReceive = StreamReceive.NotReceiving.AlreadyReading
     }
 
     private companion object {

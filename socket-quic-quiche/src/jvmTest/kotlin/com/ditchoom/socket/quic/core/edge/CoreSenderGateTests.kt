@@ -66,22 +66,22 @@ class CoreSenderGateTests {
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
                 // Runs until its first suspension: the write took the sender and waits for room the peer does not make.
-                val first = async(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload), policy = WritePolicy.UntilClosed) }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload), policy = WritePolicy.UntilClosed) }
                 assertFalse(first.isCompleted, "a write larger than the window and the queue waits for the peer")
 
                 val other = bytes(OTHER)
-                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(other))
-                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(other, SendEnd.Finish))
-                assertSame<StreamSend>(NotNow.SenderBusy, send.tryFinish())
-                assertSame<StreamWrite>(NotNow.SenderBusy, send.write(other))
-                assertSame<StreamWrite>(NotNow.SenderBusy, send.write(other, SendEnd.Finish))
-                assertSame<StreamWrite>(NotNow.SenderBusy, send.finish())
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(other))
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(other, SendEnd.Finish))
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteEnd())
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.seam.write(other))
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.seam.write(other, SendEnd.Finish))
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.seam.writeEnd())
                 assertEquals(OTHER.size, other.remaining(), "a refused send took nothing of its buffer")
                 assertFalse(first.isCompleted, "the refusals left the waiting write alone")
 
                 read.complete(Unit)
                 assertSame<StreamWrite>(StreamWrite.Written, first.await())
-                assertSame<StreamWrite>(StreamWrite.Written, send.finish(), "the sender is free once the write returned")
+                assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeEnd(), "the sender is free once the write returned")
                 assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
@@ -98,14 +98,14 @@ class CoreSenderGateTests {
                 val payload = payload()
                 val (full, room, at) = waiting(send, payload)
                 val other = bytes(OTHER)
-                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(other))
-                assertSame<StreamWrite>(NotNow.SenderBusy, send.write(other))
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(other))
+                assertSame<StreamWrite>(NotNow.SenderBusy, send.seam.write(other))
                 assertSame<StreamRoom>(StreamRoom.Room, full.awaitRoom(), "a second wait answers at once")
                 assertEquals(OTHER.size, other.remaining())
 
                 read.complete(Unit)
                 assertSame<StreamRoom>(StreamRoom.Room, room.await())
-                assertSame<StreamWrite>(StreamWrite.Written, send.write(bytes(payload.copyOfRange(at, payload.size)), SendEnd.Finish))
+                assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(bytes(payload.copyOfRange(at, payload.size)), SendEnd.Finish))
                 assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
@@ -119,11 +119,12 @@ class CoreSenderGateTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, unread) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
-                val writer = launch(start = CoroutineStart.UNDISPATCHED) { send.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
-                assertSame<StreamSend>(NotNow.SenderBusy, send.trySend(bytes(OTHER)), "the write holds the sender")
+                val writer =
+                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
+                assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender")
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.
-                when (val sent = send.trySend(bytes(OTHER))) {
+                when (val sent = send.seam.tryWriteValue(bytes(OTHER))) {
                     StreamSend.Sent, is NotNow.WindowFull -> Unit
                     NotNow.SenderBusy, is Gone.Over, is NeverThis.TooLarge ->
                         fail("the cancelled write kept the sender: $sent")
@@ -141,9 +142,9 @@ class CoreSenderGateTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, received) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
-                assertFailsWith<CallerBufferFailed> { send.write(Throwing(bytes(OTHER))) }
-                assertFailsWith<CallerBufferFailed> { send.trySend(Throwing(bytes(OTHER))) }
-                assertSame<StreamWrite>(StreamWrite.Written, send.write(bytes(OTHER), SendEnd.Finish))
+                assertFailsWith<CallerBufferFailed> { send.seam.write(Throwing(bytes(OTHER))) }
+                assertFailsWith<CallerBufferFailed> { send.seam.tryWriteValue(Throwing(bytes(OTHER))) }
+                assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(bytes(OTHER), SendEnd.Finish))
                 assertSameBytes(OTHER, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
@@ -162,7 +163,7 @@ class CoreSenderGateTests {
         var at = 0
         while (at < payload.size) {
             val until = minOf(at + SEND_PIECE, payload.size)
-            when (val sent = send.trySend(bytes(payload.copyOfRange(at, until)))) {
+            when (val sent = send.seam.tryWriteValue(bytes(payload.copyOfRange(at, until)))) {
                 StreamSend.Sent -> at = until
                 is NotNow.WindowFull -> {
                     val room = async(start = CoroutineStart.UNDISPATCHED) { sent.awaitRoom() }
@@ -189,7 +190,7 @@ class CoreSenderGateTests {
             }
         read.await()
         val out = java.io.ByteArrayOutputStream()
-        val end = receive.readEach { chunk -> while (chunk.remaining() > 0) out.write(chunk.readByte().toInt()) }
+        val end = receive.seam.readEach { chunk -> while (chunk.remaining() > 0) out.write(chunk.readByte().toInt()) }
         // A stream cut short sends nothing: the test that waits for its bytes then fails on its own timeout.
         if (end === ScopedRead.End.PeerFinished) received.send(out.toByteArray())
     }

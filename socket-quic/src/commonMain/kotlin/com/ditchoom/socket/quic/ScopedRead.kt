@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic
 import kotlin.jvm.JvmInline
 
 /**
- * What one read of a [QuicReceiveStream] came to: the value its block made of the bytes, or why there were none. The
+ * What one read of a [QuicReadSeam] came to: the value its block made of the bytes, or why there were none. The
  * buffer the block saw is already back with the stream. No outcome of a read is an exception.
  *
  * ```
@@ -12,6 +12,7 @@ import kotlin.jvm.JvmInline
  *
  * A read that returns a value without waiting allocates nothing for it.
  */
+@InternalQuicApi
 @JvmInline
 value class ScopedRead<out R>
     @PublishedApi
@@ -89,9 +90,11 @@ value class ScopedRead<out R>
     }
 
 /** The block's value, or what [onNoData] makes of why the read had none; [onNoData] may leave instead. */
+@InternalQuicApi
 inline fun <R, T : R> ScopedRead<T>.getOrElse(onNoData: (ScopedRead.NoData) -> R): R = fold({ it }, onNoData)
 
 /** Why a receive refused a frame. */
+@InternalQuicApi
 sealed interface QuicFrameFailure {
     /** The frame declares [declaredBytes], more than the [capBytes] the stream holds to assemble one. */
     data class Oversized(

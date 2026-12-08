@@ -67,10 +67,12 @@ class MemoryLink {
 
     private val reads = Reads()
 
-    val scopedReads: ScopedReads = ScopedReads(reads)
+    internal val linkReads = ScopedReads(reads)
+
+    val scopedReads: ScopedReads get() = linkReads
     private val writes = Writes()
 
-    val scopedSends: ScopedSends = ScopedSends(writes, scopedReads)
+    val scopedSends: ScopedSends = ScopedSends(writes, linkReads)
 
     /** What the peer sends next, as one chunk. [bytes] are copied: the caller keeps them. */
     fun enqueue(bytes: ReadBuffer) {
@@ -158,7 +160,7 @@ class MemoryLink {
 
     /** This side closes the link: reads and sends answer it. */
     fun close() {
-        scopedReads.close()
+        linkReads.close()
         // What every link's read does when this side closes it.
         val closed = SocketClosedException.General("The link is closed.")
         arrivals.close(closed)
@@ -169,12 +171,12 @@ class MemoryLink {
 
     /** The deprecated owned read, over the same bytes. */
     suspend fun read(deadline: Duration): ReadResult =
-        scopedReads.owned {
+        linkReads.owned {
             try {
                 reads.next(deadline)
             } catch (cancelled: CancellationException) {
                 val late = reads.late()
-                if (late.hasRemaining()) scopedReads.keep(late)
+                if (late.hasRemaining()) linkReads.keep(late)
                 throw cancelled
             }
         }

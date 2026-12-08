@@ -25,7 +25,7 @@ suspend fun echoConnection(connection: QuicConnection) {
         connection.handleStreams { incoming ->
             when (incoming) {
                 is QuicStream -> echoStream(incoming)
-                is QuicReceiveStream -> incoming.readEach { }
+                is QuicReceiveStream -> incoming.seam.readEach { }
             }
         }
         push.cancel()
@@ -36,7 +36,7 @@ suspend fun echoConnection(connection: QuicConnection) {
 /** Writes back every byte read from [stream]; the stream is finished once the peer finished. */
 private suspend fun echoStream(stream: QuicStream) {
     val (send, receive) = stream
-    receive.readEach { bytes -> send.write(bytes, policy = WritePolicy.UntilClosed) }
+    receive.seam.readEach { bytes -> send.seam.write(bytes, policy = WritePolicy.UntilClosed) }
 }
 
 private suspend fun sendGreeting(
@@ -47,7 +47,7 @@ private suspend fun sendGreeting(
     try {
         greeting.writeText(GREETING, Utf8.Strict)
         greeting.resetForRead()
-        return send.write(greeting, SendEnd.Finish)
+        return send.seam.write(greeting, SendEnd.Finish)
     } finally {
         greeting.freeIfNeeded()
     }

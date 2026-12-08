@@ -54,10 +54,10 @@ class ReplyDeadlineInSilenceVirtualTests {
                 launch {
                     server.handleStreams { incoming ->
                         val stream = incoming as QuicStream
-                        stream.receive.readEach { }
+                        stream.receive.seam.readEach { }
                         read.complete(Unit)
                         silent.await()
-                        wrote.complete(stream.send.write(bytes(REPLY), SendEnd.More, WritePolicy.Bounded(DEADLINE)))
+                        wrote.complete(stream.send.seam.write(bytes(REPLY), SendEnd.More, WritePolicy.Bounded(DEADLINE)))
                     }
                 }
             try {
@@ -65,13 +65,13 @@ class ReplyDeadlineInSilenceVirtualTests {
                 var requested = false
                 launch {
                     stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                    assertIs<StreamWrite.Written>(stream.send.write(bytes(REQUEST), SendEnd.Finish))
+                    assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(REQUEST), SendEnd.Finish))
                     requested = true
                 }
                 pair.runUntil { requested && read.isCompleted }
                 var got = 0L
                 var end: ScopedRead.NoData? = null
-                launch { end = stream.receive.readEach { got += it.remaining() } }
+                launch { end = stream.receive.seam.readEach { got += it.remaining() } }
                 // The link falls silent once the request is read, before the reply is written.
                 pair.lose(End.Server, Int.MAX_VALUE)
                 pair.lose(End.Client, Int.MAX_VALUE)

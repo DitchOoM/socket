@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
 
 // Why a send did not go, grouped by what the caller does next. One declaration per reason, shared by every send that can
 // answer it ([StreamWrite.NotWritten], [StreamSend.NotSent], [DatagramSend.NotSent]), so a `when` branches on a group
@@ -16,7 +17,7 @@ sealed interface Gone {
         StreamSend.NotSent
 
     /**
-     * This side already ended the direction, by [QuicSendStream.finish], a write with [SendEnd.Finish] or
+     * This side already ended the direction, by [QuicSendStream.finish], a send with [SendEnd.Finish] or
      * [QuicSendStream.reset]: nothing was queued.
      */
     data object Finished : Over
@@ -25,6 +26,10 @@ sealed interface Gone {
     data class PeerStopped(
         val code: QuicAppErrorCode,
     ) : Over {
+        /** This as the verbs answer it, made once. */
+        @InternalQuicApi
+        val failure: End = End.PeerReset(code)
+
         override fun toString(): String = "PeerStopped($code)"
     }
 
@@ -33,6 +38,10 @@ sealed interface Gone {
         val end: QuicConnectionEnd,
     ) : Over,
         DatagramSend.NotSent {
+        /** This as the verbs answer it, made once. */
+        @InternalQuicApi
+        val failure: End = end.asEnd()
+
         override fun toString(): String = "ConnectionEnded($end)"
     }
 

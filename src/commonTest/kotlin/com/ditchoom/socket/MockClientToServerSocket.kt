@@ -64,11 +64,12 @@ class MockClientToServerSocket(
     override val readPolicy: ReadPolicy get() = config.readPolicy
     override val writePolicy: WritePolicy get() = config.writePolicy
 
-    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
-    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+    private val reads = ScopedReads(OwnedChunks(::readOwned))
+    override val scopedReads: ScopedReads get() = reads
+    override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), reads)
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+    override suspend fun read(deadline: Duration): ReadResult = reads.owned { readOwned(deadline) }
 
     private suspend fun readOwned(deadline: Duration): ReadResult =
         translateRead {

@@ -74,6 +74,8 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        // The module that owns the stream seam (@InternalQuicApi) opts in wholesale; everyone outside says so.
+        all { languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi") }
         commonMain.dependencies {
             api(project(":"))
             // TraceSink / TraceEvent live in the small :socket-trace module (NOT :socket-testkit, the

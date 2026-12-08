@@ -93,13 +93,13 @@ class AndroidQuicConnectivityTests {
                                 out.resetForRead()
                                 assertEquals<StreamWrite>(
                                     StreamWrite.Written,
-                                    send.write(out, SendEnd.Finish, WritePolicy.Bounded(5.seconds)),
+                                    send.seam.write(out, SendEnd.Finish, WritePolicy.Bounded(5.seconds)),
                                 )
                             } finally {
                                 out.freeNativeMemory()
                             }
                             val echoed = StringBuilder()
-                            val end = receive.readEach { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
+                            val end = receive.seam.readEach { echoed.append(it.readString(it.remaining(), Charset.UTF8)) }
                             assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end)
                             echoed.toString()
                         }.getOrElse { throw AssertionError("no stream: $it") }

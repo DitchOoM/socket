@@ -63,7 +63,7 @@ class CoreListenerHandlerIsolationTests {
                             if (handled.incrementAndFetch() == 1) throw IllegalStateException("the first handler fails")
                             connection.handleStreams { incoming ->
                                 val (send, receive) = assertIs<QuicStream>(incoming)
-                                receive.readEach { send.write(it) }
+                                receive.seam.readEach { send.seam.write(it) }
                                 send.finish()
                             }
                         }
@@ -80,9 +80,9 @@ class CoreListenerHandlerIsolationTests {
                                         val out = BufferFactory.network().allocate(4)
                                         out.writeInt(0x0102_0304)
                                         out.resetForRead()
-                                        assertEquals(StreamWrite.Written, send.write(out, SendEnd.Finish))
+                                        assertEquals(StreamWrite.Written, send.seam.write(out, SendEnd.Finish))
                                         var got = 0
-                                        receive.readEach { got += it.remaining() }
+                                        receive.seam.readEach { got += it.remaining() }
                                         got
                                     }.getOrElse { throw AssertionError("no stream: $it") }
                             }
