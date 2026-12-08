@@ -26,20 +26,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.LongAdder
 
 /**
- * The two TCP measurements Microbenchmark cannot take, one class per transport:
+ * The two TCP measurements Microbenchmark cannot take:
  *
  * - **Many connections:** N clients each loop 64-byte round trips for a fixed time. Reports ops/s and process CPU
- *   per op (`Process.getElapsedCpuTime`, which includes the in-process echo server, the same in both arms).
+ *   per op (`Process.getElapsedCpuTime`, which includes the in-process echo server).
  * - **Idle wakeups:** N connections open and silent while the screen is off. Reports context switches per minute
  *   (every one is a wakeup of that thread) for the whole process and by thread group, and how much of the window
  *   the CPU was awake (uptime / elapsed realtime: 1.0 means the device never suspended). The window ends when the
- *   host sends [IDLE_END_ACTION], so the test itself sets no timer that could wake the device; tcp-ab.sh does that.
+ *   host sends [IDLE_END_ACTION], so the test itself sets no timer that could wake the device.
  *
  * Every result goes out as an instrumentation status line `TCPAB key=value …` (and to logcat under the tag TCPAB).
  */
-abstract class TcpLoadAndIdle(
-    private val backend: TcpBackend,
-) {
+abstract class TcpLoadAndIdle {
     @Test
     fun many64() = many(64)
 
@@ -50,7 +48,7 @@ abstract class TcpLoadAndIdle(
     @Test
     fun many256() = many(256)
 
-    /** Idle connections with the screen off; tcp-ab.sh turns the screen off, forces Doze, and ends the window. */
+    /** Idle connections with the screen off; the harness turns the screen off, forces Doze, and ends the window. */
     @Test
     fun idle16() = idle(16)
 
@@ -67,7 +65,7 @@ abstract class TcpLoadAndIdle(
 
     private fun many(connections: Int) {
         val seconds = argument("tcpabSeconds")?.toLong() ?: 6L
-        AndroidTcpLoopback(backend, clients = connections).use { loopback ->
+        AndroidTcpLoopback(clients = connections).use { loopback ->
             val count = LongAdder()
             val stop = AtomicBoolean(false)
             val start = SystemClock.elapsedRealtimeNanos()
@@ -123,7 +121,7 @@ abstract class TcpLoadAndIdle(
             context.registerReceiver(receiver, filter)
         }
         try {
-            val loopback = if (connections > 0) AndroidTcpLoopback(backend, clients = connections) else null
+            val loopback = if (connections > 0) AndroidTcpLoopback(clients = connections) else null
             try {
                 // Each connection does one round trip first, so every transport thread has started and settled.
                 loopback?.clients?.forEach { client ->
@@ -131,7 +129,6 @@ abstract class TcpLoadAndIdle(
                     runBlocking { client.roundTrip(request) }
                     request.freeIfNeeded()
                 }
-                if (connections == 0) backend.select()
                 report("idle-ready", "conns" to connections, "package" to context.packageName)
                 val before = threadSwitches()
                 val up0 = SystemClock.uptimeMillis()
@@ -170,7 +167,6 @@ abstract class TcpLoadAndIdle(
             }
         } finally {
             context.unregisterReceiver(receiver)
-            TcpBackend.reset()
         }
     }
 
@@ -198,11 +194,10 @@ abstract class TcpLoadAndIdle(
                 }
             }.toMap()
 
-    /** Thread names folded to a group: the owned loops, NIO2's pool, the coroutine pools, the runtime, the rest. */
+    /** Thread names folded to a group: the owned loops, the coroutine pools, the runtime, the rest. */
     private fun group(name: String): String =
         when {
             name.startsWith("socket-loop") -> "loop"
-            name.startsWith("Innocuous") || name.startsWith("pool-") || name.contains("AsynchronousChannel", true) -> "nio2"
             name.startsWith("DefaultDispatch") -> "coroutines"
             name in RUNTIME_THREADS ||
                 name.startsWith(
@@ -219,7 +214,7 @@ abstract class TcpLoadAndIdle(
         what: String,
         vararg values: Pair<String, Any>,
     ) {
-        val line = "TCPAB what=$what backend=${backend.name.lowercase()} " + values.joinToString(" ") { (k, v) -> "$k=$v" }
+        val line = "TCPAB what=$what " + values.joinToString(" ") { (k, v) -> "$k=$v" }
         Log.i("TCPAB", line)
         InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("tcpab", line) })
     }
@@ -240,7 +235,4 @@ abstract class TcpLoadAndIdle(
 }
 
 @RunWith(AndroidJUnit4::class)
-class Nio2TcpLoadAndIdle : TcpLoadAndIdle(TcpBackend.Nio2)
-
-@RunWith(AndroidJUnit4::class)
-class LoopTcpLoadAndIdle : TcpLoadAndIdle(TcpBackend.Loop)
+class LoopTcpLoadAndIdle : TcpLoadAndIdle()

@@ -9,7 +9,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
  * The single, per-connection source of socket **read** buffers.
  *
  * Every platform `readRaw` that allocates its receive buffer from [TransportConfig.bufferFactory] (JVM
- * NIO/NIO2 and Linux io_uring; Apple wraps `NSData` zero-copy and Node returns V8-managed buffers, so
+ * NIO and Linux io_uring; Apple wraps `NSData` zero-copy and Node returns V8-managed buffers, so
  * neither uses this) draws from here instead of calling `config.bufferFactory.allocate(...)` directly.
  * This removes the duplicated `BufferPool(factory = config.bufferFactory)` wiring and, more importantly,
  * makes receive-buffer reclamation **deterministic**:

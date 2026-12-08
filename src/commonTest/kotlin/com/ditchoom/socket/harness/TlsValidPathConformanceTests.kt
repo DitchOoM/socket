@@ -92,7 +92,7 @@ class TlsValidPathConformanceTests {
 
     /**
      * `read(WriteBuffer, timeout)` overload returns TLS-decrypted bytes (not
-     * raw ciphertext). Regression test for the bug where `AsyncBaseClientSocket`'s
+     * raw ciphertext). Regression test for the bug where a client's
      * WriteBuffer-read path bypassed TLS decryption. Migrated from
      * `TlsErrorTests.tlsReadIntoWriteBuffer`.
      */

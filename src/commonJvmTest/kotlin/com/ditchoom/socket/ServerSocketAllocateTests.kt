@@ -2,11 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
-import com.ditchoom.socket.nio.NioServerSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
-import com.ditchoom.socket.nio.seat.JvmTcpTransport
-import com.ditchoom.socket.nio.seat.jvmTcpTransport
-import com.ditchoom.socket.nio2.AsyncServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,56 +14,17 @@ import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketException
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * Which listener `ServerSocket.allocate` returns, per runtime and flag combination, and how the non-blocking
- * plain-NIO listener behaves. `useAsyncChannels` and `useNioBlocking` choose the *client*; a listener is NIO2
- * wherever NIO2 exists (every JVM, Android from API 26), and plain NIO without it (Android 23-25).
- */
+/** What `ServerSocket.allocate` returns on the JVM, and how that listener behaves. */
 class ServerSocketAllocateTests {
-    private var savedAsync = true
-    private var savedBlocking = false
-    private var savedTransport = SavedTransportChoice()
-
-    @BeforeTest
-    fun save() {
-        savedAsync = useAsyncChannels
-        savedBlocking = useNioBlocking
-        savedTransport = SavedTransportChoice()
-        // These tests are about the NIO and NIO2 implementations themselves: they run on them whatever -PjvmTcpTransport says.
-        jvmTcpTransport = JvmTcpTransport.Nio2
-    }
-
-    @AfterTest
-    fun restore() {
-        savedTransport.restore()
-        useAsyncChannels = savedAsync
-        useNioBlocking = savedBlocking
-    }
-
     @Test
-    fun withNio2TheListenerIsNio2WhateverTheClientFlagsSay() {
-        for (async in listOf(true, false)) {
-            for (blocking in listOf(true, false)) {
-                useAsyncChannels = async
-                useNioBlocking = blocking
-                assertIs<AsyncServerSocket>(ServerSocket.allocate(), "async=$async blocking=$blocking")
-                assertIs<AsyncServerSocket>(serverSocketFor(TransportConfig(), ServerBacking.Nio2))
-            }
-        }
-    }
-
-    @Test
-    fun withoutNio2TheListenerIsPlainNio() {
-        assertIs<SelectorServerSocket>(serverSocketFor(TransportConfig(), ServerBacking.NioSelector))
-        assertIs<NioServerSocket>(serverSocketFor(TransportConfig(), ServerBacking.NioBlocking))
+    fun allocateReturnsTheLoopSeatedListener() {
+        assertIs<SelectorServerSocket>(ServerSocket.allocate())
     }
 
     @Test

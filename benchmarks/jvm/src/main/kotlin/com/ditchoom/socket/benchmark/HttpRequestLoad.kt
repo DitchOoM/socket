@@ -35,7 +35,7 @@ import kotlin.coroutines.CoroutineContext
  *
  *   java -cp <runtime classpath> com.ditchoom.socket.benchmark.HttpRequestLoadKt <host> <port> <path> [c=1] [warm s=3] [measure s=10] [rounds=1]
  *
- * `-Dsocket.jvm.tcp=nio2` runs the transport Android runs. `-Dhrl.count=true` runs the caller and the pool on a
+ * `-Dhrl.count=true` runs the caller and the pool on a
  * dispatcher that counts its dispatches (a thread hop each), printed per request as `hops`. `-Dhrl.pool=single` pumps the
  * connections on one thread of their own instead of `Dispatchers.Default` (`HttpSettings.dispatcher`); `-Dhrl.caller`
  * (`default`, `single`, or `pool` for the pool's) is where the calling coroutines run; `-Dhrl.delivery=connection`

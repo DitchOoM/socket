@@ -15,42 +15,32 @@ import kotlin.test.assertEquals
  * Plain TCP, every public step on the main-like thread: the server's allocate, bind and accept; the
  * client's connect (to `localhost`, so it resolves a name), write, read and close.
  */
-abstract class TcpMainThreadSafetyScenarios(
-    private val client: JvmClientImplementation,
-) {
+abstract class TcpMainThreadSafetyScenarios {
     @Test
     fun serverBindAcceptAndClientRoundTrip() =
-        client.selected {
-            runOnMainLike {
-                val server = ServerSocket.allocate()
-                val accepted = server.bind(host = "localhost")
-                assertOnMainLike("ServerSocket.bind")
-                val echo =
-                    launch {
-                        val peer = accepted.first()
-                        assertOnMainLike("accept")
-                        val request = peer.readString()
-                        peer.writeString("echo:$request")
-                        peer.close()
-                    }
-                ClientSocket.connect(server.port(), "localhost") { socket ->
-                    assertOnMainLike("ClientSocket.connect")
-                    socket.writeString("hello")
-                    assertEquals("echo:hello", socket.readString())
-                    assertOnMainLike("read")
+        runOnMainLike {
+            val server = ServerSocket.allocate()
+            val accepted = server.bind(host = "localhost")
+            assertOnMainLike("ServerSocket.bind")
+            val echo =
+                launch {
+                    val peer = accepted.first()
+                    assertOnMainLike("accept")
+                    val request = peer.readString()
+                    peer.writeString("echo:$request")
+                    peer.close()
                 }
-                assertOnMainLike("close")
-                echo.join()
-                server.close()
-                assertOnMainLike("ServerSocket.close")
+            ClientSocket.connect(server.port(), "localhost") { socket ->
+                assertOnMainLike("ClientSocket.connect")
+                socket.writeString("hello")
+                assertEquals("echo:hello", socket.readString())
+                assertOnMainLike("read")
             }
+            assertOnMainLike("close")
+            echo.join()
+            server.close()
+            assertOnMainLike("ServerSocket.close")
         }
 }
 
-class TcpAsyncChannelMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.AsyncChannel)
-
-class TcpNioSelectorMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.NioSelector)
-
-class TcpNioBlockingMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.NioBlocking)
-
-class TcpOwnedLoopMainThreadSafetyTest : TcpMainThreadSafetyScenarios(JvmClientImplementation.OwnedLoop)
+class TcpMainThreadSafetyTest : TcpMainThreadSafetyScenarios()

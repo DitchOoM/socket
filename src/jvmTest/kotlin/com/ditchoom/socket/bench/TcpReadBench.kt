@@ -20,8 +20,8 @@ import java.lang.management.ManagementFactory
 import kotlin.time.Duration
 
 /**
- * The read path's cost per read: a bulk download and a 64-byte round trip over loopback, on this process's TCP transport
- * (`-Dsocket.jvm.tcp=loop|nio2`). Not a test: a `main` run by hand on the jvmTest classpath.
+ * The read path's cost per read: a bulk download and a 64-byte round trip over loopback, over the owned loops.
+ * Not a test: a `main` run by hand on the jvmTest classpath.
  *
  * One tab-separated line per cell on stdout:
  * - `bulk`: `bulk transport MiB MiB/s cpu-ms/MiB reads/MiB B/read` (B/read: every thread's allocation over the reads)
@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
     val amount = args.getOrElse(2) { if (mode == "bulk") "256" else "20000" }.toInt()
     val warm = args.getOrElse(3) { "3" }.toInt()
     val reps = args.getOrElse(4) { "5" }.toInt()
-    val transport = System.getProperty("socket.jvm.tcp") ?: "default"
+    val transport = "loop"
     runBlocking {
         when (mode) {
             "bulk" -> {

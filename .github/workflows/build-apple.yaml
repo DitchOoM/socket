@@ -854,9 +854,8 @@ jobs:
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
 
-      # The root module's JVM suite on macOS, once (FFM leg): TCP runs on the owned loop, the macOS default, and the
-      # NIO2 classes (Nio2*Tests) pin the fallback, so neither transport goes untested on Darwin.
-      - name: Run root JVM TCP tests (owned loop default, NIO2 pinned)
+      # The root module's JVM suite on macOS, once (FFM leg): TCP runs on the owned loops, the JVM's only transport.
+      - name: Run root JVM TCP tests (owned loops)
         if: ${{ matrix.backend.slug == 'FFM' }}
         timeout-minutes: 20
         run: |

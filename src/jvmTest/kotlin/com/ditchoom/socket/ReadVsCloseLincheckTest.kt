@@ -1,9 +1,7 @@
 package com.ditchoom.socket
 
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.socket.nio.NioClientSocket
 import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
-import com.ditchoom.socket.nio2.AsyncClientSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.lincheck.datastructures.Operation
@@ -30,11 +28,9 @@ import kotlin.time.Duration.Companion.seconds
  * ## Why stress mode, on real sockets
  *
  * Model checking needs every thread that touches the state under test to be one Lincheck schedules.
- * Here the read's completion arrives on the JDK's `AsynchronousChannelGroup` threads (NIO2) or a
- * `Dispatchers.IO` worker blocked in `SocketChannel.read` (NIO), and `close()` ends it through the
- * kernel — none of which Lincheck can pause or reorder. The alternative, extracting the orphaned-read
- * single-flight behind a seam with a fake channel, would be a production refactor of both
- * `AsyncBaseClientSocket` and `BaseClientSocket`; the pilot measures what Lincheck buys without one.
+ * Here the read's completion arrives on an owned loop's thread, and `close()` ends it through the kernel and the
+ * seat: neither is a thread Lincheck can pause or reorder. The alternative, extracting the seat behind a seam with a
+ * fake channel, would be a production refactor; the pilot measures what Lincheck buys without one.
  * Stress mode runs the same operations on real threads many times and checks every outcome against
  * the sequential specification, which is what a hand-written race loop would do — with the
  * specification and the report written for us.
@@ -185,52 +181,8 @@ private fun readVsCloseOptions(
 
 private const val INVOCATIONS = 300
 
-private fun nio2() = AsyncClientSocket()
-
-private fun nioBlocking() = NioClientSocket()
-
-/** Non-blocking NIO, which now always runs on the owned loops. */
+/** The loop-seated client, the only JVM transport. */
 private fun nioSelector() = SeatClientToServerSocket(TransportConfig())
-
-class Nio2SilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nio2, null, false) {
-    @Test
-    fun aCloseUnderAParkedReadFailsTheReadClosed() = readVsCloseOptions(SilentPeerSpec::class.java, secondRead = false).check(this::class)
-
-    @AfterTest
-    fun closeLast() = ReadVsCloseRig.closePrevious()
-}
-
-class Nio2PeerSentReadVsCloseLincheckTest : ReadVsCloseModel(::nio2, PAYLOAD, false) {
-    @Test
-    fun aReadRacingACloseReturnsTheBytesOrFailsClosed() = readVsCloseOptions(PeerSentSpec::class.java, secondRead = true).check(this::class)
-
-    @AfterTest
-    fun closeLast() = ReadVsCloseRig.closePrevious()
-}
-
-class Nio2PeerFinishedReadVsCloseLincheckTest : ReadVsCloseModel(::nio2, PAYLOAD, true) {
-    @Test
-    fun aReadRacingACloseEndsOnlyForThePeersFin() = readVsCloseOptions(PeerFinishedSpec::class.java, secondRead = true).check(this::class)
-
-    @AfterTest
-    fun closeLast() = ReadVsCloseRig.closePrevious()
-}
-
-class NioBlockingSilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nioBlocking, null, false) {
-    @Test
-    fun aCloseUnderAParkedReadFailsTheReadClosed() = readVsCloseOptions(SilentPeerSpec::class.java, secondRead = false).check(this::class)
-
-    @AfterTest
-    fun closeLast() = ReadVsCloseRig.closePrevious()
-}
-
-class NioBlockingPeerFinishedReadVsCloseLincheckTest : ReadVsCloseModel(::nioBlocking, PAYLOAD, true) {
-    @Test
-    fun aReadRacingACloseEndsOnlyForThePeersFin() = readVsCloseOptions(PeerFinishedSpec::class.java, secondRead = true).check(this::class)
-
-    @AfterTest
-    fun closeLast() = ReadVsCloseRig.closePrevious()
-}
 
 class NioSelectorSilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nioSelector, null, false) {
     @Test

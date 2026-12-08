@@ -11,7 +11,6 @@ import com.ditchoom.socket.ClientToServerSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.useAsyncChannels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,34 +21,10 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 
 /**
- * The JVM TCP transport the harness measures: `nio2` (AsynchronousSocketChannel, the shipped default) or `loop`
- * (the owned selector loops, `socket.jvm.tcp=loop`). [select] must run before any socket is allocated: both
- * switches are read at each `allocate()`.
- */
-enum class TcpBackend {
-    Nio2,
-    Loop,
-    ;
-
-    fun select() {
-        useAsyncChannels = this == Nio2
-        System.setProperty(PROPERTY, if (this == Loop) "loop" else "nio2")
-    }
-
-    companion object {
-        private const val PROPERTY = "socket.jvm.tcp"
-
-        /** Back to the shipped default, so a later class in the same process starts clean. */
-        fun reset() = Nio2.select()
-    }
-}
-
-/**
- * A loopback TCP server on [backend] plus [clients] connections to it. In [Mode.Echo] the server writes every read
+ * A loopback TCP server plus [clients] connections to it. In [Mode.Echo] the server writes every read
  * back; in [Mode.Drain] it only counts the bytes into [received].
  */
 class AndroidTcpLoopback(
-    backend: TcpBackend,
     clients: Int = 1,
     private val mode: Mode = Mode.Echo,
 ) : AutoCloseable {
@@ -61,7 +36,6 @@ class AndroidTcpLoopback(
     val clients: List<ClientToServerSocket>
 
     init {
-        backend.select()
         server = ServerSocket.allocate()
         val port =
             runBlocking {
@@ -102,7 +76,6 @@ class AndroidTcpLoopback(
             server.close()
         }
         serverScope.cancel()
-        TcpBackend.reset()
     }
 }
 

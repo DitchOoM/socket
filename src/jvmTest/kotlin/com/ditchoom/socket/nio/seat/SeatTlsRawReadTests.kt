@@ -1,4 +1,4 @@
-package com.ditchoom.socket.nio2
+package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
@@ -12,30 +12,28 @@ import java.net.ServerSocket
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * TLS's raw read on NIO2 ([AsyncBaseClientSocket.read] into a buffer): it asks for one record's worth at a time, and
- * each socket read is a whole asynchronous operation (a completion handler, a hand-off to the reader). Bytes already
- * waiting in the socket must come in chunks of [com.ditchoom.socket.IoTuning.readBufferSize], several records each, not
- * one socket read per record.
+ * TLS's raw read on the loop ([SeatClientSocket.read] into a buffer) asks for one record's worth at a time. Records
+ * already waiting in the socket must all arrive, in order and whole, however the seat's chunks cut across the record
+ * boundaries: what a chunk holds beyond the record asked for stays the seat's for the next ask.
  */
-class Nio2TlsRawReadTests {
+class SeatTlsRawReadTests {
     @Test
-    fun recordsWaitingInTheSocketComeInChunksNotOneReadPerRecord() =
+    fun recordsWaitingInTheSocketArriveWholeAndInOrderAcrossChunkBoundaries() =
         runBlocking {
             ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
                 val written =
                     thread(name = "raw-read-writer") {
                         server.accept().use { peer ->
-                            peer.getOutputStream().write(ByteArray(RECORDS * RECORD) { it.toByte() })
+                            peer.getOutputStream().write(ByteArray(RECORDS * RECORD) { (it % 251).toByte() })
                             peer.getOutputStream().flush()
                             Thread.sleep(30_000)
                         }
                     }
-                val client = AsyncClientSocket(TransportConfig())
+                val client = SeatClientToServerSocket(TransportConfig())
                 try {
                     client.open(server.localPort, InetAddress.getLoopbackAddress().hostAddress)
                     val record = BufferFactory.Default.allocate(RECORD).unwrapFully() as BaseJvmBuffer
@@ -43,14 +41,14 @@ class Nio2TlsRawReadTests {
                     withTimeout(10.seconds) {
                         while (total < RECORDS * RECORD) {
                             record.resetForWrite()
-                            total += client.read(record, Duration.INFINITE)
+                            val n = client.read(record, Duration.INFINITE)
+                            for (i in 0 until n) {
+                                assertEquals(((total + i) % 251).toByte(), record.byteBuffer.get(i), "byte ${total + i}")
+                            }
+                            total += n
                         }
                     }
                     assertEquals(RECORDS * RECORD, total)
-                    assertTrue(
-                        client.socketReadsStarted <= RECORDS / 2,
-                        "${client.socketReadsStarted} socket reads for $RECORDS records' bytes: one per record",
-                    )
                 } finally {
                     client.close()
                     written.interrupt()

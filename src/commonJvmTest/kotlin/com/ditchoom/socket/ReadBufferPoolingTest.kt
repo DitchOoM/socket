@@ -122,7 +122,7 @@ class ReadBufferPoolingTest {
     /**
      * An explicit [IoTuning.readBufferSize] must size the JVM receive buffer, not the socket's
      * SO_RCVBUF — parity with the Linux path's `getEffectiveReadBufferSize`. Before the fix the
-     * NIO/NIO2 read path always sized to SO_RCVBUF and silently ignored the override.
+     * NIO read path always sized to SO_RCVBUF and silently ignored the override.
      */
     @Test
     fun readBufferSizeOverrideDrivesReceiveBufferAllocation() {
