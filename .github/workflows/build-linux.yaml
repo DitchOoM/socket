@@ -1207,13 +1207,12 @@ jobs:
             done
           ) &
           WD=$!
-          # :lincheckTest is a SEPARATE task from :jvmTest — Lincheck fails open under another
-          # JVM agent, so it runs on a clean JVM and jvmTest excludes it. `check` does not
-          # depend on it, so omitting it here means the model checks never run at all. The same
-          # goes for :socket-loop:lincheckTest (the shared loop's inbox, deadlines and readiness waits),
-          # :socket-udp:lincheckTest (a close that never waits for a socket call), :socket-testkit:lincheckTest (the
-          # flight ring's freeze), :sans-io:lincheckTest (the ordered-completion ring) and :sans-io-call:lincheckTest
-          # (the retry budget). :socket-quic-quiche:lincheckTest has runners of its own: the lincheck-quiche job.
+          # No :lincheckTest here: every module's model checks run in the `lincheck` job below (and
+          # :socket-quic-quiche:lincheckTest in `lincheck-quiche`). They are separate tasks from :jvmTest
+          # because Lincheck fails open under another JVM agent, and `check` does not depend on them, so a
+          # module whose model checks are left out of both jobs never runs them at all. They were the
+          # longest tasks of this job (run 48041404889: the root task alone ran 22 of its 34 minutes; on a
+          # slower runner in run 48051550910 the same tests ran 2-3x slower and the step hit its 45-minute lid).
           # :socket-testsuite:mainThreadSafetyTest is separate for the same reason: it runs under the
           # BlockHound agent (one fresh JVM per test class), and `check` does not depend on it either.
           #
@@ -1226,7 +1225,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :lincheckTest :jsTest :wasmJsNodeTest :linuxX64Test :testDebugUnitTest :ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :jsTest :wasmJsNodeTest :linuxX64Test :testDebugUnitTest :ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test \
@@ -1235,20 +1234,20 @@ jobs:
             :socket-quic-default:jsNodeTest :socket-quic-default:wasmJsNodeTest \
             :socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck \
             :socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck \
-            :socket-testkit:jvmTest :socket-testkit:lincheckTest :socket-testkit:testDebugUnitTest :socket-testkit:jsNodeTest :socket-testkit:wasmJsNodeTest :socket-testkit:linuxX64Test :socket-testkit:ktlintCheck \
+            :socket-testkit:jvmTest :socket-testkit:testDebugUnitTest :socket-testkit:jsNodeTest :socket-testkit:wasmJsNodeTest :socket-testkit:linuxX64Test :socket-testkit:ktlintCheck \
             :socket-testsuite:jvmTest :socket-testsuite:mainThreadSafetyTest :socket-testsuite:testDebugUnitTest :socket-testsuite:linuxX64Test :socket-testsuite:ktlintCheck \
             :socket-http3:jvmTest :socket-http3:jsNodeTest :socket-http3:wasmJsNodeTest :socket-http3:linuxX64Test \
             :socket-http3:testDebugUnitTest :socket-http3:ktlintCheck \
             :socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck \
-            :socket-loop:jvmTest :socket-loop:lincheckTest :socket-loop:testDebugUnitTest :socket-loop:linuxX64Test :socket-loop:ktlintCheck \
-            :socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck \
+            :socket-loop:jvmTest :socket-loop:testDebugUnitTest :socket-loop:linuxX64Test :socket-loop:ktlintCheck \
+            :socket-udp:jvmTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck \
             :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:linuxX64Test :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
-            :sans-io:jvmTest :sans-io:lincheckTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
+            :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
             :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:lincheckTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
+            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
             :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
             :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
-            :http:jvmTest :http:lincheckTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
+            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
             :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
@@ -2082,6 +2081,84 @@ jobs:
         with:
           title: "Lincheck quiche (${{ matrix.shard.name }})"
           artifact: test-reports-linux-lincheck-quiche-${{ strategy.job-index }}
+          status: ${{ job.status }}
+          skip-inventory: "false"
+
+  # ── Every other module's Lincheck model checks, on runners of their own ─────────────────────────
+  # They shared checks-tests' 4 cores with every other task there. The root module's task alone ran 22 of that
+  # job's 34 minutes (run 48041404889), and on an EPYC 7763 runner, where the same tests take 2-3x as long
+  # (run 48051550910: 1209 ms against 503 ms for one test), the step was cut at its 45-minute lid. The checks are
+  # plain Kotlin state: no harness peers, no quiche natives beyond what the module configuration needs.
+  lincheck:
+    name: "Lincheck (${{ matrix.shard.name }})"
+    needs: natives
+    if: ${{ !inputs.natives-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - name: "root"
+            tasks: ":lincheckTest"
+          - name: "modules"
+            tasks: ":socket-testkit:lincheckTest :socket-loop:lincheckTest :socket-udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest :socket-http3:lincheckTest"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/linux-quiche-env
+        with:
+          konan: "false"
+
+      - name: Runner facts (start)
+        continue-on-error: true
+        shell: bash
+        run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
+      # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
+      # before the step lid kills them without a trace.
+      - name: Run the Lincheck model checks
+        timeout-minutes: 38
+        env:
+          SOCKET_REQUIRE_ALL_TESTS: "1"
+        run: |
+          ( sleep 2100
+            for p in $(pgrep -f GradleWorkerMain); do echo "===== HANG: jstack pid=$p ====="; jstack -l "$p" || true; done
+          ) &
+          HANG_DUMP=$!
+          trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
+          .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
+            -PlinuxTargets=false \
+            --no-configuration-cache ${{ inputs.gradle-args }}
+      - name: Runner facts (end)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: bash .github/scripts/runner-facts.sh end build/jvm-logs/runner-facts.txt
+
+      - uses: ./.github/actions/skip-inventory
+        if: ${{ !cancelled() }}
+
+      - name: Upload test reports (on failure)
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-linux-lincheck-${{ strategy.job-index }}
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+            **/build/core-flight/
+            **/build/jvm-logs/
+            **/hs_err_pid*.log
+            **/replay_pid*.log
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/test-summary
+        with:
+          title: "Lincheck (${{ matrix.shard.name }})"
+          artifact: test-reports-linux-lincheck-${{ strategy.job-index }}
           status: ${{ job.status }}
           skip-inventory: "false"
 
