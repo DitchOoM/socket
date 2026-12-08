@@ -70,7 +70,7 @@ internal abstract class SeatClientSocket(
     private fun seatReads() = if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
 
     protected fun seated(seat: TcpSeat) {
-        this.socket = seat.channel
+        this.socket = seat.nio
         this.seat = seat
     }
 

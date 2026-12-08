@@ -67,7 +67,7 @@ internal class OldSeatReader(
 
     private suspend fun readInline(): PlatformBuffer? {
         val buffer = buffers.take()
-        if (channel.read(byteBufferOf(buffer)) > 0) {
+        if (channel.read(buffer) > 0) {
             buffer.resetForRead()
             return buffer
         }
@@ -121,7 +121,7 @@ internal class OldSeatReader(
             }
         }
         val buffer = buffers.take()
-        if (channel.read(byteBufferOf(buffer)) == 0) {
+        if (channel.read(buffer) == 0) {
             buffer.freeNativeMemory()
             return true
         }

@@ -4,6 +4,7 @@ package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopClock
+import com.ditchoom.socket.loop.hostSetting
 
 /**
  * Whether a contended link's free-link writer waits one dispatcher turn so the writers in that turn leave in its
@@ -44,7 +45,7 @@ internal sealed interface WriteCoalescing {
             }
 
         val platformDefault: WriteCoalescing by lazy(LazyThreadSafetyMode.PUBLICATION) {
-            System.getProperty(PROPERTY)?.let(::named) ?: Adaptive
+            hostSetting(PROPERTY)?.let(::named) ?: Adaptive
         }
     }
 }

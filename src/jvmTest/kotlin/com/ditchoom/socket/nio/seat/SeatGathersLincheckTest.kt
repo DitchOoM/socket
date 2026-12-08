@@ -58,7 +58,7 @@ abstract class SeatGathersModel {
             var left = if (calls.getAndIncrement() % 2 == 0) Long.MAX_VALUE else 1L
             var taken = 0L
             for (i in 0 until count) {
-                val b = sources[i]!!
+                val b = sources[i]!!.nioBytes()
                 while (b.hasRemaining() && left > 0) {
                     stream.add(b.get())
                     left--

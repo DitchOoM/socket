@@ -8,7 +8,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /**
@@ -20,6 +21,7 @@ import kotlin.time.Duration
  * loop drops it only when the channel turns readable with nobody owed the bytes, and the state records that
  * ([ReadState.Idle.Unarmed]), so the next wait asks for it again.
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal class SeatReader(
     channel: ChannelRead,
     private val buffers: ChunkSource,
@@ -62,7 +64,7 @@ internal class SeatReader(
     /** Reader only: the bytes already read ahead, taken with no suspension (so no frame), else what [read] gives. */
     inline fun takeAheadOr(read: () -> PlatformBuffer): PlatformBuffer {
         while (true) {
-            val now = state.get() as? ReadState.Ahead ?: return read()
+            val now = state.load() as? ReadState.Ahead ?: return read()
             val bytes = slot.buffer
             if (state.compareAndSet(now, now.then)) return bytes
         }
@@ -79,7 +81,7 @@ internal class SeatReader(
             awaitLoop()
         }
         while (true) {
-            when (val now = state.get()) {
+            when (val now = state.load()) {
                 is ReadState.Ahead -> {
                     val bytes = slot.buffer
                     if (state.compareAndSet(now, now.then)) return bytes
@@ -98,7 +100,7 @@ internal class SeatReader(
     fun readNow(eof: () -> Throwable): Any {
         looked = Looked.NotYet
         while (true) {
-            when (val now = state.get()) {
+            when (val now = state.load()) {
                 is ReadState.Ahead -> {
                     val bytes = slot.buffer
                     if (state.compareAndSet(now, now.then)) return bytes
@@ -140,7 +142,7 @@ internal class SeatReader(
             suspendCancellableCoroutine<Unit> { cont -> park(cont) }
         } catch (cancelled: CancellationException) {
             // Only this caller waits (the read mutex), so a cancelled waiter still waiting is this one.
-            val now = state.get()
+            val now = state.load()
             if (now is ReadState.Waiting && now.reader.isCancelled) state.compareAndSet(now, ReadState.Abandoned)
             throw cancelled
         } finally {
@@ -155,7 +157,7 @@ internal class SeatReader(
         val finite = limit.isFinite()
         val waiting = if (finite) ReadState.Timed(cont, waitDue) else ReadState.Waiting(cont)
         while (true) {
-            when (val now = state.get()) {
+            when (val now = state.load()) {
                 // Only Unarmed asks for read interest; Armed and Abandoned have it on still.
                 is ReadState.Idle, ReadState.Abandoned ->
                     if (state.compareAndSet(now, waiting)) {
@@ -182,7 +184,7 @@ internal class SeatReader(
         due: Long,
         stall: LocalStall,
     ) {
-        val now = state.get()
+        val now = state.load()
         if (now is ReadState.Timed && now.due == due && state.compareAndSet(now, ReadState.Abandoned)) {
             expiry = Expiry.Fired(due, stall)
             wake.wake(now.reader)
@@ -196,7 +198,7 @@ internal class SeatReader(
      */
     fun readable(): Boolean {
         while (true) {
-            when (val now = state.get()) {
+            when (val now = state.load()) {
                 is ReadState.Waiting, ReadState.Abandoned -> return readFor()
                 // Nobody asked: the loop leaves the channel to the reader, and the reader's next wait arms again.
                 ReadState.Idle.Armed -> if (state.compareAndSet(now, ReadState.Idle.Unarmed)) return false
@@ -235,7 +237,7 @@ internal class SeatReader(
         ahead: ReadState.Ahead,
     ): Boolean {
         while (true) {
-            when (val now = state.get()) {
+            when (val now = state.load()) {
                 is ReadState.Waiting, ReadState.Abandoned -> {
                     slot.buffer = buffer
                     if (state.compareAndSet(now, ahead)) {
@@ -257,7 +259,7 @@ internal class SeatReader(
     /** Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead go back to their source. */
     private fun end(end: ReadState) {
         while (true) {
-            val now = state.get()
+            val now = state.load()
             when (now) {
                 ReadState.Finished, is ReadState.Failed -> return
                 else -> if (!state.compareAndSet(now, end)) continue
@@ -281,7 +283,7 @@ internal class SeatReader(
      */
     fun unread(buffer: PlatformBuffer) {
         while (true) {
-            when (val now = state.get()) {
+            when (val now = state.load()) {
                 is ReadState.Idle -> {
                     slot.buffer = buffer
                     val ahead = if (now === ReadState.Idle.Armed) aheadArmed else aheadUnarmed

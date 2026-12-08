@@ -3,6 +3,7 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
@@ -33,7 +34,7 @@ class SeatGathersInterleavingTest {
         val entered = Array(8) { CountDownLatch(1) }
 
         override fun write(
-            sources: Array<ByteBuffer?>,
+            sources: Array<ReadBuffer?>,
             count: Int,
         ): Long {
             val n = calls.size
@@ -43,7 +44,7 @@ class SeatGathersInterleavingTest {
             var left = takes[n] ?: Long.MAX_VALUE
             var total = 0L
             for (i in 0 until count) {
-                val b = sources[i]!!
+                val b = sources[i]!!.nioBytes()
                 val step = minOf(left, b.remaining().toLong()).toInt()
                 repeat(step) { wire += b.get().toInt() }
                 left -= step
@@ -314,7 +315,7 @@ class SeatGathersInterleavingTest {
                 clockNanos += sendCost
                 var taken = 0L
                 for (i in 0 until count) {
-                    val b = sources[i]!!
+                    val b = sources[i]!!.nioBytes()
                     taken += b.remaining()
                     b.position(b.limit())
                 }
@@ -364,7 +365,7 @@ class SeatGathersInterleavingTest {
                 clockNanos += 700L
                 var taken = 0L
                 for (i in 0 until count) {
-                    val b = sources[i]!!
+                    val b = sources[i]!!.nioBytes()
                     taken += b.remaining()
                     b.position(b.limit())
                 }

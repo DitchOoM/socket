@@ -21,12 +21,12 @@ internal class ScriptedChannel : ChannelRead {
         sent.addAndGet(chunks)
     }
 
-    override fun read(into: ByteBuffer): Int {
+    override fun read(into: PlatformBuffer): Int {
         while (true) {
             val next = taken.get()
             if (next >= sent.get()) return 0
             if (taken.compareAndSet(next, next + 1)) {
-                into.put((next + 1).toByte())
+                into.nioBytes().put((next + 1).toByte())
                 return 1
             }
         }
