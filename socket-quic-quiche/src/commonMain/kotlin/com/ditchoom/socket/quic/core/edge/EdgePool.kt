@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.observe.Pool
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -22,6 +23,12 @@ internal interface StreamMemory {
     /** At least [size] bytes with a native address, ready to be written from zero; memory without one goes back and raises. */
     fun take(size: Int): PlatformBuffer
 
+    /**
+     * As [take], for memory a stream's reader may see all of: nothing in it is another connection's. A caller that
+     * writes every byte it lends, as a send queue does, takes with [take].
+     */
+    fun takeReadable(size: Int): PlatformBuffer = take(size)
+
     fun giveBack(buffer: PlatformBuffer)
 }
 
@@ -34,13 +41,33 @@ internal interface StreamMemory {
 internal class EdgePool(
     factory: BufferFactory,
     private val idle: IdleBuffers,
+    private val stash: StreamStash = StreamStash.Off,
+    handToLoop: (ConnWork) -> Unit = {},
 ) : StreamMemory {
-    private val source: PoolSource = if (factory is BufferPool) PoolSource.Raw(factory) else PoolSource.Made(factory)
+    private val source: PoolSource =
+        if (factory is BufferPool) PoolSource.Raw(factory, StashSweep(handToLoop, stash, factory)) else PoolSource.Made(factory)
 
-    override fun take(size: Int): PlatformBuffer {
+    init {
+        when (val from = source) {
+            is PoolSource.Raw -> stash.returnsTo { from.pool.releaseRaw(it) }
+            is PoolSource.Made -> Unit
+        }
+    }
+
+    override fun take(size: Int): PlatformBuffer = taken(size, Readable.No)
+
+    override fun takeReadable(size: Int): PlatformBuffer = taken(size, Readable.Yes)
+
+    private fun taken(
+        size: Int,
+        readable: Readable,
+    ): PlatformBuffer {
         val taken =
             when (val from = source) {
-                is PoolSource.Raw -> from.pool.acquireRaw(size)
+                is PoolSource.Raw ->
+                    stash.slots.take(size, { it.also { kept -> kept.resetForWrite() }.also { stash.touched() } }, {
+                        from.pool.acquireRaw(size).also { if (readable == Readable.Yes) wiped(it) }
+                    })
                 is PoolSource.Made -> idle.take(size, from.factory)
             }
         NativeBytes.addressing(taken, at = {}, notAddressable = {
@@ -50,17 +77,42 @@ internal class EdgePool(
         return taken
     }
 
+    /** Memory the shared pool lent may hold another connection's bytes: a reader is lent it zeroed. */
+    private fun wiped(buffer: PlatformBuffer) {
+        buffer.position(0)
+        buffer.setLimit(buffer.capacity)
+        buffer.fill(0.toByte())
+        buffer.resetForWrite()
+    }
+
     override fun giveBack(buffer: PlatformBuffer) =
         when (val to = source) {
-            is PoolSource.Raw -> to.pool.releaseRaw(buffer)
+            is PoolSource.Raw -> to.keepOrRelease(buffer, stash)
             is PoolSource.Made -> idle.keep(buffer)
         }
 }
 
+private enum class Readable { Yes, No }
+
 private sealed interface PoolSource {
     class Raw(
         val pool: BufferPool,
-    ) : PoolSource
+        private val sweep: StashSweep,
+    ) : PoolSource {
+        /** A buffer a stream is done with waits in the connection's stash for the next take, or goes back to the pool. */
+        fun keepOrRelease(
+            buffer: PlatformBuffer,
+            stash: StreamStash,
+        ) {
+            if (stash.open() && buffer.capacity <= STASH_MOST_CAPACITY && stash.slots.keep(buffer) == Stashed.Kept) {
+                stash.touched()
+                if (stash.open()) return sweep.stashed()
+                stash.freeAll()
+            } else {
+                pool.releaseRaw(buffer)
+            }
+        }
+    }
 
     class Made(
         val factory: BufferFactory,
@@ -113,3 +165,6 @@ private sealed interface IdleSlot {
         val buffer: PlatformBuffer,
     ) : IdleSlot
 }
+
+/** The largest buffer a connection keeps between takes: a read buffer, not one grown for a frame. */
+private const val STASH_MOST_CAPACITY = 128 * 1024
