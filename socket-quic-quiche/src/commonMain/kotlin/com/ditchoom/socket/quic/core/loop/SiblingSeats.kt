@@ -141,6 +141,12 @@ internal class SiblingSeats(
                     taken += batch.count
                     route.deliver(batch, clock.now(), sibling.ticket)
                 }
+                is ReceiveBatchResult.GotLast -> {
+                    left = ReceiveInput.Drained
+                    taken += batch.count
+                    route.deliver(batch, clock.now(), sibling.ticket)
+                    break
+                }
                 is ReceiveBatchResult.Nothing -> {
                     left = ReceiveInput.Drained
                     break

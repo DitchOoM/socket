@@ -13,6 +13,24 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a read that comes back short is not followed by a read that finds nothing (`GotLast`)
+
+Base 9ec4e9b83. A UDP read that returns fewer datagrams than it had room for found the socket empty (`recvmmsg` stops at EAGAIN; level
+triggered epoll and kqueue report anything that came after), so the loop does not read again before it sleeps.
+
+| Case | Before | After |
+|---|---|---|
+| Pi 5, 1 stream, `recvmmsg` a round trip (client / server) | 3.98 / 3.47, half of them empty | 1.99 / 1.83, none empty |
+| Pi 5, 1 stream, p50 / CPU both ends | 89.7 us / 160 us | 86.7 us / 151 us (noise) |
+| Pi 5, new stream, 1000 streams, bulk 1 | | all within noise |
+| realme, 1 stream p50 / CPU | 899 us / 1036 us | 899 us / 1059 us (noise) |
+| realme, new stream per request p50 / CPU | 2335 us / 2775 us | 2277 us / 2683 us (-3%, noise) |
+| realme, bulk 1 | 97.8 MiB/s | 101.7 MiB/s (noise) |
+
+Rig: Pi 5, JDK 25, FFM, loopback, two processes, 3 rounds interleaved with two other arms; realme RMX3933, Android 16, JNI, both
+ends in one process, 2 passes of 5 rounds interleaved. Half the `recvmmsg` calls go, as designed; the saving (about 7 us each on the
+realme, 3% of a round trip) is below what either rig can resolve. Kept: fewer system calls, no cost found.
+
 ## 2026-12-08: holding the ACK for the handler's reply (AckRule.AcrossTurns as the default), 64 B request and response
 
 Base 9ec4e9b83 (phone: f2023d8f7 plus the measurement harness). Prototype: `AcrossTurns` as the default rule of clients and servers. Rejected.

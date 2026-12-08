@@ -56,7 +56,7 @@ class NioOneByOneSenderKeyTests {
         val deadline = System.nanoTime() + WAIT_NANOS
         while (System.nanoTime() < deadline) {
             when (io.receive(batch)) {
-                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
+                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast -> {
                     val key = batch.fromAt(0)
                     assertEquals(1, batch.count)
                     batch.release()

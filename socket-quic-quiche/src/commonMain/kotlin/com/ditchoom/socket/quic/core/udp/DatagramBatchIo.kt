@@ -171,6 +171,13 @@ internal sealed interface ReceiveBatchResult {
      */
     data object GotWithBacklog : ReceiveBatchResult
 
+    /**
+     * Like [Got], and the read stopped short of the datagrams it had room for: the socket was empty when it ended, so the
+     * loop does not read again until the poller signals the socket (it is level-triggered: a datagram that came after
+     * the read signals it).
+     */
+    data object GotLast : ReceiveBatchResult
+
     /** Nothing waiting, or no buffer free to receive into. */
     data object Nothing : ReceiveBatchResult
 

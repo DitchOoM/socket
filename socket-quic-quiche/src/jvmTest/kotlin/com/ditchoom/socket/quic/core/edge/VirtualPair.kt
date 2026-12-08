@@ -497,7 +497,7 @@ internal class VirtualPair private constructor(
                         SecondReads.Normally -> receiveOn(into, now.key.port)
                         SecondReads.FailAfterARead ->
                             when (receiveOn(into, now.key.port)) {
-                                is ReceiveBatchResult.Got -> {
+                                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotLast -> {
                                     secondReads = SecondReads.Normally
                                     ReceiveBatchResult.Failed(UdpError.PortUnreachable)
                                 }
@@ -511,7 +511,7 @@ internal class VirtualPair private constructor(
         private fun receiveLeft(into: ReceiveBatch): ReceiveBatchResult {
             val held = left ?: return ReceiveBatchResult.Nothing
             val got = receiveOn(into, held.key.port)
-            if (got is ReceiveBatchResult.Got) leftReads += into.count
+            if (got is ReceiveBatchResult.Got || got is ReceiveBatchResult.GotLast) leftReads += into.count
             return got
         }
 

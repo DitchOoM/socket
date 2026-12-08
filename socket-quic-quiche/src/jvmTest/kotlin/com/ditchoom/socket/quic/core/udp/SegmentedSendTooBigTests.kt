@@ -138,7 +138,7 @@ class SegmentedSendTooBigTests {
         val got = ArrayList<Int>()
         val until = System.nanoTime() + 5_000_000_000L
         while (got.size < expected && System.nanoTime() < until) {
-            if (io.receive(batch) is ReceiveBatchResult.Got) {
+            if (io.receive(batch).let { it is ReceiveBatchResult.Got || it is ReceiveBatchResult.GotLast }) {
                 for (i in 0 until batch.count) got.add(batch.lengthAt(i))
             } else {
                 Thread.sleep(1)

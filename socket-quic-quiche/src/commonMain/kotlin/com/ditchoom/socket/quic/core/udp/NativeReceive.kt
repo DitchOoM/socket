@@ -67,6 +67,9 @@ internal class NativeReceive(
         return when {
             code != 0 -> ReceiveBatchResult.Failed(NativeResult.errorOf(code))
             got > 0 && result and NativeResult.BACKLOG != 0L -> ReceiveBatchResult.GotWithBacklog
+            // A read takes datagrams until the socket has none or its room is full (a coalescing one counts the room in
+            // datagrams after splitting, and says when messages wait), so a short one found the socket empty.
+            got in 1 until count -> ReceiveBatchResult.GotLast
             got > 0 -> ReceiveBatchResult.Got
             else -> ReceiveBatchResult.Nothing
         }

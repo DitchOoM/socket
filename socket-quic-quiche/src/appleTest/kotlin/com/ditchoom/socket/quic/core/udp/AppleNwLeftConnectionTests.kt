@@ -68,7 +68,7 @@ class AppleNwLeftConnectionTests {
                     withTimeout(5.seconds) {
                         while (true) {
                             when (io.receiveSecond(batch)) {
-                                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> break
+                                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast -> break
                                 is ReceiveBatchResult.Nothing, is ReceiveBatchResult.Failed -> delay(5)
                             }
                         }

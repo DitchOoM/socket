@@ -234,6 +234,68 @@ class NativeIoTests {
         return Opened(io, socket.local, socket)
     }
 
+    @Test
+    fun aReadThatStopsShortSaysTheSocketWasEmptyAndAFullOneDoesNot() {
+        UdpBatching.entries.forEach { shortRead(it, GroRequest.Declined, BATCH) }
+        shortRead(UdpBatching.Newest, GroRequest.Requested, GRO_SLOTS)
+    }
+
+    private fun shortRead(
+        ceiling: UdpBatching,
+        gro: GroRequest,
+        slots: Int,
+    ) {
+        run {
+            val server = open(V4_LOOPBACK, SocketPeer.Unconnected, ceiling, slots, gro)
+            val client = open(V4_LOOPBACK, SocketPeer.Connected(server.local), ceiling, slots, gro)
+            val send = sendBatch(slots)
+            repeat(3) { send.put(it, 100, SendTarget.ConnectedPeer) }
+            assertEquals(SendBatchResult.AllTaken, client.io.send(send), "$ceiling")
+            // Loopback queues a datagram within microseconds of its send; all three wait by now.
+            Thread.sleep(50)
+            val buffers = List(2) { ReceiveBuffer(it, native(DATAGRAM)) }
+            val batch = ReceiveBatch(FixedPool(2) { buffers[it] }, BatchLimits(2, DATAGRAM))
+            // Two slots, three waiting: the first read fills them, so it cannot say the socket is empty.
+            val full = readOnce(server.io, batch)
+            assertEquals(2, batch.count, "$ceiling: a full read")
+            assertEquals(false, full is ReceiveBatchResult.GotLast, "$ceiling: a full read does not say empty")
+            batch.release()
+            // One waiting, two slots: a short read, so the socket was empty when it ended.
+            val short = readOnce(server.io, batch)
+            assertEquals(1, batch.count, "$ceiling: a short read")
+            assertIs<ReceiveBatchResult.GotLast>(short, "$ceiling")
+            batch.release()
+            assertIs<ReceiveBatchResult.Nothing>(server.io.receive(batch), "$ceiling: drained")
+            // A datagram that comes after a short read is found by the next read: no wake-up is lost to it.
+            client.io.send(sendBatch(slots).also { it.put(7, 100, SendTarget.ConnectedPeer) })
+            readOnce(server.io, batch)
+            assertEquals(1, batch.count, "$ceiling: the late datagram")
+            assertEquals(
+                7,
+                batch
+                    .bufferAt(0)
+                    .bytes
+                    .byteAt(0)
+                    .toInt(),
+                "$ceiling: its own bytes",
+            )
+            batch.release()
+        }
+    }
+
+    /** The first receive that is not [ReceiveBatchResult.Nothing], within five seconds. */
+    private fun readOnce(
+        io: NativeIo,
+        batch: ReceiveBatch,
+    ): ReceiveBatchResult {
+        val until = System.nanoTime() + 5_000_000_000L
+        while (true) {
+            val result = io.receive(batch)
+            if (result !is ReceiveBatchResult.Nothing || System.nanoTime() > until) return result
+            Thread.sleep(1)
+        }
+    }
+
     private fun sendBatch(slots: Int = BATCH): SendBatch = SendBatch(native(slots * DATAGRAM), BatchLimits(slots, DATAGRAM))
 
     /** Writes datagram [index] as [length] bytes of the value [index], so a torn or misplaced one shows. */
@@ -263,7 +325,7 @@ class NativeIoTests {
             val result = io.receive(batch)
             truncatedSeen += batch.takeTruncated()
             when (result) {
-                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
+                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast -> {
                     widestRead = maxOf(widestRead, batch.count)
                     for (i in 0 until batch.count) {
                         val bytes = batch.bufferAt(i).bytes

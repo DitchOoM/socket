@@ -113,6 +113,12 @@ internal class CarriageIo(
                     taken += batch.count
                     route.deliver(batch, clock.now(), on)
                 }
+                is ReceiveBatchResult.GotLast -> {
+                    carryingInput = ReceiveInput.Drained
+                    taken += batch.count
+                    route.deliver(batch, clock.now(), on)
+                    break
+                }
                 is ReceiveBatchResult.Nothing -> {
                     carryingInput = ReceiveInput.Drained
                     break
@@ -251,6 +257,12 @@ internal class CarriageIo(
                     besideInput = if (got is ReceiveBatchResult.GotWithBacklog) ReceiveInput.Backlog else ReceiveInput.Maybe
                     taken += batch.count
                     route.deliver(batch, clock.now(), ticket)
+                }
+                is ReceiveBatchResult.GotLast -> {
+                    besideInput = ReceiveInput.Drained
+                    taken += batch.count
+                    route.deliver(batch, clock.now(), ticket)
+                    break
                 }
                 is ReceiveBatchResult.Nothing -> {
                     besideInput = ReceiveInput.Drained

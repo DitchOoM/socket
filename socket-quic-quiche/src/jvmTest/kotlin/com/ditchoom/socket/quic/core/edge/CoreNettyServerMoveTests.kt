@@ -106,7 +106,13 @@ class CoreNettyServerMoveTests {
         override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
             inner.receiveSecond(into).also { got ->
                 when (got) {
-                    is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> if (promoted.get()) reads.addAndGet(into.count)
+                    is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast ->
+                        if (promoted.get()) {
+                            reads
+                                .addAndGet(
+                                    into.count,
+                                )
+                        }
                     is ReceiveBatchResult.Nothing, is ReceiveBatchResult.Failed -> Unit
                 }
             }
