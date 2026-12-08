@@ -6,6 +6,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.fail
 
 /**
  * The scanner's eight-octet check of a field value agrees with the octet rule: true only when every octet is a field
@@ -46,7 +47,9 @@ class PlainOctetsTest {
                     }
                 word = word or (c.toLong() shl (8 * i))
             }
-            assertEquals(byRule(word), plainOctets(word), "word 0x${word.toULong().toString(16)}")
+            // The message is made only for a failure: 200,000 of them run past JavaScript's test limit.
+            val agrees = byRule(word)
+            if (agrees != plainOctets(word)) fail("word 0x${word.toULong().toString(16)}: the rule says $agrees")
         }
     }
 
