@@ -86,7 +86,7 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final fun segment(kotlin/CharSequence) // com.ditchoom.http.client/Exchange.segment|segment(kotlin.CharSequence){}[0]
     final fun segment(kotlin/Long) // com.ditchoom.http.client/Exchange.segment|segment(kotlin.Long){}[0]
     final fun settle(kotlin.coroutines/CoroutineContext): kotlin/Boolean // com.ditchoom.http.client/Exchange.settle|settle(kotlin.coroutines.CoroutineContext){}[0]
-    final fun settled(com.ditchoom.sansio/Outcome) // com.ditchoom.http.client/Exchange.settled|settled(com.ditchoom.sansio.Outcome){}[0]
+    final fun settled(com.ditchoom.sansio/OpResult) // com.ditchoom.http.client/Exchange.settled|settled(com.ditchoom.sansio.OpResult){}[0]
     final fun start(com.ditchoom.http.client/BodyDecoder<*>): kotlin/Boolean // com.ditchoom.http.client/Exchange.start|start(com.ditchoom.http.client.BodyDecoder<*>){}[0]
     final fun submit(kotlinx.coroutines/CancellableContinuation<kotlin/Unit>) // com.ditchoom.http.client/Exchange.submit|submit(kotlinx.coroutines.CancellableContinuation<kotlin.Unit>){}[0]
     final fun take(): com.ditchoom.outcome/Outcome<kotlin/Any> // com.ditchoom.http.client/Exchange.take|take(){}[0]

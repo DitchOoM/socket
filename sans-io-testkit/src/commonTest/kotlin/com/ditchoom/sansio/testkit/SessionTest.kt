@@ -30,7 +30,7 @@ import com.ditchoom.sansio.MixedClocks
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.PlaceNotRun
 import com.ditchoom.sansio.Probe
@@ -130,7 +130,7 @@ class SessionTest {
             while (owed.isNotEmpty() && out.buffer().remaining() >= owed.first().second.length) {
                 val (seq, text) = owed.removeFirst()
                 out.buffer().writeString(text)
-                check(session.settle(seq, Outcome(text.length.toLong())) == Settle.Settled)
+                check(session.settle(seq, OpResult(text.length.toLong())) == Settle.Settled)
             }
             return Next.Idle
         }
@@ -177,7 +177,7 @@ class SessionTest {
             log.append("run;")
         }
 
-        override fun settled(outcome: Outcome) {
+        override fun settled(outcome: OpResult) {
             log.append("settled ${outcome.raw};")
         }
 
@@ -333,7 +333,7 @@ class SessionTest {
         transport.dial.open(clock)
         val op = Send(chats, "x")
         session.reserve(op, { }, { }) { op.seq = it }
-        assertFailsWith<PlaceNotRun> { session.settle(op.seq, Outcome(0)) }
+        assertFailsWith<PlaceNotRun> { session.settle(op.seq, OpResult(0)) }
     }
 
     // ── the lifecycle ───────────────────────────────────────────────────────────────────────────────────────────────

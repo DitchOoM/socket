@@ -39,7 +39,7 @@ class SessionAllocationTest {
             out: Outlet,
             now: Nanos,
         ): Next {
-            for (k in 0 until count) settled += session.settle(Seq(owed[k]), Outcome(k.toLong())).raw
+            for (k in 0 until count) settled += session.settle(Seq(owed[k]), OpResult(k.toLong())).raw
             count = 0
             return Next.Idle
         }
@@ -69,7 +69,7 @@ class SessionAllocationTest {
 
         override fun run(now: Nanos) = factory.machine.owe(seq)
 
-        override fun settled(outcome: Outcome) {
+        override fun settled(outcome: OpResult) {
             outcomes += outcome.raw
         }
 

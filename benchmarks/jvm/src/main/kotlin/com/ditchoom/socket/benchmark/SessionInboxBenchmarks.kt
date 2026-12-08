@@ -17,7 +17,7 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Reconnect
@@ -67,7 +67,7 @@ private class Settler : Machine {
         out: Outlet,
         now: Nanos,
     ): Next {
-        for (k in 0 until count) session.settle(Seq(owed[k]), Outcome(0))
+        for (k in 0 until count) session.settle(Seq(owed[k]), OpResult(0))
         count = 0
         return Next.Idle
     }
@@ -110,7 +110,7 @@ private class Pooled(
 
     override fun run(now: Nanos) = machine.owe(seq)
 
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         free = true
         settled.lazySet(settled.get() + 1)
     }

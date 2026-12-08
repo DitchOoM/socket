@@ -19,7 +19,7 @@ class InFlightTableTests {
             log.append("run;")
         }
 
-        override fun settled(outcome: Outcome) {
+        override fun settled(outcome: OpResult) {
             log.append("settled ${outcome.raw};")
         }
 
@@ -27,7 +27,7 @@ class InFlightTableTests {
             log.append("ended $end;")
         }
 
-        override fun reached(milestone: Outcome) {
+        override fun reached(milestone: OpResult) {
             log.append("reached ${milestone.raw};")
         }
     }
@@ -77,8 +77,8 @@ class InFlightTableTests {
         assertEquals(1, wakes.count, "a submit wakes the lane")
         table.drain(Nanos(0))
         table.drain(Nanos(0))
-        assertEquals(Settle.Settled, table.settle(seq, Outcome(7)))
-        assertEquals(Settle.AlreadySettled, table.settle(seq, Outcome(8)))
+        assertEquals(Settle.Settled, table.settle(seq, OpResult(7)))
+        assertEquals(Settle.AlreadySettled, table.settle(seq, OpResult(8)))
         assertEquals("run;settled 7;", op.log.toString())
         assertEquals(0, table.inFlight)
     }
@@ -94,7 +94,7 @@ class InFlightTableTests {
                         order.append(k)
                     }
 
-                    override fun settled(outcome: Outcome) = Unit
+                    override fun settled(outcome: OpResult) = Unit
 
                     override fun ended(end: Failure) = Unit
                 }
@@ -111,7 +111,7 @@ class InFlightTableTests {
         val a = table.ran(Calls())
         table.ran(Calls())
         assertEquals(InFlightTable.FULL, table.reserve(Calls()))
-        table.settle(a, Outcome(0))
+        table.settle(a, OpResult(0))
         assertEquals(true, table.reserve(Calls()) >= 0)
     }
 
@@ -127,13 +127,13 @@ class InFlightTableTests {
         val table = InFlightTable(1, Interleave.None)
         val first = Calls()
         val old = table.ran(first)
-        table.settle(old, Outcome(1))
+        table.settle(old, OpResult(1))
         val second = Calls()
         val now = table.ran(second)
-        assertEquals(Settle.Superseded, table.settle(old, Outcome(2)))
+        assertEquals(Settle.Superseded, table.settle(old, OpResult(2)))
         assertEquals(Settle.Superseded, table.abandon(old))
         assertEquals(Submit.Gone, table.submit(old, wakes))
-        assertEquals(Settle.Settled, table.settle(now, Outcome(3)))
+        assertEquals(Settle.Settled, table.settle(now, OpResult(3)))
         assertEquals("run;settled 1;", first.log.toString())
         assertEquals("run;settled 3;", second.log.toString())
     }
@@ -169,7 +169,7 @@ class InFlightTableTests {
         assertEquals(Settle.Settled, table.abandon(seq))
         assertEquals(Settle.AlreadySettled, table.abandon(seq))
         assertEquals(1, table.inFlight, "the protocol still owns the place")
-        assertEquals(Settle.Settled, table.settle(seq, Outcome(1)))
+        assertEquals(Settle.Settled, table.settle(seq, OpResult(1)))
         assertEquals(0, table.inFlight)
         assertEquals("run;", op.log.toString())
     }
@@ -183,7 +183,7 @@ class InFlightTableTests {
         assertEquals(Settle.Settled, table.abandon(seq))
         table.drain(Nanos(0))
         assertEquals("run;", op.log.toString(), "the protocol settles what it was given")
-        table.settle(seq, Outcome(0))
+        table.settle(seq, OpResult(0))
         assertEquals("run;", op.log.toString())
     }
 
@@ -191,9 +191,9 @@ class InFlightTableTests {
     fun settlingAPlaceThatNeverRanIsRefusedTyped() {
         val table = InFlightTable(2, Interleave.None)
         val seq = table.reserve(Calls())
-        assertEquals(seq, assertFailsWith<PlaceNotRun> { table.settle(seq, Outcome(0)) }.seq.raw)
+        assertEquals(seq, assertFailsWith<PlaceNotRun> { table.settle(seq, OpResult(0)) }.seq.raw)
         table.submit(seq, wakes)
-        assertEquals(seq, assertFailsWith<PlaceNotRun> { table.settle(seq, Outcome(0)) }.seq.raw)
+        assertEquals(seq, assertFailsWith<PlaceNotRun> { table.settle(seq, OpResult(0)) }.seq.raw)
     }
 
     @Test
@@ -218,7 +218,7 @@ class InFlightTableTests {
         assertEquals(0, table.inFlight)
         assertEquals(InFlightTable.ENDED, table.reserve(Calls()))
         assertEquals(Submit.Gone, table.submit(r, wakes))
-        assertEquals(Settle.AlreadySettled, table.settle(ran, Outcome(0)))
+        assertEquals(Settle.AlreadySettled, table.settle(ran, OpResult(0)))
     }
 
     // ── forced interleavings ─────────────────────────────────────────────────────────────────────────────────────────
@@ -231,7 +231,7 @@ class InFlightTableTests {
         val seq = table.ran(op)
         var abandoned = Settle.Superseded
         at.race = { abandoned = table.abandon(seq) }
-        assertEquals(Settle.Settled, table.settle(seq, Outcome(1)))
+        assertEquals(Settle.Settled, table.settle(seq, OpResult(1)))
         assertEquals(Settle.Settled, abandoned, "the abandon decided first")
         assertEquals("run;", op.log.toString(), "an abandoned op is never settled")
         assertEquals(0, table.inFlight)
@@ -242,7 +242,7 @@ class InFlightTableTests {
         val table = InFlightTable(1, Interleave.None)
         val op = Calls()
         val seq = table.ran(op)
-        table.settle(seq, Outcome(1))
+        table.settle(seq, OpResult(1))
         assertEquals(Settle.AlreadySettled, table.abandon(seq))
         assertEquals("run;settled 1;", op.log.toString())
     }
@@ -320,11 +320,11 @@ class InFlightTableTests {
         val table = InFlightTable(1, Interleave.None)
         val op = Calls()
         val seq = table.ran(op)
-        assertEquals(Settle.Settled, table.reach(seq, Outcome(3)))
-        assertEquals(Settle.Settled, table.reach(seq, Outcome(4)))
+        assertEquals(Settle.Settled, table.reach(seq, OpResult(3)))
+        assertEquals(Settle.Settled, table.reach(seq, OpResult(4)))
         assertEquals(1, table.inFlight, "a milestone frees nothing")
-        assertEquals(Settle.Settled, table.settle(seq, Outcome(5)))
-        assertEquals(Settle.AlreadySettled, table.reach(seq, Outcome(6)))
+        assertEquals(Settle.Settled, table.settle(seq, OpResult(5)))
+        assertEquals(Settle.AlreadySettled, table.reach(seq, OpResult(6)))
         assertEquals("run;reached 3;reached 4;settled 5;", op.log.toString())
     }
 
@@ -332,8 +332,8 @@ class InFlightTableTests {
     fun aMilestoneForAPlaceNotRunIsRefusedTypedAndForAnotherNumberIsSuperseded() {
         val table = InFlightTable(1, Interleave.None)
         val seq = table.reserve(Calls())
-        assertFailsWith<PlaceNotRun> { table.reach(seq, Outcome(1)) }
-        assertEquals(Settle.Superseded, table.reach(seq + 1, Outcome(1)))
+        assertFailsWith<PlaceNotRun> { table.reach(seq, OpResult(1)) }
+        assertEquals(Settle.Superseded, table.reach(seq + 1, OpResult(1)))
     }
 
     @Test
@@ -342,8 +342,8 @@ class InFlightTableTests {
         val op = Calls()
         val seq = table.ran(op)
         assertEquals(Settle.Settled, table.abandon(seq))
-        assertEquals(Settle.Settled, table.reach(seq, Outcome(3)), "the place is still held")
-        assertEquals(Settle.Settled, table.settle(seq, Outcome(5)))
+        assertEquals(Settle.Settled, table.reach(seq, OpResult(3)), "the place is still held")
+        assertEquals(Settle.Settled, table.settle(seq, OpResult(5)))
         assertEquals("run;", op.log.toString())
     }
 
@@ -355,10 +355,10 @@ class InFlightTableTests {
         val seq = table.ran(op)
         var abandoned = Settle.Superseded
         at.race = { abandoned = table.abandon(seq) }
-        assertEquals(Settle.Settled, table.reach(seq, Outcome(3)))
+        assertEquals(Settle.Settled, table.reach(seq, OpResult(3)))
         assertEquals(Settle.Settled, abandoned, "the caller left after the milestone")
-        assertEquals(Settle.Settled, table.reach(seq, Outcome(4)))
-        assertEquals(Settle.Settled, table.settle(seq, Outcome(5)))
+        assertEquals(Settle.Settled, table.reach(seq, OpResult(4)))
+        assertEquals(Settle.Settled, table.settle(seq, OpResult(5)))
         assertEquals("run;reached 3;", op.log.toString(), "the milestone under way finished; nothing after it")
         assertEquals(0, table.inFlight)
     }

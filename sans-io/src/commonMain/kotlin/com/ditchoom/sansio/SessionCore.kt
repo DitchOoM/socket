@@ -192,7 +192,7 @@ public class Session internal constructor(
     /** Frees [seq]'s place; [Op.settled] runs with [outcome] unless the caller abandoned it. */
     public fun settle(
         seq: Seq,
-        outcome: Outcome,
+        outcome: OpResult,
     ): Settle = table.settle(seq.raw, outcome)
 
     /**
@@ -204,7 +204,7 @@ public class Session internal constructor(
      */
     public fun reach(
         seq: Seq,
-        milestone: Outcome,
+        milestone: OpResult,
     ): Settle = table.reach(seq.raw, milestone)
 
     /** The first layer of the link's stack that is a [T]: the protocol machine, then each carrier down to the link. */

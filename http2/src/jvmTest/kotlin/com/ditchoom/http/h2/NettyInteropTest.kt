@@ -20,7 +20,7 @@ import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
@@ -253,7 +253,7 @@ class NettyInteropTest {
             opened.complete(factory.client.send(head, content, this))
         }
 
-        override fun settled(outcome: Outcome) = Unit
+        override fun settled(outcome: OpResult) = Unit
 
         /** The session's end; the exchange's is the one with trailers. Either finishes the call. */
         override fun ended(end: Failure) = ended(end.asEnd(), Fields.Empty)
@@ -268,7 +268,7 @@ class NettyInteropTest {
                         trailers.value(it).let { v -> v.readString(v.remaining()) }
                 }
             if (done.complete(Result(status, body.toString(), bytes, end, shown)) && seq.raw >= 0) {
-                session.settle(seq, Outcome(0)).let { }
+                session.settle(seq, OpResult(0)).let { }
             }
         }
 
@@ -328,7 +328,7 @@ class NettyInteropTest {
                 object : Op() {
                     override fun run(now: Nanos) = factory.client.close()
 
-                    override fun settled(outcome: Outcome) = Unit
+                    override fun settled(outcome: OpResult) = Unit
 
                     override fun ended(end: Failure) = Unit
                 }

@@ -36,6 +36,7 @@ import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Settle
@@ -62,7 +63,6 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.sansio.Outcome as OpOutcome
 
 /**
  * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
@@ -528,7 +528,7 @@ public class Exchange internal constructor(
     }
 
     /** Nothing: whoever settles the place resumes the caller, once the connection is back in the pool or retired. */
-    override fun settled(outcome: OpOutcome) {}
+    override fun settled(outcome: OpResult) {}
 
     override fun ended(end: Failure) {
         // The session ended before the machine took the request (a dial that failed, a link that closed first).
@@ -852,7 +852,7 @@ public class Exchange internal constructor(
         /** [streaming]: a streamed 2xx whose pieces go to the caller, or to the handler on the lane. */
         const val ON_CALLER = 1
         const val ON_LANE = 2
-        val DONE = OpOutcome(0)
+        val DONE = OpResult(0)
         val BUSY = Busy(HttpBusy.Connections)
         val CLOSED = End.WeClosed(EndCode.None)
         val LOST = End.Lost(LossKind.Other)

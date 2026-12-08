@@ -120,7 +120,7 @@ internal class InFlightTable(
      */
     fun reach(
         seq: Long,
-        milestone: Outcome,
+        milestone: OpResult,
     ): Settle {
         val i = (seq and mask).toInt()
         val w = words.loadAt(i)
@@ -161,7 +161,7 @@ internal class InFlightTable(
     /** Frees [seq]'s place; its op's `settled` runs unless the caller abandoned it. Lane only. */
     fun settle(
         seq: Long,
-        outcome: Outcome,
+        outcome: OpResult,
     ): Settle {
         val i = (seq and mask).toInt()
         while (true) {
@@ -220,7 +220,7 @@ internal class InFlightTable(
     private object Vacant : Op() {
         override fun run(now: Nanos) = Unit
 
-        override fun settled(outcome: Outcome) = Unit
+        override fun settled(outcome: OpResult) = Unit
 
         override fun ended(end: Failure) = Unit
     }

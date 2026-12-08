@@ -180,8 +180,8 @@ abstract class com.ditchoom.sansio/Op { // com.ditchoom.sansio/Op|null[0]
 
     abstract fun ended(com.ditchoom.outcome/Failure) // com.ditchoom.sansio/Op.ended|ended(com.ditchoom.outcome.Failure){}[0]
     abstract fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Op.run|run(com.ditchoom.sansio.Nanos){}[0]
-    abstract fun settled(com.ditchoom.sansio/Outcome) // com.ditchoom.sansio/Op.settled|settled(com.ditchoom.sansio.Outcome){}[0]
-    open fun reached(com.ditchoom.sansio/Outcome) // com.ditchoom.sansio/Op.reached|reached(com.ditchoom.sansio.Outcome){}[0]
+    abstract fun settled(com.ditchoom.sansio/OpResult) // com.ditchoom.sansio/Op.settled|settled(com.ditchoom.sansio.OpResult){}[0]
+    open fun reached(com.ditchoom.sansio/OpResult) // com.ditchoom.sansio/Op.reached|reached(com.ditchoom.sansio.OpResult){}[0]
 }
 
 final class com.ditchoom.sansio/BudgetOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.sansio/BudgetOutOfRange|null[0]
@@ -393,9 +393,9 @@ final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
     final fun isFull(kotlin/Long): kotlin/Boolean // com.ditchoom.sansio/Session.isFull|isFull(kotlin.Long){}[0]
     final fun layer(kotlin/Int): kotlin/Any // com.ditchoom.sansio/Session.layer|layer(kotlin.Int){}[0]
     final fun layerCount(): kotlin/Int // com.ditchoom.sansio/Session.layerCount|layerCount(){}[0]
-    final fun reach(com.ditchoom.sansio/Seq, com.ditchoom.sansio/Outcome): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.reach|reach(com.ditchoom.sansio.Seq;com.ditchoom.sansio.Outcome){}[0]
+    final fun reach(com.ditchoom.sansio/Seq, com.ditchoom.sansio/OpResult): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.reach|reach(com.ditchoom.sansio.Seq;com.ditchoom.sansio.OpResult){}[0]
     final fun reservePlace(com.ditchoom.sansio/Op): kotlin/Long // com.ditchoom.sansio/Session.reservePlace|reservePlace(com.ditchoom.sansio.Op){}[0]
-    final fun settle(com.ditchoom.sansio/Seq, com.ditchoom.sansio/Outcome): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.settle|settle(com.ditchoom.sansio.Seq;com.ditchoom.sansio.Outcome){}[0]
+    final fun settle(com.ditchoom.sansio/Seq, com.ditchoom.sansio/OpResult): com.ditchoom.sansio/Settle // com.ditchoom.sansio/Session.settle|settle(com.ditchoom.sansio.Seq;com.ditchoom.sansio.OpResult){}[0]
     final fun slot(com.ditchoom.sansio/Seq): kotlin/Int // com.ditchoom.sansio/Session.slot|slot(com.ditchoom.sansio.Seq){}[0]
     final fun submit(com.ditchoom.sansio/Seq): com.ditchoom.sansio/Submit // com.ditchoom.sansio/Session.submit|submit(com.ditchoom.sansio.Seq){}[0]
     final inline fun <#A1: kotlin/Any?> reserve(com.ditchoom.sansio/Op, kotlin/Function0<#A1>, kotlin/Function1<com.ditchoom.outcome/Failure, #A1>, kotlin/Function1<com.ditchoom.sansio/Seq, #A1>): #A1 // com.ditchoom.sansio/Session.reserve|reserve(com.ditchoom.sansio.Op;kotlin.Function0<0:0>;kotlin.Function1<com.ditchoom.outcome.Failure,0:0>;kotlin.Function1<com.ditchoom.sansio.Seq,0:0>){0§<kotlin.Any?>}[0]
@@ -490,15 +490,15 @@ final value class com.ditchoom.sansio/Next { // com.ditchoom.sansio/Next|null[0]
     }
 }
 
-final value class com.ditchoom.sansio/Outcome { // com.ditchoom.sansio/Outcome|null[0]
-    constructor <init>(kotlin/Long) // com.ditchoom.sansio/Outcome.<init>|<init>(kotlin.Long){}[0]
+final value class com.ditchoom.sansio/OpResult { // com.ditchoom.sansio/OpResult|null[0]
+    constructor <init>(kotlin/Long) // com.ditchoom.sansio/OpResult.<init>|<init>(kotlin.Long){}[0]
 
-    final val raw // com.ditchoom.sansio/Outcome.raw|{}raw[0]
-        final fun <get-raw>(): kotlin/Long // com.ditchoom.sansio/Outcome.raw.<get-raw>|<get-raw>(){}[0]
+    final val raw // com.ditchoom.sansio/OpResult.raw|{}raw[0]
+        final fun <get-raw>(): kotlin/Long // com.ditchoom.sansio/OpResult.raw.<get-raw>|<get-raw>(){}[0]
 
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/Outcome.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.sansio/Outcome.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.sansio/Outcome.toString|toString(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/OpResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.sansio/OpResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio/OpResult.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.sansio/Overflow { // com.ditchoom.sansio/Overflow|null[0]

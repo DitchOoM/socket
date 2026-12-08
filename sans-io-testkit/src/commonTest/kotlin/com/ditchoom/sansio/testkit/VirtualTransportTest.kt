@@ -16,7 +16,7 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.PlaceNotRun
 import com.ditchoom.sansio.Reconnect
@@ -56,7 +56,7 @@ class VirtualTransportTest {
             val b = input.bytes
             while (b.remaining() >= 3) {
                 b.readString(3)
-                val _ = session.settle(sent.removeFirst(), Outcome(SETTLED))
+                val _ = session.settle(sent.removeFirst(), OpResult(SETTLED))
             }
             return Want.atLeast(3)
         }
@@ -75,7 +75,7 @@ class VirtualTransportTest {
                 val (seq, text) = owed.removeFirst()
                 b.writeString("$text;")
                 sent.addLast(seq)
-                val _ = session.reach(seq, Outcome(WRITTEN))
+                val _ = session.reach(seq, OpResult(WRITTEN))
             }
             return Next.Idle
         }
@@ -111,11 +111,11 @@ class VirtualTransportTest {
                 .addLast(seq to text)
         }
 
-        override fun reached(milestone: Outcome) {
+        override fun reached(milestone: OpResult) {
             log.append("reached ${milestone.raw};")
         }
 
-        override fun settled(outcome: Outcome) {
+        override fun settled(outcome: OpResult) {
             log.append("settled ${outcome.raw};")
         }
 
@@ -228,10 +228,10 @@ class VirtualTransportTest {
         val _ = transport.open().written()
         val op = Say(greeters, "c")
         val seq = session.reserve(op, { error("full") }, { error("ended") }) { it }
-        assertFailsWith<PlaceNotRun> { session.reach(seq, Outcome(WRITTEN)) }
+        assertFailsWith<PlaceNotRun> { session.reach(seq, OpResult(WRITTEN)) }
         assertEquals(Settle.Settled, session.abandon(seq))
-        assertEquals(Settle.AlreadySettled, session.reach(seq, Outcome(WRITTEN)))
-        assertEquals(Settle.Superseded, session.reach(Seq(seq.raw + session.slots), Outcome(WRITTEN)))
+        assertEquals(Settle.AlreadySettled, session.reach(seq, OpResult(WRITTEN)))
+        assertEquals(Settle.Superseded, session.reach(Seq(seq.raw + session.slots), OpResult(WRITTEN)))
     }
 
     @Test

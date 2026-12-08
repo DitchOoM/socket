@@ -35,7 +35,7 @@ abstract class TableModel {
             seen[id].append('r')
         }
 
-        override fun settled(outcome: Outcome) {
+        override fun settled(outcome: OpResult) {
             seen[id].append('s')
         }
 
@@ -43,7 +43,7 @@ abstract class TableModel {
             seen[id].append('e')
         }
 
-        override fun reached(milestone: Outcome) {
+        override fun reached(milestone: OpResult) {
             seen[id].append('m')
         }
     }
@@ -142,7 +142,7 @@ open class InFlightTableModel(
         val seq = seqs.get(id)
         // The machine settles only what ran: a place still reserved or queued is skipped, as a protocol would.
         return try {
-            table.settle(seq, Outcome(0)).toString() + " "
+            table.settle(seq, OpResult(0)).toString() + " "
         } catch (e: PlaceNotRun) {
             "notRun "
         }
@@ -152,7 +152,7 @@ open class InFlightTableModel(
 
     override fun reachOp(id: Int): String =
         try {
-            table.reach(seqs.get(id), Outcome(1)).toString() + " "
+            table.reach(seqs.get(id), OpResult(1)).toString() + " "
         } catch (e: PlaceNotRun) {
             "notRun "
         }
@@ -181,7 +181,7 @@ class CheckThenFreeModel : TableModel() {
         val w = words.get(id)
         if (w == 0L) return "AlreadySettled "
         words.set(id, 0)
-        if (w == 1L) ops[id].settled(Outcome(0))
+        if (w == 1L) ops[id].settled(OpResult(0))
         return "Settled "
     }
 
@@ -210,7 +210,7 @@ class StoreBackModel : TableModel() {
     override fun settleOp(id: Int): String {
         val w = words.getAndSet(id, 0)
         if (w == 0L) return "AlreadySettled "
-        if (w == 1L) ops[id].settled(Outcome(0))
+        if (w == 1L) ops[id].settled(OpResult(0))
         return "Settled "
     }
 
@@ -219,7 +219,7 @@ class StoreBackModel : TableModel() {
     override fun reachOp(id: Int): String {
         val w = words.get(id)
         if (w == 0L) return "AlreadySettled "
-        if (w == 1L) ops[id].reached(Outcome(1))
+        if (w == 1L) ops[id].reached(OpResult(1))
         words.set(id, w)
         return "Settled "
     }
