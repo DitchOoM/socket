@@ -15,6 +15,10 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.NotNow
+import com.ditchoom.outcome.LossKind
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -147,3 +151,88 @@ internal object ViewCodec : Codec<ReadBuffer> {
 }
 
 internal fun framed(text: String): String = "${(text.length shr 8).toChar()}${(text.length and 0xFF).toChar()}$text"
+
+/**
+ * A link whose peer a test plays, so the read tests run over every engine that has scoped reads: the one that hands out
+ * chunks by hand and counts them, and [MemoryLink], which is what the testkit's `FakeClientSocket` is made of.
+ */
+@OptIn(InternalSocketApi::class)
+internal interface LinkRig {
+    val link: ByteIn
+
+    /** The peer sends [text] as one chunk, a char a byte. */
+    fun send(text: String)
+
+    /** After what was sent, the peer ends the link: [ReadResult.End] or [ReadResult.Reset]. */
+    fun end(with: ReadResult)
+
+    /** After what was sent, the link is lost. */
+    fun fail(thrown: SocketException)
+
+    /** The deprecated owned read, waiting for ever. */
+    suspend fun owned(): ReadResult
+
+    /** What the engine counts of the chunks it gave out; an engine that does not count passes these. */
+    fun everyChunkWentBack(message: String = "")
+
+    fun noChunkWentBack(message: String)
+
+    fun someChunkWentBack()
+
+    fun chunksTaken(): Int
+}
+
+@OptIn(InternalSocketApi::class)
+internal class ScriptedRig(
+    private val chunks: ScriptedChunks = ScriptedChunks(),
+) : LinkRig {
+    override val link = ScriptedIn(chunks)
+
+    override fun send(text: String) = chunks.send(text)
+
+    override fun end(with: ReadResult) = chunks.end(with)
+
+    override fun fail(thrown: SocketException) = chunks.fail(thrown)
+
+    override suspend fun owned(): ReadResult = link.scopedReads.owned { chunks.next(Duration.INFINITE) }
+
+    override fun everyChunkWentBack(message: String) = assertEquals(chunks.given.toList(), chunks.back.toList(), message)
+
+    override fun noChunkWentBack(message: String) = assertTrue(chunks.back.isEmpty(), message)
+
+    override fun someChunkWentBack() = assertFalse(chunks.back.isEmpty())
+
+    override fun chunksTaken(): Int = chunks.given.size
+}
+
+@OptIn(InternalSocketApi::class)
+internal class MemoryRig(
+    private val memory: MemoryLink = MemoryLink(),
+) : LinkRig {
+    override val link =
+        object : ByteIn {
+            override val readPolicy = ReadPolicy.UntilClosed
+            override val scopedReads get() = memory.scopedReads
+        }
+
+    override fun send(text: String) = memory.enqueue(bytesOf(text))
+
+    override fun end(with: ReadResult) =
+        when (with) {
+            ReadResult.End -> memory.finish()
+            ReadResult.Reset -> memory.reset()
+            is ReadResult.Data -> error("not an end")
+        }
+
+    override fun fail(thrown: SocketException) = memory.lose(LossKind.Other)
+
+    override suspend fun owned(): ReadResult = memory.read(Duration.INFINITE)
+
+    override fun everyChunkWentBack(message: String) = Unit
+
+    override fun noChunkWentBack(message: String) = Unit
+
+    override fun someChunkWentBack() = Unit
+
+    override fun chunksTaken(): Int = 0
+}

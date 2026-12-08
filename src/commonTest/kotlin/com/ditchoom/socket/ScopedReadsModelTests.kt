@@ -23,14 +23,16 @@ import kotlin.time.Duration.Companion.milliseconds
  * on the same bytes.
  */
 @OptIn(InternalSocketApi::class)
-class ScopedReadsModelTests {
+internal abstract class ScopedReadsModelTests(
+    private val newRig: () -> LinkRig,
+) {
     @Test
     fun everyByteIsSeenOnceAndInOrder() =
         runTest {
             val taken = mutableMapOf<Take, Int>()
             for (seed in 0 until SEEDS) {
                 try {
-                    Run(Random(seed), this).check(taken)
+                    Run(Random(seed), this, newRig()).check(taken)
                 } catch (failed: Throwable) {
                     throw AssertionError("seed $seed: $failed", failed)
                 }
@@ -43,12 +45,12 @@ class ScopedReadsModelTests {
     private class Run(
         private val random: Random,
         private val scope: TestScope,
+        private val rig: LinkRig,
     ) {
         private val frames = List(random.nextInt(1, 12)) { framed("m".repeat(random.nextInt(40)) + it) }
         private val wire = frames.joinToString("")
         private val starts = frames.runningFold(0) { at, frame -> at + frame.length }
-        private val chunks = ScriptedChunks()
-        private val link = ScriptedIn(chunks)
+        private val link = rig.link
 
         /** Bytes of [wire] seen so far. */
         private var at = 0
@@ -75,12 +77,12 @@ class ScopedReadsModelTests {
             while (sent < wire.length) {
                 if (random.nextInt(3) > 0) delay(random.nextLong(0, 4))
                 val size = random.nextInt(1, minOf(CHUNK, wire.length - sent) + 1)
-                chunks.send(wire.substring(sent, sent + size))
+                rig.send(wire.substring(sent, sent + size))
                 sent += size
             }
             delay(random.nextLong(0, 4))
             ended = true
-            chunks.end(ReadResult.End)
+            rig.end(ReadResult.End)
         }
 
         private fun <R> com.ditchoom.outcome.Outcome<R>.failure(): Failure = fold({ error("succeeded: $it") }, { it })
@@ -173,7 +175,7 @@ class ScopedReadsModelTests {
         }
 
         private suspend fun owned(): Boolean {
-            val read = link.scopedReads.owned { chunks.next(kotlin.time.Duration.INFINITE) }
+            val read = rig.owned()
             if (read !is ReadResult.Data) return false
             val size = read.buffer.remaining()
             repeat(size) { assertEquals(wire[at + it].code, read.buffer.readByte().toInt() and 0xFF, "byte ${at + it}") }
@@ -200,3 +202,9 @@ class ScopedReadsModelTests {
         const val MOST_STEPS = 20_000
     }
 }
+
+@OptIn(InternalSocketApi::class)
+internal class ScopedReadsModelOverScriptedChunksTests : ScopedReadsModelTests(::ScriptedRig)
+
+@OptIn(InternalSocketApi::class)
+internal class ScopedReadsModelOverMemoryLinkTests : ScopedReadsModelTests(::MemoryRig)
