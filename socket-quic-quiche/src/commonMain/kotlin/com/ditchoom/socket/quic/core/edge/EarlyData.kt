@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.core.conn.FirstFlight
 import com.ditchoom.socket.quic.core.conn.Offer
+import com.ditchoom.socket.quic.core.conn.forgetParams
 import com.ditchoom.socket.quic.core.conn.offerSession
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.udp.Addressed
@@ -17,7 +18,8 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 
 /**
  * Offers [resumption]'s ticket on a client connection quiche created and has not sent on. With early data the first
- * flight is held until the caller's 0-RTT block returns, so its writes leave with the ClientHello.
+ * flight is held until the caller's 0-RTT block returns, so its writes leave with the ClientHello;
+ * without it the parameters the ticket remembers are not offered, being 0-RTT's alone.
  */
 internal fun offerOf(
     q: QuicheConnRef,
@@ -37,10 +39,14 @@ private fun offered(
     factory: BufferFactory,
 ): Offer {
     val serialized = ticket.serialized()
-    val length = serialized.remaining()
-    val buffer = factory.allocate(length)
+    val buffer = factory.allocate(serialized.remaining())
     try {
         buffer.write(serialized)
+        val length =
+            when (flight) {
+                FirstFlight.Immediate -> forgetParams(buffer)
+                FirstFlight.HeldForEarlyData -> buffer.position()
+            }
         return when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.Native -> offerSession(q, addressed.bytes, length, flight)
             is Addressed.NotAddressable -> raise(Raised.FactoryNotNative(buffer), QuicCloseCircumstance.HandshakeFailed)
