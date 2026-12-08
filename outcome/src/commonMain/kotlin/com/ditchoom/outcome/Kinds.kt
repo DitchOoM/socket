@@ -47,6 +47,7 @@ public value class LossKind(
             NetworkGone -> "NetworkGone"
             StatelessReset -> "StatelessReset"
             Other -> "Other"
+            MessageBoundary -> "MessageBoundary"
             else -> "LossKind($id)"
         }
 
@@ -56,6 +57,9 @@ public value class LossKind(
         public val NetworkGone: LossKind = LossKind(3)
         public val StatelessReset: LossKind = LossKind(4)
         public val Other: LossKind = LossKind(5)
+
+        /** Where a message in the stream ends can no longer be told, so nothing after it can be read. */
+        public val MessageBoundary: LossKind = LossKind(6)
     }
 }
 

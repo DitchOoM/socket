@@ -77,8 +77,10 @@ suspend inline fun ByteIn.readEach(
  * socket.receive(MqttCodec) { packet -> dispatch(packet) }.orReturn { why -> return why }
  * ```
  *
- * The failure is [End.Overrun] for a message over [maxFrameBytes], and [End.Truncated] when the peer finished inside one.
- * What [decoder] throws is thrown unchanged, its message skipped.
+ * The failure is [DecodeRejected] for a message [decoder] throws at: it is skipped, and the next [receive] goes on after it.
+ * It is an [End] when nothing more can be received: [End.Overrun] for a message over [maxFrameBytes], [End.Lost] with
+ * [com.ditchoom.outcome.LossKind.MessageBoundary] for one whose end [decoder] cannot find, after either of which every
+ * read of this link answers the same, though it stays open to sends; and [End.Truncated] when the peer finished inside one.
  *
  * @throws ReadInProgress when another read of this link, its block included, is running.
  * @throws DecoderFindsNoFrames when [decoder] cannot tell where a message ends.
@@ -102,14 +104,26 @@ suspend inline fun <T, D, R> ByteIn.receive(
     }
 }
 
-/** [receive] again and again until the link ends, and answers how it did, as [readEach] does. */
+/**
+ * [receive] again and again until one fails, and answers why: the [End] the link came to, as [readEach] does, or
+ * [DecodeRejected] for a message [decoder] would not have, after which receiving can go on.
+ *
+ * ```
+ * while (true) {
+ *     when (val why = socket.receiveEach(MqttCodec) { packet -> dispatch(packet) }) {
+ *         is DecodeRejected -> log(why) // skipped; the next message is fine
+ *         else -> return why
+ *     }
+ * }
+ * ```
+ */
 suspend inline fun <T, D> ByteIn.receiveEach(
     decoder: D,
     maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
     policy: ReadPolicy = ReadPolicy.UntilClosed,
     block: (T) -> Unit,
-): End where D : Decoder<T>, D : FrameDetector {
-    while (true) receive(decoder, maxFrameBytes, policy, block).fold({ }, { return it.asLoopEnd() })
+): Failure where D : Decoder<T>, D : FrameDetector {
+    while (true) receive(decoder, maxFrameBytes, policy, block).fold({ }, { return if (it is DecodeRejected) it else it.asLoopEnd() })
 }
 
 /** How a read loop that met this failure ended: its [End], or the idle bound it passed. */

@@ -2,8 +2,13 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.Decoder
+import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.Failure
 import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.LeaseTable
@@ -158,6 +163,133 @@ class TwoFlagsModel : TurnModel() {
     override fun out() = returns.values.map { it.get() }
 }
 
+/**
+ * A link whose next message's end cannot be found, against reads and a close: from the moment one receive says so, no block
+ * runs on any later byte.
+ *
+ * [LookThenTurnModel] is the control: it looks whether the link's bytes can be read on before it takes the turn, and so may
+ * run a block after another receive found that they cannot. It MUST fail.
+ */
+abstract class BoundaryModel {
+    protected val lost = AtomicBoolean()
+    private val broken = AtomicBoolean()
+
+    protected fun block() {
+        if (lost.get()) broken.set(true)
+    }
+
+    @Operation
+    abstract fun read()
+
+    @Operation
+    abstract fun receive()
+
+    @Operation(nonParallelGroup = "closer")
+    abstract fun close()
+
+    @Validate
+    fun nothingWasReadOn() = check(!broken.get()) { "a block ran after the boundary was lost" }
+}
+
+@OptIn(InternalSocketApi::class)
+class ScopedBoundaryModel : BoundaryModel() {
+    private class Chunks : ChunkReads {
+        override fun now(): Any =
+            BufferFactory.managed().allocate(2).also {
+                it.position(2)
+                it.resetForRead()
+            }
+
+        override suspend fun next(deadline: Duration): ReadResult = error("a chunk is always there")
+
+        override fun giveBack(bytes: ReadBuffer) = Unit
+    }
+
+    private object Endless : Decoder<Unit>, FrameDetector {
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ) = Unit
+
+        override fun peekFrameSize(
+            stream: StreamProcessor,
+            baseOffset: Int,
+        ): PeekResult = throw RefusedText()
+    }
+
+    private val leases = LeaseTable(firstSlots = 4)
+    private val reads = ScopedReads(Chunks(), leases)
+
+    override fun read() {
+        val taken =
+            try {
+                reads.takeNow(1)
+            } catch (_: ReadInProgress) {
+                return
+            }
+        if (taken is Failure) return
+        block()
+        leases.bytes(reads.lent.lease).readByte()
+        reads.readDone()
+    }
+
+    override fun receive() {
+        try {
+            if (reads.frameNow(Endless, 100) === LinkFailures.endless) lost.set(true)
+        } catch (_: ReadInProgress) {
+        }
+    }
+
+    override fun close() = reads.close()
+}
+
+/** The control. */
+class LookThenTurnModel : BoundaryModel() {
+    private val reading = AtomicBoolean()
+
+    @Volatile
+    private var over = false
+
+    override fun read() {
+        if (over || !reading.compareAndSet(false, true)) return
+        block()
+        reading.set(false)
+    }
+
+    override fun receive() {
+        if (!reading.compareAndSet(false, true)) return
+        over = true
+        reading.set(false)
+        lost.set(true)
+    }
+
+    override fun close() = Unit
+}
+
+private fun boundaryOptions(): ModelCheckingOptions =
+    ModelCheckingOptions()
+        .iterations(0)
+        .invocationsPerIteration(10_000)
+        .addCustomScenario {
+            parallel {
+                thread {
+                    actor(BoundaryModel::read)
+                    actor(BoundaryModel::read)
+                }
+                thread { actor(BoundaryModel::receive) }
+                thread { actor(BoundaryModel::close) }
+            }
+        }.addCustomScenario {
+            initial { actor(BoundaryModel::read) }
+            parallel {
+                thread { actor(BoundaryModel::receive) }
+                thread {
+                    actor(BoundaryModel::receive)
+                    actor(BoundaryModel::read)
+                }
+            }
+        }
+
 private fun turnOptions(): ModelCheckingOptions =
     ModelCheckingOptions()
         .iterations(0)
@@ -188,5 +320,15 @@ class ScopedReadsLincheckTest {
     @Test
     fun twoFlagsGiveABufferBackTwiceOrNever() {
         assertFailsWith<LincheckAssertionError> { turnOptions().check(TwoFlagsModel::class.java) }
+    }
+
+    @Test
+    fun nothingIsReadOnceTheBoundaryIsLost() {
+        boundaryOptions().check(ScopedBoundaryModel::class.java)
+    }
+
+    @Test
+    fun lookingBeforeTakingTheTurnReadsOn() {
+        assertFailsWith<LincheckAssertionError> { boundaryOptions().check(LookThenTurnModel::class.java) }
     }
 }

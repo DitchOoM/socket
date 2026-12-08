@@ -231,6 +231,7 @@ class ScopedReads internal constructor(
             when (frames.find(decoder, maxFrameBytes)) {
                 HeldFrames.Next.Whole -> return decode(decoder)
                 HeldFrames.Next.TooLong -> return unreadable(End.Overrun(Limit.MessageBytes, maxFrameBytes.toLong()))
+                HeldFrames.Next.Endless -> return unreadable(LinkFailures.endless)
                 HeldFrames.Next.Partial -> Unit
             }
             when (val now = ending) {
@@ -242,7 +243,7 @@ class ScopedReads internal constructor(
         }
     }
 
-    /** Decodes the frame found. */
+    /** Decodes the frame found: this, or why the decoder would not have it, with the frame skipped. */
     private fun decode(decoder: Decoder<*>): Any {
         frames.enter()
         lend()
@@ -252,7 +253,9 @@ class ScopedReads internal constructor(
         } catch (thrown: Throwable) {
             leases.end(open.lease)
             leaveFrame()
-            throw thrown
+            // The decoder saw only the peer's bytes, so what it threw is about them, unless it used another read's.
+            if (thrown !is Exception || thrown is CancellationException || thrown is LentAfterScope) throw thrown
+            return DecodeRejected(thrown)
         }
     }
 

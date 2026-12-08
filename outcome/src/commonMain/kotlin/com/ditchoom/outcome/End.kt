@@ -58,7 +58,7 @@ public sealed interface End : Failure {
         override fun toString(): String = "Failure/End/ByUs/WeReset(code=${code.describe()})"
     }
 
-    /** There was a link and it went away for [why]; nothing either side said was wrong. */
+    /** There was a link and it went away, or cannot be read on, for [why]; neither side ended it. */
     public class Lost(
         public val why: LossKind,
     ) : Broke {

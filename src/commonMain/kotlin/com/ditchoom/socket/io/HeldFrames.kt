@@ -6,13 +6,14 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameTooLargeException
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.socket.DecoderFindsNoFrames
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The frames in a link's [held] bytes. Touched only by whoever has the link's reading turn. */
 internal class HeldFrames(
     private val held: HeldChunk,
 ) {
-    /** The next frame: all here, only its start here, or longer than allowed. */
-    enum class Next { Whole, Partial, TooLong }
+    /** The next frame: all here, only its start here, longer than allowed, or with no end that can be found. */
+    enum class Next { Whole, Partial, TooLong, Endless }
 
     /** Bytes the next frame needs in one piece, as far as [find] could tell. */
     var size = 1
@@ -38,14 +39,18 @@ internal class HeldFrames(
                 framing.peekFrameSize(HeldBytes(held.bytes))
             } catch (_: FrameTooLargeException) {
                 return Next.TooLong
+            } catch (refused: Exception) {
+                if (refused is CancellationException) throw refused
+                return Next.Endless
             }
         size =
             when (peek) {
-                is PeekResult.Complete -> if (peek.bytes > 0) peek.bytes else throw DecoderFindsNoFrames()
+                is PeekResult.Complete -> peek.bytes
                 PeekResult.NeedsMoreData -> if (remaining >= max) return Next.TooLong else remaining + 1
                 PeekResult.NoFraming -> throw DecoderFindsNoFrames()
             }
         return when {
+            size <= 0 -> Next.Endless
             size > max -> Next.TooLong
             size <= remaining -> Next.Whole
             else -> Next.Partial
