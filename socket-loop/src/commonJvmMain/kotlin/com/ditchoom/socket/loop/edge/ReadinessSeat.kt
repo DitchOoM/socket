@@ -2,14 +2,14 @@ package com.ditchoom.socket.loop.edge
 
 import com.ditchoom.socket.loop.Began
 import com.ditchoom.socket.loop.ChannelLoop
-import com.ditchoom.socket.loop.SeatKey
-import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.loop.ChannelSeat
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
 import com.ditchoom.socket.loop.Readiness
 import com.ditchoom.socket.loop.ReadinessWait
+import com.ditchoom.socket.loop.SeatKey
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.loop.StopNotice
 import com.ditchoom.socket.loop.WaitState
 import com.ditchoom.socket.loop.resumeOffThisThread

@@ -2,10 +2,10 @@
 
 package com.ditchoom.socket.nio.seat
 
+import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.InternalSocketLoopApi

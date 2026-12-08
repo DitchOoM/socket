@@ -8,7 +8,7 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.coroutines.Runnable
 import platform.posix.CLOCK_MONOTONIC
-import platform.posix.SC_NPROCESSORS_ONLN
+import platform.posix._SC_NPROCESSORS_ONLN
 import platform.posix.clock_gettime
 import platform.posix.getenv
 import platform.posix.sysconf
@@ -24,7 +24,9 @@ actual class SeatKey {
 
     actual var interest: Int
         get() = TODO("epoll: the registered mask, as Ops bits")
-        set(@Suppress("UNUSED_PARAMETER") value) = TODO("epoll: EPOLL_CTL_MOD")
+        set(@Suppress("UNUSED_PARAMETER") value) {
+            TODO("epoll: EPOLL_CTL_MOD")
+        }
 }
 
 /** Not written yet: epoll (`epoll_create1`, `epoll_ctl`, `epoll_wait`, an eventfd for [wake]). */
@@ -41,14 +43,20 @@ actual class SeatPoller : Poller {
     override fun add(
         socket: SocketRef,
         token: Int,
-    ) = TODO("epoll: seat for reads")
+    ) {
+        TODO("epoll: seat for reads")
+    }
 
-    override fun remove(token: Int) = TODO("epoll")
+    override fun remove(token: Int) {
+        TODO("epoll")
+    }
 
     override fun interest(
         token: Int,
         write: WriteInterest,
-    ) = TODO("epoll")
+    ) {
+        TODO("epoll")
+    }
 
     override fun await(
         until: NextDue,
@@ -56,9 +64,13 @@ actual class SeatPoller : Poller {
         now: Nanos,
     ): WakeCause = TODO("epoll: epoll_wait with the deadline's timeout, ready bits as Ops")
 
-    override fun wake() = TODO("epoll: write the eventfd")
+    override fun wake() {
+        TODO("epoll: write the eventfd")
+    }
 
-    override fun close() = TODO("epoll: close the epoll descriptor and the eventfd")
+    override fun close() {
+        TODO("epoll: close the epoll descriptor and the eventfd")
+    }
 }
 
 @InternalSocketLoopApi
@@ -94,4 +106,4 @@ actual fun monotonicNanos(): Long =
 actual fun hostSetting(name: String): String? = getenv(name)?.toKString()
 
 @InternalSocketLoopApi
-actual fun hostProcessors(): Int = sysconf(SC_NPROCESSORS_ONLN).toInt().coerceAtLeast(1)
+actual fun hostProcessors(): Int = sysconf(_SC_NPROCESSORS_ONLN).toInt().coerceAtLeast(1)

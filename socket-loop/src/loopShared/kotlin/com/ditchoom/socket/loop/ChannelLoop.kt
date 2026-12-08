@@ -2,8 +2,8 @@ package com.ditchoom.socket.loop
 
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong
-import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /** Work handed to a [ChannelLoop]: runs once on the loop, or is told the loop stopped. A reused task allocates nothing. */
 @InternalSocketLoopApi

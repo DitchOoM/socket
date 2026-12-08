@@ -1,7 +1,6 @@
 package com.ditchoom.socket.loop
 
 import java.nio.channels.CancelledKeyException
-import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
@@ -66,7 +65,9 @@ class SelectorPoller internal constructor(
         when (val handle = socket.handle) {
             is SocketHandle.Channel -> SeatKey(handle.current.get().register(selector, ops, Token(token)))
             // Neither a descriptor nor a lent socket has a channel for the JDK's selector.
-            is SocketHandle.Descriptor, is SocketHandle.NotPolled -> throw IllegalArgumentException("the JDK's selector seats channels only")
+            is SocketHandle.Descriptor, is SocketHandle.NotPolled -> throw IllegalArgumentException(
+                "the JDK's selector seats channels only",
+            )
         }
 
     /** Cancels [key]; the token it was seated as. */

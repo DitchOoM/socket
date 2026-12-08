@@ -11,7 +11,6 @@ import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread

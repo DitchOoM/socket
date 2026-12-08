@@ -13,9 +13,9 @@ import com.ditchoom.socket.loop.ChannelSeat
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
-import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.loop.Ops
 import com.ditchoom.socket.loop.SeatKey
+import com.ditchoom.socket.loop.resumeOffThisThread
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.atomics.AtomicReference

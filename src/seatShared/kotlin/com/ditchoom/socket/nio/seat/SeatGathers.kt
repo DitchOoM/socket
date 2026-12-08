@@ -10,6 +10,7 @@ import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopClock
+import kotlin.concurrent.Volatile
 
 /** Where a seat's gathers stand between drives: nothing owed, owed and waiting for writability, or handed to the loop. */
 private enum class Parked { No, Writable, Handed }

@@ -1,8 +1,8 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.socket.io.NotNow
 import com.ditchoom.socket.PlatformIOException
+import com.ditchoom.socket.io.NotNow
 
 /** The seat's [channel], read into buffers from [buffers], by whoever the read state says may read it. */
 internal class ChannelChunks(
