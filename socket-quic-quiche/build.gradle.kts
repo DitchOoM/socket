@@ -5211,7 +5211,10 @@ fun patchQuicheStreamFramesArePacked(sourceDir: File) {
     val replacement =
         """
         |                // socket-stream-frames-are-packed: the next flushable stream rides the same packet while it has room.
-        |                if left > frame::MAX_STREAM_OVERHEAD && self.streams.tx_buffered() >= socket_pack_min() {
+        |                if left > frame::MAX_STREAM_OVERHEAD &&
+        |                    self.streams.tx_buffered() >= socket_pack_min() &&
+        |                    path.recovery.in_flight_count(packet::Epoch::Application) >= socket_pack_inflight()
+        |                {
         |                    continue;
         |                }
         """.trimMargin()
@@ -5224,6 +5227,16 @@ fun patchQuicheStreamFramesArePacked(sourceDir: File) {
         |    static V: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
         |    *V.get_or_init(|| std::env::var("SOCKET_PACK_MIN").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
         |}
+        |// SOCKET_PACK_INFLIGHT: pack only while at least this many packets are in flight on the path (0: always).
+        |pub(crate) fn socket_pack_inflight() -> usize {
+        |    static V: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        |    *V.get_or_init(|| std::env::var("SOCKET_PACK_INFLIGHT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+        |}
+        |// SOCKET_CUBIC_SCALE=1: CUBIC grows the window by an acknowledged packet's share of a full datagram (experiment).
+        |pub(crate) fn socket_cubic_scale() -> bool {
+        |    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        |    *V.get_or_init(|| std::env::var("SOCKET_CUBIC_SCALE").is_ok())
+        |}
         |// SOCKET_LOSSLOG=1: one stderr line per packet declared lost (by packet or time threshold) and per PTO.
         |pub(crate) fn socket_loss_log(tag: &str) {
         |    static E: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -5235,6 +5248,7 @@ fun patchQuicheStreamFramesArePacked(sourceDir: File) {
         |
         """.trimMargin()
     libRs.writeText(text.replace(anchor, replacement) + helpers)
+
     fun edit(
         file: String,
         from: String,
@@ -5246,17 +5260,51 @@ fun patchQuicheStreamFramesArePacked(sourceDir: File) {
         f.writeText(t.replace(from, to))
     }
     edit(
+        "quiche/src/recovery/mod.rs",
+        "    #[cfg(test)]\n    fn in_flight_count(&self, epoch: packet::Epoch) -> usize;",
+        "    fn in_flight_count(&self, epoch: packet::Epoch) -> usize;",
+    )
+    edit(
+        "quiche/src/recovery/congestion/recovery.rs",
+        "    #[cfg(test)]\n    fn in_flight_count(&self, epoch: Epoch) -> usize {",
+        "    fn in_flight_count(&self, epoch: Epoch) -> usize {",
+    )
+    edit(
+        "quiche/src/recovery/gcongestion/recovery.rs",
+        "    #[cfg(test)]\n    fn in_flight_count(&self, epoch: packet::Epoch) -> usize {",
+        "    fn in_flight_count(&self, epoch: packet::Epoch) -> usize {",
+    )
+    edit(
+        "quiche/src/recovery/congestion/cubic.rs",
+        "        r.cubic_state.cwnd_inc += cubic_cwnd - r.congestion_window;\n",
+        "        let cubic_gap = cubic_cwnd - r.congestion_window;\n" +
+            "        let cubic_gap = if crate::socket_cubic_scale() {\n" +
+            "            cubic_gap * packet.size.min(r.max_datagram_size) / r.max_datagram_size\n" +
+            "        } else {\n" +
+            "            cubic_gap\n" +
+            "        };\n" +
+            "        r.cubic_state.cwnd_inc += cubic_gap;\n",
+    )
+    edit(
         "quiche/src/recovery/congestion/recovery.rs",
         "                unacked.time_lost = Some(now);\n",
         "                unacked.time_lost = Some(now);\n                crate::socket_loss_log(if largest_acked >= unacked.pkt_num + pkt_thresh { \"pkt\" } else { \"time\" });\n",
     )
-    edit("quiche/src/recovery/congestion/recovery.rs", "        self.pto_count += 1;\n", "        self.pto_count += 1;\n        crate::socket_loss_log(\"pto\");\n")
+    edit(
+        "quiche/src/recovery/congestion/recovery.rs",
+        "        self.pto_count += 1;\n",
+        "        self.pto_count += 1;\n        crate::socket_loss_log(\"pto\");\n",
+    )
     edit(
         "quiche/src/recovery/gcongestion/recovery.rs",
         "                if loss_by_time || loss_by_pkt {\n",
         "                if loss_by_time || loss_by_pkt {\n                    crate::socket_loss_log(if loss_by_pkt { \"pkt\" } else { \"time\" });\n",
     )
-    edit("quiche/src/recovery/gcongestion/recovery.rs", "        self.pto_count += 1;\n", "        self.pto_count += 1;\n        crate::socket_loss_log(\"pto\");\n")
+    edit(
+        "quiche/src/recovery/gcongestion/recovery.rs",
+        "        self.pto_count += 1;\n",
+        "        self.pto_count += 1;\n        crate::socket_loss_log(\"pto\");\n",
+    )
     logger.lifecycle("Patched quiche source: a packet carries STREAM frames of every flushable stream that fits")
 }
 

@@ -74,3 +74,30 @@ Rejected as it is: the memory is worth having, the slowdown is not.
 
 **Open:** over Thunderbolt one connection's bulk speed falls as streams are added, on the base too: 1,133 / 615 / 503 MiB/s at
 1 / 4 / 64. Loopback doesn't show it.
+
+## 2026-12-08: several streams' STREAM frames in one packet (quiche `send_single`), EXPERIMENT, not merged
+
+quiche 0.30 writes one STREAM frame per packet; with 1000 streams that is about one packet a message. The patch
+(`patchQuicheStreamFramesArePacked`) lets the loop go on to the next flushable stream while the packet has room.
+
+**Loopback, 1000 streams x 64 B ("many"), FFM, laptop, 3-5 rounds:** 178k -> 299k messages/s (+68%, clear); client CPU 12.3 -> 9.1 us
+and server CPU 5.5 -> 2.1 us a message; packets a message 1.00 -> 0.008. One stream's round trip (rr) is unchanged (p50 54 us, p99
+64 us, 2 packets). On the Studio (JNI) the same cell went 82k -> 139k.
+
+**Gated by packets in flight (pack only at 32 or 64 or more in flight):** many 290k / 282k (+63% / +59%); a small set (50 streams)
+sends as before. A trigger on bytes waiting (1-4 packets' worth) does not fire where it matters and gets nothing under congestion.
+
+**Congested path (10 Mbit/s, 25-packet tail-drop queue, 25 ms each way), 1000 streams:** p50 363 -> 136 ms, p99 1045 -> 347 ms,
+2.4k -> 7.8k messages/s (clear): base floods the queue with 100-byte packets (4,500 lost, cwnd 21 KB).
+
+**Cost, not fixed:**
+- iid loss 0.5% each way, 1000 streams: messages over 90 ms 1.0% -> 3.7% (always pack) / 6.9% (i32) / 10.5% (i64); p90 65 -> 81-91 ms;
+  p50 equal. Loss is found by the time threshold instead of the 3-packet threshold (client: 2148 / 6 packet / time detections in base,
+  114 / 1 packed). Median cwnd 220 KB (base) vs 61 KB (packed) in the same runs.
+- Always packing 50 small streams adds 2-3 ms at 0% loss and under congestion. The 64-in-flight trigger does not pack there.
+- Scaling CUBIC's growth by packet size (SOCKET_CUBIC_SCALE) did NOT change base's cwnd (219 KB) or its congested result: the theory
+  that per-packet growth makes tiny packets inflate cwnd is not supported by that test.
+
+Rig: laptop (arm64, 8 P-cores class), JDK 25, loopback and a user-space UDP emulator (delay, iid loss, 10 Mbit/s bottleneck);
+Studio for the first runs. Base = same classes, same libquiche with packing off (SOCKET_PACK_MIN huge). Raw data and kit:
+socket-bench/out/pack-streams-2026-12-08.
