@@ -14,6 +14,14 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
@@ -27,14 +35,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 
 /**
  * How a seat ends: whatever closes it (a cancelled write, a close from a cancelled caller, a close with TLS bytes
