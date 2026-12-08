@@ -2,15 +2,10 @@ package com.ditchoom.socket
 
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import kotlin.concurrent.AtomicInt
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -41,29 +36,14 @@ class LinuxServerSocket internal constructor(
         host: String?,
         backlog: Int,
     ): Flow<ClientSocket> {
-        // Convert -1 (or any negative port) to 0 to let OS assign an ephemeral port
-        val effectivePort = if (port < 0) 0 else port
-
-        memScoped {
-            // Determine address family from host
-            val isIPv6Host = host != null && host.contains(':')
-            val useIPv6 = isIPv6Host || host == null || host == "::" || host == "0.0.0.0"
-
-            // Create socket (prefer IPv6 for dual-stack support)
-            val fd =
-                if (useIPv6 && !isIPv6Host && (host == null || host == "0.0.0.0")) {
-                    // Use IPv6 dual-stack socket to accept both IPv4 and IPv6
-                    socket(AF_INET6, SOCK_STREAM, 0)
-                } else if (isIPv6Host || host == "::") {
-                    socket(AF_INET6, SOCK_STREAM, 0)
-                } else {
-                    socket(AF_INET, SOCK_STREAM, 0)
-                }
-            checkSocketResult(fd, "socket")
-            descriptor.adopt(fd)
-
-            descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, useIPv6, backlog) }
+        descriptor.adopt(listenerSocket(host))
+        try {
+            boundPort = descriptor.withOpenNow { fd -> listenOn(fd, port, host, backlog) }
+        } catch (e: Exception) {
+            descriptor.close()
+            throw e
         }
+        listening.value = 1
 
         // Return a flow that accepts connections using io_uring
         return flow {
@@ -72,100 +52,6 @@ class LinuxServerSocket internal constructor(
                 if (clientSocket != null) {
                     handOff(clientSocket)
                 }
-            }
-        }
-    }
-
-    /**
-     * Emits [accepted], closing it if its collection is cancelled meanwhile: `emit` refuses a value once the
-     * collecting coroutine is cancelled, before any collector holds it, and nobody else ever will. A collection
-     * cancelled after the collector received it ends that socket's handling too, so it is closed the same way.
-     */
-    private suspend fun FlowCollector<ClientSocket>.handOff(accepted: ClientSocket) {
-        try {
-            emit(accepted)
-        } catch (e: CancellationException) {
-            if (!currentCoroutineContext().isActive) withContext(NonCancellable) { accepted.close() }
-            throw e
-        }
-    }
-
-    /** Options, bind and listen on the adopted [serverFd]; a failure closes the socket. */
-    private fun setUp(
-        serverFd: Int,
-        effectivePort: Int,
-        host: String?,
-        useIPv6: Boolean,
-        backlog: Int,
-    ) {
-        memScoped {
-            try {
-                // Set socket options
-                setReuseAddr(serverFd)
-                setNonBlocking(serverFd)
-
-                // For IPv6 sockets, enable dual-stack (accept both IPv4 and IPv6)
-                if (useIPv6 && (host == null || host == "0.0.0.0")) {
-                    setIPv6Only(serverFd, false)
-                }
-
-                // Prepare address and bind
-                val addrLen: socklen_t
-                val addrPtr: CPointer<sockaddr>
-
-                if (serverFd != -1 && isSocketIPv6(serverFd)) {
-                    val addr = alloc<sockaddr_in6>()
-                    memset(addr.ptr, 0, sizeOf<sockaddr_in6>().convert())
-                    addr.sin6_family = AF_INET6.convert()
-                    addr.sin6_port = htons(effectivePort.toUShort())
-
-                    if (host != null && host != "::" && host != "0.0.0.0") {
-                        val result = inet_pton(AF_INET6, host, addr.sin6_addr.ptr)
-                        if (result != 1) {
-                            throw SocketIOException("Invalid IPv6 address: $host")
-                        }
-                    }
-                    // sin6_addr is already zeroed (in6addr_any equivalent)
-
-                    addrLen = sizeOf<sockaddr_in6>().convert()
-                    addrPtr = addr.ptr.reinterpret()
-                } else {
-                    val addr = alloc<sockaddr_in>()
-                    memset(addr.ptr, 0, sizeOf<sockaddr_in>().convert())
-                    addr.sin_family = AF_INET.convert()
-                    addr.sin_port = htons(effectivePort.toUShort())
-
-                    if (host != null && host != "0.0.0.0") {
-                        val result = inet_pton(AF_INET, host, addr.sin_addr.ptr)
-                        if (result != 1) {
-                            throw SocketIOException("Invalid IPv4 address: $host")
-                        }
-                    } else {
-                        addr.sin_addr.s_addr = htonl(INADDR_ANY.convert())
-                    }
-
-                    addrLen = sizeOf<sockaddr_in>().convert()
-                    addrPtr = addr.ptr.reinterpret()
-                }
-
-                // Bind
-                val bindResult = socket_bind(serverFd, addrPtr, addrLen)
-                checkSocketResult(bindResult, "bind")
-
-                // Get actual bound port (useful when port=0)
-                boundPort = getLocalPort(serverFd)
-
-                // Listen
-                val effectiveBacklog = if (backlog <= 0) SOMAXCONN else backlog
-                val listenResult = listen(serverFd, effectiveBacklog)
-                checkSocketResult(listenResult, "listen")
-
-                listening.value = 1
-            } catch (e: Exception) {
-                // Clean up on bind/listen failure
-                listening.value = 0
-                descriptor.close()
-                throw e
             }
         }
     }
