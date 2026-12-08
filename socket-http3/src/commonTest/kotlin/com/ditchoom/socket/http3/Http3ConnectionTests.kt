@@ -926,7 +926,7 @@ class Http3ConnectionTests {
                 // Peer QPACK encoder (id 7) carrying one benign instruction (Set Dynamic Table Capacity 0
                 // = 0x20), then drained, and a push stream (id 11) with push ENABLED (maxPushId = 8). The
                 // push id (1) is within the limit, so the push stream is accepted and processed
-                // concurrently; its truncated body just fails that one push. Neither stream blocks the peer
+                // concurrently; ended before its response, it fails that one push. Neither stream blocks the peer
                 // control stream from resolving SETTINGS. (A *malformed* encoder instruction would instead
                 // be a connection error of type QPACK_ENCODER_STREAM_ERROR — covered in the corpus.)
                 val peerQpackEncReads =
@@ -938,7 +938,7 @@ class Http3ConnectionTests {
                 val peerPush =
                     peerStream(
                         11,
-                        RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x01, 0x02)), ReadResult.End)),
+                        RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.PUSH.toInt(), 0x01)), ReadResult.End)),
                     )
                 val scope =
                     FakeQuicConnection(

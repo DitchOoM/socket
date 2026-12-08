@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.ConnCounts
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.stream.QUICHE_ERR_DONE
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -141,9 +142,10 @@ internal class Ingress(
         length: Int,
         info: QuicheRecvInfo,
         flight: ConnFlight,
-    ) {
+    ): Fed {
         flight.datagramIn(clock.now(), bytes, 0, length)
-        q.api.connRecv(q.handle, bytes.address, length, info)
+        val read = q.api.connRecv(q.handle, bytes.address, length, info)
+        return if (read >= 0 || read == QUICHE_ERR_DONE) Fed.Taken else Fed.Refused
     }
 
     /** Inside: a datagram of [length] bytes [from] an address the connection does not follow is dropped, and recorded. */
@@ -237,3 +239,6 @@ internal class SlotRecv(
 
 /** What a copy slot says it came from before it holds a datagram: no address. */
 private val NO_SOURCE = PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
+
+/** What quiche did with a datagram: took or dropped it, or refused it, and then closes. */
+internal enum class Fed { Taken, Refused }

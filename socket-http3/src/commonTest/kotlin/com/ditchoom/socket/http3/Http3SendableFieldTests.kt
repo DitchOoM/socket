@@ -1,6 +1,7 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3Fault
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3Violation
@@ -22,14 +23,14 @@ import kotlin.test.assertTrue
 class Http3SendableFieldTests {
     private val bad: List<Pair<QpackHeaderField, KClass<out Http3Violation>>> =
         listOf(
-            QpackHeaderField("x-a", "a\r\nx-injected: 1") to Http3Violation.InvalidFieldValue::class,
-            QpackHeaderField("x-a", "a\u0000b") to Http3Violation.InvalidFieldValue::class,
-            QpackHeaderField("x-a", " a") to Http3Violation.InvalidFieldValue::class,
-            QpackHeaderField("x-a", "a\t") to Http3Violation.InvalidFieldValue::class,
-            QpackHeaderField("X-A", "1") to Http3Violation.FieldNameNotLowercase::class,
-            QpackHeaderField("x a", "1") to Http3Violation.InvalidFieldName::class,
-            QpackHeaderField("x:a", "1") to Http3Violation.InvalidFieldName::class,
-            QpackHeaderField("", "1") to Http3Violation.InvalidFieldName::class,
+            QpackHeaderField("x-a", "a\r\nx-injected: 1") to Http3Fault.InvalidFieldValue::class,
+            QpackHeaderField("x-a", "a\u0000b") to Http3Fault.InvalidFieldValue::class,
+            QpackHeaderField("x-a", " a") to Http3Fault.InvalidFieldValue::class,
+            QpackHeaderField("x-a", "a\t") to Http3Fault.InvalidFieldValue::class,
+            QpackHeaderField("X-A", "1") to Http3Fault.FieldNameNotLowercase::class,
+            QpackHeaderField("x a", "1") to Http3Fault.InvalidFieldName::class,
+            QpackHeaderField("x:a", "1") to Http3Fault.InvalidFieldName::class,
+            QpackHeaderField("", "1") to Http3Fault.InvalidFieldName::class,
         )
 
     private val requestHead =
@@ -57,7 +58,7 @@ class Http3SendableFieldTests {
                     assertEquals(expected, e.violation::class, "${field.name}=${field.value}")
                 }
                 val emptyPath = assertFailsWith<Http3StreamException> { connection.request(get.copy(path = "")) }
-                assertEquals(Http3Violation.EmptyPseudoHeader::class, emptyPath.violation::class)
+                assertEquals(Http3Fault.EmptyPseudoHeader::class, emptyPath.violation::class)
                 assertTrue(peer.written.isEmpty(), "nothing of a refused request reached the stream")
                 // The connection is unharmed: a clean request goes out on it.
                 connection.request(get).close()
@@ -97,7 +98,7 @@ class Http3SendableFieldTests {
                 }).serve()
             }
             assertTrue(done.isCompleted)
-            assertEquals(bad.map { it.second } + Http3Violation.InvalidFieldValue::class, failures.map { it::class })
+            assertEquals(bad.map { it.second } + Http3Fault.InvalidFieldValue::class, failures.map { it::class })
             assertTrue(peer.written.isNotEmpty(), "the clean HEADERS that followed the refusals was sent")
         }
 }

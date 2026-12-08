@@ -57,31 +57,8 @@ internal sealed interface Life {
     ) : Over
 }
 
-/** How a connection that is over ended. */
-internal fun endOf(over: Life.Over): ConnEnd =
-    when (over) {
-        is Life.Lingering -> over.end
-        is Life.Ended -> over.end
-    }
-
-/** How a connection past its close point ends. */
-internal fun endOf(closing: Life.Closing): ConnEnd =
-    when (closing) {
-        is Life.Flushing -> closing.end
-        is Life.Handed -> closing.end
-    }
-
-/**
- * What quiche says this turn: still open; draining with no close of ours to send, the peer's CONNECTION_CLOSE having
- * arrived (or quiche's own close gone out); or closed.
- */
-internal enum class LifeStep { Open, Draining, Closed }
-
 /** Where a graceful close's flush stands at a serve. */
 private enum class Flush { Waiting, Drained, LimitReached }
-
-/** What a serve's flush step did: nothing yet, handed quiche the close to write, or closed quiche with nothing to write. */
-internal enum class Flushed { Waiting, Handed, Closed }
 
 /**
  * Lifecycle and the connection's end. [end] is the only writer of the end; quiche's own close is read here and nowhere
@@ -190,6 +167,26 @@ internal class ConnLife(
                 }
             is Life.Handed, is Life.Over -> Unit
         }
+    }
+
+    /**
+     * quiche refused a datagram: where it holds its own close to send, the connection is past its close point, told to
+     * [point], and ends once that close is out, as one it was asked for. Closed or draining, [observe] says how it ends.
+     */
+    fun quicheCloses(point: (ConnEnd) -> Unit) {
+        if (q.api.connIsClosed(q.handle) || q.api.connIsDraining(q.handle)) return
+        val error = q.api.connLocalError(q.handle) ?: return
+        if (error is QuicError.NoViablePath) return
+        val refused = ConnEnd.ByLocal(error)
+        val handed =
+            when (val at = life.load()) {
+                is Life.Running -> Life.Handed(refused, CloseOutcome.NotAsked)
+                is Life.Flushing -> Life.Handed(at.end, CloseOutcome.EndedFirst(refused))
+                is Life.Handed, is Life.Over -> return
+            }
+        life.store(handed)
+        linger.handedToQuiche()
+        point(handed.end)
     }
 
     /**

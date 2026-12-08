@@ -1,5 +1,6 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.socket.http3.codec.Http3Fault
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.QpackHeaderField
@@ -40,11 +41,11 @@ internal sealed interface BodyBound {
 
         override fun accept(bytes: Int) {
             received += bytes
-            if (received > declared) throw Http3StreamException(Http3Violation.ContentLengthMismatch(declared, received))
+            if (received > declared) throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared, received))
         }
 
         override fun end() {
-            if (received != declared) throw Http3StreamException(Http3Violation.ContentLengthMismatch(declared, received))
+            if (received != declared) throw Http3StreamException(Http3Fault.ContentLengthMismatch(declared, received))
         }
     }
 }
@@ -67,7 +68,7 @@ internal object Http3MessageRules {
                 if (field.name == ":scheme" ||
                     field.name == ":path"
                 ) {
-                    throw Http3StreamException(Http3Violation.UnexpectedPseudoHeader(field.name))
+                    throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(field.name))
                 }
             }
         }
@@ -99,7 +100,7 @@ internal object Http3MessageRules {
             }
         }
         if (path != null && path.isEmpty() && (scheme == "http" || scheme == "https")) {
-            throw Http3StreamException(Http3Violation.EmptyPseudoHeader(":path"))
+            throw Http3StreamException(Http3Fault.EmptyPseudoHeader(":path"))
         }
     }
 
@@ -108,22 +109,22 @@ internal object Http3MessageRules {
         name: String,
         value: String,
     ) {
-        if (name.isEmpty() || (name.length == 1 && name[0] == ':')) throw Http3StreamException(Http3Violation.InvalidFieldName(name))
+        if (name.isEmpty() || (name.length == 1 && name[0] == ':')) throw Http3StreamException(Http3Fault.InvalidFieldName(name))
         for (i in name.indices) {
             val c = name[i]
-            if (c in 'A'..'Z') throw Http3StreamException(Http3Violation.FieldNameNotLowercase(name))
-            if (!(isTokenChar(c) || (i == 0 && c == ':'))) throw Http3StreamException(Http3Violation.InvalidFieldName(name))
+            if (c in 'A'..'Z') throw Http3StreamException(Http3Fault.FieldNameNotLowercase(name))
+            if (!(isTokenChar(c) || (i == 0 && c == ':'))) throw Http3StreamException(Http3Fault.InvalidFieldName(name))
         }
         val last = value.length - 1
         if (last < 0) return
         // Anything from U+0080 is obs-text (the wire's UTF-8, decoded); below it only HTAB, SP and VCHAR.
         for (c in value) {
             if ((c < ' ' && c != '\t') || c == '\u007f') {
-                throw Http3StreamException(Http3Violation.InvalidFieldValue(name, Http3Violation.FieldValueFault.ForbiddenCharacter))
+                throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.ForbiddenCharacter))
             }
         }
         if (value[0] == ' ' || value[0] == '\t' || value[last] == ' ' || value[last] == '\t') {
-            throw Http3StreamException(Http3Violation.InvalidFieldValue(name, Http3Violation.FieldValueFault.EdgeWhitespace))
+            throw Http3StreamException(Http3Fault.InvalidFieldValue(name, Http3Fault.FieldValueFault.EdgeWhitespace))
         }
     }
 
@@ -199,10 +200,10 @@ internal object Http3MessageRules {
             val name = field.name
             checkField(name, field.value)
             if (name.startsWith(':')) {
-                if (name !in allowedPseudo) throw Http3StreamException(Http3Violation.UnexpectedPseudoHeader(name))
-                if (regular) throw Http3StreamException(Http3Violation.PseudoHeaderAfterRegularField(name))
+                if (name !in allowedPseudo) throw Http3StreamException(Http3Fault.UnexpectedPseudoHeader(name))
+                if (regular) throw Http3StreamException(Http3Fault.PseudoHeaderAfterRegularField(name))
                 val bit = 1 shl allowedPseudo.indexOf(name)
-                if (seen and bit != 0) throw Http3StreamException(Http3Violation.DuplicatePseudoHeader(name))
+                if (seen and bit != 0) throw Http3StreamException(Http3Fault.DuplicatePseudoHeader(name))
                 seen = seen or bit
                 onPseudo(field)
                 continue
@@ -210,11 +211,11 @@ internal object Http3MessageRules {
             regular = true
             when (name) {
                 "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade" ->
-                    throw Http3StreamException(Http3Violation.ConnectionSpecificField(name))
-                "te" -> if (field.value.trim() != "trailers") throw Http3StreamException(Http3Violation.ConnectionSpecificField(name))
+                    throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
+                "te" -> if (field.value.trim() != "trailers") throw Http3StreamException(Http3Fault.ConnectionSpecificField(name))
                 "content-length" -> {
                     val value = contentLength(field.value)
-                    if (present && value != declared) throw Http3StreamException(Http3Violation.InvalidContentLength(field.value))
+                    if (present && value != declared) throw Http3StreamException(Http3Fault.InvalidContentLength(field.value))
                     declared = value
                     present = true
                 }
@@ -231,7 +232,7 @@ internal object Http3MessageRules {
             var end = raw.indexOf(',', start)
             if (end < 0) end = raw.length
             val one = digits(raw.substring(start, end).trim(), raw)
-            if (value >= 0 && one != value) throw Http3StreamException(Http3Violation.InvalidContentLength(raw))
+            if (value >= 0 && one != value) throw Http3StreamException(Http3Fault.InvalidContentLength(raw))
             value = one
             start = end + 1
         }
@@ -242,10 +243,10 @@ internal object Http3MessageRules {
         text: String,
         raw: String,
     ): Long {
-        if (text.isEmpty() || text.length > 18) throw Http3StreamException(Http3Violation.InvalidContentLength(raw))
+        if (text.isEmpty() || text.length > 18) throw Http3StreamException(Http3Fault.InvalidContentLength(raw))
         var n = 0L
         for (c in text) {
-            if (c !in '0'..'9') throw Http3StreamException(Http3Violation.InvalidContentLength(raw))
+            if (c !in '0'..'9') throw Http3StreamException(Http3Fault.InvalidContentLength(raw))
             n = n * 10 + (c - '0')
         }
         return n
@@ -263,5 +264,5 @@ internal fun checkFieldSectionSendable(
     if (limit == Long.MAX_VALUE) return
     var size = 0L
     for (field in fields) size += qpackEntrySize(field.name, field.value)
-    if (size > limit) throw Http3StreamException(Http3Violation.FieldSectionExceedsPeerLimit(size, limit))
+    if (size > limit) throw Http3StreamException(Http3Fault.FieldSectionExceedsPeerLimit(size, limit))
 }

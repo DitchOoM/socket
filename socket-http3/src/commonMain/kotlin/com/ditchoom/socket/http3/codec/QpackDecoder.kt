@@ -168,7 +168,7 @@ class QpackDecoder internal constructor(
             // stream whose reading is abandoned, so those entries can be evicted. Insert Count Increments are
             // independent of sections, so the Known Received Count is untouched.
             if (referencesTable) decoderStream.cancelStream(streamId)
-            throw Http3StreamException(Http3Violation.FieldSectionTooLarge(maxFieldSectionSize))
+            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize))
         } catch (e: Throwable) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         } finally {
@@ -192,7 +192,7 @@ class QpackDecoder internal constructor(
         stream: BlockedSection,
     ) {
         if (!blockedStreams.tryEnter(maxBlockedStreams)) {
-            throw Http3StreamException(Http3Violation.QpackBlockedStreamsExceeded(maxBlockedStreams))
+            throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(maxBlockedStreams))
         }
         val abandoned: Throwable? =
             try {
