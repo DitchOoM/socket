@@ -1,6 +1,6 @@
 package com.ditchoom.socket.testkit.osnet
 
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.testkit.trace.decodeInternetAccess
 import com.ditchoom.socket.testkit.trace.decodeNetworkId
 import com.ditchoom.socket.testkit.trace.encodeInternetAccess

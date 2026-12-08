@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.NetworkRefusal
@@ -13,7 +14,6 @@ import com.ditchoom.socket.quic.RouteProbeFailure
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SpecLayoutMismatch
-import com.ditchoom.socket.transport.NetworkKind
 import kotlin.time.Duration
 
 /** Every failure a caller of the edge can receive. */

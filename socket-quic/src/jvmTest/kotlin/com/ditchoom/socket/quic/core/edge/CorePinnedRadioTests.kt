@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -32,8 +34,6 @@ import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import java.io.IOException
 import kotlin.random.Random
 import kotlin.test.AfterTest

@@ -3,10 +3,12 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
@@ -16,8 +18,6 @@ import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.replay.conditions.LOCALHOST
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow

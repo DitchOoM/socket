@@ -236,5 +236,5 @@ class SecondSocketIoTests {
 }
 
 private val CELLULAR =
-    com.ditchoom.socket.transport.NetworkId
-        .Link(com.ditchoom.socket.transport.NetworkKind.Cellular, 2L)
+    com.ditchoom.network.NetworkId
+        .Link(com.ditchoom.network.NetworkKind.Cellular, 2L)

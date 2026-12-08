@@ -3,6 +3,8 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.quic.ApplePosixUdp
 import com.ditchoom.socket.quic.NwConnection
 import com.ditchoom.socket.quic.NwCreated
@@ -15,8 +17,6 @@ import com.ditchoom.socket.quic.core.edge.connect
 import com.ditchoom.socket.quic.core.edge.nwSocketIo
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped

@@ -1,7 +1,7 @@
 package com.ditchoom.socket.testkit.trace
 
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.testkit.osnet.OsNetworkFacts
 import kotlin.time.Duration
 import com.ditchoom.socket.transport.Liveness as TransportLiveness
@@ -294,12 +294,12 @@ sealed interface TraceEvent {
 
     /**
      * [dropped] platform observations were lost before the [Net] that follows this line — the recorded
-     * form of an [com.ditchoom.socket.ObservationSequence] gap. Input event.
+     * form of an [com.ditchoom.network.ObservationSequence] gap. Input event.
      *
      * **It precedes the [Net] it modifies**: dropped observations happened, *then* this state was seen.
      * A recorded burst deep enough to overrun the relay's `DROP_OLDEST` buffer would otherwise read back
      * as a quiet network — the failure mode a live subscriber can already detect
-     * ([com.ditchoom.socket.ObservationSequence.droppedSince]) and a recorded artifact otherwise
+     * ([com.ditchoom.network.ObservationSequence.droppedSince]) and a recorded artifact otherwise
      * cannot.
      *
      * **A new sealed case rather than a field on [Net]**, for two reasons that both cut this way:

@@ -1691,13 +1691,13 @@ sealed interface com.ditchoom.socket.testkit.walk/LanePhase { // com.ditchoom.so
 
 sealed interface com.ditchoom.socket.testkit.walk/LaneRadio { // com.ditchoom.socket.testkit.walk/LaneRadio|null[0]
     final class Pinned : com.ditchoom.socket.testkit.walk/LaneRadio { // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned|null[0]
-        constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio) // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio){}[0]
+        constructor <init>(com.ditchoom.network/NetworkKind.Radio) // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.<init>|<init>(com.ditchoom.network.NetworkKind.Radio){}[0]
 
         final val radio // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.radio|{}radio[0]
-            final fun <get-radio>(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.radio.<get-radio>|<get-radio>(){}[0]
+            final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.radio.<get-radio>|<get-radio>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket.transport/NetworkKind.Radio = ...): com.ditchoom.socket.testkit.walk/LaneRadio.Pinned // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.copy|copy(com.ditchoom.socket.transport.NetworkKind.Radio){}[0]
+        final fun component1(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.component1|component1(){}[0]
+        final fun copy(com.ditchoom.network/NetworkKind.Radio = ...): com.ditchoom.socket.testkit.walk/LaneRadio.Pinned // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.copy|copy(com.ditchoom.network.NetworkKind.Radio){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.walk/LaneRadio.Pinned.toString|toString(){}[0]
@@ -2229,10 +2229,10 @@ final class com.ditchoom.socket.testkit.migration/PoolProbeHistory { // com.ditc
 final class com.ditchoom.socket.testkit.osnet/OsNetWatch { // com.ditchoom.socket.testkit.osnet/OsNetWatch|null[0]
     constructor <init>(com.ditchoom.socket.testkit.osnet/OsNetworkSource, kotlin/Function0<kotlin.time/Duration>, kotlin/Function1<kotlin/String, kotlin/Unit>, com.ditchoom.socket.testkit.trace/TraceSink, com.ditchoom.socket.testkit.echo/DeviceSignals = ...) // com.ditchoom.socket.testkit.osnet/OsNetWatch.<init>|<init>(com.ditchoom.socket.testkit.osnet.OsNetworkSource;kotlin.Function0<kotlin.time.Duration>;kotlin.Function1<kotlin.String,kotlin.Unit>;com.ditchoom.socket.testkit.trace.TraceSink;com.ditchoom.socket.testkit.echo.DeviceSignals){}[0]
 
-    final fun declare(com.ditchoom.socket/MonitorCapability) // com.ditchoom.socket.testkit.osnet/OsNetWatch.declare|declare(com.ditchoom.socket.MonitorCapability){}[0]
-    final fun sample(com.ditchoom.socket/NetworkState) // com.ditchoom.socket.testkit.osnet/OsNetWatch.sample|sample(com.ditchoom.socket.NetworkState){}[0]
+    final fun declare(com.ditchoom.network/MonitorCapability) // com.ditchoom.socket.testkit.osnet/OsNetWatch.declare|declare(com.ditchoom.network.MonitorCapability){}[0]
+    final fun sample(com.ditchoom.network/NetworkState) // com.ditchoom.socket.testkit.osnet/OsNetWatch.sample|sample(com.ditchoom.network.NetworkState){}[0]
     final fun seed(com.ditchoom.socket.testkit.trace/TraceSink) // com.ditchoom.socket.testkit.osnet/OsNetWatch.seed|seed(com.ditchoom.socket.testkit.trace.TraceSink){}[0]
-    final suspend fun follow(com.ditchoom.socket/NetworkMonitor) // com.ditchoom.socket.testkit.osnet/OsNetWatch.follow|follow(com.ditchoom.socket.NetworkMonitor){}[0]
+    final suspend fun follow(com.ditchoom.network/NetworkMonitor) // com.ditchoom.socket.testkit.osnet/OsNetWatch.follow|follow(com.ditchoom.network.NetworkMonitor){}[0]
 }
 
 final class com.ditchoom.socket.testkit.trace/TraceBudget { // com.ditchoom.socket.testkit.trace/TraceBudget|null[0]
@@ -2484,7 +2484,7 @@ final class com.ditchoom.socket.testkit.walk/WalkTarget { // com.ditchoom.socket
 }
 
 final class com.ditchoom.socket.testkit.walk/WalkTargets { // com.ditchoom.socket.testkit.walk/WalkTargets|null[0]
-    constructor <init>(com.ditchoom.socket.testkit.walk/WalkTarget, kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> = ..., kotlin.collections/List<com.ditchoom.socket.transport/NetworkKind.Radio> = ...) // com.ditchoom.socket.testkit.walk/WalkTargets.<init>|<init>(com.ditchoom.socket.testkit.walk.WalkTarget;kotlin.collections.List<com.ditchoom.socket.testkit.walk.WalkTarget>;kotlin.collections.List<com.ditchoom.socket.transport.NetworkKind.Radio>){}[0]
+    constructor <init>(com.ditchoom.socket.testkit.walk/WalkTarget, kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> = ..., kotlin.collections/List<com.ditchoom.network/NetworkKind.Radio> = ...) // com.ditchoom.socket.testkit.walk/WalkTargets.<init>|<init>(com.ditchoom.socket.testkit.walk.WalkTarget;kotlin.collections.List<com.ditchoom.socket.testkit.walk.WalkTarget>;kotlin.collections.List<com.ditchoom.network.NetworkKind.Radio>){}[0]
 
     final val all // com.ditchoom.socket.testkit.walk/WalkTargets.all|{}all[0]
         final fun <get-all>(): kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> // com.ditchoom.socket.testkit.walk/WalkTargets.all.<get-all>|<get-all>(){}[0]
@@ -2495,14 +2495,14 @@ final class com.ditchoom.socket.testkit.walk/WalkTargets { // com.ditchoom.socke
     final val line // com.ditchoom.socket.testkit.walk/WalkTargets.line|{}line[0]
         final fun <get-line>(): kotlin/String // com.ditchoom.socket.testkit.walk/WalkTargets.line.<get-line>|<get-line>(){}[0]
     final val pinned // com.ditchoom.socket.testkit.walk/WalkTargets.pinned|{}pinned[0]
-        final fun <get-pinned>(): kotlin.collections/List<com.ditchoom.socket.transport/NetworkKind.Radio> // com.ditchoom.socket.testkit.walk/WalkTargets.pinned.<get-pinned>|<get-pinned>(){}[0]
+        final fun <get-pinned>(): kotlin.collections/List<com.ditchoom.network/NetworkKind.Radio> // com.ditchoom.socket.testkit.walk/WalkTargets.pinned.<get-pinned>|<get-pinned>(){}[0]
     final val rest // com.ditchoom.socket.testkit.walk/WalkTargets.rest|{}rest[0]
         final fun <get-rest>(): kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> // com.ditchoom.socket.testkit.walk/WalkTargets.rest.<get-rest>|<get-rest>(){}[0]
 
     final fun component1(): com.ditchoom.socket.testkit.walk/WalkTarget // com.ditchoom.socket.testkit.walk/WalkTargets.component1|component1(){}[0]
     final fun component2(): kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> // com.ditchoom.socket.testkit.walk/WalkTargets.component2|component2(){}[0]
-    final fun component3(): kotlin.collections/List<com.ditchoom.socket.transport/NetworkKind.Radio> // com.ditchoom.socket.testkit.walk/WalkTargets.component3|component3(){}[0]
-    final fun copy(com.ditchoom.socket.testkit.walk/WalkTarget = ..., kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> = ..., kotlin.collections/List<com.ditchoom.socket.transport/NetworkKind.Radio> = ...): com.ditchoom.socket.testkit.walk/WalkTargets // com.ditchoom.socket.testkit.walk/WalkTargets.copy|copy(com.ditchoom.socket.testkit.walk.WalkTarget;kotlin.collections.List<com.ditchoom.socket.testkit.walk.WalkTarget>;kotlin.collections.List<com.ditchoom.socket.transport.NetworkKind.Radio>){}[0]
+    final fun component3(): kotlin.collections/List<com.ditchoom.network/NetworkKind.Radio> // com.ditchoom.socket.testkit.walk/WalkTargets.component3|component3(){}[0]
+    final fun copy(com.ditchoom.socket.testkit.walk/WalkTarget = ..., kotlin.collections/List<com.ditchoom.socket.testkit.walk/WalkTarget> = ..., kotlin.collections/List<com.ditchoom.network/NetworkKind.Radio> = ...): com.ditchoom.socket.testkit.walk/WalkTargets // com.ditchoom.socket.testkit.walk/WalkTargets.copy|copy(com.ditchoom.socket.testkit.walk.WalkTarget;kotlin.collections.List<com.ditchoom.socket.testkit.walk.WalkTarget>;kotlin.collections.List<com.ditchoom.network.NetworkKind.Radio>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.walk/WalkTargets.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.walk/WalkTargets.hashCode|hashCode(){}[0]
     final fun lanesLine(kotlin.time/Duration): kotlin/String // com.ditchoom.socket.testkit.walk/WalkTargets.lanesLine|lanesLine(kotlin.time.Duration){}[0]
@@ -2513,7 +2513,7 @@ final class com.ditchoom.socket.testkit.walk/WalkTargets { // com.ditchoom.socke
             final fun <get-SEPARATOR>(): kotlin/Char // com.ditchoom.socket.testkit.walk/WalkTargets.Companion.SEPARATOR.<get-SEPARATOR>|<get-SEPARATOR>(){}[0]
 
         final fun parse(kotlin/String, kotlin/Int): com.ditchoom.socket.testkit.walk/WalkTargetsParse // com.ditchoom.socket.testkit.walk/WalkTargets.Companion.parse|parse(kotlin.String;kotlin.Int){}[0]
-        final fun radios(kotlin/String): kotlin.collections/List<com.ditchoom.socket.transport/NetworkKind.Radio> // com.ditchoom.socket.testkit.walk/WalkTargets.Companion.radios|radios(kotlin.String){}[0]
+        final fun radios(kotlin/String): kotlin.collections/List<com.ditchoom.network/NetworkKind.Radio> // com.ditchoom.socket.testkit.walk/WalkTargets.Companion.radios|radios(kotlin.String){}[0]
     }
 }
 
@@ -2553,9 +2553,9 @@ final class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/C
 final class com.ditchoom.socket.testkit/NetworkMonitorRecorder { // com.ditchoom.socket.testkit/NetworkMonitorRecorder|null[0]
     constructor <init>(com.ditchoom.socket.testkit.trace/TraceSink, kotlin/Function0<kotlin.time/Duration> = ...) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.<init>|<init>(com.ditchoom.socket.testkit.trace.TraceSink;kotlin.Function0<kotlin.time.Duration>){}[0]
 
-    final fun capability(com.ditchoom.socket/MonitorCapability) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.capability|capability(com.ditchoom.socket.MonitorCapability){}[0]
-    final fun observe(com.ditchoom.socket/NetworkMonitor, kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.socket.testkit/NetworkMonitorRecorder.observe|observe(com.ditchoom.socket.NetworkMonitor;kotlinx.coroutines.CoroutineScope){}[0]
-    final fun state(com.ditchoom.socket/NetworkState) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.state|state(com.ditchoom.socket.NetworkState){}[0]
+    final fun capability(com.ditchoom.network/MonitorCapability) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.capability|capability(com.ditchoom.network.MonitorCapability){}[0]
+    final fun observe(com.ditchoom.network/NetworkMonitor, kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.socket.testkit/NetworkMonitorRecorder.observe|observe(com.ditchoom.network.NetworkMonitor;kotlinx.coroutines.CoroutineScope){}[0]
+    final fun state(com.ditchoom.network/NetworkState) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.state|state(com.ditchoom.network.NetworkState){}[0]
 
     final object Companion // com.ditchoom.socket.testkit/NetworkMonitorRecorder.Companion|null[0]
 }
@@ -2688,8 +2688,8 @@ final const val com.ditchoom.socket.testkit.skip/SKIP_MARKER // com.ditchoom.soc
 final const val com.ditchoom.socket.testkit/TEST_TIME_SCALE_ENV // com.ditchoom.socket.testkit/TEST_TIME_SCALE_ENV|{}TEST_TIME_SCALE_ENV[0]
     final fun <get-TEST_TIME_SCALE_ENV>(): kotlin/String // com.ditchoom.socket.testkit/TEST_TIME_SCALE_ENV.<get-TEST_TIME_SCALE_ENV>|<get-TEST_TIME_SCALE_ENV>(){}[0]
 
-final val com.ditchoom.socket.testkit.walk/token // com.ditchoom.socket.testkit.walk/token|@com.ditchoom.socket.transport.NetworkKind.Radio{}token[0]
-    final fun (com.ditchoom.socket.transport/NetworkKind.Radio).<get-token>(): kotlin/String // com.ditchoom.socket.testkit.walk/token.<get-token>|<get-token>@com.ditchoom.socket.transport.NetworkKind.Radio(){}[0]
+final val com.ditchoom.socket.testkit.walk/token // com.ditchoom.socket.testkit.walk/token|@com.ditchoom.network.NetworkKind.Radio{}token[0]
+    final fun (com.ditchoom.network/NetworkKind.Radio).<get-token>(): kotlin/String // com.ditchoom.socket.testkit.walk/token.<get-token>|<get-token>@com.ditchoom.network.NetworkKind.Radio(){}[0]
 final val com.ditchoom.socket.testkit/scaled // com.ditchoom.socket.testkit/scaled|@kotlin.time.Duration{}scaled[0]
     final fun (kotlin.time/Duration).<get-scaled>(): kotlin.time/Duration // com.ditchoom.socket.testkit/scaled.<get-scaled>|<get-scaled>@kotlin.time.Duration(){}[0]
 
@@ -2698,9 +2698,9 @@ final fun (com.ditchoom.socket.testkit.migration/PoolRecoveryVerdict).com.ditcho
 final fun com.ditchoom.socket.testkit.flight/captureNow(kotlin/String): com.ditchoom.socket.testkit.flight/Captured // com.ditchoom.socket.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
 final fun com.ditchoom.socket.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.socket.testkit.skip/SkipReason, com.ditchoom.socket.testkit.skip/SkipGate = ...) // com.ditchoom.socket.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.socket.testkit.skip.SkipReason;com.ditchoom.socket.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.socket.testkit.skip/recordSkip(kotlin/String, com.ditchoom.socket.testkit.skip/SkipReason, com.ditchoom.socket.testkit.skip/SkipGate = ...) // com.ditchoom.socket.testkit.skip/recordSkip|recordSkip(kotlin.String;com.ditchoom.socket.testkit.skip.SkipReason;com.ditchoom.socket.testkit.skip.SkipGate){}[0]
-final fun com.ditchoom.socket.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent>): com.ditchoom.socket/NetworkMonitorScript // com.ditchoom.socket.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.socket.testkit.trace.TraceEvent>){}[0]
+final fun com.ditchoom.socket.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.socket.testkit.trace/TraceEvent>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.socket.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.socket.testkit.trace.TraceEvent>){}[0]
 final fun com.ditchoom.socket.testkit/testTimeScale(): kotlin/Double // com.ditchoom.socket.testkit/testTimeScale|testTimeScale(){}[0]
-final fun com.ditchoom.socket.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.socket/NetworkState>): com.ditchoom.socket/MonitorCapability // com.ditchoom.socket.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.socket.NetworkState>){}[0]
+final fun com.ditchoom.socket.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.network/NetworkState>): com.ditchoom.network/MonitorCapability // com.ditchoom.socket.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.network.NetworkState>){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSink).com.ditchoom.socket.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.socket.testkit.echo/EchoWrite // com.ditchoom.socket.testkit.echo/writeEcho|writeEcho@com.ditchoom.buffer.flow.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 
 // Targets: [apple]

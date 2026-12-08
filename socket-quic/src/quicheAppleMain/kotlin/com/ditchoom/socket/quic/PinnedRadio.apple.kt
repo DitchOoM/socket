@@ -2,10 +2,10 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.NetworkAccess
 import com.ditchoom.socket.SocketConnectionException
-import com.ditchoom.socket.transport.NetworkKind
 import com.ditchoom.socket.udp.DeniedAccess
 import com.ditchoom.socket.udp.NwRequiredInterface
 import com.ditchoom.socket.udp.UdpConnectError

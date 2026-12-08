@@ -2,22 +2,22 @@
 
 package com.ditchoom.socket.testkit
 
-import com.ditchoom.socket.BlockReason
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.MonitorMechanism
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkMonitorScript
-import com.ditchoom.socket.NetworkObservation
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ObservationSequence
-import com.ditchoom.socket.ReachResolution
-import com.ditchoom.socket.ScriptedNetworkMonitor
-import com.ditchoom.socket.networkMonitorScript
+import com.ditchoom.network.BlockReason
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkMonitorScript
+import com.ditchoom.network.NetworkObservation
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ObservationSequence
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.trace.TraceSink
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,11 +165,11 @@ class NetworkMonitorRecorderTests {
      * The capture gap this recorder had, in the one case that most deserves recording: a link flapping
      * hard while every evaluation folds back to the **same** state.
      *
-     * Driven by [com.ditchoom.socket.NetworkMonitor.state] this records nothing at all — a `StateFlow`
+     * Driven by [com.ditchoom.network.NetworkMonitor.state] this records nothing at all — a `StateFlow`
      * de-dupes an emission equal to the current value, so the entire burst collapses to the single
      * initial line and a replayed ride reports a network that was perfectly quiet. Exactly backwards:
      * the burst *is* the instability signal. Collecting
-     * [observations][com.ditchoom.socket.NetworkMonitor.observations] preserves every callback.
+     * [observations][com.ditchoom.network.NetworkMonitor.observations] preserves every callback.
      *
      * Note the trace is otherwise unremarkable — same event type, same stamps, no new schema. The
      * repeats simply stop being thrown away.

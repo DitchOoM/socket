@@ -1,9 +1,9 @@
 package com.ditchoom.socket.testkit.osnet
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
 
 /**
  * States a device really was in, as [OsNetworkFacts], so an analysis of them needs no device.

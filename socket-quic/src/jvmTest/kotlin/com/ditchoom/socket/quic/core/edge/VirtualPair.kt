@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PathKey
@@ -46,8 +48,6 @@ import com.ditchoom.socket.quic.replay.conditions.replayClient
 import com.ditchoom.socket.quic.replay.conditions.replayServer
 import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable

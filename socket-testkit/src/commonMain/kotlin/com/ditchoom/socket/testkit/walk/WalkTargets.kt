@@ -1,6 +1,6 @@
 package com.ditchoom.socket.testkit.walk
 
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.NetworkKind
 import kotlin.time.Duration
 
 /**

@@ -50,7 +50,7 @@ the old names, and shrinks and renames only the root classes. The app runs the r
 quiche over JNI. The fix below works for R8 too; with it the shrunk app runs quiche over FFM.
 
 Up to 5.0.0-alpha05 a QUIC app shrunk by R8 in class-file mode dies at its first connection with
-`NoClassDefFoundError: com/ditchoom/socket/InternetAccess`. R8 removes an interface that only a string
+`NoClassDefFoundError: com/ditchoom/network/InternetAccess`. R8 removes an interface that only a string
 concatenation's `invokedynamic` still names. Later versions compile their string templates without `invokedynamic`.
 On those older versions, keep the interfaces:
 

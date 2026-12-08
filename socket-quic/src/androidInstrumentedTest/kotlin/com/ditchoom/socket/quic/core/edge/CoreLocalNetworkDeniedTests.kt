@@ -2,10 +2,10 @@ package com.ditchoom.socket.quic.core.edge
 
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.socket.AndroidLocalNetworkAccess
+import com.ditchoom.network.AndroidLocalNetworkAccess
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.socket.NetworkAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.androidLocalNetworkAccess
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd

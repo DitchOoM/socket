@@ -593,12 +593,12 @@ public final class com/ditchoom/socket/quic/MigrationPolicy$Manual : com/ditchoo
 }
 
 public final class com/ditchoom/socket/quic/MigrationPolicy$Pinned : com/ditchoom/socket/quic/MigrationPolicy {
-	public fun <init> (Lcom/ditchoom/socket/transport/NetworkKind$Radio;)V
-	public final fun component1 ()Lcom/ditchoom/socket/transport/NetworkKind$Radio;
-	public final fun copy (Lcom/ditchoom/socket/transport/NetworkKind$Radio;)Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;Lcom/ditchoom/socket/transport/NetworkKind$Radio;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;
+	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;)V
+	public final fun component1 ()Lcom/ditchoom/network/NetworkKind$Radio;
+	public final fun copy (Lcom/ditchoom/network/NetworkKind$Radio;)Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;Lcom/ditchoom/network/NetworkKind$Radio;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/MigrationPolicy$Pinned;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRadio ()Lcom/ditchoom/socket/transport/NetworkKind$Radio;
+	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -614,13 +614,13 @@ public final class com/ditchoom/socket/quic/NetworkAtClose$NotObserved : com/dit
 }
 
 public final class com/ditchoom/socket/quic/NetworkAtClose$Observed : com/ditchoom/socket/quic/NetworkAtClose {
-	public synthetic fun <init> (Lcom/ditchoom/socket/NetworkObservation;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/socket/NetworkObservation;
+	public synthetic fun <init> (Lcom/ditchoom/network/NetworkObservation;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/network/NetworkObservation;
 	public final fun component2-UwyO8pc ()J
-	public final fun copy-HG0u8IE (Lcom/ditchoom/socket/NetworkObservation;J)Lcom/ditchoom/socket/quic/NetworkAtClose$Observed;
-	public static synthetic fun copy-HG0u8IE$default (Lcom/ditchoom/socket/quic/NetworkAtClose$Observed;Lcom/ditchoom/socket/NetworkObservation;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/NetworkAtClose$Observed;
+	public final fun copy-HG0u8IE (Lcom/ditchoom/network/NetworkObservation;J)Lcom/ditchoom/socket/quic/NetworkAtClose$Observed;
+	public static synthetic fun copy-HG0u8IE$default (Lcom/ditchoom/socket/quic/NetworkAtClose$Observed;Lcom/ditchoom/network/NetworkObservation;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/NetworkAtClose$Observed;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getObservation ()Lcom/ditchoom/socket/NetworkObservation;
+	public final fun getObservation ()Lcom/ditchoom/network/NetworkObservation;
 	public final fun getSinceLastChange-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -637,12 +637,12 @@ public final class com/ditchoom/socket/quic/NetworkMonitorSource$ProcessDefault 
 }
 
 public final class com/ditchoom/socket/quic/NetworkMonitorSource$Supplied : com/ditchoom/socket/quic/NetworkMonitorSource {
-	public fun <init> (Lcom/ditchoom/socket/NetworkMonitor;)V
-	public final fun component1 ()Lcom/ditchoom/socket/NetworkMonitor;
-	public final fun copy (Lcom/ditchoom/socket/NetworkMonitor;)Lcom/ditchoom/socket/quic/NetworkMonitorSource$Supplied;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/NetworkMonitorSource$Supplied;Lcom/ditchoom/socket/NetworkMonitor;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/NetworkMonitorSource$Supplied;
+	public fun <init> (Lcom/ditchoom/network/NetworkMonitor;)V
+	public final fun component1 ()Lcom/ditchoom/network/NetworkMonitor;
+	public final fun copy (Lcom/ditchoom/network/NetworkMonitor;)Lcom/ditchoom/socket/quic/NetworkMonitorSource$Supplied;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/NetworkMonitorSource$Supplied;Lcom/ditchoom/network/NetworkMonitor;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/NetworkMonitorSource$Supplied;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getMonitor ()Lcom/ditchoom/socket/NetworkMonitor;
+	public final fun getMonitor ()Lcom/ditchoom/network/NetworkMonitor;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -964,8 +964,8 @@ public final class com/ditchoom/socket/quic/PinnedRadioUnavailable$NotPermitted 
 }
 
 public final class com/ditchoom/socket/quic/PinnedRadioUnavailableException : java/lang/RuntimeException {
-	public fun <init> (Lcom/ditchoom/socket/transport/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioUnavailable;)V
-	public final fun getRadio ()Lcom/ditchoom/socket/transport/NetworkKind$Radio;
+	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioUnavailable;)V
+	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
 	public final fun getReason ()Lcom/ditchoom/socket/quic/PinnedRadioUnavailable;
 }
 
@@ -2793,13 +2793,13 @@ public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NoQuic : com/di
 }
 
 public final class com/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable : com/ditchoom/socket/quic/QuicRefusal$Platform {
-	public fun <init> (Lcom/ditchoom/socket/transport/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioRefusal;)V
-	public final fun component1 ()Lcom/ditchoom/socket/transport/NetworkKind$Radio;
+	public fun <init> (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioRefusal;)V
+	public final fun component1 ()Lcom/ditchoom/network/NetworkKind$Radio;
 	public final fun component2 ()Lcom/ditchoom/socket/quic/PinnedRadioRefusal;
-	public final fun copy (Lcom/ditchoom/socket/transport/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioRefusal;)Lcom/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable;Lcom/ditchoom/socket/transport/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioRefusal;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable;
+	public final fun copy (Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioRefusal;)Lcom/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable;Lcom/ditchoom/network/NetworkKind$Radio;Lcom/ditchoom/socket/quic/PinnedRadioRefusal;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/QuicRefusal$Platform$RadioNotPinnable;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRadio ()Lcom/ditchoom/socket/transport/NetworkKind$Radio;
+	public final fun getRadio ()Lcom/ditchoom/network/NetworkKind$Radio;
 	public final fun getReason ()Lcom/ditchoom/socket/quic/PinnedRadioRefusal;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

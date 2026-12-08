@@ -16,11 +16,14 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.network.CellularStandby
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.listNetworkInterfaces
+import com.ditchoom.network.open
+import com.ditchoom.network.shared
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.CellularStandby
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.HostResolver
-import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
@@ -30,9 +33,6 @@ import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
-import com.ditchoom.socket.listNetworkInterfaces
-import com.ditchoom.socket.open
-import com.ditchoom.socket.shared
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope

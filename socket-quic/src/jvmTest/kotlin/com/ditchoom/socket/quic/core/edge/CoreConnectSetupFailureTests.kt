@@ -5,9 +5,10 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.NetworkMonitorSource
 import com.ditchoom.socket.quic.QuicheApi
@@ -30,7 +31,6 @@ import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.trace.TraceSink
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.delay

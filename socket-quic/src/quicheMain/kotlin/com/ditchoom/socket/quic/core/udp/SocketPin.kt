@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.udp
 
-import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.network.NetworkId
 
 /** Where a socket the loop opens routes: by the default route, or pinned to one network whatever the default is. */
 internal sealed interface SocketPin {

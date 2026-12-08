@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.loop.Poller
@@ -22,7 +23,6 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.Thrown
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Runnable
 
 /**

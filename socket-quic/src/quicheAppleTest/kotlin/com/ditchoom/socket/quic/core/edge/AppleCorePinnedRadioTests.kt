@@ -4,6 +4,8 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NwInterface
 import com.ditchoom.socket.quic.PathKey
@@ -17,8 +19,6 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.nwInterface
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import com.ditchoom.socket.udp.NwRequiredInterface
 import com.ditchoom.socket.udp.UdpConnectException
 import com.ditchoom.socket.udp.UdpSocket

@@ -51,7 +51,7 @@ KEXE="$(cd "$(dirname "$KEXE")" && pwd)/$(basename "$KEXE")" # absolutize (cwd c
 # native-only run still works. Override the two files via NETNS_JVM_CLASSPATH / NETNS_JVM_JAVA.
 NETNS_JVM_CP_FILE="${NETNS_JVM_CLASSPATH:-network-monitor/build/netns/jvm-test-classpath.txt}"
 NETNS_JVM_JAVA_FILE="${NETNS_JVM_JAVA:-network-monitor/build/netns/java-launcher.txt}"
-JVM_PROBE_MAIN="com.ditchoom.socket.NetnsJvmProbeKt"
+JVM_PROBE_MAIN="com.ditchoom.network.NetnsJvmProbeKt"
 JVM_CP="" ; JVM_JAVA=""
 if [ -r "$NETNS_JVM_CP_FILE" ] && [ -r "$NETNS_JVM_JAVA_FILE" ]; then
     JVM_CP="$(cat "$NETNS_JVM_CP_FILE")"
@@ -151,7 +151,7 @@ run_reactive_scenario() {
             '$KEXE' --ktest_filter='*NetnsReactiveChangeTest*'" >/tmp/netns-$name-native.log 2>&1 || ok=0
     if [ -n "$JVM_JAVA" ]; then
         unshare -rnm sh -c "set -e; $setup
-            '$JVM_JAVA' --enable-native-access=ALL-UNNAMED -cp '$JVM_CP' com.ditchoom.socket.NetnsReactiveProbeKt" \
+            '$JVM_JAVA' --enable-native-access=ALL-UNNAMED -cp '$JVM_CP' com.ditchoom.network.NetnsReactiveProbeKt" \
             >/tmp/netns-$name-jvm.log 2>&1 || ok=0
     fi
     if [ "$ok" = 1 ]; then

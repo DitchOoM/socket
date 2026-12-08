@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.NetworkMonitor
+import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.socket.quic.trace.OffLoopTraceSink
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder

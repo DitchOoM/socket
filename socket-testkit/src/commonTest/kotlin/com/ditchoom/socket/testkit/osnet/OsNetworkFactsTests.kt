@@ -1,12 +1,12 @@
 package com.ditchoom.socket.testkit.osnet
 
-import com.ditchoom.socket.InterfaceIndex
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkInterfaceInfo
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.InterfaceIndex
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkInterfaceInfo
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

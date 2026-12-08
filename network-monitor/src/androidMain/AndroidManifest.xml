@@ -15,7 +15,7 @@
 
       tools:node="merge" folds this <meta-data> into the provider androidx.startup's own manifest already
       declares, rather than redeclaring it. An app opts out with
-      <meta-data android:name="com.ditchoom.socket.NetworkMonitorInitializer" tools:node="remove"/>.
+      <meta-data android:name="com.ditchoom.network.NetworkMonitorInitializer" tools:node="remove"/>.
     -->
     <application>
         <provider
@@ -24,7 +24,7 @@
             android:exported="false"
             tools:node="merge">
             <meta-data
-                android:name="com.ditchoom.socket.NetworkMonitorInitializer"
+                android:name="com.ditchoom.network.NetworkMonitorInitializer"
                 android:value="androidx.startup"/>
         </provider>
     </application>

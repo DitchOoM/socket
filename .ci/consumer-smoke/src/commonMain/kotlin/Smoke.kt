@@ -2,23 +2,23 @@ package consumer.smoke
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.network.InterfaceIndex
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkInterfaceInfo
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.listNetworkInterfaces
+import com.ditchoom.network.networkId
+import com.ditchoom.network.open
+import com.ditchoom.network.shared
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.InterfaceIndex
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.NetworkInterfaceInfo
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
-import com.ditchoom.socket.listNetworkInterfaces
-import com.ditchoom.socket.networkId
-import com.ditchoom.socket.open
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.shared
-import com.ditchoom.socket.transport.NetworkId
 import kotlin.time.Duration.Companion.seconds
 
 /**

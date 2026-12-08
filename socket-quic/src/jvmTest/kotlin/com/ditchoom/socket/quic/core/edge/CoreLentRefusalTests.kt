@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -14,7 +15,6 @@ import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkKind
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test

@@ -1,11 +1,11 @@
 package com.ditchoom.socket.testkit.osnet
 
-import com.ditchoom.socket.NetworkInterfaceInfo
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.NetworkInterfaceInfo
+import com.ditchoom.network.NetworkState
 
 /**
  * What the **operating system** says about the device's network, beside the
- * [NetworkState][com.ditchoom.socket.NetworkState] ladder.
+ * [NetworkState][com.ditchoom.network.NetworkState] ladder.
  *
  * The ladder answers *how far traffic reaches* and is deliberately narrow: it carries one rung, one
  * identity, and nothing about the radio or the addresses underneath. A walk recording only the ladder
@@ -19,7 +19,7 @@ import com.ditchoom.socket.NetworkState
  * radio was idle.
  */
 public data class OsNetworkFacts(
-    /** The ladder rung and identity the [NetworkMonitor][com.ditchoom.socket.NetworkMonitor] published. */
+    /** The ladder rung and identity the [NetworkMonitor][com.ditchoom.network.NetworkMonitor] published. */
     val state: NetworkState,
     /** The cellular radio, as far as the platform will say. */
     val cellular: CellularStatus,
@@ -68,8 +68,8 @@ public enum class AddressScope {
 /**
  * One link the OS has up, and the numeric addresses assigned to it.
  *
- * Built from [com.ditchoom.socket.listNetworkInterfaces] rather than from the monitor's
- * [NetworkId][com.ditchoom.socket.transport.NetworkId], because a `NetworkId.Link.handle` is **not**
+ * Built from [com.ditchoom.network.listNetworkInterfaces] rather than from the monitor's
+ * [NetworkId][com.ditchoom.network.NetworkId], because a `NetworkId.Link.handle` is **not**
  * an interface index on every platform (it is a `Network.networkHandle` on Android), so there is no
  * portable way to ask "which of these is the default link". Recording them all answers the question
  * the walk actually asks — what address families this device has anywhere — without that unsound step.
@@ -196,7 +196,7 @@ public enum class CellularRoaming {
  *
  * Sealed rather than an enum because the platforms name far more technologies than are worth
  * branching on: the ones a walk reads are typed, and anything else keeps the platform's own label as
- * diagnostic detail — the same stance [NetworkKind.Other][com.ditchoom.socket.transport.NetworkKind.Other]
+ * diagnostic detail — the same stance [NetworkKind.Other][com.ditchoom.network.NetworkKind.Other]
  * takes, and for the same reason.
  */
 public sealed interface CellularBearer {
@@ -232,7 +232,7 @@ public data class OsNetworkReading(
  * How an [OsNetworkSource] learns that its reading changed.
  *
  * Read once, at configuration time, and written into the run's `OS-NET-SOURCE` line — the same
- * read-once-declare-the-ceiling idiom [MonitorCapability][com.ditchoom.socket.MonitorCapability] uses
+ * read-once-declare-the-ceiling idiom [MonitorCapability][com.ditchoom.network.MonitorCapability] uses
  * for the ladder. It is what tells a later reader whether the absence of an `OS-NET` line for ten
  * minutes means "nothing changed" or "nothing was looked at".
  */

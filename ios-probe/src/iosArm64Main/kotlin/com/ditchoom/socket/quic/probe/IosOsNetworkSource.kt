@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.probe
 
-import kotlinx.coroutines.runBlocking
-import com.ditchoom.socket.listNetworkInterfaces
+import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.socket.testkit.osnet.CellularBearer
 import com.ditchoom.socket.testkit.osnet.CellularData
 import com.ditchoom.socket.testkit.osnet.CellularLine
@@ -13,6 +12,7 @@ import com.ditchoom.socket.testkit.osnet.OsNetworkReading
 import com.ditchoom.socket.testkit.osnet.OsNetworkSource
 import com.ditchoom.socket.testkit.osnet.SimState
 import com.ditchoom.socket.testkit.osnet.osLinksFrom
+import kotlinx.coroutines.runBlocking
 import platform.CoreTelephony.CTRadioAccessTechnologyCDMA1x
 import platform.CoreTelephony.CTRadioAccessTechnologyCDMAEVDORev0
 import platform.CoreTelephony.CTRadioAccessTechnologyCDMAEVDORevA
@@ -46,7 +46,7 @@ import kotlin.concurrent.AtomicReference
  * purpose.
  *
  * Links and their addresses come from `getifaddrs` through
- * [listNetworkInterfaces][com.ditchoom.socket.listNetworkInterfaces], the same scan every
+ * [listNetworkInterfaces][com.ditchoom.network.listNetworkInterfaces], the same scan every
  * other platform uses — which is where an iPhone's answer to "does this device have IPv6" comes from.
  *
  * Radio changes are pushed: `CTRadioAccessTechnologyDidChangeNotification` fires on every technology

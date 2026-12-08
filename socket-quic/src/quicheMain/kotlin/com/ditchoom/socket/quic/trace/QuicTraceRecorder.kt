@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.trace
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPathStats

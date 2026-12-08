@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.trace.tools
 
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.testkit.trace.TraceDirection
 import com.ditchoom.socket.testkit.trace.TraceEvent
 import kotlin.test.Test

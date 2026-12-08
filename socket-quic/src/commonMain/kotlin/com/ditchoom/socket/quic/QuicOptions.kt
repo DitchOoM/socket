@@ -348,7 +348,7 @@ data class QuicOptions(
      */
     val migration: MigrationPolicy = MigrationPolicy.Automatic,
     /**
-     * Which [com.ditchoom.socket.NetworkMonitor] this connection observes — for
+     * Which [com.ditchoom.network.NetworkMonitor] this connection observes — for
      * [MigrationPolicy.Automatic], for [NetworkAtClose], and for the trace's NET/NET_CAP
      * lines when [trace] asks for them. Resolved **once per connection** and shared by all three, so the
      * observation sequence they report indexes one stream rather than three unrelated ones.
@@ -356,7 +356,7 @@ data class QuicOptions(
      * Defaults to [NetworkMonitorSource.ProcessDefault]. Supply [NetworkMonitorSource.Supplied] to
      * override per connection (a test double, or a pre-built Android monitor) — an injected monitor is
      * **owned by you**, nothing here closes it. To observe nothing, supply
-     * [com.ditchoom.socket.NetworkMonitor.AlwaysAvailable].
+     * [com.ditchoom.network.NetworkMonitor.AlwaysAvailable].
      */
     val networkMonitor: NetworkMonitorSource = NetworkMonitorSource.ProcessDefault,
     /**

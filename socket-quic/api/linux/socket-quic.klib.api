@@ -1211,13 +1211,13 @@ sealed interface com.ditchoom.socket.quic/KeepAlivePolicy { // com.ditchoom.sock
 
 sealed interface com.ditchoom.socket.quic/MigrationPolicy { // com.ditchoom.socket.quic/MigrationPolicy|null[0]
     final class Pinned : com.ditchoom.socket.quic/MigrationPolicy { // com.ditchoom.socket.quic/MigrationPolicy.Pinned|null[0]
-        constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio) // com.ditchoom.socket.quic/MigrationPolicy.Pinned.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio){}[0]
+        constructor <init>(com.ditchoom.network/NetworkKind.Radio) // com.ditchoom.socket.quic/MigrationPolicy.Pinned.<init>|<init>(com.ditchoom.network.NetworkKind.Radio){}[0]
 
         final val radio // com.ditchoom.socket.quic/MigrationPolicy.Pinned.radio|{}radio[0]
-            final fun <get-radio>(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.quic/MigrationPolicy.Pinned.radio.<get-radio>|<get-radio>(){}[0]
+            final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.quic/MigrationPolicy.Pinned.radio.<get-radio>|<get-radio>(){}[0]
 
-        final fun component1(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.quic/MigrationPolicy.Pinned.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket.transport/NetworkKind.Radio = ...): com.ditchoom.socket.quic/MigrationPolicy.Pinned // com.ditchoom.socket.quic/MigrationPolicy.Pinned.copy|copy(com.ditchoom.socket.transport.NetworkKind.Radio){}[0]
+        final fun component1(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.quic/MigrationPolicy.Pinned.component1|component1(){}[0]
+        final fun copy(com.ditchoom.network/NetworkKind.Radio = ...): com.ditchoom.socket.quic/MigrationPolicy.Pinned // com.ditchoom.socket.quic/MigrationPolicy.Pinned.copy|copy(com.ditchoom.network.NetworkKind.Radio){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/MigrationPolicy.Pinned.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/MigrationPolicy.Pinned.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/MigrationPolicy.Pinned.toString|toString(){}[0]
@@ -1244,16 +1244,16 @@ sealed interface com.ditchoom.socket.quic/MigrationPolicy { // com.ditchoom.sock
 
 sealed interface com.ditchoom.socket.quic/NetworkAtClose { // com.ditchoom.socket.quic/NetworkAtClose|null[0]
     final class Observed : com.ditchoom.socket.quic/NetworkAtClose { // com.ditchoom.socket.quic/NetworkAtClose.Observed|null[0]
-        constructor <init>(com.ditchoom.socket/NetworkObservation, kotlin.time/Duration) // com.ditchoom.socket.quic/NetworkAtClose.Observed.<init>|<init>(com.ditchoom.socket.NetworkObservation;kotlin.time.Duration){}[0]
+        constructor <init>(com.ditchoom.network/NetworkObservation, kotlin.time/Duration) // com.ditchoom.socket.quic/NetworkAtClose.Observed.<init>|<init>(com.ditchoom.network.NetworkObservation;kotlin.time.Duration){}[0]
 
         final val observation // com.ditchoom.socket.quic/NetworkAtClose.Observed.observation|{}observation[0]
-            final fun <get-observation>(): com.ditchoom.socket/NetworkObservation // com.ditchoom.socket.quic/NetworkAtClose.Observed.observation.<get-observation>|<get-observation>(){}[0]
+            final fun <get-observation>(): com.ditchoom.network/NetworkObservation // com.ditchoom.socket.quic/NetworkAtClose.Observed.observation.<get-observation>|<get-observation>(){}[0]
         final val sinceLastChange // com.ditchoom.socket.quic/NetworkAtClose.Observed.sinceLastChange|{}sinceLastChange[0]
             final fun <get-sinceLastChange>(): kotlin.time/Duration // com.ditchoom.socket.quic/NetworkAtClose.Observed.sinceLastChange.<get-sinceLastChange>|<get-sinceLastChange>(){}[0]
 
-        final fun component1(): com.ditchoom.socket/NetworkObservation // com.ditchoom.socket.quic/NetworkAtClose.Observed.component1|component1(){}[0]
+        final fun component1(): com.ditchoom.network/NetworkObservation // com.ditchoom.socket.quic/NetworkAtClose.Observed.component1|component1(){}[0]
         final fun component2(): kotlin.time/Duration // com.ditchoom.socket.quic/NetworkAtClose.Observed.component2|component2(){}[0]
-        final fun copy(com.ditchoom.socket/NetworkObservation = ..., kotlin.time/Duration = ...): com.ditchoom.socket.quic/NetworkAtClose.Observed // com.ditchoom.socket.quic/NetworkAtClose.Observed.copy|copy(com.ditchoom.socket.NetworkObservation;kotlin.time.Duration){}[0]
+        final fun copy(com.ditchoom.network/NetworkObservation = ..., kotlin.time/Duration = ...): com.ditchoom.socket.quic/NetworkAtClose.Observed // com.ditchoom.socket.quic/NetworkAtClose.Observed.copy|copy(com.ditchoom.network.NetworkObservation;kotlin.time.Duration){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/NetworkAtClose.Observed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/NetworkAtClose.Observed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/NetworkAtClose.Observed.toString|toString(){}[0]
@@ -1268,13 +1268,13 @@ sealed interface com.ditchoom.socket.quic/NetworkAtClose { // com.ditchoom.socke
 
 sealed interface com.ditchoom.socket.quic/NetworkMonitorSource { // com.ditchoom.socket.quic/NetworkMonitorSource|null[0]
     final class Supplied : com.ditchoom.socket.quic/NetworkMonitorSource { // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied|null[0]
-        constructor <init>(com.ditchoom.socket/NetworkMonitor) // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.<init>|<init>(com.ditchoom.socket.NetworkMonitor){}[0]
+        constructor <init>(com.ditchoom.network/NetworkMonitor) // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.<init>|<init>(com.ditchoom.network.NetworkMonitor){}[0]
 
         final val monitor // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.monitor|{}monitor[0]
-            final fun <get-monitor>(): com.ditchoom.socket/NetworkMonitor // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.monitor.<get-monitor>|<get-monitor>(){}[0]
+            final fun <get-monitor>(): com.ditchoom.network/NetworkMonitor // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.monitor.<get-monitor>|<get-monitor>(){}[0]
 
-        final fun component1(): com.ditchoom.socket/NetworkMonitor // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.component1|component1(){}[0]
-        final fun copy(com.ditchoom.socket/NetworkMonitor = ...): com.ditchoom.socket.quic/NetworkMonitorSource.Supplied // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.copy|copy(com.ditchoom.socket.NetworkMonitor){}[0]
+        final fun component1(): com.ditchoom.network/NetworkMonitor // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.component1|component1(){}[0]
+        final fun copy(com.ditchoom.network/NetworkMonitor = ...): com.ditchoom.socket.quic/NetworkMonitorSource.Supplied // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.copy|copy(com.ditchoom.network.NetworkMonitor){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/NetworkMonitorSource.Supplied.toString|toString(){}[0]
@@ -2997,16 +2997,16 @@ sealed interface com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.q
 
     sealed interface Platform : com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.quic/QuicRefusal.Platform|null[0]
         final class RadioNotPinnable : com.ditchoom.socket.quic/QuicRefusal.Platform { // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable|null[0]
-            constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioRefusal) // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
+            constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioRefusal) // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
 
             final val radio // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.radio|{}radio[0]
-                final fun <get-radio>(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.radio.<get-radio>|<get-radio>(){}[0]
+                final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.radio.<get-radio>|<get-radio>(){}[0]
             final val reason // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.reason|{}reason[0]
                 final fun <get-reason>(): com.ditchoom.socket.quic/PinnedRadioRefusal // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.reason.<get-reason>|<get-reason>(){}[0]
 
-            final fun component1(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.component1|component1(){}[0]
+            final fun component1(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.component1|component1(){}[0]
             final fun component2(): com.ditchoom.socket.quic/PinnedRadioRefusal // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.component2|component2(){}[0]
-            final fun copy(com.ditchoom.socket.transport/NetworkKind.Radio = ..., com.ditchoom.socket.quic/PinnedRadioRefusal = ...): com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.copy|copy(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
+            final fun copy(com.ditchoom.network/NetworkKind.Radio = ..., com.ditchoom.socket.quic/PinnedRadioRefusal = ...): com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.copy|copy(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.hashCode|hashCode(){}[0]
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.toString|toString(){}[0]
@@ -4225,10 +4225,10 @@ final class com.ditchoom.socket.quic/PeerCertificateValidity { // com.ditchoom.s
 }
 
 final class com.ditchoom.socket.quic/PinnedRadioUnavailableException : kotlin/RuntimeException { // com.ditchoom.socket.quic/PinnedRadioUnavailableException|null[0]
-    constructor <init>(com.ditchoom.socket.transport/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioUnavailable) // com.ditchoom.socket.quic/PinnedRadioUnavailableException.<init>|<init>(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioUnavailable){}[0]
+    constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioUnavailable) // com.ditchoom.socket.quic/PinnedRadioUnavailableException.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioUnavailable){}[0]
 
     final val radio // com.ditchoom.socket.quic/PinnedRadioUnavailableException.radio|{}radio[0]
-        final fun <get-radio>(): com.ditchoom.socket.transport/NetworkKind.Radio // com.ditchoom.socket.quic/PinnedRadioUnavailableException.radio.<get-radio>|<get-radio>(){}[0]
+        final fun <get-radio>(): com.ditchoom.network/NetworkKind.Radio // com.ditchoom.socket.quic/PinnedRadioUnavailableException.radio.<get-radio>|<get-radio>(){}[0]
     final val reason // com.ditchoom.socket.quic/PinnedRadioUnavailableException.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.socket.quic/PinnedRadioUnavailable // com.ditchoom.socket.quic/PinnedRadioUnavailableException.reason.<get-reason>|<get-reason>(){}[0]
 }

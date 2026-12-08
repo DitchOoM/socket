@@ -2,6 +2,17 @@
 
 package com.ditchoom.socket.network
 
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkMonitorScript
+import com.ditchoom.network.NetworkMonitorScriptBuilder
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.canRouteOffLink
+import com.ditchoom.network.networkId
+import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -27,17 +38,6 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkMonitorScript
-import com.ditchoom.socket.NetworkMonitorScriptBuilder
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ScriptedNetworkMonitor
-import com.ditchoom.socket.canRouteOffLink
-import com.ditchoom.socket.networkId
-import com.ditchoom.socket.networkMonitorScript
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay

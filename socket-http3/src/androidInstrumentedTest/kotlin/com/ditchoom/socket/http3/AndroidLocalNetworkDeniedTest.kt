@@ -2,11 +2,11 @@ package com.ditchoom.socket.http3
 
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.socket.AndroidLocalNetworkAccess
+import com.ditchoom.network.AndroidLocalNetworkAccess
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.NetworkAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.androidLocalNetworkAccess
 import com.ditchoom.socket.quic.QuicAccessRemedy
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd

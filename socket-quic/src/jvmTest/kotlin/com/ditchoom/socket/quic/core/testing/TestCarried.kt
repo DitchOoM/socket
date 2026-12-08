@@ -1,13 +1,13 @@
 package com.ditchoom.socket.quic.core.testing
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.conn.CarriedCell
 import com.ditchoom.socket.quic.core.path.FeedWake
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 
 /** The network a test client's first socket opened on, and its moves ask for. */
 internal val TEST_NETWORK: NetworkId = NetworkId.Link(NetworkKind.Wifi, 1L)

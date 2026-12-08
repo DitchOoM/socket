@@ -1,12 +1,12 @@
 package com.ditchoom.socket.testkit.trace
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.MonitorMechanism
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ReachResolution
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ReachResolution
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

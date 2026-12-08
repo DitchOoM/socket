@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.shared
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.shared
 
 /**
  * The one [NetworkMonitor] a connection observes, resolved from [QuicOptions.networkMonitor] once per

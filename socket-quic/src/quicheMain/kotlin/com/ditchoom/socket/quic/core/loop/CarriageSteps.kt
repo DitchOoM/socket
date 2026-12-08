@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.loop.Poller
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.conn.MoveRefusal
@@ -11,7 +12,6 @@ import com.ditchoom.socket.quic.core.udp.Reopened
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import com.ditchoom.socket.transport.NetworkId
 
 /**
  * Every transition of a client's [Carriage]: [event] in this state makes its changes to [endpoint]'s sockets through

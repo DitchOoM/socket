@@ -1,12 +1,12 @@
 package com.ditchoom.socket.mainthread
 
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.default
-import com.ditchoom.socket.enumerateNetworkInterfaces
-import com.ditchoom.socket.listNetworkInterfaces
-import com.ditchoom.socket.open
-import com.ditchoom.socket.processDefault
-import com.ditchoom.socket.shared
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.default
+import com.ditchoom.network.enumerateNetworkInterfaces
+import com.ditchoom.network.listNetworkInterfaces
+import com.ditchoom.network.open
+import com.ditchoom.network.processDefault
+import com.ditchoom.network.shared
 import kotlin.test.Test
 import kotlin.test.assertSame
 

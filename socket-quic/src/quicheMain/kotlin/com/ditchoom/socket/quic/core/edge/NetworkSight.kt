@@ -2,8 +2,8 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkObservation
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkObservation
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.core.observe.Published

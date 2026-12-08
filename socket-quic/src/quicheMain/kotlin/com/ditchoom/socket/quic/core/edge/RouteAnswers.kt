@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.NetworkMonitor
+import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.UdpSocketChannelFactory

@@ -1,8 +1,10 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.LinkAddresses
-import com.ditchoom.socket.NumericAddress
-import com.ditchoom.socket.ParsedAddress
+import com.ditchoom.network.LinkAddresses
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NumericAddress
+import com.ditchoom.network.ParsedAddress
 import com.ditchoom.socket.quic.RouteProbeFailure
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -10,8 +12,6 @@ import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

@@ -752,32 +752,32 @@ sealed interface com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.
     }
 
     final class Net : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.Net|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.socket/NetworkState) // com.ditchoom.socket.testkit.trace/TraceEvent.Net.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.NetworkState){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.network/NetworkState) // com.ditchoom.socket.testkit.trace/TraceEvent.Net.<init>|<init>(kotlin.time.Duration;com.ditchoom.network.NetworkState){}[0]
 
         final val at // com.ditchoom.socket.testkit.trace/TraceEvent.Net.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.Net.at.<get-at>|<get-at>(){}[0]
         final val state // com.ditchoom.socket.testkit.trace/TraceEvent.Net.state|{}state[0]
-            final fun <get-state>(): com.ditchoom.socket/NetworkState // com.ditchoom.socket.testkit.trace/TraceEvent.Net.state.<get-state>|<get-state>(){}[0]
+            final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.socket.testkit.trace/TraceEvent.Net.state.<get-state>|<get-state>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.Net.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.socket/NetworkState // com.ditchoom.socket.testkit.trace/TraceEvent.Net.component2|component2(){}[0]
-        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket/NetworkState = ...): com.ditchoom.socket.testkit.trace/TraceEvent.Net // com.ditchoom.socket.testkit.trace/TraceEvent.Net.copy|copy(kotlin.time.Duration;com.ditchoom.socket.NetworkState){}[0]
+        final fun component2(): com.ditchoom.network/NetworkState // com.ditchoom.socket.testkit.trace/TraceEvent.Net.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.network/NetworkState = ...): com.ditchoom.socket.testkit.trace/TraceEvent.Net // com.ditchoom.socket.testkit.trace/TraceEvent.Net.copy|copy(kotlin.time.Duration;com.ditchoom.network.NetworkState){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.Net.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.Net.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.Net.toString|toString(){}[0]
     }
 
     final class NetCapability : com.ditchoom.socket.testkit.trace/TraceEvent { // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.socket/MonitorCapability) // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.MonitorCapability){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.network/MonitorCapability) // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.<init>|<init>(kotlin.time.Duration;com.ditchoom.network.MonitorCapability){}[0]
 
         final val at // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.at.<get-at>|<get-at>(){}[0]
         final val capability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.capability|{}capability[0]
-            final fun <get-capability>(): com.ditchoom.socket/MonitorCapability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.capability.<get-capability>|<get-capability>(){}[0]
+            final fun <get-capability>(): com.ditchoom.network/MonitorCapability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.capability.<get-capability>|<get-capability>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.socket/MonitorCapability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.component2|component2(){}[0]
-        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket/MonitorCapability = ...): com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.copy|copy(kotlin.time.Duration;com.ditchoom.socket.MonitorCapability){}[0]
+        final fun component2(): com.ditchoom.network/MonitorCapability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.network/MonitorCapability = ...): com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.copy|copy(kotlin.time.Duration;com.ditchoom.network.MonitorCapability){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.testkit.trace/TraceEvent.NetCapability.toString|toString(){}[0]
@@ -1102,7 +1102,7 @@ final class com.ditchoom.socket.testkit.osnet/OsLink { // com.ditchoom.socket.te
 }
 
 final class com.ditchoom.socket.testkit.osnet/OsNetworkFacts { // com.ditchoom.socket.testkit.osnet/OsNetworkFacts|null[0]
-    constructor <init>(com.ditchoom.socket/NetworkState, com.ditchoom.socket.testkit.osnet/CellularStatus, kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink>) // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.<init>|<init>(com.ditchoom.socket.NetworkState;com.ditchoom.socket.testkit.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.socket.testkit.osnet.OsLink>){}[0]
+    constructor <init>(com.ditchoom.network/NetworkState, com.ditchoom.socket.testkit.osnet/CellularStatus, kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink>) // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.<init>|<init>(com.ditchoom.network.NetworkState;com.ditchoom.socket.testkit.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.socket.testkit.osnet.OsLink>){}[0]
 
     final val cellular // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.cellular|{}cellular[0]
         final fun <get-cellular>(): com.ditchoom.socket.testkit.osnet/CellularStatus // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.cellular.<get-cellular>|<get-cellular>(){}[0]
@@ -1111,16 +1111,16 @@ final class com.ditchoom.socket.testkit.osnet/OsNetworkFacts { // com.ditchoom.s
     final val links // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.links|{}links[0]
         final fun <get-links>(): kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink> // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.links.<get-links>|<get-links>(){}[0]
     final val state // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.state|{}state[0]
-        final fun <get-state>(): com.ditchoom.socket/NetworkState // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.state.<get-state>|<get-state>(){}[0]
+        final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.state.<get-state>|<get-state>(){}[0]
     final val v4 // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.v4|{}v4[0]
         final fun <get-v4>(): com.ditchoom.socket.testkit.osnet/AddressScope // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.v4.<get-v4>|<get-v4>(){}[0]
     final val v6 // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.v6|{}v6[0]
         final fun <get-v6>(): com.ditchoom.socket.testkit.osnet/AddressScope // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.v6.<get-v6>|<get-v6>(){}[0]
 
-    final fun component1(): com.ditchoom.socket/NetworkState // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.component1|component1(){}[0]
+    final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.component1|component1(){}[0]
     final fun component2(): com.ditchoom.socket.testkit.osnet/CellularStatus // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.component2|component2(){}[0]
     final fun component3(): kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink> // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.component3|component3(){}[0]
-    final fun copy(com.ditchoom.socket/NetworkState = ..., com.ditchoom.socket.testkit.osnet/CellularStatus = ..., kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink> = ...): com.ditchoom.socket.testkit.osnet/OsNetworkFacts // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.copy|copy(com.ditchoom.socket.NetworkState;com.ditchoom.socket.testkit.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.socket.testkit.osnet.OsLink>){}[0]
+    final fun copy(com.ditchoom.network/NetworkState = ..., com.ditchoom.socket.testkit.osnet/CellularStatus = ..., kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink> = ...): com.ditchoom.socket.testkit.osnet/OsNetworkFacts // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.copy|copy(com.ditchoom.network.NetworkState;com.ditchoom.socket.testkit.osnet.CellularStatus;kotlin.collections.List<com.ditchoom.socket.testkit.osnet.OsLink>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket.testkit.osnet/OsNetworkFacts.toString|toString(){}[0]
@@ -1387,4 +1387,4 @@ final object com.ditchoom.socket.testkit.trace/LiveFlights { // com.ditchoom.soc
     final fun stop() // com.ditchoom.socket.testkit.trace/LiveFlights.stop|stop(){}[0]
 }
 
-final fun com.ditchoom.socket.testkit.osnet/osLinksFrom(kotlin.collections/List<com.ditchoom.socket/NetworkInterfaceInfo>): kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink> // com.ditchoom.socket.testkit.osnet/osLinksFrom|osLinksFrom(kotlin.collections.List<com.ditchoom.socket.NetworkInterfaceInfo>){}[0]
+final fun com.ditchoom.socket.testkit.osnet/osLinksFrom(kotlin.collections/List<com.ditchoom.network/NetworkInterfaceInfo>): kotlin.collections/List<com.ditchoom.socket.testkit.osnet/OsLink> // com.ditchoom.socket.testkit.osnet/osLinksFrom|osLinksFrom(kotlin.collections.List<com.ditchoom.network.NetworkInterfaceInfo>){}[0]

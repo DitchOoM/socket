@@ -202,17 +202,17 @@ public final class com/ditchoom/socket/testkit/osnet/OsLink {
 }
 
 public final class com/ditchoom/socket/testkit/osnet/OsNetworkFacts {
-	public fun <init> (Lcom/ditchoom/socket/NetworkState;Lcom/ditchoom/socket/testkit/osnet/CellularStatus;Ljava/util/List;)V
-	public final fun component1 ()Lcom/ditchoom/socket/NetworkState;
+	public fun <init> (Lcom/ditchoom/network/NetworkState;Lcom/ditchoom/socket/testkit/osnet/CellularStatus;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/network/NetworkState;
 	public final fun component2 ()Lcom/ditchoom/socket/testkit/osnet/CellularStatus;
 	public final fun component3 ()Ljava/util/List;
-	public final fun copy (Lcom/ditchoom/socket/NetworkState;Lcom/ditchoom/socket/testkit/osnet/CellularStatus;Ljava/util/List;)Lcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;Lcom/ditchoom/socket/NetworkState;Lcom/ditchoom/socket/testkit/osnet/CellularStatus;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;
+	public final fun copy (Lcom/ditchoom/network/NetworkState;Lcom/ditchoom/socket/testkit/osnet/CellularStatus;Ljava/util/List;)Lcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;Lcom/ditchoom/network/NetworkState;Lcom/ditchoom/socket/testkit/osnet/CellularStatus;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/osnet/OsNetworkFacts;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCellular ()Lcom/ditchoom/socket/testkit/osnet/CellularStatus;
 	public final fun getLine ()Ljava/lang/String;
 	public final fun getLinks ()Ljava/util/List;
-	public final fun getState ()Lcom/ditchoom/socket/NetworkState;
+	public final fun getState ()Lcom/ditchoom/network/NetworkState;
 	public final fun getV4 ()Lcom/ditchoom/socket/testkit/osnet/AddressScope;
 	public final fun getV6 ()Lcom/ditchoom/socket/testkit/osnet/AddressScope;
 	public fun hashCode ()I
@@ -821,28 +821,28 @@ public final class com/ditchoom/socket/testkit/trace/TraceEvent$Migration : com/
 }
 
 public final class com/ditchoom/socket/testkit/trace/TraceEvent$Net : com/ditchoom/socket/testkit/trace/TraceEvent {
-	public synthetic fun <init> (JLcom/ditchoom/socket/NetworkState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/network/NetworkState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/socket/NetworkState;
-	public final fun copy-VtjQ1oo (JLcom/ditchoom/socket/NetworkState;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Net;
-	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$Net;JLcom/ditchoom/socket/NetworkState;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Net;
+	public final fun component2 ()Lcom/ditchoom/network/NetworkState;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/network/NetworkState;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Net;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$Net;JLcom/ditchoom/network/NetworkState;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$Net;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getState ()Lcom/ditchoom/socket/NetworkState;
+	public final fun getState ()Lcom/ditchoom/network/NetworkState;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/testkit/trace/TraceEvent$NetCapability : com/ditchoom/socket/testkit/trace/TraceEvent {
-	public synthetic fun <init> (JLcom/ditchoom/socket/MonitorCapability;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/network/MonitorCapability;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/socket/MonitorCapability;
-	public final fun copy-VtjQ1oo (JLcom/ditchoom/socket/MonitorCapability;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$NetCapability;
-	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$NetCapability;JLcom/ditchoom/socket/MonitorCapability;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$NetCapability;
+	public final fun component2 ()Lcom/ditchoom/network/MonitorCapability;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$NetCapability;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/testkit/trace/TraceEvent$NetCapability;JLcom/ditchoom/network/MonitorCapability;ILjava/lang/Object;)Lcom/ditchoom/socket/testkit/trace/TraceEvent$NetCapability;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getCapability ()Lcom/ditchoom/socket/MonitorCapability;
+	public final fun getCapability ()Lcom/ditchoom/network/MonitorCapability;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;
