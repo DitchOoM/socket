@@ -84,6 +84,6 @@ class HpackStaticTableTest {
             assertEquals(pair, f.name(0).text to latin1(f.value(0)), "index ${i + 1}")
         }
         // One past the table, with the dynamic table empty, is a decoding error (§2.3.3).
-        assertEquals(R.HPACK_INDEX, decoder.decode(buffer(bytes(0x80 or 62)), 0, 1, HpackDecoder.RAW))
+        assertEquals(Rule.HPACK_INDEX, decoder.decode(buffer(bytes(0x80 or 62)), 0, 1, HpackDecoder.RAW))
     }
 }

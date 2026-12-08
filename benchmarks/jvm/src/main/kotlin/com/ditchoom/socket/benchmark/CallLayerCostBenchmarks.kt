@@ -2,13 +2,14 @@
 
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.call.Around
 import com.ditchoom.sansio.call.Arounds
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallId
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Resume
 import org.openjdk.jmh.annotations.Benchmark
@@ -38,7 +39,7 @@ private const val ANSWER = "answer"
 // ── the value-class baseline ────────────────────────────────────────────────────────────────────────────
 
 @JvmInline
-private value class ValResult<out T, out F : Any>(
+private value class ValResult<out T>(
     val raw: Any,
 ) {
     class Failed(
@@ -49,59 +50,59 @@ private value class ValResult<out T, out F : Any>(
 
     inline fun <R> fold(
         ok: (T) -> R,
-        failed: (F) -> R,
+        failed: (Failure) -> R,
     ): R =
         if (raw is Failed) {
             @Suppress("UNCHECKED_CAST")
-            failed(raw.failure as F)
+            failed(raw.failure as Failure)
         } else {
             @Suppress("UNCHECKED_CAST")
             ok((if (raw === NullValue) null else raw) as T)
         }
 
     companion object {
-        fun <T> ok(value: T): ValResult<T, Nothing> = ValResult(value ?: NullValue)
+        fun <T> ok(value: T): ValResult<T> = ValResult(value ?: NullValue)
     }
 }
 
 private interface ValAround {
-    suspend fun <R, F : Any> around(
+    suspend fun <R> around(
         call: CallInfo,
-        attempt: ValAttempt<R, F>,
-    ): ValResult<R, F>
+        attempt: ValAttempt<R>,
+    ): ValResult<R>
 }
 
-private interface ValAttempt<out R, out F : Any> {
-    suspend fun run(): ValResult<R, F>
+private interface ValAttempt<out R> {
+    suspend fun run(): ValResult<R>
 
-    fun failure(kind: FailureKind): F
+    fun repeat(why: Failure): Repeat
 }
 
-private class ValLayer<R, F : Any>(
+private class ValLayer<R>(
     private val around: ValAround,
     private val call: CallInfo,
-    private val next: ValAttempt<R, F>,
-    private val terminal: ValAttempt<R, F>,
-) : ValAttempt<R, F> {
-    override suspend fun run(): ValResult<R, F> = around.around(call, next)
+    private val next: ValAttempt<R>,
+    private val terminal: ValAttempt<R>,
+) : ValAttempt<R> {
+    override suspend fun run(): ValResult<R> = around.around(call, next)
 
-    override fun failure(kind: FailureKind): F = terminal.failure(kind)
+    override fun repeat(why: Failure): Repeat = terminal.repeat(why)
 }
 
 private object ValTail : ValAround {
-    override suspend fun <R, F : Any> around(
+    override suspend fun <R> around(
         call: CallInfo,
-        attempt: ValAttempt<R, F>,
-    ): ValResult<R, F> = attempt.run()
+        attempt: ValAttempt<R>,
+    ): ValResult<R> = attempt.run()
 }
 
 private class ValCounting : ValAround {
     var answered = 0L
 
-    override suspend fun <R, F : Any> around(
+    override suspend fun <R> around(
         call: CallInfo,
-        attempt: ValAttempt<R, F>,
-    ): ValResult<R, F> {
+        attempt: ValAttempt<R>,
+    ): ValResult<R> {
         val r = attempt.run()
         answered++
         return r
@@ -111,19 +112,19 @@ private class ValCounting : ValAround {
 // ── the shipped class's interceptors ────────────────────────────────────────────────────────────────────
 
 private object Tail : Around {
-    override suspend fun <R, F : Any> around(
+    override suspend fun <R> around(
         call: CallInfo,
-        attempt: Attempt<R, F>,
-    ): CallResult<R, F> = attempt.run()
+        attempt: Attempt<R>,
+    ): CallResult<R> = attempt.run()
 }
 
 private class Counting : Around {
     var answered = 0L
 
-    override suspend fun <R, F : Any> around(
+    override suspend fun <R> around(
         call: CallInfo,
-        attempt: Attempt<R, F>,
-    ): CallResult<R, F> {
+        attempt: Attempt<R>,
+    ): CallResult<R> {
         val r = attempt.run()
         answered++
         return r
@@ -138,33 +139,33 @@ private class Exchange(
     override val resume: Resume get() = Resume.FromStart
 
     // One terminal per arm: the two run()s have different return types.
-    val shipped: Attempt<Any, Throwable> =
+    val shipped: Attempt<Any> =
         if (unit) {
-            object : Attempt<Any, Throwable> {
-                override suspend fun run(): CallResult<Any, Throwable> = CallResult.ok(Unit)
+            object : Attempt<Any> {
+                override suspend fun run(): CallResult<Any> = CallResult.ok(Unit)
 
-                override fun failure(kind: FailureKind): Throwable = IllegalStateException(kind.toString())
+                override fun repeat(why: Failure): Repeat = Repeat.Never
             }
         } else {
-            object : Attempt<Any, Throwable> {
-                override suspend fun run(): CallResult<Any, Throwable> = CallResult.ok(ANSWER)
+            object : Attempt<Any> {
+                override suspend fun run(): CallResult<Any> = CallResult.ok(ANSWER)
 
-                override fun failure(kind: FailureKind): Throwable = IllegalStateException(kind.toString())
+                override fun repeat(why: Failure): Repeat = Repeat.Never
             }
         }
 
-    val value: ValAttempt<Any, Throwable> =
+    val value: ValAttempt<Any> =
         if (unit) {
-            object : ValAttempt<Any, Throwable> {
-                override suspend fun run(): ValResult<Any, Throwable> = ValResult.ok(Unit)
+            object : ValAttempt<Any> {
+                override suspend fun run(): ValResult<Any> = ValResult.ok(Unit)
 
-                override fun failure(kind: FailureKind): Throwable = IllegalStateException(kind.toString())
+                override fun repeat(why: Failure): Repeat = Repeat.Never
             }
         } else {
-            object : ValAttempt<Any, Throwable> {
-                override suspend fun run(): ValResult<Any, Throwable> = ValResult.ok(ANSWER)
+            object : ValAttempt<Any> {
+                override suspend fun run(): ValResult<Any> = ValResult.ok(ANSWER)
 
-                override fun failure(kind: FailureKind): Throwable = IllegalStateException(kind.toString())
+                override fun repeat(why: Failure): Repeat = Repeat.Never
             }
         }
 }
@@ -186,8 +187,8 @@ open class CallLayerCostBenchmarks {
     var answer = "string"
 
     private lateinit var exchange: Exchange
-    private var boundShipped: Attempt<Any, Throwable>? = null
-    private var boundValue: ValAttempt<Any, Throwable>? = null
+    private var boundShipped: Attempt<Any>? = null
+    private var boundValue: ValAttempt<Any>? = null
     private var sink = 0L
 
     @Setup
@@ -202,7 +203,7 @@ open class CallLayerCostBenchmarks {
                     Arounds.of(arounds[0], *arounds.drop(1).toTypedArray()).wrap(exchange, exchange.shipped)
                 }
         } else {
-            var inner: ValAttempt<Any, Throwable> = exchange.value
+            var inner: ValAttempt<Any> = exchange.value
             for (i in 0 until layers) {
                 inner = ValLayer(if (layerKind == "tail") ValTail else ValCounting(), exchange, inner, exchange.value)
             }

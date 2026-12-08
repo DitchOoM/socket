@@ -303,7 +303,7 @@ public sealed class H2Violation(
 }
 
 // Violations by number, for the field decoder, which records one as an Int.
-internal object R {
+internal object Rule {
     const val HPACK_INDEX = 0
     const val HPACK_TRUNCATED = 1
     const val HPACK_HUFFMAN = 2

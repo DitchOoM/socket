@@ -5,7 +5,6 @@ package com.ditchoom.socket.sansio
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi

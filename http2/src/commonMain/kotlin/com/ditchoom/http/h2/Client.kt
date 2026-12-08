@@ -451,10 +451,10 @@ public class H2Client(
         if (decoded == HpackDecoder.OVERRUN) {
             return failBound(End.Overrun(HttpLimit.HeadBytes, settings.headLimits.maxHeadBytes.toLong()))
         }
-        if (decoded != HpackDecoder.OK) return fail(R.violations[decoded])
+        if (decoded != HpackDecoder.OK) return fail(Rule.violations[decoded])
         if (slot === NoSlot || slot.receive == Receive.Done) return STEP_ON
         val endStream = flags and END_STREAM != 0
-        if (decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, R.violations[decoder.malformed])
+        if (decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, Rule.violations[decoder.malformed])
         if (slot.receive == Receive.Body) {
             if (!endStream) return streamError(slot, H2Violation.Message.UnexpectedHeaders)
             if (slot.expected >= 0 && slot.expected != slot.received) return streamError(slot, H2Violation.Message.ContentLength)

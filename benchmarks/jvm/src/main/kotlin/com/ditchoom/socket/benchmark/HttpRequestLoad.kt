@@ -14,7 +14,7 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.PieceDelivery
 import com.ditchoom.http.client.Route
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
@@ -93,7 +93,7 @@ fun main(args: Array<String>) {
             } else {
                 ex.receiveEach { total += it.remaining() }
             }
-        check(result is CallResult.Ok<*>) { "GET: $result" }
+        check(result == Outcome.Ok) { "GET: $result" }
         return total
     }
 

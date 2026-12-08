@@ -6,9 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
-import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
@@ -104,9 +103,9 @@ class PumpLaneAllocationTest {
 
         override suspend fun finish(to: LinkWrites) = Unit
 
-        override fun stop(code: RawCode) = Unit
+        override fun stop(code: EndCode) = Unit
 
-        override suspend fun abort(code: RawCode) = Unit
+        override suspend fun abort(code: EndCode) = Unit
 
         override suspend fun close() = Unit
     }

@@ -4,7 +4,8 @@ package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
@@ -48,7 +49,7 @@ private fun idle(spins: Int) {
 
 /** Settles, in its flush, every place whose op ran since the last flush. */
 private class Settler : Machine {
-    lateinit var session: Session<Unit>
+    lateinit var session: Session
     private val owed = LongArray(PLACES)
     private var count = 0
 
@@ -72,20 +73,20 @@ private class Settler : Machine {
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) = Unit
 }
 
 private class OneMachine(
     val machine: Settler,
-) : MachineFactory<Unit> {
+) : MachineFactory {
     override fun machine(
-        session: Session<Unit>,
-        link: LinkAttempt<Unit>,
+        session: Session,
+        link: LinkAttempt,
     ): Machine = machine.also { it.session = session }
 
-    override fun verdict(end: End<*>): End<Unit> = End.ByUs.Finished
+    override fun verdict(end: Failure): Failure = End.WeFinished
 }
 
 private object NoOutput : Outlet {
@@ -114,7 +115,7 @@ private class Pooled(
         settled.lazySet(settled.get() + 1)
     }
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(end: Failure) = Unit
 }
 
 /**
@@ -135,7 +136,7 @@ open class SessionInbox {
     private val round = AtomicLong()
     private val wakes = AtomicInteger()
     private lateinit var machine: Settler
-    private lateinit var session: Session<Unit>
+    private lateinit var session: Session
     private val workers = ArrayList<Thread>()
 
     @Volatile private var running = true

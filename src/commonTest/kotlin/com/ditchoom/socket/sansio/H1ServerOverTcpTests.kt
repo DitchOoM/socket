@@ -72,7 +72,10 @@ class H1ServerOverTcpTests {
                             content.release()
                         }
 
-                        override fun contentEnded(end: Failure) {
+                        override fun contentEnded(
+                            end: End,
+                            trailers: Fields,
+                        ) {
                             if (end !is End.PeerFinished) return
                             val text = body.ifEmpty { "empty" }.toString()
                             val fields = FieldList(BufferFactory.managed())
@@ -80,7 +83,7 @@ class H1ServerOverTcpTests {
                             server.respond(exchange, ResponseHead(Status.Ok, HttpVersion.Http11, fields), Once(ascii(text)))
                         }
 
-                        override fun ended(end: Failure) = Unit
+                        override fun ended(end: End) = Unit
                     }
                 }
             return server
@@ -230,13 +233,16 @@ class H1ServerOverTcpTests {
                     object : RequestEvents {
                         override fun piece(content: Kept) = content.release()
 
-                        override fun contentEnded(end: Failure) {
+                        override fun contentEnded(
+                            end: End,
+                            trailers: Fields,
+                        ) {
                             if (end !is End.PeerFinished) return
                             val head = ResponseHead(Status.Ok, HttpVersion.Http11, FieldList(BufferFactory.managed()))
                             server.respond(exchange, head, Once(ascii(UNTIL_CLOSE_CONTENT)))
                         }
 
-                        override fun ended(end: Failure) = Unit
+                        override fun ended(end: End) = Unit
                     }
                 }
             return server

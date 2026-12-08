@@ -13,17 +13,17 @@ send. There are two ways to consume a response.
 
 ## Decode, then release: `receive(codec)`
 
-A method returning `T` or `HttpResult<T>` gathers the content, decodes it, and releases every piece before it
+A method returning `Outcome<T>` gathers the content, decodes it, and releases every piece before it
 returns. Memory per call is bounded by `HttpSettings.maxContentBytes`; a slow step after the call holds nothing of
 the connection's.
 
 ```kotlin
 interface ItemApi {
     @GET("items/{id}")
-    suspend fun item(@Path id: Long): Item
+    suspend fun item(@Path id: Long): Outcome<Item>
 }
 
-val item = api.item(7) // decoded; the connection is free again
+val item = api.item(7).orReturn { return } // decoded; the connection is free again
 db.insert(item)        // as slow as it likes
 ```
 
@@ -35,14 +35,14 @@ Scale it with concurrency, not with buffering: the most calls in flight is the m
 
 ## Stream and hold: `receiveEach`
 
-A method that takes a `FlowCollector<ReadBuffer>` and returns `Unit` or `HttpResult<Unit>` hands each piece to your
+A method that takes a `FlowCollector<ReadBuffer>` and returns `Outcome<Unit>` hands each piece to your
 handler as it arrives. A piece is valid only inside the handler and is released when the handler returns (or throws,
 or the call is cancelled). A handler that suspends is the backpressure, as with `Flow.collect`.
 
 ```kotlin
 interface ExportApi {
     @GET("export")
-    suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): HttpResult<Unit>
+    suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
 }
 
 api.export(since) { chunk -> db.insert(chunk) } // copy out of `chunk` what you keep
