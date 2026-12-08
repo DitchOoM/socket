@@ -54,6 +54,7 @@ public abstract interface annotation class com/ditchoom/sansio/ExperimentalSansI
 public final class com/ditchoom/sansio/Fallback : com/ditchoom/sansio/Transport {
 	public static final field Companion Lcom/ditchoom/sansio/Fallback$Companion;
 	public fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 }
@@ -369,10 +370,14 @@ public final class com/ditchoom/sansio/Put$Companion {
 public final class com/ditchoom/sansio/Reconnect {
 	public static final field Companion Lcom/ditchoom/sansio/Reconnect$Companion;
 	public final fun getDials ()I
+	public final fun getHintPace-UwyO8pc ()J
+	public final fun getOfflineEvery-UwyO8pc ()J
 	public final fun getPer-UwyO8pc ()J
 	public final fun getStableAfter-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
 	public final fun withBudget-HG0u8IE (IJ)Lcom/ditchoom/sansio/Reconnect;
+	public final fun withHintPace-LRDsOJo (J)Lcom/ditchoom/sansio/Reconnect;
+	public final fun withOfflineEvery-LRDsOJo (J)Lcom/ditchoom/sansio/Reconnect;
 	public final fun withStableAfter-LRDsOJo (J)Lcom/ditchoom/sansio/Reconnect;
 }
 
@@ -407,6 +412,13 @@ public final class com/ditchoom/sansio/ReconnectDecision {
 public final class com/ditchoom/sansio/ReconnectDecision$Companion {
 	public final fun getGiveUp-Rj_kDHM ()J
 	public final fun retryAt-hkOpTAw (J)J
+}
+
+public final class com/ditchoom/sansio/Redial {
+	public final fun arm (Lcom/ditchoom/sansio/LaneWake;)Z
+	public final fun dialNow ()V
+	public final fun disarm ()V
+	public final fun offline ()V
 }
 
 public final class com/ditchoom/sansio/RungName {
@@ -587,7 +599,12 @@ public final class com/ditchoom/sansio/Submit$Companion {
 
 public abstract interface class com/ditchoom/sansio/Transport {
 	public abstract fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/sansio/Transport$DefaultImpls {
+	public static fun idle-fv4YsJA (Lcom/ditchoom/sansio/Transport;JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/Unretired {

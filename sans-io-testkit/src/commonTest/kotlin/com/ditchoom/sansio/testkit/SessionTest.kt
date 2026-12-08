@@ -37,6 +37,7 @@ import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
+import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.RungName
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -57,7 +58,6 @@ import kotlin.coroutines.startCoroutine
 import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.sansio.Redial
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -195,6 +195,7 @@ class SessionTest {
     ) : Transport {
         val dials = ArrayList<Dial>()
         val dial: Dial get() = dials.last()
+
         fun pending(): Boolean = dials.isNotEmpty() && !dials.last().settled
 
         override suspend fun run(session: Driven): Failure = suspendCoroutine { dials += Dial(session, it, name) }
@@ -803,7 +804,10 @@ class SessionTest {
             assertTrue(at in full / 2..full, "attempt $attempt waited $at of $full")
         }
         assertEquals(ReconnectDecision.GiveUp, decide.decide(Garbled, 1, Nanos(0)))
-        assertTrue(decide.decide(End.Truncated(FrameKind.None, 2, 1), 1, Nanos(0)) != ReconnectDecision.GiveUp, "a cut frame is a dropped link: dial again")
+        assertTrue(
+            decide.decide(End.Truncated(FrameKind.None, 2, 1), 1, Nanos(0)) != ReconnectDecision.GiveUp,
+            "a cut frame is a dropped link: dial again",
+        )
         assertEquals(ReconnectDecision.GiveUp, decide.decide(End.WeFinished, 1, Nanos(0)))
     }
 

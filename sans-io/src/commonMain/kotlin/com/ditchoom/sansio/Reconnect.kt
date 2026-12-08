@@ -70,7 +70,8 @@ public class Reconnect private constructor(
         return Reconnect(decider, dials, per, stableAfter, hintPace, every)
     }
 
-    override fun toString(): String = "Reconnect($decider, $dials dials per $per, stable after $stableAfter, hints paced $hintPace, offline every $offlineEvery)"
+    override fun toString(): String =
+        "Reconnect($decider, $dials dials per $per, stable after $stableAfter, hints paced $hintPace, offline every $offlineEvery)"
 
     public companion object {
         private const val DEFAULT_DIALS = 30
@@ -80,7 +81,8 @@ public class Reconnect private constructor(
         private val DefaultOffline: Duration = 30.seconds
 
         /** [decide] with the default budget (30 dials a minute), a link stable after 10 s, a hinted dial a second at most, and one dial every 30 s while offline. */
-        public fun with(decide: ReconnectDecide): Reconnect = Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable, DefaultHintPace, DefaultOffline)
+        public fun with(decide: ReconnectDecide): Reconnect =
+            Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable, DefaultHintPace, DefaultOffline)
 
         /** Never dials again: the first end is the session's. */
         public val Never: Reconnect = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
