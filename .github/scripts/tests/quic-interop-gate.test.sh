@@ -1291,6 +1291,98 @@ for v in no-early-lost server-dropped-0rtt; do
   expect "a zerortt failure shown as $v is a regression" "$out" "| REGRESSION | our-server | neqo | zerortt | failed | flaky | failed, but not as peer-resent-0rtt-it-declared-lost"
 done
 
+# Run 48163806185. our-server / xquic / handshakeloss: one download of 50 was 758 of 1024 bytes. Our server sent the
+# response with its FIN whole, then each byte again on three PTOs, the simulator cut every copy and the client's
+# acknowledgements, and our server idled out. our-server / quiche / handshakecorruption: the runner's 300 s ended while
+# the stock quiche client was in the closing period of its last connection (its smoothed RTT 9.8 s), every connection of
+# ours having finished with the client. Each fixture is the extractor's evidence for that cell, no key material in it;
+# every negative below changes only what our server did.
+resent="$fx/our-server-xquic-resent-response-unacked.evidence.json"
+closing="$fx/our-server-quiche-client-closing-at-limit.evidence.json"
+signature_cell() { # <name> <fixture> <peer> <test> <python on e, t and c (the first connection)> <row text>
+  rm -rf "$tmp/sc" && mkdir "$tmp/sc"
+  runner "$tmp/sc/our-server__$3.json" "$4:failed"
+  python3 - "$2" "$4" "$5" "$tmp/sc/our-server__$3.evidence.json" <<'PY'
+import json, sys
+e = json.load(open(sys.argv[1]))
+t = e["tests"][sys.argv[2]]
+c = t["connections"][0]
+exec(sys.argv[3])
+json.dump(e, open(sys.argv[4], "w"))
+PY
+  expect "$1" "$(python3 "$script" judge "$here/../../../test-harness/quic-interop/expectations.json" "$tmp/sc")" "$6"
+}
+ok="| flaky (signature) | our-server | xquic | handshakeloss | failed | flaky | peer-never-acked-our-resent-response:"
+bad="| REGRESSION | our-server | xquic | handshakeloss | failed | flaky | failed, but not as any-of"
+signature_cell "the expectation accepts a response resent three times and never acknowledged" "$resent" xquic handshakeloss '' "$ok"
+signature_cell "a server that resent only twice is a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["min_sends_of_unacked"] = 3' "$bad"
+signature_cell "a server that never sent the whole response is a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["sent_whole"] = False' "$bad"
+signature_cell "a server that never finished the stream is a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"] = []' "$bad"
+signature_cell "a server that reset the stream is a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["reset_by_us"] = True' "$bad"
+signature_cell "a server that closed with an error is a regression" "$resent" xquic handshakeloss 'c["local_closes"] = [{"space": "transport", "code": 10}]' "$bad"
+signature_cell "a server that closed, even cleanly, did not idle out" "$resent" xquic handshakeloss 'c["local_closes"] = [{"space": "application", "code": 0}]' "$bad"
+signature_cell "a server whose probe came late is a regression" "$resent" xquic handshakeloss 'c["late_probes"] = 1' "$bad"
+signature_cell "a server whose probe left out a space is a regression" "$resent" xquic handshakeloss 'c["probes_missing_a_space"] = 1' "$bad"
+signature_cell "a client that closed is not one that went silent" "$resent" xquic handshakeloss 'c["peer_closes"] = [{"space": "application", "code": 0}]' "$bad"
+signature_cell "a client that reset a stream is not one that went silent" "$resent" xquic handshakeloss 'c["peer_resets"] = [{"stream_id": 0, "final_size": 0, "our_copies": 4}]' "$bad"
+signature_cell "a connection that ended before our idle timeout is a regression" "$resent" xquic handshakeloss 'c["end_ms"] = c["last_rx_ms"] + 5000' "$bad"
+signature_cell "a truncated qlog proves no absence" "$resent" xquic handshakeloss 'c["qlog_end"] = "truncated"' "$bad"
+other='t["connections"][1]'
+signature_cell "a short file served by a different, healthy-looking connection is a regression" "$resent" xquic handshakeloss 'x = t["connections"][1]; x["our_unacked_streams"] = []; t["requests_served"] = [{"path": "yellow-delighted-skirt", "session": x["qlog"].split("-")[2].split(".")[0]}]' "$bad"
+signature_cell "two short files with one unexplained is a regression" "$resent" xquic handshakeloss 't["runner"]["short_downloads"].append({"file": "other-file", "expected": 1024, "downloaded": 100}); t["runner"]["download_checks_failed"] = 2' "$bad"
+signature_cell "a failed download check that is not a short file is a regression" "$resent" xquic handshakeloss 't["runner"]["download_checks_failed"] = 2' "$bad"
+signature_cell "a short file with no REQUEST line is a regression" "$resent" xquic handshakeloss 't["requests_served"] = []' "$bad"
+signature_cell "a short file with two serving sessions is a regression" "$resent" xquic handshakeloss 't["requests_served"].append({"path": "yellow-delighted-skirt", "session": "0" * 32})' "$bad"
+signature_cell "a response of another size than the file is a regression" "$resent" xquic handshakeloss 't["runner"]["short_downloads"][0]["expected"] = 2000' "$bad"
+signature_cell "bytes past what the client holds that were acknowledged are a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["unacked_ranges"] = [[0, 900]]' "$bad"
+signature_cell "a client that holds more than the unacknowledged range starts at is a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["unacked_ranges"] = [[800, 1024]]' "$bad"
+signature_cell "a download that was not short is not this failure" "$resent" xquic handshakeloss 'del t["runner"]["short_downloads"]' "$bad"
+ok="| flaky (signature) | our-server | quiche | handshakecorruption | failed | flaky | peer-client-was-closing-when-the-runner-stopped:"
+bad="| REGRESSION | our-server | quiche | handshakecorruption | failed | flaky | failed, but not as any-of"
+last='t["connections"][4]'
+signature_cell "the expectation accepts a client still closing when the runner stopped" "$closing" quiche handshakecorruption '' "$ok"
+signature_cell "a server probe later than its PTO is a regression" "$closing" quiche handshakecorruption "$last"'["late_probes"] = 1' "$bad"
+signature_cell "a server probe that left out a space is a regression" "$closing" quiche handshakecorruption "$last"'["probes_missing_a_space"] = 1' "$bad"
+signature_cell "a server that closed with an error is a regression" "$closing" quiche handshakecorruption "$last"'["local_closes"] = [{"space": "transport", "code": 10}]' "$bad"
+signature_cell "a connection the client neither closed nor finished is a regression" "$closing" quiche handshakecorruption 'x = t["connections"][3]; x["peer_finished_connection"] = False; x["peer_closes"] = []' "$bad"
+signature_cell "a client that closed with an error is not done" "$closing" quiche handshakecorruption "$last"'["peer_closes"] = [{"space": "application", "code": 10}]' "$bad"
+signature_cell "a client whose last close never reached us is a regression" "$closing" quiche handshakecorruption "$last"'["peer_closes"] = []' "$bad"
+signature_cell "a client that had finished draining was not what the runner waited for" "$closing" quiche handshakecorruption 't["peer_connections"][-1]["closed"] = True' "$bad"
+signature_cell "a client that sent no close was not closing" "$closing" quiche handshakecorruption 't["peer_connections"][-1]["close_sent"] = False' "$bad"
+signature_cell "an earlier client connection still open is a regression" "$closing" quiche handshakecorruption 't["peer_connections"][0]["closed"] = False' "$bad"
+signature_cell "no time limit is not a runner stop" "$closing" quiche handshakecorruption 'del t["runner"]["time_limit_s"]' "$bad"
+signature_cell "a truncated qlog proves no absence of a late probe" "$closing" quiche handshakecorruption "$last"'["qlog_end"] = "truncated"' "$bad"
+
+# The extractor's new facts, from records and a client log written by hand.
+unacked() { # <python building sent and acked>
+  python3 - "$extract" "$1" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("evidence", sys.argv[1])
+ev = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ev)
+exec(sys.argv[2])
+PY
+}
+expect "a response sent whole, resent twice and never acknowledged" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True), (9, 0, 60, False), (10, 60, 100, True), (11, 0, 60, False), (12, 60, 100, True)]}, set(), set()))')" \
+  "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 100, 'unacked_ranges': [[0, 100]], 'min_sends_of_unacked': 3, 'reset_by_us': False}]"
+expect "the bytes an acknowledged packet carried are not counted" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True), (9, 0, 60, False), (10, 60, 100, True)]}, {9}, {0}))')" \
+  "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 40, 'unacked_ranges': [[60, 100]], 'min_sends_of_unacked': 2, 'reset_by_us': True}]"
+expect "a fully acknowledged stream is not listed" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True)]}, {7}, set()))')" "[]"
+expect "a stream whose FIN was never sent is not listed" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, False)]}, set(), set()))')" "[]"
+expect "a gap in what we sent is not sent whole" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 50, False), (8, 80, 100, True)]}, set(), set())[0]["sent_whole"])')" "False"
+cat >"$tmp/quiche-client.log" <<'LOG'
+[2026-12-08T21:39:44.0Z INFO  quiche_apps::client] connecting to 193.167.100.100:443 from 0.0.0.0:44462 with scid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+[2026-12-08T21:39:44.1Z TRACE quiche] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa tx frm APPLICATION_CLOSE err=0 reason=[6b]
+[2026-12-08T21:39:44.2Z INFO  quiche_apps::client] connection closed, recv=5 sent=13 [local_addr=0.0.0.0:44462 peer_addr=193.167.100.100:443 validation_state=Validated
+[2026-12-08T21:39:45.0Z INFO  quiche_apps::client] connecting to 193.167.100.100:443 from 0.0.0.0:40600 with scid bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+[2026-12-08T21:39:45.1Z TRACE quiche] bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb tx frm APPLICATION_CLOSE err=0 reason=[6b]
+LOG
+expect "the client's connections: the first closed, the last still closing" "$(python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("evidence", sys.argv[1]); ev = importlib.util.module_from_spec(spec); spec.loader.exec_module(ev)
+print(ev.peer_connections(sys.argv[2]))' "$extract" "$tmp/quiche-client.log")" \
+  "[{'port': 44462, 'close_sent': True, 'closed': True}, {'port': 40600, 'close_sent': True, 'closed': False}]"
+
 # keyupdate: the peer's client starts key updates against our server, a non-gating cell until a run measures it
 # (an unproven flaky entry accepts either outcome); as a client our endpoint answers unsupported (quiche never starts
 # an update). The checked-in expectations carry both for every peer.

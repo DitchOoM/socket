@@ -34,8 +34,13 @@ we held their space's keys, with no logged receipt while a later packet of that 
 "ours_sent" counts our datagrams on the tuple over the whole connection. A peer report tied to the tuple (the stock
 quiche client names its local port before it gives up on requests) is "peer_gave_up_requests". "peer_handshake_timeouts"
 lists, for each connection id this connection addressed the lsquic client by whose handshake timer expired in its log,
-how many packets the client says it received on that connection. The runner's "missing_downloads" counts the files it
-found missing. Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
+how many packets the client says it received on that connection. "our_unacked_streams" lists each stream of ours whose FIN we sent and whose bytes no received ACK wholly covered: its final
+size, whether our frames cover every byte, the unacknowledged byte count and the fewest packets that carried any of those
+bytes. "peer_connections" (a server test with the stock quiche client's log) lists that client's connections in start
+order with whether each sent a CLOSE and logged "connection closed" (its draining over); a connection of ours tied to its
+port carries "peer_finished_connection" (the client closed it and did not give up on it). The runner's "missing_downloads" counts the files it
+found missing and its "short_downloads" lists those that arrived partly (file name, expected and downloaded bytes); "requests_served" pairs each
+request path with the session id (the qlog's name) our server printed for it. Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
 with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
 "peer_backend_unanswered" lists the requests a haproxy server's log shows its backend closing with no response.
 Each destination also carries "peer_bytes" and "our_bytes": the UDP payload bytes the server-side capture shows the
@@ -70,6 +75,7 @@ DOWNLOAD_CHECK_FAILED = re.compile(r"Missing files|File size of .* doesn't match
 MISSING_FILES = re.compile(r"Missing files: \[(.*)\]")
 LSQUIC_HANDSHAKE_TIMEOUT = re.compile(r"\[QUIC:([0-9A-Fa-f]+)\] alarmset: ring expired HANDSHAKE alarm")
 LSQUIC_RECEIVED = re.compile(r"\[QUIC:([0-9A-Fa-f]+)\] conn: received (\d+) packets")
+SHORT_DOWNLOAD = re.compile(r"File size of \S*?([^/\s]+) doesn't match\. Original: (\d+) bytes, downloaded: (\d+) bytes")
 SIM_DATAGRAM = re.compile(r"\b(Forwarding|Corrupting|Dropping) \d+ bytes [\d.]+:(\d+) -> ([\d.]+):(\d+)")
 SIM_DROPLIST = re.compile(r"\bDropping packet \d+ \(\d+ bytes\) from ([\d.]+)")
 OUR_ADDRESS = {"client": "193.167.0.100", "server": "193.167.100.100"}
@@ -146,6 +152,52 @@ def contiguous_end(ranges):
     return end
 
 
+APPLICATION_SPACES = ("1RTT", "0RTT")  # one packet number space, which one ACK frame covers
+
+
+def unacked_streams(sent, acked_pns, reset):
+    """Each stream of ours whose FIN we sent and whose bytes a received ACK did not wholly cover, from its STREAM frames
+    {stream_id: [(packet number, start, end, fin)]} and the application packet numbers acknowledged: its final size, whether
+    our frames cover every byte up to it, how many bytes no acknowledged packet carried, the fewest times we sent any of
+    those bytes (a packet carrying a range counts once) and whether we reset it. A stream we never finished is not listed."""
+    out = []
+    for stream_id, frames in sorted(sent.items()):
+        finals = [end for _, _, end, fin in frames if fin]
+        if not finals:
+            continue
+        final = max(finals)
+        covered = [(start, end) for pn, start, end, _ in frames if pn in acked_pns]
+        gaps, at = [], 0
+        for start, end in merged(covered):
+            if start > at:
+                gaps.append((at, start))
+            at = max(at, end)
+        if at < final:
+            gaps.append((at, final))
+        if not gaps:
+            continue
+        out.append({
+            "stream_id": stream_id,
+            "final_size": final,
+            "sent_whole": contiguous_end([(s, e) for _, s, e, _ in frames]) >= final,
+            "unacked_bytes": sum(hi - lo for lo, hi in gaps),
+            "unacked_ranges": [[lo, hi] for lo, hi in gaps],
+            "min_sends_of_unacked": min_sends(frames, gaps),
+            "reset_by_us": stream_id in reset,
+        })
+    return out
+
+
+def min_sends(frames, gaps):
+    """The fewest packets of [frames] (pn, start, end, fin) that carry any one byte inside [gaps]."""
+    cuts = sorted({b for lo, hi in gaps for b in (lo, hi)} | {b for _, s, e, _ in frames for b in (s, e)})
+    counts = []
+    for a, b in zip(cuts, cuts[1:]):
+        if any(lo <= a and b <= hi for lo, hi in gaps):
+            counts.append(len({pn for pn, s, e, _ in frames if s <= a and b <= e}))
+    return min(counts) if counts else 0
+
+
 def connection_facts(path, side):
     facts = {
         "qlog": os.path.basename(path),
@@ -188,6 +240,8 @@ def connection_facts(path, side):
     last_tx = -1.0
     closing = False
     retire_prior_to_sent = 0
+    sent_streams, sent_resets = {}, set()
+    acked_application = set()
     for record in qlog_records(path):
         name = record.get("name", "")
         data = record.get("data") or {}
@@ -220,6 +274,10 @@ def connection_facts(path, side):
                 facts[f"rx_{space}_crypto"] += "crypto" in frames
                 facts[f"rx_{space}_acks"] += "ack" in frames
             for frame in data.get("frames") or []:
+                if frame.get("frame_type") == "ack" and space in APPLICATION_SPACES:
+                    for r in frame.get("acked_ranges") or []:
+                        if r:
+                            acked_application.update(range(int(r[0]), int(r[-1]) + 1))
                 if frame.get("frame_type") == "crypto" and space == "initial":
                     length = int(frame.get("length", (frame.get("raw") or {}).get("payload_length", 0)))
                     offset = int(frame.get("offset", 0))
@@ -263,12 +321,18 @@ def connection_facts(path, side):
             for frame in data.get("frames") or []:
                 if frame.get("frame_type") == "handshake_done":
                     facts.setdefault("handshake_done_sent_ms", at)
+                if frame.get("frame_type") == "reset_stream":
+                    sent_resets.add(int(frame.get("stream_id", 0)))
                 if frame.get("frame_type") == "path_response":
                     facts["path_responses_tx"] += 1
                 if frame.get("frame_type") == "path_challenge":
                     facts["path_challenges_tx"] += 1
                 if frame.get("frame_type") == "stream":
                     stream_id = int(frame.get("stream_id", 0))
+                    if header.get("packet_type") in APPLICATION_SPACES and "packet_number" in header:
+                        start = int(frame.get("offset", 0))
+                        length = int(frame.get("length", (frame.get("raw") or {}).get("payload_length", 0)))
+                        sent_streams.setdefault(stream_id, []).append((int(header["packet_number"]), start, start + length, bool(frame.get("fin"))))
                     first_tx.setdefault(stream_id, at)
                     if frame.get("fin"):
                         fin_sent.add(stream_id)
@@ -309,6 +373,7 @@ def connection_facts(path, side):
                     if stream_id % 4 == remainder:
                         facts["peer_bidi_streams_opened"] = max(facts["peer_bidi_streams_opened"], stream_id // 4 + 1)
     facts["fin_sent_streams"] = len(fin_sent)
+    facts["our_unacked_streams"] = unacked_streams(sent_streams, acked_application, sent_resets)
     # Initial packets we acknowledged that the qlog never shows arriving: a server's qlog opens after the datagram
     # that created the connection was processed, so that datagram's packet appears only in our acknowledgements.
     facts["rx_initial_unlogged"] = len(initial_acked - initial_rx)
@@ -354,6 +419,8 @@ EXPIRY_TO_PROBE_MS = 10.0
 PTO_TOLERANCE, PTO_SLACK_MS = 1.1, 50.0
 DEFAULT_MAX_ACK_DELAY_MS = 25.0  # RFC 9000 §18.2
 NOT_ACK_ELICITING = {"ack", "padding", "connection_close"}
+QUICHE_CLIENT_CONNECTING = re.compile(r"connecting to \S+ from \S+:(\d+) with scid ([0-9a-f]+)")
+QUICHE_CLIENT_CLOSE_SENT = re.compile(r"\b([0-9a-f]{20,}) tx frm (?:APPLICATION|CONNECTION)_CLOSE\b")
 QUICHE_CLIENT_CLOSED = re.compile(r"connection closed, .*local_addr=[^ ]*:(\d+) ")
 
 
@@ -741,6 +808,43 @@ def merged(ranges):
     return out
 
 
+def peer_connections(log_txt):
+    """The stock quiche client's connections in the order it started them, from its log: each one's local port, whether
+    it sent a CLOSE frame and whether it logged "connection closed" (its draining period over)."""
+    out, by_scid = [], {}
+    if os.path.exists(log_txt):
+        with open(log_txt, errors="replace") as f:
+            for line in f:
+                m = QUICHE_CLIENT_CONNECTING.search(line)
+                if m:
+                    by_scid[m.group(2)] = {"port": int(m.group(1)), "close_sent": False, "closed": False}
+                    out.append(by_scid[m.group(2)])
+                    continue
+                m = QUICHE_CLIENT_CLOSE_SENT.search(line)
+                if m and m.group(1) in by_scid:
+                    by_scid[m.group(1)]["close_sent"] = True
+                m = QUICHE_CLIENT_CLOSED.search(line)
+                if m:
+                    port = int(m.group(1))
+                    for c in reversed(out):
+                        if c["port"] == port:
+                            c["closed"] = True
+                            break
+    return out
+
+
+def requests_served(output_txt):
+    """[{"path", "session"}] our server printed for each request (REQUEST session=<qlog id> path=/<file>), once each."""
+    seen = []
+    if os.path.exists(output_txt):
+        with open(output_txt, errors="replace") as f:
+            for line in f:
+                m = OUR_SERVER_REQUEST.search(line)
+                if m and {"path": m.group(2).lstrip("/"), "session": m.group(1)} not in seen:
+                    seen.append({"path": m.group(2).lstrip("/"), "session": m.group(1)})
+    return seen
+
+
 def peer_gave_up_by_port(log_txt):
     """{client port: requests the stock quiche client gave up on after its idle timeout} from its log, which names
     the connection's local port in the line before."""
@@ -897,6 +1001,11 @@ def runner_output(output_txt, side):
                     runner["download_checks_passed"] = runner.get("download_checks_passed", 0) + 1
                 if DOWNLOAD_CHECK_FAILED.search(line):
                     runner["download_checks_failed"] = runner.get("download_checks_failed", 0) + 1
+                m = SHORT_DOWNLOAD.search(line)
+                if m and 0 < int(m.group(3)) < int(m.group(2)):
+                    runner.setdefault("short_downloads", []).append(
+                        {"file": m.group(1), "expected": int(m.group(2)), "downloaded": int(m.group(3))}
+                    )
                 if ONE_RTT_OVERRUN.search(line):
                     runner["one_rtt_overrun"] = True
                 if EMPTY_DOWNLOAD.search(line):
@@ -1057,7 +1166,7 @@ def peer_stateless_resets(records, side, captures):
     return {"datagrams": len(seqs), "id_seqs": sorted(set(seqs))}
 
 
-def timer_and_wire(path, side, captures, gave_up, handshake_timeouts):
+def timer_and_wire(path, side, captures, gave_up, handshake_timeouts, peer_connections=()):
     """connection_facts plus what our retransmission timer did after our last receipt, the peer's handshake timeouts
     on the connection ids we addressed it by and, when the captures show the connection's 4-tuple, its wire record
     and the peer's report on it."""
@@ -1074,6 +1183,9 @@ def timer_and_wire(path, side, captures, gave_up, handshake_timeouts):
     if wire is not None:
         facts["wire"] = wire
         facts["peer_gave_up_requests"] = gave_up[wire["port"]]
+        theirs = [p for p in peer_connections if p["port"] == wire["port"]]
+        if theirs:
+            facts["peer_finished_connection"] = theirs[-1]["closed"] and gave_up[wire["port"]] == 0
     return facts
 
 
@@ -1107,7 +1219,8 @@ def evidence(logs, direction, peer):
         captures = {s: read_capture(os.path.join(test_dir, "sim", CAPTURE[s])) for s in CAPTURE}
         gave_up = peer_gave_up_by_port(os.path.join(test_dir, "client", "log.txt")) if side == "server" else collections.Counter()
         handshake_timeouts = peer_handshake_timeouts(os.path.join(test_dir, "client" if side == "server" else "server"))
-        connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts) for q in qlogs]
+        theirs = peer_connections(os.path.join(test_dir, "client", "log.txt")) if side == "server" else []
+        connections = [timer_and_wire(os.path.join(qlog_dir, q), side, captures, gave_up, handshake_timeouts, theirs) for q in qlogs]
         tokens = {t: s for q in qlogs for t, s in peer_reset_tokens(qlog_records(os.path.join(qlog_dir, q))).items()}
         unanswered = peer_idle_timeouts(
             os.path.join(test_dir, "client" if side == "server" else "server", "log.txt"), os.path.join(test_dir, "output.txt")
@@ -1126,6 +1239,8 @@ def evidence(logs, direction, peer):
             "sim_from_peer": from_peer,
             "sim_droplist_from_peer": droplist_from_peer,
             "peer_unanswered_requests": unanswered,
+            "peer_connections": theirs,
+            "requests_served": requests_served(os.path.join(test_dir, "output.txt")) if side == "server" else [],
             "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
         }

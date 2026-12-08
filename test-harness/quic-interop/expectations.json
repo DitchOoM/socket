@@ -1357,7 +1357,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer and simulator: the stock quiche client sends its request 30 s after our HANDSHAKE_DONE (its own unreset backoff) and idles out with our answer in flight (run 43609318908); or every datagram we send it is corrupted, so its ClientHello's second packet is never re-sent (run 43612995827); or every copy of its Finished is corrupted while half its probes go to 1-RTT packets our server cannot read before the Finished (run 43680120243); or only part of its two-packet ClientHello ever arrives (run 43687068929); or it acknowledges our flight and its Finished never arrives (run 43687046353); or the simulator corrupts every one of our answer's copies, which our server sends at the pace RFC 9002 gives it after a handshake that lost packets (smoothed RTT 1.7 s, PTO 7 s then 14 s: three probes in the client's 30 s), and the client, which sends nothing while it waits, idles out (run 43947308066)",
+          "why": "peer and simulator: the stock quiche client sends its request 30 s after our HANDSHAKE_DONE (its own unreset backoff) and idles out with our answer in flight (run 43609318908); or every datagram we send it is corrupted, so its ClientHello's second packet is never re-sent (run 43612995827); or every copy of its Finished is corrupted while half its probes go to 1-RTT packets our server cannot read before the Finished (run 43680120243); or only part of its two-packet ClientHello ever arrives (run 43687068929); or it acknowledges our flight and its Finished never arrives (run 43687046353); or the simulator corrupts every one of our answer's copies, which our server sends at the pace RFC 9002 gives it after a handshake that lost packets (smoothed RTT 1.7 s, PTO 7 s then 14 s: three probes in the client's 30 s), and the client, which sends nothing while it waits, idles out (run 43947308066); or the client's last connection sat in its own closing period when the runner stopped at 300 s: its handshake lost a flight, so our first RTT sample was 15.6 s and our PTO 55 s, the simulator corrupted our first two answer packets, the client got the whole response after 107 s (its latest RTT sample 54.9 s, smoothed 9.8 s, so its closing period is three PTOs of about 77 s), and every connection of ours that received a request ended with the client's NO_ERROR close or the client's own log closing it, none with a probe of ours later than its PTO (run 48163806185)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -1384,6 +1384,9 @@
                 "kind": "peer-idled-out-while-we-probed",
                 "min_probes": 3,
                 "min_lost": 5
+              },
+              {
+                "kind": "peer-client-was-closing-when-the-runner-stopped"
               }
             ]
           }
@@ -1606,7 +1609,7 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743); or the xquic client sends its request 1.2 s after acknowledging our HANDSHAKE_DONE, all three copies (the last two 10.7 s later) are lost, it sends nothing more for 30 s and then exits 0 with that download empty, while our server, with everything of its own acknowledged, idles out (run 44700038452)",
+          "why": "peer: the xquic client waits about 10 s on each stream-close and draining timer, so 50 connections outlast the runner's 300 s while our server answers each request in milliseconds (run 43553738743); or the xquic client sends its request 1.2 s after acknowledging our HANDSHAKE_DONE, all three copies (the last two 10.7 s later) are lost, it sends nothing more for 30 s and then exits 0 with that download empty, while our server, with everything of its own acknowledged, idles out (run 44700038452); or the simulator drops the copy of one download's last 266 bytes in our response of 1024 bytes with its FIN, and each of three resends of them on our PTOs (3.1, 7.2 and 15.4 s after), and the two datagrams the client sends after that, so the client holds 758 bytes, sends nothing for 30 s and exits 0 with that download short, while our server, with every probe on time and no close or reset of its own, idles out (run 48163806185)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -1618,6 +1621,11 @@
                 "kind": "peer-move-never-reached-us",
                 "idle_s": 30,
                 "ended_by": "our-idle-timeout"
+              },
+              {
+                "kind": "peer-never-acked-our-resent-response",
+                "min_resends": 3,
+                "idle_s": 30
               }
             ]
           }
