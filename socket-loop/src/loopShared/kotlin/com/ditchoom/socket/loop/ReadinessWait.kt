@@ -1,6 +1,6 @@
 package com.ditchoom.socket.loop
 
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.atomics.AtomicReference
 
 /** How a readiness wait ended. */
 @InternalSocketLoopApi
@@ -58,13 +58,13 @@ class ReadinessWait<W : Any>(
 ) {
     private val state = AtomicReference<WaitState<W>>(WaitState.Idle)
 
-    val now: WaitState<W> get() = state.get()
+    val now: WaitState<W> get() = state.load()
 
     /** Caller: [waiter] starts waiting, unless the side is shut or another waiter already waits. */
     fun begin(waiter: W): Began {
         val waiting = WaitState.Waiting(waiter)
         while (true) {
-            when (val seen = state.get()) {
+            when (val seen = state.load()) {
                 WaitState.Idle -> if (state.compareAndSet(seen, waiting)) return Began.MustArm
                 WaitState.Abandoned -> if (state.compareAndSet(seen, waiting)) return Began.Armed
                 WaitState.Shut -> return Began.Shut
@@ -75,14 +75,14 @@ class ReadinessWait<W : Any>(
 
     /** Any thread: [waiter] gave up. Its interest stays armed for the next wait. */
     fun abandon(waiter: W) {
-        val seen = state.get()
+        val seen = state.load()
         if (seen is WaitState.Waiting && seen.waiter === waiter) state.compareAndSet(seen, WaitState.Abandoned)
     }
 
     /** Loop: the channel is ready for this side. The side is idle afterwards, and its interest must be dropped. */
     fun ready() {
         while (true) {
-            when (val seen = state.get()) {
+            when (val seen = state.load()) {
                 is WaitState.Waiting ->
                     if (state.compareAndSet(seen, WaitState.Idle)) {
                         wake(seen.waiter, Readiness.Ready)
@@ -96,7 +96,7 @@ class ReadinessWait<W : Any>(
 
     /** Any thread, idempotent: every wait, now and later, ends [Readiness.Closed]. */
     fun shut() {
-        val seen = state.getAndSet(WaitState.Shut)
+        val seen = state.exchange(WaitState.Shut)
         if (seen is WaitState.Waiting) wake(seen.waiter, Readiness.Closed)
     }
 }

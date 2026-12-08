@@ -104,6 +104,14 @@ public final class com/ditchoom/socket/loop/DeadlineQueue$Inbox$End : com/ditcho
 	public static final field INSTANCE Lcom/ditchoom/socket/loop/DeadlineQueue$Inbox$End;
 }
 
+public final class com/ditchoom/socket/loop/DescriptorGate {
+	public fun <init> ()V
+	public final fun close ()Z
+	public final fun enter ()Z
+	public final fun isOpen ()Z
+	public final fun leave ()Z
+}
+
 public final class com/ditchoom/socket/loop/HeapSlot {
 	public static final field Companion Lcom/ditchoom/socket/loop/HeapSlot$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/loop/HeapSlot;
@@ -574,11 +582,15 @@ public final class com/ditchoom/socket/loop/edge/ConcurrentWait : java/lang/Ille
 }
 
 public final class com/ditchoom/socket/loop/edge/ReadinessSeat : com/ditchoom/socket/loop/ChannelSeat {
-	public fun <init> (Ljava/nio/channels/SelectableChannel;Lcom/ditchoom/socket/loop/ChannelLoop;Lkotlin/jvm/functions/Function1;)V
+	public fun <init> (Lcom/ditchoom/socket/loop/SocketRef;ILcom/ditchoom/socket/loop/ChannelLoop;Lkotlin/jvm/functions/Function1;)V
 	public final fun awaitIncoming (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitWritable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
 	public fun loopStopped (Lcom/ditchoom/socket/loop/LoopStopped;)V
 	public fun ready (I)V
+}
+
+public final class com/ditchoom/socket/loop/edge/ReadinessSeat_jvmKt {
+	public static final fun ReadinessSeat (Ljava/nio/channels/SelectableChannel;Lcom/ditchoom/socket/loop/ChannelLoop;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/socket/loop/edge/ReadinessSeat;
 }
 

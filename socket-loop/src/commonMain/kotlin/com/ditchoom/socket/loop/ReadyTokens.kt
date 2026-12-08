@@ -36,4 +36,9 @@ class ReadyTokens(
         tokens[filled] = token
         ops[filled++] = ready
     }
+
+    /** Drops what was found for [token], whose socket left: whoever is given the token next was not found ready. */
+    internal fun forget(token: Int) {
+        for (i in 0 until filled) if (tokens[i] == token) ops[i] = 0
+    }
 }

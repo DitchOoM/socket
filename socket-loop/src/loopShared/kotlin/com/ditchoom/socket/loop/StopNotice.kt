@@ -1,6 +1,6 @@
 package com.ditchoom.socket.loop
 
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.atomics.AtomicReference
 
 /** Whether a seat's owner has heard that its loop stopped. */
 private enum class Heard { Not, Stopped }

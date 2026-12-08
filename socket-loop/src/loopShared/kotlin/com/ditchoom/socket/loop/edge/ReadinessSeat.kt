@@ -6,6 +6,7 @@ import com.ditchoom.socket.loop.ChannelSeat
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
+import com.ditchoom.socket.loop.Ops
 import com.ditchoom.socket.loop.Readiness
 import com.ditchoom.socket.loop.ReadinessWait
 import com.ditchoom.socket.loop.SeatKey
@@ -16,8 +17,6 @@ import com.ditchoom.socket.loop.resumeOffThisThread
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.nio.channels.SelectableChannel
-import java.nio.channels.SelectionKey
 
 /** A second wait began on a side while one already waited: each side has one waiter at a time. */
 @InternalSocketLoopApi
@@ -41,17 +40,16 @@ private enum class Job { ArmIncoming, ArmWrite, Detach }
  * A channel's place on a [ChannelLoop] for callers that do their own I/O: the caller reads, accepts or writes on its
  * own thread, and only when the channel has nothing incoming or no room does it wait here, for the loop to see the
  * channel ready. The loop owns the key and its interest; each side asks for interest with a reused task, queued at most
- * once (see [ReadinessWait]). [onLoopStopped] is told once when the loop dies under the channel, before any wait ends Closed. The incoming side waits for `OP_ACCEPT` on a listener and `OP_READ` otherwise.
+ * once (see [ReadinessWait]). [onLoopStopped] is told once when the loop dies under the channel, before any wait ends
+ * Closed. The incoming side waits for [incomingOp]: [Ops.ACCEPT] on a listener, [Ops.READ] otherwise.
  */
 @InternalSocketLoopApi
 class ReadinessSeat(
-    private val channel: SelectableChannel,
+    private val socket: SocketRef,
+    private val incomingOp: Int,
     private val loop: ChannelLoop,
     private val onLoopStopped: (LoopStopped) -> Unit,
 ) : ChannelSeat {
-    private val incomingOp = channel.validOps() and (SelectionKey.OP_ACCEPT or SelectionKey.OP_READ)
-
-    private val socket = SocketRef(channel)
     private var key: Key = Key.Unregistered
     private var interest = 0
     private val reads = ReadinessWait(::wake)
@@ -101,8 +99,8 @@ class ReadinessSeat(
             drop(incomingOp)
             reads.ready()
         }
-        if (ops and SelectionKey.OP_WRITE != 0) {
-            drop(SelectionKey.OP_WRITE)
+        if (ops and Ops.WRITE != 0) {
+            drop(Ops.WRITE)
             writes.ready()
         }
     }
@@ -157,7 +155,7 @@ class ReadinessSeat(
     private fun run(job: Job) {
         when (job) {
             Job.ArmIncoming -> want(incomingOp)
-            Job.ArmWrite -> want(SelectionKey.OP_WRITE)
+            Job.ArmWrite -> want(Ops.WRITE)
             Job.Detach -> detach()
         }
     }

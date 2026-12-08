@@ -10,6 +10,30 @@ open annotation class com.ditchoom.socket.loop/InternalSocketLoopApi : kotlin/An
     constructor <init>() // com.ditchoom.socket.loop/InternalSocketLoopApi.<init>|<init>(){}[0]
 }
 
+final enum class com.ditchoom.socket.loop/Began : kotlin/Enum<com.ditchoom.socket.loop/Began> { // com.ditchoom.socket.loop/Began|null[0]
+    enum entry Armed // com.ditchoom.socket.loop/Began.Armed|null[0]
+    enum entry Busy // com.ditchoom.socket.loop/Began.Busy|null[0]
+    enum entry MustArm // com.ditchoom.socket.loop/Began.MustArm|null[0]
+    enum entry Shut // com.ditchoom.socket.loop/Began.Shut|null[0]
+
+    final val entries // com.ditchoom.socket.loop/Began.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.loop/Began> // com.ditchoom.socket.loop/Began.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.loop/Began // com.ditchoom.socket.loop/Began.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.loop/Began> // com.ditchoom.socket.loop/Began.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.socket.loop/Readiness : kotlin/Enum<com.ditchoom.socket.loop/Readiness> { // com.ditchoom.socket.loop/Readiness|null[0]
+    enum entry Closed // com.ditchoom.socket.loop/Readiness.Closed|null[0]
+    enum entry Ready // com.ditchoom.socket.loop/Readiness.Ready|null[0]
+
+    final val entries // com.ditchoom.socket.loop/Readiness.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.loop/Readiness> // com.ditchoom.socket.loop/Readiness.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket.loop/Readiness // com.ditchoom.socket.loop/Readiness.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket.loop/Readiness> // com.ditchoom.socket.loop/Readiness.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.socket.loop/SelectedKeys : kotlin/Enum<com.ditchoom.socket.loop/SelectedKeys> { // com.ditchoom.socket.loop/SelectedKeys|null[0]
     enum entry ByConsumer // com.ditchoom.socket.loop/SelectedKeys.ByConsumer|null[0]
     enum entry BySet // com.ditchoom.socket.loop/SelectedKeys.BySet|null[0]
@@ -104,6 +128,33 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.loop/Pushed { // com.
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.loop/Pushed.Open.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.loop/Pushed.Open.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.loop/Pushed.Open.toString|toString(){}[0]
+    }
+}
+
+sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.loop/WaitState { // com.ditchoom.socket.loop/WaitState|null[0]
+    final class <#A1: kotlin/Any?> Waiting : com.ditchoom.socket.loop/WaitState<#A1> { // com.ditchoom.socket.loop/WaitState.Waiting|null[0]
+        constructor <init>(#A1) // com.ditchoom.socket.loop/WaitState.Waiting.<init>|<init>(1:0){}[0]
+
+        final val waiter // com.ditchoom.socket.loop/WaitState.Waiting.waiter|{}waiter[0]
+            final fun <get-waiter>(): #A1 // com.ditchoom.socket.loop/WaitState.Waiting.waiter.<get-waiter>|<get-waiter>(){}[0]
+    }
+
+    final object Abandoned : com.ditchoom.socket.loop/WaitState<kotlin/Nothing> { // com.ditchoom.socket.loop/WaitState.Abandoned|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.loop/WaitState.Abandoned.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.loop/WaitState.Abandoned.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.loop/WaitState.Abandoned.toString|toString(){}[0]
+    }
+
+    final object Idle : com.ditchoom.socket.loop/WaitState<kotlin/Nothing> { // com.ditchoom.socket.loop/WaitState.Idle|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.loop/WaitState.Idle.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.loop/WaitState.Idle.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.loop/WaitState.Idle.toString|toString(){}[0]
+    }
+
+    final object Shut : com.ditchoom.socket.loop/WaitState<kotlin/Nothing> { // com.ditchoom.socket.loop/WaitState.Shut|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.loop/WaitState.Shut.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.loop/WaitState.Shut.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.loop/WaitState.Shut.toString|toString(){}[0]
     }
 }
 
@@ -216,11 +267,48 @@ final class <#A: com.ditchoom.socket.loop/InboxItem<#A>, #B: kotlin/Any?> com.di
     final fun shut(#B, kotlin/Function1<#A, kotlin/Unit>): kotlin/Int // com.ditchoom.socket.loop/WorkInbox.shut|shut(1:1;kotlin.Function1<1:0,kotlin.Unit>){}[0]
 }
 
+final class <#A: kotlin/Any> com.ditchoom.socket.loop/ReadinessWait { // com.ditchoom.socket.loop/ReadinessWait|null[0]
+    constructor <init>(kotlin/Function2<#A, com.ditchoom.socket.loop/Readiness, kotlin/Unit>) // com.ditchoom.socket.loop/ReadinessWait.<init>|<init>(kotlin.Function2<1:0,com.ditchoom.socket.loop.Readiness,kotlin.Unit>){}[0]
+
+    final val now // com.ditchoom.socket.loop/ReadinessWait.now|{}now[0]
+        final fun <get-now>(): com.ditchoom.socket.loop/WaitState<#A> // com.ditchoom.socket.loop/ReadinessWait.now.<get-now>|<get-now>(){}[0]
+
+    final fun abandon(#A) // com.ditchoom.socket.loop/ReadinessWait.abandon|abandon(1:0){}[0]
+    final fun begin(#A): com.ditchoom.socket.loop/Began // com.ditchoom.socket.loop/ReadinessWait.begin|begin(1:0){}[0]
+    final fun ready() // com.ditchoom.socket.loop/ReadinessWait.ready|ready(){}[0]
+    final fun shut() // com.ditchoom.socket.loop/ReadinessWait.shut|shut(){}[0]
+}
+
 final class <#A: out kotlin/Any?> com.ditchoom.socket.loop/Shut : com.ditchoom.socket.loop/InboxLink<kotlin/Nothing>, com.ditchoom.socket.loop/Pushed<#A> { // com.ditchoom.socket.loop/Shut|null[0]
     constructor <init>(#A) // com.ditchoom.socket.loop/Shut.<init>|<init>(1:0){}[0]
 
     final val end // com.ditchoom.socket.loop/Shut.end|{}end[0]
         final fun <get-end>(): #A // com.ditchoom.socket.loop/Shut.end.<get-end>|<get-end>(){}[0]
+}
+
+final class com.ditchoom.socket.loop.edge/ConcurrentWait : kotlin/IllegalStateException { // com.ditchoom.socket.loop.edge/ConcurrentWait|null[0]
+    constructor <init>() // com.ditchoom.socket.loop.edge/ConcurrentWait.<init>|<init>(){}[0]
+}
+
+final class com.ditchoom.socket.loop.edge/PollRefused : kotlin/IllegalStateException { // com.ditchoom.socket.loop.edge/PollRefused|null[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.socket.loop.edge/PollRefused.<init>|<init>(kotlin.Int){}[0]
+
+    final val errno // com.ditchoom.socket.loop.edge/PollRefused.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.socket.loop.edge/PollRefused.errno.<get-errno>|<get-errno>(){}[0]
+}
+
+final class com.ditchoom.socket.loop.edge/ReadinessSeat : com.ditchoom.socket.loop/ChannelSeat { // com.ditchoom.socket.loop.edge/ReadinessSeat|null[0]
+    constructor <init>(com.ditchoom.socket.loop/SocketRef, kotlin/Int, com.ditchoom.socket.loop/ChannelLoop, kotlin/Function1<com.ditchoom.socket.loop/LoopStopped, kotlin/Unit>) // com.ditchoom.socket.loop.edge/ReadinessSeat.<init>|<init>(com.ditchoom.socket.loop.SocketRef;kotlin.Int;com.ditchoom.socket.loop.ChannelLoop;kotlin.Function1<com.ditchoom.socket.loop.LoopStopped,kotlin.Unit>){}[0]
+
+    final fun close() // com.ditchoom.socket.loop.edge/ReadinessSeat.close|close(){}[0]
+    final fun loopStopped(com.ditchoom.socket.loop/LoopStopped) // com.ditchoom.socket.loop.edge/ReadinessSeat.loopStopped|loopStopped(com.ditchoom.socket.loop.LoopStopped){}[0]
+    final fun ready(kotlin/Int) // com.ditchoom.socket.loop.edge/ReadinessSeat.ready|ready(kotlin.Int){}[0]
+    final suspend fun awaitIncoming(): com.ditchoom.socket.loop/Readiness // com.ditchoom.socket.loop.edge/ReadinessSeat.awaitIncoming|awaitIncoming(){}[0]
+    final suspend fun awaitWritable(): com.ditchoom.socket.loop/Readiness // com.ditchoom.socket.loop.edge/ReadinessSeat.awaitWritable|awaitWritable(){}[0]
+}
+
+final class com.ditchoom.socket.loop.edge/SeatedClosed : kotlin/IllegalStateException { // com.ditchoom.socket.loop.edge/SeatedClosed|null[0]
+    constructor <init>() // com.ditchoom.socket.loop.edge/SeatedClosed.<init>|<init>(){}[0]
 }
 
 final class com.ditchoom.socket.loop/ChannelLoop : kotlinx.coroutines/Runnable { // com.ditchoom.socket.loop/ChannelLoop|null[0]
@@ -290,6 +378,17 @@ final class com.ditchoom.socket.loop/DeadlineQueue { // com.ditchoom.socket.loop
         final const val STALE_HORIZON_NANOS // com.ditchoom.socket.loop/DeadlineQueue.Companion.STALE_HORIZON_NANOS|{}STALE_HORIZON_NANOS[0]
             final fun <get-STALE_HORIZON_NANOS>(): kotlin/Long // com.ditchoom.socket.loop/DeadlineQueue.Companion.STALE_HORIZON_NANOS.<get-STALE_HORIZON_NANOS>|<get-STALE_HORIZON_NANOS>(){}[0]
     }
+}
+
+final class com.ditchoom.socket.loop/DescriptorGate { // com.ditchoom.socket.loop/DescriptorGate|null[0]
+    constructor <init>() // com.ditchoom.socket.loop/DescriptorGate.<init>|<init>(){}[0]
+
+    final val isOpen // com.ditchoom.socket.loop/DescriptorGate.isOpen|{}isOpen[0]
+        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+
+    final fun close(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.close|close(){}[0]
+    final fun enter(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.enter|enter(){}[0]
+    final fun leave(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.leave|leave(){}[0]
 }
 
 final class com.ditchoom.socket.loop/LatenessCell { // com.ditchoom.socket.loop/LatenessCell|null[0]
@@ -365,8 +464,6 @@ final class com.ditchoom.socket.loop/Rearmables { // com.ditchoom.socket.loop/Re
 }
 
 final class com.ditchoom.socket.loop/SeatKey { // com.ditchoom.socket.loop/SeatKey|null[0]
-    constructor <init>() // com.ditchoom.socket.loop/SeatKey.<init>|<init>(){}[0]
-
     final val isValid // com.ditchoom.socket.loop/SeatKey.isValid|{}isValid[0]
         final fun <get-isValid>(): kotlin/Boolean // com.ditchoom.socket.loop/SeatKey.isValid.<get-isValid>|<get-isValid>(){}[0]
 
@@ -389,7 +486,7 @@ final class com.ditchoom.socket.loop/SeatPoller : com.ditchoom.socket.loop/Polle
 }
 
 final class com.ditchoom.socket.loop/SocketRef { // com.ditchoom.socket.loop/SocketRef|null[0]
-    constructor <init>(kotlin/Function0<com.ditchoom.socket.loop/PollHandle>) // com.ditchoom.socket.loop/SocketRef.<init>|<init>(kotlin.Function0<com.ditchoom.socket.loop.PollHandle>){}[0]
+    constructor <init>(kotlin/Function0<kotlin/Unit> = ..., kotlin/Function0<com.ditchoom.socket.loop/PollHandle>) // com.ditchoom.socket.loop/SocketRef.<init>|<init>(kotlin.Function0<kotlin.Unit>;kotlin.Function0<com.ditchoom.socket.loop.PollHandle>){}[0]
 
     final fun handle(): com.ditchoom.socket.loop/PollHandle // com.ditchoom.socket.loop/SocketRef.handle|handle(){}[0]
 }
@@ -482,7 +579,6 @@ final object com.ditchoom.socket.loop/Ops { // com.ditchoom.socket.loop/Ops|null
 final fun (com.ditchoom.socket.loop/Nanos).com.ditchoom.socket.loop/since(com.ditchoom.socket.loop/Nanos): com.ditchoom.socket.loop/Span // com.ditchoom.socket.loop/since|since@com.ditchoom.socket.loop.Nanos(com.ditchoom.socket.loop.Nanos){}[0]
 final fun (com.ditchoom.socket.loop/SocketRef).com.ditchoom.socket.loop/pollHandle(): com.ditchoom.socket.loop/PollHandle // com.ditchoom.socket.loop/pollHandle|pollHandle@com.ditchoom.socket.loop.SocketRef(){}[0]
 final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.socket.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.socket.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
-final fun com.ditchoom.socket.loop.edge/epollNotWritten(): kotlin/Nothing // com.ditchoom.socket.loop.edge/epollNotWritten|epollNotWritten(){}[0]
 final fun com.ditchoom.socket.loop/hostProcessors(): kotlin/Int // com.ditchoom.socket.loop/hostProcessors|hostProcessors(){}[0]
 final fun com.ditchoom.socket.loop/hostSetting(kotlin/String): com.ditchoom.socket.loop/HostSetting // com.ditchoom.socket.loop/hostSetting|hostSetting(kotlin.String){}[0]
 final fun com.ditchoom.socket.loop/monotonicNanos(): kotlin/Long // com.ditchoom.socket.loop/monotonicNanos|monotonicNanos(){}[0]

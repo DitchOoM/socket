@@ -118,6 +118,8 @@ class ChannelLoop internal constructor(
         // seat is in place, because only this thread selects.
         val key = poller.seat(socket, ops, token)
         freeCount--
+        // The token's last holder may have left in this pass, ready: that readiness is not this seat's.
+        ready.forget(token)
         seats[token] = Slot.Held(seat)
         return key
     }
@@ -164,11 +166,12 @@ class ChannelLoop internal constructor(
         port.endSleep()
         for (i in 0 until ready.count) {
             when (val slot = seats[ready.tokenAt(i)]) {
-                is Slot.Held -> slot.seat.ready(ready.opsAt(i))
+                is Slot.Held -> if (ready.opsAt(i) != 0) slot.seat.ready(ready.opsAt(i))
                 // Vacated earlier in this pass: its key was cancelled, and the next select drops it.
                 Slot.Vacant -> Unit
             }
         }
+        ready.clear()
     }
 
     /** Every seat is told, every task still queued is handed back, and the selector closes, whatever throws on the way. */

@@ -6,6 +6,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Runnable
 import platform.posix.CLOCK_MONOTONIC
 import platform.posix._SC_NPROCESSORS_ONLN
@@ -13,86 +14,40 @@ import platform.posix.clock_gettime
 import platform.posix.getenv
 import platform.posix.sysconf
 import platform.posix.timespec
-import kotlinx.cinterop.toKString
-import com.ditchoom.socket.loop.edge.epollNotWritten
+import kotlin.concurrent.Volatile
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
-
-/** An epoll descriptor's registration. Not written yet: the epoll loop is the next step on this seam. */
-@InternalSocketLoopApi
-actual class SeatKey {
-    actual val isValid: Boolean get() = epollNotWritten()
-
-    actual var interest: Int
-        get() = epollNotWritten()
-        set(@Suppress("UNUSED_PARAMETER") value) {
-            epollNotWritten()
-        }
-}
-
-/** Not written yet: epoll (`epoll_create1`, `epoll_ctl`, `epoll_wait`, an eventfd for [wake]). */
-@InternalSocketLoopApi
-actual class SeatPoller : Poller {
-    actual fun seat(
-        socket: SocketRef,
-        ops: Int,
-        token: Int,
-    ): SeatKey = epollNotWritten()
-
-    actual fun unseat(key: SeatKey): Int = epollNotWritten()
-
-    actual override fun add(
-        socket: SocketRef,
-        token: Int,
-    ) {
-        epollNotWritten()
-    }
-
-    actual override fun remove(token: Int) {
-        epollNotWritten()
-    }
-
-    actual override fun interest(
-        token: Int,
-        write: WriteInterest,
-    ) {
-        epollNotWritten()
-    }
-
-    actual override fun await(
-        until: NextDue,
-        ready: ReadyTokens,
-        now: Nanos,
-    ): WakeCause = epollNotWritten()
-
-    actual override fun wake() {
-        epollNotWritten()
-    }
-
-    actual override fun close() {
-        epollNotWritten()
-    }
-}
 
 @InternalSocketLoopApi
 actual fun newSeatPoller(): SeatPoller = SeatPoller()
 
-/** A worker is a platform thread of its own; the loop blocks only in its poller, so nothing else shares it. */
+/** A worker is a platform thread of its own, made by [start]; the loop blocks only in its poller, so nothing else shares it. */
 @InternalSocketLoopApi
 actual class LoopThread actual constructor(
-    name: String,
+    private val name: String,
     private val body: Runnable,
 ) {
-    private val worker = Worker.start(name = name)
+    private sealed interface Started {
+        data object No : Started
+
+        class On(
+            val worker: Worker,
+        ) : Started
+    }
+
+    @Volatile
+    private var started: Started = Started.No
 
     actual fun start() {
+        val worker = Worker.start(name = name)
+        started = Started.On(worker)
         worker.executeAfter(0L) {
             body.run()
             worker.requestTermination(processScheduledJobs = false)
         }
     }
 
-    actual val isCurrent: Boolean get() = Worker.current == worker
+    actual val isCurrent: Boolean get() = started.let { it is Started.On && Worker.current == it.worker }
 }
 
 @InternalSocketLoopApi

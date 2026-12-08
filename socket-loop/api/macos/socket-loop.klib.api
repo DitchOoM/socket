@@ -215,6 +215,17 @@ final class com.ditchoom.socket.loop/DeadlineQueue { // com.ditchoom.socket.loop
     }
 }
 
+final class com.ditchoom.socket.loop/DescriptorGate { // com.ditchoom.socket.loop/DescriptorGate|null[0]
+    constructor <init>() // com.ditchoom.socket.loop/DescriptorGate.<init>|<init>(){}[0]
+
+    final val isOpen // com.ditchoom.socket.loop/DescriptorGate.isOpen|{}isOpen[0]
+        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+
+    final fun close(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.close|close(){}[0]
+    final fun enter(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.enter|enter(){}[0]
+    final fun leave(): kotlin/Boolean // com.ditchoom.socket.loop/DescriptorGate.leave|leave(){}[0]
+}
+
 final class com.ditchoom.socket.loop/LatenessCell { // com.ditchoom.socket.loop/LatenessCell|null[0]
     constructor <init>() // com.ditchoom.socket.loop/LatenessCell.<init>|<init>(){}[0]
 
@@ -272,7 +283,7 @@ final class com.ditchoom.socket.loop/Rearmables { // com.ditchoom.socket.loop/Re
 }
 
 final class com.ditchoom.socket.loop/SocketRef { // com.ditchoom.socket.loop/SocketRef|null[0]
-    constructor <init>(kotlin/Function0<com.ditchoom.socket.loop/PollHandle>) // com.ditchoom.socket.loop/SocketRef.<init>|<init>(kotlin.Function0<com.ditchoom.socket.loop.PollHandle>){}[0]
+    constructor <init>(kotlin/Function0<kotlin/Unit> = ..., kotlin/Function0<com.ditchoom.socket.loop/PollHandle>) // com.ditchoom.socket.loop/SocketRef.<init>|<init>(kotlin.Function0<kotlin.Unit>;kotlin.Function0<com.ditchoom.socket.loop.PollHandle>){}[0]
 
     final fun handle(): com.ditchoom.socket.loop/PollHandle // com.ditchoom.socket.loop/SocketRef.handle|handle(){}[0]
 }
