@@ -1,0 +1,13 @@
+iosArm64ApiElements sans-io
+iosSimulatorArm64ApiElements sans-io
+jsRuntimeElements sans-io
+jvmRuntimeElements sans-io
+linuxArm64ApiElements sans-io
+linuxX64ApiElements sans-io
+macosArm64ApiElements sans-io
+metadataApiElements sans-io
+tvosArm64ApiElements sans-io
+tvosSimulatorArm64ApiElements sans-io
+wasmJsRuntimeElements sans-io
+watchosDeviceArm64ApiElements sans-io
+watchosSimulatorArm64ApiElements sans-io
