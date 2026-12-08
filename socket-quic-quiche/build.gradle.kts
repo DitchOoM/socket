@@ -511,6 +511,10 @@ fun downloadQuicheSource(
     // Application Data PTO before confirmation, and a PTO with no space to probe counts nothing. Applied after
     // patchQuicheHandshakePtoCeiling, whose PTO edits share the recovery functions. Idempotent, fails loudly on drift.
     patchQuicheOneRttAckConfirms(sourceDir)
+    // A client keeps its PTO backoff on an acknowledgement until it knows the server validated its address (RFC 9002
+    // §6.2.1), so a peer that acknowledges its Initials without ever answering does not hold it to a probe every few
+    // milliseconds. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheClientPtoBackoffKeptUntilAddressValidated(sourceDir)
     // A path already validated is never failed by PATH_CHALLENGEs counted lost, and a connection left with no path
     // closes with NO_VIABLE_PATH instead of no error. Applied after patchQuicheRetireDcidNoRelink, whose edit of
     // the same branch it guards. Idempotent, fails loudly on drift. See the KDoc.
@@ -1986,6 +1990,70 @@ fun patchQuichePtoBackoffResetsOnKeyDiscard(sourceDir: File) {
     val gcongestionEnd = "            .saturating_subtract(epoch.discard(&mut self.pacer), now);\n"
     replaceOnce(gcongestionRs, gcongestionEnd + rearm, gcongestionEnd + reset + rearm)
     logger.lifecycle("Patched quiche source: the PTO backoff resets when a packet number space's keys are discarded")
+}
+
+/**
+ * Reset the PTO backoff on an acknowledgement only when the peer has validated our address, as RFC 9002 §6.2.1
+ * requires: "the PTO backoff is not reset at a client that is not yet certain that the server has finished validating
+ * the client's address. That is, a client does not reset the PTO backoff factor on receiving acknowledgments in Initial
+ * packets."
+ *
+ * **Why.** quiche's `on_ack_received` set `pto_count = 0` on every acknowledgement. A server that acknowledges a
+ * client's Initials and never answers (kwik in quic-interop-runner `handshakecorruption`, run 48104379075) kept the
+ * backoff at zero for the whole handshake: 1404 packets in 60 s, a gap of 35 to 140 ms throughout, where the backoff
+ * would have spread them out.
+ *
+ * `HandshakeStatus::peer_verified_address` is `peer_verified_initial_address`: true at a server from the start, and at a
+ * client once it processes an acknowledgement in a Handshake packet or in an established connection's 1-RTT packet, or
+ * HANDSHAKE_DONE (lib.rs sets it before it reads the status). None of this repository's patches sets it otherwise, so
+ * it means what the RFC says. The edit guards `self.pto_count = 0` in both recovery implementations; the reset on a
+ * discarded packet number space ([patchQuichePtoBackoffResetsOnKeyDiscard]) stays unconditional. Under
+ * [patchQuicheHandshakePtoCeiling] the interval a client waits in the handshake stays capped by the ceiling, which
+ * grows by its rule's factor at each expiry whether or not the backoff was reset.
+ *
+ * Reproduced by `QuichePatchHandshakeTests.aClientAcknowledgedOnlyInInitialsKeepsBackingOffItsProbes`.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheClientPtoBackoffKeptUntilAddressValidated(sourceDir: File) {
+    val marker = "socket-client-pto-backoff-kept-until-address-validated"
+    val legacyRs = sourceDir.resolve("quiche/src/recovery/congestion/recovery.rs")
+    val gcongestionRs = sourceDir.resolve("quiche/src/recovery/gcongestion/recovery.rs")
+    if (listOf(legacyRs, gcongestionRs).any { !it.exists() }) return
+    if (legacyRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: the PTO reset in on_ack_received was not found exactly once in ${file.name} — a quiche bump " +
+                    "moved it, or upstream now keeps the backoff until the address is validated. If so, DELETE " +
+                    "patchQuicheClientPtoBackoffKeptUntilAddressValidated and KEEP " +
+                    "QuichePatchHandshakeTests.aClientAcknowledgedOnlyInInitialsKeepsBackingOffItsProbes; otherwise " +
+                    "re-fit the anchor.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    val guarded =
+        "        // $marker: RFC 9002 §6.2.1.\n" +
+            "        if handshake_status.peer_verified_address {\n            self.pto_count = 0;\n        }\n"
+    replaceOnce(
+        legacyRs,
+        "        self.bytes_in_flight.saturating_subtract(acked_bytes, now);\n\n        self.pto_count = 0;\n",
+        "        self.bytes_in_flight.saturating_subtract(acked_bytes, now);\n\n$guarded",
+    )
+    replaceOnce(
+        gcongestionRs,
+        "            &mut self.recovery_stats,\n        );\n\n        self.pto_count = 0;\n        self.lost_count += lost_packets;\n",
+        "            &mut self.recovery_stats,\n        );\n\n$guarded        self.lost_count += lost_packets;\n",
+    )
+    logger.lifecycle("Patched quiche source: a client keeps its PTO backoff on an acknowledgement until the server validated its address")
 }
 
 /**

@@ -13,6 +13,26 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a client keeps its PTO backoff until the server validated its address (RFC 9002 §6.2.1)
+
+Base 9ec4e9b83. Deterministic handshake replays (core client and server, virtual time, 15 ms each way, `HandshakePacing.Adaptive`), 200 seeds
+a case, time to the client's handshake completing. No network, so no throughput or CPU figure.
+
+| Loss (to server / from server) | Completed | p50 / p90 / p99 / max (ms), old = new |
+|---|---|---|
+| 10 / 10 % | 200 / 200 | 45 / 285 / 765 / 1734 |
+| 20 / 20 % | 200 / 200 | 120 / 765 / 1725 / 2724 |
+| 30 / 30 % | 200 / 200 | 285 / 840 / 2724 / 3645 |
+| 10, 20, 30 / 0 % | 200 / 200 each | old = new in every column |
+| 0 / 10, 20, 30 % | 200 / 200 each | old = new in every column |
+| 10 / 10 %, `Rfc9002` prior | 200 / 200 | max 3282 -> 3387, others equal (one seed, +105 ms) |
+
+A server that acknowledges every Initial and never answers: 80 packets in 20 s at a steady 241 ms before, a doubling gap after
+(20 s of the kwik `handshakecorruption` shape, sealed acknowledgements). Outcome: no change to any lossy handshake measured; the one
+seed that moved is within what an `Rfc9002` prior changes. Not measured: a real peer that acknowledges Initials slowly, and loss above 30 %.
+A client that has taken n PTO expiries without a Handshake or 1-RTT acknowledgement now waits 2^n of its PTO, where it waited one;
+the 10 s handshake bound still ends it.
+
 ## 2026-12-08: an encoder's skipped bytes are zeroed on TCP/TLS (security fix)
 
 Base 4784b3259. Nanoseconds to encode one message into a pooled buffer, no network.
