@@ -128,6 +128,7 @@ public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansi
 	public final fun advanceTo-H1eA7l0 (J)V
 	public fun now-KZdvzcA ()J
 	public fun sleepUntil-BCEHIn4 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun sleepUntil-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/testkit/VirtualRun {
@@ -140,15 +141,19 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;)V
 	public fun <init> (Lcom/ditchoom/sansio/testkit/VirtualClock;Lcom/ditchoom/sansio/LinkInfo;I)V
 	public final fun advance (J)V
+	public final fun getAtIdle ()Lkotlin/jvm/functions/Function1;
 	public synthetic fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public fun getClock ()Lcom/ditchoom/sansio/testkit/VirtualClock;
 	public final fun getDials ()I
 	public final fun getLink ()Lcom/ditchoom/sansio/testkit/MachineHarness;
+	public final fun getRedial ()Lcom/ditchoom/sansio/Redial;
 	public final fun getWaiting ()I
+	public fun idle-fv4YsJA (JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun open ()Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun open (I)Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun refuse (Lcom/ditchoom/outcome/Failure;)V
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setAtIdle (Lkotlin/jvm/functions/Function1;)V
 	public fun toString ()Ljava/lang/String;
 }
 

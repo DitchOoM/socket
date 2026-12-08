@@ -134,6 +134,7 @@ final class com.ditchoom.sansio.testkit/VirtualClock : com.ditchoom.sansio/Clock
     final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio.testkit/VirtualClock.now|now(){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
+    final suspend fun sleepUntil(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
 }
 
 final class com.ditchoom.sansio.testkit/VirtualRun { // com.ditchoom.sansio.testkit/VirtualRun|null[0]
@@ -153,9 +154,14 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
         final fun <get-clock>(): com.ditchoom.sansio.testkit/VirtualClock // com.ditchoom.sansio.testkit/VirtualTransport.clock.<get-clock>|<get-clock>(){}[0]
     final val link // com.ditchoom.sansio.testkit/VirtualTransport.link|{}link[0]
         final fun <get-link>(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.link.<get-link>|<get-link>(){}[0]
+    final val redial // com.ditchoom.sansio.testkit/VirtualTransport.redial|{}redial[0]
+        final fun <get-redial>(): com.ditchoom.sansio/Redial // com.ditchoom.sansio.testkit/VirtualTransport.redial.<get-redial>|<get-redial>(){}[0]
     final val waiting // com.ditchoom.sansio.testkit/VirtualTransport.waiting|{}waiting[0]
         final fun <get-waiting>(): kotlin/Int // com.ditchoom.sansio.testkit/VirtualTransport.waiting.<get-waiting>|<get-waiting>(){}[0]
 
+    final var atIdle // com.ditchoom.sansio.testkit/VirtualTransport.atIdle|{}atIdle[0]
+        final fun <get-atIdle>(): kotlin/Function1<com.ditchoom.sansio/Redial, kotlin/Unit> // com.ditchoom.sansio.testkit/VirtualTransport.atIdle.<get-atIdle>|<get-atIdle>(){}[0]
+        final fun <set-atIdle>(kotlin/Function1<com.ditchoom.sansio/Redial, kotlin/Unit>) // com.ditchoom.sansio.testkit/VirtualTransport.atIdle.<set-atIdle>|<set-atIdle>(kotlin.Function1<com.ditchoom.sansio.Redial,kotlin.Unit>){}[0]
     final var dials // com.ditchoom.sansio.testkit/VirtualTransport.dials|{}dials[0]
         final fun <get-dials>(): kotlin/Int // com.ditchoom.sansio.testkit/VirtualTransport.dials.<get-dials>|<get-dials>(){}[0]
 
@@ -164,6 +170,7 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
     final fun refuse(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/VirtualTransport.refuse|refuse(com.ditchoom.outcome.Failure){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/VirtualTransport.toString|toString(){}[0]
+    final suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio.testkit/VirtualTransport.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
     final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.sansio.testkit/VirtualTransport.run|run(com.ditchoom.sansio.Driven){}[0]
 }
 
