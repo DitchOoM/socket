@@ -1,6 +1,7 @@
 package com.ditchoom.socket.loop
 
 import java.nio.channels.CancelledKeyException
+import java.nio.channels.Pipe
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
@@ -64,11 +65,16 @@ class SelectorPoller internal constructor(
     ): SeatKey =
         when (val handle = socket.handle) {
             is SocketHandle.Channel -> SeatKey(handle.current.get().register(selector, ops, Token(token)))
-            // Neither a descriptor nor a lent socket has a channel for the JDK's selector.
-            is SocketHandle.Descriptor, is SocketHandle.NotPolled -> throw IllegalArgumentException(
-                "the JDK's selector seats channels only",
-            )
+            // A descriptor or a lent socket has no channel for the JDK's selector: it is seated as a closed one.
+            is SocketHandle.Descriptor, is SocketHandle.NotPolled -> unwatched(token)
         }
+
+    /** A key already cancelled, still named [token]: what a socket this poller cannot watch is seated as, so its seat reads it closed. */
+    private fun unwatched(token: Int): SeatKey {
+        val pipe = Pipe.open().source()
+        pipe.configureBlocking(false)
+        return SeatKey(pipe.register(selector, 0, Token(token))).also { pipe.close() }
+    }
 
     /** Cancels [key]; the token it was seated as. */
     fun unseat(key: SeatKey): Int {

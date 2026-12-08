@@ -56,8 +56,12 @@ class ChannelLoopGroup internal constructor(
         private const val DEFAULT_MAX_LOOPS = 4
 
         /** `availableProcessors / 2` loops, between 1 and 4; `-Dsocket.loop.threads=N` overrides it (1..16). */
-        fun defaultSize(): Int =
-            hostSetting("socket.loop.threads")?.toIntOrNull()
-                ?: (hostProcessors() / 2).coerceIn(1, DEFAULT_MAX_LOOPS)
+        fun defaultSize(): Int {
+            val byCores = (hostProcessors() / 2).coerceIn(1, DEFAULT_MAX_LOOPS)
+            return when (val set = hostSetting("socket.loop.threads")) {
+                is HostSetting.Set -> set.value.toIntOrNull() ?: byCores
+                HostSetting.Unset -> byCores
+            }
+        }
     }
 }

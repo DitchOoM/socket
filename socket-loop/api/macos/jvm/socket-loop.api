@@ -40,7 +40,7 @@ public final class com/ditchoom/socket/loop/ChannelLoopGroup$Companion {
 public final class com/ditchoom/socket/loop/ChannelLoopSeam_jvmKt {
 	public static final fun attach (Lcom/ditchoom/socket/loop/ChannelLoop;Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/socket/loop/ChannelSeat;)Lcom/ditchoom/socket/loop/SeatKey;
 	public static final fun hostProcessors ()I
-	public static final fun hostSetting (Ljava/lang/String;)Ljava/lang/String;
+	public static final fun hostSetting (Ljava/lang/String;)Lcom/ditchoom/socket/loop/HostSetting;
 	public static final fun monotonicNanos ()J
 	public static final fun newSeatPoller ()Lcom/ditchoom/socket/loop/SelectorPoller;
 	public static final fun selectedKeysOfThisRuntime ()Lcom/ditchoom/socket/loop/SelectedKeys;
@@ -121,6 +121,21 @@ public final class com/ditchoom/socket/loop/HeapSlot {
 public final class com/ditchoom/socket/loop/HeapSlot$Companion {
 	public final fun at-04G9ZPE (I)I
 	public final fun getUnqueued-DBKeSuE ()I
+}
+
+public abstract interface class com/ditchoom/socket/loop/HostSetting {
+}
+
+public final class com/ditchoom/socket/loop/HostSetting$Set : com/ditchoom/socket/loop/HostSetting {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/loop/HostSetting$Unset : com/ditchoom/socket/loop/HostSetting {
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/HostSetting$Unset;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/socket/loop/InboxItem : com/ditchoom/socket/loop/InboxLink {
@@ -369,7 +384,6 @@ public final class com/ditchoom/socket/loop/ResumeOffThreadKt {
 }
 
 public final class com/ditchoom/socket/loop/SeatKey {
-	public fun <init> (Ljava/nio/channels/SelectionKey;)V
 	public final fun getInterest ()I
 	public final fun isValid ()Z
 	public final fun setInterest (I)V

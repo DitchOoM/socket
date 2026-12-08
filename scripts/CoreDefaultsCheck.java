@@ -189,15 +189,17 @@ public class CoreDefaultsCheck {
             // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
             findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
-        // The TCP seat (the owned loop's TCP side, in the root module) is held to L.
-        Path seatDir = Path.of(root, "src", "commonJvmMain", "kotlin", "com", "ditchoom", "socket", "nio", "seat");
-        if (!Files.isDirectory(seatDir)) {
-            System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
-            System.exit(1);
-        }
-        try (Stream<Path> walk = Files.walk(seatDir)) {
-            for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
-                findings.addAll(sizeFindings(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        // The TCP seat (the owned loop's TCP side, in the root module) is held to L: the logic shared with Linux, and the JVM's side.
+        for (String set : List.of("commonJvmMain", "seatShared")) {
+            Path seatDir = Path.of(root, "src", set, "kotlin", "com", "ditchoom", "socket", "nio", "seat");
+            if (!Files.isDirectory(seatDir)) {
+                System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
+                System.exit(1);
+            }
+            try (Stream<Path> walk = Files.walk(seatDir)) {
+                for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
+                    findings.addAll(sizeFindings(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+                }
             }
         }
         List<Path> sansIo = sansIoScope(Path.of(root));

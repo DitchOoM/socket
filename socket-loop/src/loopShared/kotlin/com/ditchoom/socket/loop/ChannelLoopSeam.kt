@@ -88,9 +88,18 @@ expect class LoopThread(
 @InternalSocketLoopApi
 expect fun monotonicNanos(): Long
 
-/** The host's `-D` property of that name (the process environment where there are no properties), or null. */
+/** What the host says of a setting: its `-D` property (the process environment where there are no properties), or nothing. */
 @InternalSocketLoopApi
-expect fun hostSetting(name: String): String?
+sealed interface HostSetting {
+    data object Unset : HostSetting
+
+    class Set(
+        val value: String,
+    ) : HostSetting
+}
+
+@InternalSocketLoopApi
+expect fun hostSetting(name: String): HostSetting
 
 /** The processors this process may use. */
 @InternalSocketLoopApi

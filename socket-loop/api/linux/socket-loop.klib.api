@@ -107,6 +107,21 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.socket.loop/Pushed { // com.
     }
 }
 
+sealed interface com.ditchoom.socket.loop/HostSetting { // com.ditchoom.socket.loop/HostSetting|null[0]
+    final class Set : com.ditchoom.socket.loop/HostSetting { // com.ditchoom.socket.loop/HostSetting.Set|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.loop/HostSetting.Set.<init>|<init>(kotlin.String){}[0]
+
+        final val value // com.ditchoom.socket.loop/HostSetting.Set.value|{}value[0]
+            final fun <get-value>(): kotlin/String // com.ditchoom.socket.loop/HostSetting.Set.value.<get-value>|<get-value>(){}[0]
+    }
+
+    final object Unset : com.ditchoom.socket.loop/HostSetting { // com.ditchoom.socket.loop/HostSetting.Unset|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.loop/HostSetting.Unset.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.loop/HostSetting.Unset.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.loop/HostSetting.Unset.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket.loop/NodeState { // com.ditchoom.socket.loop/NodeState|null[0]
     final object Disarmed : com.ditchoom.socket.loop/NodeState // com.ditchoom.socket.loop/NodeState.Disarmed|null[0]
 
@@ -467,8 +482,9 @@ final object com.ditchoom.socket.loop/Ops { // com.ditchoom.socket.loop/Ops|null
 final fun (com.ditchoom.socket.loop/Nanos).com.ditchoom.socket.loop/since(com.ditchoom.socket.loop/Nanos): com.ditchoom.socket.loop/Span // com.ditchoom.socket.loop/since|since@com.ditchoom.socket.loop.Nanos(com.ditchoom.socket.loop.Nanos){}[0]
 final fun (com.ditchoom.socket.loop/SocketRef).com.ditchoom.socket.loop/pollHandle(): com.ditchoom.socket.loop/PollHandle // com.ditchoom.socket.loop/pollHandle|pollHandle@com.ditchoom.socket.loop.SocketRef(){}[0]
 final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.socket.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.socket.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
+final fun com.ditchoom.socket.loop.edge/epollNotWritten(): kotlin/Nothing // com.ditchoom.socket.loop.edge/epollNotWritten|epollNotWritten(){}[0]
 final fun com.ditchoom.socket.loop/hostProcessors(): kotlin/Int // com.ditchoom.socket.loop/hostProcessors|hostProcessors(){}[0]
-final fun com.ditchoom.socket.loop/hostSetting(kotlin/String): kotlin/String? // com.ditchoom.socket.loop/hostSetting|hostSetting(kotlin.String){}[0]
+final fun com.ditchoom.socket.loop/hostSetting(kotlin/String): com.ditchoom.socket.loop/HostSetting // com.ditchoom.socket.loop/hostSetting|hostSetting(kotlin.String){}[0]
 final fun com.ditchoom.socket.loop/monotonicNanos(): kotlin/Long // com.ditchoom.socket.loop/monotonicNanos|monotonicNanos(){}[0]
 final fun com.ditchoom.socket.loop/newSeatPoller(): com.ditchoom.socket.loop/SeatPoller // com.ditchoom.socket.loop/newSeatPoller|newSeatPoller(){}[0]
 final fun com.ditchoom.socket.loop/notPolledRef(): com.ditchoom.socket.loop/SocketRef // com.ditchoom.socket.loop/notPolledRef|notPolledRef(){}[0]

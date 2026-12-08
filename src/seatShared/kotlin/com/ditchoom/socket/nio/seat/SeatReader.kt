@@ -41,9 +41,9 @@ internal class SeatReader(
     private var expiry: Expiry = Expiry.NotExpired
 
     /**
-     * The read's limit and the due its wait is named by, set by [read] before it looks and read back where it waits.
-     * They are fields, not parameters, so the read, the inline read and the wait carry no extra state across their
-     * suspension: a read with no deadline allocates exactly what it did before deadlines. One reader at a time.
+     * The read's limit and the due its wait is named by, set by [read] and read back where it waits. Fields, not parameters,
+     * so a read carries no extra state across its suspension: one with no deadline allocates what it did before deadlines.
+     * One reader at a time.
      */
     private var limit: Duration = Duration.INFINITE
     private var waitDue = 0L
@@ -133,9 +133,8 @@ internal class SeatReader(
      * A reader gives up here, on its own thread, never in a cancellation handler: the loop's wake then allocates
      * nothing, and bytes delivered meanwhile stay read ahead.
      *
-     * A finite [limit] arms the seat's one read deadline only once the reader waits, and disarms it when the wait ends;
-     * a read that finds bytes arms nothing. The deadline passing wakes the reader with [ReadDeadlineExpired], and the
-     * loop keeps reading for the abandoned read, as for a cancelled one.
+     * A finite [limit] arms the seat's one read deadline only once the reader waits, and disarms it when the wait ends.
+     * The deadline passing wakes the reader with [ReadDeadlineExpired]; the loop keeps reading for the abandoned read.
      */
     internal suspend fun awaitLoop() {
         if (limit.isFinite()) waitDue = deadlines.dueIn(limit)

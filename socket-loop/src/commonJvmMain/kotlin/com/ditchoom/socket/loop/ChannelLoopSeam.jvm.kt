@@ -8,7 +8,7 @@ import java.util.function.Consumer
 
 /** NIO's [SelectionKey]: interest and validity are the key's own. */
 @InternalSocketLoopApi
-actual class SeatKey(
+actual class SeatKey internal constructor(
     internal val key: SelectionKey,
 ) {
     actual val isValid: Boolean get() = key.isValid
@@ -44,7 +44,11 @@ actual class LoopThread actual constructor(
 actual fun monotonicNanos(): Long = System.nanoTime()
 
 @InternalSocketLoopApi
-actual fun hostSetting(name: String): String? = System.getProperty(name)
+actual fun hostSetting(name: String): HostSetting =
+    when (val value = System.getProperty(name)) {
+        null -> HostSetting.Unset
+        else -> HostSetting.Set(value)
+    }
 
 @InternalSocketLoopApi
 actual fun hostProcessors(): Int = Runtime.getRuntime().availableProcessors()

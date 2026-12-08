@@ -14,18 +14,19 @@ import platform.posix.getenv
 import platform.posix.sysconf
 import platform.posix.timespec
 import kotlinx.cinterop.toKString
+import com.ditchoom.socket.loop.edge.epollNotWritten
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
 
 /** An epoll descriptor's registration. Not written yet: the epoll loop is the next step on this seam. */
 @InternalSocketLoopApi
 actual class SeatKey {
-    actual val isValid: Boolean get() = TODO("epoll: the seat's registration is valid until its descriptor is closed or unseated")
+    actual val isValid: Boolean get() = epollNotWritten()
 
     actual var interest: Int
-        get() = TODO("epoll: the registered mask, as Ops bits")
+        get() = epollNotWritten()
         set(@Suppress("UNUSED_PARAMETER") value) {
-            TODO("epoll: EPOLL_CTL_MOD")
+            epollNotWritten()
         }
 }
 
@@ -36,40 +37,40 @@ actual class SeatPoller : Poller {
         socket: SocketRef,
         ops: Int,
         token: Int,
-    ): SeatKey = TODO("epoll: EPOLL_CTL_ADD of the socket's descriptor with the token in the event data")
+    ): SeatKey = epollNotWritten()
 
-    actual fun unseat(key: SeatKey): Int = TODO("epoll: EPOLL_CTL_DEL, then the token")
+    actual fun unseat(key: SeatKey): Int = epollNotWritten()
 
     actual override fun add(
         socket: SocketRef,
         token: Int,
     ) {
-        TODO("epoll: seat for reads")
+        epollNotWritten()
     }
 
     actual override fun remove(token: Int) {
-        TODO("epoll")
+        epollNotWritten()
     }
 
     actual override fun interest(
         token: Int,
         write: WriteInterest,
     ) {
-        TODO("epoll")
+        epollNotWritten()
     }
 
     actual override fun await(
         until: NextDue,
         ready: ReadyTokens,
         now: Nanos,
-    ): WakeCause = TODO("epoll: epoll_wait with the deadline's timeout, ready bits as Ops")
+    ): WakeCause = epollNotWritten()
 
     actual override fun wake() {
-        TODO("epoll: write the eventfd")
+        epollNotWritten()
     }
 
     actual override fun close() {
-        TODO("epoll: close the epoll descriptor and the eventfd")
+        epollNotWritten()
     }
 }
 
@@ -103,7 +104,11 @@ actual fun monotonicNanos(): Long =
     }
 
 @InternalSocketLoopApi
-actual fun hostSetting(name: String): String? = getenv(name)?.toKString()
+actual fun hostSetting(name: String): HostSetting =
+    when (val value = getenv(name)) {
+        null -> HostSetting.Unset
+        else -> HostSetting.Set(value.toKString())
+    }
 
 @InternalSocketLoopApi
 actual fun hostProcessors(): Int = sysconf(_SC_NPROCESSORS_ONLN).toInt().coerceAtLeast(1)
