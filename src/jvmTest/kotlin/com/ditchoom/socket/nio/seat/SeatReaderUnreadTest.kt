@@ -76,6 +76,82 @@ class SeatReaderUnreadTest {
         check(after.getCompleted().exceptionOrNull() is Closed) { "a read after the close fails with it" }
     }
 
+    /** A read that waited and was delivered to, so read interest is on and the state Idle: what it got. */
+    private fun readDelivered(): PlatformBuffer {
+        val r = scope.async { reader.read { EndOfStream() } }
+        steps.runAll()
+        channel.send(1)
+        assertEquals(true, reader.readable(), "a short delivery keeps read interest on")
+        steps.runAll()
+        return r.getCompleted()
+    }
+
+    @Test
+    fun readinessWhileBytesAreUnreadDropsInterestKeepsTheBytesAndTheNextWaitArms() {
+        val first = readDelivered()
+        reader.unread(first)
+        assertEquals(false, reader.readable(), "nobody is owed the channel's bytes: interest drops")
+        assertSame(first, read(), "the unread chunk survived the drop")
+        assertEquals(0, frees(first))
+        val waiting = scope.async { reader.read { EndOfStream() } }
+        steps.runAll()
+        assertEquals(2, arms.arms.get(), "the wait after the drop asked for read interest again")
+        waiting.cancel()
+    }
+
+    @Test
+    fun anUnreadWithInterestOnLeavesItOnForTheNextWait() {
+        val first = readDelivered()
+        reader.unread(first)
+        assertSame(first, read())
+        val waiting = scope.async { reader.read { EndOfStream() } }
+        steps.runAll()
+        assertEquals(1, arms.arms.get(), "the wait after an unread cost a hop for interest that was still on")
+        waiting.cancel()
+    }
+
+    /**
+     * The loop saw the first chunk ahead with interest on; before it drops interest the reader takes that chunk, gives it
+     * back and leaves the second unread in its place. The drop must leave the second there, not bring the first back.
+     */
+    @Test
+    fun aDropDecidedOnTakenBytesLeavesTheOnesUnreadSince() {
+        val first = readDelivered()
+        reader.unread(first)
+        // The loop's look: bytes ahead, interest on. The reader goes on before the loop's next step.
+        assertSame(first, read())
+        chunks.giveBack(first)
+        channel.send(1)
+        val second = read()
+        reader.unread(second)
+        assertEquals(true, reader.dropInterestAhead(), "the loop's step after its look")
+        assertSame(second, read(), "the next read got the chunk left unread, not the one given back")
+        reader.fail(Closed())
+        assertEquals(1, frees(first))
+        assertEquals(0, frees(second), "the reader holds it: the close gave it back too")
+    }
+
+    @Test
+    fun aCancelledReadLeavesTheUnreadBytesForTheNext() {
+        val first = readDelivered()
+        reader.unread(first)
+        val cancelled = scope.async { reader.read { EndOfStream() } }
+        cancelled.cancel()
+        steps.runAll()
+        assertSame(first, read())
+        assertEquals(0, frees(first))
+    }
+
+    @Test
+    fun bytesLeftUnreadTwiceAreRefusedAndTheFirstKept() {
+        channel.send(1)
+        val first = read()
+        reader.unread(first)
+        assertFailsWith<UnreadOutOfTurn> { reader.unread(first) }
+        assertSame(first, read())
+        assertEquals(0, frees(first))
+    }
+
     @Test
     fun aRawBufferGivenBackTwiceFailsLoudly() {
         val source = ReadBufferSource(TransportConfig())
