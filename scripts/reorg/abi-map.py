@@ -48,7 +48,7 @@ def blocks(lines):
             i += 1
             continue
         if line.lstrip().startswith("//"):
-            lead += [line] if line.lstrip().startswith("// Targets") else []
+            lead = [] if line.startswith("// Library unique name") else lead + [line]  # drops the dump's own header
             i += 1
             continue
         if line.rstrip().endswith("{") or re.search(r"\{ *//", line):

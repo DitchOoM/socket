@@ -167,8 +167,9 @@ def plan(rows):
     return files, table
 
 
-def visible(entries, module):
-    own = [e for e in entries if e[0] == module]
+def visible(entries, f):
+    """What a name in `f` can be: its own module's (a test's only in a test), else another's public API."""
+    own = [e for e in entries if e[0] == f.module and (f.test or not e[1])]
     return own or [e for e in entries if not e[1] and e[3].vis == "public"]
 
 
@@ -188,14 +189,14 @@ def rewrite_kotlin(f, table, packages):
         hit = None
         if parts[-1] == "*" and ".".join(parts[:-1]) in packages:
             pkg = ".".join(parts[:-1])
-            targets = sorted({e[2] for (p, _), es in table.items() if p == pkg for e in visible(es, f.module)})
+            targets = sorted({e[2] for (p, _), es in table.items() if p == pkg for e in visible(es, f)})
             new += [(f"{t}.*", "") for t in targets]
             changed |= targets != [pkg]
             continue
         for i in range(len(parts) - 1, 0, -1):
             entries = table.get((".".join(parts[:i]), parts[i]))
             if entries:
-                hit = (i, visible(entries, f.module) or entries)
+                hit = (i, visible(entries, f) or entries)
                 break
         if not hit:
             new.append((path, alias))
@@ -211,7 +212,7 @@ def rewrite_kotlin(f, table, packages):
     bare, dotted = identifiers(f.text)
     for name in sorted((bare | dotted) - simple):
         wanted = set()
-        for module, test, target, d in visible(table.get((f.pkg, name), []), f.module):
+        for module, test, target, d in visible(table.get((f.pkg, name), []), f):
             # An extension on a companion is called on the type's name, so a file without that name calls something else.
             companion = d.receiver.endswith(".Companion") and d.receiver.split(".")[0] not in bare
             if name in (dotted if d.receiver else bare) and not companion:
