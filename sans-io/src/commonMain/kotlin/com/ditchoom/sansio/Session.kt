@@ -79,7 +79,7 @@ public abstract class Op {
     public abstract fun run(now: Nanos)
 
     /** On the lane, once, when the session settles this operation's place. Resume the waiter here; do nothing else. */
-    public abstract fun settled(outcome: Outcome)
+    public abstract fun settled(outcome: OpResult)
 
     /**
      * On the lane, once, instead of [settled]: the session ended for good with [end] while this operation held a place
@@ -92,14 +92,14 @@ public abstract class Op {
      * PUBREC: Received), in order, before [settled]. Resume a waiter that asked for [milestone], or update a handle; do
      * nothing else. Not called once the caller abandoned the place. Does nothing unless overridden.
      */
-    public open fun reached(milestone: Outcome) {
+    public open fun reached(milestone: OpResult) {
     }
 }
 
-/** How an [Op] ended, in the protocol's own encoding (a reason code, a milestone). */
+/** How an [Op] went, in the protocol's own encoding (a reason code, a milestone). */
 @ExperimentalSansIoApi
 @JvmInline
-public value class Outcome(
+public value class OpResult(
     public val raw: Long,
 )
 

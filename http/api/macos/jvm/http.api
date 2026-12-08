@@ -1,3 +1,8 @@
+public final class com/ditchoom/http/client/AttemptRunning : java/lang/IllegalStateException {
+	public fun <init> ()V
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/client/Authority {
 	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/http/client/Authority;
 	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
@@ -38,9 +43,8 @@ public final class com/ditchoom/http/client/ContentBoundOutOfRange : java/lang/I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/Op, com/ditchoom/sansio/call/Attempt, com/ditchoom/sansio/call/CallInfo {
+public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/call/Attempt, com/ditchoom/sansio/call/CallInfo {
 	public final fun body (Lcom/ditchoom/http/client/BodyEncoder;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun ended (Lcom/ditchoom/outcome/Failure;)V
 	public final fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getId-0aSlFZM ()J
 	public fun getReplay-WpOZcYg ()I
@@ -56,11 +60,9 @@ public final class com/ditchoom/http/client/Exchange : com/ditchoom/sansio/Op, c
 	public final fun receiveEach-ogkYw7w (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repeat-Qnvnw9c (Lcom/ditchoom/outcome/Failure;)I
 	public fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun run-H1eA7l0 (J)V
 	public final fun segment (J)V
 	public final fun segment (Ljava/lang/CharSequence;)V
 	public final fun settle (Lkotlin/coroutines/CoroutineContext;)Z
-	public fun settled-xN6yaKs (J)V
 	public final fun start (Lcom/ditchoom/http/client/BodyDecoder;)Z
 	public final fun submit (Lkotlinx/coroutines/CancellableContinuation;)V
 	public final fun take-XNpLhso ()Ljava/lang/Object;

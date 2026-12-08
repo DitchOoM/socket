@@ -109,7 +109,8 @@ class StreamAllocationTest {
         val h = MachineHarness(client, VirtualClock(), 1 shl 20, 1 shl 20)
         h.room(1 shl 20)
         h.feed(wire(frameHead(0, 0x4, 0, 0) + frameHead(0, 0x4, 0x1, 0)))
-        val body = BodyStream()
+        val turn = Turn(1)
+        val body = BodyStream().also { it.begin(turn) }
         val fields = FieldList(BufferFactory.managed())
         fields.add(FieldName("host"), "h")
         client
@@ -119,12 +120,12 @@ class StreamAllocationTest {
                 object : ResponseEvents<ReceivedHead> {
                     override fun head(response: ReceivedHead) = Unit
 
-                    override fun piece(content: Kept) = body.offer(content)
+                    override fun piece(content: Kept) = body.offer(turn, content).let { }
 
                     override fun ended(
                         end: End,
                         trailers: Fields,
-                    ) = body.end(end)
+                    ) = body.end(turn, end).let { }
                 },
             ).fold({ it }, { error("busy") }, { error("closed") })
         val consume: suspend () -> Any? = { body.receiveEach(handler) }

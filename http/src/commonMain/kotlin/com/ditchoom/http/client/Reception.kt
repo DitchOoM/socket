@@ -1,0 +1,448 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.Method
+import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.RetryHint
+import com.ditchoom.http.Status
+import com.ditchoom.http.StatusClass
+import com.ditchoom.http.h1.ReceivedResponse
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Kept
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Seq
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CompletionHandler
+import kotlinx.coroutines.flow.FlowCollector
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.resume
+
+/** Who a connection's lane answers: an attempt's [Reception], or nobody. */
+internal sealed interface Receiver {
+    object Nobody : Receiver
+}
+
+/**
+ * One attempt of a call as its connection's lane sees it: the request it sends, the response as it arrives, and the
+ * caller who waits. Every call from the lane carries the [Turn] it is for, and one that is late (the attempt is over,
+ * whatever came after) is refused and counted ([Pool.refusedLate]) before it touches anything.
+ *
+ * Reused for the next attempt only when the lane finished with it and its caller stayed ([isReusable]). An attempt its
+ * caller left keeps its reception for good: the lane may still be inside it, and can reach no other attempt through it.
+ */
+internal class Reception(
+    private val pool: Pool,
+    private val buffers: BufferFactory,
+    private val maxContent: Long,
+) : Receiver {
+    private val handover = Handover()
+
+    /** A streamed call's content, on its way to the caller. */
+    val stream = BodyStream()
+
+    /** [Unasked] until the caller waits, then the caller, then [Answered]: whoever takes the caller out resumes it. */
+    private val waiter = AtomicReference<Continuation<Unit>>(Unasked)
+
+    // ── the attempt: written by the caller before the lane can see it ────────────────────────────────────────────
+
+    private var turn = Turn(0)
+    private var conn: Slot = Slot.Vacant
+    private var lease = 0L
+    private var seq = Seq(0)
+    private var handler: FlowCollector<ReadBuffer> = NoHandler
+    private var onLane: PieceHandler = NoPieceHandler
+    private var content: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    private var contentFrom = 0
+
+    var head: RequestHead = NoHead
+        private set
+
+    var hasContent = 0
+        private set
+
+    // ── written by the lane, read by the caller once resumed ─────────────────────────────────────────────────────
+
+    /** How far the attempt came: [O_NONE], [O_NOT_PROCESSED], [O_ENDED] or [O_ANSWERED]. */
+    var outcome = O_NONE
+        private set
+    var end: Failure = End.WeFinished
+        private set
+    var status = 0
+        private set
+    var keepAlive = Pool.NO_KEEP_ALIVE
+        private set
+    var hint: RetryHint = RetryHint.Unstated
+        private set
+    var received = 0L
+        private set
+    var tooLarge = 0
+        private set
+
+    /**
+     * [ON_CALLER] once a streamed call's 2xx head arrived: its pieces go to [stream] and its caller was resumed.
+     * [ON_LANE] for one handled on the lane: its pieces go to its handler, and its caller is resumed when it ends.
+     */
+    var streaming = 0
+        private set
+
+    /** What the handler on the lane did: [LaneHandled.Threw] once it threw. */
+    var laneHandled: LaneHandled = LaneHandled.Clean
+        private set
+    private var offered = OFFER_NONE
+    private var pieces = 0
+    private var held: Kept = NoKept
+    private var assembled: PlatformBuffer = buffers.allocate(0)
+
+    private val cancelled: CompletionHandler = { leave() }
+
+    // ── the caller ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Whether the next attempt may use it: the lane is done with the last one, and nobody left it. */
+    val isReusable: Boolean get() = handover.isDone && turn.number < BodyStream.LAST_TURN
+
+    /** Whether the attempt's handler had pieces, or may have. */
+    val mayHaveHandled: Boolean get() = handover.hasStreamed(turn)
+
+    /** The request of the next attempts: [head], and its content, which no other reception reads. */
+    fun carry(
+        head: RequestHead,
+        content: ReadBuffer,
+        hasContent: Int,
+    ) {
+        this.head = head
+        this.content = content
+        contentFrom = content.position()
+        this.hasContent = hasContent
+    }
+
+    /** The next attempt, on [conn] lent under [lease], its response to [handler] ([onLane] for one on the lane). */
+    fun begin(
+        conn: Conn,
+        lease: Long,
+        handler: FlowCollector<ReadBuffer>,
+        onLane: PieceHandler,
+    ): Turn {
+        releaseContent()
+        this.conn = conn
+        this.lease = lease
+        this.handler = handler
+        this.onLane = onLane
+        if (hasContent != 0) content.position(contentFrom)
+        outcome = O_NONE
+        end = End.WeFinished
+        offered = OFFER_NONE
+        status = 0
+        keepAlive = Pool.NO_KEEP_ALIVE
+        hint = RetryHint.Unstated
+        received = 0
+        tooLarge = 0
+        streaming = 0
+        laneHandled = LaneHandled.Clean
+        waiter.store(Unasked)
+        turn = handover.begin()
+        if (handler !== NoHandler && handler !== OnLane) stream.begin(turn)
+        return turn
+    }
+
+    /** The connection took the attempt in its place [seq]. */
+    fun placed(seq: Seq) {
+        this.seq = seq
+    }
+
+    /** The connection has no place for it any more: nothing was sent. */
+    fun notPlaced() {
+        outcome = O_NOT_PROCESSED
+        handover.finish(turn).let { }
+    }
+
+    /** Waits for the attempt: [cont] is resumed by the lane, or here when it ended before anyone waited. */
+    fun submit(cont: CancellableContinuation<Unit>) {
+        if (!waiter.compareAndSet(Unasked, cont)) return cont.resume(Unit)
+        cont.invokeOnCancellation(cancelled)
+        val c = conn
+        // Gone is an end the session tells the place's operation, or this caller's own leave.
+        if (c is Conn) c.session.submit(seq).let { }
+    }
+
+    /**
+     * The caller leaves the attempt: its place is abandoned and its connection ended. Any thread, however often: a
+     * reception left is never reused, so this names the same attempt whenever it runs.
+     */
+    fun leave() {
+        val takes = handover.leave(turn)
+        val c = conn
+        if (c is Conn) {
+            c.session.abandon(seq).let { }
+            pool.retire(c, lease).let { }
+        }
+        // Released here only once the lane handed it over; before that, the lane releases it.
+        if (takes) releaseHeld()
+    }
+
+    /** The content received whole, [received] bytes: valid until [releaseContent]. */
+    fun contentView(): ReadBuffer =
+        when (pieces) {
+            0 -> ReadBuffer.EMPTY_BUFFER
+            1 -> held.bytes
+            else -> {
+                assembled.position(0)
+                assembled.setLimit(received.toInt())
+                assembled
+            }
+        }
+
+    /** Releases the content: by whoever the hand-over made it the content of. */
+    fun releaseContent() {
+        releaseHeld()
+        pieces = 0
+        if (assembled.capacity > 0) {
+            assembled.position(0)
+            assembled.setLimit(assembled.capacity)
+        }
+    }
+
+    /** Between calls: nothing of the last one's is kept alive. Only when [isReusable]. */
+    fun rest() {
+        conn = Slot.Vacant
+        handler = NoHandler
+        onLane = NoPieceHandler
+        content = ReadBuffer.EMPTY_BUFFER
+    }
+
+    // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** A response head of [turn]. */
+    fun head(
+        turn: Turn,
+        response: ReceivedResponse,
+    ) {
+        if (!admits(turn)) return
+        val code = response.status.code
+        if (code < 200) return
+        status = code
+        keepAlive = keepAliveTimeout(response.fields)
+        if (response.status.asksLater) hint = retryAfter(response.fields)
+        if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
+        // A caller that left before its head streams nothing: its pieces are released as they come.
+        if (!handover.stream(turn)) return
+        if (handler === OnLane) {
+            // The pieces go to the handler here, as they come; the caller is resumed when the content ends.
+            streaming = ON_LANE
+            return
+        }
+        // A streamed 2xx: the caller takes the content from here, as it comes.
+        streaming = ON_CALLER
+        waiter.exchange(Answered).resume(Unit)
+    }
+
+    /** A piece of [turn]'s content. */
+    fun piece(
+        turn: Turn,
+        content: Kept,
+    ) {
+        if (!admits(turn)) return content.release()
+        val n = content.bytes.remaining()
+        if (streaming == ON_LANE) return handle(turn, content, n)
+        if (streaming == ON_CALLER) {
+            received += n
+            if (stream.offer(turn, content) == Admission.Late) pool.refuseLate()
+            return
+        }
+        if (tooLarge != 0) return content.release()
+        if (received + n > maxContent) {
+            tooLarge = 1
+            releaseHeld()
+            return content.release()
+        }
+        received += n
+        when (pieces) {
+            0 -> {
+                pool.pause(Pool.BEFORE_HOLD)
+                held = content
+            }
+            1 -> {
+                ensureAssembled(received.toInt())
+                assembled.write(held.bytes)
+                releaseHeld()
+                assembled.write(content.bytes)
+                content.release()
+            }
+            else -> {
+                ensureAssembled(received.toInt())
+                assembled.write(content.bytes)
+                content.release()
+            }
+        }
+        pieces++
+        // It left as the piece was stored: the lane releases what it holds.
+        if (handover.admit(turn) == Admission.Left) releaseContent()
+    }
+
+    /** A piece of a call handled on the lane, to its handler; once it threw (or the caller left), released unread. */
+    private fun handle(
+        turn: Turn,
+        content: Kept,
+        n: Int,
+    ) {
+        received += n
+        if (laneHandled !== LaneHandled.Clean) return content.release()
+        try {
+            onLane.piece(content.bytes)
+        } catch (e: Throwable) {
+            laneHandled = LaneHandled.Threw(e)
+            // The caller rethrows it now and ends the connection; the rest of the content is released as it comes.
+            waiter.exchange(Answered).resume(Unit)
+        } finally {
+            content.release()
+        }
+    }
+
+    /** What is ready of [turn]'s request content. */
+    fun writeContent(
+        turn: Turn,
+        out: ContentOutlet,
+    ) {
+        if (!admits(turn)) return
+        if (offered == OFFER_NONE) {
+            if (out.piece(content) != Put.Taken) return
+            offered = OFFER_PIECE
+        }
+        if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) offered = OFFER_DONE
+    }
+
+    /** How [turn] came out, before [finish] hands it over. */
+    fun settle(
+        turn: Turn,
+        outcome: Int,
+        end: Failure,
+    ) {
+        if (!admits(turn)) return
+        this.outcome = outcome
+        this.end = end
+    }
+
+    /**
+     * The lane is done with [turn]: the caller to resume, last, or [Answered] when it left or was resumed. Its content is
+     * the caller's from here, or, when it left, released now.
+     */
+    fun finish(turn: Turn): Continuation<Unit> {
+        when (handover.finish(turn)) {
+            Admission.Open -> return waiter.exchange(Answered)
+            Admission.Left -> releaseContent()
+            Admission.Late -> pool.refuseLate()
+        }
+        return Answered
+    }
+
+    /** [turn]'s stream is over with [end]. After [finish], last: once it ends, its caller may return. */
+    fun endStream(
+        turn: Turn,
+        end: End,
+    ) {
+        if (stream.end(turn, end) == Admission.Late) pool.refuseLate()
+    }
+
+    private fun admits(turn: Turn): Boolean {
+        val found = handover.admit(turn)
+        if (found == Admission.Late) pool.refuseLate()
+        return found == Admission.Open
+    }
+
+    private fun releaseHeld() {
+        val h = held
+        if (h !== NoKept) {
+            held = NoKept
+            h.release()
+        }
+    }
+
+    private fun ensureAssembled(size: Int) {
+        val a = assembled
+        if (a.capacity >= size) return
+        val grown = buffers.allocate(maxOf(size, a.capacity * 2, MIN_ASSEMBLED))
+        if (a.capacity > 0) {
+            a.setLimit(a.position())
+            a.position(0)
+            grown.write(a)
+        }
+        assembled = grown
+    }
+
+    override fun toString(): String = "Reception($turn, outcome=$outcome, status=$status)"
+
+    companion object {
+        const val O_NONE = 0
+        const val O_NOT_PROCESSED = 1
+        const val O_ENDED = 2
+        const val O_ANSWERED = 3
+
+        /** [streaming]: a streamed 2xx whose pieces go to the caller, or to the handler on the lane. */
+        const val ON_CALLER = 1
+        const val ON_LANE = 2
+
+        private const val OFFER_NONE = 0
+        private const val OFFER_PIECE = 1
+        private const val OFFER_DONE = 2
+        private const val MIN_ASSEMBLED = 4096
+    }
+}
+
+/** No request yet. */
+internal val NoHead = RequestHead(Method.Get, RequestTarget.Root, HttpVersion.Http11, Fields.Empty)
+
+/** Nobody waits for the attempt yet. */
+internal object Unasked : Continuation<Unit> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+
+    override fun resumeWith(result: Result<Unit>) = Unit
+}
+
+/** Whoever waited for the attempt was resumed, or is about to be. */
+internal object Answered : Continuation<Unit> {
+    override val context: CoroutineContext get() = EmptyCoroutineContext
+
+    override fun resumeWith(result: Result<Unit>) = Unit
+}
+
+/** No handler: a decoded call. */
+internal object NoHandler : FlowCollector<ReadBuffer> {
+    override suspend fun emit(value: ReadBuffer) = Unit
+}
+
+/** A call handled on the lane: the mark it carries as its handler. */
+internal object OnLane : FlowCollector<ReadBuffer> {
+    override suspend fun emit(value: ReadBuffer) = Unit
+}
+
+/** No handler on the lane. */
+internal object NoPieceHandler : PieceHandler {
+    override fun piece(bytes: ReadBuffer) = Unit
+}
+
+/** What a handler on the lane did with a call's pieces. */
+internal sealed interface LaneHandled {
+    /** Took every piece it was given. */
+    object Clean : LaneHandled
+
+    /** Threw [error]: the caller rethrows it. */
+    class Threw(
+        val error: Throwable,
+    ) : LaneHandled
+}
+
+/** No piece held. */
+private object NoKept : Kept {
+    override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
+
+    override fun release() = Unit
+}

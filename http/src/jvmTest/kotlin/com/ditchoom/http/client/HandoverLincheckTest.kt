@@ -14,15 +14,16 @@ import kotlin.test.assertFailsWith
  */
 class HandoverModel {
     private val handover = Handover()
+    private val turn = handover.begin()
 
     @Operation
-    fun laneReleases(): Boolean = handover.laneReleases()
+    fun laneReleases(): Boolean = handover.finish(turn) == Admission.Left
 
     @Operation
-    fun callerReleases(): Boolean = handover.callerReleases()
+    fun callerReleases(): Boolean = handover.leave(turn)
 
     @Operation
-    fun isLeft(): Boolean = handover.isLeft
+    fun isLeft(): Boolean = handover.admit(turn) == Admission.Left
 }
 
 /** Control: the turn read and then written, so a lane handing over and a caller leaving can both see the lane's turn. */

@@ -36,7 +36,7 @@ import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -276,7 +276,7 @@ internal class OursH2Client(
             )
         }
 
-        override fun settled(outcome: Outcome) = Unit
+        override fun settled(outcome: OpResult) = Unit
 
         override fun head(response: ReceivedHead) {
             status = response.status.code
@@ -303,7 +303,7 @@ internal class OursH2Client(
                 } else {
                     done.completeExceptionally(IllegalStateException("h2 GET ended $end, status $status"))
                 }
-            if (first && seq.raw >= 0) session.settle(seq, Outcome(0)).let { }
+            if (first && seq.raw >= 0) session.settle(seq, OpResult(0)).let { }
         }
     }
 
@@ -335,7 +335,7 @@ internal class OursH2Client(
             object : Op() {
                 override fun run(now: Nanos) = factory.client.close()
 
-                override fun settled(outcome: Outcome) = Unit
+                override fun settled(outcome: OpResult) = Unit
 
                 override fun ended(end: Failure) = Unit
             }

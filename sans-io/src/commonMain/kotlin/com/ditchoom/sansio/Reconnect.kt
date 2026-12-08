@@ -2,6 +2,7 @@ package com.ditchoom.sansio
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,8 +58,8 @@ public class Reconnect private constructor(
         public val Never: Reconnect = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
 
         /**
-         * The generic default: gives up on a protocol violation, a truncated frame and our own orderly end; otherwise dials again after
-         * 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
+         * The generic default: gives up on a [Rejected] dial (an untrusted certificate fails the same way again), a protocol
+         * violation, a truncated frame and our own orderly end; otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
          * Each protocol ships its own default over its spec codes.
          */
         public val Exponential: ReconnectDecide = ExponentialBackoff
@@ -100,7 +101,7 @@ private object ExponentialBackoff : ReconnectDecide {
         now: Nanos,
     ): ReconnectDecision =
         when (end) {
-            is End.Violated, is End.Truncated, End.WeFinished -> ReconnectDecision.GiveUp
+            is Rejected, is End.Violated, is End.Truncated, End.WeFinished -> ReconnectDecision.GiveUp
             else -> {
                 val full = minOf(Cap, First shl (attempt - 1).coerceIn(0, MAX_DOUBLINGS))
                 val half = full / 2

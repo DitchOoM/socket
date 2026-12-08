@@ -56,6 +56,12 @@ sealed interface com.ditchoom.http.client/PieceDelivery { // com.ditchoom.http.c
     }
 }
 
+final class com.ditchoom.http.client/AttemptRunning : kotlin/IllegalStateException { // com.ditchoom.http.client/AttemptRunning|null[0]
+    constructor <init>() // com.ditchoom.http.client/AttemptRunning.<init>|<init>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.client/AttemptRunning.toString|toString(){}[0]
+}
+
 final class com.ditchoom.http.client/ContentBoundOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.http.client/ContentBoundOutOfRange|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.http.client/ContentBoundOutOfRange.<init>|<init>(kotlin.Long){}[0]
 
@@ -65,7 +71,7 @@ final class com.ditchoom.http.client/ContentBoundOutOfRange : kotlin/IllegalArgu
     final fun toString(): kotlin/String // com.ditchoom.http.client/ContentBoundOutOfRange.toString|toString(){}[0]
 }
 
-final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt<kotlin/Any>, com.ditchoom.sansio.call/CallInfo, com.ditchoom.sansio/Op { // com.ditchoom.http.client/Exchange|null[0]
+final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt<kotlin/Any>, com.ditchoom.sansio.call/CallInfo { // com.ditchoom.http.client/Exchange|null[0]
     final val resume // com.ditchoom.http.client/Exchange.resume|{}resume[0]
         final fun <get-resume>(): com.ditchoom.sansio.call/Resume // com.ditchoom.http.client/Exchange.resume.<get-resume>|<get-resume>(){}[0]
 
@@ -74,7 +80,6 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final var replay // com.ditchoom.http.client/Exchange.replay|{}replay[0]
         final fun <get-replay>(): com.ditchoom.sansio.call/ReplaySafety // com.ditchoom.http.client/Exchange.replay.<get-replay>|<get-replay>(){}[0]
 
-    final fun ended(com.ditchoom.outcome/Failure) // com.ditchoom.http.client/Exchange.ended|ended(com.ditchoom.outcome.Failure){}[0]
     final fun header(com.ditchoom.sansio/FieldName, kotlin/CharSequence) // com.ditchoom.http.client/Exchange.header|header(com.ditchoom.sansio.FieldName;kotlin.CharSequence){}[0]
     final fun header(com.ditchoom.sansio/FieldName, kotlin/Long) // com.ditchoom.http.client/Exchange.header|header(com.ditchoom.sansio.FieldName;kotlin.Long){}[0]
     final fun path(kotlin/String) // com.ditchoom.http.client/Exchange.path|path(kotlin.String){}[0]
@@ -82,11 +87,9 @@ final class com.ditchoom.http.client/Exchange : com.ditchoom.sansio.call/Attempt
     final fun query(kotlin/String, kotlin/Long) // com.ditchoom.http.client/Exchange.query|query(kotlin.String;kotlin.Long){}[0]
     final fun rawPath(kotlin/CharSequence) // com.ditchoom.http.client/Exchange.rawPath|rawPath(kotlin.CharSequence){}[0]
     final fun repeat(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/Repeat // com.ditchoom.http.client/Exchange.repeat|repeat(com.ditchoom.outcome.Failure){}[0]
-    final fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.http.client/Exchange.run|run(com.ditchoom.sansio.Nanos){}[0]
     final fun segment(kotlin/CharSequence) // com.ditchoom.http.client/Exchange.segment|segment(kotlin.CharSequence){}[0]
     final fun segment(kotlin/Long) // com.ditchoom.http.client/Exchange.segment|segment(kotlin.Long){}[0]
     final fun settle(kotlin.coroutines/CoroutineContext): kotlin/Boolean // com.ditchoom.http.client/Exchange.settle|settle(kotlin.coroutines.CoroutineContext){}[0]
-    final fun settled(com.ditchoom.sansio/Outcome) // com.ditchoom.http.client/Exchange.settled|settled(com.ditchoom.sansio.Outcome){}[0]
     final fun start(com.ditchoom.http.client/BodyDecoder<*>): kotlin/Boolean // com.ditchoom.http.client/Exchange.start|start(com.ditchoom.http.client.BodyDecoder<*>){}[0]
     final fun submit(kotlinx.coroutines/CancellableContinuation<kotlin/Unit>) // com.ditchoom.http.client/Exchange.submit|submit(kotlinx.coroutines.CancellableContinuation<kotlin.Unit>){}[0]
     final fun take(): com.ditchoom.outcome/Outcome<kotlin/Any> // com.ditchoom.http.client/Exchange.take|take(){}[0]

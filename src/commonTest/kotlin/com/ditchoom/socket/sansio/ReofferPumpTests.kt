@@ -16,7 +16,7 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
@@ -206,7 +206,7 @@ private class PumpGate(
     ): Next {
         if (phase != DECIDED) return Next.Idle
         phase = READING
-        check(session.settle(decided, Outcome(0)) == Settle.Settled)
+        check(session.settle(decided, OpResult(0)) == Settle.Settled)
         // The wait ended with bytes left unread: offer them again now rather than with the next ones.
         return Next.Reoffer
     }
@@ -231,7 +231,7 @@ private class Decide(
 
     override fun run(now: Nanos) = gates.current.decide(seq)
 
-    override fun settled(outcome: Outcome) = Unit
+    override fun settled(outcome: OpResult) = Unit
 
     override fun ended(end: Failure) = Unit
 }

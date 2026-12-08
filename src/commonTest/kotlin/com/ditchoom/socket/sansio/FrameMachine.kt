@@ -17,7 +17,7 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Seq
@@ -161,12 +161,12 @@ internal class FrameMachine(
                 buffer.write(send.body.slice())
             }
             owed.removeFirst()
-            check(session.settle(send.seq, Outcome(1)) == Settle.Settled)
+            check(session.settle(send.seq, OpResult(1)) == Settle.Settled)
         }
         if (finishOwed && owed.isEmpty() && !finished) {
             finished = true
             out.cut(Mark.Finished)
-            for (seq in finishing) check(session.settle(seq, Outcome(0)) == Settle.Settled)
+            for (seq in finishing) check(session.settle(seq, OpResult(0)) == Settle.Settled)
             finishing.clear()
         }
         return if (wakeAt == Long.MAX_VALUE) Next.Idle else Next.wakeAt(Nanos(wakeAt))
@@ -199,7 +199,7 @@ internal class Send(
         frames.current.owed.addLast(this)
     }
 
-    override fun settled(outcome: Outcome) {
+    override fun settled(outcome: OpResult) {
         done.complete("sent")
     }
 
@@ -218,7 +218,7 @@ internal class Finish(
         frames.current.finish(seq)
     }
 
-    override fun settled(outcome: Outcome) = Unit
+    override fun settled(outcome: OpResult) = Unit
 
     override fun ended(end: Failure) = Unit
 }

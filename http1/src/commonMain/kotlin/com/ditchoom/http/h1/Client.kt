@@ -300,7 +300,7 @@ public class H1Client(
             return
         }
         conn = if (conn == C_FAILED) C_ENDED_FAILED else C_ENDED
-        if (responsePhase != S_NONE) endExchange(end.asEnd(), Fields.Empty)
+        if (responsePhase != S_NONE) endExchange(cutBy(end), Fields.Empty)
     }
 
     override fun toString(): String = "H1Client(conn=$conn, request=$requestPhase, response=$responsePhase)"
@@ -365,17 +365,25 @@ public class H1Client(
                     endExchange(End.Truncated(H1Frame.Head, 1, 0), Fields.Empty)
                     if (conn == C_OPEN) conn = C_CLOSE_OWED
                 } else {
-                    val received = responseBytes + unread
-                    return fail(End.Truncated(H1Frame.Head, received + 1, received))
+                    return fail(truncated(unread))
                 }
-            S_LENGTH -> return fail(End.Truncated(H1Frame.Content, expectedTotal, responseBytes))
-            else -> {
-                val received = responseBytes + unread
-                return fail(End.Truncated(H1Frame.Chunked, received + 1, received))
-            }
+            else -> return fail(truncated(unread))
         }
         return Want.More
     }
+
+    /** The response in flight ended short of its framing, [unread] bytes of it never parsed. */
+    private fun truncated(unread: Long): End.Truncated {
+        val received = responseBytes + unread
+        return when (responsePhase) {
+            S_LENGTH -> End.Truncated(H1Frame.Content, expectedTotal, responseBytes)
+            S_CHUNKED -> End.Truncated(H1Frame.Chunked, received + 1, received)
+            else -> End.Truncated(H1Frame.Head, received + 1, received)
+        }
+    }
+
+    /** How the link's [end] ends the response in flight: one that ended in order is whole only when the link's end is its end. */
+    private fun cutBy(end: Failure): End = if (end == End.PeerFinished && responsePhase != S_UNTIL_CLOSE) truncated(0) else end.asEnd()
 
     /** The response was read whole: the exchange ends with its [trailers]; the connection closes if either side asked. */
     private fun complete(trailers: Fields) {

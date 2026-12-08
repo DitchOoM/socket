@@ -262,9 +262,23 @@ public final class com/ditchoom/sansio/Next$Companion {
 public abstract class com/ditchoom/sansio/Op {
 	public fun <init> ()V
 	public abstract fun ended (Lcom/ditchoom/outcome/Failure;)V
-	public fun reached-xN6yaKs (J)V
+	public fun reached-MN6cuvs (J)V
 	public abstract fun run-H1eA7l0 (J)V
-	public abstract fun settled-xN6yaKs (J)V
+	public abstract fun settled-MN6cuvs (J)V
+}
+
+public final class com/ditchoom/sansio/OpResult {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/sansio/OpResult;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getRaw ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
 }
 
 public final class com/ditchoom/sansio/OrderedRing {
@@ -294,20 +308,6 @@ public final class com/ditchoom/sansio/OrderedRing$Companion {
 
 public final class com/ditchoom/sansio/OrderedRingKt {
 	public static final fun settleAfter-jFNurhU (Lcom/ditchoom/sansio/OrderedRing;JLkotlin/jvm/functions/Function0;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/sansio/Outcome {
-	public static final synthetic fun box-impl (J)Lcom/ditchoom/sansio/Outcome;
-	public static fun constructor-impl (J)J
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (JLjava/lang/Object;)Z
-	public static final fun equals-impl0 (JJ)Z
-	public final fun getRaw ()J
-	public fun hashCode ()I
-	public static fun hashCode-impl (J)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (J)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()J
 }
 
 public abstract interface class com/ditchoom/sansio/Outlet {
@@ -455,11 +455,11 @@ public final class com/ditchoom/sansio/Session {
 	public final fun isFull (J)Z
 	public final fun layer (I)Ljava/lang/Object;
 	public final fun layerCount ()I
-	public final fun reach-ZMrGEQM (JJ)I
+	public final fun reach-jJPaJ5A (JJ)I
 	public final fun reserve (Lcom/ditchoom/sansio/Op;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun reservePlace (Lcom/ditchoom/sansio/Op;)J
 	public final fun runOn (Lcom/ditchoom/sansio/Transport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun settle-ZMrGEQM (JJ)I
+	public final fun settle-jJPaJ5A (JJ)I
 	public final fun slot-KmzA5Kg (J)I
 	public final fun submit-eaLv0VM (J)I
 }
