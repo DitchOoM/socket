@@ -2026,10 +2026,6 @@ sealed class com.ditchoom.socket/SocketException : com.ditchoom.socket/PlatformI
         open fun <get-message>(): kotlin/String // com.ditchoom.socket/SocketException.message.<get-message>|<get-message>(){}[0]
 }
 
-final object com.ditchoom.socket.sansio/AcceptedOnce : com.ditchoom.sansio/EndDetail { // com.ditchoom.socket.sansio/AcceptedOnce|null[0]
-    final fun toString(): kotlin/String // com.ditchoom.socket.sansio/AcceptedOnce.toString|toString(){}[0]
-}
-
 final object com.ditchoom.socket.sansio/MonotonicClock : com.ditchoom.sansio/Clock { // com.ditchoom.socket.sansio/MonotonicClock|null[0]
     final fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.socket.sansio/MonotonicClock.now|now(){}[0]
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.socket.sansio/MonotonicClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]

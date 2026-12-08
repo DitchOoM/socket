@@ -13,7 +13,7 @@ import java.nio.channels.SocketChannel
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
-fun NetworkChannel.localAddressOrNull(): SocketAddress? =
+internal fun NetworkChannel.localAddressOrNull(): SocketAddress? =
     try {
         localAddress
     } catch (e: Exception) {
@@ -21,7 +21,7 @@ fun NetworkChannel.localAddressOrNull(): SocketAddress? =
     }
 
 /** Closes on the IO pool, and closes even for a caller already cancelled (a close in its `finally`): a close must close. */
-suspend fun NetworkChannel.aClose() =
+internal suspend fun NetworkChannel.aClose() =
     withContext(NonCancellable + Dispatchers.IO) {
         suspendCoroutine<Unit> { cont ->
             blockingClose()
