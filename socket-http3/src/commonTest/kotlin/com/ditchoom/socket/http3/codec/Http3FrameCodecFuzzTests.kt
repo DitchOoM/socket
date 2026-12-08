@@ -7,7 +7,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -54,7 +53,7 @@ class Http3FrameCodecFuzzTests {
     private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
     private fun handwrittenEncode(frame: Http3Frame): ByteArray {
-        val size = (HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty) as WireSize.Exact).bytes
+        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         val buf = BufferFactory.Default.allocate(size)
         HandwrittenHttp3FrameCodec.encode(buf, frame, EncodeContext.Empty)
         buf.resetForRead()

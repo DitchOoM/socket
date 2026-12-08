@@ -151,29 +151,6 @@ try {
 }
 ```
 
-## Reconnection
-
-`ReconnectionClassifier` decides whether to retry or give up, with exponential backoff:
-
-```kotlin
-val classifier = DefaultReconnectionClassifier()
-while (scope.isActive) {
-    try {
-        ClientSocket.connect(port, hostname, socketOptions) { socket ->
-            classifier.reset() // connected — reset backoff
-            socket.readFlowLines().collect { process(it) }
-        }
-    } catch (e: SocketException) {
-        when (val decision = classifier.classify(e)) {
-            is ReconnectDecision.RetryAfter -> delay(decision.delay)
-            is ReconnectDecision.GiveUp -> break // TLS failure, DNS failure — won't recover
-        }
-    }
-}
-```
-
-Protocol libraries (WebSocket, MQTT) layer domain-specific classifiers on top — see the [docs][docs].
-
 ## Quick Example
 
 ```kotlin
@@ -345,8 +322,8 @@ Socket builds on the [buffer v4](https://github.com/DitchOoM/buffer) library for
 
 | Platform | Implementation |
 |----------|---------------|
-| JVM 1.8+ | Linux, macOS, Windows: non-blocking `SocketChannel` on the library's own selector loops; other OSes: `AsynchronousSocketChannel` (NIO2). `-Dsocket.jvm.tcp=nio2` or `loop` overrides |
-| Android | Non-blocking `SocketChannel` on the library's own selector loops; `-Dsocket.jvm.tcp=nio2` selects `AsynchronousSocketChannel` (NIO2, API 26+) |
+| JVM 1.8+ | Non-blocking `SocketChannel` on the library's own selector loops, on every OS |
+| Android | Non-blocking `SocketChannel` on the library's own selector loops |
 | iOS/macOS/tvOS/watchOS | `NWConnection` (Network.framework) |
 | Linux (x64/arm64) | `io_uring` (kernel 5.1+, static OpenSSL) |
 | Node.js | `net.Socket` |

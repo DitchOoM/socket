@@ -1,35 +1,12 @@
 package com.ditchoom.socket.transport
 
 /**
- * A seam a transport or protocol implements to actively check whether an established connection
- * is still alive — faster than transport keepalive or the OS TCP timeout alone.
+ * A seam a protocol implements to actively check whether an established connection is still alive,
+ * faster than keepalive or the OS TCP timeout alone. A connection owner calls [probe] on a
+ * network-path change, the strongest signal that a live connection may now be half-open.
  *
- * [ReconnectingConnection] drives [probe] on a network-path change (a
- * [pathChanges][com.ditchoom.socket.pathChanges] emission). A path change
- * — airplane-mode toggle, Wi‑Fi↔cellular handoff, a transport swap — is the strongest signal that
- * a previously-live connection may now be half-open. If the probe returns [Result.Dead], the
- * current connection is torn down and reconnection begins immediately, instead of lingering until
- * keepalive or the OS notices.
- *
- * Implementations should send whatever cheap round-trip their protocol already offers — MQTT
- * `PINGREQ`, WebSocket ping/pong, QUIC `PING` — and await the ack within a short deadline:
- *
- * ```kotlin
- * val liveness = Liveness {
- *     if (withTimeoutOrNull(2.seconds) { pingRoundTrip() } != null) {
- *         Liveness.Result.Alive
- *     } else {
- *         Liveness.Result.Dead
- *     }
- * }
- * ```
- *
- * The seam is **opt-in and default-inert**: with no [Liveness] installed, or on a monitor that
- * never reports path changes (the default [NetworkMonitor][com.ditchoom.socket.NetworkMonitor]
- * whose `networkId` stays `Unidentified`, or [NetworkMonitor.AlwaysAvailable][com.ditchoom.socket.NetworkMonitor.Companion]),
- * [probe] is never called and behavior is unchanged.
- *
- * See `RFC_TRANSPORT_FALLBACK.md` §7 (liveness noted as a dependency of reconnection).
+ * Implementations send whatever cheap round-trip their protocol already offers (MQTT `PINGREQ`,
+ * WebSocket ping/pong, QUIC `PING`) and await the ack within a short deadline.
  */
 fun interface Liveness {
     /**

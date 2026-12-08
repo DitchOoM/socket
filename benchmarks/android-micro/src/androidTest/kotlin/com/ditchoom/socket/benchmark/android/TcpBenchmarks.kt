@@ -15,13 +15,10 @@ import org.junit.runner.RunWith
 import kotlin.time.Duration
 
 /**
- * TCP over loopback in the minified test process, one class per transport so a run can alternate their order
- * (`am instrument -e class …Nio2TcpBenchmarks` then `…LoopTcpBenchmarks`, and the reverse). The shapes are
+ * TCP over loopback in the minified test process (`am instrument -e class …LoopTcpBenchmarks`). The shapes are
  * benchmarks/jvm's TcpRoundTrip and TcpBurst; Microbenchmark's JSON median is the number to compare.
  */
-abstract class TcpBenchmarks(
-    private val backend: TcpBackend,
-) {
+abstract class TcpBenchmarks {
     @get:Rule
     val benchmarkRule = BenchmarkRule()
 
@@ -36,7 +33,7 @@ abstract class TcpBenchmarks(
     /** 8 writers x 64 messages of 16 bytes on one connection, until the server has drained them all. */
     @Test
     fun burst16() {
-        AndroidTcpLoopback(backend, mode = AndroidTcpLoopback.Mode.Drain).use { loopback ->
+        AndroidTcpLoopback(mode = AndroidTcpLoopback.Mode.Drain).use { loopback ->
             val client = loopback.clients.single()
             val messages = Array(WRITERS * PER_WRITER) { filledBuffer(16) }
             try {
@@ -64,7 +61,7 @@ abstract class TcpBenchmarks(
     }
 
     private fun roundTrip(size: Int) {
-        AndroidTcpLoopback(backend).use { loopback ->
+        AndroidTcpLoopback().use { loopback ->
             val client = loopback.clients.single()
             val request = filledBuffer(size)
             try {
@@ -82,7 +79,4 @@ abstract class TcpBenchmarks(
 }
 
 @RunWith(AndroidJUnit4::class)
-class Nio2TcpBenchmarks : TcpBenchmarks(TcpBackend.Nio2)
-
-@RunWith(AndroidJUnit4::class)
-class LoopTcpBenchmarks : TcpBenchmarks(TcpBackend.Loop)
+class LoopTcpBenchmarks : TcpBenchmarks()

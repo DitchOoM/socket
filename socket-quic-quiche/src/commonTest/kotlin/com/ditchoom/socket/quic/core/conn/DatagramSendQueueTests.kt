@@ -240,7 +240,7 @@ class DatagramSendQueueTests {
         override fun wireSize(
             value: ReadBuffer,
             context: EncodeContext,
-        ): WireSize = WireSize.BackPatch
+        ): WireSize = WireSize.Unknown
     }
 
     /** Writes a byte, then throws [failure]. */

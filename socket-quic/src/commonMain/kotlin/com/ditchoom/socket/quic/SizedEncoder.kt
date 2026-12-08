@@ -6,7 +6,7 @@ import com.ditchoom.buffer.codec.WireSize
 
 /**
  * An [Encoder] that knows each value's encoded length before encoding it, and states it as a plain Int. A send reads
- * [encodedBytes] where [Encoder.wireSize] would answer a boxed [WireSize.Exact], so a stated size costs it no object.
+ * [encodedBytes] as a plain Int ([Encoder.wireSize] answers the same through [WireSize.exact]).
  */
 interface SizedEncoder<in T> : Encoder<T> {
     /** The bytes [encode] writes for [value]. */
@@ -18,5 +18,5 @@ interface SizedEncoder<in T> : Encoder<T> {
     override fun wireSize(
         value: T,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(encodedBytes(value, context))
+    ): WireSize = WireSize.exact(encodedBytes(value, context))
 }

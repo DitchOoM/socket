@@ -72,7 +72,7 @@ abstract class StreamOutboxEncodeContract {
     fun aValuePastTheBoundGetsAChunkOfItsOwnAndTheValuesAfterItFollowIt() =
         withOutbox { outbox ->
             outbox.place(TEXT, Framed, WriteEnd.More)
-            val large = Filler(OUTBOX_CAPACITY + 1, WireSize.BackPatch)
+            val large = Filler(OUTBOX_CAPACITY + 1, WireSize.Unknown)
             assertSame(Queued.All, outbox.place(Unit, large, WriteEnd.More))
             val first = drain(outbox)
             assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.Finish))
@@ -98,7 +98,7 @@ abstract class StreamOutboxEncodeContract {
     fun aValuePastTheMostIsTooLargeAndNothingOfItIsQueued() =
         withOutbox { outbox ->
             val before = ByteArray(filledTo(outbox, FEW)) { FILL }
-            val placed = outbox.place(Unit, Filler(VALUE_MAX_BYTES + 1, WireSize.BackPatch), WriteEnd.Finish)
+            val placed = outbox.place(Unit, Filler(VALUE_MAX_BYTES + 1, WireSize.Unknown), WriteEnd.Finish)
             assertEquals(VALUE_MAX_BYTES + 1, assertIs<Placed.TooLarge>(placed).needed)
             assertSame(OutboxState.Open, outbox.stateNow())
             assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
@@ -155,7 +155,7 @@ abstract class StreamOutboxEncodeContract {
         override fun wireSize(
             value: Unit,
             context: EncodeContext,
-        ): WireSize = WireSize.BackPatch
+        ): WireSize = WireSize.Unknown
     }
 
     /**
@@ -241,7 +241,7 @@ internal object Primitives : Encoder<Unit> {
     override fun wireSize(
         value: Unit,
         context: EncodeContext,
-    ): WireSize = WireSize.BackPatch
+    ): WireSize = WireSize.Unknown
 }
 
 /** A caller's buffer, written whole. */
@@ -255,5 +255,5 @@ internal object Carried : Encoder<ReadBuffer> {
     override fun wireSize(
         value: ReadBuffer,
         context: EncodeContext,
-    ): WireSize = WireSize.BackPatch
+    ): WireSize = WireSize.Unknown
 }

@@ -1,13 +1,8 @@
-@file:OptIn(InternalSocketLoopApi::class)
-
 package com.ditchoom.socket.nio.seat
 
-import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.LocalStall
-import com.ditchoom.socket.loop.InternalSocketLoopApi
-import com.ditchoom.socket.loop.resumeOffThisThread
+import com.ditchoom.socket.nio.jvmBytes
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -15,7 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
-import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
@@ -36,8 +30,9 @@ internal class SeatReader(
     private val deadlines: ReadDeadlines = ReadDeadlines.None,
 ) {
     private val state = AtomicReference<ReadState>(ReadState.Idle.Unarmed)
-    private val aheadArmed = ReadState.Ahead(ReadState.Idle.Armed)
-    private val aheadUnarmed = ReadState.Ahead(ReadState.Idle.Unarmed)
+    private val slot = ReadState.Slot()
+    private val aheadArmed = ReadState.Ahead(ReadState.Idle.Armed, slot)
+    private val aheadUnarmed = ReadState.Ahead(ReadState.Idle.Unarmed, slot)
 
     /** The latest deadline that expired a wait, by the due it named; only the loop writes it. */
     @Volatile
@@ -62,6 +57,15 @@ internal class SeatReader(
 
     suspend fun read(eof: () -> Throwable): PlatformBuffer = read(Duration.INFINITE, eof)
 
+    /** Reader only: the bytes already read ahead, taken with no suspension (so no frame), else what [read] gives. */
+    inline fun takeAheadOr(read: () -> PlatformBuffer): PlatformBuffer {
+        while (true) {
+            val now = state.get() as? ReadState.Ahead ?: return read()
+            val bytes = slot.buffer
+            if (state.compareAndSet(now, now.then)) return bytes
+        }
+    }
+
     /**
      * Bytes, never empty. Throws [eof] at the end of the stream and the failure once the channel failed. A caller
      * already cancelled takes nothing: what was read ahead stays for the next read.
@@ -71,7 +75,7 @@ internal class SeatReader(
         while (true) {
             when (val now = state.get()) {
                 is ReadState.Ahead -> {
-                    val bytes = now.buffer
+                    val bytes = slot.buffer
                     if (state.compareAndSet(now, now.then)) return bytes
                 }
                 is ReadState.Idle -> return readInline() ?: continue
@@ -89,9 +93,9 @@ internal class SeatReader(
         val buffer = buffers.take()
         val n =
             try {
-                channel.read(byteBufferOf(buffer))
+                channel.read(buffer.jvmBytes)
             } catch (e: IOException) {
-                buffer.freeNativeMemory()
+                buffers.giveBack(buffer)
                 end(ReadState.Failed(wrapJvmException(e)))
                 return null
             }
@@ -99,7 +103,7 @@ internal class SeatReader(
             buffer.resetForRead()
             return buffer
         }
-        buffer.freeNativeMemory()
+        buffers.giveBack(buffer)
         if (n < 0) end(ReadState.Finished) else awaitLoop()
         return null
     }
@@ -180,32 +184,35 @@ internal class SeatReader(
                 is ReadState.Waiting, ReadState.Abandoned -> return readFor()
                 // Nobody asked: the loop leaves the channel to the reader, and the reader's next wait arms again.
                 ReadState.Idle.Armed -> if (state.compareAndSet(now, ReadState.Idle.Unarmed)) return false
-                aheadArmed -> {
-                    aheadUnarmed.buffer = aheadArmed.buffer
-                    if (state.compareAndSet(now, aheadUnarmed)) return false
-                }
+                aheadArmed -> if (dropInterestAhead()) return false
                 ReadState.Idle.Unarmed, is ReadState.Ahead, ReadState.Finished, is ReadState.Failed -> return false
             }
         }
     }
+
+    /**
+     * Loop thread, having seen [aheadArmed]: records read interest off. The bytes ahead may be others than the ones seen
+     * (the reader took those and left new ones unread meanwhile): the state moves and the [slot] stays, so no bytes do.
+     */
+    internal fun dropInterestAhead(): Boolean = state.compareAndSet(aheadArmed, aheadUnarmed)
 
     /** Loop thread: reads for the reader that waits or gave up. Returns whether read interest stays on. */
     private fun readFor(): Boolean {
         val buffer = buffers.take()
         val n =
             try {
-                channel.read(byteBufferOf(buffer))
+                channel.read(buffer.jvmBytes)
             } catch (e: IOException) {
-                buffer.freeNativeMemory()
+                buffers.giveBack(buffer)
                 end(ReadState.Failed(wrapJvmException(e)))
                 return false
             }
         if (n == 0) {
-            buffer.freeNativeMemory()
+            buffers.giveBack(buffer)
             return true
         }
         if (n < 0) {
-            buffer.freeNativeMemory()
+            buffers.giveBack(buffer)
             end(ReadState.Finished)
             return false
         }
@@ -227,7 +234,7 @@ internal class SeatReader(
         while (true) {
             when (val now = state.get()) {
                 is ReadState.Waiting, ReadState.Abandoned -> {
-                    ahead.buffer = buffer
+                    slot.buffer = buffer
                     if (state.compareAndSet(now, ahead)) {
                         if (now is ReadState.Waiting) wake.wake(now.reader)
                         return true
@@ -235,7 +242,7 @@ internal class SeatReader(
                 }
                 // Closed meanwhile: nobody will take these bytes.
                 ReadState.Finished, is ReadState.Failed -> {
-                    buffer.freeNativeMemory()
+                    buffers.giveBack(buffer)
                     return false
                 }
                 // Only a reader leaves Ahead for Idle, and the loop reads only while one is owed bytes: never these.
@@ -244,7 +251,7 @@ internal class SeatReader(
         }
     }
 
-    /** Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead are freed. */
+    /** Any thread: the stream ended or failed. A waiting reader is woken to learn it; bytes read ahead go back to their source. */
     private fun end(end: ReadState) {
         while (true) {
             val now = state.get()
@@ -254,7 +261,7 @@ internal class SeatReader(
             }
             when (now) {
                 is ReadState.Waiting -> wake.wake(now.reader)
-                is ReadState.Ahead -> now.buffer.freeNativeMemory()
+                is ReadState.Ahead -> buffers.giveBack(slot.buffer)
                 else -> Unit
             }
             return
@@ -264,37 +271,29 @@ internal class SeatReader(
     /** Any thread: the channel failed or closed with [cause]. */
     fun fail(cause: Throwable) = end(ReadState.Failed(cause))
 
-    private fun byteBufferOf(buffer: PlatformBuffer) = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
-}
-
-/** A non-blocking read of the seat's channel: bytes read, 0 when none are there, -1 at the end of the stream. */
-internal fun interface ChannelRead {
-    @Throws(IOException::class)
-    fun read(into: ByteBuffer): Int
-}
-
-/** Where a seat's reads get their buffers: pooled, sized once for the connection. */
-internal fun interface ChunkSource {
-    fun take(): PlatformBuffer
-}
-
-/** The seat's side of read interest: turns it on, on the loop. */
-internal fun interface ReadInterest {
-    fun armRead()
-}
-
-/** How the loop (or a close) wakes a waiting reader: [OffThisThread] everywhere but in a model checker. */
-internal fun interface Wake {
-    fun wake(reader: CancellableContinuation<Unit>)
-
-    /** The reader's code never runs on the waking thread (the loop's, or a closer's). */
-    object OffThisThread : Wake {
-        override fun wake(reader: CancellableContinuation<Unit>) = reader.resumeOffThisThread(Result.success(Unit))
+    /**
+     * Reader only, after a read: [buffer]'s unread rest is the next read's, before anything the channel holds. The read
+     * left the state [ReadState.Idle] and the loop reads only for a waiting reader, so nobody else fills the [slot] now;
+     * read interest stays as it is. A stream that failed meanwhile takes nothing more: the buffer goes back to its source.
+     */
+    fun unread(buffer: PlatformBuffer) {
+        while (true) {
+            when (val now = state.get()) {
+                is ReadState.Idle -> {
+                    slot.buffer = buffer
+                    val ahead =
+                        when (now) {
+                            ReadState.Idle.Armed -> aheadArmed
+                            ReadState.Idle.Unarmed -> aheadUnarmed
+                        }
+                    if (state.compareAndSet(now, ahead)) return
+                }
+                ReadState.Finished, is ReadState.Failed -> {
+                    buffers.giveBack(buffer)
+                    return
+                }
+                is ReadState.Waiting, ReadState.Abandoned, is ReadState.Ahead -> throw UnreadOutOfTurn()
+            }
+        }
     }
 }
-
-/** A second read started while one waited: reads are one at a time. */
-internal class ConcurrentRead : IllegalStateException("a read is already waiting on this socket")
-
-/** The loop found the read state where only a reader puts it: the seat's hand-off is broken. */
-internal class ReadOutOfTurn : IllegalStateException("the loop delivered bytes while no read was owed them")

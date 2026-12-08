@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
  * roundtrip, the packed-address derivation from an interned `InetAddress`, and the guard that only
  * `:socket-udp` resolved addresses are encodable.
  */
-@OptIn(ExperimentalDatagramApi::class)
+@OptIn(ExperimentalDatagramApi::class, InternalDatagramLoopApi::class)
 class SocketAddressCodecTests {
     private val layout = hostOsSockAddrLayout()
     private val codec = SocketAddressCodec(layout)

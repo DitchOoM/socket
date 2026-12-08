@@ -23,7 +23,7 @@ class DatagramValueAllocationTests {
     @Test
     fun aValueSentAsADatagramAllocatesNothing() = measured("value-send", Filler(SMALL))
 
-    /** A size an encoder states as a plain Int is read without a box, where a [WireSize.Exact] made per send is one. */
+    /** A size an encoder states as a plain Int is read as an Int, as a [WireSize] is. */
     @Test
     fun aValueWhoseSizeIsStatedAsAnIntAllocatesNothing() = measured("sized-value-send", SizedFiller(SMALL))
 

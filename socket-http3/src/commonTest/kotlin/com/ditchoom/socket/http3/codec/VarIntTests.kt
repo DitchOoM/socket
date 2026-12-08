@@ -8,7 +8,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
@@ -186,8 +185,7 @@ class VarIntTests {
     fun wireSize_isExact_matchesEncodedLength() {
         for (value in listOf(0L, 63L, 64L, 16383L, 16384L, 1073741823L, 1073741824L, VarIntCodec.MAX_VALUE)) {
             val size = VarIntCodec.wireSize(value, EncodeContext.Empty)
-            assertTrue(size is WireSize.Exact, "wireSize for $value should be Exact")
-            assertEquals(VarIntCodec.encodedLength(value), (size as WireSize.Exact).bytes)
+            assertEquals(VarIntCodec.encodedLength(value), size.fold({ it }) { error("wire size not exact") })
         }
     }
 

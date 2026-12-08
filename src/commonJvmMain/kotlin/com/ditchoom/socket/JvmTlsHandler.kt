@@ -8,6 +8,7 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.unwrapFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.nio.ByteBuffer
 import java.security.NoSuchAlgorithmException
@@ -17,6 +18,7 @@ import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
+import javax.net.ssl.SSLParameters
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import kotlin.time.Duration
@@ -148,8 +150,8 @@ internal class JvmTlsHandler(
         // §3 forbids SNI values that look like IP literals, so guard on that
         // when populating serverNames.
         val offer = config.applicationProtocols
-        val standardOffer = offer.isNotEmpty() && engineAlpn === EngineAlpn.Standard
-        if (hostname != null || standardOffer) {
+        val standard = (engineAlpn as? EngineAlpn.Standard)?.takeIf { offer.isNotEmpty() }
+        if (hostname != null || standard != null) {
             val sslParams = engine.sslParameters
             if (hostname != null) {
                 if (config.verifyHostname) {
@@ -159,9 +161,7 @@ internal class JvmTlsHandler(
                     sslParams.serverNames = listOf(SNIHostName(hostname))
                 }
             }
-            if (standardOffer) {
-                sslParams.applicationProtocols = Array(offer.size) { jsseName(offer[it]) }
-            }
+            standard?.offerIn(sslParams, Array(offer.size) { jsseName(offer[it]) })
             engine.sslParameters = sslParams
         }
         alpnPath =
@@ -332,8 +332,33 @@ private sealed interface EngineAlpn {
     /** What the server picked: "" or null for none; null too when no offer went out. */
     fun picked(engine: SSLEngine): String?
 
-    data object Standard : EngineAlpn {
-        override fun picked(engine: SSLEngine): String? = engine.applicationProtocol
+    /**
+     * `SSLParameters.setApplicationProtocols` and `SSLEngine.getApplicationProtocol`, which exist only from Android API 29.
+     * They are reached through the [Method]s the probe found, so a platform without them never links a call to them
+     * (and Android lint, which cannot read the probe as a guard, has no unguarded call to flag).
+     */
+    class Standard(
+        private val setProtocols: Method,
+        private val getProtocol: Method,
+    ) : EngineAlpn {
+        /** Puts the offer [names] in [params], which the caller then sets on the engine. */
+        fun offerIn(
+            params: SSLParameters,
+            names: Array<String>,
+        ) {
+            try {
+                setProtocols.invoke(params, names)
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+        }
+
+        override fun picked(engine: SSLEngine): String? =
+            try {
+                getProtocol.invoke(engine) as String?
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
     }
 
     /** `com.android.org.conscrypt.Conscrypt`'s static `setApplicationProtocols` / `getApplicationProtocol`. */
@@ -375,8 +400,10 @@ private sealed interface EngineAlpn {
 
 private val engineAlpn: EngineAlpn =
     try {
-        SSLEngine::class.java.getMethod("getApplicationProtocol")
-        EngineAlpn.Standard
+        EngineAlpn.Standard(
+            SSLParameters::class.java.getMethod("setApplicationProtocols", Array<String>::class.java),
+            SSLEngine::class.java.getMethod("getApplicationProtocol"),
+        )
     } catch (_: NoSuchMethodException) {
         hiddenConscryptAlpn() ?: EngineAlpn.Absent
     }

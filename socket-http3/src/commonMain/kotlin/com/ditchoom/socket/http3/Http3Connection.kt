@@ -5,7 +5,6 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.TransportConfig
@@ -353,7 +352,7 @@ class Http3Connection private constructor(
             if (activeEncoder != null) {
                 activeEncoder.encodeSection(fields, stream.streamId.toHttp3StreamId(), pool)
             } else {
-                val sectionSize = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
+                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
                 pool.allocate(sectionSize).also {
                     QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                     it.resetForRead()

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.InputStream
@@ -27,10 +26,10 @@ object NetCtrlFraming {
     ) {
         val context = EncodeContext.Empty
         val capacity =
-            when (val ws = encoder.wireSize(message, context)) {
-                is WireSize.Exact -> ws.bytes
-                WireSize.BackPatch -> BACK_PATCH_FALLBACK_SIZE
-            }
+            encoder.wireSize(message, context).fold(
+                { ws -> ws },
+                { BACK_PATCH_FALLBACK_SIZE },
+            )
         val buf = BufferFactory.Default.allocate(capacity)
         encoder.encode(buf, message, context)
         buf.resetForRead()

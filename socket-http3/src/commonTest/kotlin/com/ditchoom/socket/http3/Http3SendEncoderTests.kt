@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.http3.codec.Http3FrameCodec
@@ -109,7 +108,7 @@ class Http3SendEncoderTests {
         value: T,
         encoder: Encoder<T>,
     ): List<Byte> {
-        val stated = (encoder.wireSize(value, EncodeContext.Empty) as WireSize.Exact).bytes
+        val stated = encoder.wireSize(value, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         val buffer = BufferFactory.Default.allocate(stated + 64)
         encoder.encode(buffer, value, EncodeContext.Empty)
         assertEquals(stated, buffer.position(), "the size $encoder states for $value")

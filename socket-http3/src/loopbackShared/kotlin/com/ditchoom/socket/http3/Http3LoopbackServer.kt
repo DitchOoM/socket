@@ -4,7 +4,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.utf8Size
@@ -362,7 +361,7 @@ internal class Http3LoopbackServer(
                 add(QpackHeaderField(":path", push.path))
                 addAll(push.promisedHeaders)
             }
-        val size = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
+        val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         return pool.allocate(size).also {
             QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
             it.resetForRead()
@@ -396,7 +395,7 @@ internal class Http3LoopbackServer(
             if (encoder != null) {
                 encoder.encodeSection(fields, Http3StreamId(stream.streamId.id), pool)
             } else {
-                val sectionSize = (QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty) as WireSize.Exact).bytes
+                val sectionSize = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
                 pool.allocate(sectionSize).also {
                     QpackFieldSectionCodec.encode(it, fields, EncodeContext.Empty)
                     it.resetForRead()
@@ -430,7 +429,7 @@ internal class Http3LoopbackServer(
                     Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, 0L),
                 ),
             )
-        val frameSize = (HandwrittenHttp3FrameCodec.wireSize(settings, EncodeContext.Empty) as WireSize.Exact).bytes
+        val frameSize = HandwrittenHttp3FrameCodec.wireSize(settings, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         val buffer = pool.allocate(VarIntCodec.encodedLength(Http3StreamType.CONTROL) + frameSize)
         try {
             VarIntCodec.encode(buffer, Http3StreamType.CONTROL, EncodeContext.Empty)
@@ -447,7 +446,7 @@ internal class Http3LoopbackServer(
         stream: H3Stream,
         frame: Http3Frame,
     ) {
-        val size = (HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty) as WireSize.Exact).bytes
+        val size = HandwrittenHttp3FrameCodec.wireSize(frame, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
         val buffer = pool.allocate(size)
         try {
             HandwrittenHttp3FrameCodec.encode(buffer, frame, EncodeContext.Empty)

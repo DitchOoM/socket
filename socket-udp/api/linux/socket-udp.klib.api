@@ -679,10 +679,6 @@ final const val com.ditchoom.socket.udp/ERRNO_NOT_SURFACED // com.ditchoom.socke
     final fun <get-ERRNO_NOT_SURFACED>(): kotlin/Int // com.ditchoom.socket.udp/ERRNO_NOT_SURFACED.<get-ERRNO_NOT_SURFACED>|<get-ERRNO_NOT_SURFACED>(){}[0]
 final const val com.ditchoom.socket.udp/MAX_UDP_DATAGRAM_SIZE // com.ditchoom.socket.udp/MAX_UDP_DATAGRAM_SIZE|{}MAX_UDP_DATAGRAM_SIZE[0]
     final fun <get-MAX_UDP_DATAGRAM_SIZE>(): kotlin/Int // com.ditchoom.socket.udp/MAX_UDP_DATAGRAM_SIZE.<get-MAX_UDP_DATAGRAM_SIZE>|<get-MAX_UDP_DATAGRAM_SIZE>(){}[0]
-final const val com.ditchoom.socket.udp/SOCKADDR_IN6_SIZE // com.ditchoom.socket.udp/SOCKADDR_IN6_SIZE|{}SOCKADDR_IN6_SIZE[0]
-    final fun <get-SOCKADDR_IN6_SIZE>(): kotlin/Int // com.ditchoom.socket.udp/SOCKADDR_IN6_SIZE.<get-SOCKADDR_IN6_SIZE>|<get-SOCKADDR_IN6_SIZE>(){}[0]
-final const val com.ditchoom.socket.udp/SOCKADDR_IN_SIZE // com.ditchoom.socket.udp/SOCKADDR_IN_SIZE|{}SOCKADDR_IN_SIZE[0]
-    final fun <get-SOCKADDR_IN_SIZE>(): kotlin/Int // com.ditchoom.socket.udp/SOCKADDR_IN_SIZE.<get-SOCKADDR_IN_SIZE>|<get-SOCKADDR_IN_SIZE>(){}[0]
 
 final fun (com.ditchoom.buffer.flow/AddressedDatagramChannel).com.ditchoom.socket.udp/demultiplex(kotlinx.coroutines/CoroutineScope, com.ditchoom.socket.udp/TurnRelays = ..., kotlin/Int = ...): com.ditchoom.socket.udp/MultiplexedUdpSocket // com.ditchoom.socket.udp/demultiplex|demultiplex@com.ditchoom.buffer.flow.AddressedDatagramChannel(kotlinx.coroutines.CoroutineScope;com.ditchoom.socket.udp.TurnRelays;kotlin.Int){}[0]
 final fun (com.ditchoom.buffer/ReadBuffer).com.ditchoom.socket.udp/classifyMultiplexedDatagram(): com.ditchoom.socket.udp/MultiplexedProtocol // com.ditchoom.socket.udp/classifyMultiplexedDatagram|classifyMultiplexedDatagram@com.ditchoom.buffer.ReadBuffer(){}[0]

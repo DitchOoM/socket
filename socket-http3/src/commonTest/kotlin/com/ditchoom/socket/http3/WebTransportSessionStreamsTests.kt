@@ -412,7 +412,7 @@ class WebTransportSessionStreamsTests {
         override fun wireSize(
             value: Int,
             context: EncodeContext,
-        ): WireSize = WireSize.Exact(2)
+        ): WireSize = WireSize.exact(2)
     }
 
     /** An encoder that fails as it writes. */

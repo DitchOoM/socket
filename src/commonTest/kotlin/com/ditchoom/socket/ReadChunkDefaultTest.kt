@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The default read chunk is 64 KiB on every platform: 16 KiB cut NIO2 bulk reads to a quarter (12-07), and the owned
+ * The default read chunk is 64 KiB on every platform: 16 KiB cut bulk reads to a quarter (12-07), and the owned
  * loop, which holds no buffer while idle, gains nothing from less.
  */
 class ReadChunkDefaultTest {

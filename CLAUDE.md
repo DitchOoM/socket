@@ -59,7 +59,6 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 - `ServerSocket` - Server that emits `Flow<ClientToServerSocket>` from `bind()`
 - `ClientToServerSocket` - Server-side client connection
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
-- `ConnectionState` - Sealed interface: `Initialized`, `Connecting`, `Connected`, `Disconnected`
 
 ### Reader/Writer (in `com.ditchoom.data`)
 
@@ -71,8 +70,8 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 | Platform | Implementation | Source Set |
 |----------|---------------|------------|
-| JVM | Linux/macOS/Android/Windows: owned selector loops over non-blocking `SocketChannel` (`nio/seat`); other OS: `AsynchronousSocketChannel` (NIO2). `-Dsocket.jvm.tcp=loop\|nio2` overrides (`JvmTcpTransport`) | `commonJvmMain` |
-| Android | Same as JVM: owned selector loops by default, NIO2 selectable (`-Dsocket.jvm.tcp=nio2`), shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
+| JVM | Every OS: owned selector loops over non-blocking `SocketChannel` (`nio/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
+| Android | Same as JVM: owned selector loops, shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
 | Apple | `NWConnection` via C helpers in `nw_helpers.h` | `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
 
@@ -97,7 +96,7 @@ commonMain
 └── [apple targets] ← each includes src/appleNativeImpl/kotlin via srcDir
 ```
 
-The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part of the default hierarchy template) to share NIO/NIO2 code between JVM and Android.
+The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part of the default hierarchy template) to share NIO code between JVM and Android.
 
 ### Apple/C Interop
 

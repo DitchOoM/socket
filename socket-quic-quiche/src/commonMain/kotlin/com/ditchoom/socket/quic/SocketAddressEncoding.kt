@@ -5,7 +5,6 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -38,7 +37,7 @@ internal fun SocketAddressCodec.encodeToNative(
     addr: SocketAddress,
     bufferFactory: BufferFactory,
 ): EncodedSockAddr {
-    val size = (wireSize(addr, EncodeContext.Empty) as WireSize.Exact).bytes
+    val size = wireSize(addr, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
     val buffer = bufferFactory.allocate(size)
     encode(buffer, addr, EncodeContext.Empty)
     buffer.resetForRead()

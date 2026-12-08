@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 /** A datagram send's completion in the operation trail counts the bytes queued, whether the encoder stated them or not. */
 class DatagramOpTrailTests {
     @Test
-    fun aValueWhoseSizeIsKnownOnlyOnceEncodedCountsItsEncodedBytes() = sentCounts(Filler(SIZE, WireSize.BackPatch))
+    fun aValueWhoseSizeIsKnownOnlyOnceEncodedCountsItsEncodedBytes() = sentCounts(Filler(SIZE, WireSize.Unknown))
 
     @Test
     fun aValueWithAStatedSizeCountsItsBytes() = sentCounts(Filler(SIZE))

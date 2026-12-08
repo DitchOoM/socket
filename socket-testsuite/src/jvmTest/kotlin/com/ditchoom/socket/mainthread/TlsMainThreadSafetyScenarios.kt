@@ -22,34 +22,31 @@ import kotlin.test.assertFails
  * test scaffolding, not the API under test). Two shapes: a full round trip with verification off, and
  * a connect with the default, verifying config — which must fail on the self-signed peer, but only
  * after loading the platform trust store, which is the part that must not block. Each is its own test
- * class per client implementation, so each is the first TLS use in its JVM.
+ * class, so each is the first TLS use in its JVM.
  */
 abstract class TlsMainThreadSafetyScenarios(
-    private val client: JvmClientImplementation,
     private val verifying: Boolean,
 ) {
     @Test
     fun connectWriteReadClose() =
-        client.selected {
-            LoopbackTlsEchoServer().use { server ->
-                runOnMainLike {
-                    if (verifying) {
-                        assertFails {
-                            ClientSocket.connectTls(server.port, "localhost", TlsConfig.Default, TransportConfig.LOW_LATENCY) { socket ->
-                                socket.writeString("hello")
-                                socket.readString()
-                            }
-                        }
-                        assertOnMainLike("a failed TLS connect")
-                    } else {
-                        ClientSocket.connectTls(server.port, "localhost", TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
-                            assertOnMainLike("TLS connect")
+        LoopbackTlsEchoServer().use { server ->
+            runOnMainLike {
+                if (verifying) {
+                    assertFails {
+                        ClientSocket.connectTls(server.port, "localhost", TlsConfig.Default, TransportConfig.LOW_LATENCY) { socket ->
                             socket.writeString("hello")
-                            assertEquals("echo:hello", socket.readString())
-                            assertOnMainLike("TLS read")
+                            socket.readString()
                         }
-                        assertOnMainLike("TLS close")
                     }
+                    assertOnMainLike("a failed TLS connect")
+                } else {
+                    ClientSocket.connectTls(server.port, "localhost", TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
+                        assertOnMainLike("TLS connect")
+                        socket.writeString("hello")
+                        assertEquals("echo:hello", socket.readString())
+                        assertOnMainLike("TLS read")
+                    }
+                    assertOnMainLike("TLS close")
                 }
             }
         }
@@ -129,12 +126,6 @@ abstract class TlsMainThreadSafetyScenarios(
     }
 }
 
-class TlsAsyncChannelMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.AsyncChannel, verifying = false)
+class TlsMainThreadSafetyTest : TlsMainThreadSafetyScenarios(verifying = false)
 
-class TlsNioSelectorMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.NioSelector, verifying = false)
-
-class TlsNioBlockingMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.NioBlocking, verifying = false)
-
-class TlsOwnedLoopMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.OwnedLoop, verifying = false)
-
-class TlsVerifyingMainThreadSafetyTest : TlsMainThreadSafetyScenarios(JvmClientImplementation.AsyncChannel, verifying = true)
+class TlsVerifyingMainThreadSafetyTest : TlsMainThreadSafetyScenarios(verifying = true)

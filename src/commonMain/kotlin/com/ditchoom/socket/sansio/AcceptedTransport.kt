@@ -33,7 +33,7 @@ fun ClientSocket.transport(config: TransportConfig): Transport = AcceptedTranspo
 
 /** Why a run of an accepted connection's [Transport] after its first did not run: the connection was already used. */
 @ExperimentalSansIoApi
-object AcceptedOnce : EndDetail {
+internal object AcceptedOnce : EndDetail {
     override fun toString(): String = "AcceptedOnce"
 }
 

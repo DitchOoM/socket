@@ -561,7 +561,7 @@ kotlin {
             // EVERY monitor — including the native Linux netlink and Apple NWPathMonitor ones, each with
             // its own cinterop — plus `NetworkMonitor.open()`, because expect/actual cannot span a
             // module boundary. api, not implementation: all of it is part of :socket's public surface
-            // (TransportConfig.networkId, ReconnectingConnection, NetworkMonitor.open()/
+            // (NetworkMonitor.open()/
             // shared(), InterfaceIndex), re-exported from the same packages as before.
             api(project(":network-monitor"))
             implementation(libs.buffer)
@@ -569,7 +569,6 @@ kotlin {
             // the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
             api(libs.buffer.flow)
-            api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
@@ -884,6 +883,10 @@ afterEvaluate {
             includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.TlsRecordsAllocationTest")
+            includeTestsMatching("com.ditchoom.socket.nio.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
+            includeTestsMatching(
+                "com.ditchoom.socket.nio.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames",
+            )
         }
     }
 }
@@ -1806,19 +1809,8 @@ allprojects {
     }
 }
 
-// Pin JVM tests to a single sequential fork. The JVM test surface uses
-// process-wide mutable globals (`useAsyncChannels`, `useNioBlocking` in
-// `commonJvmMain/Socket.kt`) that the Simple{Nio,NioNonBlocking,Async}-
-// SocketTests classes flip via @BeforeTest/@AfterTest save-and-restore.
-// That isolation only works inside a single fork running tests
-// sequentially; multiple forks (or in-fork parallelism) would race on the
-// shared globals and silently exercise the wrong client implementation —
-// the tests would still pass because they're impl-agnostic, but the
-// discriminating coverage would be lost.
-//
-// If you need to enable parallel JVM tests, first migrate those globals
-// to a CoroutineContext.Element or a per-call factory (see the long
-// comment in Socket.kt).
+// Pin JVM tests to a single sequential fork: the suites share process-wide state (the owned loops and read pools,
+// system properties some tests set and restore), which only a single fork running tests sequentially keeps isolated.
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     maxParallelForks = 1
     setForkEvery(0L)
@@ -2180,17 +2172,4 @@ val checkSimNeverPublished =
 tasks.matching { it.name == "check" }.configureEach { dependsOn(checkSimNeverPublished) }
 allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
-}
-
-// ─── -PjvmTcpTransport=loop|nio2: every JVM and Android unit test runs TCP on that transport ────────
-// The transport is internal (no public switch; the default is the loop on Linux and macOS, NIO2 elsewhere); this runs
-// the same suites through either one, read once per worker.
-allprojects {
-    providers.gradleProperty("jvmTcpTransport").orNull?.let { transport ->
-        require(transport == "loop" || transport == "nio2") { "-PjvmTcpTransport takes 'loop' or 'nio2', got '$transport'" }
-        tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-            systemProperty("socket.jvm.tcp", transport)
-            inputs.property("socket.jvm.tcp", transport)
-        }
-    }
 }

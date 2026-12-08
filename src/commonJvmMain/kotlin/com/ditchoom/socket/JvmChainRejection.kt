@@ -136,7 +136,10 @@ internal object JvmChainRejection {
         val file = configured?.let(::File) ?: jdkTrustFile() ?: return TrustStoreUsed.SystemAnchors
         val password = (System.getProperty("javax.net.ssl.trustStorePassword") ?: "changeit").toCharArray()
         return try {
-            TrustStoreUsed.KeyStoreFile(file.path, KeyStore.getInstance(file, password).size())
+            // Not KeyStore.getInstance(File, char[]): that is Android API 33, and a NoSuchMethodError is no Exception.
+            val store = KeyStore.getInstance(KeyStore.getDefaultType())
+            file.inputStream().use { store.load(it, password) }
+            TrustStoreUsed.KeyStoreFile(file.path, store.size())
         } catch (e: Exception) {
             TrustStoreUsed.UnreadableKeyStoreFile(file.path)
         }

@@ -22,6 +22,9 @@ import kotlin.time.Duration.Companion.seconds
 internal interface ModelledReader {
     suspend fun read(): PlatformBuffer
 
+    /** The reader leaves the bytes its last read returned for its next. */
+    fun unread(buffer: PlatformBuffer)
+
     fun readable(): Boolean
 
     fun fail(cause: Throwable)
@@ -58,9 +61,10 @@ internal class RecordedDeadlines : ReadDeadlines {
  * failed but the close; the arm task was never queued twice; and no read waits with read interest off, no arm queued
  * and nothing left to run (stranded).
  *
- * Three controls MUST fail, or this check no longer reaches what they broke: [ClaimsWhatItSaw] (the wait before
- * `a90508af2`), [HandsBytesAcrossTheResume] (the loop's hand-off before the M2 fix) and [TrustsAStaleArmedFlag] (read
- * interest kept across deliveries, with the wait deciding from a look taken before it is published).
+ * Four controls MUST fail, or this check no longer reaches what they broke: [ClaimsWhatItSaw] (the wait before
+ * `a90508af2`), [HandsBytesAcrossTheResume] (the loop's hand-off before the M2 fix), [TrustsAStaleArmedFlag] (read
+ * interest kept across deliveries, with the wait deciding from a look taken before it is published) and
+ * [CopiesAheadBetweenSlots] (bytes left unread with a buffer in each `Ahead`).
  */
 abstract class SeatReaderModel {
     private val channel = ScriptedChannel()
@@ -99,11 +103,10 @@ abstract class SeatReaderModel {
 
     private val reader: ModelledReader by lazy { reader(channel, chunks, arms, deadlines) }
 
-    private suspend fun readOnce() {
+    private suspend fun readOnce(then: (PlatformBuffer) -> Unit) {
         reading.incrementAndGet()
         try {
-            val bytes = reader.read()
-            got += bytes[0].toInt() - 1
+            then(reader.read())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Closed) {
@@ -119,9 +122,15 @@ abstract class SeatReaderModel {
 
     /** A read starts on the caller's thread and runs until it waits (one at a time: the socket's read mutex). */
     @Operation(nonParallelGroup = CALLER)
-    fun startRead() {
+    fun startRead() = start { got += it[0].toInt() - 1 }
+
+    /** A read that leaves what it got for the next one, as TLS's raw read leaves what did not fit. */
+    @Operation(nonParallelGroup = CALLER)
+    fun startReadLeftUnread() = start { reader.unread(it) }
+
+    private fun start(then: (PlatformBuffer) -> Unit) {
         if (inFlight.isActive) return
-        inFlight = CoroutineScope(steps).launch(start = CoroutineStart.UNDISPATCHED) { readOnce() }
+        inFlight = CoroutineScope(steps).launch(start = CoroutineStart.UNDISPATCHED) { readOnce(then) }
     }
 
     /** The read's deadline fires: its job is cancelled, and it learns so when its dispatcher runs it. */
@@ -192,10 +201,12 @@ private const val LOOP = "loop"
 private const val PEER = "peer"
 private const val CLOSER = "closer"
 
-private class Current(
+private open class Current(
     private val seat: SeatReader,
 ) : ModelledReader {
     override suspend fun read() = seat.read(30.seconds) { EndOfStream() }
+
+    override fun unread(buffer: PlatformBuffer) = seat.unread(buffer)
 
     override fun readable() = seat.readable()
 
@@ -204,12 +215,21 @@ private class Current(
     override fun expire(due: Long) = seat.expire(due, LocalStall.Observed.None)
 }
 
+/** As TLS's raw read takes bytes: those already ahead without suspending. */
+private class TakesAhead(
+    private val seat: SeatReader,
+) : Current(seat) {
+    override suspend fun read() = seat.takeAheadOr { super.read() }
+}
+
 /** Control: a deadline that ends whatever wait is current, not the wait it was armed for. */
 private class ExpiresAnyWait(
     private val seat: SeatReader,
     private val deadlines: RecordedDeadlines,
 ) : ModelledReader {
     override suspend fun read() = seat.read(30.seconds) { EndOfStream() }
+
+    override fun unread(buffer: PlatformBuffer) = seat.unread(buffer)
 
     override fun readable() = seat.readable()
 
@@ -222,6 +242,8 @@ private class Old(
     private val seat: OldSeatReader,
 ) : ModelledReader {
     override suspend fun read() = seat.read()
+
+    override fun unread(buffer: PlatformBuffer) = error("no model of an old reader leaves bytes unread")
 
     override fun readable() = seat.readable()
 
@@ -382,7 +404,90 @@ private fun ModelCheckingOptions.withTheKeptInterestRace(): ModelCheckingOptions
         }
     }
 
+class SeatReaderTakesAheadModel : SeatReaderModel() {
+    override fun reader(
+        channel: ChannelRead,
+        chunks: ChunkSource,
+        arms: ReadInterest,
+        deadlines: RecordedDeadlines,
+    ): ModelledReader = TakesAhead(SeatReader(channel, chunks, arms, deadlines = deadlines))
+}
+
+class CopiesAheadBetweenSlots : SeatReaderModel() {
+    override fun reader(
+        channel: ChannelRead,
+        chunks: ChunkSource,
+        arms: ReadInterest,
+        deadlines: RecordedDeadlines,
+    ): ModelledReader = CopiedAheadReader(channel, chunks, arms)
+}
+
+/**
+ * Bytes left unread while read interest stays on: chunk 0 waits read ahead with interest on, and the loop, seeing the
+ * channel readable, drops interest while the reader takes chunk 0, leaves chunk 1 unread in its place and reads on.
+ */
+private fun unreadRace(): ModelCheckingOptions =
+    ModelCheckingOptions()
+        .iterations(0)
+        .invocationsPerIteration(20_000)
+        .addCustomScenario {
+            initial {
+                actor(SeatReaderModel::startReadLeftUnread)
+                actor(SeatReaderModel::loopTurn)
+                actor(SeatReaderModel::send)
+                actor(SeatReaderModel::loopTurn)
+                actor(SeatReaderModel::runReader)
+                actor(SeatReaderModel::send)
+            }
+            parallel {
+                thread {
+                    actor(SeatReaderModel::startRead)
+                    actor(SeatReaderModel::startReadLeftUnread)
+                    actor(SeatReaderModel::startRead)
+                }
+                thread { actor(SeatReaderModel::loopTurn) }
+            }
+        }
+
 class SeatReaderLincheckTest {
+    @Test
+    fun bytesLeftUnreadWhileTheLoopDropsInterestAreReadOnceInOrder() {
+        unreadRace().check(SeatReaderHonestModel::class.java)
+        unreadRace().check(SeatReaderTakesAheadModel::class.java)
+    }
+
+    /** As above with a close too: the bytes left unread go back at most once, and never ones a read got. */
+    @Test
+    fun bytesLeftUnreadWhileTheLoopDropsInterestAndASocketClosesGoBackOnce() {
+        ModelCheckingOptions()
+            .iterations(0)
+            .invocationsPerIteration(20_000)
+            .addCustomScenario {
+                initial {
+                    actor(SeatReaderModel::startReadLeftUnread)
+                    actor(SeatReaderModel::loopTurn)
+                    actor(SeatReaderModel::send)
+                    actor(SeatReaderModel::loopTurn)
+                    actor(SeatReaderModel::runReader)
+                    actor(SeatReaderModel::send)
+                }
+                parallel {
+                    thread {
+                        actor(SeatReaderModel::startRead)
+                        actor(SeatReaderModel::startReadLeftUnread)
+                    }
+                    thread { actor(SeatReaderModel::loopTurn) }
+                    thread { actor(SeatReaderModel::close) }
+                }
+            }.check(SeatReaderTakesAheadModel::class.java)
+    }
+
+    @Test
+    fun droppingInterestByCopyingTheBytesAheadPublishesTakenBytesAndLosesTheUnread() {
+        val failure = assertFailsWith<LincheckAssertionError> { unreadRace().check(CopiesAheadBetweenSlots::class.java) }
+        assertContains(failure.message.orEmpty(), "a chunk was skipped, repeated or reordered")
+    }
+
     @Test
     fun readsCancelsDeliveriesAndACloseLoseDoubleAndStrandNothing() {
         options().withTheKeptInterestRace().check(SeatReaderHonestModel::class.java)

@@ -266,30 +266,6 @@ clients.collect { client ->
 }
 ```
 
-## Layer 7: Reconnection
-
-For long-lived connections, use `ReconnectionClassifier` to decide when to retry:
-
-```kotlin
-val classifier = DefaultReconnectionClassifier()
-
-while (scope.isActive) {
-    try {
-        ClientSocket.connect(port, hostname, socketOptions) { socket ->
-            classifier.reset() // connected — reset backoff
-            socket.readFlowLines().collect { process(it) }
-        }
-    } catch (e: SocketException) {
-        when (val decision = classifier.classify(e)) {
-            is ReconnectDecision.RetryAfter -> delay(decision.delay)
-            is ReconnectDecision.GiveUp -> break
-        }
-    }
-}
-```
-
-`DefaultReconnectionClassifier` provides exponential backoff (100ms → 15s) and gives up on non-recoverable errors (TLS failures, DNS failures). Protocol libraries layer domain-specific classifiers on top — see [Error Handling: Custom Classifiers](../core-concepts/error-handling.md#custom-classifiers).
-
 ## What You Get for Free
 
 The key value of this stack is what you **don't** have to write:
@@ -315,5 +291,5 @@ Each platform uses its fastest available I/O primitive — no abstraction penalt
 
 - **Linux**: `io_uring` for kernel-level async I/O with zero-copy buffer submission. OpenSSL 3.0 statically linked for glibc compatibility.
 - **Apple**: `NWConnection` via Network.framework for TCP/TLS — the same API that Safari and system services use. Zero-copy NSData buffer integration. (QUIC on Apple is quiche, not Network.framework — see [Apple platforms](../platforms/apple).)
-- **JVM/Android**: NIO2 `AsynchronousSocketChannel` with NIO `SocketChannel` fallback. Uses `BufferFactory.deterministic()` for direct `ByteBuffer` allocation with explicit cleanup.
+- **JVM/Android**: Non-blocking NIO `SocketChannel` on the library's own selector loops. Uses `BufferFactory.deterministic()` for direct `ByteBuffer` allocation with explicit cleanup.
 - **Node.js**: Native `net.Socket` and `tls` module with proper backpressure handling.

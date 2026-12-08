@@ -19,10 +19,10 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.SocketAddress
 
 /** `sizeof(sockaddr_in)` — IPv4 wire length. */
-const val SOCKADDR_IN_SIZE: Int = 16
+internal const val SOCKADDR_IN_SIZE: Int = 16
 
 /** `sizeof(sockaddr_in6)` — IPv6 wire length. */
-const val SOCKADDR_IN6_SIZE: Int = 28
+internal const val SOCKADDR_IN6_SIZE: Int = 28
 
 /**
  * The platform-specific bits of the C `sockaddr` layout, supplied per target so [SocketAddressCodec]
@@ -75,7 +75,7 @@ class SocketAddressCodec(
     override fun wireSize(
         value: SocketAddress,
         context: EncodeContext,
-    ): WireSize = WireSize.Exact(if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE)
+    ): WireSize = WireSize.exact(if (value.family == AddressFamily.IPv6) SOCKADDR_IN6_SIZE else SOCKADDR_IN_SIZE)
 
     override fun encode(
         buffer: WriteBuffer,

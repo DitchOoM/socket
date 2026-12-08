@@ -26,8 +26,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The non-blocking NIO client seated on the owned loops ([SeatClientToServerSocket]: anyone who set
- * `useAsyncChannels = false`, or `-Dsocket.jvm.tcp=loop`) used from both directions at once. A read parked on the socket must be
+ * The client seated on the owned loops ([SeatClientToServerSocket]) used from both directions at once. A read parked on the socket must be
  * woken by the peer's bytes however the writer waits for OP_WRITE in the meantime: reader and writer
  * share one channel, hence one `SelectionKey`, and neither may erase or steal the other's interest or
  * readiness.

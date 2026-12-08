@@ -41,14 +41,19 @@ internal sealed interface ReadState {
     data object Abandoned : ReadState
 
     /**
-     * Bytes the loop read: the next read takes them, and leaves the state [then]. A seat has two, one per [Idle], each
-     * reused for every delivery (so the loop delivers with nothing allocated): only the loop fills one, while the state
-     * is [Waiting], [Abandoned] or the other [Ahead], and the compare-and-set that publishes it orders the fill before
-     * any read of it.
+     * Bytes read and not taken yet: the next read takes them, and leaves the state [then]. A seat has two, one per
+     * [Idle], over one [Slot]: the loop fills it while the state is [Waiting] or [Abandoned], and a reader that left bytes
+     * unread ([SeatReader.unread]) while it is [Idle], so it has one filler at a time, and the compare-and-set that
+     * publishes it orders the fill before any read of it. One slot, so the loop dropping read interest moves the state from
+     * one [Ahead] to the other and no buffer: a move decided on an older delivery still hands over the bytes there now.
      */
     class Ahead(
         val then: Idle,
-    ) : ReadState {
+        val slot: Slot,
+    ) : ReadState
+
+    /** Where a seat's bytes read ahead are, reused for all of them: nothing is allocated to keep them. */
+    class Slot {
         lateinit var buffer: PlatformBuffer
     }
 
@@ -60,3 +65,12 @@ internal sealed interface ReadState {
         val cause: Throwable,
     ) : ReadState
 }
+
+/** A second read started while one waited: reads are one at a time. */
+internal class ConcurrentRead : IllegalStateException("a read is already waiting on this socket")
+
+/** The loop found the read state where only a reader puts it: the seat's hand-off is broken. */
+internal class ReadOutOfTurn : IllegalStateException("the loop delivered bytes while no read was owed them")
+
+/** Bytes were left unread with no read just returned: only the bytes of the last read can go back. */
+internal class UnreadOutOfTurn : IllegalStateException("bytes left unread that the last read did not return")

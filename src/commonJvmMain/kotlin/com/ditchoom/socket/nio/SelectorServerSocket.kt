@@ -12,7 +12,7 @@ import com.ditchoom.socket.loop.Readiness
 import com.ditchoom.socket.loop.edge.ReadinessSeat
 import com.ditchoom.socket.nio.seat.SeatServerToClientSocket
 import com.ditchoom.socket.nio.util.aClose
-import com.ditchoom.socket.nio2.util.bindEphemeralServerChannel
+import com.ditchoom.socket.nio.util.bindEphemeralServerChannel
 import com.ditchoom.socket.offTheAndroidMainThread
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +33,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * A listener on plain NIO whose accepted connections are seated on the shared owned loops: an accept with nothing
  * queued waits on the listener's seat, and every read and write of an accepted connection runs on its [TcpSeat][
  * com.ditchoom.socket.nio.seat.TcpSeat], so no thread is parked in `accept()` or in a read. It is what
- * `ServerSocket.allocate` returns with the owned-loop transport, or where NIO2 is missing unless `useNioBlocking` is
- * set. Binds through `socket().bind(…)` because `ServerSocketChannel.bind(…)` needs API 24.
+ * `ServerSocket.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
+ * `ServerSocketChannel.bind(…)` needs API 24.
  */
 class SelectorServerSocket(
     private val config: TransportConfig = TransportConfig(),

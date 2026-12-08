@@ -11,8 +11,6 @@ import com.ditchoom.socket.ClientToServerSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.nio.SelectorServerSocket
-import com.ditchoom.socket.useAsyncChannels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,10 +41,6 @@ import kotlin.time.Duration
 @BenchmarkMode(Mode.Throughput)
 @OutputTimeUnit(TimeUnit.SECONDS)
 open class TcpBurst {
-    /** `nio2`, `nio` or `loop`, as in [TcpRoundTrip]. */
-    @Param("nio2")
-    var backend: String = "nio2"
-
     @Param("16")
     var size: Int = 0
 
@@ -58,10 +52,8 @@ open class TcpBurst {
 
     @Setup(Level.Trial)
     fun setUp() {
-        useAsyncChannels = backend == "nio2"
-        useOwnedLoop(backend == "loop")
         runBlocking {
-            server = if (backend == "nio") SelectorServerSocket() else ServerSocket.allocate()
+            server = ServerSocket.allocate()
             val accepted = server.bind(0, "127.0.0.1")
             serverScope.launch { accepted.collect { peer -> launch { drain(peer) } } }
             client = ClientSocket.connect(server.port(), "127.0.0.1")

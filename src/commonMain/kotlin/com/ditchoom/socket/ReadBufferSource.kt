@@ -2,13 +2,14 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
 
 /**
  * The single, per-connection source of socket **read** buffers.
  *
  * Every platform `readRaw` that allocates its receive buffer from [TransportConfig.bufferFactory] (JVM
- * NIO/NIO2 and Linux io_uring; Apple wraps `NSData` zero-copy and Node returns V8-managed buffers, so
+ * NIO and Linux io_uring; Apple wraps `NSData` zero-copy and Node returns V8-managed buffers, so
  * neither uses this) draws from here instead of calling `config.bufferFactory.allocate(...)` directly.
  * This removes the duplicated `BufferPool(factory = config.bufferFactory)` wiring and, more importantly,
  * makes receive-buffer reclamation **deterministic**:
@@ -42,6 +43,18 @@ class ReadBufferSource(
      * [PlatformBuffer.freeNativeMemory] when finished (the codec stream does this on consume).
      */
     fun acquire(minSize: Int): PlatformBuffer = pool.acquire(poolFriendlySize(minSize)) as PlatformBuffer
+
+    /**
+     * A read buffer of at least [minSize] bytes with no pool handle, so a take and its [giveBackRaw] allocate nothing.
+     * Only for a buffer that never leaves the library (TLS's ciphertext): it goes back with [giveBackRaw] exactly once,
+     * never with `freeNativeMemory()`, which would free its storage instead.
+     */
+    @OptIn(RawPoolApi::class)
+    internal fun takeRaw(minSize: Int): PlatformBuffer = pool.acquireRaw(poolFriendlySize(minSize))
+
+    /** Returns a buffer from [takeRaw], once; the caller must not touch it after. */
+    @OptIn(RawPoolApi::class)
+    internal fun giveBackRaw(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
 
     /** Buffers this source has had to allocate: what reusing them saved shows as a count that stops growing. */
     internal val allocated: Long get() = pool.stats().poolMisses
