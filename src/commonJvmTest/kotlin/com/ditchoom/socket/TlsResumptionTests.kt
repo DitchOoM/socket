@@ -1,7 +1,5 @@
 package com.ditchoom.socket
 
-import com.ditchoom.data.readString
-import com.ditchoom.data.writeString
 import java.io.File
 import java.net.InetAddress
 import java.net.SocketException
@@ -15,62 +13,18 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * Reconnecting to a TLS server resumes the session, and only under the trust the session was made under. The evidence is
- * the server's: [SessionServer] counts the sessions its connections had, and a resumed connection's is an earlier one.
- */
+/** [TlsReconnectTests] under a system trust the test changes. */
 class TlsResumptionTests {
-    @Test
-    fun reconnectingResumesTheSessionOnTls13() = reconnectingResumes("TLSv1.3")
-
-    @Test
-    fun reconnectingResumesTheSessionOnTls12() = reconnectingResumes("TLSv1.2")
-
-    private fun reconnectingResumes(protocol: String) =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            SessionServer(protocol).use { server ->
-                repeat(4) { echo(server, TlsConfig.Insecure) }
-                assertEquals(1, server.sessions, "TLS sessions made in 4 connects over $protocol")
-            }
-        }
-
     @Test
     fun aCheckedConnectionResumesToo() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             trusting(AlpnTestCertificate.CERT_PEM) {
                 SessionServer("TLSv1.3").use { server ->
-                    repeat(4) { echo(server, TlsConfig.Default) }
-                    assertEquals(1, server.sessions)
+                    val seen = List(4) { handshakeWith(server.port, TlsConfig.Default).first }
+                    assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Resumed, HandshakeSeen.Resumed), seen)
                 }
-            }
-        }
-
-    /** The protocols offered are no part of a session: a resumed connection negotiates its own (RFC 8446 section 4.2.10 ties them to 0-RTT only). */
-    @Test
-    fun aResumedConnectionNegotiatesItsOwnProtocol() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            SessionServer("TLSv1.3", listOf("h2", "http/1.1")).use { server ->
-                val picked =
-                    listOf(ApplicationProtocol.H2, ApplicationProtocol.Http11).map {
-                        echo(server, TlsConfig.Insecure.withApplicationProtocols(listOf(it)))
-                    }
-                assertEquals<List<ProtocolNegotiation>>(
-                    listOf(ApplicationProtocol.H2, ApplicationProtocol.Http11).map { ProtocolNegotiation.Agreed(it) },
-                    picked,
-                )
-                assertEquals(1, server.sessions)
-            }
-        }
-
-    @Test
-    fun aSessionMadeWithoutCheckingTheServerIsNotResumedByAConnectionThatChecksIt() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            SessionServer("TLSv1.3").use { server ->
-                echo(server, TlsConfig.Insecure)
-                assertFailsWith<ServerCertificateRejectedException> { echo(server, TlsConfig.Default) }
             }
         }
 
@@ -78,36 +32,10 @@ class TlsResumptionTests {
     fun aSessionIsNotResumedOnceTheTrustStoreChanged() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             SessionServer("TLSv1.3").use { server ->
-                trusting(AlpnTestCertificate.CERT_PEM) { echo(server, TlsConfig.Default) }
-                assertFailsWith<ServerCertificateRejectedException> { echo(server, TlsConfig.Default) }
+                trusting(AlpnTestCertificate.CERT_PEM) { handshakeWith(server.port, TlsConfig.Default) }
+                assertFailsWith<ServerCertificateRejectedException> { handshakeWith(server.port, TlsConfig.Default) }
             }
         }
-
-    @Test
-    fun aSessionIsNotOfferedToAnotherPort() =
-        runTestNoTimeSkipping(timeout = 60.seconds) {
-            // One server context behind two ports: it would resume either's ticket, so only the client keeps them apart.
-            SessionServer("TLSv1.3").use { server ->
-                val other = server.listen()
-                echo(server, TlsConfig.Insecure)
-                echo(server, TlsConfig.Insecure, other)
-                assertEquals(2, server.sessions)
-            }
-        }
-
-    private suspend fun echo(
-        server: SessionServer,
-        config: TlsConfig,
-        port: Int = server.port,
-    ): ProtocolNegotiation {
-        server.awaitNewMillisecond()
-        return ClientSocket.connectTls(port, "127.0.0.1", config, TransportConfig(connectTimeout = 10.seconds)) { socket ->
-            socket.writeString("hi")
-            // The server's tickets come before its first byte, so this read has taken them in.
-            assertTrue(socket.readString(deadline = 10.seconds).startsWith("hi"))
-            socket.handshake.applicationProtocol
-        }
-    }
 
     private suspend fun trusting(
         pem: String,
@@ -129,7 +57,22 @@ class TlsResumptionTests {
     }
 }
 
-/** A JSSE echo server on `127.0.0.1` speaking [protocol] that counts its TLS sessions by when they were made, which resuming keeps. */
+internal actual suspend fun startSessionTlsServer(
+    version: TlsVersion,
+    alpn: List<String>,
+): SessionTlsServer {
+    val server = SessionServer(if (version == TlsVersion.Tls13) "TLSv1.3" else "TLSv1.2", alpn)
+    return object : SessionTlsServer {
+        override val port: Int = server.port
+        override val otherPort: Int = server.listen()
+
+        override suspend fun close() = server.close()
+    }
+}
+
+internal actual fun reconnectsOver(version: TlsVersion): Reconnects = Reconnects.Resumed
+
+/** A JSSE server on `127.0.0.1` speaking [protocol] that tells its sessions apart by when they were made, which resuming keeps. */
 internal class SessionServer(
     private val protocol: String,
     private val alpn: List<String> = emptyList(),
@@ -137,14 +80,7 @@ internal class SessionServer(
     private val made: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     private val context: SSLContext = testServerTlsContext()
     private val listeners = ArrayList<SSLServerSocket>()
-    val sessions: Int get() = made.size
     val port: Int = listen()
-
-    /** Creation times are in milliseconds: a session made after this has one that no session before it has. */
-    fun awaitNewMillisecond() {
-        val from = System.currentTimeMillis()
-        while (System.currentTimeMillis() == from) Thread.yield()
-    }
 
     fun listen(): Int {
         val listener = context.serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
@@ -168,18 +104,21 @@ internal class SessionServer(
         try {
             peer.use {
                 if (alpn.isNotEmpty()) peer.sslParameters = peer.sslParameters.apply { applicationProtocols = alpn.toTypedArray() }
+                awaitNewMillisecond()
                 peer.startHandshake()
-                made += peer.session.creationTime
+                val saw = if (made.add(peer.session.creationTime)) HandshakeSeen.Full else HandshakeSeen.Resumed
                 val chunk = ByteArray(1024)
-                while (true) {
-                    val read = peer.inputStream.read(chunk)
-                    if (read < 0) break
-                    peer.outputStream.write(chunk, 0, read)
-                }
+                while (peer.inputStream.read(chunk) >= 0) peer.outputStream.write(saw.name.encodeToByteArray())
             }
         } catch (_: Exception) {
             // The client refused, failed or closed; the test asserts on its side.
         }
+    }
+
+    /** Creation times are in milliseconds: a session made after this has one that no session before it has. */
+    private fun awaitNewMillisecond() {
+        val from = System.currentTimeMillis()
+        while (System.currentTimeMillis() == from) Thread.yield()
     }
 
     override fun close() = listeners.forEach { it.close() }

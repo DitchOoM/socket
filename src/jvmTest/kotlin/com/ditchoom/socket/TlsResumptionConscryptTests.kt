@@ -13,7 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
-/** [TlsResumptionTests] through Android's TLS engine. On the JVM alone: elsewhere Conscrypt is the platform's own. */
+/** [TlsReconnectTests] through Android's TLS engine. On the JVM alone: elsewhere Conscrypt is the platform's own. */
 class TlsResumptionConscryptTests {
     @Test
     fun reconnectingResumesTheSessionOnTls13() = reconnectingResumes("TLSv1.3")
@@ -25,19 +25,17 @@ class TlsResumptionConscryptTests {
         runBlocking {
             val contexts = TlsClientContexts { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
             SessionServer(protocol).use { server ->
-                repeat(4) {
-                    server.awaitNewMillisecond()
-                    SocketChannel.open(InetSocketAddress("127.0.0.1", server.port)).use { channel -> echo(channel, server.port, contexts) }
-                }
-                assertEquals(1, server.sessions, "TLS sessions made in 4 connects over $protocol")
+                val seen =
+                    List(4) { SocketChannel.open(InetSocketAddress("127.0.0.1", server.port)).use { say(it, server.port, contexts) } }
+                assertEquals(listOf("Full", "Resumed", "Resumed", "Resumed"), seen, protocol)
             }
         }
 
-    private suspend fun echo(
+    private suspend fun say(
         channel: SocketChannel,
         port: Int,
         contexts: TlsClientContexts,
-    ) {
+    ): String {
         val client =
             JvmTlsHandler(
                 config = TlsConfig.Insecure,
@@ -52,6 +50,6 @@ class TlsResumptionConscryptTests {
         hi.writeString("hi")
         hi.resetForRead()
         client.wrap(hi.unwrapFully() as BaseJvmBuffer, 10.seconds)
-        assertEquals("hi", client.unwrap(10.seconds).let { it.readString(it.remaining()) })
+        return client.unwrap(10.seconds).let { it.readString(it.remaining()) }
     }
 }
