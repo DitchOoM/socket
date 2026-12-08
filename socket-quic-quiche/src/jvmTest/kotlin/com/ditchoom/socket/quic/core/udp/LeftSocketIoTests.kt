@@ -109,7 +109,7 @@ class LeftSocketIoTests {
         val until = System.nanoTime() + within
         while (System.nanoTime() < until) {
             when (io.receiveSecond(batch)) {
-                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog -> {
+                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast -> {
                     val got =
                         (0 until batch.count).map {
                             batch

@@ -99,7 +99,7 @@ class CoreNetworkFeedTests {
 
         override fun receive(into: ReceiveBatch): ReceiveBatchResult {
             val got = real.receive(into)
-            if (!dead || got !is ReceiveBatchResult.Got) return got
+            if (!dead || got !is ReceiveBatchResult.Got && got !is ReceiveBatchResult.GotLast) return got
             into.release()
             return ReceiveBatchResult.Nothing
         }

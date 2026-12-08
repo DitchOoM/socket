@@ -31,7 +31,9 @@ class CinteropNativeIoTests {
         val receive = ReceiveBatch(FixedPool(BATCH) { buffers[it] }, BatchLimits(BATCH, DATAGRAM))
         val lengths = ArrayList<Int>()
         repeat(5_000) {
-            if (lengths.size < sizes.size && server.first.receive(receive) is ReceiveBatchResult.Got) {
+            if (lengths.size < sizes.size &&
+                server.first.receive(receive).let { it is ReceiveBatchResult.Got || it is ReceiveBatchResult.GotLast }
+            ) {
                 for (i in 0 until receive.count) lengths.add(receive.lengthAt(i))
             }
             receive.release()
@@ -56,7 +58,9 @@ class CinteropNativeIoTests {
         val lengths = ArrayList<Int>()
         var truncated = 0
         repeat(5_000) {
-            if (lengths.size + truncated < sizes.size && server.first.receive(receive) is ReceiveBatchResult.Got) {
+            if (lengths.size + truncated < sizes.size &&
+                server.first.receive(receive).let { it is ReceiveBatchResult.Got || it is ReceiveBatchResult.GotLast }
+            ) {
                 for (i in 0 until receive.count) lengths.add(receive.lengthAt(i))
             }
             truncated += receive.takeTruncated()

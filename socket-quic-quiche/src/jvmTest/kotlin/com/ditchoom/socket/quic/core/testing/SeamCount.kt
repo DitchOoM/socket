@@ -185,7 +185,9 @@ internal class CountingIo(
         val got = real.receive(into)
         when (got) {
             is ReceiveBatchResult.Nothing -> emptyReceives.hit()
-            is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.Failed -> receives.hit()
+            is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast, is ReceiveBatchResult.Failed ->
+                receives
+                    .hit()
         }
         return got
     }

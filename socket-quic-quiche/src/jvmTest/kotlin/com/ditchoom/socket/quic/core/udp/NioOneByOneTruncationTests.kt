@@ -42,7 +42,7 @@ class NioOneByOneTruncationTests {
                     val result = io.receive(batch)
                     truncated += batch.takeTruncated()
                     when (result) {
-                        is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog ->
+                        is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast ->
                             for (i in 0 until batch.count) whole.add(batch.lengthAt(i) to batch.bufferAt(i).bytes.byteAt(0))
                         is ReceiveBatchResult.Nothing -> Thread.onSpinWait()
                         is ReceiveBatchResult.Failed -> fail("the receive failed")

@@ -111,7 +111,7 @@ class TableSendTests {
         val until = System.nanoTime() + 5_000_000_000L
         while (got.size < expected && System.nanoTime() < until) {
             when (io.receive(batch)) {
-                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog ->
+                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast ->
                     for (i in 0 until batch.count) got.add(batch.bufferAt(i).bytes.byteAt(0) to batch.fromAt(i).port)
                 is ReceiveBatchResult.Nothing -> Thread.sleep(1)
                 is ReceiveBatchResult.Failed -> Unit

@@ -173,7 +173,7 @@ class BatchedCallRefusedTests {
         val until = System.nanoTime() + 5_000_000_000L
         while (got.size < expected && System.nanoTime() < until) {
             when (io.receive(batch)) {
-                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog ->
+                is ReceiveBatchResult.Got, is ReceiveBatchResult.GotWithBacklog, is ReceiveBatchResult.GotLast ->
                     for (i in 0 until batch.count) {
                         val bytes = batch.bufferAt(i).bytes
                         val length = batch.lengthAt(i)

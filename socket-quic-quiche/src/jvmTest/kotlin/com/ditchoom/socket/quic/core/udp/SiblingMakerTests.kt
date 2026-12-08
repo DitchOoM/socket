@@ -72,7 +72,7 @@ class SiblingMakerTests {
                 got = io.receiveOn(sibling, batch)
                 if (got is ReceiveBatchResult.Nothing) Thread.sleep(5)
             }
-            assertIs<ReceiveBatchResult.Got>(got)
+            assertTrue(got is ReceiveBatchResult.Got || got is ReceiveBatchResult.GotLast, "$got")
             assertEquals(1, batch.count)
             assertEquals(loopback, assertIs<ArrivedOn.At>(batch.toAt(0)).local)
             assertIs<ReceiveBatchResult.Nothing>(io.receive(batch), "the wildcard listener saw none of it")

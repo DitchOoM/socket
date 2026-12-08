@@ -13,6 +13,73 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a stream's send queue keeps its counters in fields, not in an `AtomicLongArray`
+
+Base 1351cab02. On Android's runtime every element access of `java.util.concurrent.atomic.AtomicLongArray` goes through a VarHandle
+call (`artInvokePolymorphic`) that allocates: 5.6% of a Pixel's samples in a 64 B round trip came from `SendChunks`' words. Now the gate
+is one `AtomicLong` and the five counters, one writer each, are `@Volatile` fields.
+
+| Case, realme | Before | After |
+|---|---|---|
+| bulk 1 | 101.7 MiB/s, 22.5 ms/MiB | **125.4 MiB/s (+23%, clear), 20.0 ms/MiB (-11%, clear)** |
+| new stream per request, p50 / CPU | 2277 us / 2683 us | **2172 us (-4.6%) / 2576 us (-4%, clear)** |
+| 1 stream, p50 / CPU | 899 us / 1059 us | 860 us / 997 us (noise) |
+| 1000 streams | 26.4k msg/s | same |
+| Pi 5 (HotSpot), every case | | within noise (1 stream p50 89.7 -> 88.4 us, bulk 1 301 -> 364 MiB/s with overlapping ranges) |
+
+Rig: realme RMX3933, Android 16, release build, JNI, both ends in one process, 2 passes of 5 rounds interleaved with the arm before;
+Pi 5, JDK 25, FFM, loopback, two processes, 3 rounds interleaved. The object holds 40 bytes of fields and one 16-byte `AtomicLong` in
+place of a 64-byte array. The send queue's Lincheck models pass.
+
+Other `AtomicLongArray` / `AtomicIntArray` users that run on ART and were not changed, because no profile points at them: `OpTrail`
+(about six stores a stage, every operation), `DatagramRing` (datagrams only), `ReceiveChunkPool` (TCP), `sans-io` `InFlight` and
+`OrderedRing`. Profile before touching them.
+
+## 2026-12-08: a read that comes back short is not followed by a read that finds nothing (`GotLast`)
+
+Base 9ec4e9b83. A UDP read that returns fewer datagrams than it had room for found the socket empty (`recvmmsg` stops at EAGAIN; level
+triggered epoll and kqueue report anything that came after), so the loop does not read again before it sleeps.
+
+| Case | Before | After |
+|---|---|---|
+| Pi 5, 1 stream, `recvmmsg` a round trip (client / server) | 3.98 / 3.47, half of them empty | 1.99 / 1.83, none empty |
+| Pi 5, 1 stream, p50 / CPU both ends | 89.7 us / 160 us | 86.7 us / 151 us (noise) |
+| Pi 5, new stream, 1000 streams, bulk 1 | | all within noise |
+| realme, 1 stream p50 / CPU | 899 us / 1036 us | 899 us / 1059 us (noise) |
+| realme, new stream per request p50 / CPU | 2335 us / 2775 us | 2277 us / 2683 us (-3%, noise) |
+| realme, bulk 1 | 97.8 MiB/s | 101.7 MiB/s (noise) |
+
+Rig: Pi 5, JDK 25, FFM, loopback, two processes, 3 rounds interleaved with two other arms; realme RMX3933, Android 16, JNI, both
+ends in one process, 2 passes of 5 rounds interleaved. Half the `recvmmsg` calls go, as designed; the saving (about 7 us each on the
+realme, 3% of a round trip) is below what either rig can resolve. Kept: fewer system calls, no cost found.
+
+## 2026-12-08: holding the ACK for the handler's reply (AckRule.AcrossTurns as the default), 64 B request and response
+
+Base 9ec4e9b83 (phone: f2023d8f7 plus the measurement harness). Prototype: `AcrossTurns` as the default rule of clients and servers. Rejected.
+
+**Where the four datagrams come from.** The default rule, `UntilPassEnds`, holds an ACK only until the loop pass ends. A handler
+runs on its own thread, so its reply lands after the pass and the held ACK leaves alone, then the data follows: 2 datagrams each way.
+`AcrossTurns` (`AckHold`, already in the tree) holds the ACK for the reply, within max_ack_delay, and halves them.
+
+| Case | Datagrams a round trip (client / server) | p50 | CPU, both ends |
+|---|---|---|---|
+| Pi 5, 1 stream | 2.0 / 2.0 -> 1.0 / 1.0 | 86.2 -> 101.8 us (**+18%, clear**) | 152 -> 160 us (noise) |
+| Pi 5, new stream per request | 4.0 / 4.0 -> 2.0 / 3.0 | 241 -> 260 us (+8%, clear) | 432 -> 394 us (-9%, noise) |
+| Pi 5, 1000 streams, bulk 1 | same | same | same |
+| realme, 1 stream | not counted | 831-926 -> 1124-1161 us (**+30%, clear**) | 902-1013 -> 1070-1128 us (+11%, clear) |
+| realme, 1000 streams | not counted | 25.6-27.1k -> 24.3-25.2k msg/s (-5%, clear) | 112-119 -> 119-122 us |
+| realme, new stream per request, bulk 1 | not counted | same | same |
+
+Rig: Pi 5 (4 cores), JDK 25, FFM backend, loopback, two processes, 2 rounds x 5 counted samples, interleaved; realme RMX3933 (6 x A55
++ 2 x A75), Android 16, release build, JNI backend, both ends in one process, 5 rounds.
+
+**Why it loses.** The wins are fewer datagrams, but the loop then parks in `epoll_wait` until the reply and the reply must wake it: `strace -c` on
+the Pi shows eventfd writes a round trip going from 0.36 to 1.0 on each side. With the ACK written alone, the loop is busy for 10-57 us
+(a `sendmmsg`) while the handler thread replies, so the reply finds it awake; the ACK-only datagram costs CPU and hides a wake. The
+work-count gates (`CoreWorkCountAllocationTests`) also fail: rearms-taken 4.0 an op against a gate of 2.2, one timer re-arm for each hold.
+Not measured: a real network with a round trip of milliseconds, where the wake is cheap against the delay; loss recovery with holds.
+Kept for a later try: hold only while the reply is due within a few microseconds (a spin of the loop is not affordable).
+
 ## 2026-12-08: the final alpha06 against alpha05, JVM TCP, TLS, HTTP/1.1 and HTTP/3
 
 Base v5.0.0-alpha05, new 066b676bc. A Linux machine, JDK 25, loopback, client and peer in separate processes, 8 rounds (16 for the TCP/TLS round trip and the HTTP/1.1 TLS bulk), interleaved, the same build run twice as a control.
