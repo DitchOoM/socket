@@ -2,10 +2,12 @@
 
 package com.ditchoom.socket.loop
 
+import com.ditchoom.socket.loop.edge.epollNotWritten
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
 import kotlinx.coroutines.Runnable
 import platform.posix.CLOCK_MONOTONIC
 import platform.posix._SC_NPROCESSORS_ONLN
@@ -13,8 +15,6 @@ import platform.posix.clock_gettime
 import platform.posix.getenv
 import platform.posix.sysconf
 import platform.posix.timespec
-import kotlinx.cinterop.toKString
-import com.ditchoom.socket.loop.edge.epollNotWritten
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
 
@@ -25,7 +25,9 @@ actual class SeatKey {
 
     actual var interest: Int
         get() = epollNotWritten()
-        set(@Suppress("UNUSED_PARAMETER") value) {
+        set(
+            @Suppress("UNUSED_PARAMETER") value
+        ) {
             epollNotWritten()
         }
 }
