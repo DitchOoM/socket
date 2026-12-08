@@ -201,7 +201,7 @@ private const val LOOP = "loop"
 private const val PEER = "peer"
 private const val CLOSER = "closer"
 
-private class Current(
+private open class Current(
     private val seat: SeatReader,
 ) : ModelledReader {
     override suspend fun read() = seat.read(30.seconds) { EndOfStream() }
@@ -213,6 +213,13 @@ private class Current(
     override fun fail(cause: Throwable) = seat.fail(cause)
 
     override fun expire(due: Long) = seat.expire(due, LocalStall.Observed.None)
+}
+
+/** As TLS's raw read takes bytes: those already ahead without suspending. */
+private class TakesAhead(
+    private val seat: SeatReader,
+) : Current(seat) {
+    override suspend fun read() = seat.takeAheadOr { super.read() }
 }
 
 /** Control: a deadline that ends whatever wait is current, not the wait it was armed for. */
@@ -397,6 +404,15 @@ private fun ModelCheckingOptions.withTheKeptInterestRace(): ModelCheckingOptions
         }
     }
 
+class SeatReaderTakesAheadModel : SeatReaderModel() {
+    override fun reader(
+        channel: ChannelRead,
+        chunks: ChunkSource,
+        arms: ReadInterest,
+        deadlines: RecordedDeadlines,
+    ): ModelledReader = TakesAhead(SeatReader(channel, chunks, arms, deadlines = deadlines))
+}
+
 class CopiesAheadBetweenSlots : SeatReaderModel() {
     override fun reader(
         channel: ChannelRead,
@@ -437,6 +453,7 @@ class SeatReaderLincheckTest {
     @Test
     fun bytesLeftUnreadWhileTheLoopDropsInterestAreReadOnceInOrder() {
         unreadRace().check(SeatReaderHonestModel::class.java)
+        unreadRace().check(SeatReaderTakesAheadModel::class.java)
     }
 
     /** As above with a close too: the bytes left unread go back at most once, and never ones a read got. */
@@ -462,7 +479,7 @@ class SeatReaderLincheckTest {
                     thread { actor(SeatReaderModel::loopTurn) }
                     thread { actor(SeatReaderModel::close) }
                 }
-            }.check(SeatReaderHonestModel::class.java)
+            }.check(SeatReaderTakesAheadModel::class.java)
     }
 
     @Test
