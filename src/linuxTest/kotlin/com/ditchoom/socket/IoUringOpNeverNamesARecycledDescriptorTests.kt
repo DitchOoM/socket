@@ -141,9 +141,9 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             // Keeps the open-socket count above zero: a last close asks the held poller to release its ring
             // and would wait on it.
-            val keeper = ServerSocket.allocate()
+            val keeper = LinuxServerSocket()
             keeper.bind()
-            val server = ServerSocket.allocate()
+            val server = LinuxServerSocket()
             val connections = server.bind()
             val number = listenerDescriptorOf(server.port())
             val emitted = Channel<ClientSocket>(Channel.UNLIMITED)
@@ -218,11 +218,11 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     /** A connected client and its accepted socket, both closed after [body]. */
     private suspend fun withConnection(body: suspend CoroutineScope.(client: ClientSocket, serverSide: ClientSocket) -> Unit) =
         coroutineScope {
-            val server = ServerSocket.allocate()
+            val server = LinuxServerSocket()
             val accepted = Channel<ClientSocket>(Channel.UNLIMITED)
             val connections = server.bind()
             val acceptJob = launch(Dispatchers.Default) { connections.collect { accepted.send(it) } }
-            val client = ClientSocket.allocate()
+            val client = LinuxClientSocket()
             try {
                 client.open(server.port(), "127.0.0.1")
                 val serverSide = withTimeout(5.seconds) { accepted.receive() }

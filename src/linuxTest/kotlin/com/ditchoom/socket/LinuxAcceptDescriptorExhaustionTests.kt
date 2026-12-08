@@ -1,5 +1,6 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.epoll.settleLoops
 import com.ditchoom.socket.testkit.atDescriptorLimit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
                 client.close()
+                settleLoops()
                 val (limit, thrown) =
                     atDescriptorLimit(spare = 1) { limit ->
                         // The client takes the one spare descriptor; the accept that follows has none.

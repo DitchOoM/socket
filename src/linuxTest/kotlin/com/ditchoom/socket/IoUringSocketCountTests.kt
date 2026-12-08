@@ -24,7 +24,7 @@ class IoUringSocketCountTests {
     @Test
     fun aClientWhoseTlsHandshakeFailsLeavesTheCountWhereItWas() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = LinuxServerSocket()
             val accepted = server.bind()
             // The server hangs up on every connection, so a client's handshake reads end-of-stream.
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { it.close() } }
@@ -51,14 +51,14 @@ class IoUringSocketCountTests {
     @Test
     fun concurrentClosesOfOneSocketUncountItOnce() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = ServerSocket.allocate()
+            val server = LinuxServerSocket()
             val acceptedSockets = Channel<ClientSocket>(Channel.UNLIMITED)
             val accepted = server.bind()
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { acceptedSockets.send(it) } }
             try {
                 val withServer = IoUringManager.activeSockets
                 repeat(ROUNDS) { round ->
-                    val client = ClientSocket.allocate()
+                    val client = LinuxClientSocket()
                     client.open(server.port(), "127.0.0.1")
                     val serverSide = acceptedSockets.receive()
                     val gate = CompletableDeferred<Unit>()

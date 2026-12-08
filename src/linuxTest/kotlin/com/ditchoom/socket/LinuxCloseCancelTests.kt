@@ -27,7 +27,7 @@ class LinuxCloseCancelTests {
     @Test
     fun closeSubmitsCancelForParkedReadAndCompletesPromptly() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = LinuxServerSocket()
             val acceptedClientFlow = server.bind()
             val clientConnected = Mutex(locked = true)
 
@@ -44,7 +44,7 @@ class LinuxCloseCancelTests {
                     }
                 }
 
-            val client = ClientSocket.allocate() as LinuxClientSocket
+            val client = LinuxClientSocket()
             client.open(server.port())
             clientConnected.lockWithTimeout()
 

@@ -47,7 +47,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = LinuxClientSocket(TransportConfig(connectTimeout = 5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")
@@ -96,7 +96,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = LinuxClientSocket(TransportConfig(connectTimeout = 5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")
@@ -124,7 +124,7 @@ class LinuxAcceptHandOffTests {
     @Test
     fun aDescriptorAcceptedForACancelledCollectionIsClosed() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = ServerSocket.allocate()
+            val server = LinuxServerSocket()
             val accepted = server.bind()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -135,7 +135,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = LinuxClientSocket(TransportConfig(connectTimeout = 5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")

@@ -552,6 +552,10 @@ kotlin {
         // x64 target - always available on Linux x64
         linuxX64 {
             configureLinuxCinterop("x64")
+            // The same test binary over the epoll loop (LinuxTcpTransport): every socket test runs on both transports.
+            testRuns.create("epoll") {
+                setExecutionSourceFrom(binaries.getTest("DEBUG"))
+            }
         }
 
         linuxArm64 {
@@ -1991,7 +1995,12 @@ val harnessDown by tasks.registering {
 // WEBSOCKETS_ONLY and skips via the early-return path — no
 // special-case needed; on Windows CI the harnessUp task is a documented no-op
 // and the tests skip cleanly through isHarnessAvailable().
-listOf("jvmTest", "linuxX64Test", "jsNodeTest").forEach { name ->
+tasks.matching { it.name == "linuxX64EpollTest" }.configureEach {
+    (this as org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest).environment("SOCKET_LINUX_TCP", "epoll")
+    // Two socket test binaries at once contend for the harness and the host's descriptors.
+    mustRunAfter("linuxX64Test")
+}
+listOf("jvmTest", "linuxX64Test", "linuxX64EpollTest", "jsNodeTest").forEach { name ->
     tasks.matching { it.name == name }.configureEach {
         dependsOn(harnessUp)
         finalizedBy(harnessDown)
