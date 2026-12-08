@@ -30,6 +30,7 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.Outcome
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallId
 import com.ditchoom.sansio.call.CallInfo
@@ -439,7 +440,7 @@ public class Exchange internal constructor(
         return false
     }
 
-    /** Waits for the place [place] reserved: on the lane, [settled] or [ended] resumes [cont]. */
+    /** Waits for the place [place] reserved: on the lane, the response's end, a refused [run] or [ended] resumes [cont]. */
     private fun submit(cont: CancellableContinuation<Unit>) {
         waiter = cont
         handover.reset()
@@ -465,15 +466,16 @@ public class Exchange internal constructor(
         }
         // The connection is closing: nothing of this request was written.
         outcome = O_NOT_PROCESSED
+        if (handover.laneReleases()) releaseContent()
         val l = lease
-        c.session.settle(seq, DONE).let { }
+        val w = waiter
+        val place = c.session.settle(seq, DONE)
         pool.retire(c, l).let { }
+        if (place == Settle.Settled) w.resume(Unit)
     }
 
-    override fun settled(outcome: Outcome) {
-        if (handover.laneReleases()) releaseContent()
-        waiter.resume(Unit)
-    }
+    /** Nothing: whoever settles the place resumes the caller, once the connection is back in the pool or retired. */
+    override fun settled(outcome: Outcome) {}
 
     override fun ended(end: End<*>) {
         // The session ended before the machine took the request (a dial that failed, a link that closed first).
@@ -492,7 +494,7 @@ public class Exchange internal constructor(
         keepAlive = keepAliveTimeout(response.fields)
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
         if (handler === OnLane) {
-            // The pieces go to the handler here, as they come; the caller is resumed when the content ends ([settled]).
+            // The pieces go to the handler here, as they come; the caller is resumed when the content ends.
             replay = ReplaySafety.Unsafe
             streaming = ON_LANE
             return
@@ -574,13 +576,15 @@ public class Exchange internal constructor(
         val reusable = complete && end.code == H1Code.Complete && tooLarge == 0 && c.machine.readiness() == Begun.Started
         val keep = keepAlive
         pool.pause(Pool.BEFORE_SETTLE)
+        val to = streaming
         // The content is the caller's from here, or, when it already left, the lane's to release.
-        if (streaming == 0 && handover.laneReleases()) releaseContent()
+        if (to != ON_CALLER && handover.laneReleases()) releaseContent()
+        val w = waiter
         // Free the place first, so the connection is lent only once it can take the next exchange.
-        c.session.settle(seq, DONE).let { }
-        pool.giveBack(c, l, reusable, keep)
-        // Last: once the stream ends, its caller may return and pool this exchange.
-        if (streaming == ON_CALLER) stream.end(end)
+        val place = c.session.settle(seq, DONE)
+        // Then the pool, and the caller last: its next call finds this connection idle, and it may pool this exchange.
+        pool.giveBack(c, l, reusable, keep, if (place == Settle.Settled) w else NoWaiter)
+        if (to == ON_CALLER) stream.end(end)
     }
 
     // ── the request content, on the lane ──────────────────────────────────────────────────────────────────────────────
@@ -786,7 +790,7 @@ public class Exchange internal constructor(
 }
 
 /** Nobody waits on the exchange: what [Exchange]'s waiter is between attempts. */
-private object NoWaiter : Continuation<Unit> {
+internal object NoWaiter : Continuation<Unit> {
     override val context: CoroutineContext get() = EmptyCoroutineContext
 
     override fun resumeWith(result: Result<Unit>) = Unit

@@ -60,7 +60,12 @@ class HeldBytesBoundTest {
                     s.sendBufferSize = KERNEL_BUFFER
                     val input = s.getInputStream()
                     var tail = 0
-                    while (tail != 0x0d0a0d0a) tail = (tail shl 8) or input.read()
+                    s.soTimeout = 10_000
+                    while (tail != 0x0d0a0d0a) {
+                        val b = input.read()
+                        check(b >= 0) { "the client ended the connection before its request head" }
+                        tail = (tail shl 8) or b
+                    }
                     val out = s.getOutputStream()
                     out.write("HTTP/1.1 200 OK\r\ncontent-length: $SIZE\r\n\r\n".encodeToByteArray())
                     val block = ByteArray(4 * 1024)
