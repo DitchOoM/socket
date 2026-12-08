@@ -9128,7 +9128,6 @@ val generateMozillaCaRoots =
 // emitting a tiny `QuicHarnessConfig` object into a generated quicheTest
 // source dir. Single source of truth stays at test-harness/harness.env.
 val quicHarnessEnvFile = rootProject.projectDir.resolve("test-harness/harness.env")
-val quicHarnessCaCertFile = rootProject.projectDir.resolve("test-harness/tls/certs/ca.crt")
 val quicHarnessGeneratedDir = layout.buildDirectory.dir("generated/harness/quicheTest")
 val generateQuicHarnessConfig =
     tasks.register("generateQuicHarnessConfig") {
@@ -9212,16 +9211,16 @@ kotlin {
                 // The FFM backend is part of this module, so it may see main's `internal` declarations —
                 // which is what keeps the clock pins out of the public API. A friend path, not associateWith: that would depend on the jvm jar, which
                 // packs this compilation's own output (the multi-release jar) — a task cycle.
-                freeCompilerArgs.add(
-                    provider {
-                        "-Xfriend-paths=" +
-                            this@jvm
-                                .compilations
-                                .getByName("main")
-                                .output
-                                .classesDirs
-                                .joinToString(",") { it.absolutePath }
-                    },
+            }
+            // The friend paths go through the task's own property, not freeCompilerArgs: an argument is a build-cache
+            // input, and these are absolute paths, so a checkout elsewhere (another runner, another OS) never matched.
+            compileTaskProvider.configure {
+                (this as org.jetbrains.kotlin.gradle.tasks.KotlinCompile).friendPaths.from(
+                    this@jvm
+                        .compilations
+                        .getByName("main")
+                        .output
+                        .classesDirs,
                 )
             }
             defaultSourceSet {
