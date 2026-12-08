@@ -229,7 +229,7 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer: kwik re-sends a lost response 10 s and then 21 s later; our client, nothing in flight, idles out first (run 43569919260); or it acknowledges our Initials for the whole 300 s time limit (2578 acknowledgements, answered by our probes) but never re-sends the lost ServerHello (run 43769452583); or kwik completes its handshake on our Finished (it answers our request at once, that answer is corrupted), then neither acknowledges a Handshake packet of ours nor sends HANDSHAKE_DONE for 28 s (RFC 9001 §4.1.2) and never re-sends the answer, while our client re-sends its Finished on every PTO, on time, until its idle timeout (run 44690803861)",
+          "why": "peer: kwik re-sends a lost response 10 s and then 21 s later; our client, nothing in flight, idles out first (run 43569919260); or it acknowledges our Initials until the 300 s time limit (2578 acknowledgements, answered by our probes) or until our 60 s handshake timeout closes the connection (610 acknowledgements, our client's qlog has no CRYPTO from it in either space) but stops re-sending the lost ServerHello: kwik sent it 8 times in the first 1.8 s, our client's qlog read none of the 8, and every Initial of kwik's after that carried only acknowledgements (runs 43769452583 and 48104379075); or kwik completes its handshake on our Finished (it answers our request at once, that answer is corrupted), then neither acknowledges a Handshake packet of ours nor sends HANDSHAKE_DONE for 28 s (RFC 9001 §4.1.2) and never re-sends the answer, while our client re-sends its Finished on every PTO, on time, until its idle timeout (run 44690803861)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -240,7 +240,8 @@
               },
               {
                 "kind": "peer-acked-initials-without-server-hello",
-                "min_acks": 1000
+                "min_acks": 500,
+                "min_wait_s": 59
               },
               {
                 "kind": "peer-packets-lost-while-we-probed-on-time",

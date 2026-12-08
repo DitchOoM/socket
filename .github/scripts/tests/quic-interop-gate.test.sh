@@ -359,12 +359,22 @@ expect "quinn handshakeloss expects the silent signature as well" "$(python3 -c 
 hello='{"kind":"peer-never-resent-server-hello"}'
 check_kind "Initial acks without a ServerHello" "$hello" our-client "{\"connections\":[$(hconn a '"close_reason":"Failed to establish connection"' | sed 's/"rx_initial_crypto":1/"rx_initial_crypto":0/')]}" Matched
 check_kind "a ServerHello that arrived is not the signature" "$hello" our-client "{\"connections\":[$(hconn a '"close_reason":"Failed to establish connection"')]}" NotMatched
-acked='{"kind":"peer-acked-initials-without-server-hello","min_acks":1000}'
+acked='{"kind":"peer-acked-initials-without-server-hello","min_acks":500,"min_wait_s":59}'
 stuck='"rx_initial_crypto":0,"rx_handshake_crypto":0,"rx_initial_acks":2578'
 check_kind "Initial acks for minutes, no ServerHello, never closed" "$acked" our-client "{\"connections\":[$(hconn a '"end_ms":270227,"last_rx_ms":270226.9' | sed "s/\"rx_initial_crypto\":1,\"rx_initial_acks\":1,\"rx_handshake_crypto\":1/$stuck/")]}" Matched
 check_kind "a few Initial acks is not the signature" "$acked" our-client "{\"connections\":[$(hconn a | sed 's/"rx_initial_crypto":1,"rx_initial_acks":1,"rx_handshake_crypto":1/"rx_initial_crypto":0,"rx_handshake_crypto":0,"rx_initial_acks":3/')]}" NotMatched
 check_kind "a ServerHello that arrived is not the signature" "$acked" our-client "{\"connections\":[$(hconn a | sed 's/"rx_initial_acks":1,/"rx_initial_acks":2578,/')]}" NotMatched
 check_kind "a connection we closed is not the signature" "$acked" our-client "{\"connections\":[$(hconn a '"close_reason":"Failed to establish connection"' | sed "s/\"rx_initial_crypto\":1,\"rx_initial_acks\":1,\"rx_handshake_crypto\":1/$stuck/")]}" NotMatched
+# Run 48104379075, our client against kwik, handshakecorruption: all 8 ServerHello Initials were lost, kwik then sent only
+# acknowledgements for 60 s (610 of them), and our handshake timeout closed the connection with NO_ERROR at 60000.4 ms.
+timedout='"rx_initial_crypto":0,"rx_handshake_crypto":0,"rx_initial_acks":610,"end_ms":60000.406,"last_rx_ms":59997.766'
+timedout_close='"local_closes":[{"code":0,"space":"transport"}]'
+t_conn() { hconn a "$timedout" | sed "s/\"rx_initial_crypto\":1,\"rx_initial_acks\":1,\"rx_handshake_crypto\":1,//;s/\"local_closes\":\[\]/$timedout_close/"; }
+check_kind "Initial acks until our own handshake timeout" "$acked" our-client "{\"connections\":[$(t_conn)]}" Matched
+check_kind "our close before the handshake timeout is not the signature" "$acked" our-client "{\"connections\":[$(t_conn | sed 's/"end_ms":60000.406/"end_ms":20000.4/')]}" NotMatched
+check_kind "an application close of ours is not the signature" "$acked" our-client "{\"connections\":[$(t_conn | sed 's/"code":0,/"code":10,/')]}" NotMatched
+check_kind "a ServerHello that arrived before our timeout is not the signature" "$acked" our-client "{\"connections\":[$(t_conn | sed 's/"rx_initial_crypto":0/"rx_initial_crypto":1/')]}" NotMatched
+check_kind "too few acknowledgements before our timeout are not the signature" "$acked" our-client "{\"connections\":[$(t_conn | sed 's/"rx_initial_acks":610/"rx_initial_acks":40/')]}" NotMatched
 finished='{"kind":"peer-finished-never-arrived"}'
 check_kind "Handshake acks without a Finished" "$finished" our-server "{\"connections\":[$(hconn a | sed 's/"rx_handshake_crypto":1/"rx_handshake_crypto":0/;s/"fin_sent_streams":1/"fin_sent_streams":0/')]}" Matched
 check_kind "a connection we answered is not the signature" "$finished" our-server "{\"connections\":[$(hconn a | sed 's/"rx_handshake_crypto":1/"rx_handshake_crypto":0/')]}" NotMatched

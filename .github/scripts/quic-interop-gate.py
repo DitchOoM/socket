@@ -292,29 +292,35 @@ class PeerNeverResentServerHello:
 
 
 class PeerAckedInitialsWithoutServerHello:
-    """Our client's handshake never completed and ran on until the runner's time limit: the server kept acknowledging
-    our Initial packets (at least min_acks of them, so our probes never went unanswered) but none of its Initial
-    packets carried CRYPTO data (its ServerHello) and no Handshake packet reached us, so it never sent the lost
-    ServerHello again."""
+    """Our client's handshake never completed in min_wait_s seconds or more: the server kept acknowledging our Initial
+    packets (at least min_acks of them, so our probes never went unanswered) but none of its Initial packets carried
+    CRYPTO data (its ServerHello) and no Handshake packet reached us, so it never sent the lost ServerHello again. The
+    connection ended with the runner's time limit or with our own handshake timeout (a NO_ERROR close of ours at
+    min_wait_s or later); a connection we closed sooner, or on any stated reason, is not this."""
 
     kind = "peer-acked-initials-without-server-hello"
 
     def __init__(self, fields):
-        if set(fields) != {"min_acks"}:
-            raise ExpectationError(f"{self.kind} takes exactly min_acks, got {sorted(fields)}")
-        self.min_acks = positive_int(self.kind, fields, "min_acks")
+        if set(fields) != {"min_acks", "min_wait_s"}:
+            raise ExpectationError(f"{self.kind} takes exactly min_acks and min_wait_s, got {sorted(fields)}")
+        self.min_acks = positive_int(self.kind, {"min_acks": fields["min_acks"]}, "min_acks")
+        self.min_wait_s = positive_int(self.kind, {"min_wait_s": fields["min_wait_s"]}, "min_wait_s")
 
     def match(self, test_evidence, peer_role):
         for c in test_evidence.get("connections", []):
             if (
                 qlog_whole(c)
-                and not c["local_closes"]
+                and all(close == {"code": 0, "space": "transport"} for close in c["local_closes"])
                 and "close_reason" not in c
                 and c["rx_initial_crypto"] == 0
                 and c["rx_handshake_crypto"] == 0
                 and c["rx_initial_acks"] >= self.min_acks
+                and c["end_ms"] >= self.min_wait_s * 1000
             ):
-                return Matched(f"{c['qlog']}: {c['rx_initial_acks']} Initial acknowledgements, no ServerHello, no close")
+                return Matched(
+                    f"{c['qlog']}: {c['rx_initial_acks']} Initial acknowledgements over {c['end_ms'] / 1000:.1f} s, "
+                    f"no ServerHello, {'closed by us with NO_ERROR' if c['local_closes'] else 'no close'}"
+                )
         return NotMatched()
 
 
