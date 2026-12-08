@@ -17,7 +17,7 @@ travel the real wire (quiche transport + our hand-rolled H3 codec). It is the in
 
 | File                | Role                                                                                  |
 |---------------------|---------------------------------------------------------------------------------------|
-| `Dockerfile`        | Builds the `h3spec` client binary from source (Haskell; slow on a cold cache).         |
+| `Dockerfile`        | Builds the `h3spec` client from source (Haskell; slow). CI sets `H3SPEC_BIN` to the pinned release binary instead. |
 | `run-h3spec.sh`     | Builds the image, starts our server, runs h3spec against it, tears it all down.        |
 | `H3SpecServerMain`  | The server entrypoint (`../src/jvmTest/.../h3spec/H3SpecServerMain.kt`), run by Gradle. |
 
