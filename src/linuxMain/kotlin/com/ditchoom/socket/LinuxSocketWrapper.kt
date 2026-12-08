@@ -11,6 +11,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
+import kotlinx.coroutines.yield
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
@@ -129,7 +130,24 @@ open class LinuxSocketWrapper : ClientSocket {
         }
     }
 
+    private val fairness = DirectReadFairness()
+
+    /** Bytes already buffered come back on this thread; only an empty socket waits through io_uring. */
     private suspend fun readWithIoUring(
+        fd: Int,
+        ptr: CPointer<ByteVar>,
+        size: Int,
+        timeout: Duration,
+        buffer: PlatformBuffer,
+    ): Int {
+        if (fairness.yieldDue()) yield()
+        val now = recvNow(fd, ptr, size)
+        if (now != NOTHING_BUFFERED) return now
+        fairness.waited()
+        return waitForRecv(fd, ptr, size, timeout, buffer)
+    }
+
+    private suspend fun waitForRecv(
         fd: Int,
         ptr: CPointer<ByteVar>,
         size: Int,
