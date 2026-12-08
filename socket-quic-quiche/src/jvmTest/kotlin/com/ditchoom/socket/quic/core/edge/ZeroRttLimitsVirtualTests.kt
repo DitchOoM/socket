@@ -55,6 +55,42 @@ class ZeroRttLimitsVirtualTests {
         assertEquals(QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted), outcome)
     }
 
+    /**
+     * A client offering 0-RTT with a ticket from a server that granted 100 unidirectional streams reaches one that cannot
+     * open the ticket (other ticket keys), so it takes a full handshake, rejects 0-RTT, and grants one stream. The ticket's
+     * remembered limit does not outlive the handshake: the client waits at the reached server's limit of one stream
+     * (RFC 9000 section 7.4.1).
+     */
+    @Test
+    fun aClientThatOfferedZeroRttWaitsAtTheLimitOfTheServerThatRejectedIt() {
+        var issued: QuicSessionTicket? = null
+        VirtualPair.with(options(100), tls = tls) { pair ->
+            pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
+            issued = assertIs<QuicSessionTicketState.Issued>(pair.client.connection.sessionTicket.value).ticket
+        }
+        val otherKeys = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial(seed = 11)))
+        VirtualPair.with(options(1), tls = otherKeys) { pair ->
+            val resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(issued)) {}
+            val client = pair.reconnect(options(1).copy(resumption = resumption))
+            launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
+            pair.runUntil(within = 5.seconds) { client.connection.state.value is ConnectionPhase.Established }
+            pair.runFor(pair.oneWay * 4)
+            var first = false
+            launch {
+                client.connection.halves.openSendOnly()
+                first = true
+            }
+            pair.runUntil { first }
+            var second = false
+            launch {
+                runCatching { client.connection.halves.openSendOnly() }
+                second = true
+            }
+            pair.runFor(1.seconds)
+            assertEquals(false, second, "the second open waits at the reached server's limit of one; ${client.connection.resumption}")
+        }
+    }
+
     /** A ticket from a server allowing [issuedUnder] unidirectional streams, resumed with an early one against [reachedUnder]. */
     private fun resumedWithEarlyStreams(
         issuedUnder: Long,
@@ -85,9 +121,9 @@ class ZeroRttLimitsVirtualTests {
             resetForRead()
         }
 
-    private fun keyMaterial(): ReadBuffer {
+    private fun keyMaterial(seed: Int = 7): ReadBuffer {
         val key = BufferFactory.managed().allocate(QuicSessionTicketKeys.Shared.KEY_BYTES)
-        repeat(QuicSessionTicketKeys.Shared.KEY_BYTES) { key.writeByte((it * 7 + 3).toByte()) }
+        repeat(QuicSessionTicketKeys.Shared.KEY_BYTES) { key.writeByte((it * seed + 3).toByte()) }
         key.resetForRead()
         return key
     }
