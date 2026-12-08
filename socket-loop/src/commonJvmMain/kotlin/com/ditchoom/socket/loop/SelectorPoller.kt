@@ -54,18 +54,26 @@ class SelectorPoller internal constructor(
     }
 
     /**
-     * Registers [channel] for [ops] as [token], for an owner that keeps the key and sets its interest itself (a TCP
-     * link turns reading off when its reader is behind). Its readiness is reported like any other; [SelectionKey.cancel]
-     * ends it. Not for [remove] or [interest], which are for the sockets [add] watches.
+     * Seats [socket]'s channel for [ops] as [token], for an owner that keeps the key and sets its interest itself (a TCP
+     * link turns reading off when its reader is behind). Its readiness is reported like any other; [unseat] ends it. Not
+     * for [remove] or [interest], which are for the sockets [add] watches.
      */
-    fun register(
-        channel: SelectableChannel,
+    fun seat(
+        socket: SocketRef,
         ops: Int,
         token: Int,
-    ): SelectionKey = channel.register(selector, ops, Token(token))
+    ): SeatKey =
+        when (val handle = socket.handle) {
+            is SocketHandle.Channel -> SeatKey(handle.current.get().register(selector, ops, Token(token)))
+            // Neither a descriptor nor a lent socket has a channel for the JDK's selector.
+            is SocketHandle.Descriptor, is SocketHandle.NotPolled -> throw IllegalArgumentException("the JDK's selector seats channels only")
+        }
 
-    /** The token [register] gave [key]. */
-    fun tokenOf(key: SelectionKey): Int = (key.attachment() as Token).value
+    /** Cancels [key]; the token it was seated as. */
+    fun unseat(key: SeatKey): Int {
+        key.key.cancel()
+        return (key.key.attachment() as Token).value
+    }
 
     override fun remove(token: Int) {
         for (i in keys.indices) {
