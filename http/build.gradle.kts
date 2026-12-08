@@ -39,11 +39,13 @@ kotlin {
     }
     js {
         browser()
-        nodejs()
+        // WholeResponseSuite cuts responses at every byte: seconds a test on a slow runner, past Mocha's own 2.
+        nodejs { testTask { useMocha { timeout = "60s" } } }
     }
     wasmJs {
         browser()
-        nodejs()
+        // WholeResponseSuite cuts responses at every byte: seconds a test on a slow runner, past Mocha's own 2.
+        nodejs { testTask { useMocha { timeout = "60s" } } }
     }
 
     if (appleTargets) {
