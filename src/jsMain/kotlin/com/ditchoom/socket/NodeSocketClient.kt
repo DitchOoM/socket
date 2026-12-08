@@ -42,7 +42,7 @@ private fun tlsRootCertificates(): Array<String> = js("require('tls').rootCertif
  * Lazily loads system CA certificates combined with Node's built-in root certificates.
  * Returns null if no system CA file is found (falls back to Node's built-in bundle).
  */
-private val systemCaCertificates: Array<String>? by lazy {
+internal val systemCaCertificates: Array<String>? by lazy {
     // Find the first existing system CA bundle
     val systemCaPath =
         SYSTEM_CA_PATHS.firstOrNull { path ->
@@ -275,10 +275,13 @@ open class NodeSocket(
     }
 }
 
-class NodeClientSocket(
-    config: TransportConfig = TransportConfig(),
+class NodeClientSocket internal constructor(
+    config: TransportConfig,
+    private val trust: NodeTrust,
 ) : NodeSocket(config),
     ClientToServerSocket {
+    constructor(config: TransportConfig = TransportConfig()) : this(config, NodeTrust.Process)
+
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: TlsHandshake? = null
         private set
@@ -290,8 +293,6 @@ class NodeClientSocket(
         val tls = config.handshakeTls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
-        // Load system CAs when connecting with TLS and certificate verification is enabled
-        val caCerts = if (useTls && rejectUnauthorized) systemCaCertificates else null
         val host = hostname ?: "localhost"
         val endpoints =
             when (val resolution = config.nameResolution) {
@@ -313,7 +314,6 @@ class NodeClientSocket(
                         onread = null,
                         rejectUnauthorized = rejectUnauthorized,
                         servername = hostname,
-                        ca = caCerts,
                         alpnProtocols =
                             tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer ->
                                 Array(offer.size) { offer[it].name }
@@ -321,7 +321,12 @@ class NodeClientSocket(
                     )
                 // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
                 options.asDynamic().allowHalfOpen = true
-                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty())
+                if (useTls && rejectUnauthorized) trust.checkWith(options)
+                // Read with no suspension before the connect: both then see one trust.
+                val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(host, port, it)) }
+                sessions?.offerOn(options)
+                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty()) { sessions?.keepFrom(it) }
+                    .also { sessions?.handshakeDone(it) }
             }
         if (tls != null) {
             handshake =

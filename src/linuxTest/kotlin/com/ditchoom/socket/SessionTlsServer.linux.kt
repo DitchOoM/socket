@@ -134,7 +134,8 @@ private class OpenSslSessionServer(
             platform.posix.close(it)
         }
         // Every client is closed by now, so each thread ends by itself: the context outlives them all.
-        scope.coroutineContext.job.children.forEach { it.join() }
+        val threads = scope.coroutineContext.job.children
+        threads.forEach { it.join() }
         SSL_CTX_free(context)
         supported?.let { nativeHeap.free(it.rawValue) }
         remove("$stem.crt")

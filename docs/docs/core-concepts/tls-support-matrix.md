@@ -17,6 +17,7 @@ This document details the TLS/SSL support levels across different platforms in t
 | SNI (Server Name Indication) | ✅ | ✅ | ✅ | ✅ | N/A |
 | Certificate Validation | ✅ Default | ✅ Configurable | ✅ Configurable | ✅ Configurable | N/A |
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
+| Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
 
 ## TLS Configuration
 

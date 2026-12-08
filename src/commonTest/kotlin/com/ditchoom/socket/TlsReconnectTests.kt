@@ -25,7 +25,11 @@ class TlsReconnectTests {
             val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
             when (reconnectsOver(version)) {
                 Reconnects.Resumed -> assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Resumed), seen)
-                Reconnects.ResumedEverySecondTime -> assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full), seen)
+                Reconnects.ResumedEverySecondTime ->
+                    assertEquals(
+                        listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full),
+                        seen,
+                    )
                 // Connecting is all that is asked: an OS release that starts to resume is no failure.
                 Reconnects.NotResumed -> Unit
             }
@@ -96,3 +100,38 @@ internal suspend fun handshakeWith(
         socket.writeString("hi")
         HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.handshake.applicationProtocol
     }
+
+/** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
+internal suspend fun ClientToServerSocket.handshakeAs(
+    host: String,
+    port: Int,
+): HandshakeSeen =
+    try {
+        open(port, host)
+        writeString("hi")
+        HandshakeSeen.valueOf(readString(deadline = 10.seconds))
+    } finally {
+        close()
+    }
+
+internal fun anyNameIsLoopback(tls: TlsConfig) =
+    TransportConfig(
+        connectTimeout = 10.seconds,
+        tls = tls,
+        nameResolution = NameResolution.Via { Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4))) },
+    )
+
+/** A self-signed root that issued nothing a test server presents. */
+internal val UNRELATED_ROOT_PEM =
+    """
+    -----BEGIN CERTIFICATE-----
+    MIIBXjCCAQSgAwIBAgIUCheJiyuV6cy79Qs+M8Ku5J2ax5EwCgYIKoZIzj0EAwIw
+    FDESMBAGA1UEAwwJdW5yZWxhdGVkMCAXDTI2MTIwODIzMzEzMVoYDzIxMjYxMTE0
+    MjMzMTMxWjAUMRIwEAYDVQQDDAl1bnJlbGF0ZWQwWTATBgcqhkjOPQIBBggqhkjO
+    PQMBBwNCAAS1p2AvJ4Syof+jS9OCeajpIro7rbP7ri9N1RtXZA6KIxxfIxmyciwT
+    4dNcgx9INz8ss68cuFIH8BBzMEGGFgjRozIwMDAdBgNVHQ4EFgQUIXi1eKOegCJI
+    C2fVifId18jZ9dgwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiB9
+    vbLhccB4zrI/wGNi6yLMtVspnWqT/l/nxC2tGC/z3wIhAO27Gay2lq46uFhnDQPW
+    8ehPg4ZcYCkKy79EFp4B0GY9
+    -----END CERTIFICATE-----
+    """.trimIndent()

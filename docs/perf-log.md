@@ -13,6 +13,31 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a TLS reconnect on native Linux, Node.js and Apple resumes its session
+
+By the test server's own word, Linux and Node.js never resumed, and parsed the system's roots on every connect. Connections that trust
+the same now share the parsed roots and the sessions: two per host and port, 64 in all. Apple asked for no tickets; now it does.
+
+| A reconnect, p50 / CPU per connect | Before | After |
+|---|---|---|
+| Linux, TLS 1.3 (4 rounds) | 2.10-2.20 ms / 2.01-2.10 ms | **0.38-0.40 ms / 0.43-0.45 ms** (-82% / -78%, clear) |
+| Linux, TLS 1.2, `tcpNoDelay` (3 rounds) | 2.17-2.23 ms / 2.05-2.11 ms | **0.32-0.33 ms / 0.43-0.45 ms** (-85% / -79%, clear) |
+| Linux, TLS 1.2, Nagle on (4 rounds) | 2.18-2.24 ms / 2.05-2.17 ms | **1.34-1.40 ms / 1.84-1.99 ms** (-38% / -8%, clear) |
+| Node.js, TLS 1.3 (6 rounds) | 6.74-7.21 ms / 6.86-7.16 ms | **0.69-1.23 ms / 0.89-1.24 ms** (about -85%, clear) |
+| Apple, TLS 1.2, the connects that resume (every second) | 1.80 ms [1.49-2.04] | **0.76 ms [0.62-0.87]** (-58%, clear) |
+
+Nagle holds a resumed TLS 1.2 connection's first write, because the client's handshake message is the last one and is not yet
+acknowledged: `TransportConfig.LOW_LATENCY` avoids it. First connects, noise: Linux 4.28 -> 4.37 ms (80 each, quartiles
+4.16-4.66 and 4.26-4.58), CPU 3.40 -> 3.34 ms; Node.js 18.9-21.9 and 20.3-21.6 ms; Apple within 0.2 ms either way.
+
+A session takes 17.6 KB of memory on Linux (two-certificate chain), so at most 1.1 MB for one set of checks.
+
+Negative result: Apple TLS 1.3 does not resume. Network.framework resumes a 1.3 session only with early data on, and that switch is
+private API; fast open does not set it.
+
+Rig: Linux arm64 container of 4 CPUs on the Mac, 113 roots; Node 24 and Apple on the Mac. OpenSSL server for Linux and Node.js, Node.js
+server for Apple. Apple is a probe with the library's settings, and its CPU was not measured. The Linux binaries are debug builds.
+
 ## 2026-12-08: QUIC's JVM natives in an artifact per host
 
 Jar sizes, not speed. A JVM app's download for QUIC was `socket-quic-jvm` with all five hosts' natives, 12.73 MB on this tree (alpha05's `socket-quic-quiche-jvm` alone: 11,841,332 B). Now `socket-quic-jvm` is 5,266,689 B, plus the hosts the app runs on:
