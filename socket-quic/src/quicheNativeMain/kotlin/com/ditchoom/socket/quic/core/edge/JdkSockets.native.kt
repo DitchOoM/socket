@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.loop.PollHandle
 import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.loop.socketRefOf
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -32,6 +33,6 @@ internal actual fun jdkSocketIo(
     maxPeersCached: Int,
 ): SocketIo = socket.socket.never()
 
-internal actual fun descriptorRef(io: NativeIo): SocketRef = SocketRef { PollHandle.Descriptor(io.descriptor()) }
+internal actual fun descriptorRef(io: NativeIo): SocketRef = socketRefOf { PollHandle.Descriptor(io.descriptor()) }
 
-internal actual fun secondDescriptorRef(io: NativeIo): SocketRef = SocketRef { PollHandle.Descriptor(io.secondDescriptor()) }
+internal actual fun secondDescriptorRef(io: NativeIo): SocketRef = socketRefOf { PollHandle.Descriptor(io.secondDescriptor()) }
