@@ -309,7 +309,7 @@ ktlint {
 // `:benchmark-jvm:shrunkConsumerProbe` builds a fat jar the way an application would (every dependency
 // unpacked, Multi-Release kept), shrinks it with R8 (class-file mode) and with ProGuard, and runs all
 // three: each prints the quiche backend it loaded and a 64-byte round-trip p50/p99 (ShrunkConsumerProbe).
-// Evidence for the FFM-under-shrinking question, not a gate: nothing depends on it.
+// A jar that does not run to its PROBE line fails the task, after all three have run.
 val r8Tool = configurations.create("r8Tool")
 val proguardTool = configurations.create("proguardTool")
 
@@ -432,22 +432,26 @@ tasks.register("shrunkConsumerProbe") {
     val exec = project.serviceOf<ExecOperations>()
     notCompatibleWithConfigurationCache("a one-off measurement, run by hand")
     doLast {
-        for ((label, jar) in jars) {
-            exec.exec {
+        val failed =
+            jars.filter { (label, jar) ->
                 // --add-opens: buffer's base (pre-JDK 21) tier reads java.nio.Buffer.address reflectively, and a
                 // jar that lost its JDK 21 tier runs the base tier.
-                commandLine(
-                    java.get(),
-                    "--enable-native-access=ALL-UNNAMED",
-                    "--add-opens",
-                    "java.base/java.nio=ALL-UNNAMED",
-                    "-jar",
-                    jar.get().asFile.path,
-                    certs,
-                    label,
-                )
-                isIgnoreExitValue = true
+                val result =
+                    exec.exec {
+                        commandLine(
+                            java.get(),
+                            "--enable-native-access=ALL-UNNAMED",
+                            "--add-opens",
+                            "java.base/java.nio=ALL-UNNAMED",
+                            "-jar",
+                            jar.get().asFile.path,
+                            certs,
+                            label,
+                        )
+                        isIgnoreExitValue = true
+                    }
+                result.exitValue != 0
             }
-        }
+        if (failed.isNotEmpty()) throw GradleException("ShrunkConsumerProbe failed from: ${failed.joinToString { it.first }}")
     }
 }
