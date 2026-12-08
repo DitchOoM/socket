@@ -1,14 +1,13 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramChannel
 import com.ditchoom.buffer.flow.DatagramReadResult
 import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.Ecn
 import com.ditchoom.buffer.flow.EcnPreference
 import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.OutboundDatagram
@@ -73,7 +72,8 @@ class UdpConformanceTests {
     private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): DatagramReadResult = withTimeout(timeoutMs) { receive() }
 
     // Outer timeout bounds every test so a hung receive fails the run instead of stalling CI.
-    private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runTest(timeout = 60.seconds) { withContext(Dispatchers.Default) { withTimeout(20_000) { body() } } }
+    private fun udpTest(body: suspend CoroutineScope.() -> Unit) =
+        runTest(timeout = 60.seconds) { withContext(Dispatchers.Default) { withTimeout(20_000) { body() } } }
 
     // ---- shape: pre-framed, addressed, unreliable ----
 

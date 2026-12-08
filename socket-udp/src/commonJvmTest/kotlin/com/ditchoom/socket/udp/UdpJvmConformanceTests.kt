@@ -13,8 +13,8 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** The JVM half of `UdpConformanceTests`: the JVM NIO capability row (RFC §7.1, which Apple reports differently: it knows the received local address) and the interned send target (RFC §4), which names a JVM-only type. */
 @OptIn(ExperimentalDatagramApi::class)
