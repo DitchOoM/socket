@@ -18,16 +18,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * its compare-and-set fail when the same slot left and came back meanwhile.
  */
 @OptIn(ExperimentalAtomicApi::class)
-internal object Leases {
-    private const val INDEX_BITS = 20
-    private const val INDEX_MASK = (1L shl INDEX_BITS) - 1
-    private const val STRIPES = 16
-    private const val FIRST_SLOTS = 16
-    private const val LOW_32 = 0xFFFF_FFFFL
-
-    /** No lease: what a slot holds while it lends nothing. No lease is ever this, because lendings count from one. */
-    private const val OVER = 0L
-
+internal class LeaseTable(
+    private val firstSlots: Int,
+) {
     private class Slot(
         val index: Int,
         val stripe: Int,
@@ -126,13 +119,26 @@ internal object Leases {
     /** Doubles the slots; the new ones are [stripe]'s. */
     private fun grow(stripe: Int) {
         val now = slots.load()
-        val added = maxOf(FIRST_SLOTS, now.size)
+        val added = maxOf(firstSlots, now.size)
         if (now.size + added > INDEX_MASK) throw TooManyLeases()
         val grown = Array(now.size + added) { if (it < now.size) now[it] else Slot(it, stripe) }
         // Lost to another stripe's growth: look again, for this one's may have grown too.
         if (slots.compareAndSet(now, grown)) for (i in now.size until grown.size) give(grown[i])
     }
+
+    private companion object {
+        const val INDEX_BITS = 20
+        const val INDEX_MASK = (1L shl INDEX_BITS) - 1
+        const val STRIPES = 16
+        const val LOW_32 = 0xFFFF_FFFFL
+
+        /** No lease: what a slot holds while it lends nothing. No lease is ever this, because lendings count from one. */
+        const val OVER = 0L
+    }
 }
 
 /** Half a million blocks hold lent bytes at once: they are not ending. */
 internal class TooManyLeases : IllegalStateException()
+
+/** The process's. */
+internal val Leases = LeaseTable(firstSlots = 16)

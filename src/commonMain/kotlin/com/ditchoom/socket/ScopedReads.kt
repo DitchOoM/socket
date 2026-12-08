@@ -17,6 +17,7 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.HeldBytes
 import com.ditchoom.socket.io.HeldChunk
+import com.ditchoom.socket.io.LeaseTable
 import com.ditchoom.socket.io.Leases
 import com.ditchoom.socket.io.LentView
 import com.ditchoom.socket.io.NotNow
@@ -37,13 +38,14 @@ import kotlin.time.TimeSource
 @InternalSocketApi
 class ScopedReads internal constructor(
     private val source: ChunkReads,
+    private val leases: LeaseTable = Leases,
 ) {
     /** Who has the link's bytes. [Keeping] is [Free] with bytes held; a close while a read has its turn waits for it ([Ending]). */
     private enum class Turn { Free, Keeping, Reading, Ending, Closed }
 
     private val turn = AtomicReference(Turn.Free)
 
-    private val stripe = Leases.stripe()
+    private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.
     private val held = HeldChunk(source)
@@ -91,7 +93,7 @@ class ScopedReads internal constructor(
     /** The read's block is done: what it left unread is dropped. */
     @PublishedApi
     internal fun readDone() {
-        Leases.end(open.lease)
+        leases.end(open.lease)
         held.drop()
         finish()
     }
@@ -99,7 +101,7 @@ class ScopedReads internal constructor(
     /** The read's block is done: what it left unread is the next read's. */
     @PublishedApi
     internal fun readKept() {
-        Leases.end(open.lease)
+        leases.end(open.lease)
         held.dropIfRead()
         finish()
     }
@@ -126,7 +128,7 @@ class ScopedReads internal constructor(
     /** The receive's block is done: the frame is dropped, and what came after it is the next read's. */
     @PublishedApi
     internal fun frameDone() {
-        Leases.end(open.lease)
+        leases.end(open.lease)
         leaveFrame()
         finish()
     }
@@ -228,7 +230,7 @@ class ScopedReads internal constructor(
             val got = more { it }
             if (got !== this) return got
         }
-        open = Lent(Leases.lend(held.bytes, stripe))
+        open = Lent(leases.lend(held.bytes, stripe))
         return this
     }
 
@@ -280,12 +282,12 @@ class ScopedReads internal constructor(
         frameEnd = bytes.position() + size
         heldEnd = bytes.limit()
         bytes.setLimit(frameEnd)
-        val lease = Leases.lend(bytes, stripe)
+        val lease = leases.lend(bytes, stripe)
         open = Lent(lease)
         try {
             frame = decoder.decode(LentView(lease, bytes), DecodeContext.Empty)
         } catch (thrown: Throwable) {
-            Leases.end(lease)
+            leases.end(lease)
             leaveFrame()
             throw thrown
         }
