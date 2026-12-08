@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -27,6 +28,42 @@ internal interface GatherSink {
 
     /** A caller whose bytes are in the gather now in flight stopped waiting. */
     fun takenCancelled()
+
+    /** When a suspending caller that found the link free writes its gather. Read by that caller, the queue's new owner. */
+    val start: GatherStart get() = GatherStart.Now
+
+    /**
+     * Whether this sink ever answers [start] with [GatherStart.AfterCallersTurn]: fixed for the sink's life, so a sink
+     * that never does runs the immediate path with none of the deferral's bookkeeping.
+     */
+    val mayDefer: GatherStart get() = GatherStart.Now
+}
+
+/** When the queue's new owner, a suspending caller, writes the gather it starts. */
+internal enum class GatherStart {
+    /** At once, on its thread. */
+    Now,
+
+    /**
+     * After one turn of its dispatcher, still owning the queue: the writers that run in that turn queue behind it and
+     * leave in the same gather. For a contended link, where writing at once would send each write alone.
+     */
+    AfterCallersTurn,
+}
+
+/** What became of a write offered to the queue. */
+internal enum class Entry {
+    /** Its gather was started. */
+    Started,
+
+    /** A gather is in flight; it goes in a later one. */
+    Queued,
+
+    /** It owns the queue, staged, and its caller starts the gather after its turn ([GatherStart.AfterCallersTurn]). */
+    Deferred,
+
+    /** The link is closed; it failed. */
+    Refused,
 }
 
 /**
@@ -66,10 +103,9 @@ internal class PackingWriter(
     suspend fun write(buffer: ReadBuffer): Int {
         val total = buffer.remaining()
         if (total == 0) return 0
+        // The immediate path stays in this function: a second suspend function would cost a continuation per write.
+        if (sink.mayDefer != GatherStart.Now) return writeDeferrable(buffer, total)
         val write = SuspendedWrite(buffer, resume)
-        // Resumed with Unit, not the count, and given up in a catch on the caller's thread, not in a cancellation
-        // handler: a boxed count, or the record kotlinx keeps of a handler, would be an allocation on the completing
-        // thread per write. A gather skips a write whose caller is already cancelled, as the handler did.
         try {
             suspendCancellableCoroutine<Unit> { cont ->
                 write.cont = cont
@@ -80,6 +116,104 @@ internal class PackingWriter(
             throw cancelled
         }
         return total
+    }
+
+    /** The write of a sink that may defer its gather a turn. */
+    private suspend fun writeDeferrable(
+        buffer: ReadBuffer,
+        total: Int,
+    ): Int {
+        val write = DeferrableWrite(buffer, resume)
+        // Resumed with Unit, not the count, and given up in a catch on the caller's thread, not in a cancellation
+        // handler: a boxed count, or the record kotlinx keeps of a handler, would be an allocation on the completing
+        // thread per write. A gather skips a write whose caller is already cancelled, as the handler did.
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                write.cont = cont
+                write.entry = enter(write, GatherStart.AfterCallersTurn)
+                // Deferred: this caller owns the queue and comes straight back to wait out its turn.
+                if (write.entry == Entry.Deferred) cont.resumeWith(Result.success(Unit))
+            }
+        } catch (cancelled: CancellationException) {
+            if (write.entry == Entry.Deferred) dropDeferred(write) else cancelled(write)
+            throw cancelled
+        }
+        if (write.entry == Entry.Deferred) gatherAfterTurn(write)
+        return total
+    }
+
+    /**
+     * The deferred owner's turn: every coroutine its dispatcher already holds runs first (the writers its last gather
+     * completed among them) and queues behind it; then one gather carries them all.
+     */
+    private suspend fun gatherAfterTurn(write: DeferrableWrite) {
+        try {
+            yield()
+        } catch (cancelled: CancellationException) {
+            dropDeferred(write)
+            throw cancelled
+        }
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                write.cont = cont
+                startDeferred()
+            }
+        } catch (cancelled: CancellationException) {
+            cancelled(write)
+            throw cancelled
+        }
+    }
+
+    /**
+     * Offers [write]: queued behind a gather in flight, or, on a free link, owning the queue with it staged. Then the
+     * gather starts now, or, when the caller can wait as late as [latest] and the sink asks it to, the caller starts it
+     * with [startDeferred]. The sink is asked only once this caller owns the queue: its answer is the owner's state.
+     */
+    internal fun enter(
+        write: PendingWrite,
+        latest: GatherStart,
+    ): Entry =
+        when (val offered = queue.offer(write)) {
+            Offered.Start -> {
+                write.take()
+                batchHead = write
+                batchCount = 1
+                val start =
+                    when (latest) {
+                        GatherStart.Now -> GatherStart.Now
+                        GatherStart.AfterCallersTurn -> sink.start
+                    }
+                when (start) {
+                    GatherStart.Now -> {
+                        sink.gather(write, 1)
+                        Entry.Started
+                    }
+                    GatherStart.AfterCallersTurn -> Entry.Deferred
+                }
+            }
+            Offered.Queued -> Entry.Queued
+            is Offered.Refused -> {
+                if (write.completeAny()) write.failed(offered.cause)
+                Entry.Refused
+            }
+        }
+
+    /** The deferred owner: what queued during its turn joins its staged write, and the gather starts. */
+    internal fun startDeferred() {
+        joinQueued()
+        sink.gather(batchHead!!, batchCount)
+    }
+
+    /**
+     * The deferred owner [write] gave up before its gather started: it leaves the batch with its bytes untouched, as a
+     * queued write would, and what queued behind it starts without it (or the queue goes idle).
+     */
+    internal fun dropDeferred(write: PendingWrite) {
+        joinQueued()
+        batchHead = write.nextInBatch
+        batchCount--
+        write.untake()
+        if (batchCount > 0 || stageNext()) sink.gather(batchHead!!, batchCount)
     }
 
     /** Queues [write] (armed, with bytes remaining), or starts a gather with it when the link is free. */
@@ -164,29 +298,47 @@ internal class PackingWriter(
                     else -> return false
                 }
             }
-            var head: PendingWrite? = null
-            var tail: PendingWrite? = null
-            var count = 0
-            while (w != null && count < MAX_BATCH) {
-                val next = w.nextInBatch
-                // Its caller gave up while it was queued: skipped, its bytes never touched.
-                if (w.callerGaveUp) {
-                    w.cancel()
-                } else if (w.take()) {
-                    if (tail == null) head = w else tail.nextInBatch = w
-                    tail = w
-                    count++
-                }
-                w = next
-            }
-            rest = w
-            if (tail != null) {
-                tail.nextInBatch = w
-                batchHead = head
-                batchCount = count
-                return true
-            }
+            batchHead = null
+            batchCount = 0
+            append(null, w)
+            if (batchCount > 0) return true
         }
+    }
+
+    /**
+     * Owner only, before writing a staged gather that waited (handed to the loop, or for writability): the writes
+     * queued since it was staged join it, up to [MAX_BATCH], so they leave in the same system call. The queue stays
+     * busy whatever it held.
+     */
+    fun joinQueued() {
+        if (rest != null) return // the staged gather is already full
+        val queued = queue.takeQueued() ?: return
+        var tail = batchHead!!
+        repeat(batchCount - 1) { tail = tail.nextInBatch!! }
+        append(tail, queued)
+    }
+
+    /** Takes [from]'s writes, in order, after [tail] (or as a new batch): skipped if their caller gave up; the rest stays in [rest]. */
+    private fun append(
+        tail: PendingWrite?,
+        from: PendingWrite,
+    ) {
+        var last = tail
+        var w: PendingWrite? = from
+        while (w != null && batchCount < MAX_BATCH) {
+            val next = w.nextInBatch
+            // Its caller gave up while it was queued: skipped, its bytes never touched.
+            if (w.callerGaveUp) {
+                w.cancel()
+            } else if (w.take()) {
+                if (last == null) batchHead = w else last.nextInBatch = w
+                last = w
+                batchCount++
+            }
+            w = next
+        }
+        rest = w
+        last?.nextInBatch = w
     }
 
     private fun failChain(
@@ -274,6 +426,11 @@ internal abstract class PendingWrite : QueueTop() {
 
     internal fun cancel(): Boolean = state.compareAndSet(QUEUED, CANCELLED)
 
+    /** Taken into a gather that never started: skipped as a cancelled queued write is, its bytes never touched. */
+    internal fun untake() {
+        state.compareAndSet(TAKEN, CANCELLED)
+    }
+
     internal fun complete(): Boolean = state.compareAndSet(TAKEN, DONE)
 
     /** Ends a write that is queued or taken; a cancelled or done one is left alone. */
@@ -299,7 +456,7 @@ internal fun interface WriterResume {
 }
 
 /** A [PackingWriter.write] caller's write: resumes the caller with the bytes written or the failure. */
-private class SuspendedWrite(
+private open class SuspendedWrite(
     override val buffer: ReadBuffer,
     private val resume: WriterResume,
 ) : PendingWrite() {
@@ -315,6 +472,15 @@ private class SuspendedWrite(
     override fun written() = resume.resume(cont, Result.success(Unit))
 
     override fun failed(cause: Throwable) = resume.resume(cont, Result.failure(cause))
+}
+
+/** A write whose caller may wait out a turn before its gather starts: the immediate path never makes one. */
+private class DeferrableWrite(
+    buffer: ReadBuffer,
+    resume: WriterResume,
+) : SuspendedWrite(buffer, resume) {
+    /** What [PackingWriter.enter] made of it: set and read by its caller only. */
+    var entry = Entry.Queued
 }
 
 /** The queue's top: idle, busy with nothing queued, the newest queued write (each pointing below), or closed. */
@@ -372,6 +538,20 @@ internal class PackingQueue {
                 BusyTop -> if (top.compareAndSet(BusyTop, IdleTop)) return IdleTop
                 is ClosedTop -> return t
                 IdleTop -> error("drain() without owning the queue")
+                is PendingWrite -> if (top.compareAndSet(t, BusyTop)) return reverse(t)
+            }
+        }
+    }
+
+    /**
+     * By the busy owner, keeping the queue busy: everything queued, oldest first; null when nothing was, or it closed
+     * (its writes then failed in [close]).
+     */
+    fun takeQueued(): PendingWrite? {
+        while (true) {
+            when (val t = top.load()) {
+                BusyTop, is ClosedTop -> return null
+                IdleTop -> error("takeQueued() without owning the queue")
                 is PendingWrite -> if (top.compareAndSet(t, BusyTop)) return reverse(t)
             }
         }

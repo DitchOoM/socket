@@ -1,9 +1,14 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.io.Entry
+import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.loop.InternalSocketLoopApi
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -26,6 +31,11 @@ import kotlin.test.assertFailsWith
  *
  * [DroppedHandOff] is the control: a loop side that loses a hand-off. It MUST fail; if it passes, this check no longer
  * reaches the hand-off.
+ *
+ * [SeatGathersContendedModel] writes as suspending callers do: on a contended link (its last gather carried several
+ * writes) the caller that finds it free owns the queue but starts the gather only after its turn, while the others
+ * queue and the loop runs. Its control, [DroppedDeferredStart], loses that start and MUST fail: if it passes, no
+ * deferred start was reached.
  */
 @Param(name = "id", gen = IntGen::class, conf = "0:3")
 abstract class SeatGathersModel {
@@ -61,6 +71,15 @@ abstract class SeatGathersModel {
 
     protected abstract fun handOffLost(): Boolean
 
+    /** Gathers a caller writes before handing off: 1 makes the budget hand-off race everything. */
+    protected open fun callerBudget(): Int = 1
+
+    /** How a write enters: at once ([GatherStart.Now]), or as a suspending caller may (deferred on a contended link). */
+    internal open fun latestStart(): GatherStart = GatherStart.Now
+
+    /** The control's fault: an owner that deferred its gather never starts it. */
+    protected open fun deferredStartLost(): Boolean = false
+
     private val gathers: SeatGathers =
         SeatGathers(
             socket,
@@ -75,7 +94,8 @@ abstract class SeatGathersModel {
 
                 override fun closeLink() = error("nobody cancels here")
             },
-            callerGathers = 1,
+            callerGathers = callerBudget(),
+            coalescing = WriteCoalescing.Turn,
         )
 
     private fun owe() {
@@ -109,7 +129,8 @@ abstract class SeatGathersModel {
         val w = Write(id)
         w.arm()
         submitted.incrementAndGet(id)
-        writer.submit(w)
+        // A deferred owner's turn is whatever the other threads do between these two steps.
+        if (writer.enter(w, latestStart()) == Entry.Deferred && !deferredStartLost()) writer.startDeferred()
     }
 
     @Operation(nonParallelGroup = LOOP)
@@ -168,6 +189,41 @@ class DroppedHandOff : SeatGathersModel() {
     override fun handOffLost() = true
 }
 
+class SeatGathersContendedModel : SeatGathersModel() {
+    override fun handOffLost() = false
+
+    override fun latestStart() = GatherStart.AfterCallersTurn
+}
+
+class DroppedDeferredStart : SeatGathersModel() {
+    override fun handOffLost() = false
+
+    override fun latestStart() = GatherStart.AfterCallersTurn
+
+    override fun deferredStartLost() = true
+}
+
+/** Two writes queue behind a third in flight (a gather of two), then the first writer writes again on a contended free link. */
+private fun contendedOptions(): ModelCheckingOptions =
+    ModelCheckingOptions()
+        .iterations(0)
+        .invocationsPerIteration(5000)
+        .addCustomScenario {
+            parallel {
+                thread {
+                    actor(SeatGathersModel::write, 0)
+                    actor(SeatGathersModel::write, 3)
+                }
+                thread { actor(SeatGathersModel::write, 1) }
+                thread { actor(SeatGathersModel::write, 2) }
+                thread {
+                    actor(SeatGathersModel::loopTurn)
+                    actor(SeatGathersModel::loopTurn)
+                }
+            }
+            post { actor(SeatGathersModel::finish) }
+        }
+
 private fun gatherOptions(): ModelCheckingOptions =
     ModelCheckingOptions()
         .iterations(0)
@@ -208,6 +264,17 @@ class SeatGathersLincheckTest {
     @Test
     fun aLostHandOffStrandsAWrite() {
         val failure = assertFailsWith<LincheckAssertionError> { gatherOptions().check(DroppedHandOff::class.java) }
+        assertContains(failure.message.orEmpty(), "stranded")
+    }
+
+    @Test
+    fun aDeferredStartRacesWritersHandOffsAndTheLoopAndLosesAndDoublesNothing() {
+        contendedOptions().check(SeatGathersContendedModel::class.java)
+    }
+
+    @Test
+    fun aLostDeferredStartStrandsAWrite() {
+        val failure = assertFailsWith<LincheckAssertionError> { contendedOptions().check(DroppedDeferredStart::class.java) }
         assertContains(failure.message.orEmpty(), "stranded")
     }
 }
