@@ -11,7 +11,7 @@ plugins {
 // :http-core (com.ditchoom:http-core, package com.ditchoom.http): what every HTTP version shares. Method, Status and
 // HttpVersion as value classes with the registries' constants, well-known field names, request and response heads,
 // the field-value grammar (tokens, quoted strings, lists, Content-Length, media types), content codings, head limits
-// and HttpFailure. Pure: no I/O and no kotlinx-coroutines (`verifyNoCoroutines`, part of `check`). Everything public is
+// and the HTTP failures. Pure: no I/O and no kotlinx-coroutines (`verifyNoCoroutines`, part of `check`). Everything public is
 // @ExperimentalHttpApi until the family's 1.0 bar.
 
 val appleTargets =
