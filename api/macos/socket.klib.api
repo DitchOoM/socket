@@ -1227,6 +1227,8 @@ abstract class com.ditchoom.socket/SocketClosedException : com.ditchoom.socket/S
     final class General : com.ditchoom.socket/SocketClosedException { // com.ditchoom.socket/SocketClosedException.General|null[0]
         constructor <init>(kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.socket/SocketClosedException.General.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
     }
+
+    final class TlsTruncated : com.ditchoom.socket/SocketClosedException // com.ditchoom.socket/SocketClosedException.TlsTruncated|null[0]
 }
 
 final class <#A: kotlin/Any?> com.ditchoom.socket/SocketDataRead { // com.ditchoom.socket/SocketDataRead|null[0]
