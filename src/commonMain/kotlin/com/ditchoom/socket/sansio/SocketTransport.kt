@@ -6,24 +6,27 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.PeerReason
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ConnectionFailure
 import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.SSLSocketException
+import com.ditchoom.socket.ServerCertificateRejectedException
+import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.SocketClosedException
-import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.shutdownWrite
 import kotlinx.coroutines.CancellationException
@@ -40,7 +43,7 @@ import kotlin.time.Duration
  * ```
  *
  * Reads never time out (`config.readPolicy` is not used: a session's machine owns its deadlines). A dial that fails
- * answers `End.Failed.Link.Unreachable` or `.Refused`; a connection lost answers `End.Failed.Link.Lost`; the peer's
+ * answers [Unreachable] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
  * reset `End.ByPeer.Reset`. The link's codes are [Unit]: TCP carries none.
  */
 @ExperimentalSansIoApi
@@ -57,7 +60,7 @@ private class SocketTransport(
 ) : Transport {
     override val clock: Clock get() = MonotonicClock
 
-    override suspend fun run(session: Driven): End<*> {
+    override suspend fun run(session: Driven): Failure {
         val socket = ClientSocket.allocate(config)
         try {
             socket.open(port, hostname)
@@ -107,7 +110,7 @@ internal class ByteStreamLink(
             when (read) {
                 is ReadResult.Data -> pending = read.buffer
                 ReadResult.End -> return to.finished()
-                ReadResult.Reset -> return to.ended(End.ByPeer.Reset(Unit, PeerReason.None))
+                ReadResult.Reset -> return to.ended(End.PeerReset(EndCode.None))
             }
         }
         val source = pending
@@ -153,40 +156,28 @@ internal class ByteStreamLink(
     }
 
     /** TCP cannot tell the peer to stop sending: what arrives after is read and dropped. */
-    override fun stop(code: ResetCode) = Unit
+    override fun stop(code: EndCode) = Unit
 
-    override suspend fun abort(code: ResetCode) = stream.close()
+    override suspend fun abort(code: EndCode) = stream.close()
 
     /** Ends a read in flight; the rest of a socket read not yet copied stays with the reader, for the collector. */
     override suspend fun close() = stream.close()
 }
 
-/** Why a link failed, as the socket reported it: [cause] is what was thrown. */
-internal class Thrown(
-    val cause: Throwable,
-) : EndDetail {
-    override fun toString(): String = "Thrown($cause)"
-}
-
-/** How a dial that threw [e] ended. */
-internal fun dialEnd(e: Throwable): End<*> =
-    when (e) {
-        is SocketConnectionException.Refused -> End.Failed.Link.Refused(Thrown(e), PeerReason.None)
-        // A certificate the platform does not trust is its own kind, so a caller can tell it from a handshake answered "no".
-        is SSLSocketException ->
-            if (e.reason == ConnectionFailureReason.TlsBadCertificate) {
-                End.Failed.Link.Other(FailureKind.Untrusted, Thrown(e))
-            } else {
-                End.Failed.Link.Refused(Thrown(e), PeerReason.None)
-            }
-        // Unreachable: no route, no such host, no answer in time, or any other failure before the link was up.
-        else -> End.Failed.Link.Unreachable(Thrown(e))
+/** Why a dial that threw [e] made no link. */
+internal fun dialEnd(e: Throwable): Failure =
+    when {
+        // A certificate that is not trusted is its own leaf: the one dial failure that is never worth another try.
+        e is ServerCertificateRejectedException -> Untrusted(e.rejection)
+        e is SSLSocketException && e.reason == ConnectionFailureReason.TlsBadCertificate ->
+            Untrusted(ServerCertificateRejection.RejectedByVerifier(e.message.orEmpty()))
+        e is ConnectionFailure -> Unreachable(e.reason)
+        else -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
     }
 
 /** How a link that threw [e] while open ended. */
-internal fun linkEnd(e: Throwable): End<*> =
+internal fun linkEnd(e: Throwable): End =
     when (e) {
-        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe ->
-            End.ByPeer.Reset(Unit, PeerReason.None)
-        else -> End.Failed.Link.Lost(Thrown(e))
+        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> End.PeerReset(EndCode.None)
+        else -> End.Lost(LossKind.Other)
     }

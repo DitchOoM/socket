@@ -7,19 +7,23 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.REFUSED_PORT
 import com.ditchoom.socket.SSLHandshakeFailedException
@@ -27,6 +31,8 @@ import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.runTestNoTimeSkipping
 import kotlinx.coroutines.CancellationException
@@ -40,6 +46,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -53,10 +60,16 @@ import kotlin.time.TimeSource
 @OptIn(ExperimentalAtomicApi::class)
 class SocketTransportTests {
     @Test
-    fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsRefused() {
+    fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsUnreachable() {
         val untrusted = dialEnd(ServerCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate))
-        assertEquals(com.ditchoom.sansio.FailureKind.Untrusted, assertIs<End.Failed<*>>(untrusted).kind)
-        assertIs<End.Failed.Link.Refused>(dialEnd(SSLHandshakeFailedException("handshake_failure")))
+        assertSame(ServerCertificateRejection.NoPeerCertificate, assertIs<Untrusted>(untrusted).why)
+        assertIs<Rejected>(untrusted, "never retried")
+        val pinned = SSLHandshakeFailedException("bad certificate", reason = ConnectionFailureReason.TlsBadCertificate)
+        assertIs<Untrusted>(dialEnd(pinned))
+        val handshake = assertIs<Unreachable>(dialEnd(SSLHandshakeFailedException("handshake_failure")))
+        assertSame(ConnectionFailureReason.TlsHandshake, handshake.why)
+        assertIs<Unavailable>(handshake, "retried as any dial that failed")
+        assertIs<Unreachable>(dialEnd(IllegalStateException("not a socket's")))
     }
 
     @Test
@@ -75,7 +88,7 @@ class SocketTransportTests {
                 assertTrue(isPattern(got, size, i), "frame $i of $size bytes came back intact")
             }
             val last = withTimeout(10.seconds) { closed.await() }.last
-            assertIs<End.ByPeer.Finished<*>>(last, "the server closed after echoing everything, and we had finished")
+            assertIs<End.PeerFinished>(last, "the server closed after echoing everything, and we had finished")
             server.close()
         }
 
@@ -85,7 +98,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed = session.runOn(ClientSocket.transport(REFUSED_PORT, "127.0.0.1", TransportConfig()))
-            assertIs<End.Failed.Link.Refused>(closed.last, "a refused connect is End.Failed.Link.Refused, was ${closed.last}")
+            assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
 
@@ -117,9 +130,9 @@ class SocketTransportTests {
             }
             held.forEach(::check)
             while (next < count) check(withTimeout(10.seconds) { frames.kept.receive() })
-            session.close(1.seconds, ResetCode(1))
+            session.close(1.seconds, RawCode(1))
             val last = withTimeout(10.seconds) { closed.await() }.last
-            assertIs<End.ByUs.Reset<*>>(last, "a session closed with the peer silent aborts at the deadline")
+            assertIs<End.WeReset>(last, "a session closed with the peer silent aborts at the deadline")
             server.close()
         }
 
@@ -137,7 +150,7 @@ class SocketTransportTests {
             val closed = async(Dispatchers.Default) { session.runOn(BoundedTransport(server.port(), bounds, chunkBytes = 1024)) }
             val got = withTimeout(10.seconds) { frames.received.receive() }
             assertTrue(isPattern(got, 10_000, 3), "a 10 000-byte frame read in 1 KiB chunks arrives in one piece")
-            session.close(Duration.ZERO, ResetCode(1))
+            session.close(Duration.ZERO, RawCode(1))
             withTimeout(10.seconds) { closed.await() }
             server.close()
 
@@ -149,7 +162,7 @@ class SocketTransportTests {
             val frames2 = Frames()
             val session2 = Session(frames2, Limits.Default, Reconnect.Never)
             val last = session2.runOn(BoundedTransport(server2.port(), bounds, chunkBytes = 1024)).last
-            assertIs<End.Failed.Bound.Overrun>(last, "a frame past maxMessageBytes ends the link, was $last")
+            assertIs<End.Overrun>(last, "a frame past maxMessageBytes ends the link, was $last")
             assertEquals(Limit.MessageBytes, last.which)
             assertEquals(12_000L, last.bound)
             server2.close()
@@ -193,7 +206,7 @@ class SocketTransportTests {
             canRead.complete(Unit)
             assertEquals(expected, withTimeout(60.seconds) { sum.await() }, "every byte arrived, in order")
             assertTrue(stalled, "with the peer not reading, sends stopped being taken (nothing buffered without bound)")
-            session.close(Duration.ZERO, ResetCode(1))
+            session.close(Duration.ZERO, RawCode(1))
             withTimeout(10.seconds) { closed.await() }
             server.close()
         }
@@ -208,9 +221,9 @@ class SocketTransportTests {
                 async(Dispatchers.Default) { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
             session.send(frames, body("abort"))
             val linkEnd = withTimeout(10.seconds) { frames.ends.await() }
-            assertIs<End.ByUs.Reset<*>>(linkEnd)
-            assertEquals(ResetCode(7), linkEnd.code, "the link ends with the code the machine aborted with")
-            assertIs<End.ByUs.Reset<*>>(withTimeout(10.seconds) { closed.await() }.last)
+            assertIs<End.WeReset>(linkEnd)
+            assertEquals(RawCode(7), linkEnd.code, "the link ends with the code the machine aborted with")
+            assertIs<End.WeReset>(withTimeout(10.seconds) { closed.await() }.last)
             server.close()
         }
 
@@ -224,7 +237,7 @@ class SocketTransportTests {
                 }
             val frames = Frames()
             val again =
-                ReconnectDecide<Unit> { _, _, now ->
+                ReconnectDecide { _, _, now ->
                     if (frames.built.load() <
                         2
                     ) {
@@ -242,7 +255,7 @@ class SocketTransportTests {
             }
             session.send(frames, body("again"))
             while (withTimeout(10.seconds) { frames.events.receive() } != "got again") Unit
-            assertIs<End.ByPeer.Finished<*>>(withTimeout(10.seconds) { closed.await() }.last)
+            assertIs<End.PeerFinished>(withTimeout(10.seconds) { closed.await() }.last)
             assertEquals(2, frames.built.load())
             server.close()
         }
@@ -259,7 +272,7 @@ class SocketTransportTests {
             session.send(frames, body("wake"))
             while (withTimeout(10.seconds) { frames.events.receive() } != "woke") Unit
             assertTrue(start.elapsedNow() >= 50.milliseconds, "woke after ${start.elapsedNow()}, asked for 50 ms")
-            session.close(Duration.ZERO, ResetCode(1))
+            session.close(Duration.ZERO, RawCode(1))
             withTimeout(10.seconds) { closed.await() }
             server.close()
         }
@@ -280,7 +293,7 @@ class SocketTransportTests {
             assertEquals("stop", nextEvent(frames, "stop"))
             session.finish(frames)
             val last = withTimeout(10.seconds) { closed.await() }.last
-            assertIs<End.ByPeer.Finished<*>>(last, "we stopped reading, the peer finished, and so did we")
+            assertIs<End.PeerFinished>(last, "we stopped reading, the peer finished, and so did we")
             var e = frames.events.tryReceive().getOrNull()
             while (e != null) {
                 assertTrue(!e.startsWith("got a"), "nothing after stop is delivered, saw $e")
@@ -411,7 +424,7 @@ internal class BoundedTransport(
 ) : Transport {
     override val clock: Clock get() = MonotonicClock
 
-    override suspend fun run(session: Driven): End<*> {
+    override suspend fun run(session: Driven): Failure {
         val socket = ClientSocket.allocate(TransportConfig())
         try {
             socket.open(port, "127.0.0.1")

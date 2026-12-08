@@ -6,7 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
@@ -16,7 +18,6 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Want
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.io.FactoryChunkMemory
@@ -39,7 +40,7 @@ class PumpLaneSpinTests {
         private val next: Next,
         private val beforeBytes: Next,
     ) : Machine {
-        var ended: End<*>? = null
+        var ended: Failure? = null
         private var offered = false
 
         override fun onBytes(
@@ -57,7 +58,7 @@ class PumpLaneSpinTests {
         ): Next = if (offered) next else beforeBytes
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) {
             ended = end
@@ -79,9 +80,9 @@ class PumpLaneSpinTests {
 
         override suspend fun finish(to: LinkWrites) = Unit
 
-        override fun stop(code: ResetCode) = Unit
+        override fun stop(code: RawCode) = Unit
 
-        override suspend fun abort(code: ResetCode) = Unit
+        override suspend fun abort(code: RawCode) = Unit
 
         override suspend fun close() = Unit
     }
@@ -119,8 +120,8 @@ class PumpLaneSpinTests {
     ) {
         assertEquals(LanePhase.Aborted, lane.phase, "the lane ends and the link is reset")
         val end = lane.end
-        assertIs<End.Failed.Protocol.Violation<*>>(end, "a spin is a protocol violation, was $end")
-        detail(end.detail)
+        assertIs<End.Violated>(end, "a spin is a protocol violation, was $end")
+        detail(end)
         assertEquals(end, machine.ended, "the machine is told the same end")
         lane.release()
     }
@@ -131,7 +132,7 @@ class PumpLaneSpinTests {
         val l = lane(m)
         l.start(Nanos(0))
         deliver(l, "xy")
-        assertSpun(l, m) { assertIs<ReofferSpin>(it, "the detail names the rule broken: $it") }
+        assertSpun(l, m) { assertIs<ReofferSpin>(it, "the end names the rule broken: $it") }
     }
 
     @Test
@@ -139,7 +140,7 @@ class PumpLaneSpinTests {
         val m = Spinner(Want.More, Next.Reoffer, beforeBytes = Next.Reoffer)
         val l = lane(m)
         l.start(Nanos(0))
-        assertSpun(l, m) { assertIs<ReofferSpin>(it, "the detail names the rule broken: $it") }
+        assertSpun(l, m) { assertIs<ReofferSpin>(it, "the end names the rule broken: $it") }
     }
 
     @Test
@@ -148,6 +149,6 @@ class PumpLaneSpinTests {
         val l = lane(m)
         l.start(Nanos(0))
         deliver(l, "xy")
-        assertSpun(l, m) { assertIs<HoldSpin>(it, "the detail names the rule broken: $it") }
+        assertSpun(l, m) { assertIs<HoldSpin>(it, "the end names the rule broken: $it") }
     }
 }

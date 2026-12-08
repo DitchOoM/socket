@@ -5,7 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Limit
+import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds

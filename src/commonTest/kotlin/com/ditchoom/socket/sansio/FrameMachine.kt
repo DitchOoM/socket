@@ -5,7 +5,9 @@ package com.ditchoom.socket.sansio
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
@@ -19,7 +21,6 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.Outcome
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
@@ -42,32 +43,32 @@ import kotlin.concurrent.atomics.incrementAndFetch
 internal class Frames(
     /** Keep every payload as a [Kept] instead of reading it in place. */
     private val keepAll: Boolean = false,
-) : MachineFactory<Unit> {
+) : MachineFactory {
     val events = Channel<String>(Channel.UNLIMITED)
     val received = Channel<ReadBuffer>(Channel.UNLIMITED)
     val kept = Channel<Kept>(Channel.UNLIMITED)
-    val ends = CompletableDeferred<End<*>>()
+    val ends = CompletableDeferred<Failure>()
     val built = AtomicInt(0)
     val zeroRoomSeen = CompletableDeferred<Unit>()
     val roomOuts = AtomicInt(0)
     lateinit var current: FrameMachine
 
     override fun machine(
-        session: Session<Unit>,
-        link: LinkAttempt<Unit>,
+        session: Session,
+        link: LinkAttempt,
     ): Machine {
         built.incrementAndFetch()
         events.trySend("built $link")
         return FrameMachine(this, session, keepAll).also { current = it }
     }
 
-    override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+    override fun verdict(end: Failure): Failure = end
 }
 
 @OptIn(ExperimentalAtomicApi::class)
 internal class FrameMachine(
     private val frames: Frames,
-    private val session: Session<Unit>,
+    private val session: Session,
     private val keepAll: Boolean,
 ) : Machine {
     val owed = ArrayDeque<Send>()
@@ -109,7 +110,7 @@ internal class FrameMachine(
                 "abort" -> abortOwed = true
                 "stop" -> {
                     frames.events.trySend("stop")
-                    return Want.stop(ResetCode(9))
+                    return Want.stop(RawCode(9))
                 }
                 "wake" -> wakeAt = now.raw + 50_000_000
                 else -> {
@@ -129,7 +130,7 @@ internal class FrameMachine(
         out: Outlet,
         now: Nanos,
     ): Next {
-        if (abortOwed) return Next.abort(ResetCode(7))
+        if (abortOwed) return Next.abort(RawCode(7))
         if (wakeAt != Long.MAX_VALUE && now.raw >= wakeAt) {
             wakeAt = Long.MAX_VALUE
             frames.events.trySend("woke")
@@ -173,7 +174,7 @@ internal class FrameMachine(
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         frames.events.trySend("end $end")
@@ -203,7 +204,7 @@ internal class Send(
         done.complete("sent")
     }
 
-    override fun ended(end: End<*>) {
+    override fun ended(end: Failure) {
         done.complete("ended $end")
     }
 }
@@ -220,11 +221,11 @@ internal class Finish(
 
     override fun settled(outcome: Outcome) = Unit
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(end: Failure) = Unit
 }
 
 /** Reserves and submits [op] on [session], or fails the test. */
-internal fun Session<Unit>.send(
+internal fun Session.send(
     frames: Frames,
     body: ReadBuffer,
 ): Send {
@@ -234,25 +235,13 @@ internal fun Session<Unit>.send(
     return op
 }
 
-internal fun Session<Unit>.finish(frames: Frames) {
+internal fun Session.finish(frames: Frames) {
     val op = Finish(frames)
     reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
     check(submit(op.seq) == Submit.Queued)
 }
 
 private const val LINKED = 1024
-
-/** A link's end in the codes of a protocol that has none. */
-internal fun unitVerdict(end: End<*>): End<Unit> =
-    when (end) {
-        is End.ByPeer.Finished<*> -> End.ByPeer.Finished(Unit, end.reason, end.trailers)
-        is End.ByPeer.Reset<*> -> End.ByPeer.Reset(Unit, end.reason)
-        End.ByUs.Finished -> End.ByUs.Finished
-        is End.ByUs.Reset<*> -> End.ByUs.Reset(Unit)
-        is End.Failed.Link -> end
-        is End.Failed.Bound -> end
-        is End.Failed.Protocol<*> -> End.Failed.Protocol.Violation(Unit, end.detail)
-    }
 
 /** A frame: 4-byte length then [text]'s UTF-8. */
 internal fun frame(text: String): ReadBuffer {

@@ -17,8 +17,8 @@ import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.RequestEvents
 import com.ditchoom.http.h1.ResponseContent
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -56,10 +56,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class H1ServerOverTcpTests {
     /** Answers every request, once its content ended, with that content (or "empty") in one length-framed piece. */
-    private class Echo : MachineFactory<Unit> {
+    private class Echo : MachineFactory {
         override fun machine(
-            session: Session<Unit>,
-            link: LinkAttempt<Unit>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine {
             lateinit var server: H1Server
             server =
@@ -72,21 +72,21 @@ class H1ServerOverTcpTests {
                             content.release()
                         }
 
-                        override fun contentEnded(end: End<*>) {
-                            if (end !is End.ByPeer.Finished<*>) return
+                        override fun contentEnded(end: Failure) {
+                            if (end !is End.PeerFinished) return
                             val text = body.ifEmpty { "empty" }.toString()
                             val fields = FieldList(BufferFactory.managed())
                             fields.add(FieldName("content-length"), text.length.toString())
                             server.respond(exchange, ResponseHead(Status.Ok, HttpVersion.Http11, fields), Once(ascii(text)))
                         }
 
-                        override fun ended(end: End<*>) = Unit
+                        override fun ended(end: Failure) = Unit
                     }
                 }
             return server
         }
 
-        override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+        override fun verdict(end: Failure): Failure = end
     }
 
     private class Once(
@@ -103,7 +103,7 @@ class H1ServerOverTcpTests {
     @Test
     fun pipelinedRequestsOnOneConnectionAreAnsweredInOrderAndTheConnectionEndsInOrder() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val sessions = CompletableDeferred<SessionClosed<Unit>>()
+            val sessions = CompletableDeferred<SessionClosed>()
             val server = ServerSocket.allocate()
             val accepted = server.bind()
             val serving =
@@ -133,7 +133,7 @@ class H1ServerOverTcpTests {
             // As an HTTP client does on `connection: close`: the response read, it closes. The server had finished.
             client.close()
             val closed = withTimeoutOrNull(8.seconds) { sessions.await() } ?: error("session never ended: $seen")
-            assertIs<End.ByPeer.Finished<*>>(closed.last, "both directions finished, ours first")
+            assertIs<End.PeerFinished>(closed.last, "both directions finished, ours first")
             server.close()
             serving.cancel()
         }
@@ -141,7 +141,7 @@ class H1ServerOverTcpTests {
     @Test
     fun anAcceptedConnectionRunsOnceAndASecondRunEndsTyped() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val second = CompletableDeferred<End<*>>()
+            val second = CompletableDeferred<Failure>()
             val server = ServerSocket.allocate()
             val accepted = server.bind()
             val serving =
@@ -161,8 +161,7 @@ class H1ServerOverTcpTests {
             withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
             client.close()
             val end = withTimeout(10.seconds) { second.await() }
-            assertIs<End.Failed.Link.Unreachable>(end)
-            assertSame<EndDetail>(AcceptedOnce, end.detail)
+            assertSame<Failure>(AcceptedOnce, end)
             server.close()
             serving.cancel()
         }
@@ -193,7 +192,7 @@ class H1ServerOverTcpTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             // An HTTP/1.0 request answered with no length: the content ends only where the connection does, so the
             // client knows it is whole only when it reads the server's end, before it closes anything itself.
-            val sessions = CompletableDeferred<SessionClosed<Unit>>()
+            val sessions = CompletableDeferred<SessionClosed>()
             val server = ServerSocket.allocate()
             val accepted = server.bind()
             val serving =
@@ -214,16 +213,16 @@ class H1ServerOverTcpTests {
             )
             client.close()
             val closed = withTimeoutOrNull(8.seconds) { sessions.await() } ?: error("session never ended")
-            assertIs<End.ByPeer.Finished<*>>(closed.last, "both directions finished, ours first")
+            assertIs<End.PeerFinished>(closed.last, "both directions finished, ours first")
             server.close()
             serving.cancel()
         }
 
     /** Answers every request with [UNTIL_CLOSE_CONTENT] and no length field: close-delimited for an HTTP/1.0 client. */
-    private class UntilClose : MachineFactory<Unit> {
+    private class UntilClose : MachineFactory {
         override fun machine(
-            session: Session<Unit>,
-            link: LinkAttempt<Unit>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine {
             lateinit var server: H1Server
             server =
@@ -231,19 +230,19 @@ class H1ServerOverTcpTests {
                     object : RequestEvents {
                         override fun piece(content: Kept) = content.release()
 
-                        override fun contentEnded(end: End<*>) {
-                            if (end !is End.ByPeer.Finished<*>) return
+                        override fun contentEnded(end: Failure) {
+                            if (end !is End.PeerFinished) return
                             val head = ResponseHead(Status.Ok, HttpVersion.Http11, FieldList(BufferFactory.managed()))
                             server.respond(exchange, head, Once(ascii(UNTIL_CLOSE_CONTENT)))
                         }
 
-                        override fun ended(end: End<*>) = Unit
+                        override fun ended(end: Failure) = Unit
                     }
                 }
             return server
         }
 
-        override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+        override fun verdict(end: Failure): Failure = end
     }
 
     private val seen = StringBuilder()
