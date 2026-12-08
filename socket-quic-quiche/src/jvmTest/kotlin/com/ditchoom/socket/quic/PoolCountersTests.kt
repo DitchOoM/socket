@@ -21,12 +21,6 @@ import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * What the process buffer pool did while streams gave their buffers back, in the shapes the speed runs use: how many
- * takes it served from its idle buffers (hits), how many allocated new native memory (misses), and the most it held idle.
- * Printed, not gated: counters, not timing.
- */
-
 /** Counts, by capacity, the buffers out at once and the most that were, and the sends that parked for room. */
 private class Counting {
     val watch = StreamWatch(::taken, ::returned, ::parked)
@@ -59,6 +53,11 @@ private class Counting {
     fun peakAll() = total[0] ?: 0
 }
 
+/**
+ * What the process buffer pool did while streams gave their buffers back, in the shapes the speed runs use: how many
+ * takes it served from its idle buffers (hits), how many allocated new native memory (misses), and the most it held idle.
+ * Printed, not gated: counters, not timing.
+ */
 class PoolCountersTests {
     private val read = ReadPolicy.Bounded(1.minutes)
     private val write = WritePolicy.Bounded(1.minutes)
