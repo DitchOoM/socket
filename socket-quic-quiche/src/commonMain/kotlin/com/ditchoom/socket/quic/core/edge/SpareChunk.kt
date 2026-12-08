@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.quic.core.observe.Queue
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
@@ -13,6 +14,7 @@ import kotlin.jvm.JvmInline
  * stream. The sweep and the queue's end give it back to the pool, wiped. Lock-free: a chunk is in one place, moved by
  * compare-and-set. A value class, so a stream pays for the one atomic and no wrapper.
  */
+@Queue
 @JvmInline
 internal value class SpareChunk private constructor(
     private val held: AtomicReference<Any>,

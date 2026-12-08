@@ -58,7 +58,6 @@ internal class StreamOutbox(
     /** The queue ended: the spare goes back, and no chunk is kept after. */
     override fun freedAll() = spare.close(host.pool)
 
-    /** Every chunk was checked for an address when it was queued. */
     override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
 
     override fun fresh(size: Int): PlatformBuffer {
