@@ -22,6 +22,14 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -31,14 +39,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 
 /**
  * The suspend read, layered on the receiver's lent buffer: a deadline that passes, a cancelled read, a second read while
@@ -197,7 +197,8 @@ class CoreReadInboxTests {
         val out = ArrayList<Byte>()
         while (out.size < length) {
             receive
-                .seam.read { while (it.remaining() > 0) out.add(it.readByte()) }
+                .seam
+                .read { while (it.remaining() > 0) out.add(it.readByte()) }
                 .getOrElse { throw AssertionError("the stream ended after ${out.size} B: $it") }
         }
         assertEquals(length, out.size)

@@ -34,17 +34,17 @@ import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.ScopedReads
 import com.ditchoom.socket.sansio.MonotonicClock
 import com.ditchoom.socket.sansio.pumpSession
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The QUIC stream adapter under the pump, over a scripted stream: FIN both ways, the peer's RESET_STREAM and its code,

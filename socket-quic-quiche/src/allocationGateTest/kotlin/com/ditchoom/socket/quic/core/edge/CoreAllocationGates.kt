@@ -350,7 +350,13 @@ private suspend fun frameEcho(
     batch: Int,
 ) {
     for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
-    for (i in 0 until batch) if (receive.receive(TickCodec, FRAME_BOUND) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n != i.toLong()) fail("echo $i")
+    for (i in 0 until batch) {
+        if (receive.receive(TickCodec, FRAME_BOUND) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
+            i.toLong()
+        ) {
+            fail("echo $i")
+        }
+    }
 }
 
 /** The most a frame may be: far above the 12 B a [Tick] takes. */

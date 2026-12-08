@@ -9,13 +9,13 @@ import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.resume
 import kotlin.time.Duration
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A stream's one sender: no sending call, one under way, that call waiting for what it [Waiting.wants], or any of those with
@@ -67,7 +67,13 @@ internal class SenderGate {
                 is OutboxSender.Lined -> {
                     val first = now.line.first()
                     // One whose wait was cancelled gives it on.
-                    if (state.compareAndSet(now, linedOrHeld(OutboxSender.Sending, now.line.drop(1)))) return first.resume(Unit) { _, _, _ -> release() }
+                    if (state.compareAndSet(
+                            now,
+                            linedOrHeld(OutboxSender.Sending, now.line.drop(1)),
+                        )
+                    ) {
+                        return first.resume(Unit) { _, _, _ -> release() }
+                    }
                 }
                 is OutboxSender.Free, is OutboxSender.Held -> if (state.compareAndSet(now, OutboxSender.Free)) return
             }

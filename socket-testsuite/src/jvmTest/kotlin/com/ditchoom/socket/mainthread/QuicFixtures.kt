@@ -60,7 +60,10 @@ internal object QuicFixtures {
         handleConnections { connection ->
             connection.handleStreams { incoming ->
                 val stream = assertIs<QuicStream>(incoming)
-                val first = stream.receive.seam.read { it.readString(it.remaining(), Charset.UTF8) }.getOrElse { return@handleStreams }
+                val first =
+                    stream.receive.seam
+                        .read { it.readString(it.remaining(), Charset.UTF8) }
+                        .getOrElse { return@handleStreams }
                 write(stream, "echo:$first")
                 stream.send.finish()
             }

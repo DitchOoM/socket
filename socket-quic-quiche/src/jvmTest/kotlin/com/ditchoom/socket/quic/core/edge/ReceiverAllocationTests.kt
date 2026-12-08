@@ -9,10 +9,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamReceive
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.JDK_BOXED_HANDLES_PER_OP
@@ -25,6 +23,8 @@ import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -35,8 +35,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeout
 
 /**
  * What the tier-2 shape costs: a [QuicStreamReceiver] registered once per stream, called on the connection's handler

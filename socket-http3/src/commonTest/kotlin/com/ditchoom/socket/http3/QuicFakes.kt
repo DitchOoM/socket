@@ -249,7 +249,13 @@ internal class FakeReceive(
     ): NextFrame<T> {
         // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.
         if (maxFrameBytes !in 1..com.ditchoom.socket.quic.QuicReadSeam.MAX_FRAME_BYTES) {
-            return ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(maxFrameBytes.toLong(), com.ditchoom.socket.quic.QuicReadSeam.MAX_FRAME_BYTES.toLong()))
+            return ScopedRead.Broken(
+                QuicFrameFailure.BoundOutOfRange(
+                    maxFrameBytes.toLong(),
+                    com.ditchoom.socket.quic.QuicReadSeam.MAX_FRAME_BYTES
+                        .toLong(),
+                ),
+            )
         }
         val bound = maxFrameBytes
         var need = 1

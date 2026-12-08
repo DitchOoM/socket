@@ -217,7 +217,12 @@ class HandlerShapeAllocationTests {
             when (shape) {
                 is Shape.Suspend -> {
                     var got = 0
-                    while (got < ECHO) got += stream.receive.seam.read { it.remaining() }.getOrElse { fail("the echo ended: $it") }
+                    while (got < ECHO) {
+                        got +=
+                            stream.receive.seam
+                                .read { it.remaining() }
+                                .getOrElse { fail("the echo ended: $it") }
+                    }
                 }
                 is Shape.Registered -> signal.await()
             }
@@ -580,7 +585,12 @@ class HandlerShapeAllocationTests {
                 payload.position(0)
                 stream.send.seam.write(payload)
                 var got = 0
-                while (got < ECHO) got += stream.receive.seam.read { it.remaining() }.getOrElse { fail("the echo ended: $it") }
+                while (got < ECHO) {
+                    got +=
+                        stream.receive.seam
+                            .read { it.remaining() }
+                            .getOrElse { fail("the echo ended: $it") }
+                }
             }
             repeat(ECHO_WARM_UP) { echo() }
             var before = stats()
@@ -610,7 +620,11 @@ class HandlerShapeAllocationTests {
                 val s = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
                 s.send.seam.write(payload, SendEnd.Finish)
-                while (true) s.receive.seam.read { it.remaining() }.getOrElse { return }
+                while (true) {
+                    s.receive.seam
+                        .read { it.remaining() }
+                        .getOrElse { return }
+                }
             }
             repeat(NEW_WARM_UP) { one() }
             before = stats()

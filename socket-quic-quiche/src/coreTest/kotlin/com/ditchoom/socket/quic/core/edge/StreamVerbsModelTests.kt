@@ -9,12 +9,12 @@ import com.ditchoom.socket.Take
 import com.ditchoom.socket.bytesOf
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.send
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 
 /** TCP's random model of the byte verbs, on QUIC streams: a stream for each seed, several at a time. */
 class StreamVerbsModelTests {
@@ -22,19 +22,21 @@ class StreamVerbsModelTests {
     fun everyByteIsSeenOnceAndInOrder() =
         bothEnds(limit = 4.minutes) { ends ->
             val taken = mutableMapOf<Take, Int>()
-            (0 until SEEDS).chunked(SEEDS / LANES).map { seeds ->
-                async {
-                    for (seed in seeds) {
-                        val (near, far) = ends.stream()
-                        try {
-                            ByteVerbsModel(Random(seed), Streams(near, far)).check(taken)
-                            near.send.finish()
-                        } catch (failed: Throwable) {
-                            throw AssertionError("seed $seed: $failed", failed)
+            (0 until SEEDS)
+                .chunked(SEEDS / LANES)
+                .map { seeds ->
+                    async {
+                        for (seed in seeds) {
+                            val (near, far) = ends.stream()
+                            try {
+                                ByteVerbsModel(Random(seed), Streams(near, far)).check(taken)
+                                near.send.finish()
+                            } catch (failed: Throwable) {
+                                throw AssertionError("seed $seed: $failed", failed)
+                            }
                         }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
             assertEquals(Streams.TAKES.toSet(), taken.keys, "every way was taken: $taken")
         }
 

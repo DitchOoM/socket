@@ -9,7 +9,6 @@ import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -27,8 +26,12 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
-import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -42,11 +45,6 @@ import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 
 /**
  * A stream's receiver, called without suspension on the connection's handler lane, and the non-suspending send it
@@ -426,7 +424,8 @@ class CoreReceiverTests {
                 val out = ArrayList<Byte>()
                 while (out.size < length) {
                     receive
-                        .seam.read { while (it.remaining() > 0) out.add(it.readByte()) }
+                        .seam
+                        .read { while (it.remaining() > 0) out.add(it.readByte()) }
                         .getOrElse { throw AssertionError("the echo ended after ${out.size} B: $it") }
                 }
                 return out.toByteArray()

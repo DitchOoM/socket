@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -14,6 +13,7 @@ import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.StreamWrite
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** What a send that could not finish at once goes on with: its turn to come, or the sender held since the outbox's count stood at [Held.start]. */
 internal sealed interface Waits {

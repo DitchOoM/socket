@@ -107,7 +107,8 @@ class CoreConnectTimeoutTests {
                                 send.seam.write(out)
                                 out.freeNativeMemory()
                                 receive
-                                    .seam.read(
+                                    .seam
+                                    .read(
                                         ReadPolicy.Bounded(Int.MAX_VALUE.days),
                                     ) { it.readByte() }
                                     .fold({ "byte $it" }, { "no byte: $it" })

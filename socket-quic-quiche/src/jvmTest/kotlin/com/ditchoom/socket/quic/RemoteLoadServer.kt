@@ -79,7 +79,8 @@ private suspend fun serve(incoming: QuicIncomingStream) {
     while (true) {
         val noData =
             receive
-                .seam.read(policy) { chunk ->
+                .seam
+                .read(policy) { chunk ->
                     if (mode == StreamMode.Undecided) {
                         val echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
                         mode = if (echo) StreamMode.Echo else StreamMode.Sink

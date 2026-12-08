@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
@@ -19,6 +18,7 @@ import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ScopedRead
 import kotlinx.coroutines.currentCoroutineContext
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A [CoreReceiveStream]'s [QuicReadSeam], until HTTP/3's own streams speak the verbs. */
 internal class CoreReadSeam(

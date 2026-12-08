@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
@@ -17,6 +16,7 @@ import com.ditchoom.socket.quic.StreamRoomWait
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A [CoreSendStream]'s [QuicSendSeam], until HTTP/3's own streams speak the verbs. */
 internal class CoreSendSeam(
@@ -26,7 +26,12 @@ internal class CoreSendSeam(
     override val writePolicy: WritePolicy get() = stream.writePolicy
 
     /** The answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
-    private fun full() = NotNow.WindowFull(StreamRoomWait { policy -> stream.gate.held({ StreamRoom.Room }) { stream.outbox.awaitRoom(policy) } })
+    private fun full() =
+        NotNow.WindowFull(
+            StreamRoomWait { policy ->
+                stream.gate.held({ StreamRoom.Room }) { stream.outbox.awaitRoom(policy) }
+            },
+        )
 
     override fun tryWriteEnd(): StreamSend = stream.gate.held({ SENDER_BUSY }) { stream.outbox.finishAsked().answer { full() } }
 

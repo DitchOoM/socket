@@ -184,7 +184,10 @@ internal suspend fun assertSharedPortEchoes(
             .openStream { (send, receive) ->
                 assertIs<StreamWrite.Written>(send.seam.write(bytes(sent), SendEnd.Finish))
                 val got = ReceivedBytes(SHARED_PAYLOAD)
-                assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(10.seconds) { receive.seam.readEach { got.add(it) } })
+                assertEquals<ScopedRead.NoData>(
+                    ScopedRead.End.PeerFinished,
+                    withTimeout(10.seconds) { receive.seam.readEach { got.add(it) } },
+                )
                 got.toByteArray()
             }.getOrElse { throw AssertionError("no stream was opened: $it") }
     assertContentEquals(sent, echoed, "round $round echoed")

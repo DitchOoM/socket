@@ -119,7 +119,8 @@ class CoreSenderGateTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams { collect(it, read, unread) } }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
-                val writer = launch(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
+                val writer =
+                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
                 assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender")
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.

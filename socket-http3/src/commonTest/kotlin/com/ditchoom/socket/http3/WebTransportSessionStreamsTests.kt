@@ -22,7 +22,6 @@ import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicFrameFailure
-import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin

@@ -145,8 +145,9 @@ class QuicHarnessIntegrationTests {
                 withHarness { connection ->
                     val written =
                         connection
-                            .openStream { (send, _) -> send.seam.write(text(connection, "PING\n"), policy = WritePolicy.Bounded(opTimeout)) }
-                            .getOrElse { throw AssertionError("no stream: $it") }
+                            .openStream { (send, _) ->
+                                send.seam.write(text(connection, "PING\n"), policy = WritePolicy.Bounded(opTimeout))
+                            }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals<StreamWrite>(StreamWrite.Written, written)
                 }
             }

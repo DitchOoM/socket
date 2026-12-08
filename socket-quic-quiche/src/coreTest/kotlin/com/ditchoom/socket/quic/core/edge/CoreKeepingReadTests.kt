@@ -18,6 +18,10 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readKeeping
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -27,10 +31,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
 
 /**
  * The read that keeps what its block leaves: the kept bytes are the start of what the stream's next reader is shown,
@@ -69,7 +69,8 @@ class CoreKeepingReadTests {
             assertSame<Any>(
                 ScopedRead.DeadlinePassed,
                 receive
-                    .seam.readKeeping(
+                    .seam
+                    .readKeeping(
                         ReadPolicy.Bounded(SHORT),
                         ReadAtLeast.moreThan(3),
                     ) { fail("only the kept bytes") }
@@ -97,7 +98,8 @@ class CoreKeepingReadTests {
             var end: ScopedRead.NoData = ScopedRead.DeadlinePassed
             while (parsed < FRAMES) {
                 receive
-                    .seam.readKeeping(atLeast = need) { lent ->
+                    .seam
+                    .readKeeping(atLeast = need) { lent ->
                         need = ReadAtLeast.moreThan(lent.remaining())
                         while (lent.remaining() >= HEADER) {
                             val at = lent.position()
@@ -183,7 +185,8 @@ class CoreKeepingReadTests {
             cue.send(Send.Bytes(0, 10))
             val refused =
                 receive
-                    .seam.readKeeping(atLeast = ReadAtLeast.of(10)) {
+                    .seam
+                    .readKeeping(atLeast = ReadAtLeast.of(10)) {
                         it.take(3)
                         receive.receive(Collect())
                     }.getOrElse { throw AssertionError("no bytes: $it") }

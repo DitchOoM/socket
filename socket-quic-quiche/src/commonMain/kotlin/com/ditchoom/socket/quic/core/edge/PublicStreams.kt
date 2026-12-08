@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
@@ -27,10 +26,11 @@ import com.ditchoom.socket.quic.core.conn.Arrival
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Published
-import kotlin.concurrent.atomics.AtomicReference
-import kotlin.time.Duration
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /** A stream the peer opened, in the public shape its handler is given: both directions, or the receiving one alone. */
 internal sealed interface CoreIncoming

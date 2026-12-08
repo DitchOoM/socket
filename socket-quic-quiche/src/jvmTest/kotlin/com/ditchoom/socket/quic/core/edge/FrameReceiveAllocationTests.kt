@@ -28,6 +28,8 @@ import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.receive
 import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
@@ -38,8 +40,6 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.test.Test
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Job
 
 /** A message of one 8-byte field: the least a value can force on a codec. */
 private class Tick(
@@ -193,7 +193,11 @@ class FrameReceiveAllocationTests {
         batch: Int,
     ) {
         for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
-        for (i in 0 until batch) check(receive.receive(TickCodec, BOUND) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong())
+        for (i in 0 until batch) {
+            check(
+                receive.receive(TickCodec, BOUND) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),
+            )
+        }
     }
 
     /** What encoding, sizing and decoding one message allocates when nothing carries it anywhere. */

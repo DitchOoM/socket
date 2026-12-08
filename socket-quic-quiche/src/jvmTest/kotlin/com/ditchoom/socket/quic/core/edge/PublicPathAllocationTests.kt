@@ -23,13 +23,14 @@ import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
-import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.read
 import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -41,7 +42,6 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.Job
 
 /**
  * What the public 5.0 path costs, by the client's loop and caller threads' exact allocation counters, over a core

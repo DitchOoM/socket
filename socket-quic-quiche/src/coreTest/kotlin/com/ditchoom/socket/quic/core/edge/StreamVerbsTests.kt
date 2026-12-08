@@ -30,17 +30,17 @@ import com.ditchoom.socket.readEach
 import com.ditchoom.socket.receive
 import com.ditchoom.socket.receiveEach
 import com.ditchoom.socket.send
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** The byte verbs on QUIC streams over loopback, against everything that can end a stream. */
 class StreamVerbsTests {
@@ -221,7 +221,9 @@ class StreamVerbsTests {
             val senders =
                 List(SENDERS) { who ->
                     launch(kotlinx.coroutines.Dispatchers.Default) {
-                        repeat(EACH) { near.send.send("$who:${"x".repeat(who * 100)}", TextCodec).getOrElse { throw AssertionError("$it") } }
+                        repeat(
+                            EACH,
+                        ) { near.send.send("$who:${"x".repeat(who * 100)}", TextCodec).getOrElse { throw AssertionError("$it") } }
                     }
                 }
             val finishing =

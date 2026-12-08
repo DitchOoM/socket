@@ -1,11 +1,10 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.LincheckBudget
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
-import org.jetbrains.lincheck.datastructures.Validate
-import com.ditchoom.buffer.flow.WritePolicy
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 

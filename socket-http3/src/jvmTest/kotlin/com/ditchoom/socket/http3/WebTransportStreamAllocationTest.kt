@@ -101,7 +101,9 @@ class WebTransportStreamAllocationTest {
             val cores = ArrayList<Long>()
             repeat(WARM_UP + ROUNDS) { round ->
                 var before = allocated()
-                repeat(RECEIVES) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
+                repeat(
+                    RECEIVES,
+                ) { raw.seam.receive(TickCodec, TickCodec, MAX_FRAME) { got += it as Int }.fold({ }, { fail("no frame: $it") }) }
                 if (round >= WARM_UP) cores += allocated() - before
                 before = allocated()
                 repeat(RECEIVES) {

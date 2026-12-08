@@ -329,6 +329,7 @@ internal class LinkReads(
 }
 
 /** The scoped reads of a link that answers [source]'s buffers. */
+@Suppress("ktlint:standard:function-naming")
 internal fun ScopedReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,

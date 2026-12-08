@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.NeverThis
-import com.ditchoom.socket.quic.QuicSendSeam
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite

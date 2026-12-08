@@ -105,7 +105,8 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     while (true) {
         val noData =
             receive
-                .seam.read(policy) { chunk ->
+                .seam
+                .read(policy) { chunk ->
                     if (echo == null) echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
                     if (echo == true) send.seam.write(chunk, policy = WritePolicy.Bounded(30.seconds))
                 }.fold({ null }, { it })

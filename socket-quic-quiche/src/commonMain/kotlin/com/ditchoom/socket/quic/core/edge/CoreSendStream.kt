@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
@@ -24,6 +23,7 @@ import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [SendOutbox], which sends pool memory in
@@ -184,8 +184,7 @@ internal class CoreSendStream(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-    ): Outcome<Unit> =
-        tried { outbox.place(value, encoder, end.writeEnd()) }
+    ): Outcome<Unit> = tried { outbox.place(value, encoder, end.writeEnd()) }
 
     override fun tryFinish(): Outcome<Unit> = tried { outbox.finishAsked() }
 
@@ -244,5 +243,4 @@ internal class CoreSendStream(
     fun cut() {
         if (plainState() == PlainState.Open) reset(codes.writeCut)
     }
-
 }

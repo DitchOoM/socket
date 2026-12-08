@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
@@ -19,6 +18,7 @@ import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Where a caller's sending on a public stream stands: a failure that ended it is what every later call answers. */
 internal sealed interface Verdict {

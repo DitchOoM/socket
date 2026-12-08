@@ -61,6 +61,7 @@ internal class LinkSends(
 }
 
 /** The scoped sends of a link that writes through [route]. */
+@Suppress("ktlint:standard:function-naming")
 internal fun ScopedSends(
     route: WriteRoute,
     reads: LinkReads,

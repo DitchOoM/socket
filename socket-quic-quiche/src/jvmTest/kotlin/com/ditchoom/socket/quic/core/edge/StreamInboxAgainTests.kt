@@ -9,7 +9,6 @@ import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.QuicheConn
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamRecvStep
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -22,13 +21,13 @@ import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.testing.testLoopMemory
 import com.ditchoom.socket.quic.network
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Runnable
 
 /**
  * A stream's receiver and its send queue share their connection's work inbox, whose items are their own links. The

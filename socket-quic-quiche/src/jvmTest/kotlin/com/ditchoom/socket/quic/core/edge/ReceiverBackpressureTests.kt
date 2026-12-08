@@ -5,7 +5,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -14,16 +13,16 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 
 /**
  * A receiver that blocks in [QuicStreamReceiver.onBytes] holds back its own stream's peer, through the stream's shut
@@ -79,7 +78,10 @@ class ReceiverBackpressureTests {
                         val stream = incoming as QuicStream
                         // The first byte names the stream's receiver: S blocks in every call, anything else does not.
                         // The first byte names the receiver; it is read alone, so the pattern starts with the next.
-                        val first = stream.receive.seam.read { it.readByte() }.getOrElse { return@handleStreams }
+                        val first =
+                            stream.receive.seam
+                                .read { it.readByte() }
+                                .getOrElse { return@handleStreams }
                         val upload =
                             if (first == SLOW) {
                                 Upload(slowDelivered, slowCalls, BLOCK_MS, SLOW_PART, outOfOrder)

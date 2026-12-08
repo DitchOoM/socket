@@ -76,7 +76,8 @@ abstract class QuicIdleTimeoutTestSuite {
                             // Connection proven live — now go idle; the server never sends FIN.
                             val noData =
                                 receive
-                                    .seam.read(ReadPolicy.Bounded(READ_TIMEOUT)) {
+                                    .seam
+                                    .read(ReadPolicy.Bounded(READ_TIMEOUT)) {
                                         it.remaining()
                                     }.fold({ throw AssertionError("a read pending across the idle timeout delivered $it bytes") }, { it })
                             val ended =

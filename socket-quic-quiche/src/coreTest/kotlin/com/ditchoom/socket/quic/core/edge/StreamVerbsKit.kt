@@ -3,8 +3,8 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.socket.bytesOf
-import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.getOrElse
