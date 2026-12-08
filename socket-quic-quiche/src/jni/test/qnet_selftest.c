@@ -383,8 +383,8 @@ static void gro_round_trip(int family) {
         CHECK((r & 0xffffffff) == k && ((r >> 32) & 0xffff) == 0, "gro: sent %lld of %d", (long long)(r & 0xffffffff), k);
         sent_total += k;
         if (round == 0) {
-            /* A message is never split across reads: with 8 free slots a read takes whole messages that fit, and the
-             * message that does not (the 17-datagram one, unless the kernel delivered it in smaller pieces) stays. */
+            /* With 8 free slots a read takes whole messages that fit; one with more datagrams than the slots (the 17 one,
+             * unless the kernel delivered it in smaller pieces) comes 8 at a time, or the socket would be deaf for good. */
             CHECK(wait_fd(server, POLLIN), "gro: the 17-datagram message never arrived");
             wait_queue_settled(server);
             int32_t w = 0;
@@ -394,12 +394,10 @@ static void gro_round_trip(int family) {
 #ifdef __linux__
             struct qn_gro_state *st = (struct qn_gro_state *)(uintptr_t)qn_udp_gro_scratch(server);
             int32_t taken = got - before;
-            CHECK(taken <= 8, "gro: 8 free slots took %d datagrams", taken);
+            CHECK(taken > 0 && taken <= 8, "gro: 8 free slots took %d datagrams", taken);
             if (st->count > 0) {
                 int32_t next = qn_gro_count(st->length[st->first], st->segment[st->first]);
                 CHECK(taken + next > 8, "gro: a waiting %d-datagram message fits the %d free slots yet stayed", next, 8 - taken);
-            } else {
-                CHECK(taken > 0, "gro: the message vanished: nothing taken, nothing waiting");
             }
 #endif
         }
@@ -415,6 +413,44 @@ static void gro_round_trip(int family) {
     qn_close(client);
     qn_close(server);
 }
+
+#ifdef __linux__
+/* One message of 128 datagrams, twice a batch: kernels since 6.9 let a sender on this host or on a virtual machine beside
+ * it make one, and pass it here whole. Every datagram comes, in order, and so does the lone one sent after it. */
+static void gro_over_a_batch(int family) {
+    int server = open_gro_server(family, 1);
+    CHECK(server >= 0, "over a batch: server open %d", server);
+    int client = open_socket(spec_a, family, spec_b + QN_SPEC_LOCAL);
+    enum { N = 128, BYTES = 100 };
+    static uint8_t data[N * BYTES];
+    for (int i = 0; i < N; i++) memset(data + i * BYTES, 'a' + i % 26, BYTES);
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof data};
+    union {
+        char buf[CMSG_SPACE(sizeof(uint16_t))];
+        struct cmsghdr align;
+    } control;
+    memset(&control, 0, sizeof control);
+    struct msghdr m = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = control.buf, .msg_controllen = sizeof control.buf};
+    struct cmsghdr *c = CMSG_FIRSTHDR(&m);
+    c->cmsg_level = SOL_UDP;
+    c->cmsg_type = UDP_SEGMENT;
+    c->cmsg_len = CMSG_LEN(sizeof(uint16_t));
+    uint16_t segment = BYTES;
+    memcpy(CMSG_DATA(c), &segment, sizeof segment);
+    if (sendmsg(client, &m, 0) < 0) {
+        printf("family %d: this kernel sends no %d datagrams at once (errno %d): not tested\n", family, N, errno);
+    } else {
+        CHECK(sendto(client, data, BYTES, 0, NULL, 0) == BYTES, "over a batch: the lone datagram was not sent");
+        static int32_t lengths[N + 64];
+        int32_t widest = 0, got = coalesced_all(server, 64, N + 1, lengths, 0, &widest);
+        CHECK(got == N + 1, "family %d: %d of %d datagrams came from a message larger than a batch", family, got, N + 1);
+        for (int32_t i = 0; i < got && i < N; i++)
+            CHECK(lengths[i] == (BYTES | ((int32_t)('a' + i % 26) << 24)), "over a batch: datagram %d is out of place", i);
+    }
+    qn_close(client);
+    qn_close(server);
+}
+#endif
 
 /* Sends `k` datagrams numbered from `seq` (tag = seq + i, 1200 bytes, the last `last` bytes) and records what must arrive. */
 static int32_t send_run(int client, int family, int mode, int32_t k, int32_t seq, int32_t last, int32_t *want,
@@ -1179,6 +1215,9 @@ int main(void) {
         if ((caps & QN_CAP_GSO) && (caps & QN_CAP_GRO)) {
             gro_round_trip(family);
             gro_mixed(family);
+#ifdef __linux__
+            gro_over_a_batch(family);
+#endif
             gro_lone_syscalls(family);
 #ifdef __linux__
             if (family == 4) {

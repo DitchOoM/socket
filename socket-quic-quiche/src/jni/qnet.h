@@ -139,7 +139,8 @@
 /* qn_udp_recv_coalesced's scratch block, which qnet owns (an anonymous mapping made when UDP_GRO is turned on, resident
  * only where the kernel wrote, unmapped by qn_close): a header holding the whole messages that did not fit the caller's
  * slots, then one buffer per message (a UDP_GRO message is at most 64 KiB),
- * as many messages as a batch has slots (QN_GRO_MAX_DATAGRAMS; the kernel's UDP_MAX_SEGMENTS is 64 too). */
+ * as many messages as a batch has slots (QN_GRO_MAX_DATAGRAMS). A message may hold more datagrams: UDP_MAX_SEGMENTS is 128
+ * since Linux 6.9. */
 #define QN_GRO_HEADER_BYTES 16384
 #define QN_GRO_MESSAGE_BYTES 65536
 #define QN_GRO_MAX_DATAGRAMS 64
@@ -188,9 +189,10 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
 /* Receive on a socket opened with qn_udp_set_gro: one recvmmsg of up to a message per free slot, each message split by
  * its own UDP_GRO segment size (none: a single datagram) into the receive records' slots exactly as separately received
  * datagrams would be, each record carrying its message's source. Lone datagrams therefore cost what qn_udp_recv's
- * QN_IO_MULTI costs. A message is never split across reads: one that does not fit the slots left waits whole in the
- * scratch and is delivered first by the next call (which reads nothing new until the waiting ones are out). A datagram
- * longer than `size` is QN_RECV_TRUNCATED, as in qn_udp_recv. The result has QN_RESULT_BACKLOG set while whole messages still wait inside. The result is qn_udp_recv's. Only Linux and
+ * QN_IO_MULTI costs. A message that does not fit the slots left waits in the
+ * scratch and is delivered first by the next call (which reads nothing new until the waiting ones are out), whole unless it
+ * holds more datagrams than `count`: that one comes `count` at a time. A datagram
+ * longer than `size` is QN_RECV_TRUNCATED, as in qn_udp_recv. The result has QN_RESULT_BACKLOG set while messages still wait inside. The result is qn_udp_recv's. Only Linux and
  * Android coalesce; elsewhere this refuses with QN_ENOSYS. */
 QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t count, int32_t size);
 /* The address of the socket's receive scratch (0 if it has none): a diagnostic, for measuring what is resident. */
