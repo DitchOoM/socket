@@ -37,6 +37,9 @@ class Piece(
     }
 }
 
+/** How a model's loop gives the empty open chunk back: as production does, or under a sender that may be inside. */
+enum class LoopGivesBack { FromASenderOutside, FromAnySender }
+
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
 
@@ -44,12 +47,13 @@ enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
  * [SendChunks] as a stream's send queue uses it: one sender hands chunks over whole and copies
  * bytes into the queue's own chunk; the loop takes what waits and closes the queue. The audit, after everything ran,
  * the loop took what was left and the queue closed: every chunk queued went back exactly once, no refused chunk went
- * back, nobody touched a chunk after it went back, and the loop handed quiche exactly the bytes queued, in order, each
+ * back, nobody touched a chunk after it went back, a queue all sent held no chunk, and the loop handed quiche exactly the bytes queued, in order, each
  * from its own chunk, all of them unless the queue was closed first.
  */
 abstract class SendChunksModel(
     private val closeIgnoringTheGate: Boolean,
     private val records: LoopRecords = LoopRecords.EveryByte,
+    private val givesBack: LoopGivesBack = LoopGivesBack.FromASenderOutside,
 ) {
     private val ids = AtomicInteger()
     private val pieces = ConcurrentHashMap<Long, Piece>()
@@ -64,7 +68,7 @@ abstract class SendChunksModel(
     private val shutDown = AtomicInteger()
 
     /** The queue over model chunks; it starts with one slot, so the model grows it. */
-    private class Pieces : SendChunks() {
+    private class Pieces : SendChunks(SendBudget()) {
         override fun free(chunk: PlatformBuffer) {
             (chunk as Piece).frees.incrementAndGet()
         }
@@ -113,6 +117,7 @@ abstract class SendChunksModel(
 
     /** Inside the gate: hands quiche what the head chunk holds, byte by byte as the loop names them; false when nothing waits. */
     private fun take(): Boolean {
+        if (givesBack == LoopGivesBack.FromAnySender && q.queued() == 0) q.freeAll()
         val waiting = q.waiting()
         if (waiting == 0) return false
         val address = q.headAddress()
@@ -146,6 +151,7 @@ abstract class SendChunksModel(
             while (take()) Unit
             q.leaveFreeing(SendChunks.LOOP)
         }
+        check(shutDown.get() != 0 || queued.all { it.frees.get() == 1 }) { "a queue with nothing to send held a chunk" }
         if (q.close() == GateExit.FreeNow) q.freeAll()
         val sent = handed.toList()
         val all = expected.toList()
@@ -263,6 +269,15 @@ class SendChunksLosingAByteLincheckTest : SendChunksModel(closeIgnoringTheGate =
 class SendChunksClosingUnderASideLincheckTest : SendChunksModel(closeIgnoringTheGate = true) {
     @Test
     fun theModelCatchesAFreeUnderASideStillInside() {
+        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
+    }
+}
+
+/** The control: a loop that gives the open chunk back, all sent, while the sender may be inside with it. The model must catch it. */
+class SendChunksFreeingUnderTheSenderLincheckTest :
+    SendChunksModel(closeIgnoringTheGate = false, givesBack = LoopGivesBack.FromAnySender) {
+    @Test
+    fun theModelCatchesTheOpenChunkGivenBackUnderTheSender() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
     }
 }

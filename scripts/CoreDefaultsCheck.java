@@ -530,6 +530,8 @@ public class CoreDefaultsCheck {
         // second, test-only queue runs the same contract suite.
         SEAMS.put("SendOutbox", "edge");
         SEAMS.put("OutboxHost", "edge");
+        // The memory a stream holds bytes in, so a test counts every take and give-back, and model checks the races between them.
+        SEAMS.put("StreamMemory", "edge");
         // Which sockets a server's listener holds beside itself, a strategy per implementation, and what opens and retires
         // them: a test drives each on a virtual clock over fake sockets.
         SEAMS.put("SocketPlanner", "udp");

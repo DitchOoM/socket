@@ -6,7 +6,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.stream.WriteEnd
@@ -32,7 +31,7 @@ internal class OneBufferOutbox(
     private val feed = OutboxFeed(this)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
     private var feedHanded = Handing.Idle
-    private var memory: Memory = Memory.Held(host.bufferFactory.allocate(INITIAL))
+    private var memory: Memory = Memory.Held(host.pool.take(INITIAL))
     private val outgrown = ArrayList<PlatformBuffer>()
 
     /** Counts of bytes since the stream began: the head's, the tail's, and that of [memory]'s first byte. */
@@ -84,20 +83,20 @@ internal class OneBufferOutbox(
                 { encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES) },
             )
         while (true) {
-            val bytes = host.bufferFactory.allocate(maxOf(size, 1))
+            val bytes = host.pool.take(maxOf(size, 1))
             val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
             val writer = PastEndWriter(bytes, room)
-            freedIfThrown({ bytes.freeIfNeeded() }) { encoder.encode(writer, value, context) }
+            freedIfThrown({ host.pool.giveBack(bytes) }) { encoder.encode(writer, value, context) }
             val needed = writer.needed()
             if (needed <= room) {
                 writer.flip()
                 return try {
                     copiedWhole(bytes, end)
                 } finally {
-                    bytes.freeIfNeeded()
+                    host.pool.giveBack(bytes)
                 }
             }
-            bytes.freeIfNeeded()
+            host.pool.giveBack(bytes)
             if (needed > VALUE_MAX_BYTES) return Placed.TooLarge(needed)
             size = needed
         }
@@ -144,7 +143,7 @@ internal class OneBufferOutbox(
         length: Int,
     ): PlatformBuffer {
         if (tail - base + length <= now.capacity) return now
-        val grown = host.bufferFactory.allocate(maxOf(now.capacity * 2, (tail - head).toInt() + length))
+        val grown = host.pool.take(maxOf(now.capacity * 2, (tail - head).toInt() + length))
         NativeBytes.copy(checkedAddress(stream, now) + (head - base), checkedAddress(stream, grown), (tail - head).toInt())
         outgrown += now
         base = head
@@ -210,11 +209,11 @@ internal class OneBufferOutbox(
     override fun letGo() =
         synchronized(lock) {
             when (val now = memory) {
-                is Memory.Held -> now.buffer.freeIfNeeded()
+                is Memory.Held -> host.pool.giveBack(now.buffer)
                 is Memory.Gone -> Unit
             }
             memory = Memory.Gone
-            outgrown.forEach { it.freeIfNeeded() }
+            outgrown.forEach { host.pool.giveBack(it) }
             outgrown.clear()
         }
 

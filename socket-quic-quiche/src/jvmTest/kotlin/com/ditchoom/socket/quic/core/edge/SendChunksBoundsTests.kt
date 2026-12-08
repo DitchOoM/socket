@@ -13,7 +13,7 @@ import kotlin.test.assertFailsWith
  * native code reads the memory past the chunk's end.
  */
 class SendChunksBoundsTests {
-    private class Chunks : SendChunks() {
+    private class Chunks : SendChunks(SendBudget()) {
         override fun free(chunk: PlatformBuffer) = Unit
 
         override fun addressOf(chunk: PlatformBuffer): Long = 0L

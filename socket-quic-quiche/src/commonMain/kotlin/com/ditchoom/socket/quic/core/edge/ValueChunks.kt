@@ -16,7 +16,9 @@ import com.ditchoom.socket.quic.core.udp.ValueWriter
  * the tail, so it never reads a byte of a value still being encoded.
  */
 @Queue
-internal abstract class ValueChunks : SendChunks() {
+internal abstract class ValueChunks(
+    budget: SendBudget,
+) : SendChunks(budget) {
     /** Sender only: the writer every value is encoded through, made for the first value, so a stream that sends none pays nothing. */
     private var writer: ValueWriter = ValueWriter.Unmade
 

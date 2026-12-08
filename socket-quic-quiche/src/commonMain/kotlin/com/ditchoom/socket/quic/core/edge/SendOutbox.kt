@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.quic.Gone
@@ -110,7 +109,10 @@ internal interface SendOutbox : RoomSource {
 /** What a stream's send queue takes from its connection: memory, whether the connection ended, and the loop. */
 internal interface OutboxHost {
     /** The pool a queue's memory comes from. */
-    val bufferFactory: BufferFactory
+    val pool: StreamMemory
+
+    /** What the connection's streams may queue together. */
+    val budget: SendBudget
 
     /** How the connection stands: open, or ended and how. */
     fun end(): EdgeEnd

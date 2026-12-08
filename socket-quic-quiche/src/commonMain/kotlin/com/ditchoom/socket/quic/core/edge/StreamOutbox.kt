@@ -5,7 +5,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NotNow
@@ -20,8 +19,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * queue's own chunk while it is the last, else a new one; a value is encoded in place, into
  * that chunk when it fits, else into a fresh one ([ValueChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
- * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes or [SEND_SLOTS] chunks, a
- * send is told [NotNow.WindowFull]. A value
+ * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes, its connection's
+ * [SendBudget] or [SEND_SLOTS] chunks, a send is told [NotNow.WindowFull]. A value
  * is taken whole while the queue is under its bound, so it passes the bound by at most one value.
  */
 @Queue
@@ -29,7 +28,7 @@ internal class StreamOutbox(
     private val host: OutboxHost,
     override val stream: QuicStreamId,
     override val gate: SenderGate,
-) : ValueChunks(),
+) : ValueChunks(host.budget),
     SendOutbox {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this)
@@ -38,16 +37,12 @@ internal class StreamOutbox(
     override fun listen(room: RoomListener) = listener.store(room)
 
     /** A chunk the queue is done with goes back to the pool it came from. */
-    override fun free(chunk: PlatformBuffer) = chunk.freeIfNeeded()
+    override fun free(chunk: PlatformBuffer) = host.pool.giveBack(chunk)
 
     /** Every chunk was checked for an address when it was queued. */
     override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
 
-    override fun fresh(size: Int): PlatformBuffer =
-        host.bufferFactory.allocate(maxOf(size, OUTBOX_COPY_CHUNK)).also {
-            nativeOrFreed(it)
-            it.resetForWrite()
-        }
+    override fun fresh(size: Int): PlatformBuffer = host.pool.take(maxOf(size, queued().coerceIn(OUTBOX_LEAST_CHUNK, OUTBOX_COPY_CHUNK)))
 
     override fun asksFinAt(at: Long) {
         state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(at))
@@ -79,7 +74,7 @@ internal class StreamOutbox(
             try {
                 copyIn(bytes, from, left, end)
             } finally {
-                leaveFreeing(SENDER)
+                leaveSending()
             }
         if (tailCount() != before) schedule()
         return sent
@@ -93,7 +88,7 @@ internal class StreamOutbox(
         end: WriteEnd,
     ): Queued {
         val joining = openRoom()
-        val fits = OUTBOX_CAPACITY - queued()
+        val fits = room()
         val reach = if (slotsFree() > 0) fits else minOf(fits, joining)
         val taking = minOf(reach, left)
         if (taking <= 0) return Queued.Part
@@ -106,8 +101,7 @@ internal class StreamOutbox(
         }
         val rest = taking - joined
         if (rest > 0) {
-            val chunk = host.bufferFactory.allocate(maxOf(rest, OUTBOX_COPY_CHUNK))
-            nativeOrFreed(chunk)
+            val chunk = fresh(rest)
             copyInto(bytes, from + joined, chunk, rest)
             publish(chunk, rest, ChunkKind.Copies)
         }
@@ -132,9 +126,9 @@ internal class StreamOutbox(
         }
         val placed =
             try {
-                if (queued() >= OUTBOX_CAPACITY) Queued.Part else encodeIn(value, encoder, end, stated)
+                if (room() <= 0) Queued.Part else encodeIn(value, encoder, end, stated)
             } finally {
-                leaveFreeing(SENDER)
+                leaveSending()
             }
         if (placed === Queued.All) schedule()
         return placed
@@ -164,7 +158,7 @@ internal class StreamOutbox(
             try {
                 copyWhole(bytes, length, { fresh(it) }) { at -> if (end == WriteEnd.Finish) asksFinAt(at) }
             } finally {
-                leaveFreeing(SENDER)
+                leaveSending()
             }
         if (placed === Queued.All) schedule()
         return placed
@@ -187,7 +181,7 @@ internal class StreamOutbox(
         "outbox ${reportOf(
             state.load(),
         )}, sender ${reportOf(gate.now())}, feed ${feedNow()}; " +
-            counts() + " (gate bits: 1 sender in, 2 loop in, 4 closed, 8 freed, 16 feed scheduled)"
+            counts() + " (gate bits: 1 sender in, 2 loop in, 4 closed, 8 freed, 16 feed scheduled, 32 open chunk retired, above: sends)"
 
     override fun queuedEver(): Long = tailCount()
 
@@ -195,8 +189,14 @@ internal class StreamOutbox(
         readiness(
             state.load(),
             wants,
-            OUTBOX_CAPACITY - queued() >= OUTBOX_LOW_WATER && slotsFree() >= SEND_SLOTS_LOW_WATER,
+            roomy(),
         )
+
+    /** The sender leaves; a chunk the loop found empty under it goes back by a feed of its own, if nothing was queued. */
+    private fun leaveSending() {
+        leaveFreeing(SENDER)
+        if (holdsEmpty()) schedule()
+    }
 
     private fun schedule() =
         when (scheduleFeed()) {

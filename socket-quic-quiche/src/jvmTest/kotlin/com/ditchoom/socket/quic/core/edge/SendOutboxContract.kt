@@ -30,7 +30,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** A connection as a send queue sees it, for tests: native pool memory, never ended, and a loop the test plays. */
 internal class TestOutboxHost(
-    override val bufferFactory: BufferFactory = BufferFactory.network(),
+    bufferFactory: BufferFactory = BufferFactory.network(),
+    override val pool: StreamMemory = EdgePool(bufferFactory, IdleBuffers()),
+    override val budget: SendBudget = SendBudget(),
 ) : OutboxHost {
     val handed = ArrayList<ConnWork>()
 

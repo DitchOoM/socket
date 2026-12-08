@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedRead
@@ -9,7 +8,7 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 /** What a stream's [StreamInbox] takes from its connection: memory, the loop, a stop, and its handler seat. */
 internal interface InboxHost {
     /** The pool the inbox's buffer comes from. */
-    val bufferFactory: BufferFactory
+    val pool: StreamMemory
 
     /** Any thread: [work] runs inside the connection, on the loop. */
     fun handToLoop(work: ConnWork)
@@ -49,6 +48,23 @@ internal fun unpass(before: InboxBefore) =
         is InboxBefore.Reads -> before.inbox.unpass()
         is InboxBefore.Nothing -> Unit
     }
+
+/** Who has an inbox's bytes, and whether its receiver still has to hear the connection's end. */
+internal sealed interface InboxTurn {
+    /** The loop: no delivery is out. */
+    data object Loops : InboxTurn
+
+    /** The lane: a delivery is out. */
+    data object Lanes : InboxTurn
+
+    /** The lane, and the connection ended meanwhile: the delivery's end tells the receiver [end]. */
+    class LanesLast(
+        val end: ScopedRead.End,
+    ) : InboxTurn
+
+    /** Nobody: the receiver heard the end, or threw. The buffer went back. */
+    data object Over : InboxTurn
+}
 
 /** Whether a receiver returned from its call or threw out of it. */
 internal enum class InboxReturned { No, Yes }

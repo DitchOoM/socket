@@ -2,11 +2,9 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.core.observe.Landed
 import com.ditchoom.socket.quic.core.observe.OpId
-import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CancellableContinuation
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -191,7 +189,7 @@ internal class HoldModel : ReadHoldCell() {
 
     companion object {
         private const val NOT_GIVEN = -1
-        val LENT = ReadNext.Lent(BufferFactory.network().allocate(1))
+        val LENT = ReadNext.Lent(LentBytes(ModelMemory()))
         val END = ReadNext.Ended(ScopedRead.End.PeerFinished)
         val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)
     }

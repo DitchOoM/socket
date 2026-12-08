@@ -33,7 +33,7 @@ abstract class StreamOutboxEncodeContract {
             assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
             assertContentEquals(wire, drain(outbox), "the value with no open chunk")
         }
-        for (left in 0 until OUTBOX_COPY_CHUNK) {
+        for (left in 0 until OUTBOX_LEAST_CHUNK) {
             withOutbox { outbox ->
                 val before = filledTo(outbox, left)
                 assertSame(Queued.All, outbox.place(TEXT, Framed, WriteEnd.More))
