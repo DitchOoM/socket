@@ -46,7 +46,12 @@ internal suspend fun startSessionTlsServer(
                 val chars = allocArray<ByteVar>(LINE)
                 fgets(chars, LINE, child)?.toKString()
             }
-        val numbers = line.orEmpty().trim().split(' ').mapNotNull { it.toIntOrNull() }
+        val numbers =
+            line
+                .orEmpty()
+                .trim()
+                .split(' ')
+                .mapNotNull { it.toIntOrNull() }
         if (numbers.size != 3) {
             pclose(child)
             remove(script)

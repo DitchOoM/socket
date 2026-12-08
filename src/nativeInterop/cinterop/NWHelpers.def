@@ -74,6 +74,15 @@ void nw_helper_send(
 // TLS configuration helper (internal)
 // ============================================================
 
+// Where Network.framework keeps the TLS sessions of connections that do not check their server.
+static nw_privacy_context_t _Nonnull unchecked_context(void)
+{
+    static nw_privacy_context_t context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = nw_privacy_context_create("TLS without certificate checks"); });
+    return context;
+}
+
 static nw_parameters_t _Nonnull create_tcp_parameters(
     bool use_tls, bool verify_certs, int32_t timeout_seconds, bool no_delay, NSArray<NSString *> * _Nullable alpn)
 {
@@ -86,6 +95,8 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
                 for (NSString *protocol in alpn) {
                     sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
                 }
+                // Resuming: off unless asked for, and TLS 1.2 only (1.3 is never resumed without early data).
+                sec_protocol_options_set_tls_tickets_enabled(sec_options, true);
                 if (verify_certs) {
                     // Custom verify block with iOS Simulator workaround.
                     //
@@ -131,6 +142,9 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
                 nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
                 nw_tcp_options_set_no_delay(tcp_options, no_delay);
             });
+        // A resumed session's certificate is not looked at again, and the verify block above is not called. Sessions
+        // are kept by privacy context, host and port, so one made unchecked must not be in the checked connections'.
+        if (!verify_certs) nw_parameters_set_privacy_context(params, unchecked_context());
     } else {
         params = nw_parameters_create_secure_tcp(
             NW_PARAMETERS_DISABLE_PROTOCOL,
