@@ -154,15 +154,13 @@ internal class PosixUdpDatagramChannel(
     private val sourcePinning = DarwinSourcePinning()
 
     /**
-     * `requiresNativeMemoryBuffers`, because `sendto`/`sendmsg` take a raw base pointer. The two
-     * address halves: each datagram reports the address it was sent to when the kernel accepted the
+     * The two address halves: each datagram reports the address it was sent to when the kernel accepted the
      * request to say so, and a send leaves from a named source through `IP_PKTINFO`/`IPV6_PKTINFO`.
      */
     override val capabilities: DatagramCapabilities =
         DatagramCapabilities(
             localAddressReceive = udp_report_destination(fd, if (localAddress.family == AddressFamily.IPv6) 1 else 0) == 0,
             sourceAddressSelect = true,
-            requiresNativeMemoryBuffers = true,
         )
 
     override suspend fun receive(): DatagramReadResult {
@@ -427,33 +425,35 @@ internal class PosixUdpDatagramChannel(
         // that says "still open" is what keeps close() from releasing fd under this sendto.
         val use =
             withDescriptor { socketFd ->
-                val access = payload.nativeMemoryAccess ?: error("send requires a native-memory buffer")
-                val ptr = (access.nativeAddress + payload.position()).toCPointer<ByteVar>()!!
                 val len = payload.remaining()
                 // Parity guard: the same condition reports the same typed reason on every backend.
                 if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
                 // Decided before anything is sent: a source this socket cannot leave from is refused,
                 // typed, rather than handed to a kernel that may send from it anyway.
                 val pin = sourcePinning.pinFor(options.fromLocal, to)
-                memScoped {
-                    val addr = alloc<sockaddr_storage>()
-                    val addrLen = to.writeSockaddr(addr)
-                    // Check the result. A discarded send return is a datagram that vanishes between a
-                    // clean return and the wire — for quiche, a packet its congestion controller counts as
-                    // in flight but which never left the host.
-                    when (pin) {
-                        SourcePin.OsRouting -> {
-                            val sent = sendto(socketFd, ptr, len.convert(), 0, addr.ptr.reinterpret(), addrLen).toLong()
-                            if (sent < 0) throw DatagramSendException(sendErrnoToError(attempted = len, limit = maxWritableSize))
-                        }
-                        is SourcePin.Pinned -> {
-                            sourcePinning.verify(pin)
-                            val source = sourceScratch()
-                            val family = pin.writeSource(source)
-                            val sent = udp_send_from(socketFd, ptr, len, addr.ptr.reinterpret(), addrLen, family, source)
-                            if (sent < 0) {
-                                val code = errno // before anything else can overwrite it
-                                throw DatagramSendException(sourcePinning.sendFailure(code, pin, attempted = len, limit = maxWritableSize))
+                payload.withNativeWindow { ptr ->
+                    memScoped {
+                        val addr = alloc<sockaddr_storage>()
+                        val addrLen = to.writeSockaddr(addr)
+                        // Check the result. A discarded send return is a datagram that vanishes between a
+                        // clean return and the wire — for quiche, a packet its congestion controller counts as
+                        // in flight but which never left the host.
+                        when (pin) {
+                            SourcePin.OsRouting -> {
+                                val sent = sendto(socketFd, ptr, len.convert(), 0, addr.ptr.reinterpret(), addrLen).toLong()
+                                if (sent < 0) throw DatagramSendException(sendErrnoToError(attempted = len, limit = maxWritableSize))
+                            }
+                            is SourcePin.Pinned -> {
+                                sourcePinning.verify(pin)
+                                val source = sourceScratch()
+                                val family = pin.writeSource(source)
+                                val sent = udp_send_from(socketFd, ptr, len, addr.ptr.reinterpret(), addrLen, family, source)
+                                if (sent < 0) {
+                                    val code = errno // before anything else can overwrite it
+                                    throw DatagramSendException(
+                                        sourcePinning.sendFailure(code, pin, attempted = len, limit = maxWritableSize),
+                                    )
+                                }
                             }
                         }
                     }

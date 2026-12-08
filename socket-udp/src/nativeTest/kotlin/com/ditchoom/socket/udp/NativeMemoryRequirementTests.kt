@@ -6,9 +6,9 @@ import kotlin.test.Test
 
 /**
  * The buffer #328 capability contract on real native sockets (Linux io_uring / Apple NW + POSIX),
- * where the expected answer is `true`: every one of those send paths resolves the payload's
- * `nativeMemoryAccess` and errors outright without it, while `BufferFactory.Default` on Kotlin/Native
- * has no native address. This is the platform pair the flag was added for. The assertion is shared
+ * where the expected answer is now `false`: every one of those send paths copies a payload without
+ * native memory (`BufferFactory.Default` on Linux) into a pooled native buffer, so a heap payload sends and
+ * arrives. The assertion is shared
  * with the JVM and Node suites in [assertNativeMemoryRequirementMatchesSendPath].
  */
 class NativeMemoryRequirementTests {

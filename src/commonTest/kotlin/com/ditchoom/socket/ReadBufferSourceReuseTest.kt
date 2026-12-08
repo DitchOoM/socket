@@ -4,7 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,17 +18,18 @@ import kotlin.test.assertTrue
  * filed it where a 2.5 MB request never looks, so every read allocated. No timing is involved: the same
  * acquire-then-free loop misses on every iteration for those sizes.
  */
+@OptIn(ExperimentalAtomicApi::class)
 class ReadBufferSourceReuseTest {
     private class CountingFactory(
         private val delegate: BufferFactory = BufferFactory.Default,
     ) : BufferFactory by delegate {
-        val allocations = AtomicInteger(0)
+        val allocations = AtomicInt(0)
 
         override fun allocate(
             size: Int,
             byteOrder: ByteOrder,
         ): PlatformBuffer {
-            allocations.incrementAndGet()
+            allocations.incrementAndFetch()
             return delegate.allocate(size, byteOrder)
         }
     }
@@ -38,7 +41,7 @@ class ReadBufferSourceReuseTest {
             val factory = CountingFactory()
             val source = ReadBufferSource(TransportConfig(bufferFactory = factory))
             repeat(50) { source.acquire(size).freeNativeMemory() }
-            assertEquals(1, factory.allocations.get(), "request of $size bytes must reuse its released buffer")
+            assertEquals(1, factory.allocations.load(), "request of $size bytes must reuse its released buffer")
         }
     }
 

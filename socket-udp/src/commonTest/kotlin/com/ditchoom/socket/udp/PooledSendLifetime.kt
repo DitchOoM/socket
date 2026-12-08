@@ -24,12 +24,8 @@ import kotlin.test.assertIs
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun assertSendReturnsPooledChunkToPool() {
-    // Seed the pool from the module's own per-platform factory, not BufferFactory.Default. On
-    // Kotlin/Native the default factory yields a GC-heap buffer with no native memory behind it, and
-    // the Linux and Apple send paths resolve `nativeMemoryAccess` to get the datagram's address — so a
-    // Default-backed pooled buffer fails there with "send requires a native-memory buffer" while
-    // working fine on JVM and Node. Using the same factory the module itself would pick keeps this
-    // test about pool accounting rather than about buffer provenance.
+    // Seeded from the module's own per-platform factory, so the pool hands out native memory and the send
+    // path stays the no-copy one this test is about (pool accounting, not buffer provenance).
     val pool = BufferPool(maxPoolSize = 16, defaultBufferSize = 8 * 1024, factory = defaultDatagramBufferFactory)
 
     // Control: acquire and release WITHOUT sending. Establishes that this pool recycles at all, so a

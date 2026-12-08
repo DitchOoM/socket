@@ -251,10 +251,6 @@ internal abstract class IoUringDatagramChannelCore(
             // consumer would stop compensating for something that never started working.
             sourceAddressSelect = true,
             multicast = false, // design-for, defer (§10.3)
-            // sendmsg's iovec is a raw base pointer: sendDatagram takes payload.nativeMemoryAccess
-            // and errors if it is absent. BufferFactory.Default on K/N Linux is a GC buffer with no
-            // native address, so a consumer allocating its own outbound datagrams must be told.
-            requiresNativeMemoryBuffers = true,
         )
 
     /** Request per-packet ancillary data (ECN/TTL/dst-IP) so [receive] can populate the read plane. */
@@ -558,65 +554,67 @@ internal abstract class IoUringDatagramChannelCore(
     ) {
         beforeSendSubmit()
         // Send the readable window [position, limit) straight from the buffer's native memory — no
-        // copy, and reading position()/remaining() does not consume it (send-does-not-consume).
-        val access = payload.nativeMemoryAccess ?: error("send requires a native-memory buffer")
-        val basePtr = (access.nativeAddress + payload.position()).toCPointer<ByteVar>()!!
+        // copy, and reading position()/remaining() does not consume it (send-does-not-consume). A buffer
+        // without native memory is staged into a pooled native one, held until the submission has ended
+        // (submitAndWait returns or throws only after the kernel is done with it, cancellation included).
         val len = payload.remaining()
         // Parity guard: the same condition reports the same typed reason on every backend.
         if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
-        memScoped {
-            val iov = alloc<iovec>()
-            val msg = alloc<msghdr>()
-            iov.iov_base = basePtr
-            iov.iov_len = len.convert()
-            if (target != null) {
-                val addr = alloc<sockaddr_storage>()
-                val addrLen = target.writeSockaddr(addr)
-                msg.msg_name = addr.ptr
-                msg.msg_namelen = addrLen
-            } else {
-                // Connected mode by construction — omitting msg_name routes to the connect()ed peer.
-                msg.msg_name = null
-                msg.msg_namelen = 0u.convert()
-            }
-            msg.msg_iov = iov.ptr
-            msg.msg_iovlen = 1.convert()
-            when (pin) {
-                // No source named: no ancillary data at all, and the kernel routes and picks — the
-                // default.
-                SourcePin.OsRouting -> {
-                    msg.msg_control = null
-                    msg.msg_controllen = 0u.convert()
+        payload.withNativeWindow { basePtr ->
+            memScoped {
+                val iov = alloc<iovec>()
+                val msg = alloc<msghdr>()
+                iov.iov_base = basePtr
+                iov.iov_len = len.convert()
+                if (target != null) {
+                    val addr = alloc<sockaddr_storage>()
+                    val addrLen = target.writeSockaddr(addr)
+                    msg.msg_name = addr.ptr
+                    msg.msg_namelen = addrLen
+                } else {
+                    // Connected mode by construction — omitting msg_name routes to the connect()ed peer.
+                    msg.msg_name = null
+                    msg.msg_namelen = 0u.convert()
                 }
-                is SourcePin.Pinned -> writePktInfo(msg, pin.address)
-            }
+                msg.msg_iov = iov.ptr
+                msg.msg_iovlen = 1.convert()
+                when (pin) {
+                    // No source named: no ancillary data at all, and the kernel routes and picks — the
+                    // default.
+                    SourcePin.OsRouting -> {
+                        msg.msg_control = null
+                        msg.msg_controllen = 0u.convert()
+                    }
+                    is SourcePin.Pinned -> writePktInfo(msg, pin.address)
+                }
 
-            // A failed send is a negative `res` carrying -errno on either path. Discarding it would make a
-            // failed sendmsg indistinguishable from a delivered datagram, which for quiche means a packet
-            // counted as in flight that never left the host.
-            val submitted = AtomicLong(NO_OP_IN_FLIGHT)
-            val res =
-                when (val sent = sendNow(msg.ptr)) {
-                    -EAGAIN ->
-                        IoUringManager.submitAndWait(1.seconds) { sqe, userData ->
-                            // On the poller thread, exactly like receive's: a close that got here first means
-                            // this send must not name the descriptor, and a nop retires the submission instead.
-                            if (handoff.closed) {
-                                io_uring_prep_nop(sqe)
-                            } else {
-                                submitted.value = userData
-                                inFlightSend.value = userData
-                                io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
+                // A failed send is a negative `res` carrying -errno on either path. Discarding it would make a
+                // failed sendmsg indistinguishable from a delivered datagram, which for quiche means a packet
+                // counted as in flight that never left the host.
+                val submitted = AtomicLong(NO_OP_IN_FLIGHT)
+                val res =
+                    when (val sent = sendNow(msg.ptr)) {
+                        -EAGAIN ->
+                            IoUringManager.submitAndWait(1.seconds) { sqe, userData ->
+                                // On the poller thread, exactly like receive's: a close that got here first means
+                                // this send must not name the descriptor, and a nop retires the submission instead.
+                                if (handoff.closed) {
+                                    io_uring_prep_nop(sqe)
+                                } else {
+                                    submitted.value = userData
+                                    inFlightSend.value = userData
+                                    io_uring_prep_sendmsg(sqe, fd, msg.ptr, 0u)
+                                }
                             }
-                        }
-                    else -> sent
-                }
-            // Only this send's own slot: overlapping senders each write the field, and a finished one must not
-            // erase another's in-flight send.
-            inFlightSend.compareAndSet(submitted.value, NO_OP_IN_FLIGHT)
-            // Checked before `res`: a nop reports 0, which would otherwise read as a delivered datagram.
-            if (handoff.closed) error("sink is closed")
-            if (res < 0) throw DatagramSendException(sendFailure(-res, attempted = len, pin = pin))
+                        else -> sent
+                    }
+                // Only this send's own slot: overlapping senders each write the field, and a finished one must not
+                // erase another's in-flight send.
+                inFlightSend.compareAndSet(submitted.value, NO_OP_IN_FLIGHT)
+                // Checked before `res`: a nop reports 0, which would otherwise read as a delivered datagram.
+                if (handoff.closed) error("sink is closed")
+                if (res < 0) throw DatagramSendException(sendFailure(-res, attempted = len, pin = pin))
+            }
         }
     }
 
