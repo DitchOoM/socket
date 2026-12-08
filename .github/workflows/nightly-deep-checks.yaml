@@ -7,6 +7,7 @@ name: Nightly deep checks
 #   Fuzz deep       every fuzz target the PR lanes run (Jazzer on the JVM, cargo-fuzz under ASAN on
 #                   native, cargo-fuzz with BoringSSL under ASAN too), each for tens of minutes,
 #                   resuming from the corpus the previous night left.
+#   TSan native     qnet's shared state under ThreadSanitizer, with a deliberate race it must report.
 #   Soak deep       the native QuicConcurrencySoakTests binary, whole, over and over until a time
 #                   budget is spent or one run fails (Linux x64 and macOS arm64).
 #
@@ -345,6 +346,33 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # ── ThreadSanitizer: the native code we own ────────────────────────────────────────────────────
+  # qnet's poller, UDP and GRO-scratch state driven from several threads the way the loops drive them
+  # (socket-quic-quiche/src/jni/test/qnet_tsan.c). The script fails unless its deliberate race is reported
+  # first, so a lane that instruments nothing cannot pass. No quiche or JVM here: TSan cannot see the
+  # JVM's synchronisation, and quiche needs a nightly Rust build with -Zbuild-std.
+  tsan-native:
+    name: "ThreadSanitizer qnet (${{ matrix.os }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build, check the control, run the scenarios
+        run: scripts/tsan-native.sh "$RUNNER_TEMP/tsan"
+      - name: Upload the TSan reports
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: deep-tsan-native-${{ matrix.os }}
+          path: ${{ runner.temp }}/tsan/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
   # ── Soak ────────────────────────────────────────────────────────────────────────────────────────
   # The binary is the one the PR lanes link; one run of its soak suite takes about a second, so a
   # budget of tens of minutes is thousands of whole-binary runs. soak-loop.sh stops at the first run
@@ -643,7 +671,7 @@ jobs:
 
   report:
     name: Report
-    needs: [find-natives, lincheck, fuzz-jvm, fuzz-native, soak-linux-x64, soak-macos-arm64, android-heap-verify, android-trace-crash-hunt]
+    needs: [find-natives, lincheck, fuzz-jvm, fuzz-native, tsan-native, soak-linux-x64, soak-macos-arm64, android-heap-verify, android-trace-crash-hunt]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
