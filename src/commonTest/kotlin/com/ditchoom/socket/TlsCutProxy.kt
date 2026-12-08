@@ -55,7 +55,11 @@ internal class TlsCutProxy(
         try {
             back.open(upstream, "127.0.0.1")
             coroutineScope {
-                val up = launch { eachChunk(front) { send(back, it) } }
+                val up =
+                    launch {
+                        eachChunk(front) { send(back, it) }
+                        back.shutdownWrite()
+                    }
                 down(front, back)
                 up.join()
             }

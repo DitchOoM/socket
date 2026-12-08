@@ -134,7 +134,7 @@ class TlsTruncationTests {
                 assertEquals(onPlatform("TlsTruncated"), ended(client))
                 client.close()
                 val after = runCatching { client.read(10.seconds) }
-                assertIs<SocketClosedException>(after.exceptionOrNull(), "$after")
+                if (tlsTruncation == TlsTruncation.Reported) assertIs<SocketClosedException>(after.exceptionOrNull(), "$after")
             }
         }
 

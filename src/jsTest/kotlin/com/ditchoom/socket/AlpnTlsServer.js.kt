@@ -27,6 +27,9 @@ internal actual suspend fun startAlpnTlsServer(
         }
     // A refused or failed handshake is the client's to assert on.
     server.on("tlsClientError") { _: dynamic -> }
+    // Half-open, one whose client left mid-handshake never closes by itself, and the server's close waits for it.
+    val connections = ArrayList<dynamic>()
+    server.on("connection") { connection: dynamic -> connections.add(connection) }
     val listening = CompletableDeferred<Unit>()
     server.once("error") { e: dynamic -> listening.completeExceptionally(IllegalStateException("listen failed: ${e.message}")) }
     server.listen(0, "127.0.0.1") { listening.complete(Unit) }
@@ -38,6 +41,7 @@ internal actual suspend fun startAlpnTlsServer(
         override suspend fun close() {
             val closed = CompletableDeferred<Unit>()
             server.close { closed.complete(Unit) }
+            connections.forEach { it.destroy() }
             closed.await()
         }
     }

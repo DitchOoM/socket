@@ -67,7 +67,7 @@ private fun nodeServer(
         when (ends) {
             ServerEnds.AfterTheClient ->
                 "peer.on('data', (chunk) => peer.write(chunk)); peer.on('end', () => peer.end('$TLS_SERVER_TRAILER'));"
-            ServerEnds.AfterTheFirstEcho -> "peer.once('data', (chunk) => peer.end(chunk));"
+            ServerEnds.AfterTheFirstEcho -> "peer.once('data', (chunk) => peer.end(chunk)); peer.on('end', () => peer.end());"
         }
     val protocols =
         when (alpn) {
