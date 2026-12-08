@@ -87,11 +87,9 @@ internal class NwUdpDatagramChannel(
     // queried rather than hardcoded, since net.inet.udp.maxdgram is a tunable sysctl.
     override val maxWritableSize: Int = darwinUdpSendCeiling()
 
-    // No control plane (NW manages ECN/DF/PKTINFO itself, §7.1) — but NOT DatagramCapabilities.None:
-    // `None` asserts requiresNativeMemoryBuffers = false, and `nw_udp_send` takes a raw base pointer
-    // (send errors outright if payload.nativeMemoryAccess is absent). The one capability this channel
-    // does claim is that requirement.
-    override val capabilities: DatagramCapabilities = DatagramCapabilities(requiresNativeMemoryBuffers = true)
+    // No control plane (NW manages ECN/DF/PKTINFO itself, §7.1). `nw_udp_send` takes a raw base pointer
+    // (a payload without native memory is copied into a pooled native buffer first, so none is refused).
+    override val capabilities: DatagramCapabilities = DatagramCapabilities.None
 
     /**
      * Receive one datagram. The `nw_connection_receive_message` callback fires on a libdispatch (foreign)
@@ -169,35 +167,35 @@ internal class NwUdpDatagramChannel(
     ) {
         check(closedFlag.value == 0) { "sink is closed" }
         // Connected NW channel: every send targets the fixed peer (NW is point-to-point). nw_udp_send
-        // copies the bytes into a dispatch_data buffer synchronously, so the caller's buffer is safe the
-        // moment the call returns.
-        val access = payload.nativeMemoryAccess ?: error("send requires a native-memory buffer")
-        val ptr = (access.nativeAddress + payload.position()).toCPointer<ByteVar>()!!
+        // copies the bytes into a dispatch_data buffer synchronously, so the caller's buffer (or the native
+        // copy staged for one without native memory) is safe the moment that call returns, completion or not.
         val len = payload.remaining()
         // Parity guard: NW reports failures in its own (domain, code) namespace, so an oversized
         // payload would surface as PlatformError rather than the TooLarge every other backend reports.
         if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
-        suspendCancellableCoroutine<Unit> { continuation ->
-            nw_udp_send(conn, ptr, len) { errorDomain, errorCode ->
-                // The completion carries (domain, code) and is never discarded as a non-fatal transient.
-                // That is not the sink's call to make: resuming as if
-                // the datagram went out tells quiche's congestion controller a packet is in flight that
-                // never left the host. Report it and let the consumer decide.
-                if (errorCode == 0) {
-                    continuation.resume(Unit)
-                } else {
-                    // A POSIX-domain NW error carries a real errno, so it maps onto the same typed set
-                    // every other backend uses — otherwise the identical condition would surface as an
-                    // opaque PlatformError here and TooLarge everywhere else, and a consumer branching
-                    // on the reason could not rely on it. Non-POSIX domains (dns, tls) have no errno
-                    // and keep their own namespace.
-                    val error =
-                        if (errorDomain == NW_ERROR_DOMAIN_POSIX) {
-                            sendErrnoToError(errorCode, attempted = len, limit = maxWritableSize)
-                        } else {
-                            DatagramSendError.PlatformError(errorDomain, errorCode)
-                        }
-                    continuation.resumeWithException(DatagramSendException(error))
+        payload.withNativeWindow { ptr ->
+            suspendCancellableCoroutine<Unit> { continuation ->
+                nw_udp_send(conn, ptr, len) { errorDomain, errorCode ->
+                    // The completion carries (domain, code) and is never discarded as a non-fatal transient.
+                    // That is not the sink's call to make: resuming as if
+                    // the datagram went out tells quiche's congestion controller a packet is in flight that
+                    // never left the host. Report it and let the consumer decide.
+                    if (errorCode == 0) {
+                        continuation.resume(Unit)
+                    } else {
+                        // A POSIX-domain NW error carries a real errno, so it maps onto the same typed set
+                        // every other backend uses — otherwise the identical condition would surface as an
+                        // opaque PlatformError here and TooLarge everywhere else, and a consumer branching
+                        // on the reason could not rely on it. Non-POSIX domains (dns, tls) have no errno
+                        // and keep their own namespace.
+                        val error =
+                            if (errorDomain == NW_ERROR_DOMAIN_POSIX) {
+                                sendErrnoToError(errorCode, attempted = len, limit = maxWritableSize)
+                            } else {
+                                DatagramSendError.PlatformError(errorDomain, errorCode)
+                            }
+                        continuation.resumeWithException(DatagramSendException(error))
+                    }
                 }
             }
         }

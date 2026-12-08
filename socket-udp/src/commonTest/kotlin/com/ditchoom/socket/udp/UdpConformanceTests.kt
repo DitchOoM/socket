@@ -1,8 +1,8 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
 import com.ditchoom.buffer.flow.DatagramChannel
@@ -53,10 +53,10 @@ class UdpConformanceTests {
 
     private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.orNull()!!
 
-    // Native-memory payloads: the Apple and Linux send paths require them, and the JVM accepts them.
+    // The factory a caller reaches for by default: every platform's send takes it.
     private fun payload(text: String): ReadBuffer {
         val bytes = text.encodeToByteArray()
-        val buffer = BufferFactory.deterministic().allocate(bytes.size)
+        val buffer = BufferFactory.Default.allocate(bytes.size)
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         return buffer

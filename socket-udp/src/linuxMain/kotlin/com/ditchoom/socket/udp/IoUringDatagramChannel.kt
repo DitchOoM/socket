@@ -251,10 +251,6 @@ internal abstract class IoUringDatagramChannelCore(
             // consumer would stop compensating for something that never started working.
             sourceAddressSelect = true,
             multicast = false, // design-for, defer (§10.3)
-            // sendmsg's iovec is a raw base pointer: sendDatagram takes payload.nativeMemoryAccess
-            // and errors if it is absent. BufferFactory.Default on K/N Linux is a GC buffer with no
-            // native address, so a consumer allocating its own outbound datagrams must be told.
-            requiresNativeMemoryBuffers = true,
         )
 
     /** Request per-packet ancillary data (ECN/TTL/dst-IP) so [receive] can populate the read plane. */
@@ -558,13 +554,13 @@ internal abstract class IoUringDatagramChannelCore(
     ) {
         beforeSendSubmit()
         // Send the readable window [position, limit) straight from the buffer's native memory — no
-        // copy, and reading position()/remaining() does not consume it (send-does-not-consume).
-        val access = payload.nativeMemoryAccess ?: error("send requires a native-memory buffer")
-        val basePtr = (access.nativeAddress + payload.position()).toCPointer<ByteVar>()!!
+        // copy, and reading position()/remaining() does not consume it (send-does-not-consume). A buffer
+        // without native memory is staged into a pooled native one, held until the submission has ended
+        // (submitAndWait returns or throws only after the kernel is done with it, cancellation included).
         val len = payload.remaining()
         // Parity guard: the same condition reports the same typed reason on every backend.
         if (len > maxWritableSize) throw DatagramSendException(DatagramSendError.TooLarge(len, maxWritableSize))
-        memScoped {
+        payload.withNativeWindow { basePtr -> memScoped {
             val iov = alloc<iovec>()
             val msg = alloc<msghdr>()
             iov.iov_base = basePtr
@@ -617,7 +613,7 @@ internal abstract class IoUringDatagramChannelCore(
             // Checked before `res`: a nop reports 0, which would otherwise read as a delivered datagram.
             if (handoff.closed) error("sink is closed")
             if (res < 0) throw DatagramSendException(sendFailure(-res, attempted = len, pin = pin))
-        }
+        } }
     }
 
     /**
