@@ -35,7 +35,7 @@ internal class EdgeRoom(
 
     /** Holds [size] bytes, [LentBytes.ROOM] unless told, or what is held already. */
     fun ready(size: Int = LentBytes.ROOM) {
-        if (memory === NoMemory) keep(pool.take(size), size)
+        if (memory === NoMemory) keep(pool.takeReadable(size), size)
     }
 
     /** Holds [size] bytes instead of what it held, whose [kept] bytes from [from] are the new buffer's first. */
@@ -46,7 +46,7 @@ internal class EdgeRoom(
     ) {
         val was = held()
         val at = address
-        keep(pool.take(size), size)
+        keep(pool.takeReadable(size), size)
         NativeBytes.copy(at + from, address, kept)
         pool.giveBack(was)
     }

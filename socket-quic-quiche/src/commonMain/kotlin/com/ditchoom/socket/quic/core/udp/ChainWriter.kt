@@ -74,7 +74,19 @@ internal class ChainWriter(
     override fun position(): Int = at
 
     override fun position(newPosition: Int) {
+        zeroUpTo(newPosition)
         at = newPosition
+    }
+
+    /**
+     * A write may start past everything written, leaving a gap the encoder never wrote; the chunks are pool memory that
+     * another connection used, so the gap is zeroed as it opens and no byte sent is anyone else's.
+     */
+    private fun zeroUpTo(index: Int) {
+        if (index <= reach) return
+        // Past [most] nothing is kept, so there is nothing to zero.
+        for (gap in reach until minOf(index, most)) putAt(gap, 0)
+        reach = index
     }
 
     /** A gibibyte past [most]: an encoder never meets it, and what it writes past [most] is only counted. */
@@ -127,6 +139,7 @@ internal class ChainWriter(
         index: Int,
         byte: Byte,
     ): WriteBuffer {
+        zeroUpTo(index)
         putAt(index, byte)
         if (index + 1 > reach) reach = index + 1
         return this
