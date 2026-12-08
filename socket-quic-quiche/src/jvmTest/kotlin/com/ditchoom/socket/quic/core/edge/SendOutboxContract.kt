@@ -32,6 +32,7 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class TestOutboxHost(
     bufferFactory: BufferFactory = BufferFactory.network(),
     override val pool: StreamMemory = EdgePool(bufferFactory, IdleBuffers()),
+    override val budget: SendBudget = SendBudget(),
 ) : OutboxHost {
     val handed = ArrayList<ConnWork>()
 

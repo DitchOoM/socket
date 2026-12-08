@@ -24,7 +24,9 @@ internal enum class ChunkKind { Copies, Own }
  * is read: one off the queue still names its last chunk, already back in the pool, or the chunk that grew the array.
  */
 @Queue
-internal abstract class SendChunks {
+internal abstract class SendChunks(
+    private val budget: SendBudget,
+) {
     private val words = AtomicLongArray(WORDS)
     private val gate = SendGate(words)
 
@@ -65,11 +67,11 @@ internal abstract class SendChunks {
     /** The bytes queued and not yet taken by quiche. */
     fun queued(): Int = (words.loadAt(TAIL) - words.loadAt(HEAD)).toInt()
 
-    /** The bytes the queue takes now; none when it is not more than zero. */
-    fun room(): Int = OUTBOX_CAPACITY - queued()
+    /** The bytes the queue takes now, by its own bound and its connection's budget; none when it is not more than zero. */
+    fun room(): Int = budget.room(queued())
 
     /** Whether a sender that waits for room is worth waking. */
-    fun roomy(): Boolean = room() >= OUTBOX_LOW_WATER && slotsFree() >= SEND_SLOTS_LOW_WATER
+    fun roomy(): Boolean = budget.roomy(queued()) && slotsFree() >= SEND_SLOTS_LOW_WATER
 
     /** The chunks the queue has room for. */
     fun slotsFree(): Int = SEND_SLOTS - (words.loadAt(SLOT_TAIL) - words.loadAt(SLOT_HEAD)).toInt()
@@ -114,8 +116,9 @@ internal abstract class SendChunks {
         extend(length)
     }
 
-    /** Publishes [length] more bytes of the last chunk. */
+    /** Publishes [length] more bytes of the last chunk, counted before the loop can take them. */
     fun extend(length: Int) {
+        budget.queued(length)
         words.storeAt(TAIL, words.loadAt(TAIL) + length)
     }
 
@@ -193,6 +196,7 @@ internal abstract class SendChunks {
     /** quiche took [length] bytes from the head. */
     fun took(length: Int) {
         words.storeAt(HEAD, words.loadAt(HEAD) + length)
+        budget.gone(length)
     }
 
     /** [side] leaves; the last to leave after the close returns the queue's chunks to the pool. */
@@ -209,8 +213,9 @@ internal abstract class SendChunks {
             GateExit.Stay -> Unit
         }
 
-    /** Whoever the gate chose, with nobody inside: every chunk still queued goes back, once. */
+    /** Whoever the gate chose, with nobody inside: every chunk still queued goes back, once, and its bytes to the budget. */
     fun freeAll() {
+        budget.gone(queued())
         var first = words.loadAt(SLOT_HEAD)
         val tail = words.loadAt(SLOT_TAIL)
         while (first < tail) free(drop(first++))

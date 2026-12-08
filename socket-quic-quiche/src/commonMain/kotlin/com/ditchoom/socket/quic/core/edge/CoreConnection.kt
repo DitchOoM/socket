@@ -87,6 +87,7 @@ internal class CoreConnection(
             }
 
     override val pool = EdgePool(bufferFactory, edge.idle)
+    override val budget = SendBudget()
 
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)

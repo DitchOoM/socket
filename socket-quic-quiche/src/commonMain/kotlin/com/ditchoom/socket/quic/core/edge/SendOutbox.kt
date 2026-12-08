@@ -111,6 +111,9 @@ internal interface OutboxHost {
     /** The pool a queue's memory comes from. */
     val pool: StreamMemory
 
+    /** What the connection's streams may queue together. */
+    val budget: SendBudget
+
     /** How the connection stands: open, or ended and how. */
     fun end(): EdgeEnd
 

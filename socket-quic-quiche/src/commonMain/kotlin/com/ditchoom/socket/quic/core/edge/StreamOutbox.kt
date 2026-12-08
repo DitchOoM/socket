@@ -19,7 +19,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * queue's own chunk while it is the last, else a new one; a value is encoded in place, into
  * that chunk when it fits, else into a fresh one ([ValueChunks.encodeIn]). The loop hands quiche each chunk's
  * bytes in place, in order, then our FIN when it was asked for, and returns every chunk to the pool once quiche took it.
- * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes or [SEND_SLOTS] chunks, a send is told [NotNow.WindowFull]. A value
+ * The sender owns the tail, the loop the head. Bounded: past [OUTBOX_CAPACITY] queued bytes, its connection's
+ * [SendBudget] or [SEND_SLOTS] chunks, a send is told [NotNow.WindowFull]. A value
  * is taken whole while the queue is under its bound, so it passes the bound by at most one value.
  */
 @Queue
@@ -27,7 +28,7 @@ internal class StreamOutbox(
     private val host: OutboxHost,
     override val stream: QuicStreamId,
     override val gate: SenderGate,
-) : ValueChunks(),
+) : ValueChunks(host.budget),
     SendOutbox {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
     private val feed = OutboxFeed(this)

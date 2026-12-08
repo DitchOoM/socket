@@ -68,7 +68,7 @@ abstract class SendChunksModel(
     private val shutDown = AtomicInteger()
 
     /** The queue over model chunks; it starts with one slot, so the model grows it. */
-    private class Pieces : SendChunks() {
+    private class Pieces : SendChunks(SendBudget()) {
         override fun free(chunk: PlatformBuffer) {
             (chunk as Piece).frees.incrementAndGet()
         }
