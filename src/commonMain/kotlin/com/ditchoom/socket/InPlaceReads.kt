@@ -12,10 +12,10 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LimitExceeded
-import com.ditchoom.socket.io.HeldFrames
-import com.ditchoom.socket.io.Leases
-import com.ditchoom.socket.io.NotNow
-import com.ditchoom.socket.io.UnusedBytes
+import com.ditchoom.socket.internal.io.HeldFrames
+import com.ditchoom.socket.internal.io.Leases
+import com.ditchoom.socket.internal.io.NotNow
+import com.ditchoom.socket.internal.io.UnusedBytes
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration

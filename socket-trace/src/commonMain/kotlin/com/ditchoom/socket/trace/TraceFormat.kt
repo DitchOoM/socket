@@ -10,7 +10,7 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.socket.trace.osnet.decodeOsNetworkFacts
 import kotlin.time.Duration.Companion.nanoseconds
-import com.ditchoom.socket.transport.Liveness as TransportLiveness
+import com.ditchoom.socket.Liveness as TransportLiveness
 
 // The v1 trace line codec — one line per TraceEvent, versioned, single-line, space-delimited.
 // The full grammar is documented on `QuicTraceRecorder`; [TraceEvent.parse] is the public decode

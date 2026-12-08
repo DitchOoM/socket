@@ -91,27 +91,27 @@ final enum class com.ditchoom.socket/TransportKind : kotlin/Enum<com.ditchoom.so
     final fun values(): kotlin/Array<com.ditchoom.socket/TransportKind> // com.ditchoom.socket/TransportKind.values|values#static(){}[0]
 }
 
-abstract fun interface com.ditchoom.socket.transport/Liveness { // com.ditchoom.socket.transport/Liveness|null[0]
-    abstract suspend fun probe(): com.ditchoom.socket.transport/Liveness.Result // com.ditchoom.socket.transport/Liveness.probe|probe(){}[0]
-
-    final enum class Result : kotlin/Enum<com.ditchoom.socket.transport/Liveness.Result> { // com.ditchoom.socket.transport/Liveness.Result|null[0]
-        enum entry Alive // com.ditchoom.socket.transport/Liveness.Result.Alive|null[0]
-        enum entry Dead // com.ditchoom.socket.transport/Liveness.Result.Dead|null[0]
-        enum entry Unknown // com.ditchoom.socket.transport/Liveness.Result.Unknown|null[0]
-
-        final val entries // com.ditchoom.socket.transport/Liveness.Result.entries|#static{}entries[0]
-            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.transport/Liveness.Result> // com.ditchoom.socket.transport/Liveness.Result.entries.<get-entries>|<get-entries>#static(){}[0]
-
-        final fun valueOf(kotlin/String): com.ditchoom.socket.transport/Liveness.Result // com.ditchoom.socket.transport/Liveness.Result.valueOf|valueOf#static(kotlin.String){}[0]
-        final fun values(): kotlin/Array<com.ditchoom.socket.transport/Liveness.Result> // com.ditchoom.socket.transport/Liveness.Result.values|values#static(){}[0]
-    }
-}
-
 abstract fun interface com.ditchoom.socket/HostResolver { // com.ditchoom.socket/HostResolver|null[0]
     abstract suspend fun resolve(kotlin/String): com.ditchoom.socket/Resolution // com.ditchoom.socket/HostResolver.resolve|resolve(kotlin.String){}[0]
 
     final object Companion { // com.ditchoom.socket/HostResolver.Companion|null[0]
         final fun platform(): com.ditchoom.socket/HostResolver // com.ditchoom.socket/HostResolver.Companion.platform|platform(){}[0]
+    }
+}
+
+abstract fun interface com.ditchoom.socket/Liveness { // com.ditchoom.socket/Liveness|null[0]
+    abstract suspend fun probe(): com.ditchoom.socket/Liveness.Result // com.ditchoom.socket/Liveness.probe|probe(){}[0]
+
+    final enum class Result : kotlin/Enum<com.ditchoom.socket/Liveness.Result> { // com.ditchoom.socket/Liveness.Result|null[0]
+        enum entry Alive // com.ditchoom.socket/Liveness.Result.Alive|null[0]
+        enum entry Dead // com.ditchoom.socket/Liveness.Result.Dead|null[0]
+        enum entry Unknown // com.ditchoom.socket/Liveness.Result.Unknown|null[0]
+
+        final val entries // com.ditchoom.socket/Liveness.Result.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket/Liveness.Result> // com.ditchoom.socket/Liveness.Result.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.socket/Liveness.Result // com.ditchoom.socket/Liveness.Result.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.socket/Liveness.Result> // com.ditchoom.socket/Liveness.Result.values|values#static(){}[0]
     }
 }
 
@@ -1787,17 +1787,17 @@ final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlowLines(
 final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlowString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.data/readFlowString|readFlowString@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final fun (com.ditchoom.buffer.flow/ReadResult).com.ditchoom.data/freeIfData() // com.ditchoom.data/freeIfData|freeIfData@com.ditchoom.buffer.flow.ReadResult(){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.socket/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.socket/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
-final fun (com.ditchoom.socket/ClientSocket).com.ditchoom.socket.sansio/transport(com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket.sansio/transport|transport@com.ditchoom.socket.ClientSocket(com.ditchoom.socket.TransportConfig){}[0]
-final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket.sansio/transport(kotlin/Int, kotlin/String, com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket.sansio/transport|transport@com.ditchoom.socket.ClientSocket.Companion(kotlin.Int;kotlin.String;com.ditchoom.socket.TransportConfig){}[0]
+final fun (com.ditchoom.socket/ClientSocket).com.ditchoom.socket/transport(com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket/transport|transport@com.ditchoom.socket.ClientSocket(com.ditchoom.socket.TransportConfig){}[0]
 final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/allocate(com.ditchoom.socket/TransportConfig = ...): com.ditchoom.socket/ClientToServerSocket // com.ditchoom.socket/allocate|allocate@com.ditchoom.socket.ClientSocket.Companion(com.ditchoom.socket.TransportConfig){}[0]
+final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/transport(kotlin/Int, kotlin/String, com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket/transport|transport@com.ditchoom.socket.ClientSocket.Companion(kotlin.Int;kotlin.String;com.ditchoom.socket.TransportConfig){}[0]
 final fun (com.ditchoom.socket/ServerSocket.Companion).com.ditchoom.socket/allocate(com.ditchoom.socket/TransportConfig = ...): com.ditchoom.socket/ServerSocket // com.ditchoom.socket/allocate|allocate@com.ditchoom.socket.ServerSocket.Companion(com.ditchoom.socket.TransportConfig){}[0]
-final fun com.ditchoom.socket.io/leaseSlotCount(): kotlin/Int // com.ditchoom.socket.io/leaseSlotCount|leaseSlotCount(){}[0]
-final fun com.ditchoom.socket.io/openLeaseCount(): kotlin/Int // com.ditchoom.socket.io/openLeaseCount|openLeaseCount(){}[0]
 final fun com.ditchoom.socket/descriptorErrnoOf(kotlin/Int): com.ditchoom.socket/DescriptorErrno // com.ditchoom.socket/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
 final fun com.ditchoom.socket/descriptorExhaustion(com.ditchoom.socket/DescriptorTable): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/descriptorExhaustion|descriptorExhaustion(com.ditchoom.socket.DescriptorTable){}[0]
 final fun com.ditchoom.socket/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.socket/ResolvedAddress>): kotlin.collections/List<com.ditchoom.socket/ResolvedAddress> // com.ditchoom.socket/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.socket.ResolvedAddress>){}[0]
+final fun com.ditchoom.socket/leaseSlotCount(): kotlin/Int // com.ditchoom.socket/leaseSlotCount|leaseSlotCount(){}[0]
 final fun com.ditchoom.socket/networkCapabilities(): com.ditchoom.socket/NetworkCapabilities // com.ditchoom.socket/networkCapabilities|networkCapabilities(){}[0]
 final fun com.ditchoom.socket/observedStall(kotlin.time/Duration): com.ditchoom.socket/LocalStall.Observed // com.ditchoom.socket/observedStall|observedStall(kotlin.time.Duration){}[0]
+final fun com.ditchoom.socket/openLeaseCount(): kotlin/Int // com.ditchoom.socket/openLeaseCount|openLeaseCount(){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSink).com.ditchoom.data/writeString(kotlin/String, com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.data/writeString|writeString@com.ditchoom.buffer.flow.ByteSink(kotlin.String;com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readBuffer(kotlin.time/Duration = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.data/readBuffer|readBuffer@com.ditchoom.buffer.flow.ByteSource(kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readInto(com.ditchoom.buffer/WriteBuffer, kotlin.time/Duration = ...): kotlin/Int // com.ditchoom.data/readInto|readInto@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.WriteBuffer;kotlin.time.Duration){}[0]

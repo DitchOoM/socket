@@ -8,8 +8,8 @@ import com.ditchoom.buffer.NativeMemoryAccess
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.InternalSocketApi
-import com.ditchoom.socket.io.leaseSlotCount
-import com.ditchoom.socket.io.openLeaseCount
+import com.ditchoom.socket.leaseSlotCount
+import com.ditchoom.socket.openLeaseCount
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside

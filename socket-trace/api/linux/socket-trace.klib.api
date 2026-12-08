@@ -714,16 +714,16 @@ sealed interface com.ditchoom.socket.trace/TraceEvent { // com.ditchoom.socket.t
     }
 
     final class Liveness : com.ditchoom.socket.trace/TraceEvent { // com.ditchoom.socket.trace/TraceEvent.Liveness|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.socket.transport/Liveness.Result) // com.ditchoom.socket.trace/TraceEvent.Liveness.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.transport.Liveness.Result){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.socket/Liveness.Result) // com.ditchoom.socket.trace/TraceEvent.Liveness.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.Liveness.Result){}[0]
 
         final val at // com.ditchoom.socket.trace/TraceEvent.Liveness.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.socket.trace/TraceEvent.Liveness.at.<get-at>|<get-at>(){}[0]
         final val result // com.ditchoom.socket.trace/TraceEvent.Liveness.result|{}result[0]
-            final fun <get-result>(): com.ditchoom.socket.transport/Liveness.Result // com.ditchoom.socket.trace/TraceEvent.Liveness.result.<get-result>|<get-result>(){}[0]
+            final fun <get-result>(): com.ditchoom.socket/Liveness.Result // com.ditchoom.socket.trace/TraceEvent.Liveness.result.<get-result>|<get-result>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.socket.trace/TraceEvent.Liveness.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.socket.transport/Liveness.Result // com.ditchoom.socket.trace/TraceEvent.Liveness.component2|component2(){}[0]
-        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket.transport/Liveness.Result = ...): com.ditchoom.socket.trace/TraceEvent.Liveness // com.ditchoom.socket.trace/TraceEvent.Liveness.copy|copy(kotlin.time.Duration;com.ditchoom.socket.transport.Liveness.Result){}[0]
+        final fun component2(): com.ditchoom.socket/Liveness.Result // com.ditchoom.socket.trace/TraceEvent.Liveness.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.socket/Liveness.Result = ...): com.ditchoom.socket.trace/TraceEvent.Liveness // com.ditchoom.socket.trace/TraceEvent.Liveness.copy|copy(kotlin.time.Duration;com.ditchoom.socket.Liveness.Result){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.trace/TraceEvent.Liveness.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.trace/TraceEvent.Liveness.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.trace/TraceEvent.Liveness.toString|toString(){}[0]

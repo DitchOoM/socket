@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.socket.transport.Liveness as TransportLiveness
+import com.ditchoom.socket.Liveness as TransportLiveness
 
 /**
  * The trace line grammar round trip (RFC_DETERMINISTIC_SIMULATION.md §5): every input and observation event survives

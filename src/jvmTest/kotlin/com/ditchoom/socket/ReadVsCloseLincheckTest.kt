@@ -1,7 +1,7 @@
 package com.ditchoom.socket
 
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
+import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.lincheck.datastructures.Operation

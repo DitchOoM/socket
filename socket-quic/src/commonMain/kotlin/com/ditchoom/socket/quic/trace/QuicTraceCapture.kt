@@ -60,7 +60,7 @@ import com.ditchoom.socket.trace.TraceSink
  *   down. Ignored on a server bind — a server has no local
  *   client network path to observe. Liveness (LIVENESS) is captured separately via
  *   `QuicTraceRecorder.wrap`, wired at the transport seam that drives probes
- *   ([com.ditchoom.socket.transport.Liveness]) — that seam lives above the engine.
+ *   ([com.ditchoom.socket.Liveness]) — that seam lives above the engine.
  * @property qlog whether [captureFor] names a [QlogTarget.Budgeted] target, declared up front so a connect or serve that
  *   cannot write one is refused before the factory is asked for anything; see [QlogDeclaration].
  */

@@ -10,8 +10,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.Failure
-import com.ditchoom.socket.io.ChunkReads
-import com.ditchoom.socket.io.LeaseTable
+import com.ditchoom.socket.internal.io.ChunkReads
+import com.ditchoom.socket.internal.io.LeaseTable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation

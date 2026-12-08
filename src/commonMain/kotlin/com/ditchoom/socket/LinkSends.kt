@@ -6,10 +6,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.io.NotNow
-import com.ditchoom.socket.io.NowWrite
-import com.ditchoom.socket.io.Staging
-import com.ditchoom.socket.io.WriteRoute
+import com.ditchoom.socket.internal.io.NotNow
+import com.ditchoom.socket.internal.io.NowWrite
+import com.ditchoom.socket.internal.io.Staging
+import com.ditchoom.socket.internal.io.WriteRoute
 
 /** The [ScopedSends] of a link that writes one buffer after another through [route]. */
 internal class LinkSends(

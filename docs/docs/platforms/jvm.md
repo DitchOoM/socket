@@ -11,7 +11,7 @@ On JVM and Android, socket uses Java NIO's non-blocking `SocketChannel`, driven 
 
 The JVM and Android targets share code via a custom `commonJvmMain` source set:
 
-- **Transport**: `SocketChannel` (NIO), non-blocking, seated on shared selector loops (`nio/seat`)
+- **Transport**: `SocketChannel` (NIO), non-blocking, seated on shared selector loops (`internal/seat`)
 - **Buffer allocation**: Uses `BufferFactory.deterministic()` by default for I/O buffers, providing direct `ByteBuffer` with explicit cleanup. This is required because the TLS handler (`SSLEngine`) and NIO channels need native memory access via `nativeAddress`.
 
 ## TLS

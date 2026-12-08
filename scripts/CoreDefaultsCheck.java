@@ -191,7 +191,7 @@ public class CoreDefaultsCheck {
         }
         // The TCP seat (the owned loop's TCP side, in the root module) is held to L: the logic shared with Linux, and the JVM's side.
         for (String set : List.of("commonJvmMain", "seatShared")) {
-            Path seatDir = Path.of(root, "src", set, "kotlin", "com", "ditchoom", "socket", "nio", "seat");
+            Path seatDir = Path.of(root, "src", set, "kotlin", "com", "ditchoom", "socket", "internal", "seat");
             if (!Files.isDirectory(seatDir)) {
                 System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
                 System.exit(1);
@@ -1269,7 +1269,7 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
-        String seat = "src/commonJvmMain/kotlin/com/ditchoom/socket/nio/seat/Big.kt";
+        String seat = "src/commonJvmMain/kotlin/com/ditchoom/socket/internal/seat/Big.kt";
         if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
             System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
             failures++;

@@ -4,7 +4,7 @@ import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.trace.osnet.OsNetworkFacts
 import kotlin.time.Duration
-import com.ditchoom.socket.transport.Liveness as TransportLiveness
+import com.ditchoom.socket.Liveness as TransportLiveness
 
 /**
  * A network path's identity as it appears in a trace — the neutral projection of the quiche-side

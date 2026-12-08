@@ -10,7 +10,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.transport
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File

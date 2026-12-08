@@ -1,0 +1,90 @@
+@file:OptIn(InternalSocketLoopApi::class)
+
+package com.ditchoom.socket.internal.seat
+
+import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.SocketClosedException
+import com.ditchoom.socket.internal.nio.jvmBytes
+import com.ditchoom.socket.internal.nio.util.blockingClose
+import com.ditchoom.socket.loop.ChannelLoop
+import com.ditchoom.socket.loop.InternalSocketLoopApi
+import com.ditchoom.socket.loop.SocketRef
+import com.ditchoom.socket.wrapJvmException
+import java.io.IOException
+import java.net.SocketAddress
+import java.nio.ByteBuffer
+import java.nio.channels.SocketChannel
+
+/**
+ * [SeatChannel] on a non-blocking NIO [channel]: one `read` into the buffer's [ByteBuffer], one `write` for a lone buffer
+ * and `writev` for several. The scratch array of the gather's [ByteBuffer]s belongs to the gather's one owner at a time,
+ * like the gather, and holds nothing between writes.
+ */
+internal class NioSeatChannel(
+    val channel: SocketChannel,
+) : SeatChannel {
+    override val socket = SocketRef(channel)
+
+    private var gathered = arrayOfNulls<ByteBuffer>(INITIAL_SOURCES)
+
+    override fun read(into: PlatformBuffer): Int =
+        try {
+            channel.read(into.jvmBytes)
+        } catch (e: IOException) {
+            throw wrapJvmException(e)
+        }
+
+    override fun write(
+        sources: Array<ReadBuffer?>,
+        count: Int,
+    ): Long =
+        try {
+            if (count == 1) {
+                channel.write(bytesOf(sources[0]!!)).toLong()
+            } else {
+                if (gathered.size < count) gathered = arrayOfNulls(maxOf(count, gathered.size * 2))
+                for (i in 0 until count) gathered[i] = bytesOf(sources[i]!!)
+                try {
+                    channel.write(gathered, 0, count)
+                } finally {
+                    for (i in 0 until count) gathered[i] = null
+                }
+            }
+        } catch (e: IOException) {
+            throw wrapJvmException(e)
+        }
+
+    private fun bytesOf(buffer: ReadBuffer): ByteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
+
+    override fun finishConnect(): Boolean =
+        try {
+            channel.finishConnect()
+        } catch (e: IOException) {
+            throw wrapJvmException(e)
+        }
+
+    override fun closeNow() = channel.blockingClose()
+
+    override fun failureOf(failure: Exception): Throwable =
+        if (failure is IOException) wrapJvmException(failure) else SocketClosedException.General("Socket failed on its loop", failure)
+
+    private companion object {
+        const val INITIAL_SOURCES = 16
+    }
+}
+
+/** A seat over a NIO [channel]. */
+internal fun TcpSeat(
+    channel: SocketChannel,
+    loop: ChannelLoop,
+    chunks: ChunkSource,
+): TcpSeat = TcpSeat(NioSeatChannel(channel), loop, chunks)
+
+/** The NIO channel the seat runs on. */
+internal val TcpSeat.nio: SocketChannel get() = (channel as NioSeatChannel).channel
+
+/** Connects to [address]; a connect the kernel cannot finish at once waits for the loop. */
+internal suspend fun TcpSeat.connect(address: SocketAddress) = connect { nio.connect(address) }

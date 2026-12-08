@@ -273,3 +273,10 @@ type	com.ditchoom.socket.quic.ServerCertVerifier	com.ditchoom.socket.quic.trust.
 type	com.ditchoom.socket.quic.UdpBatching	com.ditchoom.socket.quic.tuning.UdpBatching
 member	com.ditchoom.socket.quic.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE	com.ditchoom.socket.quic.trust.PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE
 facade	com.ditchoom.socket.quic.PeerCertificateKt	com.ditchoom.socket.quic.trust.PeerCertificateKt
+type	com.ditchoom.socket.transport.Liveness	com.ditchoom.socket.Liveness
+member	com.ditchoom.socket.io.leaseSlotCount	com.ditchoom.socket.leaseSlotCount
+member	com.ditchoom.socket.io.openLeaseCount	com.ditchoom.socket.openLeaseCount
+member	com.ditchoom.socket.sansio.transport	com.ditchoom.socket.transport
+facade	com.ditchoom.socket.io.LeasesKt	com.ditchoom.socket.LeasesKt
+facade	com.ditchoom.socket.sansio.AcceptedTransportKt	com.ditchoom.socket.AcceptedTransportKt
+facade	com.ditchoom.socket.sansio.SocketTransportKt	com.ditchoom.socket.SocketTransportKt

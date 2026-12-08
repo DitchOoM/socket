@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import com.ditchoom.socket.transport.Liveness as TransportLiveness
+import com.ditchoom.socket.Liveness as TransportLiveness
 
 /**
  * Opt-in capture tap for a quiche-backed QUIC connection — the W3 `TraceRecorder` of

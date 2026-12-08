@@ -29,7 +29,7 @@ import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.transport
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.buffer.Unpooled
 import io.netty.channel.Channel

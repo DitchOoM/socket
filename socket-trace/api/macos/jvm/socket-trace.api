@@ -531,14 +531,14 @@ public final class com/ditchoom/socket/trace/TraceEvent$IdIssued : com/ditchoom/
 }
 
 public final class com/ditchoom/socket/trace/TraceEvent$Liveness : com/ditchoom/socket/trace/TraceEvent {
-	public synthetic fun <init> (JLcom/ditchoom/socket/transport/Liveness$Result;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/socket/Liveness$Result;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
-	public final fun component2 ()Lcom/ditchoom/socket/transport/Liveness$Result;
-	public final fun copy-VtjQ1oo (JLcom/ditchoom/socket/transport/Liveness$Result;)Lcom/ditchoom/socket/trace/TraceEvent$Liveness;
-	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/trace/TraceEvent$Liveness;JLcom/ditchoom/socket/transport/Liveness$Result;ILjava/lang/Object;)Lcom/ditchoom/socket/trace/TraceEvent$Liveness;
+	public final fun component2 ()Lcom/ditchoom/socket/Liveness$Result;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/socket/Liveness$Result;)Lcom/ditchoom/socket/trace/TraceEvent$Liveness;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/socket/trace/TraceEvent$Liveness;JLcom/ditchoom/socket/Liveness$Result;ILjava/lang/Object;)Lcom/ditchoom/socket/trace/TraceEvent$Liveness;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
-	public final fun getResult ()Lcom/ditchoom/socket/transport/Liveness$Result;
+	public final fun getResult ()Lcom/ditchoom/socket/Liveness$Result;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;

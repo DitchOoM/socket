@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  *   platform because it races the handshake itself.
  * - [tls] — deprecated: open TLS with `ClientSocket.connectTls`, which takes the [TlsConfig].
  * - [io] — platform I/O + TCP knobs ([IoTuning]), injected rather than read from a process-global.
- * - [heldBytes] — the most bytes a sans-io session's connection ([com.ditchoom.socket.sansio.transport]) holds read
+ * - [heldBytes] — the most bytes a sans-io session's connection ([com.ditchoom.socket.transport]) holds read
  *   and not yet released by its machine or caller ([withHeldBytes]): past it the connection stops reading, so a slow
  *   consumer (an HTTP streaming handler) holds the peer back at this bound. 64 MiB by default.
  */

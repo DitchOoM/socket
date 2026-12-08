@@ -16,6 +16,10 @@ public final class com/ditchoom/data/ByteStreamSugarKt {
 	public static synthetic fun writeString-zkXUZaI$default (Lcom/ditchoom/buffer/flow/ByteSink;Ljava/lang/String;Lcom/ditchoom/buffer/Charset;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/socket/AcceptedTransportKt {
+	public static final fun transport (Lcom/ditchoom/socket/ClientSocket;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
+}
+
 public final class com/ditchoom/socket/ApplicationProtocol {
 	public static final field Companion Lcom/ditchoom/socket/ApplicationProtocol$Companion;
 	public static final field MAX_OCTETS I
@@ -620,6 +624,11 @@ public final class com/ditchoom/socket/IpFamily : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/socket/IpFamily;
 }
 
+public final class com/ditchoom/socket/LeasesKt {
+	public static final fun leaseSlotCount ()I
+	public static final fun openLeaseCount ()I
+}
+
 public final class com/ditchoom/socket/Lent {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/socket/Lent;
 	public static fun constructor-impl (J)J
@@ -649,6 +658,19 @@ public final class com/ditchoom/socket/Lent {
 
 public final class com/ditchoom/socket/LentAfterScope : java/lang/IllegalStateException {
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/Liveness {
+	public abstract fun probe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/Liveness$Result : java/lang/Enum {
+	public static final field Alive Lcom/ditchoom/socket/Liveness$Result;
+	public static final field Dead Lcom/ditchoom/socket/Liveness$Result;
+	public static final field Unknown Lcom/ditchoom/socket/Liveness$Result;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/Liveness$Result;
+	public static fun values ()[Lcom/ditchoom/socket/Liveness$Result;
 }
 
 public abstract interface class com/ditchoom/socket/LocalStall {
@@ -1245,6 +1267,10 @@ public final class com/ditchoom/socket/SocketTimeoutException : com/ditchoom/soc
 	public fun getReason ()Lcom/ditchoom/socket/ConnectionFailureReason;
 }
 
+public final class com/ditchoom/socket/SocketTransportKt {
+	public static final fun transport (Lcom/ditchoom/socket/ClientSocket$Companion;ILjava/lang/String;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
+}
+
 public final class com/ditchoom/socket/SocketUnknownHostException : com/ditchoom/socket/SocketException, com/ditchoom/socket/ConnectionFailure {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1591,11 +1617,6 @@ public final class com/ditchoom/socket/Untrusted : com/ditchoom/outcome/Rejected
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/io/LeasesKt {
-	public static final fun leaseSlotCount ()I
-	public static final fun openLeaseCount ()I
-}
-
 public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditchoom/socket/ClientSocket {
 	protected field socket Ljava/nio/channels/NetworkChannel;
 	public fun <init> ()V
@@ -1631,10 +1652,6 @@ public final class com/ditchoom/socket/nio/SelectorServerSocket : com/ditchoom/s
 	public fun port ()I
 }
 
-public final class com/ditchoom/socket/sansio/AcceptedTransportKt {
-	public static final fun transport (Lcom/ditchoom/socket/ClientSocket;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
-}
-
 public abstract interface class com/ditchoom/socket/sansio/LinkReads {
 	public abstract fun bytes (I)V
 	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
@@ -1664,22 +1681,5 @@ public abstract interface class com/ditchoom/socket/sansio/PumpLink {
 	public abstract fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/socket/sansio/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop (Lcom/ditchoom/outcome/EndCode;)V
 	public abstract fun write (Ljava/util/List;Lcom/ditchoom/socket/sansio/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/sansio/SocketTransportKt {
-	public static final fun transport (Lcom/ditchoom/socket/ClientSocket$Companion;ILjava/lang/String;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
-}
-
-public abstract interface class com/ditchoom/socket/transport/Liveness {
-	public abstract fun probe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/socket/transport/Liveness$Result : java/lang/Enum {
-	public static final field Alive Lcom/ditchoom/socket/transport/Liveness$Result;
-	public static final field Dead Lcom/ditchoom/socket/transport/Liveness$Result;
-	public static final field Unknown Lcom/ditchoom/socket/transport/Liveness$Result;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/transport/Liveness$Result;
-	public static fun values ()[Lcom/ditchoom/socket/transport/Liveness$Result;
 }
 

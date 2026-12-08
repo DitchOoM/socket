@@ -176,10 +176,10 @@ PLcom/ditchoom/socket/SocketException;-><init>(Ljava/lang/String;Ljava/lang/Thro
 PLcom/ditchoom/socket/SocketException;-><init>(Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 PLcom/ditchoom/socket/nio/ByteBufferClientSocket;->close$suspendImpl(Lcom/ditchoom/socket/nio/ByteBufferClientSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 PLcom/ditchoom/socket/nio/ByteBufferClientSocket;->close(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt$aClose$2;-><init>(Ljava/nio/channels/NetworkChannel;Lkotlin/coroutines/Continuation;)V
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt$aClose$2;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt$aClose$2;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt$aClose$2;->invoke(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt$aClose$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt;->aClose(Ljava/nio/channels/NetworkChannel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-PLcom/ditchoom/socket/nio/util/NetworkChannelExtensionsKt;->blockingClose(Ljava/nio/channels/NetworkChannel;)V
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt$aClose$2;-><init>(Ljava/nio/channels/NetworkChannel;Lkotlin/coroutines/Continuation;)V
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt$aClose$2;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt$aClose$2;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt$aClose$2;->invoke(Lkotlinx/coroutines/CoroutineScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt$aClose$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt;->aClose(Ljava/nio/channels/NetworkChannel;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+PLcom/ditchoom/socket/internal/nio/util/NetworkChannelExtensionsKt;->blockingClose(Ljava/nio/channels/NetworkChannel;)V

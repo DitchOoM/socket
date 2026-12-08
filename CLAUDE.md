@@ -70,7 +70,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 | Platform | Implementation | Source Set |
 |----------|---------------|------------|
-| JVM | Every OS: owned selector loops over non-blocking `SocketChannel` (`nio/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
+| JVM | Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
 | Android | Same as JVM: owned selector loops, shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
 | Apple | `NWConnection` via C helpers in `nw_helpers.h` | `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
