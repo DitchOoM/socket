@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.qpackEntrySize
 
 /**
  * What a message's `content-length` says about its content (RFC 9114 §4.1.2): nothing, or an exact byte count.
@@ -52,7 +53,11 @@ internal object Http3MessageRules {
         if (connect) {
             // A CONNECT that is not Extended CONNECT names its target alone (§4.4).
             for (field in fields) {
-                if (field.name == ":scheme" || field.name == ":path") throw Http3StreamException(Http3Violation.UnexpectedPseudoHeader(field.name))
+                if (field.name == ":scheme" ||
+                    field.name == ":path"
+                ) {
+                    throw Http3StreamException(Http3Violation.UnexpectedPseudoHeader(field.name))
+                }
             }
         }
         return if (connect) BodyBound.Unbounded else scanned.bound()
@@ -67,7 +72,10 @@ internal object Http3MessageRules {
         val length = scan(fields, RESPONSE_PSEUDO) {}
         // HEAD, 204 and 304 answers, and a CONNECT's tunnel, have no content whatever `content-length` says (§4.1.2).
         val none =
-            requestMethod == "HEAD" || status in 100..199 || status == 204 || status == 304 ||
+            requestMethod == "HEAD" ||
+                status in 100..199 ||
+                status == 204 ||
+                status == 304 ||
                 (requestMethod == "CONNECT" && status in 200..299)
         return if (none) BodyBound.Unbounded else length.bound()
     }
@@ -151,4 +159,18 @@ internal object Http3MessageRules {
         }
         return n
     }
+}
+
+/**
+ * Refuses a field section of [fields] that the peer's SETTINGS_MAX_FIELD_SECTION_SIZE ([limit]) says it will not take
+ * (RFC 9114 §4.2.2, sized as names + values + 32 per field), before anything of it is sent.
+ */
+internal fun checkFieldSectionSendable(
+    fields: List<QpackHeaderField>,
+    limit: Long,
+) {
+    if (limit == Long.MAX_VALUE) return
+    var size = 0L
+    for (field in fields) size += qpackEntrySize(field.name, field.value)
+    if (size > limit) throw Http3StreamException(Http3Violation.FieldSectionExceedsPeerLimit(size, limit))
 }

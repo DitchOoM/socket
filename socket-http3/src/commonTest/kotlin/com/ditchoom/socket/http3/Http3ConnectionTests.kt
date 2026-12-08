@@ -877,12 +877,14 @@ class Http3ConnectionTests {
                 bootstrapClient(this, scope, TransportConfig())
 
                 assertEquals(0, scope.remainingUniStreams, "bootstrap should open exactly three uni streams")
-                // The client now advertises a usable QPACK dynamic table (capacity 4096, 100 blocked streams).
+                // The client advertises a usable QPACK dynamic table (capacity 4096, 100 blocked streams) and the
+                // largest field section it will take (RFC 9114 §4.2.2).
                 val advertised =
                     Http3Frame.Settings(
                         listOf(
                             Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 4096L),
                             Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, 100L),
+                            Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 64L * 1024),
                         ),
                     )
                 assertEquals(

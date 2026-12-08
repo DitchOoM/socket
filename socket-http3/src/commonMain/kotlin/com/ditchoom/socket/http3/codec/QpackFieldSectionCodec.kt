@@ -125,6 +125,16 @@ object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     override fun decode(
         buffer: ReadBuffer,
         context: DecodeContext,
+    ): List<QpackHeaderField> = decodeBounded(buffer, context, Long.MAX_VALUE)
+
+    /**
+     * [decode], but a section that decodes to more than [limit] bytes (every field's name and value octets plus 32,
+     * RFC 9114 §4.2.2) ends at the field that passes it with [FieldSectionOverrun], having made no string past it.
+     */
+    internal fun decodeBounded(
+        buffer: ReadBuffer,
+        context: DecodeContext,
+        limit: Long,
     ): List<QpackHeaderField> {
         val requiredInsertCount = QpackPrefixedInteger.decode(buffer, prefixBits = 8)
         if (requiredInsertCount != 0L) {
@@ -141,8 +151,12 @@ object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
 
         val fields = mutableListOf<QpackHeaderField>()
         val scratchPool: BufferPool? = context.get(QpackScratchPoolKey)
+        var left = limit
         while (buffer.hasRemaining()) {
-            fields.add(decodeFieldLine(buffer, scratchPool))
+            val field = decodeFieldLine(buffer, scratchPool, left)
+            left -= qpackEntrySize(field.name, field.value)
+            if (left < 0) throw FieldSectionOverrun()
+            fields.add(field)
         }
         return fields
     }
@@ -150,6 +164,7 @@ object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     private fun decodeFieldLine(
         buffer: ReadBuffer,
         scratchPool: BufferPool?,
+        left: Long,
     ): QpackHeaderField {
         val first = buffer.readByte().toInt() and 0xFF
         return when {
@@ -163,14 +178,15 @@ object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
                 // Literal w/ Name Reference: 0 1 N T <nameIndex:4>; T (bit 4) = 1 → static.
                 requireStatic(buffer, first and 0x10 != 0, "literal field line with name reference")
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4).toInt()
-                QpackHeaderField(staticEntry(buffer, nameIndex).name, readStringLiteral(buffer, scratchPool))
+                QpackHeaderField(staticEntry(buffer, nameIndex).name, readStringLiteral(buffer, scratchPool, left))
             }
             first and 0x20 != 0 -> {
                 // Literal w/ Literal Name: 0 0 1 N H <nameLen:3> <name> <value>.
                 val huffman = first and 0x08 != 0
                 val nameLength = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3).toInt()
+                if (nameLength > left) throw FieldSectionOverrun()
                 val name = readString(buffer, nameLength, huffman, "name", scratchPool)
-                QpackHeaderField(name, readStringLiteral(buffer, scratchPool))
+                QpackHeaderField(name, readStringLiteral(buffer, scratchPool, left))
             }
             else ->
                 throw DecodeException(
@@ -185,10 +201,12 @@ object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     private fun readStringLiteral(
         buffer: ReadBuffer,
         scratchPool: BufferPool?,
+        left: Long,
     ): String {
         val first = buffer.readByte().toInt() and 0xFF
         val huffman = first and HUFFMAN_BIT != 0
         val length = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 7).toInt()
+        if (length > left) throw FieldSectionOverrun()
         return readString(buffer, length, huffman, "value", scratchPool)
     }
 

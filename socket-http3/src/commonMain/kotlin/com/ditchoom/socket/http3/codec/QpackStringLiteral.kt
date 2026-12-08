@@ -69,7 +69,8 @@ internal object QpackStringLiteral {
         prefixBits: Int,
         fieldName: String,
         scratchPool: BufferPool?,
-    ): String = readFromFirstByte(buffer, buffer.readByte().toInt() and 0xFF, prefixBits, fieldName, scratchPool)
+        maxLength: Long = Long.MAX_VALUE,
+    ): String = readFromFirstByte(buffer, buffer.readByte().toInt() and 0xFF, prefixBits, fieldName, scratchPool, maxLength)
 
     /** Read a string literal given its already-read [firstByte] (the caller inspected its flag bits). */
     fun readFromFirstByte(
@@ -78,9 +79,13 @@ internal object QpackStringLiteral {
         prefixBits: Int,
         fieldName: String,
         scratchPool: BufferPool?,
+        maxLength: Long = Long.MAX_VALUE,
     ): String {
         val huffman = firstByte and (1 shl prefixBits) != 0
         val length = QpackPrefixedInteger.decodeFromFirstByte(buffer, firstByte, prefixBits)
+        // A literal longer than what the section may still hold is refused before a string is made of it, so a section
+        // cannot be made to allocate far past its limit (RFC 9114 §4.2.2).
+        if (length > maxLength) throw FieldSectionOverrun()
         // A truncated/hostile literal can declare a length past the buffer; reject rather than over-read.
         if (length > buffer.remaining()) {
             throw DecodeException(

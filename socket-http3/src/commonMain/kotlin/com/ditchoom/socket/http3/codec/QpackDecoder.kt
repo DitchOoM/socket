@@ -21,10 +21,15 @@ import kotlinx.coroutines.sync.withLock
  * One instance per connection; [maxCapacity] is the `SETTINGS_QPACK_MAX_TABLE_CAPACITY` *we* advertise
  * (the ceiling the peer's encoder must respect).
  */
-class QpackDecoder(
+class QpackDecoder internal constructor(
     maxCapacity: Long,
     private val decoderStream: QpackDecoderStream,
+    // The most a field section may decode to (RFC 9114 §4.2.2), checked field by field while it decodes.
+    private val maxFieldSectionSize: Long,
 ) {
+    constructor(maxCapacity: Long, decoderStream: QpackDecoderStream) :
+        this(maxCapacity, decoderStream, DEFAULT_MAX_FIELD_SECTION_SIZE)
+
     private val table = QpackDynamicTable(maxCapacity)
 
     // Mirrors table.insertCount; lets a blocked decodeSection await new inserts reactively.
@@ -101,9 +106,11 @@ class QpackDecoder(
         // write failure is never mistyped.
         val prefix: QpackPrefix
         val fields: List<QpackHeaderField>
+        var referencesTable = false
         try {
             // Snapshot the insert count from the StateFlow (atomic) for the prefix reconstruction.
             prefix = QpackFieldSectionPrefix.decode(buffer, table.maxEntries, insertCount.value)
+            referencesTable = prefix.requiredInsertCount > InsertCount.ZERO
             // Block until enough entries have been inserted to resolve this section (§2.2.1) — OUTSIDE the
             // mutex, so the encoder-stream router can keep inserting (and unblock us). The
             // QPACK_BLOCKED_STREAMS limit (how many sections may block at once) is the peer encoder's
@@ -113,10 +120,26 @@ class QpackDecoder(
             }
             fields =
                 mutex.withLock {
-                    buildList { while (buffer.hasRemaining()) add(decodeFieldLine(buffer, prefix.base, scratchPool)) }
+                    buildList {
+                        var left = maxFieldSectionSize
+                        while (buffer.hasRemaining()) {
+                            val field = decodeFieldLine(buffer, prefix.base, scratchPool, left)
+                            left -= qpackEntrySize(field.name, field.value)
+                            if (left < 0) throw FieldSectionOverrun()
+                            add(field)
+                        }
+                    }
                 }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FieldSectionOverrun) {
+            // The section is refused, not malformed: the dynamic table is exactly as the encoder stream left it (a
+            // section only reads it), so nothing desynchronizes, but a section that referenced the table is outstanding
+            // at the peer's encoder until it is acknowledged or cancelled. Cancel it (RFC 9204 §4.4.2), as for any
+            // stream whose reading is abandoned, so those entries can be evicted. Insert Count Increments are
+            // independent of sections, so the Known Received Count is untouched.
+            if (referencesTable) decoderStream.cancelStream(streamId)
+            throw Http3StreamException(Http3Violation.FieldSectionTooLarge(maxFieldSectionSize))
         } catch (e: Throwable) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         }
@@ -133,6 +156,7 @@ class QpackDecoder(
         buffer: ReadBuffer,
         base: Long,
         scratchPool: BufferPool?,
+        left: Long,
     ): QpackHeaderField {
         val first = buffer.readByte().toInt() and 0xFF
         return when {
@@ -150,12 +174,12 @@ class QpackDecoder(
                     } else {
                         dynamicRelativeToBase(buffer, base, nameIndex).name
                     }
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool))
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
             // Literal with Literal Name (§4.5.6): 0 0 1 N H nameLen:3.
             first and 0x20 != 0 -> {
-                val name = QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool)
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool))
+                val name = QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool, left)
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
             // Indexed Field Line with Post-Base Index (§4.5.3): 0 0 0 1 index:4 — absolute = Base + index.
             first and 0x10 != 0 -> {
@@ -166,7 +190,7 @@ class QpackDecoder(
             else -> {
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
                 val name = dynamicPostBaseEntry(buffer, base, nameIndex).name
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool))
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
         }
     }

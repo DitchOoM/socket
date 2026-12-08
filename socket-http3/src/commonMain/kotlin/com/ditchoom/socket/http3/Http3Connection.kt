@@ -10,6 +10,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamGuard
 import com.ditchoom.socket.http3.codec.CriticalStreamType
+import com.ditchoom.socket.http3.codec.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.socket.http3.codec.DecoderStreamWrite
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Frame
@@ -247,7 +248,12 @@ class Http3Connection private constructor(
         object : QpackDecoderStream() {
             override suspend fun write(instruction: QpackDecoderInstruction) = writeDecoderInstruction(instruction)
         }
-    private val decoder = QpackDecoder(QPACK_MAX_TABLE_CAPACITY, decoderAcks)
+    private val decoder = QpackDecoder(QPACK_MAX_TABLE_CAPACITY, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE)
+
+    // The peer's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
+    // names none, what it will take is unbounded.
+    @Volatile
+    private var peerFieldSectionLimit: Long = Long.MAX_VALUE
 
     @Volatile
     private var encoder: QpackEncoder? = null
@@ -379,7 +385,6 @@ class Http3Connection private constructor(
         end: SendEnd,
     ): H3Stream {
         refuseIfAborted()
-        val stream = link.openStream()
         val fields =
             buildList {
                 add(QpackHeaderField(":method", method))
@@ -388,6 +393,9 @@ class Http3Connection private constructor(
                 add(QpackHeaderField(":path", path))
                 addAll(headers)
             }
+        // A request the peer would refuse for its size is not sent, and no stream is opened for it.
+        checkFieldSectionSendable(fields, peerFieldSectionLimit)
+        val stream = link.openStream()
         writeHeadersFrame(stream, fields, end)
         return stream
     }
@@ -602,6 +610,7 @@ class Http3Connection private constructor(
             mutableListOf(
                 Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, QPACK_MAX_TABLE_CAPACITY),
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, QPACK_BLOCKED_STREAMS),
+                Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
         val settings = Http3Frame.Settings(entries)
         Http3StreamWriter.writeStreamType(controlStream, Http3StreamType.CONTROL)
@@ -886,7 +895,9 @@ class Http3Connection private constructor(
                 else -> {
                     // Reject duplicate / reserved-HTTP/2 setting ids (H3_SETTINGS_ERROR) before
                     // exposing the settings; the throw is caught below and aborts the connection.
-                    peerSettingsDeferred.complete(validatePeerSettings(first.entries))
+                    val peerSettings = validatePeerSettings(first.entries)
+                    peerSettings.maxFieldSectionSize?.let { peerFieldSectionLimit = it }
+                    peerSettingsDeferred.complete(peerSettings)
                     readControlFrames(reader)
                 }
             }

@@ -1,0 +1,238 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
+import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Frame
+import com.ditchoom.socket.http3.codec.Http3Request
+import com.ditchoom.socket.http3.codec.Http3Setting
+import com.ditchoom.socket.http3.codec.Http3SettingId
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.socket.http3.codec.qpackEntrySize
+import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.testkit.flight.recordedTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.flow
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** RFC 9114 §4.2.2: SETTINGS_MAX_FIELD_SECTION_SIZE is advertised, enforced on receive, and respected on send, in both roles. */
+class Http3FieldSectionSizeTests {
+    private val limit = 64L * 1024
+
+    private val requestHead =
+        listOf(
+            QpackHeaderField(":method", "GET"),
+            QpackHeaderField(":scheme", "https"),
+            QpackHeaderField(":authority", "h.test"),
+            QpackHeaderField(":path", "/"),
+        )
+
+    /** [head] plus one field whose value is padded so the whole section is exactly [size] bytes by §4.2.2's count. */
+    private fun sizedTo(
+        size: Long,
+        head: List<QpackHeaderField>,
+    ): List<QpackHeaderField> {
+        val fixed = head.sumOf { qpackEntrySize(it.name, it.value) } + qpackEntrySize("x-pad", "")
+        return head + QpackHeaderField("x-pad", "p".repeat((size - fixed).toInt()))
+    }
+
+    private fun settingsIn(written: List<Int>): Http3Frame.Settings {
+        // The stream-type prefix (one byte), then the SETTINGS frame.
+        val buf = BufferFactory.Default.allocate(written.size)
+        for (b in written.drop(1)) buf.writeByte(b.toByte())
+        buf.resetForRead()
+        return assertIs<Http3Frame.Settings>(HandwrittenHttp3FrameCodec.decode(buf, DecodeContext.Empty))
+    }
+
+    // --- advertised ---------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theClientAdvertisesTheLimit() =
+        recordedTest {
+            val control = ScriptedPeer(emptyList())
+            coroutineScope {
+                val sinks =
+                    ArrayDeque<QuicSendStream>(
+                        listOf(FakeSend(2, control), FakeSend(6, ScriptedPeer(emptyList())), FakeSend(10, ScriptedPeer(emptyList()))),
+                    )
+                bootstrapClient(this, FakeQuicConnection(sinks), TransportConfig())
+            }
+            assertEquals(limit, settingsIn(control.written).entries.single { it.identifier == Http3SettingId.MAX_FIELD_SECTION_SIZE }.value)
+        }
+
+    @Test
+    fun theServerAdvertisesTheLimit() =
+        recordedTest {
+            val control = ScriptedPeer(emptyList())
+            coroutineScope {
+                val sinks =
+                    ArrayDeque<QuicSendStream>(
+                        listOf(FakeSend(3, control), FakeSend(7, ScriptedPeer(emptyList())), FakeSend(11, ScriptedPeer(emptyList()))),
+                    )
+                val config = TransportConfig()
+                Http3ServerConnection(
+                    this,
+                    QuicLink(
+                        FakeQuicConnection(
+                            sinks,
+                            incoming =
+                                flow<QuicIncomingStream> {
+                                },
+                        ),
+                        config,
+                    ),
+                    config,
+                    0,
+                    onRequest = {},
+                ).serve()
+            }
+            assertEquals(limit, settingsIn(control.written).entries.single { it.identifier == Http3SettingId.MAX_FIELD_SECTION_SIZE }.value)
+        }
+
+    // --- received: the server's request head ------------------------------------------------------------------------
+
+    private suspend fun serveRequest(
+        pieces: List<List<Int>>,
+        onRequest: suspend Http3ServerExchange.() -> Unit,
+        vararg clientSettings: Http3Setting,
+    ): ScriptedPeer {
+        val peer = ScriptedPeer(pieces)
+        coroutineScope {
+            val config = TransportConfig()
+            val connection =
+                FakeQuicConnection(
+                    uniSinks(*serverUniIds),
+                    incoming = flow { for (s in listOf(H3Wire.control(2, *clientSettings), peerStream(0, peer))) emit(s) },
+                )
+            Http3ServerConnection(this, QuicLink(connection, config), config, 0, onRequest = onRequest).serve()
+        }
+        return peer
+    }
+
+    @Test
+    fun aRequestHeadAtTheLimitIsServed_oneByteOverIsAStreamError() =
+        recordedTest {
+            val reached = mutableListOf<Boolean>()
+            for ((size, served) in listOf(limit to true, limit + 1 to false)) {
+                var ran = false
+                val peer =
+                    serveRequest(listOf(H3Wire.headers(sizedTo(size, requestHead))), {
+                        ran = true
+                        response.send(200)
+                    })
+                assertEquals(served, ran, "a request head of $size bytes against the limit $limit")
+                if (!served) {
+                    assertEquals(
+                        Http3ErrorCode.MESSAGE_ERROR,
+                        peer.endedWith,
+                        "a head over the limit resets its stream with H3_MESSAGE_ERROR",
+                    )
+                }
+                reached += ran
+            }
+            assertEquals(listOf(true, false), reached)
+        }
+
+    // --- received: the client's response head and trailers ---------------------------------------------------------
+
+    private suspend fun <T> client(
+        pieces: List<List<Int>>,
+        block: suspend (Http3Connection, ScriptedPeer) -> T,
+        vararg serverSettings: Http3Setting,
+    ): T {
+        val peer = ScriptedPeer(pieces)
+        return coroutineScope {
+            val incoming = if (serverSettings.isEmpty()) emptyList() else listOf(H3Wire.control(3, *serverSettings))
+            val scope = FakeQuicConnection(uniSinks(*clientUniIds), incoming = incoming, bidi = ArrayDeque(listOf(FakeStream(0, peer))))
+            val connection = bootstrapClient(this, scope, TransportConfig())
+            block(connection, peer)
+        }
+    }
+
+    private val get = Http3Request(method = "GET", authority = "h.test", path = "/")
+
+    @Test
+    fun aResponseHeadAtTheLimitIsRead_oneByteOverIsAStreamError() =
+        recordedTest {
+            val status = listOf(QpackHeaderField(":status", "200"))
+            client(listOf(H3Wire.headers(sizedTo(limit, status))), { c, _ -> c.request(get).close() })
+            val error =
+                client(listOf(H3Wire.headers(sizedTo(limit + 1, status))), { c, peer ->
+                    val e = assertFailsWith<Http3StreamException> { c.request(get) }
+                    assertEquals(Http3ErrorCode.MESSAGE_ERROR, peer.endedWith)
+                    assertNull(c.connectionError, "the section is refused, the connection is not")
+                    e
+                })
+            assertEquals(Http3Violation.FieldSectionTooLarge(limit), error.violation)
+        }
+
+    @Test
+    fun aTrailerSectionOverTheLimitFailsTheBody_inBothReads() =
+        recordedTest {
+            val status = listOf(QpackHeaderField(":status", "200"))
+            val bytes = H3Wire.headers(status) + H3Wire.data("hi") + H3Wire.headers(sizedTo(limit + 1, emptyList()))
+            client(listOf(bytes), { c, _ ->
+                val response = c.request(get)
+                assertEquals(2, response.nextBodyChunk()!!.remaining())
+                val first = assertFailsWith<Http3StreamException> { response.nextBodyChunk() }
+                assertEquals(Http3Violation.FieldSectionTooLarge(limit), first.violation)
+                assertFailsWith<Http3StreamException> { response.readFullBody() }
+                response.close()
+            })
+        }
+
+    // --- sent: the peer's advertised limit ---------------------------------------------------------------------------
+
+    @Test
+    fun aRequestTheServerWouldRefuseIsNotSent() =
+        recordedTest {
+            val small = Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 200L)
+            val okResponse = H3Wire.headers(":status" to "200")
+            client(listOf(okResponse), { c, peer ->
+                c.peerSettings()
+                val tooBig = get.copy(headers = listOf(QpackHeaderField("x-big", "b".repeat(300))))
+                val e = assertFailsWith<Http3StreamException> { c.request(tooBig) }
+                assertIs<Http3Violation.FieldSectionExceedsPeerLimit>(e.violation)
+                assertTrue(peer.written.isEmpty(), "nothing of it reached the stream")
+                // A request that fits is sent on the same connection.
+                c.request(get).close()
+                assertTrue(peer.written.isNotEmpty())
+            }, small)
+        }
+
+    @Test
+    fun aResponseTheClientWouldRefuseIsNotSent() =
+        recordedTest {
+            val failure = CompletableDeferred<Http3StreamException>()
+            val peer =
+                serveRequest(
+                    listOf(H3Wire.headers(requestHead)),
+                    {
+                        try {
+                            response.send(200, listOf(QpackHeaderField("x-big", "b".repeat(300))))
+                        } catch (e: Http3StreamException) {
+                            failure.complete(e)
+                            response.send(204)
+                        }
+                    },
+                    Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 200L),
+                )
+            val e =
+                assertNotNull(failure.takeIf { it.isCompleted }?.getCompleted(), "the oversized response was refused before it was sent")
+            assertIs<Http3Violation.FieldSectionExceedsPeerLimit>(e.violation)
+            assertTrue(peer.written.isNotEmpty(), "the smaller response that followed was sent")
+        }
+}
