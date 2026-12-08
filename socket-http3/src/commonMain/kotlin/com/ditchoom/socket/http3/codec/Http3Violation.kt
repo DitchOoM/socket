@@ -583,11 +583,11 @@ sealed interface Http3Violation {
         override fun describe() = "QPACK ${stream.label} stream read hit its deadline while the pump was waiting for the peer"
     }
 
-    /** A QPACK [stream] ended in the middle of an instruction. */
+    /** A QPACK [stream] ended in the middle of an instruction: it is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM whatever it was saying. */
     data class QpackInstructionTruncated(
         val stream: QpackStream,
     ) : Http3Violation {
-        override val errorCode get() = stream.streamErrorCode
+        override val errorCode get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
 
         override fun describe() = "QPACK ${stream.label} stream ended mid-instruction"
     }

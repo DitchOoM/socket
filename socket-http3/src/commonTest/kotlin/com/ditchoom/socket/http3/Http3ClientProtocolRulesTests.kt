@@ -98,4 +98,14 @@ class Http3ClientProtocolRulesTests {
             val cancel = peerStream(10, OpenCriticalStream(listOf(Http3StreamType.QPACK_DECODER.toInt(), 0x44)))
             assertFalse(closeCodeAfter(emptyList(), quietEncoder, cancel) != null, "legal instructions leave the connection open")
         }
+
+    @Test
+    fun aQpackStreamEndingInsideAnInstructionIsAClosedCriticalStream() =
+        recordedTest {
+            // 0x3f is the first octet of a Set Dynamic Table Capacity that goes on; the stream then ends.
+            for ((id, type) in listOf(6L to Http3StreamType.QPACK_ENCODER, 10L to Http3StreamType.QPACK_DECODER)) {
+                val ends = peerStream(id, ScriptedPeer(listOf(listOf(type.toInt(), 0x3f))))
+                assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, closeCodeAfter(emptyList(), ends), "stream type $type")
+            }
+        }
 }

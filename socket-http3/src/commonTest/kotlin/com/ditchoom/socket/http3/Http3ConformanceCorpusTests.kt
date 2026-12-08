@@ -251,30 +251,30 @@ class Http3ConformanceCorpusTests {
         }
 
     @Test
-    fun qpack_encoderStreamTruncatedInstruction_isEncoderStreamError() =
+    fun qpack_encoderStreamTruncatedInstruction_isClosedCriticalStream() =
         recordedTest {
             // An encoder-stream Insert With Literal Name (opcode 0x60|H|len) declaring a 5-byte name but
-            // ending mid-name at FIN: the instruction never completes ⇒ QPACK_ENCODER_STREAM_ERROR.
+            // ending mid-name at FIN: the stream is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM (as h3spec holds).
             val reader =
                 encoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x45, 0x41, 0x42)), ReadResult.End)),
                     pool(),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
-            assertEquals(Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR, e.errorCode)
+            assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, e.errorCode)
         }
 
     @Test
-    fun qpack_decoderStreamTruncatedInstruction_isDecoderStreamError() =
+    fun qpack_decoderStreamTruncatedInstruction_isClosedCriticalStream() =
         recordedTest {
             // A decoder-stream Insert Count Increment (opcode 0x00, prefix 6) with an over-long varint
-            // continuation that never terminates before FIN ⇒ QPACK_DECODER_STREAM_ERROR.
+            // continuation that never terminates before FIN ⇒ the stream is closed: H3_CLOSED_CRITICAL_STREAM (RFC 9204 §4.2).
             val reader =
                 decoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF, 0xFF)), ReadResult.End)),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
-            assertEquals(Http3ErrorCode.QPACK_DECODER_STREAM_ERROR, e.errorCode)
+            assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, e.errorCode)
         }
 
     // =====================================================================================
@@ -305,17 +305,17 @@ class Http3ConformanceCorpusTests {
         }
 
     @Test
-    fun qpack_encoderInstructionLengthOverflow_isEncoderStreamError() =
+    fun qpack_encoderInstructionLengthOverflow_isClosedCriticalStream() =
         recordedTest {
             // Insert With Literal Name (0x40 | H=0 | name-len prefix 0x1f) followed by a continuation run
             // that overflows the name length past Int — the peekLength under-read once leaked a raw
-            // BufferUnderflowException. Must be QPACK_ENCODER_STREAM_ERROR. (Fuzz seed 0x7730100003.)
+            // BufferUnderflowException. The stream ends there: H3_CLOSED_CRITICAL_STREAM. (Fuzz seed 0x7730100003.)
             val reader =
                 encoderInstructionsOver(
                     ScriptedByteStream(listOf(dataChunk(listOf(0x5F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)), ReadResult.End)),
                     pool(),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
-            assertEquals(Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR, e.errorCode)
+            assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, e.errorCode)
         }
 }
