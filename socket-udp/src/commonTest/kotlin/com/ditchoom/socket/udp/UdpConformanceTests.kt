@@ -1,7 +1,7 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.buffer.flow.ConnectedDatagramChannel
@@ -15,7 +15,8 @@ import com.ditchoom.buffer.flow.OutboundDatagram
 import com.ditchoom.buffer.flow.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -24,6 +25,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The datagram trichotomy conformance contract (buffer-flow's `DatagramChannelConformanceTests`) run
@@ -52,7 +54,14 @@ class UdpConformanceTests {
 
     private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.orNull()!!
 
-    private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
+    // Native-memory payloads: the Apple and Linux send paths require them, and the JVM accepts them.
+    private fun payload(text: String): ReadBuffer {
+        val bytes = text.encodeToByteArray()
+        val buffer = BufferFactory.deterministic().allocate(bytes.size)
+        buffer.writeBytes(bytes)
+        buffer.resetForRead()
+        return buffer
+    }
 
     private fun DatagramReadResult.text(): String {
         val d = assertIs<DatagramReadResult.Received>(this).datagram
@@ -64,7 +73,7 @@ class UdpConformanceTests {
     private suspend fun DatagramChannel.recv(timeoutMs: Long = 5_000): DatagramReadResult = withTimeout(timeoutMs) { receive() }
 
     // Outer timeout bounds every test so a hung receive fails the run instead of stalling CI.
-    private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.IO) { withTimeout(20_000) { body() } }
+    private fun udpTest(body: suspend CoroutineScope.() -> Unit) = runTest(timeout = 60.seconds) { withContext(Dispatchers.Default) { withTimeout(20_000) { body() } } }
 
     // ---- shape: pre-framed, addressed, unreliable ----
 
@@ -171,42 +180,6 @@ class UdpConformanceTests {
     // ---- control plane (capability-gated §7.2; JVM NIO row of the §7.1 matrix) ----
 
     @Test
-    fun capabilitiesMatchTheJvmNioCeiling() =
-        udpTest {
-            val caps = bind().capabilities
-            // Send-side: IP_TOS (ECN + DSCP) and IP_DONTFRAGMENT are standard on JVM/Android NIO.
-            assertTrue(caps.ecnSend, "IP_TOS should be supported")
-            assertTrue(caps.dscpSend, "IP_TOS should be supported")
-            assertTrue(caps.dontFragment, "IP_DONTFRAGMENT should be supported at the JDK-21 floor")
-            // Receive-side ancillary data is unreachable through NIO — firmly absent (§7.1).
-            assertFalse(caps.ecnReceive)
-            assertFalse(caps.hopLimitReceive)
-            assertFalse(caps.localAddressReceive)
-            assertFalse(caps.sourceAddressSelect)
-            // No unicast TTL option on NIO (only multicast TTL).
-            assertFalse(caps.hopLimitSend)
-            // Multicast is design-for/defer (§10.3).
-            assertFalse(caps.multicast)
-        }
-
-    @Test
-    fun controlPlaneDegradesToSentinelsWhenAbsent() =
-        udpTest {
-            val a = bind()
-            val b = bind()
-            // Send with a full control plane; NIO cannot report any of it on receive → sentinels.
-            b.send(
-                payload("cp"),
-                to = a.addr(),
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = 55, fromLocal = b.addr()),
-            )
-            val d = assertIs<DatagramReadResult.Received>(a.recv()).datagram
-            assertEquals(Ecn.Unknown, d.ecn)
-            assertFalse(d.hopLimit.isKnown)
-            assertFalse(d.localAddress.isKnown)
-        }
-
-    @Test
     fun fullSendControlPlaneIsAppliedWithoutThrowingAndDelivers() =
         udpTest {
             val a = bind()
@@ -263,20 +236,5 @@ class UdpConformanceTests {
             assertTrue(batch.isNotEmpty())
             assertIs<DatagramReadResult.Closed>(batch.last())
             assertTrue(batch.size <= 1)
-        }
-
-    // ---- zero-alloc many-dest send target (RFC §4) ----
-
-    @Test
-    fun sendTargetOfManyDistinctPeersIsAFieldReadNotReconstruction() =
-        udpTest {
-            // Resolved addresses own their InetSocketAddress, so extracting the send target is a field
-            // read regardless of how many distinct destinations there are — no 1-entry cache needed.
-            val a = bind()
-            val peers = (0 until 64).map { UdpSocket.resolve("127.0.0.1", 20_000 + it) }
-            // All extractions hit the InternedJvmSocketAddress fast path (no exception, no DNS).
-            peers.forEach { assertIs<InternedJvmSocketAddress>(it) }
-            // And sending to each distinct (unbound) peer is a non-throwing drop.
-            peers.forEach { a.send(payload("x"), to = it) }
         }
 }
