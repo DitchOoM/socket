@@ -43,6 +43,8 @@ class Http3Response internal constructor(
     private val decodeFields: suspend (ReadBuffer) -> List<QpackHeaderField>,
     // What the response's content-length holds its content to (RFC 9114 §4.1.2).
     private val bound: BodyBound,
+    // Answers a body the peer got wrong as RFC 9114 says: the connection's end, or this stream's reset.
+    private val onViolation: suspend (Http3StreamException) -> Unit,
 ) {
     /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
     var trailers: List<QpackHeaderField>? = null
@@ -73,8 +75,7 @@ class Http3Response internal constructor(
         } catch (e: Http3StreamException) {
             bodyDone = true
             failure = e
-            // A body that disagrees with its length is a malformed message (§4.1.2): this stream alone is reset.
-            if (e.errorCode == Http3ErrorCode.MESSAGE_ERROR) stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR)
+            onViolation(e)
             throw e
         }
     }

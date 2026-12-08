@@ -467,6 +467,7 @@ class Http3Connection private constructor(
                         onPushPromise,
                         { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, reader) },
                         bound,
+                        { violation -> reactToResponseError(stream, violation) },
                     )
                 }
                 // PUSH_PROMISE may appear on a request stream before/among the response frames
@@ -1158,9 +1159,12 @@ class Http3Connection private constructor(
             throw e
         } catch (e: Throwable) {
             val ex = e as? Http3StreamException ?: Http3StreamException(Http3Violation.PushStreamError(e))
-            // The violation is the push stream's to answer as a request stream's is: a malformed message resets this stream (§4.1.2).
-            if (e is Http3StreamException && e.errorCode == Http3ErrorCode.MESSAGE_ERROR) stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR)
-            entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(ex) }
+            // Past its Push ID a push stream's violation is answered as a request stream's (§4.1, §7.1); a stream that
+            // ended inside its header is tolerated (§6.2).
+            entry?.let {
+                if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(ex)
+                if (e is Http3StreamException) reactToResponseError(stream, e)
+            }
         } finally {
             if (!responseOwnsReader) frames.release()
             when (streamOwner) {

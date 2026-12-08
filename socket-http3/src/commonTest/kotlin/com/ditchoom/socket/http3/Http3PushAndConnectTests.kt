@@ -14,6 +14,7 @@ import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -180,6 +181,98 @@ class Http3PushAndConnectTests {
                             )
                         }
                     }
+                }
+            }
+        }
+
+    private class Broken(
+        val rule: String,
+        val bytes: List<Int>,
+        val code: Long,
+    )
+
+    // RFC 9114 §4.1, §7.1, §7.2: what a frame on a message stream gets wrong is the connection's error.
+    private val brokenFrames =
+        listOf(
+            response(":status" to "200").let { head ->
+                Broken("a SETTINGS frame in the body", head + listOf(0x04, 0x00), Http3ErrorCode.FRAME_UNEXPECTED)
+            },
+            response(":status" to "200").let { head ->
+                Broken("a frame cut short by the stream's end", head + listOf(0x00, 0x05, 0x61), Http3ErrorCode.FRAME_ERROR)
+            },
+            Broken("DATA before HEADERS", H3Wire.data("hi"), Http3ErrorCode.FRAME_UNEXPECTED),
+            Broken("a field section that does not decode", listOf(0x01, 0x03, 0x00, 0x00, 0xff), Http3ErrorCode.QPACK_DECOMPRESSION_FAILED),
+        )
+
+    @Test
+    fun aBrokenFrameOnAPushStreamEndsTheConnection() =
+        recordedTest {
+            val promised = Broken("a PUSH_PROMISE", promiseFor("GET"), Http3ErrorCode.FRAME_UNEXPECTED)
+            val inBody =
+                Broken("a PUSH_PROMISE in the body", response(":status" to "200") + promised.bytes, Http3ErrorCode.FRAME_UNEXPECTED)
+            for (broken in brokenFrames + promised + inBody) {
+                val push = ScriptedPeer(listOf(listOf(0x01, 0x00) + broken.bytes))
+                val request = ScriptedPeer(listOf(promiseFor("GET") + response(":status" to "200")))
+                coroutineScope {
+                    val scope =
+                        FakeQuicConnection(
+                            uniSinks(*clientUniIds),
+                            incoming =
+                                listOf(
+                                    H3Wire.control(3, Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L)),
+                                    peerStream(11, push),
+                                ),
+                            bidi = ArrayDeque(listOf(FakeStream(0, request))),
+                        )
+                    val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                    connection.request(get).close()
+                    val taken = connection.pushes.first()
+                    val e = assertFailsWith<Http3StreamException>(broken.rule) { readAll(taken.response()) }
+                    assertEquals(broken.code, e.errorCode, broken.rule)
+                    assertEquals(broken.code, connection.awaitConnectionError().errorCode, broken.rule)
+                }
+            }
+        }
+
+    /** A stream that ends inside its header is tolerated (§6.2). */
+    @Test
+    fun aPushStreamThatEndsBeforeItsPushIdLeavesTheConnection() =
+        recordedTest {
+            coroutineScope {
+                val request = ScriptedPeer(listOf(response(":status" to "200")))
+                val scope =
+                    FakeQuicConnection(
+                        uniSinks(*clientUniIds),
+                        incoming =
+                            listOf(
+                                H3Wire.control(3, Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L)),
+                                peerStream(11, ScriptedPeer(listOf(listOf(0x01, 0x40)))),
+                            ),
+                        bidi = ArrayDeque(listOf(FakeStream(0, request))),
+                    )
+                val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                connection.request(get).close()
+                connection.pushes.toList()
+                assertNull(connection.connectionError)
+            }
+        }
+
+    @Test
+    fun aBrokenFrameOnAResponseStreamEndsTheConnection() =
+        recordedTest {
+            for (broken in brokenFrames) {
+                val request = ScriptedPeer(listOf(broken.bytes))
+                coroutineScope {
+                    val scope =
+                        FakeQuicConnection(
+                            uniSinks(*clientUniIds),
+                            incoming = emptyList(),
+                            bidi = ArrayDeque(listOf(FakeStream(0, request))),
+                        )
+                    val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                    val e = assertFailsWith<Http3StreamException>(broken.rule) { readAll(connection.request(get)) }
+                    assertEquals(broken.code, e.errorCode, broken.rule)
+                    assertEquals(broken.code, connection.connectionError?.errorCode, broken.rule)
                 }
             }
         }
