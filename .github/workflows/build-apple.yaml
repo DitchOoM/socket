@@ -723,7 +723,7 @@ jobs:
       - name: Compile the JVM tests of every module the legs build
         run: >-
           .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :jvmTestClasses
-          -PappleTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
+          -PappleTargets=false -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
       - name: Stage the build-cache entries it stored
         run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/jvm-build-cache"
       # The entries are gzip files already: no further compression.
