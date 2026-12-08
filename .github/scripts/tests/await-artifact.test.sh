@@ -86,5 +86,19 @@ check "a jobs listing that answers 5xx is not taken for the producer's end" 1 "$
 run '{"artifacts":[]}' '{"jobs":[{"name":"natives job","status":"completed","conclusion":"failure"}]}' artifacts
 check "an artifacts listing that answers 5xx does not count, and the re-check after the producer ended still fails it" 1 "$RC" "$OUT" "ended (failure) without uploading natives"
 
+# An optional wait (the shortcut an artifact is, not an input): never an error, never an annotation, and `found` says what happened.
+export AWAIT_OPTIONAL=1
+tmpo="$(mktemp -d)"; export GITHUB_OUTPUT="$tmpo/out"
+run '{"artifacts":[{"name":"natives","digest":null}]}' "$running"
+check "optional: a timeout is not a failure" 0 "$RC" "$OUT" "did not appear"
+grep -q "::error" <<<"$OUT" && { echo "FAIL: optional: annotated an error"; fail=$((fail + 1)); } || { echo "ok: optional: no annotation"; pass=$((pass + 1)); }
+grep -qx "found=false" "$tmpo/out" && { echo "ok: optional: found=false"; pass=$((pass + 1)); } || { echo "FAIL: optional: found=false"; fail=$((fail + 1)); }
+run '{"artifacts":[]}' '{"jobs":[{"name":"natives job","status":"completed","conclusion":"failure"}]}'
+check "optional: a failed producer ends the wait at once, quietly" 0 "$RC" "$OUT" "ended (failure) without uploading natives"
+run '{"artifacts":[{"name":"natives","digest":"sha256:0f1e"}]}' "$running"
+check "optional: a finalized artifact counts" 0 "$RC" "$OUT" "natives is in this run"
+grep -qx "found=true" "$tmpo/out" && { echo "ok: optional: found=true"; pass=$((pass + 1)); } || { echo "FAIL: optional: found=true"; fail=$((fail + 1)); }
+unset AWAIT_OPTIONAL GITHUB_OUTPUT; rm -rf "$tmpo"
+
 echo "await-artifact: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

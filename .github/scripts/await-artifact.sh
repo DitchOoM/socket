@@ -13,6 +13,11 @@
 #
 # An artifact counts once its upload is finalized, which is when it gets its digest: the listing shows it as soon as
 # the upload starts, and a download in that window answers "Artifact not found".
+#
+# AWAIT_TIMEOUT_SECONDS overrides the timeout in minutes (an optional wait is short).
+# AWAIT_OPTIONAL=1: the artifact is a shortcut, not an input. Nothing it ends with is an error (a timeout, or a producer that ended
+# without it, is a plain line and exit 0), the producer's state is read on every poll so a failed one is seen at once, and the
+# outcome is written to $GITHUB_OUTPUT as `found=true|false` for the caller to branch on.
 set -euo pipefail
 
 NAME="${1:?usage: await-artifact.sh <name> <producer> <timeout-minutes>}"
@@ -32,27 +37,32 @@ finalized() {
   case "$out" in '' | *[!0-9]*) out=0 ;; esac
   echo "$out"
 }
-deadline=$((SECONDS + TIMEOUT_MIN * 60))
+optional="${AWAIT_OPTIONAL:-}"
+# Ends the wait: <found> true|false, <message>. Optional waits never fail and never annotate.
+finish() {
+  [ -n "$optional" ] && [ -n "${GITHUB_OUTPUT:-}" ] && echo "found=$1" >>"$GITHUB_OUTPUT"
+  echo "$2"
+  [ "$1" = true ] || [ -n "$optional" ] || { echo "::error::$2"; exit 1; }
+  exit 0
+}
+deadline=$((SECONDS + ${AWAIT_TIMEOUT_SECONDS:-$((TIMEOUT_MIN * 60))}))
 polls=0
 while :; do
   if [ "$(finalized)" -gt 0 ]; then
-    echo "$NAME is in this run after ${SECONDS}s"
-    exit 0
+    finish true "$NAME is in this run after ${SECONDS}s"
   fi
   # Every fourth poll: has the producer finished without it?
-  if [ $((polls % 4)) -eq 0 ]; then
+  if [ -n "$optional" ] || [ $((polls % 4)) -eq 0 ]; then
     # A failed listing leaves $ended empty: the producer's state is unknown, so the wait goes on.
     ended=$(gh api --paginate "$run/jobs?per_page=100" \
       --jq ".jobs[] | select(.name | contains(\"$PRODUCER\")) | select(.status == \"completed\") | .conclusion" 2>/dev/null) || ended=""
     if [ -n "$ended" ]; then
-      [ "$(finalized)" -gt 0 ] && { echo "$NAME is in this run after ${SECONDS}s"; exit 0; }
-      echo "::error::$PRODUCER ended ($ended) without uploading $NAME"
-      exit 1
+      [ "$(finalized)" -gt 0 ] && finish true "$NAME is in this run after ${SECONDS}s"
+      finish false "$PRODUCER ended ($ended) without uploading $NAME"
     fi
   fi
   if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "::error::$NAME did not appear in this run within $TIMEOUT_MIN minutes"
-    exit 1
+    finish false "$NAME did not appear in this run within $TIMEOUT_MIN minutes"
   fi
   polls=$((polls + 1))
   sleep "$POLL_SECONDS"
