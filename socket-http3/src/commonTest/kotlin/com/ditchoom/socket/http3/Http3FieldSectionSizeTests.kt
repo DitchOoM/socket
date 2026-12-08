@@ -229,8 +229,8 @@ class Http3FieldSectionSizeTests {
                     },
                     Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, 200L),
                 )
-            val e =
-                assertNotNull(failure.takeIf { it.isCompleted }?.getCompleted(), "the oversized response was refused before it was sent")
+            assertTrue(failure.isCompleted, "the oversized response was refused before it was sent")
+            val e = failure.await()
             assertIs<Http3Violation.FieldSectionExceedsPeerLimit>(e.violation)
             assertTrue(peer.written.isNotEmpty(), "the smaller response that followed was sent")
         }
