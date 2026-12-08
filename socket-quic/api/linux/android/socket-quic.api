@@ -209,6 +209,10 @@ public final class com/ditchoom/socket/quic/DatagramReceiveKt {
 	public static final fun forEach (Lcom/ditchoom/socket/quic/QuicDatagramBatch;Lkotlin/jvm/functions/Function1;)V
 }
 
+public abstract interface class com/ditchoom/socket/quic/DatagramRoomWait {
+	public abstract fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/socket/quic/DatagramSend {
 }
 
@@ -671,7 +675,10 @@ public abstract interface class com/ditchoom/socket/quic/NotNow {
 }
 
 public final class com/ditchoom/socket/quic/NotNow$QueueFull : com/ditchoom/socket/quic/DatagramSend$NotSent, com/ditchoom/socket/quic/NotNow {
+	public fun <init> (Lcom/ditchoom/socket/quic/DatagramRoomWait;)V
 	public final fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun copy (Lcom/ditchoom/socket/quic/DatagramRoomWait;)Lcom/ditchoom/socket/quic/NotNow$QueueFull;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/NotNow$QueueFull;Lcom/ditchoom/socket/quic/DatagramRoomWait;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/NotNow$QueueFull;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

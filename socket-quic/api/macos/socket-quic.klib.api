@@ -111,6 +111,10 @@ final enum class com.ditchoom.socket.quic/UdpBatching : kotlin/Enum<com.ditchoom
     final fun values(): kotlin/Array<com.ditchoom.socket.quic/UdpBatching> // com.ditchoom.socket.quic/UdpBatching.values|values#static(){}[0]
 }
 
+abstract fun interface com.ditchoom.socket.quic/DatagramRoomWait { // com.ditchoom.socket.quic/DatagramRoomWait|null[0]
+    abstract suspend fun awaitRoom() // com.ditchoom.socket.quic/DatagramRoomWait.awaitRoom|awaitRoom(){}[0]
+}
+
 abstract fun interface com.ditchoom.socket.quic/ServerCertVerifier { // com.ditchoom.socket.quic/ServerCertVerifier|null[0]
     abstract suspend fun verify(com.ditchoom.socket.quic/PeerCertificateChain): com.ditchoom.socket.quic/ServerCertVerdict // com.ditchoom.socket.quic/ServerCertVerifier.verify|verify(com.ditchoom.socket.quic.PeerCertificateChain){}[0]
 }
@@ -1303,6 +1307,9 @@ sealed interface com.ditchoom.socket.quic/NeverThis { // com.ditchoom.socket.qui
 
 sealed interface com.ditchoom.socket.quic/NotNow { // com.ditchoom.socket.quic/NotNow|null[0]
     final class QueueFull : com.ditchoom.socket.quic/DatagramSend.NotSent, com.ditchoom.socket.quic/NotNow { // com.ditchoom.socket.quic/NotNow.QueueFull|null[0]
+        constructor <init>(com.ditchoom.socket.quic/DatagramRoomWait) // com.ditchoom.socket.quic/NotNow.QueueFull.<init>|<init>(com.ditchoom.socket.quic.DatagramRoomWait){}[0]
+
+        final fun copy(com.ditchoom.socket.quic/DatagramRoomWait = ...): com.ditchoom.socket.quic/NotNow.QueueFull // com.ditchoom.socket.quic/NotNow.QueueFull.copy|copy(com.ditchoom.socket.quic.DatagramRoomWait){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/NotNow.QueueFull.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/NotNow.QueueFull.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.quic/NotNow.QueueFull.toString|toString(){}[0]

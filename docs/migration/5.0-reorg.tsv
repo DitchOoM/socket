@@ -3,7 +3,6 @@ kind	old	new
 artifact	com.ditchoom:socket-quic-default	com.ditchoom:socket-quic
 artifact	com.ditchoom:socket-quic-quiche	com.ditchoom:socket-quic
 type	com.ditchoom.socket.quic.AlpnProtocol	com.ditchoom.socket.ApplicationProtocol
-type	com.ditchoom.socket.quic.DatagramRoomWait	internal
 type	com.ditchoom.socket.quic.FirstFlight	internal
 type	com.ditchoom.socket.quic.JniQuicheApi	internal
 type	com.ditchoom.socket.quic.LocalEndpointSupport	internal
@@ -74,4 +73,3 @@ member	com.ditchoom.socket.quic.trace.record	internal
 member	com.ditchoom.socket.quic.trace.recordOr	internal
 member	com.ditchoom.socket.quic.QuicNativeMemoryRequiredException.forBuffer	internal
 member	com.ditchoom.socket.quic.PeerCertificateSupport.Available.<init>	internal
-member	com.ditchoom.socket.quic.NotNow.QueueFull.<init>	internal

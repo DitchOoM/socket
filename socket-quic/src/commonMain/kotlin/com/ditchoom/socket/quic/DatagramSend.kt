@@ -25,7 +25,8 @@ sealed interface DatagramSend {
 }
 
 /** How a channel waits for room in its send queue; what [NotNow.QueueFull.awaitRoom] calls. */
-internal fun interface DatagramRoomWait {
+@InternalQuicApi
+fun interface DatagramRoomWait {
     suspend fun awaitRoom()
 }
 
