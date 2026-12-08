@@ -20,9 +20,8 @@ stripped iOS / +996 KB JS** (so the HTTP client costs +104 KB dex, +0.59 MB iOS,
 dex / +4.1 MB APK; h3 +1.17 MB dex. Alpha02's TCP row was +174.0 KB dex over coroutines: it has not grown. Units are bytes; "framework" is
 the `Probe` binary, "stripped" is after `strip -x`.
 
-Reading: the `quic` JS figure (788 KB) is smaller than `tcp` (765 KB) plus anything QUIC-specific because the JS probe's QUIC
-path is dead-code-eliminated down to the unsupported stub; the `http` JS row is the largest per module and the one the split
-(R8 dependency gate) is meant to move.
+Not explained here: the `quic` JS bundle (788 KB) is no larger than `tcp` (765 KB) plus a little, so the JS probe probably
+links only a stub of QUIC; this was not checked.
 
 ## Re-run
 
