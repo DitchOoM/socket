@@ -21,7 +21,8 @@ import kotlin.time.Duration
 
 /**
  * [ScopedReads]' turn, model checked: two readers and a closer. [Validate]: no two blocks ever ran at once, no buffer went
- * back twice or under a block, and once closed with no block running every buffer is back.
+ * back twice or under a block, once closed with no block running every buffer is back, and the blocks saw every byte once,
+ * in order, whether they read all of a chunk or left half of it.
  *
  * [TwoFlagsModel] is the control: "a block runs" and "closed" as two flags, so a close and a block's end can each see the
  * other and both give the buffer back. It MUST fail.
@@ -37,10 +38,10 @@ abstract class TurnModel {
     }
 
     @Operation
-    fun read() = readOne(keep = false)
+    fun read() = readOne(Use.All)
 
     @Operation
-    fun readKeeping() = readOne(keep = true)
+    fun readSome() = readOne(Use.Some)
 
     @Operation(nonParallelGroup = "closer")
     fun close() {
@@ -48,7 +49,10 @@ abstract class TurnModel {
         closed.set(true)
     }
 
-    protected abstract fun readOne(keep: Boolean)
+    /** How much of what it is lent a block reads. */
+    protected enum class Use { All, Some }
+
+    protected abstract fun readOne(use: Use)
 
     protected abstract fun closeLink()
 
@@ -74,9 +78,13 @@ class ScopedReadsModel : TurnModel() {
     private class Chunks : ChunkReads {
         val given = ConcurrentLinkedQueue<Chunk>()
 
+        private val sent = AtomicInteger()
+
         override fun now(): Any =
             BufferFactory.managed().allocate(2).also {
-                it.position(2)
+                val number = sent.getAndIncrement() * 2
+                it.writeByte(number.toByte())
+                it.writeByte((number + 1).toByte())
                 it.resetForRead()
                 given += Chunk(it)
             }
@@ -93,8 +101,9 @@ class ScopedReadsModel : TurnModel() {
     // Its own: the model checker rewinds each model between runs, and not the process's table.
     private val leases = LeaseTable(firstSlots = 4)
     private val reads = ScopedReads(chunks, leases)
+    private val seen = AtomicInteger()
 
-    override fun readOne(keep: Boolean) {
+    override fun readOne(use: Use) {
         val taken =
             try {
                 reads.takeNow(1)
@@ -104,7 +113,11 @@ class ScopedReadsModel : TurnModel() {
         if (taken is Failure) return
         block()
         if (!leases.isOpen(reads.lent.lease)) broken += "the block's bytes were taken back"
-        if (keep) reads.readKept() else reads.readDone()
+        val bytes = leases.bytes(reads.lent.lease)
+        do {
+            if (bytes.readByte().toInt() != seen.getAndIncrement()) broken += "a byte lost, repeated or out of order"
+        } while (use == Use.All && bytes.hasRemaining())
+        reads.readDone()
     }
 
     override fun closeLink() = reads.close()
@@ -122,11 +135,11 @@ class TwoFlagsModel : TurnModel() {
     @Volatile
     private var held = 0
 
-    override fun readOne(keep: Boolean) {
+    override fun readOne(use: Use) {
         if (ended.get() || !reading.compareAndSet(false, true)) return
         if (held == 0) held = ids.incrementAndGet().also { returns[it] = AtomicInteger() }
         block()
-        if (!keep) drop()
+        if (use == Use.All) drop()
         reading.set(false)
         if (ended.get()) drop()
     }
@@ -152,16 +165,16 @@ private fun turnOptions(): ModelCheckingOptions =
         .addCustomScenario {
             parallel {
                 thread {
-                    actor(TurnModel::readKeeping)
+                    actor(TurnModel::readSome)
                     actor(TurnModel::read)
                 }
-                thread { actor(TurnModel::readKeeping) }
+                thread { actor(TurnModel::readSome) }
                 thread { actor(TurnModel::close) }
             }
         }.addCustomScenario {
-            initial { actor(TurnModel::readKeeping) }
+            initial { actor(TurnModel::readSome) }
             parallel {
-                thread { actor(TurnModel::readKeeping) }
+                thread { actor(TurnModel::readSome) }
                 thread { actor(TurnModel::close) }
             }
         }

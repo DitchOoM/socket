@@ -14,51 +14,27 @@ import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 
 /**
- * Waits for the link's next bytes and runs [block] on them. They are lent: valid only while [block] runs, so [Lent.copy]
- * what must outlive it. Bytes [block] leaves unread are dropped; [readKeeping] keeps them. [policy] bounds the wait, never
- * [block], which may suspend; while it runs nothing more is read, and the peer is held back.
+ * Waits until the link has [atLeast] bytes and runs [block] on all it has, in one piece. They are lent: valid only while
+ * [block] runs, so [Lent.copy] what must outlive it. [policy] bounds the wait, never [block], which may suspend; while it
+ * runs nothing more is read, and the peer is held back.
  *
  * ```
- * val size = socket.read { it.readInt() }.orReturn { why -> return why }
+ * val size = socket.read(atLeast = 4) { it.readInt() }.orReturn { why -> return why }
  * ```
  *
- * With no bytes, the failure is the [End] the link's reads came to, or [com.ditchoom.outcome.DeadlinePassed], after which
- * the link can be read again.
+ * Bytes [block] leaves unread are the next read's, a block that throws included; [Lent.skip] drops them. A block that
+ * returns having read none runs again only once there are more, so it may wait for a whole message by leaving its part;
+ * when the link ends instead, it runs on them one last time, before the read that answers the [End].
+ *
+ * The failure is the [End] the link's reads came to, or [com.ditchoom.outcome.DeadlinePassed], after which the link can be
+ * read again. Bytes fewer than [atLeast] at the end stay for a read that asks for no more. The [End] is [End.Overrun], for
+ * good, once blocks have left 4 MiB and read none of it.
  *
  * @throws ReadInProgress when another read of this link, its block included, is running.
  */
 suspend inline fun <R> ByteIn.read(
     policy: ReadPolicy = readPolicy,
-    block: (Lent) -> R,
-): Outcome<R> {
-    contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    val reads = scopedReads
-    var taken = reads.takeNow(1)
-    if (reads.isNotNow(taken)) taken = reads.takeWaiting(policy, 1)
-    if (taken is Failure) return Outcome.failed(taken)
-    try {
-        return Outcome.ok(block(reads.lent))
-    } finally {
-        reads.readDone()
-    }
-}
-
-/**
- * [read], but the bytes [block] leaves unread are the next read's. [block] runs once the link has [atLeast] bytes in one
- * piece, so a parser that met part of a message leaves it and asks for more:
- *
- * ```
- * socket.readKeeping(atLeast = 4) { bytes -> bytes.readInt() }
- * ```
- *
- * When the link ends with fewer than [atLeast], the failure is that [End], and what is kept stays for a read that asks
- * for no more.
- *
- * @throws ReadInProgress when another read of this link, its block included, is running.
- */
-suspend inline fun <R> ByteIn.readKeeping(
     atLeast: Int = 1,
-    policy: ReadPolicy = readPolicy,
     block: (Lent) -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
@@ -68,8 +44,11 @@ suspend inline fun <R> ByteIn.readKeeping(
     if (taken is Failure) return Outcome.failed(taken)
     try {
         return Outcome.ok(block(reads.lent))
+    } catch (thrown: Throwable) {
+        reads.blockThrew()
+        throw thrown
     } finally {
-        reads.readKept()
+        reads.readDone()
     }
 }
 

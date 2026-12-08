@@ -4,8 +4,8 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 
 /**
- * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [readKeeping], [receive] and
- * [receiveEach]. A link has one reader at a time: a read started while another runs, its block included, throws
+ * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [receive] and [receiveEach].
+ * Bytes a read leaves are the next one's, whichever of these it is. A link has one reader at a time: a read started while another runs, its block included, throws
  * [ReadInProgress].
  */
 @OptIn(InternalSocketApi::class)

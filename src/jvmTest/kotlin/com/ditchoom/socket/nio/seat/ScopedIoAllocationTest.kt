@@ -15,7 +15,6 @@ import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.TextCodec
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.read
-import com.ditchoom.socket.readKeeping
 import com.ditchoom.socket.receive
 import com.ditchoom.socket.send
 import kotlinx.coroutines.runBlocking
@@ -83,20 +82,26 @@ class ScopedIoAllocationTest {
             val fill = ByteBuffer.allocateDirect(OPS * MESSAGE)
             val rounds =
                 leastPerRound({ peer.fill(fill) }) {
-                    repeat(OPS) { link.read { check(it.remaining == MESSAGE) }.fold({ }, { error("$it") }) }
+                    repeat(OPS) {
+                        link
+                            .read {
+                                check(it.remaining == MESSAGE)
+                                it.skip()
+                            }.fold({ }, { error("$it") })
+                    }
                 }
             nothing("read", rounds)
         }
 
     @Test
-    fun aKeepingReadOfBytesThatAreThereAllocatesNothing() =
+    fun aReadOfWhatTheLastOneLeftThatAreThereAllocatesNothing() =
         withLink { link, peer ->
             val fill = ByteBuffer.allocateDirect(OPS * MESSAGE)
             val rounds =
                 leastPerRound({ peer.fill(fill) }) {
-                    repeat(OPS * 2) { link.readKeeping { it.skip(MESSAGE / 2) }.fold({ }, { error("$it") }) }
+                    repeat(OPS * 2) { link.read { it.skip(MESSAGE / 2) }.fold({ }, { error("$it") }) }
                 }
-            nothing("keeping read", rounds)
+            nothing("read of part", rounds)
         }
 
     @Test

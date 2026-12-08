@@ -48,20 +48,22 @@ class ScopedReadsTests {
         }
 
     @Test
-    fun aReadDropsWhatItsBlockLeftAndAKeepingOneDoesNot() =
+    fun whatABlockLeavesIsTheNextReadsInTheSameBufferAndWhatItSkipsIsGone() =
         runTest {
-            chunks.send("abc")
-            chunks.send("def")
+            chunks.send("abcdef")
             assertEquals('a'.code.toByte(), link.read { it.readByte() }.value())
-            assertEquals("d", link.readKeeping { it.readString(1) }.value())
-            assertEquals("ef", link.read { it.readString() }.value())
+            assertTrue(chunks.back.isEmpty(), "the kept bytes were copied")
+            link.read { it.skip(2) }.value()
+            assertEquals("d", link.read { it.readString(1) }.value())
+            assertEquals(1, chunks.given.size)
+            link.read { it.skip() }.value()
             everyChunkWentBackOnce()
         }
 
     @Test
-    fun aKeepingReadWaitsForAsManyBytesAsItAsksInOnePiece() =
+    fun aReadWaitsForAsManyBytesAsItAsksInOnePiece() =
         runTest {
-            val read = async { link.readKeeping(atLeast = 5) { it.readString(5) } }
+            val read = async { link.read(atLeast = 5) { it.readString(5) } }
             for (part in listOf("ab", "c", "defg")) {
                 delay(1)
                 chunks.send(part)
@@ -75,7 +77,11 @@ class ScopedReadsTests {
         runTest {
             chunks.send("abc")
             var kept = Lent(0)
-            link.read { kept = it }.value()
+            link
+                .read {
+                    kept = it
+                    it.skip()
+                }.value()
             assertFailsWith<LentAfterScope> { kept.readByte() }
             assertFailsWith<LentAfterScope> { kept.remaining }
             assertFailsWith<LentAfterScope> { kept.copy() }
@@ -88,7 +94,11 @@ class ScopedReadsTests {
             chunks.send("abc")
             chunks.send("def")
             var kept = Lent(0)
-            link.read { kept = it }.value()
+            link
+                .read {
+                    kept = it
+                    it.skip()
+                }.value()
             link
                 .read { now ->
                     assertFailsWith<LentAfterScope> { kept.readByte() }
@@ -155,36 +165,51 @@ class ScopedReadsTests {
         }
 
     @Test
-    fun aBlockCancelledWhileItRunsGivesItsBufferBackAndTheNextReadReads() =
+    fun aBlockCancelledBeforeItReadsLeavesItsBytesToTheNextReadAtOnce() =
         runTest {
             chunks.send("abc")
             val reader = launch(start = CoroutineStart.UNDISPATCHED) { link.read { awaitCancellation() } }
             reader.cancel()
             reader.join()
+            assertEquals("abc", link.read { it.readString() }.value())
             everyChunkWentBackOnce()
-            chunks.send("def")
-            assertEquals("def", link.read { it.readString() }.value())
+        }
+
+    @Test
+    fun aWaitCancelledJustAsItsBytesComeLosesNone() =
+        runTest {
+            val reader = launch(start = CoroutineStart.UNDISPATCHED) { link.read { error("cancelled") } }
+            chunks.send("abc")
+            reader.cancel()
+            reader.join()
+            assertEquals("abc", link.read { it.readString() }.value())
+            everyChunkWentBackOnce()
         }
 
     @Test
     fun aWaitThatIsCancelledLosesNoByteAndTheNextReadReads() =
         runTest {
             chunks.send("ab")
-            val reader = launch(start = CoroutineStart.UNDISPATCHED) { link.readKeeping(atLeast = 3) { } }
+            val reader = launch(start = CoroutineStart.UNDISPATCHED) { link.read(atLeast = 3) { } }
             reader.cancel()
             reader.join()
             chunks.send("c")
-            assertEquals("abc", link.readKeeping(atLeast = 3) { it.readString() }.value())
+            assertEquals("abc", link.read(atLeast = 3) { it.readString() }.value())
         }
 
     @Test
-    fun aBlockThatThrowsGivesItsBufferBackAndTheLinkReadsOn() =
+    fun aBlockThatThrowsLeavesWhatItDidNotReadToTheNextReadAtOnce() =
         runTest {
             chunks.send("abc")
             assertFailsWith<RefusedText> { link.read { throw RefusedText() } }
+            assertFailsWith<RefusedText> {
+                link.read {
+                    it.readByte()
+                    throw RefusedText()
+                }
+            }
+            assertEquals("bc", link.read { it.readString() }.value())
             everyChunkWentBackOnce()
-            chunks.send("def")
-            assertEquals("def", link.read { it.readString() }.value())
         }
 
     @Test
@@ -205,9 +230,9 @@ class ScopedReadsTests {
         runTest {
             chunks.send("ab")
             val bounded = ReadPolicy.Bounded(1.seconds)
-            assertIs<DeadlinePassed>(link.readKeeping(atLeast = 3, policy = bounded) { }.failure())
+            assertIs<DeadlinePassed>(link.read(atLeast = 3, policy = bounded) { }.failure())
             chunks.send("c")
-            assertEquals("abc", link.readKeeping(atLeast = 3, policy = bounded) { it.readString() }.value())
+            assertEquals("abc", link.read(atLeast = 3, policy = bounded) { it.readString() }.value())
         }
 
     @Test
@@ -215,7 +240,7 @@ class ScopedReadsTests {
         runTest {
             chunks.send("abc")
             link
-                .readKeeping {
+                .read {
                     link.scopedReads.close()
                     assertTrue(chunks.back.isEmpty(), "the buffer went back under the block")
                     assertEquals("a", it.readString(1))
@@ -228,7 +253,7 @@ class ScopedReadsTests {
     fun aCloseTakesKeptBytesBackOnce() =
         runTest {
             chunks.send("abc")
-            link.readKeeping { it.readByte() }.value()
+            link.read { it.readByte() }.value()
             link.scopedReads.close()
             link.scopedReads.close()
             everyChunkWentBackOnce()
@@ -239,7 +264,7 @@ class ScopedReadsTests {
     fun theOwnedReadAnswersKeptBytesFirst() =
         runTest {
             chunks.send("abc")
-            link.readKeeping { it.readByte() }.value()
+            link.read { it.readByte() }.value()
             val kept = assertIs<ReadResult.Data>(link.scopedReads.owned { ReadResult.End })
             assertEquals("bc", kept.buffer.readString(2))
             assertEquals(ReadResult.End, link.scopedReads.owned { ReadResult.End })
