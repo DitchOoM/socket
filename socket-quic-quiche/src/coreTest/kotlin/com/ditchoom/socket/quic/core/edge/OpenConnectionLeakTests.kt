@@ -22,7 +22,8 @@ class OpenConnectionLeakTests {
      * counts its receiving direction as open and keeps the stream until the connection's block ends.
      */
     @Test
-    @Ignore("Real finding: PlainStreams keeps a stream whose receive never answered an End until the block ends; unignore when fixed")
+    // Ignored: a real finding. PlainStreams keeps a stream whose receive never answered an End until the block ends.
+    @Ignore
     fun aStreamTakenByOneReadIsNotKeptByTheConnectionsPlainList() = runOpen(OpenEndings.oneRead(), each = 100)
 
     @Test
@@ -77,12 +78,14 @@ class OpenConnectionLeakTests {
 
     /** A stream we stopped reading after finishing it is over both ways, but its receiving direction never answered an end. */
     @Test
-    @Ignore("Real finding: PlainStreams keeps a stream whose receive never answered an End until the block ends; unignore when fixed")
+    // Ignored: a real finding. PlainStreams keeps a stream whose receive never answered an End until the block ends.
+    @Ignore
     fun aStreamWeStoppedReadingIsNotKeptByTheConnectionsPlainList() = runOpen(OpenEndings.ourStop(), each = 100)
 
     /** A stream opened, finished and stopped without a byte of use is over both ways, and listed all the same. */
     @Test
-    @Ignore("Real finding: PlainStreams keeps a stream whose receive never answered an End until the block ends; unignore when fixed")
+    // Ignored: a real finding. PlainStreams keeps a stream whose receive never answered an End until the block ends.
+    @Ignore
     fun aStreamOpenedAndNeverUsedIsNotKeptByTheConnectionsPlainList() = runOpen(OpenEndings.neverUsedAborted(), each = 100)
 
     /**

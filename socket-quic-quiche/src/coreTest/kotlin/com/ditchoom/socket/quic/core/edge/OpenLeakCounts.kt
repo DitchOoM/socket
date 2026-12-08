@@ -188,7 +188,8 @@ internal fun OpenHeld.grewFrom(earlier: OpenHeld): String? {
     if (parked > earlier.parked) grown += "parked $parked > ${earlier.parked}"
     if (reads > earlier.reads) grown += "readBuffers $reads > ${earlier.reads}"
     if (chunks > earlier.chunks) grown += "sendChunks $chunks > ${earlier.chunks}"
-    if (other > earlier.other) grown += "otherBuffers $other > ${earlier.other}"
+    // Buffers of no stream (a path probe, a token) come and go by one or two; a leak per stream is a thousand.
+    if (other > earlier.other + 2) grown += "otherBuffers $other > ${earlier.other} + 2"
     return if (grown.isEmpty()) null else grown.joinToString(", ")
 }
 
