@@ -9829,6 +9829,15 @@ afterEvaluate {
     }
 }
 
+// The Android unit tests run on the host JVM, which cannot load Android's libquiche. These connect, so they run
+// in jvmTest only.
+tasks.matching { it.name == "testDebugUnitTest" || it.name == "testReleaseUnitTest" }.configureEach {
+    (this as Test).exclude(
+        listOf("QuicIntegrationTests", "QuicHarnessIntegrationTests", "QuicPublicEndpointInteropTests")
+            .map { "com/ditchoom/socket/quic/$it.class" },
+    )
+}
+
 // Enable FFM native access for JVM tests (quiche uses Panama on JDK 21+)
 // --add-opens needed for JNI fallback path (direct ByteBuffer address access)
 tasks.withType<Test> {
