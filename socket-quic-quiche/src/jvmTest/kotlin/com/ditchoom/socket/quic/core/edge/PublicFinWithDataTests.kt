@@ -63,7 +63,7 @@ class PublicFinWithDataTests {
                     withCoreServer(onConnection = { core ->
                         core.public().handleStreams { incoming ->
                             val stream = incoming as QuicStream
-                            stream.receive.readEach { }
+                            stream.receive.seam.readEach { }
                             stream.send.finish()
                         }
                     }) { server ->
@@ -78,8 +78,8 @@ class PublicFinWithDataTests {
                         repeat(REQUESTS) {
                             val stream = client.openStream().getOrElse { fail("not opened: $it") }
                             request.position(0)
-                            if (stream.send.write(request, SendEnd.Finish) !== StreamWrite.Written) fail("request $it was not written")
-                            stream.receive.readEach { }
+                            if (stream.send.seam.write(request, SendEnd.Finish) !== StreamWrite.Written) fail("request $it was not written")
+                            stream.receive.seam.readEach { }
                         }
                         val alone = offers.filter { it.fin && it.bytes == 0 }
                         val withBytes = offers.filter { it.fin && it.bytes > 0 }

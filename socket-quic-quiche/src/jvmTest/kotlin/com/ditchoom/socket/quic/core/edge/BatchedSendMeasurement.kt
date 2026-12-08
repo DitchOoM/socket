@@ -114,7 +114,7 @@ class BatchedSendMeasurement {
             suspend fun serve(incoming: QuicIncomingStream) {
                 val (send, receive) = incoming as QuicStream
                 var bytes = 0L
-                receive.readEach { buffer ->
+                receive.seam.readEach { buffer ->
                     bytes += buffer.remaining()
                     buffer.position(buffer.limit())
                 }
@@ -178,11 +178,11 @@ class BatchedSendMeasurement {
                                             "download, server $mode",
                                             run = {
                                                 val (send, receive) = connection.openStream().getOrElse { fail("no stream: $it") }
-                                                send.trySend(REQUEST, Bytes)
+                                                send.seam.tryWriteValue(REQUEST, Bytes)
                                                 send.finish()
                                                 var got = 0L
                                                 withTimeout(120.seconds) {
-                                                    receive.readEach { buffer ->
+                                                    receive.seam.readEach { buffer ->
                                                         got += buffer.remaining()
                                                         buffer.position(buffer.limit())
                                                     }
@@ -266,7 +266,7 @@ class BatchedSendMeasurement {
     ) {
         var i = 0
         while (i < count) {
-            when (val sent = send.trySend(PAYLOAD, Bytes)) {
+            when (val sent = send.seam.tryWriteValue(PAYLOAD, Bytes)) {
                 StreamSend.Sent -> i++
                 is NotNow.WindowFull -> sent.awaitRoom()
                 else -> fail("not sent: $sent")

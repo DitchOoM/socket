@@ -272,7 +272,7 @@ internal suspend fun serveInteropConnection(
         when (incoming) {
             is QuicStream -> serveRequest(connection, incoming, www)
             // hq-interop sends nothing on a unidirectional stream; one is read to its end and dropped.
-            is QuicReceiveStream -> incoming.readEach { }
+            is QuicReceiveStream -> incoming.seam.readEach { }
         }
     }
 }
@@ -289,7 +289,7 @@ private suspend fun serveRequest(
     receive.markReplaySafe()
     val request = StringBuilder()
     while (!request.contains('\n')) {
-        val read = receive.read { bytes -> request.append(bytes.readString(bytes.remaining(), Charset.UTF8)) }
+        val read = receive.seam.read { bytes -> request.append(bytes.readString(bytes.remaining(), Charset.UTF8)) }
         if (read.fold({ false }, { true })) break
     }
     val path =
@@ -332,7 +332,7 @@ private suspend fun sendFile(
     val buf = connection.bufferFactory.allocate(chunk)
     try {
         var left = file.length()
-        if (left == 0L) return send.finish()
+        if (left == 0L) return send.seam.writeEnd()
         file.inputStream().use { input ->
             val bytes = ByteArray(chunk)
             while (left > 0) {
@@ -346,9 +346,9 @@ private suspend fun sendFile(
                     if (left >
                         0
                     ) {
-                        send.write(buf, policy = WritePolicy.UntilClosed)
+                        send.seam.write(buf, policy = WritePolicy.UntilClosed)
                     } else {
-                        send.write(buf, SendEnd.Finish, WritePolicy.UntilClosed)
+                        send.seam.write(buf, SendEnd.Finish, WritePolicy.UntilClosed)
                     }
                 if (written !is StreamWrite.Written) return written
             }

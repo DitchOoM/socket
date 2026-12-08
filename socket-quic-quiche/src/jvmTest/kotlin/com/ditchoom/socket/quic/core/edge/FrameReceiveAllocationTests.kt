@@ -9,11 +9,12 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
-import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.sendRuleOfThisRuntime
@@ -23,8 +24,9 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
-import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.receive
+import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -118,7 +120,7 @@ class FrameReceiveAllocationTests {
                     connection.public().handleStreams { incoming ->
                         val (send, receive) = incoming as QuicStream
                         while (true) {
-                            val tick = receive.receive(TickCodec, BOUND).getOrElse { break }
+                            val tick = receive.receive(TickCodec, BOUND) { tick: Tick -> tick }.getOrElse { break }
                             send.send(tick, TickCodec)
                         }
                         send.finish()
@@ -190,8 +192,12 @@ class FrameReceiveAllocationTests {
         receive: QuicReceiveStream,
         batch: Int,
     ) {
-        for (i in 0 until batch) check(send.send(Tick(i.toLong()), TickCodec) === StreamWrite.Written)
-        for (i in 0 until batch) check(receive.receive(TickCodec, BOUND).getOrElse { error("no echo: $it") }.n == i.toLong())
+        for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { error("not sent: $it") }
+        for (i in 0 until batch) {
+            check(
+                receive.receive(TickCodec, BOUND) { tick: Tick -> tick }.getOrElse { error("no echo: $it") }.n == i.toLong(),
+            )
+        }
     }
 
     /** What encoding, sizing and decoding one message allocates when nothing carries it anywhere. */

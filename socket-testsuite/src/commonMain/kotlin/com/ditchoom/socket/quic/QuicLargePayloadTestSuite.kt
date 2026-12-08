@@ -167,7 +167,7 @@ abstract class QuicLargePayloadTestSuite {
                                         connection
                                             .openSendStream { send ->
                                                 send.writeAllPattern(perStreamBytes, writePath, progress)
-                                                assertIs<StreamWrite.Written>(send.finish(), "the stream's FIN")
+                                                assertIs<StreamWrite.Written>(send.seam.writeEnd(), "the stream's FIN")
                                             }.orFail()
                                     }
                                 }.awaitAll()
@@ -202,7 +202,7 @@ abstract class QuicLargePayloadTestSuite {
         var offset = 0L
         var ok = true
         val end =
-            readEach { chunk ->
+            seam.readEach { chunk ->
                 val bytes = chunk.remaining()
                 repeat(bytes) {
                     if (chunk.readByte() != ((offset % 251).toByte())) ok = false
@@ -225,7 +225,7 @@ abstract class QuicLargePayloadTestSuite {
             when (writePath) {
                 WritePath.Manual -> sendAll(buf, progress)
                 WritePath.Production -> {
-                    assertIs<StreamWrite.Written>(write(buf, policy = WritePolicy.Bounded(15.seconds)))
+                    assertIs<StreamWrite.Written>(seam.write(buf, policy = WritePolicy.Bounded(15.seconds)))
                     progress.clientWrote(total)
                 }
             }
@@ -249,7 +249,7 @@ abstract class QuicLargePayloadTestSuite {
             val piece = minOf(SEND_PIECE, total - at)
             buf.setLimit(at + piece)
             buf.position(at)
-            when (val sent = trySend(buf)) {
+            when (val sent = seam.tryWriteValue(buf)) {
                 StreamSend.Sent -> {
                     at += piece
                     progress.clientWrote(piece)

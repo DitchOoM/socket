@@ -213,11 +213,16 @@ class HandlerShapeAllocationTests {
 
         private suspend fun echo(stream: QuicStream) {
             payload.position(0)
-            if (stream.send.write(payload) !== StreamWrite.Written) fail("the echo's write was not written")
+            if (stream.send.seam.write(payload) !== StreamWrite.Written) fail("the echo's write was not written")
             when (shape) {
                 is Shape.Suspend -> {
                     var got = 0
-                    while (got < ECHO) got += stream.receive.read { it.remaining() }.getOrElse { fail("the echo ended: $it") }
+                    while (got < ECHO) {
+                        got +=
+                            stream.receive.seam
+                                .read { it.remaining() }
+                                .getOrElse { fail("the echo ended: $it") }
+                    }
                 }
                 is Shape.Registered -> signal.await()
             }
@@ -227,9 +232,9 @@ class HandlerShapeAllocationTests {
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             val before = stats()
             val count = ReadCount(WarmCount(WARM_READS * CHUNK) { snapshot() })
-            if (stream.send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("not written")
+            if (stream.send.seam.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("not written")
             when (shape) {
-                is Shape.Suspend -> stream.receive.readEach { count.onData(it) }
+                is Shape.Suspend -> stream.receive.seam.readEach { count.onData(it) }
                 is Shape.Registered -> register(stream, count).awaitEnd()
             }
             // Bytes and hand-offs are counted past the warm-up reads; the wire over the whole transfer.
@@ -249,11 +254,11 @@ class HandlerShapeAllocationTests {
             payload.position(0)
             when (shape) {
                 is Shape.Suspend -> {
-                    if (stream.send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("not written")
+                    if (stream.send.seam.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("not written")
                     var got = 0
                     while (true) {
                         got +=
-                            stream.receive.read { it.remaining() }.getOrElse { end ->
+                            stream.receive.seam.read { it.remaining() }.getOrElse { end ->
                                 if (end !== ScopedRead.End.PeerFinished || got != ECHO) fail("the echo ended after $got B: $end")
                                 return
                             }
@@ -261,7 +266,7 @@ class HandlerShapeAllocationTests {
                 }
                 is Shape.Registered -> {
                     val reader = register(stream, EchoCount(Int.MAX_VALUE, signal))
-                    if (stream.send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("not written")
+                    if (stream.send.seam.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("not written")
                     reader.awaitEnd()
                 }
             }
@@ -545,15 +550,15 @@ class HandlerShapeAllocationTests {
                     when (incoming) {
                         is QuicStream -> {
                             var upload = UploadMode.Unknown
-                            incoming.receive.readEach { bytes ->
+                            incoming.receive.seam.readEach { bytes ->
                                 reads.incrementAndGet()
                                 if (upload == UploadMode.Unknown) {
                                     upload = if (bytes.get(bytes.position()) == UPLOAD) UploadMode.Yes else UploadMode.No
                                 }
-                                if (upload == UploadMode.No) incoming.send.write(bytes)
+                                if (upload == UploadMode.No) incoming.send.seam.write(bytes)
                             }
                         }
-                        is QuicReceiveStream -> incoming.readEach { }
+                        is QuicReceiveStream -> incoming.seam.readEach { }
                     }
                 }
                 when (counting) {
@@ -578,9 +583,14 @@ class HandlerShapeAllocationTests {
 
             suspend fun echo() {
                 payload.position(0)
-                stream.send.write(payload)
+                stream.send.seam.write(payload)
                 var got = 0
-                while (got < ECHO) got += stream.receive.read { it.remaining() }.getOrElse { fail("the echo ended: $it") }
+                while (got < ECHO) {
+                    got +=
+                        stream.receive.seam
+                            .read { it.remaining() }
+                            .getOrElse { fail("the echo ended: $it") }
+                }
             }
             repeat(ECHO_WARM_UP) { echo() }
             var before = stats()
@@ -590,27 +600,31 @@ class HandlerShapeAllocationTests {
             stream.send.finish()
 
             val upload = connection.openStream().getOrElse { fail("not opened: $it") }
-            upload.send.write(byteOf(UPLOAD))
+            upload.send.seam.write(byteOf(UPLOAD))
             repeat(WARM_READS.toInt()) {
                 chunk.position(0)
-                upload.send.write(chunk)
+                upload.send.seam.write(chunk)
             }
             before = stats()
             from = snapshot()
             val readsFrom = reads.get()
             repeat(CHUNKS - WARM_READS.toInt()) {
                 chunk.position(0)
-                upload.send.write(chunk)
+                upload.send.seam.write(chunk)
             }
             upload.send.finish()
-            upload.receive.read { Unit }
+            upload.receive.seam.read { Unit }
             rows += from.row("$row | 16 MiB one way", before, stats(), reads.get() - readsFrom)
 
             suspend fun one() {
                 val s = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
-                s.send.write(payload, SendEnd.Finish)
-                while (true) s.receive.read { it.remaining() }.getOrElse { return }
+                s.send.seam.write(payload, SendEnd.Finish)
+                while (true) {
+                    s.receive.seam
+                        .read { it.remaining() }
+                        .getOrElse { return }
+                }
             }
             repeat(NEW_WARM_UP) { one() }
             before = stats()

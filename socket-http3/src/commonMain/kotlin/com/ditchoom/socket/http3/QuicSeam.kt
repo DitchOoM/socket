@@ -185,14 +185,14 @@ internal class H3Stream private constructor(
         deadline: Duration,
     ): NextFrame<T> =
         when (receiving) {
-            is Receiving.From -> receiving.stream.receiveNext(decoder, framing, maxFrameBytes, readPolicyFor(deadline))
+            is Receiving.From -> receiving.stream.seam.receiveNext(decoder, framing, maxFrameBytes, readPolicyFor(deadline))
             Receiving.Absent -> ScopedRead.End.PeerFinished
         }
 
     /** The frame [receiveNext] answered is read; the stream keeps the bytes after it. */
     fun receiveDone() {
         when (receiving) {
-            is Receiving.From -> receiving.stream.receiveDone()
+            is Receiving.From -> receiving.stream.seam.receiveDone()
             Receiving.Absent -> Unit
         }
     }
@@ -206,14 +206,14 @@ internal class H3Stream private constructor(
         deadline: Duration,
     ): Any =
         when (receiving) {
-            is Receiving.From -> receiving.stream.readNextKeeping(readPolicyFor(deadline), atLeast)
+            is Receiving.From -> receiving.stream.seam.readNextKeeping(readPolicyFor(deadline), atLeast)
             Receiving.Absent -> ScopedRead.End.PeerFinished
         }
 
     /** Gives back [bytes] [readNextKeeping] lent; what is left after their position is the start of the next read. */
     fun readKept(bytes: ReadBuffer) {
         when (receiving) {
-            is Receiving.From -> receiving.stream.readKept(bytes)
+            is Receiving.From -> receiving.stream.seam.readKept(bytes)
             Receiving.Absent -> Unit
         }
     }
@@ -287,10 +287,10 @@ internal class H3Stream private constructor(
     ) {
         val send = sender()
         when (end) {
-            SendEnd.More -> written(send.send(value, encoder, end, writePolicy))
+            SendEnd.More -> written(send.seam.writeValue(value, encoder, end, writePolicy))
             SendEnd.Finish -> {
                 sendSide.store(LEFT)
-                val outcome = send.send(value, encoder, end, writePolicy)
+                val outcome = send.seam.writeValue(value, encoder, end, writePolicy)
                 when (outcome) {
                     // Neither ends the direction: no FIN left, so it stays open, as a refused finish leaves it.
                     is NotNow, is NeverThis -> sendSide.store(OPEN)
@@ -304,7 +304,7 @@ internal class H3Stream private constructor(
     /** Finishes this direction: the peer reads everything sent, then the end. A finish the peer refused is moot. */
     suspend fun finish() {
         when (sending) {
-            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.finish())
+            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) finished(sending.stream.seam.writeEnd())
             Sending.Absent -> Unit
         }
     }

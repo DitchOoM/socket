@@ -21,6 +21,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.allocation.Rig
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicByteStream
@@ -28,7 +30,6 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
-import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
@@ -36,7 +37,8 @@ import com.ditchoom.socket.quic.core.udp.heapIntoOf
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.receive
+import com.ditchoom.socket.receive
+import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -220,7 +222,7 @@ class CoreAllocationGates {
         connection.public().handleStreams { incoming ->
             val (send, receive) = incoming as QuicStream
             while (true) {
-                val tick = receive.receive(TickCodec, FRAME_BOUND).getOrElse { break }
+                val tick = receive.receive(TickCodec, FRAME_BOUND) { tick: Tick -> tick }.getOrElse { break }
                 send.send(tick, TickCodec)
             }
             send.finish()
@@ -307,7 +309,7 @@ private suspend fun valueSend(
     stream: QuicStream,
     source: PlatformBuffer,
 ) {
-    if (stream.send.send(source, WholeBuffer) !== StreamWrite.Written) fail("not sent")
+    stream.send.send(source, WholeBuffer).orReturn { fail("not sent: $it") }
 }
 
 /** A buffer's bytes from zero to its limit, its size stated. */
@@ -347,8 +349,14 @@ private suspend fun frameEcho(
     receive: QuicReceiveStream,
     batch: Int,
 ) {
-    for (i in 0 until batch) if (send.send(Tick(i.toLong()), TickCodec) !== StreamWrite.Written) fail("not sent")
-    for (i in 0 until batch) if (receive.receive(TickCodec, FRAME_BOUND).getOrElse { fail("no echo: $it") }.n != i.toLong()) fail("echo $i")
+    for (i in 0 until batch) send.send(Tick(i.toLong()), TickCodec).orReturn { fail("not sent: $it") }
+    for (i in 0 until batch) {
+        if (receive.receive(TickCodec, FRAME_BOUND) { tick: Tick -> tick }.getOrElse { fail("no echo: $it") }.n !=
+            i.toLong()
+        ) {
+            fail("echo $i")
+        }
+    }
 }
 
 /** The most a frame may be: far above the 12 B a [Tick] takes. */

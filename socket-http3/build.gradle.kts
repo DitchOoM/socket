@@ -116,6 +116,8 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        // HTTP/3 and WebTransport read and write streams through the QUIC stream seam.
+        all { languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi") }
         commonMain.dependencies {
             api(project(":socket-quic"))
             // The connectQuic/serveQuic entrypoints that WithHttp3* call live in

@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
@@ -68,6 +69,7 @@ class CoreKeepingReadTests {
             assertSame<Any>(
                 ScopedRead.DeadlinePassed,
                 receive
+                    .seam
                     .readKeeping(
                         ReadPolicy.Bounded(SHORT),
                         ReadAtLeast.moreThan(3),
@@ -96,6 +98,7 @@ class CoreKeepingReadTests {
             var end: ScopedRead.NoData = ScopedRead.DeadlinePassed
             while (parsed < FRAMES) {
                 receive
+                    .seam
                     .readKeeping(atLeast = need) { lent ->
                         need = ReadAtLeast.moreThan(lent.remaining())
                         while (lent.remaining() >= HEADER) {
@@ -113,7 +116,7 @@ class CoreKeepingReadTests {
                         }
                     }.getOrElse { throw AssertionError("the stream ended after $parsed frames: $it") }
             }
-            end = receive.readKeeping { fail("bytes after the last frame: ${it.remaining()}") }.fold({ end }, { it })
+            end = receive.seam.readKeeping { fail("bytes after the last frame: ${it.remaining()}") }.fold({ end }, { it })
             assertSame(ScopedRead.End.PeerFinished, end)
         }
 
@@ -126,12 +129,12 @@ class CoreKeepingReadTests {
             // Four are kept and no more will come: a read that needs five is told the end, and the four stay.
             assertSame<Any>(
                 ScopedRead.End.PeerFinished,
-                receive.readKeeping(atLeast = ReadAtLeast.of(5)) { fail("fewer than it needs") }.fold({ it }, { it }),
+                receive.seam.readKeeping(atLeast = ReadAtLeast.of(5)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             assertContentEquals(count(2, 3), receive.keeping { it.take(1) })
             assertContentEquals(count(3, 6), receive.keeping { it.takeAll() })
             repeat(2) {
-                assertSame<Any>(ScopedRead.End.PeerFinished, receive.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
+                assertSame<Any>(ScopedRead.End.PeerFinished, receive.seam.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
             }
         }
 
@@ -140,7 +143,7 @@ class CoreKeepingReadTests {
         scripted { cue, receive ->
             cue.send(Send.Bytes(0, 10))
             assertContentEquals(count(0, 4), receive.keeping(ReadAtLeast.of(10)) { it.take(4) })
-            assertContentEquals(count(4, 6), receive.read { it.take(2) }.getOrElse { throw AssertionError("no bytes: $it") })
+            assertContentEquals(count(4, 6), receive.seam.read { it.take(2) }.getOrElse { throw AssertionError("no bytes: $it") })
             cue.send(Send.Bytes(10, 12))
             // The dropping read left four; they are gone, and the next bytes are the ones sent after.
             assertContentEquals(count(10, 12), receive.keeping(ReadAtLeast.of(2)) { it.takeAll() })
@@ -155,7 +158,7 @@ class CoreKeepingReadTests {
             assertSame(StreamReceive.Receiving, receive.receive(rest))
             cue.send(Send.Bytes(10, 15))
             cue.send(Send.Finish)
-            assertSame<ScopedRead.End>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
+            assertSame<End>(End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
             assertContentEquals(count(3, 15), rest.bytes())
         }
 
@@ -168,11 +171,11 @@ class CoreKeepingReadTests {
             // The read that needs more than the stream will have meets its end, so the receiver comes after the FIN was read.
             assertSame<Any>(
                 ScopedRead.End.PeerFinished,
-                receive.readKeeping(atLeast = ReadAtLeast.of(8)) { fail("fewer than it needs") }.fold({ it }, { it }),
+                receive.seam.readKeeping(atLeast = ReadAtLeast.of(8)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
             val rest = Collect()
             assertSame(StreamReceive.Receiving, receive.receive(rest))
-            assertSame<ScopedRead.End>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
+            assertSame<End>(End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
             assertContentEquals(count(3, 10), rest.bytes())
         }
 
@@ -182,6 +185,7 @@ class CoreKeepingReadTests {
             cue.send(Send.Bytes(0, 10))
             val refused =
                 receive
+                    .seam
                     .readKeeping(atLeast = ReadAtLeast.of(10)) {
                         it.take(3)
                         receive.receive(Collect())
@@ -199,11 +203,11 @@ class CoreKeepingReadTests {
             withTimeout(WAIT) { client.state.first { it is ConnectionPhase.Closed } }
             // Twelve are kept: a read that needs more is told the connection ended, and they stay.
             assertIs<ScopedRead.End.ConnectionEnded>(
-                receive.readKeeping(atLeast = ReadAtLeast.of(13)) { fail("fewer than it needs") }.fold({ it }, { it }),
+                receive.seam.readKeeping(atLeast = ReadAtLeast.of(13)) { fail("fewer than it needs") }.fold({ it }, { it }),
             )
-            assertContentEquals(count(3, 5), receive.readKeeping { it.take(2) }.getOrElse { fail("the kept bytes are gone: $it") })
-            assertContentEquals(count(5, 15), receive.readKeeping { it.takeAll() }.getOrElse { fail("the rest is gone: $it") })
-            assertIs<ScopedRead.End.ConnectionEnded>(receive.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
+            assertContentEquals(count(3, 5), receive.seam.readKeeping { it.take(2) }.getOrElse { fail("the kept bytes are gone: $it") })
+            assertContentEquals(count(5, 15), receive.seam.readKeeping { it.takeAll() }.getOrElse { fail("the rest is gone: $it") })
+            assertIs<ScopedRead.End.ConnectionEnded>(receive.seam.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
         }
 
     @Test
@@ -218,7 +222,7 @@ class CoreKeepingReadTests {
                 }
             assertContentEquals(count(0, 3), taken)
             assertContentEquals(count(3, 15), receive.keeping { it.takeAll() })
-            assertIs<ScopedRead.End.ConnectionEnded>(receive.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
+            assertIs<ScopedRead.End.ConnectionEnded>(receive.seam.readKeeping { fail("bytes after the end") }.fold({ it }, { it }))
         }
 
     @Test
@@ -257,9 +261,9 @@ class CoreKeepingReadTests {
                     val stream = incoming as QuicStream
                     for (step in cue) {
                         when (step) {
-                            is Send.Bytes -> assertIs<StreamWrite.Written>(stream.send.write(bytes(count(step.from, step.until))))
-                            is Send.Frames -> assertIs<StreamWrite.Written>(stream.send.write(bytes(framed(step.lengths))))
-                            Send.Finish -> assertIs<StreamWrite.Written>(stream.send.finish())
+                            is Send.Bytes -> assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(count(step.from, step.until))))
+                            is Send.Frames -> assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(framed(step.lengths))))
+                            Send.Finish -> assertIs<StreamWrite.Written>(stream.send.seam.writeEnd())
                             Send.Close -> connection.close()
                         }
                     }
@@ -269,7 +273,7 @@ class CoreKeepingReadTests {
                 val client = core.public()
                 val (send, receive) = client.openStream().getOrElse { throw AssertionError("no stream was opened: $it") }
                 // The server learns of the stream by its first byte.
-                assertIs<StreamWrite.Written>(send.write(bytes(count(0, 1))))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(count(0, 1))))
                 try {
                     body(cue, receive, core)
                 } finally {
@@ -283,7 +287,7 @@ class CoreKeepingReadTests {
     private suspend inline fun <R> QuicReceiveStream.keeping(
         atLeast: ReadAtLeast = ReadAtLeast.Any,
         block: (ReadBuffer) -> R,
-    ): R = readKeeping(atLeast = atLeast, block = block).getOrElse { throw AssertionError("the read had no bytes: $it") }
+    ): R = seam.readKeeping(atLeast = atLeast, block = block).getOrElse { throw AssertionError("the read had no bytes: $it") }
 
     private fun ReadBuffer.take(bytes: Int): ByteArray = ByteArray(bytes) { readByte() }
 
@@ -291,13 +295,13 @@ class CoreKeepingReadTests {
 
     private class Collect : QuicStreamReceiver {
         private val got = ArrayList<Byte>()
-        val end = CompletableDeferred<ScopedRead.End>()
+        val end = CompletableDeferred<End>()
 
         override fun onBytes(bytes: ReadBuffer) {
             while (bytes.remaining() > 0) got.add(bytes.readByte())
         }
 
-        override fun onEnd(end: ScopedRead.End) {
+        override fun onEnd(end: End) {
             this.end.complete(end)
         }
 

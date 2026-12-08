@@ -77,6 +77,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             // Connection proven live — now go idle; the server never sends FIN.
                             val noData =
                                 receive
+                                    .seam
                                     .read(ReadPolicy.Bounded(READ_TIMEOUT)) {
                                         it.remaining()
                                     }.fold({ throw AssertionError("a read pending across the idle timeout delivered $it bytes") }, { it })
@@ -213,7 +214,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             // The connection is fine; this read consults the STREAM's own policy, which the connection's
                             // keepalive never touches — it must starve at the default 15-second deadline.
                             val starved =
-                                receive.read { it.remaining() }.fold(
+                                receive.seam.read { it.remaining() }.fold(
                                     { throw AssertionError("the silent stream delivered $it bytes") },
                                     { it },
                                 )

@@ -30,7 +30,6 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
-import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -67,8 +66,8 @@ class CorePublicSurfaceTests {
                 val reply =
                     client
                         .openStream { (send, receive) ->
-                            assertIs<StreamWrite.Written>(send.write(bytes(payload()), SendEnd.Finish))
-                            assertIs<StreamWrite.Written>(send.finish(), "finishing twice answers the same")
+                            assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
+                            assertIs<StreamWrite.Written>(send.seam.writeEnd(), "finishing twice answers the same")
                             collect(receive, ScopedRead.End.PeerFinished)
                         }.orFail()
                 assertContentEquals(payload(), reply)
@@ -97,7 +96,7 @@ class CorePublicSurfaceTests {
                 }
             }) { server ->
                 val client = connect(server.port)
-                client.openSendStream { send -> assertIs<StreamWrite.Written>(send.write(bytes(payload()))) }.orFail()
+                client.openSendStream { send -> assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()))) }.orFail()
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() }, "the block's return finished the stream")
                 assertIs<QuicReceiveStream>(shape.await())
                 client.close(QuicCloseChoice.Immediate())
@@ -110,10 +109,10 @@ class CorePublicSurfaceTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                val early = receive.read(ReadPolicy.Bounded(150.milliseconds)) { it.remaining() }
+                val early = receive.seam.read(ReadPolicy.Bounded(150.milliseconds)) { it.remaining() }
                 assertSame<Any>(ScopedRead.DeadlinePassed, early.fold({ it }, { it }))
-                assertIs<StreamWrite.Written>(send.write(bytes(payload())))
-                assertEquals(true, receive.read { it.remaining() }.getOrElse { 0 } > 0, "the stream reads after its deadline passed")
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(payload())))
+                assertEquals(true, receive.seam.read { it.remaining() }.getOrElse { 0 } > 0, "the stream reads after its deadline passed")
                 client.close(QuicCloseChoice.Immediate())
             }
         }
@@ -131,8 +130,8 @@ class CorePublicSurfaceTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertIs<StreamWrite.Written>(send.write(bytes(payload())))
-                val why = withTimeout(WAIT) { receive.readEach { } }
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(payload())))
+                val why = withTimeout(WAIT) { receive.seam.readEach { } }
                 assertEquals(QuicAppErrorCode(RESET_CODE), assertIs<ScopedRead.End.PeerReset>(why).code)
                 client.close(QuicCloseChoice.Immediate())
             }
@@ -152,13 +151,13 @@ class CorePublicSurfaceTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                send.write(bytes(payload()))
-                val why = withTimeout(WAIT) { receive.readEach { } }
+                send.seam.write(bytes(payload()))
+                val why = withTimeout(WAIT) { receive.seam.readEach { } }
                 assertEquals(QuicAppErrorCode(HANDLER_CODE), assertIs<ScopedRead.End.PeerReset>(why).code)
                 val reply =
                     client
                         .openStream { (again, echoed) ->
-                            again.write(bytes(payload()), SendEnd.Finish)
+                            again.seam.write(bytes(payload()), SendEnd.Finish)
                             collect(echoed, ScopedRead.End.PeerFinished)
                         }.orFail()
                 assertContentEquals(payload(), reply, "the next stream is served")
@@ -181,16 +180,16 @@ class CorePublicSurfaceTests {
                 val (send, _) = client.openStream().orFail()
                 val stopped =
                     withTimeout(WAIT) {
-                        var result = send.write(bytes(payload()))
+                        var result = send.seam.write(bytes(payload()))
                         while (result is StreamWrite.Written) {
                             delay(10.milliseconds)
-                            result = send.write(bytes(payload()))
+                            result = send.seam.write(bytes(payload()))
                         }
                         result
                     }
                 assertEquals(QuicAppErrorCode(STOP_CODE), assertIs<Gone.PeerStopped>(stopped).code)
-                assertSame(stopped, send.write(bytes(payload())), "a later write answers the same failure at once")
-                assertSame(stopped, send.finish(), "and finish gives it as the verdict")
+                assertSame(stopped, send.seam.write(bytes(payload())), "a later write answers the same failure at once")
+                assertSame(stopped, send.seam.writeEnd(), "and finish gives it as the verdict")
                 client.close(QuicCloseChoice.Immediate())
             }
         }
@@ -202,12 +201,12 @@ class CorePublicSurfaceTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams(::readToEnd) }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
-                assertSame(StreamWrite.Written, send.write(bytes(payload())))
-                assertSame(StreamWrite.Written, send.finish())
-                assertSame(Gone.Finished, send.trySend(bytes(payload())), "the try-send answers a value")
-                assertSame(Gone.Finished, send.write(bytes(payload())), "so does the write")
-                assertSame(Gone.Finished, send.write(bytes(payload()), SendEnd.Finish), "and the finishing write")
-                assertSame(StreamWrite.Written, send.finish(), "finishing twice is still the same answer")
+                assertSame(StreamWrite.Written, send.seam.write(bytes(payload())))
+                assertSame(StreamWrite.Written, send.seam.writeEnd())
+                assertSame(Gone.Finished, send.seam.tryWriteValue(bytes(payload())), "the try-send answers a value")
+                assertSame(Gone.Finished, send.seam.write(bytes(payload())), "so does the write")
+                assertSame(Gone.Finished, send.seam.write(bytes(payload()), SendEnd.Finish), "and the finishing write")
+                assertSame(StreamWrite.Written, send.seam.writeEnd(), "finishing twice is still the same answer")
                 client.close(QuicCloseChoice.Immediate())
             }
         }
@@ -230,9 +229,9 @@ class CorePublicSurfaceTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertSame(StreamWrite.Written, send.write(bytes(payload())))
-                assertEquals(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.readEach { } })
-                assertEquals(QuicAppErrorCode(0x0L), assertIs<Gone.PeerStopped>(send.finish()).code)
+                assertSame(StreamWrite.Written, send.seam.write(bytes(payload())))
+                assertEquals(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.seam.readEach { } })
+                assertEquals(QuicAppErrorCode(0x0L), assertIs<Gone.PeerStopped>(send.seam.writeEnd()).code)
                 client.close(QuicCloseChoice.Immediate())
             }
         }
@@ -246,13 +245,13 @@ class CorePublicSurfaceTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                send.write(bytes(payload()))
-                val why = withTimeout(WAIT) { receive.readEach { } }
+                send.seam.write(bytes(payload()))
+                val why = withTimeout(WAIT) { receive.seam.readEach { } }
                 val end = assertIs<ScopedRead.End.ConnectionEnded>(why).end
                 assertEquals(QuicAppErrorCode(CLOSE_CODE), assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(end).code)
-                val refused = assertIs<Gone.ConnectionEnded>(send.write(bytes(payload())))
+                val refused = assertIs<Gone.ConnectionEnded>(send.seam.write(bytes(payload())))
                 assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(refused.end)
-                assertSame<StreamWrite>(refused, send.finish())
+                assertSame<StreamWrite>(refused, send.seam.writeEnd())
                 assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
                 assertIs<QuicCloseOutcome.EndedFirst>(client.close())
                 val notOpened = client.openStream().fold({ throw AssertionError("opened on an ended connection") }, { it })
@@ -286,7 +285,7 @@ class CorePublicSurfaceTests {
                 val (send, receive) = client.openStream().orFail()
                 val second = client.openStream().fold({ throw AssertionError("opened past the peer's limit") }, { it })
                 assertSame<StreamOpen.NotOpened>(StreamOpen.NotOpened.DeadlinePassed, second)
-                assertIs<StreamWrite.Written>(send.write(bytes(payload()), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
                 assertContentEquals(payload(), collect(receive, ScopedRead.End.PeerFinished), "the open stream is unaffected")
                 client.close(QuicCloseChoice.Immediate())
             }
@@ -299,16 +298,16 @@ class CorePublicSurfaceTests {
     /** Echoes a bidirectional stream until its peer finishes; a receive-only one is read to its end. */
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
-            is QuicReceiveStream -> incoming.readEach { }
+            is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+            is QuicReceiveStream -> incoming.seam.readEach { }
         }
     }
 
     /** Reads the peer's direction to its end, so the handler's return stops nothing. */
     private suspend fun readToEnd(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicStream -> incoming.receive.readEach { }
-            is QuicReceiveStream -> incoming.readEach { }
+            is QuicStream -> incoming.receive.seam.readEach { }
+            is QuicReceiveStream -> incoming.seam.readEach { }
         }
     }
 
@@ -318,7 +317,7 @@ class CorePublicSurfaceTests {
         expected: ScopedRead.NoData,
     ): ByteArray {
         val got = ReceivedBytes(PAYLOAD)
-        assertEquals(expected, withTimeout(WAIT) { receive.readEach { got.add(it) } })
+        assertEquals(expected, withTimeout(WAIT) { receive.seam.readEach { got.add(it) } })
         return got.toByteArray()
     }
 

@@ -46,7 +46,7 @@ internal fun bodyChunkOf(size: Int): PlatformBuffer =
 /** A stream that encodes or copies every send into the one buffer, as the core's open chunk takes a value that fits. */
 internal class InPlaceSend(
     through: Through,
-) : QuicSendStream {
+) : SeamSendStream() {
     private val chunk: PlatformBuffer = BufferFactory.Default.allocate(64 * 1024)
     private val writer: WriteBuffer =
         when (through) {
@@ -69,7 +69,7 @@ internal class InPlaceSend(
         return StreamWrite.Written
     }
 
-    override fun <T> trySend(
+    override fun <T> tryWriteValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
@@ -80,21 +80,21 @@ internal class InPlaceSend(
         return StreamSend.Sent
     }
 
-    override suspend fun <T> send(
+    override suspend fun <T> writeValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        trySend(value, encoder, end)
+        tryWriteValue(value, encoder, end)
         return StreamWrite.Written
     }
 
-    override suspend fun finish(): StreamWrite = StreamWrite.Written
+    override suspend fun writeEnd(): StreamWrite = StreamWrite.Written
 
     override fun reset(code: QuicAppErrorCode) = Unit
 
-    override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
+    override fun tryWriteEnd(): StreamSend = throw UnsupportedOperationException("HTTP/3 sends")
 }
 
 /** Writes into [into] through no address of its own, and copies a range in place, as the core's value writer does. */

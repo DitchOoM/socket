@@ -72,8 +72,8 @@ internal fun receiveOf(incoming: QuicIncomingStream): QuicReceiveStream =
 /** Echoes every chunk of a bidirectional stream back until the peer's end; a stream the peer only sends on is drained. */
 internal suspend fun echoStream(incoming: QuicIncomingStream) {
     when (incoming) {
-        is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
-        is QuicReceiveStream -> incoming.readEach { }
+        is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+        is QuicReceiveStream -> incoming.seam.readEach { }
     }
 }
 
@@ -93,8 +93,8 @@ internal suspend fun QuicSendStream.writeText(
     val out = nativeText(text)
     return try {
         when (finish) {
-            Finish.No -> write(out, SendEnd.More, policy)
-            Finish.Yes -> write(out, SendEnd.Finish, policy)
+            Finish.No -> seam.write(out, SendEnd.More, policy)
+            Finish.Yes -> seam.write(out, SendEnd.Finish, policy)
         }
     } finally {
         out.freeIfNeeded()
@@ -106,7 +106,7 @@ internal enum class Finish { No, Yes }
 
 /** The text one read carried, or why the read had none. */
 internal suspend fun QuicReceiveStream.readText(policy: ReadPolicy = readPolicy): ScopedRead<String> =
-    read(policy) { it.readString(it.remaining(), Charset.UTF8) }
+    seam.read(policy) { it.readString(it.remaining(), Charset.UTF8) }
 
 /**
  * Reads until [length] characters of ASCII arrived (an echo may come back in several chunks) and answers them, or fails

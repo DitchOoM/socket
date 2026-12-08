@@ -238,10 +238,11 @@ abstract class QuicConcurrencySoakTestSuite {
         var chunks = 0
         while (received.size < total) {
             val more =
-                read(policy) { chunk ->
-                    chunks++
-                    repeat(chunk.remaining()) { received.add(chunk.readByte()) }
-                }.fold({ true }, { false })
+                seam
+                    .read(policy) { chunk ->
+                        chunks++
+                        repeat(chunk.remaining()) { received.add(chunk.readByte()) }
+                    }.fold({ true }, { false })
             if (!more) break
         }
         val bytes = received.toByteArray()

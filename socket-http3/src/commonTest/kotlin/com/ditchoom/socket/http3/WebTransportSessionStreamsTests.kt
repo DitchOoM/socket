@@ -22,7 +22,6 @@ import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicFrameFailure
-import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamOrigin
@@ -453,7 +452,7 @@ class WebTransportSessionStreamsTests {
 
     private fun receiveOf(
         core: WebTransportSessionCore,
-        receive: QuicReceiveStream,
+        receive: SeamReceiveStream,
     ): WebTransportReceiveStream {
         val adopted = (core.streams.adopt(RawStream.ReceiveOnly(receive)) as StreamAdoption.Adopted).stream
         return WebTransportReceiveStream(receive, adopted)
@@ -462,7 +461,7 @@ class WebTransportSessionStreamsTests {
     /** A receiving direction whose every read answers [answer]. */
     private class OneAnswer(
         private val answer: ScopedRead.NoData,
-    ) : QuicReceiveStream {
+    ) : SeamReceiveStream() {
         override val id = QuicStreamId(3)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(1.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed

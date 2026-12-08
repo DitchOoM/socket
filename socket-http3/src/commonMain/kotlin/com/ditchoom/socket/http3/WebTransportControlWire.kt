@@ -41,7 +41,7 @@ internal class ControlWire(
         val frame = dataFrame(WebTransportWire.drainSessionCapsuleSize()) { WebTransportWire.writeDrainSessionCapsule(it) }
         val written =
             try {
-                connect.send.write(frame, policy = policy)
+                connect.send.seam.write(frame, policy = policy)
             } finally {
                 frame.freeIfNeeded()
             }
@@ -67,7 +67,7 @@ internal class ControlWire(
                 }
             }
             is WebTransportSessionEnd.ByPeer -> {
-                connect.send.finish()
+                connect.send.seam.writeEnd()
                 connect.receive.stop(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
                 WebTransportCloseOutcome.EndedFirst(end)
             }
@@ -105,7 +105,7 @@ internal class ControlWire(
                 WebTransportWire.writeCloseSessionCapsule(it, close.code.toInt(), close.reason, close.reasonBytes)
             }
         return try {
-            connect.send.write(frame, SendEnd.Finish, policy)
+            connect.send.seam.write(frame, SendEnd.Finish, policy)
         } finally {
             frame.freeIfNeeded()
         }

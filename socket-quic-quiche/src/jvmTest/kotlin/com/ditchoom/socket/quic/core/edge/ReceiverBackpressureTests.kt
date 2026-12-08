@@ -2,9 +2,9 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -47,7 +47,7 @@ class ReceiverBackpressureTests {
         private val part: Int,
         private val outOfOrder: AtomicLong,
     ) : QuicStreamReceiver {
-        val end = CompletableDeferred<ScopedRead.End>()
+        val end = CompletableDeferred<End>()
 
         override fun onBytes(bytes: ReadBuffer) {
             calls.incrementAndGet()
@@ -59,7 +59,7 @@ class ReceiverBackpressureTests {
             if (blockMs > 0) Thread.sleep(blockMs)
         }
 
-        override fun onEnd(end: ScopedRead.End) {
+        override fun onEnd(end: End) {
             this.end.complete(end)
         }
     }
@@ -78,7 +78,10 @@ class ReceiverBackpressureTests {
                         val stream = incoming as QuicStream
                         // The first byte names the stream's receiver: S blocks in every call, anything else does not.
                         // The first byte names the receiver; it is read alone, so the pattern starts with the next.
-                        val first = stream.receive.read { it.readByte() }.getOrElse { return@handleStreams }
+                        val first =
+                            stream.receive.seam
+                                .read { it.readByte() }
+                                .getOrElse { return@handleStreams }
                         val upload =
                             if (first == SLOW) {
                                 Upload(slowDelivered, slowCalls, BLOCK_MS, SLOW_PART, outOfOrder)
@@ -98,22 +101,22 @@ class ReceiverBackpressureTests {
                     val slowWriter =
                         launch(Dispatchers.Default) {
                             // The marker goes alone, acknowledged by the server's first read, so the pattern starts after it.
-                            slowStream.send.write(byteOf(SLOW))
+                            slowStream.send.seam.write(byteOf(SLOW))
                             kotlinx.coroutines.delay(MARKER_ALONE_MS)
                             val mine = BufferFactory.network().allocate(CHUNK)
                             while (slowQueued.get() < SLOW_TOTAL) {
                                 pattern(mine, slowQueued.get())
-                                if (slowStream.send.write(mine) !== StreamWrite.Written) return@launch
+                                if (slowStream.send.seam.write(mine) !== StreamWrite.Written) return@launch
                                 slowQueued.addAndGet(CHUNK.toLong())
                             }
                         }
                     // The neighbour uploads everything while the slow receiver blocks in its calls.
-                    fastStream.send.write(byteOf(FAST))
+                    fastStream.send.seam.write(byteOf(FAST))
                     kotlinx.coroutines.delay(MARKER_ALONE_MS)
                     var sent = 0L
                     while (sent < FAST_TOTAL) {
                         pattern(chunk, sent)
-                        if (fastStream.send.write(chunk) !== StreamWrite.Written) fail("the neighbour's write failed")
+                        if (fastStream.send.seam.write(chunk) !== StreamWrite.Written) fail("the neighbour's write failed")
                         sent += CHUNK
                     }
                     fastStream.send.finish()

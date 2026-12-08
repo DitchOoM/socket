@@ -37,7 +37,7 @@ class StreamValueAllocationTests {
         recordedBlocking {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
-                    ValueSendTests.receiveOf(incoming).readEach { it.position(it.limit()) }
+                    ValueSendTests.receiveOf(incoming).seam.readEach { it.position(it.limit()) }
                 }
             }) { server ->
                 val client = connectCore(server.port, loops = loops).connection.public()
@@ -75,7 +75,7 @@ class StreamValueAllocationTests {
     ): Long {
         while (true) {
             val before = counter.now()
-            val sent = send.trySend(value, encoder)
+            val sent = send.seam.tryWriteValue(value, encoder)
             val after = counter.now()
             when (sent) {
                 StreamSend.Sent -> return after - before

@@ -75,6 +75,11 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        // The suites check the stream seam HTTP/3 is written on next to the verbs.
+        all {
+            languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi")
+            languageSettings.optIn("com.ditchoom.socket.InternalSocketApi")
+        }
         commonMain.dependencies {
             // The suites drive QUIC through the public entry points (connectQuic/serveQuic),
             // which live in :socket-quic-default; it

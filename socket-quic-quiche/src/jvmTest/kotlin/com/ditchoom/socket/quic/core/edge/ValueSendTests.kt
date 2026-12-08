@@ -18,7 +18,6 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.receive
-import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
@@ -43,21 +42,21 @@ class ValueSendTests {
     @Test
     fun valuesArriveWholeAndInOrderAndTheLastCarriesTheFin() =
         withFramesServer { send, frames ->
-            assertSame<StreamSend>(StreamSend.Sent, send.trySend("first", Framed))
+            assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue("first", Framed))
             val long = "x".repeat(LONG) + "é"
-            assertSame<StreamWrite>(StreamWrite.Written, send.send(long, Framed))
-            assertSame<StreamWrite>(StreamWrite.Written, send.send("last", Framed, SendEnd.Finish))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue(long, Framed))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("last", Framed, SendEnd.Finish))
             assertEquals(Frames(listOf("first", long, "last"), ScopedRead.End.PeerFinished), frames())
         }
 
     @Test
     fun aValueOverTheBoundIsTooLargeQueuesNothingAndLeavesTheDirectionOpen() =
         withFramesServer { send, frames ->
-            assertEquals<StreamSend>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.trySend(Unit, Filler(OVER)))
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.seam.tryWriteValue(Unit, Filler(OVER)))
             val counted = Filler(OVER + EXTRA, WireSize.Unknown)
-            assertEquals<StreamSend>(NeverThis.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.trySend(Unit, counted))
-            assertEquals<StreamWrite>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.send(Unit, Filler(OVER)))
-            assertSame<StreamWrite>(StreamWrite.Written, send.send("after", Framed, SendEnd.Finish))
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.seam.tryWriteValue(Unit, counted))
+            assertEquals<StreamWrite>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.seam.writeValue(Unit, Filler(OVER)))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("after", Framed, SendEnd.Finish))
             assertEquals(Frames(listOf("after"), ScopedRead.End.PeerFinished), frames())
         }
 
@@ -65,9 +64,9 @@ class ValueSendTests {
     fun anEncodersOwnFailureIsRethrownUnchangedAndQueuesNothing() =
         withFramesServer { send, frames ->
             val own = IllegalArgumentException("the encoder's own")
-            assertSame(own, assertFailsWith<IllegalArgumentException> { send.trySend(Unit, Refusing(own)) })
-            assertSame(own, assertFailsWith<IllegalArgumentException> { send.send(Unit, Refusing(own)) })
-            assertSame<StreamWrite>(StreamWrite.Written, send.send("after", Framed, SendEnd.Finish), "the sender was given back")
+            assertSame(own, assertFailsWith<IllegalArgumentException> { send.seam.tryWriteValue(Unit, Refusing(own)) })
+            assertSame(own, assertFailsWith<IllegalArgumentException> { send.seam.writeValue(Unit, Refusing(own)) })
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("after", Framed, SendEnd.Finish), "the sender was given back")
             assertEquals(Frames(listOf("after"), ScopedRead.End.PeerFinished), frames())
         }
 
@@ -75,9 +74,9 @@ class ValueSendTests {
     fun bytesSentWholeAreNotMovedAndAWriteWithFinishEndsTheStream() =
         withFramesServer { send, frames ->
             val one = bytes(Framed.bytesOf("one"))
-            assertSame<StreamSend>(StreamSend.Sent, send.trySend(one, SendEnd.More))
+            assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue(one, SendEnd.More))
             assertEquals(0, one.position(), "the caller's buffer did not move")
-            assertSame<StreamWrite>(StreamWrite.Written, send.write(bytes(Framed.bytesOf("two")), SendEnd.Finish))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(bytes(Framed.bytesOf("two")), SendEnd.Finish))
             assertEquals(Frames(listOf("one", "two"), ScopedRead.End.PeerFinished), frames())
         }
 
@@ -122,7 +121,7 @@ class ValueSendTests {
         ): Frames {
             val values = mutableListOf<String>()
             while (true) {
-                val end = receive.receive(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
+                val end = receive.seam.receive(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
                 values.add(end)
             }
         }

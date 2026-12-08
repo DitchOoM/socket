@@ -11,7 +11,7 @@ internal fun reportOf(state: OutboxState): String =
     }
 
 /** [sender] as a failure's report reads it: the waiting caller's continuation names its coroutine. */
-internal fun reportOf(sender: OutboxSender): String =
+internal fun reportOf(sender: OutboxSender.Alone): String =
     when (sender) {
         is OutboxSender.Free -> "free"
         is OutboxSender.Sending -> "held by a sending call"

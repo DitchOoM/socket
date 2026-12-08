@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.outcome.WireCode
 import kotlin.jvm.JvmInline
 
 /**
@@ -16,7 +17,12 @@ import kotlin.jvm.JvmInline
 @JvmInline
 value class QuicAppErrorCode(
     val value: Long,
-) {
+) : WireCode {
+    override val wire: Long get() = value
+
+    /** An application's code has no name here: only its protocol knows one. */
+    override val name: String get() = "APPLICATION"
+
     init {
         require(value in 0..MAX_VARINT) { "application error codes are 62-bit varints, got $value" }
     }

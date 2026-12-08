@@ -1,18 +1,8 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.codec.Codec
-import com.ditchoom.buffer.codec.DecodeContext
-import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.NotNow
 import kotlinx.coroutines.channels.Channel
@@ -21,12 +11,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-
-internal fun bytesOf(text: String): PlatformBuffer =
-    BufferFactory.Default.allocate(text.length).also {
-        for (c in text) it.writeByte(c.code.toByte())
-        it.resetForRead()
-    }
 
 /** Chunks a test sends by hand; counts each one's give-backs. */
 internal class ScriptedChunks : ChunkReads {
@@ -84,73 +68,6 @@ internal class ScriptedIn(
     override val scopedReads = ScopedReads(chunks)
 }
 
-/** Text behind its length in two bytes. */
-internal object TextCodec : Codec<String> {
-    override fun encode(
-        buffer: WriteBuffer,
-        value: String,
-        context: EncodeContext,
-    ) {
-        buffer.writeShort(value.length.toShort())
-        for (c in value) buffer.writeByte(c.code.toByte())
-    }
-
-    override fun wireSize(
-        value: String,
-        context: EncodeContext,
-    ): WireSize = WireSize.exact(2 + value.length)
-
-    override fun peekFrameSize(
-        stream: StreamProcessor,
-        baseOffset: Int,
-    ): PeekResult =
-        if (stream.available() < baseOffset + 2) {
-            PeekResult.NeedsMoreData
-        } else {
-            PeekResult.Complete(2 + (stream.peekShort(baseOffset).toInt() and 0xFFFF))
-        }
-
-    override fun decode(
-        buffer: ReadBuffer,
-        context: DecodeContext,
-    ): String {
-        val length = buffer.readShort().toInt() and 0xFFFF
-        val text = buffer.readString(length)
-        if (text == REFUSED) throw RefusedText()
-        return text
-    }
-
-    const val REFUSED = "refused"
-}
-
-internal class RefusedText : IllegalStateException()
-
-/** [TextCodec]'s frames, decoded to the very buffer the decoder was given: what a lazy view keeps. */
-internal object ViewCodec : Codec<ReadBuffer> {
-    override fun encode(
-        buffer: WriteBuffer,
-        value: ReadBuffer,
-        context: EncodeContext,
-    ) = buffer.write(value)
-
-    override fun wireSize(
-        value: ReadBuffer,
-        context: EncodeContext,
-    ): WireSize = WireSize.exact(value.remaining())
-
-    override fun peekFrameSize(
-        stream: StreamProcessor,
-        baseOffset: Int,
-    ): PeekResult = TextCodec.peekFrameSize(stream, baseOffset)
-
-    override fun decode(
-        buffer: ReadBuffer,
-        context: DecodeContext,
-    ): ReadBuffer = buffer
-}
-
-internal fun framed(text: String): String = "${(text.length shr 8).toChar()}${(text.length and 0xFF).toChar()}$text"
-
 /**
  * A link whose peer a test plays, so the read tests run over every engine that has scoped reads: the one that hands out
  * chunks by hand and counts them, and [MemoryLink], which is what the testkit's `FakeClientSocket` is made of.
@@ -158,6 +75,9 @@ internal fun framed(text: String): String = "${(text.length shr 8).toChar()}${(t
 @OptIn(InternalSocketApi::class)
 internal interface LinkRig {
     val link: ByteIn
+
+    /** The [link]'s reads, with the owned read they share. */
+    val reads: LinkReads
 
     /** The peer sends [text] as one chunk, a char a byte. */
     fun send(text: String)
@@ -186,6 +106,7 @@ internal class ScriptedRig(
     private val chunks: ScriptedChunks = ScriptedChunks(),
 ) : LinkRig {
     override val link = ScriptedIn(chunks)
+    override val reads get() = link.scopedReads
 
     override fun send(text: String) = chunks.send(text)
 
@@ -208,6 +129,7 @@ internal class ScriptedRig(
 internal class MemoryRig(
     private val memory: MemoryLink = MemoryLink(),
 ) : LinkRig {
+    override val reads get() = memory.linkReads
     override val link =
         object : ByteIn {
             override val readPolicy = ReadPolicy.UntilClosed

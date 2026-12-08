@@ -91,7 +91,7 @@ class A6SendBench {
                 val checking = check.load()
                 var bytes = 0L
                 var hash = 0L
-                ValueSendTests.receiveOf(incoming).readEach { buffer ->
+                ValueSendTests.receiveOf(incoming).seam.readEach { buffer ->
                     bytes += buffer.remaining()
                     when (checking) {
                         Check.Hash -> while (buffer.hasRemaining()) hash = hash * HASH + (buffer.readByte().toInt() and BYTE)
@@ -221,7 +221,7 @@ class A6SendBench {
         ) {
             var i = 0
             while (i < count) {
-                when (val sent = send.trySend(all[i % all.size], encoder)) {
+                when (val sent = send.seam.tryWriteValue(all[i % all.size], encoder)) {
                     StreamSend.Sent -> i++
                     is NotNow.WindowFull -> {
                         waits++

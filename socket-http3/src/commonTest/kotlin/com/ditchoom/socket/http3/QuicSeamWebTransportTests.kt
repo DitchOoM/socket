@@ -55,7 +55,7 @@ class QuicSeamWebTransportTests {
             val receive = assertIs<RawStream.ReceiveOnly>(raw).receive
             var shown: ReadBuffer? = null
             var payload = emptyList<Byte>()
-            receive.readKeeping(atLeast = ReadAtLeast.Any) {
+            receive.seam.readKeeping(atLeast = ReadAtLeast.Any) {
                 shown = it
                 payload = taken(it)
             }
@@ -73,7 +73,7 @@ class QuicSeamWebTransportTests {
             val raw = assertIs<RawStream.ReceiveOnly>(assertIs<StreamHandOver.Handed>(stream.handOver()).stream)
             assertEquals(QuicStreamId(WT_UNI_ID), raw.receive.id)
             var payload = emptyList<Byte>()
-            raw.receive.readKeeping { payload = taken(it) }
+            raw.receive.seam.readKeeping { payload = taken(it) }
             assertEquals(listOf<Byte>(1, 2, 3), payload)
         }
 

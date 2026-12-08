@@ -9,15 +9,13 @@ internal sealed interface Reading {
 
     data object Open : Reading
 
-    /** Reads, one at a time, through the stream's [inbox]. */
-    class Reads(
-        val inbox: ReadInbox,
-    ) : Reading
+    /** Where a read begins once no handshake is waited for: the stream's inbox, through which reads go one at a time, or its end. */
+    sealed interface Opened : Reading
 
     /** A read answered that the stream gives no more: [end], which every read after answers too. */
     class AtEnd(
         val end: ScopedRead.End,
-    ) : Reading
+    ) : Opened
 
     companion object {
         /** The end most streams meet, made once. */

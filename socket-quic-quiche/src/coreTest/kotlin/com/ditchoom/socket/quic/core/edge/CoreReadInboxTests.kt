@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -55,9 +56,9 @@ class CoreReadInboxTests {
         cue: Channel<Unit>,
     ) {
         val stream = incoming as QuicStream
-        stream.receive.readEach { bytes ->
+        stream.receive.seam.readEach { bytes ->
             cue.receive()
-            stream.send.write(bytes)
+            stream.send.seam.write(bytes)
         }
         stream.send.finish()
     }
@@ -69,15 +70,15 @@ class CoreReadInboxTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertIs<StreamWrite.Written>(send.write(bytes(message(0))))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0))))
                 assertSame<Any>(
                     ScopedRead.DeadlinePassed,
-                    receive.read(ReadPolicy.Bounded(SHORT)) { fail("no bytes yet") }.fold({ it }, { it }),
+                    receive.seam.read(ReadPolicy.Bounded(SHORT)) { fail("no bytes yet") }.fold({ it }, { it }),
                 )
                 cue.send(Unit)
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
                 send.finish()
-                assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, receive.readEach { })
+                assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, receive.seam.readEach { })
                 client.close()
             }
         }
@@ -90,9 +91,9 @@ class CoreReadInboxTests {
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
                 repeat(ROUNDS) { round ->
-                    assertIs<StreamWrite.Written>(send.write(bytes(message(round))))
+                    assertIs<StreamWrite.Written>(send.seam.write(bytes(message(round))))
                     coroutineScope {
-                        val parked = launch { receive.read { fail("a cancelled read ran its block") } }
+                        val parked = launch { receive.seam.read { fail("a cancelled read ran its block") } }
                         delay(1)
                         parked.cancel()
                     }
@@ -100,7 +101,7 @@ class CoreReadInboxTests {
                     assertContentEquals(message(round), readExactly(receive, MESSAGE), "round $round")
                 }
                 send.finish()
-                assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, receive.readEach { })
+                assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, receive.seam.readEach { })
                 client.close()
             }
         }
@@ -112,10 +113,10 @@ class CoreReadInboxTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams { echoOnCue(it, cue) } }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertIs<StreamWrite.Written>(send.write(bytes(message(0))))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0))))
                 coroutineScope {
                     val first = async(start = CoroutineStart.UNDISPATCHED) { readExactly(receive, MESSAGE) }
-                    val refused = assertFailsWith<QuicStreamReadException> { receive.read { } }
+                    val refused = assertFailsWith<QuicStreamReadException> { receive.seam.read { } }
                     assertSame<QuicStreamReadError>(QuicStreamReadError.ReadInProgress, refused.error)
                     cue.send(Unit)
                     assertContentEquals(message(0), withTimeout(WAIT) { first.await() })
@@ -130,19 +131,19 @@ class CoreReadInboxTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
-                    stream.receive.readEach { stream.send.write(it) }
+                    stream.receive.seam.readEach { stream.send.seam.write(it) }
                     stream.send.finish()
                 }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertIs<StreamWrite.Written>(send.write(bytes(message(0))))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0))))
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
                 val rest = Collect()
                 assertSame(StreamReceive.Receiving, receive.receive(rest))
-                repeat(ROUNDS) { assertIs<StreamWrite.Written>(send.write(bytes(message(it + 1)))) }
+                repeat(ROUNDS) { assertIs<StreamWrite.Written>(send.seam.write(bytes(message(it + 1)))) }
                 send.finish()
-                assertSame<ScopedRead.End>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
+                assertSame<End>(End.PeerFinished, withTimeout(WAIT) { rest.end.await() })
                 val expected = (1..ROUNDS).flatMap { message(it).asList() }.toByteArray()
                 assertContentEquals(expected, rest.bytes())
                 client.close()
@@ -155,17 +156,17 @@ class CoreReadInboxTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
-                    stream.receive.readEach { stream.send.write(it) }
+                    stream.receive.seam.readEach { stream.send.seam.write(it) }
                     stream.send.finish()
                 }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                assertIs<StreamWrite.Written>(send.write(bytes(message(0)), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0)), SendEnd.Finish))
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))
                 repeat(
                     3,
-                ) { assertSame<Any>(ScopedRead.End.PeerFinished, receive.read { fail("bytes after the end") }.fold({ it }, { it })) }
+                ) { assertSame<Any>(ScopedRead.End.PeerFinished, receive.seam.read { fail("bytes after the end") }.fold({ it }, { it })) }
                 client.close()
             }
         }
@@ -176,13 +177,13 @@ class CoreReadInboxTests {
 
     private class Collect : QuicStreamReceiver {
         private val got = ArrayList<Byte>()
-        val end = CompletableDeferred<ScopedRead.End>()
+        val end = CompletableDeferred<End>()
 
         override fun onBytes(bytes: ReadBuffer) {
             while (bytes.remaining() > 0) got.add(bytes.readByte())
         }
 
-        override fun onEnd(end: ScopedRead.End) {
+        override fun onEnd(end: End) {
             this.end.complete(end)
         }
 
@@ -196,6 +197,7 @@ class CoreReadInboxTests {
         val out = ArrayList<Byte>()
         while (out.size < length) {
             receive
+                .seam
                 .read { while (it.remaining() > 0) out.add(it.readByte()) }
                 .getOrElse { throw AssertionError("the stream ended after ${out.size} B: $it") }
         }

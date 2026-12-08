@@ -2,13 +2,13 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicReceiveStream
@@ -26,7 +26,6 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
-import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -66,8 +65,8 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
-                assertIs<StreamWrite.Written>(send.write(bytes(big()), SendEnd.Finish))
-                assertSame<ScopedRead.End>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { collected.end.await() })
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(big()), SendEnd.Finish))
+                assertSame<End>(End.PeerFinished, withTimeout(WAIT) { collected.end.await() })
                 assertSameBytes(big(), collected.bytes()) { "server ${echoed.describe()}; client receiver ${collected.describe()}" }
                 client.close()
             }
@@ -80,18 +79,18 @@ class CoreReceiverTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
-                    val ended = CompletableDeferred<ScopedRead.End>()
+                    val ended = CompletableDeferred<End>()
                     val echo =
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
-                                when (val sent = stream.send.trySend(bytes)) {
+                                when (val sent = stream.send.seam.tryWriteValue(bytes)) {
                                     is StreamSend.Sent -> bytes.position(bytes.limit())
                                     else -> refused.complete(sent)
                                 }
                             }
 
-                            override fun onEnd(end: ScopedRead.End) {
-                                stream.send.tryFinish()
+                            override fun onEnd(end: End) {
+                                stream.send.seam.tryWriteEnd()
                                 ended.complete(end)
                             }
                         }
@@ -103,12 +102,12 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 repeat(ROUNDS) { round ->
                     val message = ByteArray(MESSAGE) { (it + round).toByte() }
-                    assertIs<StreamWrite.Written>(send.write(bytes(message)))
+                    assertIs<StreamWrite.Written>(send.seam.write(bytes(message)))
                     val got = Collected.read(receive, MESSAGE)
                     assertContentEquals(message, got, "round $round")
                 }
-                assertIs<StreamWrite.Written>(send.finish())
-                assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.readEach { } })
+                assertIs<StreamWrite.Written>(send.seam.writeEnd())
+                assertSame<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(WAIT) { receive.seam.readEach { } })
                 assertEquals(false, refused.isCompleted, "every reply fit: ${if (refused.isCompleted) refused.await() else ""}")
                 client.close()
             }
@@ -121,20 +120,20 @@ class CoreReceiverTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
-                    val ended = CompletableDeferred<ScopedRead.End>()
+                    val ended = CompletableDeferred<End>()
                     // The reply is the bytes themselves: trySend takes all of them or none, and the receiver reads them
                     // only when taken, so a call refused for want of room is offered again once the queue made room.
                     val echo =
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
-                                when (stream.send.trySend(bytes)) {
+                                when (stream.send.seam.tryWriteValue(bytes)) {
                                     StreamSend.Sent -> bytes.position(bytes.limit())
                                     else -> left.complete(Unit)
                                 }
                             }
 
-                            override fun onEnd(end: ScopedRead.End) {
-                                stream.send.tryFinish()
+                            override fun onEnd(end: End) {
+                                stream.send.seam.tryWriteEnd()
                                 ended.complete(end)
                             }
                         }
@@ -152,10 +151,10 @@ class CoreReceiverTests {
                             chunk.resetForWrite()
                             repeat(LARGE_CHUNK) { chunk.writeByte(((at + it) % PATTERN).toByte()) }
                             chunk.resetForRead()
-                            assertIs<StreamWrite.Written>(send.write(chunk))
+                            assertIs<StreamWrite.Written>(send.seam.write(chunk))
                             at += LARGE_CHUNK
                         }
-                        assertIs<StreamWrite.Written>(send.finish())
+                        assertIs<StreamWrite.Written>(send.seam.writeEnd())
                     }
                     // Unread, the reply fills this stream's window and then the server's send queue: the receiver must
                     // leave a call's bytes for the next before anything is read.
@@ -167,7 +166,7 @@ class CoreReceiverTests {
                     var got = 0
                     val end =
                         withTimeout(LONG_WAIT) {
-                            receive.readEach { bytes ->
+                            receive.seam.readEach { bytes ->
                                 while (bytes.remaining() > 0) {
                                     assertEquals((got % PATTERN).toByte(), bytes.readByte(), "byte $got")
                                     got++
@@ -198,12 +197,12 @@ class CoreReceiverTests {
             withCoreServer(onConnection = { core ->
                 core.public().handleStreams { incoming ->
                     val stream = incoming as QuicStream
-                    val ended = CompletableDeferred<ScopedRead.End>()
+                    val ended = CompletableDeferred<End>()
                     val echo =
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
                                 val offered = bytes.remaining()
-                                val taken = if (stream.send.trySend(bytes) === StreamSend.Sent) offered else 0
+                                val taken = if (stream.send.seam.tryWriteValue(bytes) === StreamSend.Sent) offered else 0
                                 bytes.position(bytes.position() + taken)
                                 queued.addAndFetch(taken.toLong())
                                 if (taken > 0 || offered < WHOLE_CALL || refused.isCompleted) return
@@ -217,8 +216,8 @@ class CoreReceiverTests {
                                 }
                             }
 
-                            override fun onEnd(end: ScopedRead.End) {
-                                stream.send.tryFinish()
+                            override fun onEnd(end: End) {
+                                stream.send.seam.tryWriteEnd()
                                 ended.complete(end)
                             }
                         }
@@ -236,10 +235,10 @@ class CoreReceiverTests {
                             chunk.resetForWrite()
                             repeat(LARGE_CHUNK) { chunk.writeByte(((at + it) % PATTERN).toByte()) }
                             chunk.resetForRead()
-                            assertIs<StreamWrite.Written>(send.write(chunk))
+                            assertIs<StreamWrite.Written>(send.seam.write(chunk))
                             at += LARGE_CHUNK
                         }
-                        assertIs<StreamWrite.Written>(send.finish())
+                        assertIs<StreamWrite.Written>(send.seam.writeEnd())
                     }
                     // Unread, the reply fills this stream's window and then the server's send queue, so a call takes nothing.
                     try {
@@ -249,7 +248,7 @@ class CoreReceiverTests {
                     }
                     val end =
                         withTimeout(LONG_WAIT) {
-                            receive.readEach { bytes ->
+                            receive.seam.readEach { bytes ->
                                 while (bytes.remaining() > 0) {
                                     assertEquals((got.load() % PATTERN).toByte(), bytes.readByte(), "byte ${got.load()}")
                                     got.addAndFetch(1L)
@@ -273,7 +272,7 @@ class CoreReceiverTests {
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
                 assertSame(StreamReceive.NotReceiving.AlreadyReading, receive.receive(Collected()))
-                assertFailsWith<QuicStreamClosedException> { receive.readEach { } }
+                assertFailsWith<QuicStreamClosedException> { receive.seam.readEach { } }
                 send.finish()
                 withTimeout(WAIT) { collected.end.await() }
                 client.close()
@@ -291,10 +290,10 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 val collected = Collected()
                 receive.receive(collected)
-                send.write(bytes(ByteArray(MESSAGE)))
-                val end = assertIs<ScopedRead.End.ConnectionEnded>(withTimeout(WAIT) { collected.end.await() })
-                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(end.end)
-                assertIs<Gone.ConnectionEnded>(send.trySend(bytes(ByteArray(MESSAGE))))
+                send.seam.write(bytes(ByteArray(MESSAGE)))
+                val end = assertIs<End.PeerClosed>(withTimeout(WAIT) { collected.end.await() })
+                assertIs<com.ditchoom.socket.quic.QuicAppErrorCode>(end.code)
+                assertIs<Gone.ConnectionEnded>(send.seam.tryWriteValue(bytes(ByteArray(MESSAGE))))
             }
         }
 
@@ -314,7 +313,7 @@ class CoreReceiverTests {
                 val stopped =
                     withTimeout(WAIT) {
                         while (true) {
-                            when (val sent = send.trySend(bytes(chunk))) {
+                            when (val sent = send.seam.tryWriteValue(bytes(chunk))) {
                                 is StreamSend.Sent -> kotlinx.coroutines.delay(10)
                                 is NotNow.WindowFull ->
                                     when (val room = sent.awaitRoom()) {
@@ -330,7 +329,7 @@ class CoreReceiverTests {
                         Gone.Finished
                     }
                 assertEquals(STOP_CODE, assertIs<Gone.PeerStopped>(stopped).code.value)
-                assertSame(stopped, send.trySend(bytes(chunk)), "the first failure stays")
+                assertSame(stopped, send.seam.tryWriteValue(bytes(chunk)), "the first failure stays")
                 client.close()
             }
         }
@@ -341,8 +340,8 @@ class CoreReceiverTests {
 
     private suspend fun echo(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
-            is QuicReceiveStream -> incoming.readEach { }
+            is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+            is QuicReceiveStream -> incoming.seam.readEach { }
         }
     }
 
@@ -368,15 +367,15 @@ class CoreReceiverTests {
         suspend fun echo(incoming: QuicIncomingStream) {
             when (incoming) {
                 is QuicStream ->
-                    incoming.receive.readEach { chunk ->
+                    incoming.receive.seam.readEach { chunk ->
                         val length = chunk.remaining().toLong()
                         read.addAndFetch(length)
-                        when (incoming.send.write(chunk)) {
+                        when (incoming.send.seam.write(chunk)) {
                             is StreamWrite.Written -> written.addAndFetch(length)
                             else -> notWritten.addAndFetch(1)
                         }
                     }
-                is QuicReceiveStream -> incoming.readEach { }
+                is QuicReceiveStream -> incoming.seam.readEach { }
             }
         }
 
@@ -390,7 +389,7 @@ class CoreReceiverTests {
     @OptIn(ExperimentalAtomicApi::class)
     private class Collected : QuicStreamReceiver {
         private val got = ArrayList<Byte>()
-        val end = CompletableDeferred<ScopedRead.End>()
+        val end = CompletableDeferred<End>()
         private val inside = AtomicInt(0)
         private val mostInside = AtomicInt(0)
         private val calls = AtomicInt(0)
@@ -410,7 +409,7 @@ class CoreReceiverTests {
 
         fun describe(): String = "calls=${calls.load()} lent=${lent.load()} B kept=${got.size} B mostAtOnce=${mostInside.load()}"
 
-        override fun onEnd(end: ScopedRead.End) {
+        override fun onEnd(end: End) {
             this.end.complete(end)
         }
 
@@ -425,6 +424,7 @@ class CoreReceiverTests {
                 val out = ArrayList<Byte>()
                 while (out.size < length) {
                     receive
+                        .seam
                         .read { while (it.remaining() > 0) out.add(it.readByte()) }
                         .getOrElse { throw AssertionError("the echo ended after ${out.size} B: $it") }
                 }

@@ -157,7 +157,10 @@ class CorePeerClosesAtOnceTests {
                         resumption =
                             QuicResumption.ResumeWithEarlyData(unusable) {
                                 ran = true
-                                openStream().orFail().send.write(BufferFactory.network().allocate(4).also { it.resetForRead() })
+                                openStream()
+                                    .orFail()
+                                    .send.seam
+                                    .write(BufferFactory.network().allocate(4).also { it.resetForRead() })
                             },
                     )
                 withMintedCoreServer(served, onConnection = {

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.NeverThis
-import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
@@ -23,7 +22,21 @@ import com.ditchoom.socket.quic.StreamWrite
 internal class ValueSend(
     id: Long,
     private val peer: ConnectStreamPeer,
-) : QuicSendStream by FakeSend(id, peer) {
+) : SeamSendStream() {
+    private val fake = FakeSend(id, peer)
+    override val id get() = fake.id
+    override val writePolicy get() = fake.writePolicy
+
+    override suspend fun write(
+        bytes: com.ditchoom.buffer.ReadBuffer,
+        end: SendEnd,
+        policy: com.ditchoom.buffer.flow.WritePolicy,
+    ) = fake.write(bytes, end, policy)
+
+    override suspend fun writeEnd() = fake.writeEnd()
+
+    override fun reset(code: com.ditchoom.socket.quic.QuicAppErrorCode) = fake.reset(code)
+
     /** What the next try-send answers instead of taking the value. */
     var trySendRefusal: StreamSend.NotSent? = null
 
@@ -33,7 +46,7 @@ internal class ValueSend(
     /** Runs once a send's bytes were taken, before it answers: the window a test races a second call in. */
     var afterTaken: () -> Unit = {}
 
-    override fun <T> trySend(
+    override fun <T> tryWriteValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
@@ -45,7 +58,7 @@ internal class ValueSend(
         return StreamSend.Sent
     }
 
-    override suspend fun <T> send(
+    override suspend fun <T> writeValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
@@ -57,7 +70,7 @@ internal class ValueSend(
         return StreamWrite.Written
     }
 
-    override fun tryFinish(): StreamSend {
+    override fun tryWriteEnd(): StreamSend {
         trySendRefusal?.let { return it }
         peer.finished()
         return StreamSend.Sent

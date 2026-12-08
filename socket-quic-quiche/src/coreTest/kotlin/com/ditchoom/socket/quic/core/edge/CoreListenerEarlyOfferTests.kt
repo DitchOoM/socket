@@ -79,9 +79,9 @@ class CoreListenerEarlyOfferTests {
                                 val (send, receive) = assertIs<QuicStream>(incoming)
                                 receive.markReplaySafe()
                                 val payload = StringBuilder()
-                                receive.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                receive.seam.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
                                 handled.send(receive.origin)
-                                send.write(text("ack:$payload"), SendEnd.Finish)
+                                send.seam.write(text("ack:$payload"), SendEnd.Finish)
                             }
                         }
                     }

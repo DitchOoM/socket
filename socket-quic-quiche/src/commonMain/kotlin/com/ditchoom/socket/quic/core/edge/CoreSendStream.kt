@@ -5,35 +5,25 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.TooLarge
 import com.ditchoom.socket.quic.Gone
-import com.ditchoom.socket.quic.NeverThis
-import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAppErrorCode
-import com.ditchoom.socket.quic.QuicCloseCircumstance
+import com.ditchoom.socket.quic.QuicSendSeam
 import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicSends
 import com.ditchoom.socket.quic.QuicStreamId
-import com.ditchoom.socket.quic.QuicStreamSide
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamRoom
-import com.ditchoom.socket.quic.StreamRoomWait
-import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.stream.WriteEnd
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-
-/** Where a caller's sending on a public stream stands: a failure that ended it is what every later call answers. */
-private sealed interface Verdict {
-    data object Writing : Verdict
-
-    class Failed(
-        val why: StreamWrite.NotWritten,
-    ) : Verdict
-}
 
 /**
  * A [SendHalf] as the public [QuicSendStream]: one mechanism, the stream's [SendOutbox], which sends pool memory in
@@ -46,158 +36,189 @@ private sealed interface Verdict {
 internal class CoreSendStream(
     connection: CoreConnection,
     private val half: SendHalf,
-    private val codes: QuicAbortCodes,
-) : QuicSendStream {
+    val codes: QuicAbortCodes,
+) : QuicSends(),
+    QuicSendStream {
     /** The stream's send queue; its receive direction listens to it for room. */
     val outbox: SendOutbox = StreamOutbox(connection, half.id, SenderGate())
 
     /** The stream's one sender: a sending call [SenderGate.claim]s it, and only that call queues and waits. */
     val gate: SenderGate get() = outbox.gate
 
-    /** A send's one answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
-    val full =
-        NotNow.WindowFull(StreamRoomWait { policy -> gate.held({ StreamRoom.Room }) { outbox.awaitRoom(policy) } })
-
     private val verdict = AtomicReference<Verdict>(Verdict.Writing)
+
+    /** Where sending stands. */
+    fun verdict(): Verdict = verdict.load()
+
+    /** Whether [why] is the first failure, which stays; a reset of ours is not one. */
+    fun failed(why: StreamWrite.NotWritten): Boolean {
+        while (true) {
+            val now = verdict.load()
+            if (now is Verdict.Failed) return false
+            if (verdict.compareAndSet(now, Verdict.Failed(why))) return true
+        }
+    }
 
     override val id: QuicStreamId get() = half.id
     override val writePolicy: WritePolicy get() = half.writePolicy
 
-    override fun tryFinish(): StreamSend = gate.held({ SENDER_BUSY }) { outbox.finishAsked().answer(full) }
+    override val scopedSends: QuicSends get() = this
+
+    override val seam: QuicSendSeam get() = CoreSendSeam(this)
+
+    /** Queues [bytes] from their position, as [write] does, and moves them past what it took; one that must wait goes on holding the [gate]. */
+    override fun sendNow(
+        bytes: ReadBuffer,
+        end: SendEnd,
+    ): Any {
+        if (gate.claim() == SenderClaim.Busy) return Waits.Turn
+        when (val now = verdict.load()) {
+            is Verdict.Failed -> {
+                gate.release()
+                return failureOf(now.why)
+            }
+            is Verdict.Writing, is Verdict.Reset -> Unit
+        }
+        val start = outbox.queuedEver()
+        when (end) {
+            SendEnd.More ->
+                when (val tried = gate.firstTry({ it === Queued.Part }) { outbox.queue(bytes, bytes.position(), WriteEnd.More) }) {
+                    is Queued.All -> {
+                        bytes.position(bytes.limit())
+                        return Unit
+                    }
+                    is Queued.Ended -> return failureOf(tried.why())
+                    is Queued.Part -> Unit
+                }
+            SendEnd.Finish -> return Waits.HeldWhole
+        }
+        return Waits.Held(start)
+    }
+
+    // No frame of its own: every path ends in the call that waits.
+    override suspend fun sendWaiting(
+        now: Any,
+        bytes: ReadBuffer,
+        end: SendEnd,
+        policy: WritePolicy,
+    ): Any =
+        when {
+            now is Waits.Held -> sendHeld(bytes, now.start, end, policy)
+            now === Waits.HeldWhole -> sendHeld(bytes, outbox.queuedEver(), end, policy)
+            else -> sendInTurn(bytes, end, policy)
+        }
+
+    private suspend fun sendInTurn(
+        bytes: ReadBuffer,
+        end: SendEnd,
+        policy: WritePolicy,
+    ): Any = if (gate.awaitTurn(policy)) sendHeld(bytes, outbox.queuedEver(), end, policy) else DEADLINE_PASSED
+
+    /** As the sender, which it gives back: the rest of [bytes], for a send that began with the outbox's count at [start]. */
+    private suspend fun sendHeld(
+        bytes: ReadBuffer,
+        start: Long,
+        end: SendEnd,
+        policy: WritePolicy,
+    ): Any {
+        val first = bytes.position()
+        try {
+            return when (val written = queued(bytes, first, start, end.writeEnd(), policy)) {
+                is StreamWrite.Written -> if (end == SendEnd.Finish) answer(finished(policy)) else Unit
+                is StreamWrite.NotWritten -> failureOf(written)
+            }
+        } finally {
+            bytes.position(minOf(first + taken(start), bytes.limit()))
+            gate.release()
+        }
+    }
+
+    override fun <T> valueNow(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+    ): Any {
+        if (end == SendEnd.Finish || gate.claim() == SenderClaim.Busy) return Waits.Turn
+        try {
+            return when (val now = verdict.load()) {
+                is Verdict.Failed -> failureOf(now.why)
+                is Verdict.Writing, is Verdict.Reset ->
+                    when (val placed = outbox.place(value, encoder, WriteEnd.More)) {
+                        is Queued.All -> Unit
+                        is Queued.Part -> Waits.Turn
+                        is Queued.Ended -> failureOf(placed.why())
+                        is Placed.TooLarge -> tooLarge(placed.needed)
+                    }
+            }
+        } finally {
+            gate.release()
+        }
+    }
+
+    override suspend fun <T> valueWaiting(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+        policy: WritePolicy,
+    ): Any {
+        if (!gate.awaitTurn(policy)) return DEADLINE_PASSED
+        try {
+            return answer(placed(value, encoder, end, policy))
+        } finally {
+            gate.release()
+        }
+    }
+
+    // Few locals across its waits: they are its frame, and a short stream pays for one.
+    override suspend fun finish(): Outcome<Unit> {
+        if (gate.claim() == SenderClaim.Busy && !gate.standInLine(WritePolicy.UntilClosed)) return Outcome.failed(DEADLINE_PASSED)
+        try {
+            val asked = endAsked()
+            return ended(if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(writePolicy)) else asked)
+        } finally {
+            gate.release()
+        }
+    }
 
     override fun <T> trySend(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-    ): StreamSend = gate.held({ SENDER_BUSY }) { outbox.place(value, encoder, end.writeEnd()).answer(full) }
+    ): Outcome<Unit> = tried { outbox.place(value, encoder, end.writeEnd()) }
 
-    override suspend fun <T> send(
-        value: T,
-        encoder: Encoder<T>,
-        end: SendEnd,
-        policy: WritePolicy,
-    ): StreamWrite =
-        gate.held({ WRITE_BUSY }) {
-            when (val now = verdict.load()) {
-                is Verdict.Failed -> return@held now.why
-                is Verdict.Writing -> currentCoroutineContext().ensureActive()
-            }
-            when (val sent = outbox.placeWaiting(value, encoder, end.writeEnd(), policy)) {
-                is ValueWritten.Taken -> if (end == SendEnd.Finish) finished(policy) else StreamWrite.Written
-                is ValueWritten.TooLarge -> NeverThis.TooLarge(sent.needed, VALUE_MAX_BYTES)
-                is ValueWritten.DeadlinePassed -> cut(0)
-                is ValueWritten.Over -> notWritten(sent.why, 0)
-            }
-        }
+    override fun tryFinish(): Outcome<Unit> = tried { outbox.finishAsked() }
 
-    /**
-     * Takes the sender and queues [bytes] from their position, read in place: the cursor is the count of bytes the
-     * outbox took, so [bytes] never move. A write without our FIN that the queue takes whole at once gives the sender
-     * back here and never makes the waiting loop's frame. Otherwise the sender passes, held, to [queuedReleasing].
-     */
-    override suspend fun write(
-        bytes: ReadBuffer,
-        end: SendEnd,
-        policy: WritePolicy,
-    ): StreamWrite {
-        if (gate.claim() == SenderClaim.Busy) return WRITE_BUSY
-        when (val now = verdict.load()) {
-            is Verdict.Failed -> {
+    private inline fun tried(place: () -> Placed): Outcome<Unit> {
+        if (gate.claim() == SenderClaim.Busy) return Outcome.failed(SENDER_IN_USE)
+        val placed =
+            try {
+                place()
+            } finally {
                 gate.release()
-                return now.why
             }
-            is Verdict.Writing -> Unit
+        return when (placed) {
+            is Queued.All -> Outcome.Ok
+            is Queued.Part -> Outcome.failed(NO_ROOM)
+            is Queued.Ended -> Outcome.failed(failureOf(placed.why()))
+            is Placed.TooLarge -> Outcome.failed(tooLarge(placed.needed))
         }
-        val first = bytes.position()
-        val start = outbox.queuedEver()
-        when (end) {
-            SendEnd.More ->
-                if (gate.firstTry({ it !== Queued.All }) { outbox.queue(bytes, first, WriteEnd.More) } === Queued.All) {
-                    return StreamWrite.Written
-                }
-            SendEnd.Finish -> Unit
-        }
-        return queuedReleasing(bytes, first, start, end, policy)
     }
 
-    /** [queued], then our FIN taken when [end] asks for it, as the sender, which it gives back on its way out. */
-    private suspend fun queuedReleasing(
-        bytes: ReadBuffer,
-        first: Int,
-        start: Long,
-        end: SendEnd,
-        policy: WritePolicy,
-    ): StreamWrite =
+    override suspend fun awaitRoom(policy: WritePolicy): Outcome<Unit> {
+        if (!gate.awaitTurn(policy)) return Outcome.failed(DEADLINE_PASSED)
         try {
-            when (val written = queued(bytes, first, start, end.writeEnd(), policy)) {
-                is StreamWrite.Written ->
-                    when (end) {
-                        SendEnd.More -> written
-                        SendEnd.Finish -> finished(policy)
-                    }
-                is StreamWrite.NotWritten -> written
+            return when (val room = outbox.awaitRoom(policy)) {
+                is StreamRoom.Room -> Outcome.Ok
+                is StreamRoom.DeadlinePassed -> Outcome.failed(DEADLINE_PASSED)
+                is Gone.Over -> Outcome.failed(failureOf(room))
             }
         } finally {
             gate.release()
         }
-
-    /**
-     * As the sender: queues all of [bytes] from their index [first], waiting for room as it must; with [WriteEnd.Finish]
-     * our FIN goes in the step that queues their last. The outbox's count stood at [start] when the write began, so what
-     * it counts since is how far the write got.
-     */
-    private suspend fun queued(
-        bytes: ReadBuffer,
-        first: Int,
-        start: Long,
-        end: WriteEnd,
-        policy: WritePolicy,
-    ): StreamWrite {
-        when (val now = verdict.load()) {
-            is Verdict.Failed -> return now.why
-            is Verdict.Writing -> Unit
-        }
-        while (true) {
-            when (val sent = outbox.queue(bytes, first + taken(start), end)) {
-                is Queued.All -> return StreamWrite.Written
-                is Queued.Ended -> return over(sent.why(), taken(start))
-                is Queued.Part ->
-                    when (val room = outbox.awaitRoom(policy)) {
-                        is StreamRoom.Room -> Unit
-                        is StreamRoom.DeadlinePassed -> return cut(taken(start))
-                        is Gone.Over -> return over(room, taken(start))
-                    }
-            }
-        }
-    }
-
-    /** The bytes this sender's write queued since the outbox's count stood at [start]. */
-    private fun taken(start: Long): Int = (outbox.queuedEver() - start).toInt()
-
-    override suspend fun finish(): StreamWrite =
-        gate.held({ WRITE_BUSY }) {
-            when (val now = verdict.load()) {
-                is Verdict.Failed -> return@held now.why
-                is Verdict.Writing -> Unit
-            }
-            finished(writePolicy)
-        }
-
-    /** As the sender: asks for our FIN, if it was not asked for, and waits until quiche took it; inline, so it runs in its caller's one frame. */
-    private suspend inline fun finished(policy: WritePolicy): StreamWrite {
-        when (val asked = outbox.finishAsked()) {
-            is Queued.All, is Queued.FinishedHere -> Unit
-            is OutboxState.Over -> return notWritten(asked.why, 0)
-        }
-        return when (val taken = outbox.awaitFinTaken(policy)) {
-            is StreamRoom.Room -> StreamWrite.Written
-            is StreamRoom.DeadlinePassed -> cut(0)
-            is Gone.Finished -> StreamWrite.Written
-            is Gone.PeerStopped, is Gone.ConnectionEnded -> notWritten(taken, 0)
-        }
     }
 
     override fun reset(code: QuicAppErrorCode) {
+        verdict.compareAndSet(Verdict.Writing, Verdict.Reset(End.WeReset(code)))
         outbox.resetHere()
         half.reset(code)
     }
@@ -211,52 +232,15 @@ internal class CoreSendStream(
     internal fun report(): String =
         "stream $id send: verdict ${when (val now = verdict.load()) {
             is Verdict.Writing -> "writing"
+            is Verdict.Reset -> "reset"
             is Verdict.Failed -> "failed ${now.why}"
         }}; ${outbox.report()}"
 
     /** Whether this direction is still open: not finished, reset or failed. */
-    fun plainState(): PlainState = if (verdict.load() is Verdict.Writing && outbox.isOpen()) PlainState.Open else PlainState.Done
+    fun plainState(): PlainState = if (verdict.load() !is Verdict.Failed && outbox.isOpen()) PlainState.Open else PlainState.Done
 
     /** Its block ended with this direction open: it is reset with [QuicAbortCodes.writeCut]. */
     fun cut() {
         if (plainState() == PlainState.Open) reset(codes.writeCut)
     }
-
-    /** The deadline passed with [taken] bytes queued: the direction is reset, so the peer reads no part as the whole. */
-    private fun cut(taken: Int): StreamWrite.NotWritten {
-        val why = Gone.DeadlinePassed(taken.toLong())
-        if (!verdict.compareAndSet(Verdict.Writing, Verdict.Failed(why))) return stays()
-        reset(codes.writeCut)
-        return why
-    }
-
-    private fun over(
-        why: Gone.Over,
-        taken: Int,
-    ): StreamWrite =
-        when (why) {
-            is Gone.Finished -> Gone.Finished
-            is Gone.PeerStopped, is Gone.ConnectionEnded -> notWritten(why, taken)
-        }
-
-    /** The first failure ends the direction and stays. */
-    private fun notWritten(
-        why: Gone.Over,
-        taken: Int,
-    ): StreamWrite.NotWritten {
-        val failure =
-            when (why) {
-                is Gone.PeerStopped -> Gone.PeerStopped(why.code)
-                is Gone.ConnectionEnded -> Gone.ConnectionEnded(why.end)
-                is Gone.Finished -> return Gone.Finished
-            }
-        return if (verdict.compareAndSet(Verdict.Writing, Verdict.Failed(failure))) failure else stays()
-    }
-
-    /** The failure that ended the direction first. */
-    private fun stays(): StreamWrite.NotWritten =
-        when (val first = verdict.load()) {
-            is Verdict.Failed -> first.why
-            is Verdict.Writing -> raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
-        }
 }

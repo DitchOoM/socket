@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
@@ -32,10 +33,14 @@ suspend inline fun <T> ByteOut.send(
     policy: WritePolicy = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
-    val bytes = sends.encoded(value, encoder)
-    var sent = sends.sendNow(bytes, policy)
-    if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
-    if (sent is Failure) return Outcome.failed(sent)
-    sends.sendDone(bytes)
-    return Outcome.Ok
+    val bytes = sends.valueNow(value, encoder)
+    if (bytes is PlatformBuffer) {
+        var sent = sends.sendNow(bytes, policy)
+        if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
+        if (sent is Failure) return Outcome.failed(sent)
+        sends.sendDone(bytes)
+        return Outcome.Ok
+    }
+    val sent = if (bytes === Unit || bytes is Failure) bytes else sends.valueWaiting(value, encoder, policy)
+    return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }

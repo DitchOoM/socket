@@ -71,6 +71,10 @@ value class Lent
 
         override fun toString(): String = if (Leases.isOpen(lease)) "Lent($remaining bytes)" else "Lent(over)"
 
+        /** The bytes themselves, for the library's own parsers; nothing guards a use of them after the block. */
+        @InternalSocketApi
+        fun unguarded(): ReadBuffer = bytes()
+
         private fun bytes(): ReadBuffer = Leases.bytes(lease)
     }
 
