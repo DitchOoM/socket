@@ -1,8 +1,9 @@
 package com.ditchoom.sansio.call
 
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,88 +12,65 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 
 class CallResultTest {
-    private class Named(
-        val name: String,
-    ) {
-        override fun toString(): String = name
-    }
-
-    private fun describe(result: CallResult<String?, EchoFailure>): String =
+    /** What a caller writes: no `else` at either level. */
+    private fun describe(result: Outcome<String?>): String =
         result.fold(
             ok = { "ok $it" },
-            failed = { failure ->
-                // Coarse: the three groups, exhaustive for any failure.
-                val group =
-                    when (failure) {
-                        is Failure.Unavailable -> "later"
-                        is Failure.Closed -> "gone"
-                        is Failure.Rejected -> "never"
-                    }
-                // Detailed: the protocol's own sealed leaves, exhaustive too.
-                val leaf =
-                    when (failure) {
-                        is EchoFailure.Busy -> "busy"
-                        is EchoFailure.NotProcessed -> "not processed"
-                        is EchoFailure.Closed -> "closed"
-                        is EchoFailure.TooLarge -> "too large"
-                        is EchoFailure.Refused -> "refused ${failure.kind}"
-                    }
-                "$group/$leaf"
+            no = { failure ->
+                when (failure) {
+                    is Unavailable -> "later/${if (failure is EchoUnavailable) leaf(failure) else failure}"
+                    is End -> "gone/$failure"
+                    is Rejected -> "never"
+                }
             },
         )
 
+    private fun leaf(failure: EchoUnavailable): String =
+        when (failure) {
+            EchoUnavailable.Busy -> "busy"
+            EchoUnavailable.NotProcessed -> "not processed"
+        }
+
+    /** This layer's own failures: exhaustive too. */
+    private fun mine(failure: CallUnavailable): String =
+        when (failure) {
+            RetryBudgetSpent -> "budget spent"
+        }
+
     @Test
     fun aResultIsAValueOrATypedFailureAndBothBranchExhaustively() {
-        assertEquals("ok hi", describe(CallResult.ok("hi")))
-        assertEquals("ok null", describe(CallResult.ok(null)), "null is a value, not a failure")
-        assertEquals("later/busy", describe(CallResult.failed(EchoFailure.Busy())))
-        assertEquals("gone/closed", describe(CallResult.failed(EchoFailure.Closed(End.ByUs.Finished))))
-        assertEquals("never/too large", describe(CallResult.failed(EchoFailure.TooLarge())))
-        assertEquals(
-            "later/refused RetryBudgetExhausted",
-            describe(CallResult.failed(EchoFailure.Refused(FailureKind.RetryBudgetExhausted))),
-        )
+        assertEquals("ok hi", describe(CallResult.ok("hi").outcome()))
+        assertEquals("ok null", describe(CallResult.ok(null).outcome()), "null is a value, not a failure")
+        assertEquals("later/busy", describe(CallResult.failed(EchoUnavailable.Busy).outcome()))
+        assertEquals("gone/${End.WeFinished}", describe(CallResult.failed(End.WeFinished).outcome()))
+        assertEquals("never", describe(CallResult.failed(EchoRejected.TooLarge).outcome()))
+        assertEquals("later/$RetryBudgetSpent", describe(CallResult.failed(RetryBudgetSpent).outcome()))
+        assertEquals("budget spent", mine(RetryBudgetSpent))
     }
 
     @Test
     fun aValueThatIsItselfAFailureStaysAValue() {
-        val busy = EchoFailure.Busy()
-        val r: CallResult<EchoFailure, EchoFailure> = CallResult.ok(busy)
+        val busy = EchoUnavailable.Busy
+        val r: CallResult<EchoUnavailable> = CallResult.ok(busy)
         assertSame(busy, r.fold({ it }, { error("not a failure") }))
+        assertSame(busy, r.outcome().fold({ it }, { error("not a failure") }))
     }
-
-    private val named = Named("F")
 
     @Test
     fun bothCompareByWhatTheyHoldAndPrintIt() {
+        val busy = EchoUnavailable.Busy
         assertEquals(CallResult.ok("a"), CallResult.ok("a"))
-        assertEquals<CallResult<Nothing, Named>>(CallResult.failed(named), CallResult.failed(named))
-        assertNotEquals<CallResult<Any, Any>>(CallResult.ok(named), CallResult.failed(named), "a value is never a failure")
+        assertEquals(CallResult.failed(busy), CallResult.failed(busy))
+        assertNotEquals<CallResult<Any>>(CallResult.ok(busy), CallResult.failed(busy), "a value is never a failure")
         assertSame(CallResult.ok(Unit), CallResult.ok(Unit), "a success of Unit is shared")
         assertEquals("CallResult.ok(a)", CallResult.ok("a").toString())
-        assertEquals("CallResult.failed(F)", CallResult.failed(Named("F")).toString())
-    }
-
-    @Test
-    fun theThrowingFormIsTheProtocolsCallExceptionWithTheSameFailure() {
-        // Every leaf is a Failure, but the sealed type cannot say so (Failure is sealed to sans-io): one cast.
-        class EchoException(
-            val echo: EchoFailure,
-        ) : CallException() {
-            override val failure: com.ditchoom.sansio.Failure get() = echo as com.ditchoom.sansio.Failure
-        }
-
-        val r: CallResult<String, EchoFailure> = CallResult.failed(EchoFailure.TooLarge())
-        val thrown = assertFailsWith<EchoException> { r.fold({ it }, { throw EchoException(it) }) }
-        assertEquals(FailureKind.LimitExceeded, thrown.failure.kind)
-        assertEquals(FailureKind.LimitExceeded, thrown.echo.kind)
+        assertEquals("CallResult.failed($busy)", CallResult.failed(busy).toString())
     }
 
     @Test
     fun aHandlerFailureCarriesTheThrowableButNeverACancellation() {
         val boom = IllegalStateException("boom")
         assertSame(boom, HandlerFailed(boom).cause)
-        assertEquals(FailureKind.HandlerFailed, HandlerFailed(boom).kind)
         val cancel = CancellationException("stop")
         assertSame(cancel, assertFailsWith<CancellationIsNotAFailure> { HandlerFailed(cancel) }.cancellation)
     }

@@ -1,46 +1,24 @@
 package com.ditchoom.sansio.call
 
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
-/** A protocol's own failure type, as a binding declares it: sealed, each leaf in exactly one group. */
-sealed interface EchoFailure {
-    val kind: FailureKind
+/** A protocol's own failures, as a binding declares them: one sealed family per group it has leaves in. */
+sealed interface EchoUnavailable : Unavailable {
+    /** Busy now; the peer may have acted on it. */
+    object Busy : EchoUnavailable
 
-    class Busy :
-        EchoFailure,
-        Failure.Unavailable {
-        override val kind: FailureKind get() = FailureKind.Busy
-    }
+    /** The peer said it did not act on it. */
+    object NotProcessed : EchoUnavailable
+}
 
-    class NotProcessed :
-        EchoFailure,
-        Failure.Unavailable {
-        override val kind: FailureKind get() = FailureKind.NotProcessed
-    }
-
-    class Closed(
-        override val end: End<*>,
-    ) : EchoFailure,
-        Failure.Closed {
-        override val kind: FailureKind get() = FailureKind.Ended
-    }
-
-    class TooLarge :
-        EchoFailure,
-        Failure.Rejected {
-        override val kind: FailureKind get() = FailureKind.LimitExceeded
-    }
-
-    /** What generic code decided (retry budget spent, a breaker open), in this protocol's type. */
-    class Refused(
-        override val kind: FailureKind,
-    ) : EchoFailure,
-        Failure.Unavailable
+sealed interface EchoRejected : Rejected {
+    object TooLarge : EchoRejected
 }
 
 /** A pooled exchange as a binding keeps one: the call's info and its terminal attempt. */
@@ -48,17 +26,22 @@ class EchoCall(
     override var id: CallId,
     override val replay: ReplaySafety,
 ) : CallInfo,
-    Attempt<String, EchoFailure> {
+    Attempt<String> {
     override val resume: Resume get() = Resume.FromStart
-    var answers: ArrayDeque<CallResult<String, EchoFailure>> = ArrayDeque()
+    var answers: ArrayDeque<CallResult<String>> = ArrayDeque()
     var runs = 0
 
-    override suspend fun run(): CallResult<String, EchoFailure> {
+    override suspend fun run(): CallResult<String> {
         runs++
         return answers.removeFirstOrNull() ?: CallResult.ok("echo")
     }
 
-    override fun failure(kind: FailureKind): EchoFailure = EchoFailure.Refused(kind)
+    override fun repeat(why: Failure): Repeat =
+        when (why) {
+            EchoUnavailable.NotProcessed -> Repeat.Always
+            is Unavailable -> Repeat.WhenSafe
+            is End, is Rejected -> Repeat.Never
+        }
 }
 
 /** Runs [block] on the test's thread until it first suspends; [result] is set once it returns. */

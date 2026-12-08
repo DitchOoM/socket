@@ -1,7 +1,8 @@
 package com.ditchoom.sansio.call
 
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,20 +25,20 @@ class CallAllocationTest {
 
     /** An interceptor whose last act is the rest of the chain. */
     private object Tail : Around {
-        override suspend fun <R, F : Any> around(
+        override suspend fun <R> around(
             call: CallInfo,
-            attempt: Attempt<R, F>,
-        ): CallResult<R, F> = attempt.run()
+            attempt: Attempt<R>,
+        ): CallResult<R> = attempt.run()
     }
 
     /** An interceptor with work after the rest of the chain: a coroutine frame per call. */
     private class Counting : Around {
         var answered = 0L
 
-        override suspend fun <R, F : Any> around(
+        override suspend fun <R> around(
             call: CallInfo,
-            attempt: Attempt<R, F>,
-        ): CallResult<R, F> {
+            attempt: Attempt<R>,
+        ): CallResult<R> {
             val r = attempt.run()
             answered++
             return r
@@ -47,28 +48,28 @@ class CallAllocationTest {
     /** The terminal attempt of a pooled exchange answering a value it already holds. */
     private class Exchange :
         CallInfo,
-        Attempt<String, EchoFailure> {
+        Attempt<String> {
         override var id: CallId = CallId(0)
         override val replay: ReplaySafety get() = ReplaySafety.Safe
         override val resume: Resume get() = Resume.FromStart
         val head = StringBuilder(64)
 
-        override suspend fun run(): CallResult<String, EchoFailure> = CallResult.ok(ANSWER)
+        override suspend fun run(): CallResult<String> = CallResult.ok(ANSWER)
 
-        override fun failure(kind: FailureKind): EchoFailure = EchoFailure.Refused(kind)
+        override fun repeat(why: Failure): Repeat = Repeat.Never
     }
 
     /** As [Exchange], answering `Unit`: the shared success. */
     private class UnitExchange :
         CallInfo,
-        Attempt<Unit, EchoFailure> {
+        Attempt<Unit> {
         override var id: CallId = CallId(0)
         override val replay: ReplaySafety get() = ReplaySafety.Safe
         override val resume: Resume get() = Resume.FromStart
 
-        override suspend fun run(): CallResult<Unit, EchoFailure> = CallResult.ok(Unit)
+        override suspend fun run(): CallResult<Unit> = CallResult.ok(Unit)
 
-        override fun failure(kind: FailureKind): EchoFailure = EchoFailure.Refused(kind)
+        override fun repeat(why: Failure): Repeat = Repeat.Never
     }
 
     private val steps =
@@ -81,7 +82,7 @@ class CallAllocationTest {
     /** Bytes per call of [bound], the smallest of [ROUNDS] rounds. */
     private fun perCall(
         exchange: Exchange,
-        bound: Attempt<String, EchoFailure>,
+        bound: Attempt<String>,
     ): Long {
         var best = Long.MAX_VALUE
         var sink = 0L
@@ -160,41 +161,42 @@ class CallAllocationTest {
         if (ManagementFactory.getRuntimeMXBean().inputArguments.any { it.startsWith("-XX:TieredStopAtLevel=1") }) "C1" else "C2"
 
     @Test
-    fun takenAndReceivedValueCostWhatTheirShapeSays() {
+    fun aSendTakenAllocatesNothingAndAValueReceivedNoMoreThanItsBox() {
         var best = Long.MAX_VALUE
         var sink = 0
         repeat(WARMUPS + ROUNDS) {
             val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
             for (i in 0 until CALLS) {
-                val sent: Sent<Nothing> = Sent.Taken
-                if (sent === Sent.Taken) sink++
+                sink += sent().fold({ 1 }, { 0 })
             }
             best = minOf(best, threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before)
         }
-        assertEquals(0, best / CALLS, "Sent.Taken allocates nothing")
+        assertEquals(0, best / CALLS, "a send taken allocates nothing")
         var received = Long.MAX_VALUE
         repeat(WARMUPS + ROUNDS) {
             val before = threads.getThreadAllocatedBytes(Thread.currentThread().threadId())
-            for (i in 0 until CALLS) sink += (received(i) as Received.Value).value
+            for (i in 0 until CALLS) sink += received(i).fold({ it }, { 0 })
             received = minOf(received, (threads.getThreadAllocatedBytes(Thread.currentThread().threadId()) - before) / CALLS)
         }
-        println("D19: Received.Value B/receive: $received")
-        assertTrue(received <= VALUE_BOUND, "one holder per receive: $received B")
+        println("D19: B/receive: $received")
+        assertTrue(received <= VALUE_BOUND, "no holder per receive: $received B")
         check(sink != 0)
     }
 
-    private fun received(i: Int): Received<Int, Nothing> = Received.Value(i and 1)
+    private fun sent(): Outcome<Unit> = Outcome.Ok
+
+    private fun received(i: Int): Outcome<Int> = Outcome.ok(i and 1)
 
     /** A stream handing the same message to its receiver [CALLS] times, then finished. */
-    private class Repeating : ReceiveStream<String, Nothing> {
-        override val state: StateFlow<StreamState<Nothing>> = MutableStateFlow(StreamState.Open)
+    private class Repeating : ReceiveStream<String> {
+        override val state: StateFlow<StreamState> = MutableStateFlow(StreamState.Open)
 
-        override suspend fun receiveEach(each: FlowCollector<String>): End<Nothing> {
+        override suspend fun receiveEach(each: FlowCollector<String>): End {
             for (i in 0 until CALLS) each.emit(ANSWER)
-            return End.ByUs.Finished
+            return End.WeFinished
         }
 
-        override suspend fun <R> receive(block: suspend (String) -> R): Received<R, Nothing> = Received.Value(block(ANSWER))
+        override suspend fun <R> receive(block: suspend (String) -> R): Outcome<R> = Outcome.ok(block(ANSWER))
     }
 
     /**

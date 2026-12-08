@@ -1,10 +1,13 @@
 package com.ditchoom.sansio.call
 
 import com.ditchoom.buffer.managed
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
@@ -22,10 +25,10 @@ import kotlin.test.assertSame
 
 class StreamsAndStatesTest {
     /** A machine that says nothing: only the session's states matter here. */
-    private class Quiet : com.ditchoom.sansio.MachineFactory<Unit> {
+    private class Quiet : com.ditchoom.sansio.MachineFactory {
         override fun machine(
-            session: Session<Unit>,
-            link: com.ditchoom.sansio.LinkAttempt<Unit>,
+            session: Session,
+            link: com.ditchoom.sansio.LinkAttempt,
         ): com.ditchoom.sansio.Machine =
             object : com.ditchoom.sansio.Machine {
                 override fun onBytes(
@@ -40,72 +43,74 @@ class StreamsAndStatesTest {
                 ): com.ditchoom.sansio.Next = com.ditchoom.sansio.Next.Idle
 
                 override fun onEnd(
-                    end: End<*>,
+                    end: Failure,
                     now: com.ditchoom.sansio.Nanos,
                 ) = Unit
             }
 
-        override fun verdict(end: End<*>): End<Unit> = End.ByUs.Finished
+        override fun verdict(end: Failure): Failure = End.WeFinished
     }
 
     /** A stream over a list, ending with [end]: how a binding answers the three shapes. */
     private class Listed(
         private val items: ArrayDeque<String>,
-        private val end: End<Int>,
-    ) : ReceiveStream<String, Int> {
-        private val flow = MutableStateFlow<StreamState<Int>>(StreamState.Open)
-        override val state: StateFlow<StreamState<Int>> get() = flow
+        private val end: End,
+    ) : ReceiveStream<String> {
+        private val flow = MutableStateFlow<StreamState>(StreamState.Open)
+        override val state: StateFlow<StreamState> get() = flow
 
-        override suspend fun receiveEach(each: FlowCollector<String>): End<Int> {
+        override suspend fun receiveEach(each: FlowCollector<String>): End {
             while (items.isNotEmpty()) each.emit(items.removeFirst())
             flow.value = StreamState.Ended(end)
             return end
         }
 
-        override suspend fun <R> receive(block: suspend (String) -> R): Received<R, Int> {
+        override suspend fun <R> receive(block: suspend (String) -> R): Outcome<R> {
             val next = items.removeFirstOrNull()
             if (next == null) {
                 flow.value = StreamState.Ended(end)
-                return Received.Ended(end)
+                return Outcome.failed(end)
             }
-            return Received.Value(block(next))
+            return Outcome.ok(block(next))
         }
     }
 
     @Test
     fun aStreamEndsWithItsEndAndNeverThrowsIt() {
-        val reset = End.ByPeer.Reset(7, com.ditchoom.sansio.PeerReason.None)
+        val reset = End.PeerReset(RawCode(7))
         val seen = ArrayList<String>()
         val s = Listed(ArrayDeque(listOf("a", "b")), reset)
         assertSame(reset, Started { s.receiveEach { seen += it } }.value)
         assertEquals(listOf("a", "b"), seen)
-        assertIs<StreamState.Ended<Int>>(s.state.value)
+        assertIs<StreamState.Ended>(s.state.value)
     }
 
     @Test
     fun receiveAnswersTheBlocksResultOrTheEnd() {
-        val s = Listed(ArrayDeque(listOf("abc")), End.ByUs.Finished)
+        val s = Listed(ArrayDeque(listOf("abc")), End.WeFinished)
         val first = Started { s.receive { it.length } }.value
-        assertEquals(3, (first as Received.Value).value)
+        assertEquals(3, first.fold({ it }, { error("$it") }))
         val second = Started { s.receive { it.length } }.value
-        assertSame(End.ByUs.Finished, (second as Received.Ended).end)
+        assertSame<Any>(End.WeFinished, second.fold({ error("$it") }, { it }))
     }
 
     @Test
-    fun aSendIsTakenOrNotSentInOneOfThreeWays() {
-        fun describe(sent: Sent<Int>): String =
-            when (sent) {
-                Sent.Taken -> "taken"
-                is Sent.NotSent.Later -> "later ${sent.failure.kind}"
-                is Sent.NotSent.Never -> "never ${sent.failure.kind}"
-                is Sent.NotSent.Ended -> "ended ${sent.end}"
-            }
-        assertEquals("taken", describe(Sent.Taken))
-        assertEquals("later Busy", describe(Sent.NotSent.Later(EchoFailure.Busy())))
-        assertEquals("never LimitExceeded", describe(Sent.NotSent.Never(EchoFailure.TooLarge())))
-        assertEquals("ended End.ByUs.Finished", describe(Sent.NotSent.Ended(End.ByUs.Finished)))
-        val later: Failure.Unavailable = EchoFailure.NotProcessed()
-        assertEquals(FailureKind.NotProcessed, later.kind)
+    fun aSendIsTakenOrNotInOneOfThreeWays() {
+        fun describe(sent: Outcome<Unit>): String =
+            sent.fold(
+                ok = { "taken" },
+                no = { why ->
+                    when (why) {
+                        is Unavailable -> "later"
+                        is Rejected -> "never"
+                        is End -> "ended $why"
+                    }
+                },
+            )
+        assertEquals("taken", describe(Outcome.Ok))
+        assertEquals("later", describe(Outcome.failed(EchoUnavailable.Busy)))
+        assertEquals("never", describe(Outcome.failed(EchoRejected.TooLarge)))
+        assertEquals("ended Failure/End/ByUs/WeFinished", describe(Outcome.failed(End.WeFinished)))
     }
 
     @Test
@@ -139,7 +144,7 @@ class StreamsAndStatesTest {
         assertIs<SessionState.Connecting>(states.state.value)
         transport.open()
         assertIs<SessionState.Live>(states.state.value)
-        transport.link.end(End.Failed.Link.Lost(EndDetail.None))
+        transport.link.end(End.Lost(LossKind.Other))
         assertIs<SessionState.Closed>(states.state.value)
     }
 }
