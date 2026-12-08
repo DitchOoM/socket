@@ -29,6 +29,9 @@ repositories {
     mavenCentral()
 }
 
+// OkHttp, the third stack of CronetCompare (HTTP/1.1 and HTTP/2; it has no HTTP/3): the latest stable on Maven Central
+// on 2026-12-08. androidTest only, so no published module sees it. -PokhttpVersion=<v> overrides.
+val okhttpVersion = providers.gradleProperty("okhttpVersion").getOrElse("5.5.1")
 val minify = providers.gradleProperty("benchMinify").map(String::toBooleanStrict).getOrElse(true)
 val defaultProguardFile = providers.gradleProperty("benchDefaultProguardFile").map(String::toBooleanStrict).getOrElse(true)
 val androidxBenchmarkVersion = providers.gradleProperty("androidxBenchmarkVersion").get()
@@ -139,6 +142,7 @@ dependencies {
     // Cronet with its own Chromium network stack inside the APK (cronet-bundled, what cronet-embedded now pulls),
     // so the stack measured is this version and not whatever Play Services ships on the device.
     androidTestImplementation("org.chromium.net:cronet-bundled:${providers.gradleProperty("cronetVersion").get()}")
+    androidTestImplementation("com.squareup.okhttp3:okhttp:$okhttpVersion")
     androidTestImplementation(libs.buffer)
     androidTestImplementation(libs.buffer.flow)
     androidTestImplementation(libs.kotlinx.coroutines.core)

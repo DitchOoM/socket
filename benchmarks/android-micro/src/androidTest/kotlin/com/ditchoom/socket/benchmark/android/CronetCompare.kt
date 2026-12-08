@@ -30,7 +30,15 @@ import kotlin.concurrent.thread
  *   a full handshake every time) and `resumePort` (tickets on, idle connections closed: a resumed handshake, 0-RTT where
  *   both sides do it).
  *
- * Arguments: host, port, coldPort, resumePort, proto (h1|h2|h3), stack (ours|cronet), phases, warmupS (3), measureS (10),
+ * Stacks: `ours`, `cronet`, `okhttp` (its usual `enqueue` form) and `okhttp-blocking` (`execute` on the caller's thread; lat and
+ * bulk only). OkHttp has no HTTP/3 and Cronet's QUIC refuses this server's private CA (see [CompareClients.kt]'s note), so
+ * their h3 runs print a `none` line and measure nothing.
+ *
+ * Every window line carries, next to its speed, the process's CPU per request (or per MiB), its voluntary and involuntary
+ * context switches per request (a voluntary switch is a thread that blocked and needs a wake-up), the threads it has and
+ * those that ran at least 1% of the window, its PSS at the end, and the battery temperature and thermal status at both ends.
+ *
+ * Arguments: host, port, coldPort, resumePort, proto (h1|h2|h3), stack, phases, warmupS (3), measureS (10),
  * small (/1k), big (/10m), connects (10), connectKinds (cold,resumed), tls (true; false = cleartext h1 or h2c), tcp (default|loop: this library's JVM TCP transport).
  * Results: lines `CC <stack> <proto> <phase> key=value…` in logcat (tag CronetCompare) and the instrumentation output.
  */
@@ -58,7 +66,19 @@ class CronetCompare {
         assumeTrue("no host argument", host.isNotEmpty())
         val proto = Proto.valueOf(arg("proto", "h3").uppercase())
         val stack = arg("stack", "ours")
+        require(stack in STACKS) { "stack must be one of $STACKS, was $stack" }
         if (stack == "ours" && proto == Proto.H3) assertJniBackend()
+        if (proto == Proto.H3 && stack != "ours") {
+            report(
+                "CC $stack h3 none " +
+                    if (stack == "cronet") {
+                        "reason=ERR_QUIC_CERT_ROOT_NOT_KNOWN (a private CA is refused for QUIC; see cronet-compare.sh)"
+                    } else {
+                        OkHttpCompareClient.unsupported(Proto.H3)
+                    },
+            )
+            return
+        }
         val tls = arg("tls", "true").toBooleanStrict()
         val target = CompareTarget(host, arg("port", "9443").toInt(), tls, arg("readBufferSize", "").toIntOrNull())
         val phases = arg("phases", "lat,bulk,c64,connect").split(',').map { it.trim() }
@@ -99,6 +119,11 @@ class CronetCompare {
         }
     }
 
+    /** OkHttp's dispatcher limit per host (`okhttpPerHost`, default 64: lifted from its 5). */
+    private fun okhttpPerHost(): Int = arg("okhttpPerHost", OkHttpCompareClient.DEFAULT_PER_HOST.toString()).toInt()
+
+    private val thermal by lazy { ThermalProbe(context) }
+
     private fun open(
         stack: String,
         proto: Proto,
@@ -106,13 +131,20 @@ class CronetCompare {
     ): CompareClient =
         when (stack) {
             "cronet" -> CronetClient(context, target, proto)
+            "okhttp", "okhttp-blocking" ->
+                OkHttpCompareClient(
+                    target,
+                    proto,
+                    blocking = stack == "okhttp-blocking",
+                    perHost = okhttpPerHost(),
+                )
             "ours" ->
                 when (proto) {
                     Proto.H1 -> OursH1Client(target)
                     Proto.H2 -> OursH2Client(target)
                     Proto.H3 -> OursH3Client(target, anchorPem)
                 }
-            else -> error("stack must be ours or cronet, was $stack")
+            else -> error("stack must be one of $STACKS, was $stack")
         }
 
     private fun latency(
@@ -123,7 +155,7 @@ class CronetCompare {
         path: String,
         before: Mem?,
     ) {
-        val run = window.start(sampleMemory = before != null)
+        val run = window.start(sampleMemory = before != null, thermal = thermal)
         val perWorker = MAX_SAMPLES / concurrency
         val samples = Array(concurrency) { LongArray(perWorker) }
         val counts = IntArray(concurrency)
@@ -161,7 +193,7 @@ class CronetCompare {
                         r.toDouble() / all.size.coerceAtLeast(1),
                         w.toDouble() / all.size.coerceAtLeast(1),
                     )
-                }
+                } + run.procLine(all.size.toDouble(), "Req")
         report(
             "CC $tag $phase n=%d rps=%.0f p50us=%.1f p99us=%.1f cpuUsPerReq=%.1f%s".format(
                 all.size,
@@ -180,7 +212,7 @@ class CronetCompare {
         window: Window,
         path: String,
     ) {
-        val run = window.start(sampleMemory = false)
+        val run = window.start(sampleMemory = false, thermal = thermal)
         var bytes = 0L
         var gets = 0
         runBlocking(Dispatchers.Default) {
@@ -201,7 +233,7 @@ class CronetCompare {
                 run.cpuMs() / mib.coerceAtLeast(1e-9),
                 reads / mib.coerceAtLeast(1e-9),
                 writes / mib.coerceAtLeast(1e-9),
-            ),
+            ) + run.procLine(mib, "Mib"),
         )
     }
 
@@ -219,7 +251,37 @@ class CronetCompare {
         val times = DoubleArray(n)
         val reused = IntArray(1)
         val connectMs = ArrayList<Double>()
-        if (stack == "cronet") {
+        // The process's CPU inside the timed spans only (a client's construction counts where its time does).
+        var cpuMs = 0L
+        if (stack.startsWith("okhttp")) {
+            // Cold: a new client (new pool, new TLS session cache) per sample, against the server that issues no tickets.
+            // Resumed: one client whose idle connections are closed before each sample, so its session cache is reused.
+            var shared: OkHttpCompareClient? = null
+            for (i in -1 until n) {
+                val c0 = Process.getElapsedCpuTime()
+                val t0 = System.nanoTime()
+                val client =
+                    if (cold ||
+                        shared == null
+                    ) {
+                        OkHttpCompareClient(target, proto, blocking = false, perHost = okhttpPerHost())
+                    } else {
+                        shared
+                    }
+                if (!cold) {
+                    shared = client
+                    if (i >= 0) client.dropConnections()
+                }
+                runBlocking { client.get(path) }
+                val dt = (System.nanoTime() - t0) / 1e6
+                if (i >= 0) {
+                    times[i] = dt
+                    cpuMs += Process.getElapsedCpuTime() - c0
+                }
+                if (cold) client.close()
+            }
+            shared?.close()
+        } else if (stack == "cronet") {
             // Cold: a new engine (no session cache) per sample, its build untimed. Resumed: one engine whose idle
             // connection is gone (server idle close for h2, a 1 s QUIC idle timeout for h3) before each sample.
             var shared: CronetClient? = null
@@ -234,11 +296,14 @@ class CronetCompare {
                     }
                 if (!cold) shared = client
                 if (!cold && i >= 0) Thread.sleep(IDLE_WAIT_MS)
+                val c0 = Process.getElapsedCpuTime()
                 val t0 = System.nanoTime()
                 runBlocking { client.get(path) }
                 val dt = (System.nanoTime() - t0) / 1e6
+                val c1 = Process.getElapsedCpuTime()
                 client.awaitMetrics()
                 if (i >= 0) {
+                    cpuMs += c1 - c0
                     times[i] = dt
                     if (client.lastReused) reused[0]++
                     if (client.lastConnectMs >= 0) connectMs.add(client.lastConnectMs)
@@ -248,6 +313,7 @@ class CronetCompare {
             shared?.close()
         } else {
             for (i in -1 until n) {
+                val c0 = Process.getElapsedCpuTime()
                 val t0 = System.nanoTime()
                 val client: CompareClient =
                     when (proto) {
@@ -257,18 +323,23 @@ class CronetCompare {
                     }
                 runBlocking { client.get(path) }
                 val dt = (System.nanoTime() - t0) / 1e6
+                val c1 = Process.getElapsedCpuTime()
                 client.close()
-                if (i >= 0) times[i] = dt
+                if (i >= 0) {
+                    times[i] = dt
+                    cpuMs += c1 - c0
+                }
             }
         }
         times.sort()
         connectMs.sort()
         val cm = if (connectMs.isEmpty()) "" else " cronetConnectP50ms=%.1f".format(connectMs[connectMs.size / 2])
         report(
-            "CC $tag connect-$kind n=$n p50ms=%.1f minms=%.1f maxms=%.1f reused=${reused[0]}$cm".format(
+            "CC $tag connect-$kind n=$n p50ms=%.1f minms=%.1f maxms=%.1f cpuMsPerConnect=%.2f reused=${reused[0]}$cm".format(
                 times[n / 2],
                 times.first(),
                 times.last(),
+                cpuMs.toDouble() / n,
             ),
         )
     }
@@ -301,14 +372,18 @@ class CronetCompare {
     ) {
         val seconds: Double get() = measureS.toDouble()
 
-        fun start(sampleMemory: Boolean): Run = Run(warmupS, measureS, sampleMemory)
+        fun start(
+            sampleMemory: Boolean,
+            thermal: ThermalProbe,
+        ): Run = Run(warmupS, measureS, sampleMemory, thermal)
     }
 
     /** One phase's clock; a sampler thread reads the process's CPU time at the edges of the measured span. */
     private class Run(
         warmupS: Long,
-        measureS: Long,
+        private val measureS: Long,
         sampleMemory: Boolean,
+        private val thermal: ThermalProbe,
     ) {
         private val startNs = System.nanoTime()
         private val measureFromNs = warmupS * NANOS
@@ -332,12 +407,24 @@ class CronetCompare {
             }
 
         @Volatile private var mem: Mem? = null
+
+        @Volatile private var procBefore: ProcSnapshot? = null
+
+        @Volatile private var procAfter: ProcSnapshot? = null
+
+        @Volatile private var endPssKb = -1L
+
+        private val temps = DoubleArray(2)
+        private val thermals = IntArray(2)
         private val sampler =
             thread(isDaemon = true, name = "compare-sampler") {
                 Thread.sleep(warmupS * 1000)
                 val before = Process.getElapsedCpuTime()
                 val gcsBefore = gcCount()
                 val ioBefore = ioSyscalls()
+                procBefore = ProcSnapshot.take()
+                temps[0] = thermal.batteryC()
+                thermals[0] = thermal.status()
                 if (sampleMemory) {
                     Thread.sleep(measureS * 500)
                     // PSS first (what the pages cost now), then the live heap after one collection: without it the
@@ -352,6 +439,10 @@ class CronetCompare {
                 }
                 cpuUsedMs.set(Process.getElapsedCpuTime() - before)
                 val ioAfter = ioSyscalls()
+                procAfter = ProcSnapshot.take()
+                temps[1] = thermal.batteryC()
+                thermals[1] = thermal.status()
+                endPssKb = readMemory().totalPssKb
                 readsInWindow.set(ioAfter.first - ioBefore.first)
                 writesInWindow.set(ioAfter.second - ioBefore.second)
                 // The collection forced for the live heap is ours, not the workload's.
@@ -382,6 +473,36 @@ class CronetCompare {
             return readsInWindow.get() to writesInWindow.get()
         }
 
+        /**
+         * The window's scheduler and thermal figures, as ` key=value` pairs: context switches per [unit] ([perUnit] = how many
+         * requests or MiB the window completed), the threads the process has and those that ran at least 1% of the window,
+         * its PSS at the end, and the battery temperature and thermal status at the window's start and end.
+         */
+        fun procLine(
+            perUnit: Double,
+            unit: String,
+        ): String {
+            sampler.join()
+            val b = procBefore!!
+            val a = procAfter!!
+            val n = perUnit.coerceAtLeast(1e-9)
+            val fmt =
+                " csVolPer$unit=%.2f csInvolPer$unit=%.2f threads=%d activeThreads=%d endPssKb=%d" +
+                    " tempC0=%.1f tempC1=%.1f thermal0=%d thermal1=%d"
+            return fmt
+                .format(
+                    (a.voluntarySwitches - b.voluntarySwitches) / n,
+                    (a.involuntarySwitches - b.involuntarySwitches) / n,
+                    a.threads,
+                    a.activeSince(b, minTicks = measureS),
+                    endPssKb,
+                    temps[0],
+                    temps[1],
+                    thermals[0],
+                    thermals[1],
+                )
+        }
+
         fun memory(): Mem? {
             sampler.join()
             return mem
@@ -393,6 +514,7 @@ class CronetCompare {
         const val MAX_SAMPLES = 200_000
         const val NANOS = 1_000_000_000L
         const val IDLE_WAIT_MS = 2_500L
+        val STACKS = setOf("ours", "cronet", "okhttp", "okhttp-blocking")
 
         /** syscr and syscw from /proc/self/io: read and write family syscalls (not recvfrom/sendto, which skip the VFS). */
         fun ioSyscalls(): Pair<Long, Long> {
