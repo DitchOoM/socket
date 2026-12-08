@@ -1363,8 +1363,10 @@ final class com.ditchoom.socket/MemoryLink { // com.ditchoom.socket/MemoryLink|n
     final fun finish() // com.ditchoom.socket/MemoryLink.finish|finish(){}[0]
     final fun lose(com.ditchoom.outcome/LossKind) // com.ditchoom.socket/MemoryLink.lose|lose(com.ditchoom.outcome.LossKind){}[0]
     final fun reset() // com.ditchoom.socket/MemoryLink.reset|reset(){}[0]
+    final fun resumeReads() // com.ditchoom.socket/MemoryLink.resumeReads|resumeReads(){}[0]
     final fun resumeSends() // com.ditchoom.socket/MemoryLink.resumeSends|resumeSends(){}[0]
-    final fun stallSends() // com.ditchoom.socket/MemoryLink.stallSends|stallSends(){}[0]
+    final fun stallReads() // com.ditchoom.socket/MemoryLink.stallReads|stallReads(){}[0]
+    final fun stallSends(kotlin/Int = ...) // com.ditchoom.socket/MemoryLink.stallSends|stallSends(kotlin.Int){}[0]
     final suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/MemoryLink.read|read(kotlin.time.Duration){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/MemoryLink.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }

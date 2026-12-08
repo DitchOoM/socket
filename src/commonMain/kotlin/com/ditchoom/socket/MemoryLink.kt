@@ -13,7 +13,9 @@ import com.ditchoom.socket.io.OrderedWrites
 import com.ditchoom.socket.io.WriteRoute
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
@@ -28,8 +30,24 @@ import kotlin.time.Duration
 @InternalSocketApi
 @OptIn(ExperimentalAtomicApi::class)
 class MemoryLink {
+    /** What the peer's side does, in the order the test scripted it. */
+    private sealed interface Step {
+        class Chunk(
+            val bytes: ReadBuffer,
+        ) : Step
+
+        /** Nothing after this arrives until [gate] is done. */
+        class Hold(
+            val gate: CompletableDeferred<Unit>,
+        ) : Step
+    }
+
     private var undelivered: ReadBuffer = ReadBuffer.EMPTY_BUFFER
-    private val arrivals = Channel<ReadBuffer>(Channel.UNLIMITED) { undelivered = it }
+    private val arrivals = Channel<Step>(Channel.UNLIMITED) { if (it is Step.Chunk) undelivered = it.bytes }
+    private val holds = Channel<Step.Hold>(Channel.UNLIMITED)
+
+    /** The hold the reader has reached and not yet passed. */
+    private var holding: Step.Hold? = null
     private val ends = Channel<ReadResult>(Channel.UNLIMITED)
     private val outgoing = AtomicReference<List<ReadBuffer>>(emptyList())
 
@@ -39,6 +57,8 @@ class MemoryLink {
 
         class Stalled(
             val resumed: CompletableDeferred<Unit>,
+            /** Bytes the next sends get through before they wait. */
+            val allowance: AtomicInt,
         ) : Sends
     }
 
@@ -59,7 +79,7 @@ class MemoryLink {
         copy.write(bytes)
         bytes.position(at)
         copy.resetForRead()
-        arrivals.trySend(copy)
+        arrivals.trySend(Step.Chunk(copy))
     }
 
     /** What the peer sends next, as one chunk: [text] in UTF-8. */
@@ -67,7 +87,7 @@ class MemoryLink {
         val bytes = BufferFactory.Default.allocate(text.length * MOST_UTF8_PER_CHAR)
         bytes.writeString(text)
         bytes.resetForRead()
-        arrivals.trySend(bytes)
+        arrivals.trySend(Step.Chunk(bytes))
     }
 
     /** After what was enqueued, the peer finishes: [com.ditchoom.outcome.End.PeerFinished]. */
@@ -77,21 +97,34 @@ class MemoryLink {
     fun reset() = ends(ReadResult.Reset, SocketClosedException.ConnectionReset("The peer reset the connection."))
 
     /**
-     * After what was enqueued, the link is lost for [kind]: [com.ditchoom.outcome.End.Lost]. Sends fail from then on.
-     * Only the kinds a link itself can lose to are made here.
+     * After what was enqueued, the link is lost for [kind], any [LossKind]: reads and sends end with [com.ditchoom.outcome.End.Lost].
+     * Enqueue part of a message first for a loss in the middle of it.
      */
     fun lose(kind: LossKind) {
         val thrown: SocketException =
             when (kind) {
-                LossKind.Other -> SocketClosedException.General("The link was lost.", RuntimeException("lost"))
                 LossKind.EndUnconfirmed -> SocketClosedException.EndUnconfirmed()
-                LossKind.NetworkGone -> SocketConnectionException.NetworkUnreachable("The network is gone.")
-                else -> throw IllegalArgumentException(
-                    "$kind comes from a read loop or a protocol, not from a link: it cannot be made here.",
-                )
+                else -> LinkLost(kind)
             }
         peerGone.store(thrown)
         arrivals.close(thrown)
+        resumeSends()
+    }
+
+    /** After what was enqueued, nothing arrives until [resumeReads]: a read waits, so its deadline passes. Later bytes still come. */
+    fun stallReads() {
+        val hold = Step.Hold(CompletableDeferred())
+        holds.trySend(hold)
+        arrivals.trySend(hold)
+    }
+
+    /** The oldest stall ends. */
+    fun resumeReads() {
+        holds
+            .tryReceive()
+            .getOrNull()
+            ?.gate
+            ?.complete(Unit)
     }
 
     /** Everything sent so far, as one new buffer to read: asking again gives the same bytes again. */
@@ -108,10 +141,13 @@ class MemoryLink {
             return all
         }
 
-    /** Sends wait from now on, until [resumeSends] or their deadline. */
-    fun stallSends() {
+    /**
+     * Sends wait from now on, until [resumeSends] or their deadline, which fails the send as on a socket: part of it, the first
+     * [afterBytes], has gone then.
+     */
+    fun stallSends(afterBytes: Int = 0) {
         val now = sends.load()
-        if (now is Sends.Free) sends.compareAndSet(now, Sends.Stalled(CompletableDeferred()))
+        if (now is Sends.Free) sends.compareAndSet(now, Sends.Stalled(CompletableDeferred(), AtomicInt(afterBytes)))
     }
 
     /** Sends the stall held go on, and later ones are not held. */
@@ -123,8 +159,11 @@ class MemoryLink {
     /** This side closes the link: reads and sends answer it. */
     fun close() {
         scopedReads.close()
-        arrivals.close()
-        peerGone.compareAndSet(null, SocketClosedException.General("The link is closed."))
+        // What every link's read does when this side closes it.
+        val closed = SocketClosedException.General("The link is closed.")
+        arrivals.close(closed)
+        peerGone.compareAndSet(null, closed)
+        while (true) (holds.tryReceive().getOrNull() ?: break).gate.complete(Unit)
         resumeSends()
     }
 
@@ -150,23 +189,48 @@ class MemoryLink {
         end: ReadResult,
         gone: SocketException?,
     ) {
-        if (gone != null) peerGone.store(gone)
+        if (gone != null) peerGone.store(gone).also { resumeSends() }
         ends.trySend(end)
         arrivals.close()
     }
 
     private inner class Reads : ChunkReads {
-        override fun now(): Any = arrivals.tryReceive().getOrNull() ?: NotNow
+        override fun now(): Any {
+            while (true) {
+                val held = holding
+                if (held != null) {
+                    if (!held.gate.isCompleted) return NotNow
+                    holding = null
+                }
+                when (val step = arrivals.tryReceive().getOrNull() ?: return NotNow) {
+                    is Step.Chunk -> return step.bytes
+                    is Step.Hold -> holding = step
+                }
+            }
+        }
 
         override suspend fun next(deadline: Duration): ReadResult {
-            val got = withTimeoutOrNull(deadline) { arrivals.receiveCatching() }
+            val got =
+                withTimeoutOrNull<ChannelResult<Step>>(deadline) {
+                    while (true) {
+                        holding?.let {
+                            it.gate.await()
+                            holding = null
+                        }
+                        val result = arrivals.receiveCatching()
+                        val step = result.getOrNull()
+                        if (step is Step.Hold) holding = step else return@withTimeoutOrNull result
+                    }
+                    @Suppress("UNREACHABLE_CODE")
+                    error("unreachable")
+                }
             val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
             return when {
                 late.hasRemaining() -> ReadResult.Data(late)
                 got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
                 got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
                 got.isClosed -> ends.receive().also { ends.trySend(it) }
-                else -> ReadResult.Data(got.getOrThrow())
+                else -> ReadResult.Data((got.getOrThrow() as Step.Chunk).bytes)
             }
         }
 
@@ -192,15 +256,31 @@ class MemoryLink {
             bytes: ReadBuffer,
             deadline: Duration,
         ): BytesWritten {
+            val count = bytes.remaining()
             val held = sends.load()
-            if (held is Sends.Stalled && withTimeoutOrNull(deadline) { held.resumed.await() } == null) {
-                throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+            if (held is Sends.Stalled) {
+                recordFirst(bytes, held.allowance.exchange(0))
+                if (withTimeoutOrNull(deadline) { held.resumed.await() } == null) {
+                    throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
+                }
             }
             peerGone.load()?.let { throw it }
-            val count = bytes.remaining()
             record(bytes)
             return BytesWritten(count)
         }
+    }
+
+    /** The first [most] bytes of [bytes] are sent; the rest wait. */
+    private fun recordFirst(
+        bytes: ReadBuffer,
+        most: Int,
+    ) {
+        val first = minOf(most, bytes.remaining())
+        if (first <= 0) return
+        val limit = bytes.limit()
+        bytes.setLimit(bytes.position() + first)
+        record(bytes)
+        bytes.setLimit(limit)
     }
 
     private fun record(bytes: ReadBuffer) {
@@ -217,3 +297,8 @@ class MemoryLink {
         const val MOST_UTF8_PER_CHAR = 3
     }
 }
+
+/** The link was lost for [kind], a reason a link itself can give; what a test's [MemoryLink.lose] makes. */
+internal class LinkLost(
+    val kind: LossKind,
+) : SocketException("The link was lost: $kind")

@@ -30,6 +30,7 @@ internal enum class OurSide { Open, Closed }
 internal fun SocketException.asFailure(ourSide: OurSide): Failure =
     when (this) {
         is SocketTimeoutException -> LinkFailures.deadline
+        is LinkLost -> End.Lost(kind)
         is SocketClosedException.EndOfStream -> End.PeerFinished
         is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> LinkFailures.peerReset
         is SocketClosedException.EndUnconfirmed -> LinkFailures.unconfirmed

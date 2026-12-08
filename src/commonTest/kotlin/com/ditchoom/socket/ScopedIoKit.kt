@@ -13,7 +13,6 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.outcome.LossKind
 import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.NotNow
 import kotlinx.coroutines.channels.Channel
@@ -224,7 +223,7 @@ internal class MemoryRig(
             is ReadResult.Data -> error("not an end")
         }
 
-    override fun fail(thrown: SocketException) = memory.lose(LossKind.Other)
+    override fun fail(thrown: SocketException) = memory.close()
 
     override suspend fun owned(): ReadResult = memory.read(Duration.INFINITE)
 

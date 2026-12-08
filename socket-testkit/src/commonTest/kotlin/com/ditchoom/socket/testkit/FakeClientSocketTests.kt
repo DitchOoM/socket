@@ -2,6 +2,7 @@ package com.ditchoom.socket.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.DeadlinePassed
@@ -141,5 +142,88 @@ class FakeClientSocketTests {
             assertEquals("A", socket.sentText())
             socket.close()
             assertTrue(!socket.isOpen)
+        }
+
+    private fun oneByte() =
+        BufferFactory.Default
+            .allocate(1)
+            .also { it.writeByte(7) }
+            .also { it.resetForRead() }
+
+    @Test
+    fun theNetworkDropsAfterWhatWasQueuedWhateverTheKindAndSendsSeeTheSameEnd() =
+        runTest {
+            val kinds =
+                listOf(
+                    LossKind.NetworkGone,
+                    LossKind.Other,
+                    LossKind.EndUnconfirmed,
+                    LossKind.IdleTimeout,
+                    LossKind.KeepAliveUnanswered,
+                    LossKind.StatelessReset,
+                )
+            for (kind in kinds) {
+                val socket = FakeClientSocket()
+                socket.enqueue("par") // a message of 10 bytes, cut after 3
+                socket.lose(kind)
+                assertEquals(kind, assertIs<End.Lost>(socket.read(atLeast = 10) { error("whole") }.failure()).why)
+                assertEquals(kind, assertIs<End.Lost>(socket.send(oneByte()).failure()).why)
+                assertEquals("par", socket.read { it.readString() }.value(), "the cut part stays for a read that asks for less")
+            }
+        }
+
+    @Test
+    fun aStalledNetworkDeliversNothingUntilResumedAndLaterBytesStillArrive() =
+        runTest {
+            val socket = FakeClientSocket()
+            socket.enqueue("a")
+            socket.stallReads()
+            socket.enqueue("b")
+            assertEquals("a", socket.read { it.readString() }.value())
+            assertIs<DeadlinePassed>(socket.read(ReadPolicy.Bounded(5.seconds)) { error("stalled") }.failure())
+            assertEquals(5_000L, testScheduler.currentTime)
+            val waiting = async { socket.read { it.readString() } }
+            testScheduler.runCurrent()
+            assertTrue(waiting.isActive)
+            socket.resumeReads()
+            assertEquals("b", waiting.await().value())
+        }
+
+    @Test
+    fun aSendCutShortByItsDeadlineHasPartlyGoneAndADropEndsAStalledSend() =
+        runTest {
+            val socket = FakeClientSocket()
+            socket.stallSends(afterBytes = 2)
+            val four =
+                BufferFactory.Default
+                    .allocate(4)
+                    .also { it.writeInt(1) }
+                    .also { it.resetForRead() }
+            assertIs<DeadlinePassed>(socket.send(four, WritePolicy.Bounded(5.seconds)).failure())
+            assertEquals(2, socket.sent.remaining())
+
+            val dropped = FakeClientSocket()
+            dropped.stallSends()
+            val waiting = async { dropped.send(oneByte()) }
+            testScheduler.runCurrent()
+            dropped.lose(LossKind.NetworkGone)
+            assertEquals(LossKind.NetworkGone, assertIs<End.Lost>(waiting.await().failure()).why)
+        }
+
+    @Test
+    fun ourOwnCloseEndsAPendingReadOrSendAsItDoesOnARealSocket() =
+        runTest {
+            val reading = FakeClientSocket()
+            val read = async { reading.read { error("nothing") } }
+            testScheduler.runCurrent()
+            reading.close()
+            assertIs<End.WeClosed>(read.await().failure())
+
+            val sending = FakeClientSocket()
+            sending.stallSends()
+            val send = async { sending.send(oneByte()) }
+            testScheduler.runCurrent()
+            sending.close()
+            assertIs<End.WeClosed>(send.await().failure())
         }
 }

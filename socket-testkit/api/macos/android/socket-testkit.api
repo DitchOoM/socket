@@ -18,9 +18,12 @@ public final class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/s
 	public fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reset ()V
+	public final fun resumeReads ()V
 	public final fun resumeSends ()V
 	public final fun sentText ()Ljava/lang/String;
-	public final fun stallSends ()V
+	public final fun stallReads ()V
+	public final fun stallSends (I)V
+	public static synthetic fun stallSends$default (Lcom/ditchoom/socket/testkit/FakeClientSocket;IILjava/lang/Object;)V
 	public fun write-OVV_2m0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun write-egxuoLU (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-OVV_2m0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;

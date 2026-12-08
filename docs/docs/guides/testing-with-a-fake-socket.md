@@ -22,6 +22,15 @@ fun greetsAndReadsTheAnswer() = runTest {
 }
 ```
 
+Interruptions are scripted in order, each a line:
+
+```kotlin
+socket.enqueue("par"); socket.lose(LossKind.NetworkGone)   // the network drops mid-message (any LossKind)
+socket.enqueue("a"); socket.stallReads(); socket.enqueue("b")  // nothing arrives until resumeReads(); "b" still comes
+socket.stallSends(afterBytes = 2)   // a slow peer: sends wait for resumeSends() or their deadline, 2 bytes having gone
+socket.finish() / socket.reset() / socket.close()   // the peer finishes or resets; our close ends a pending read or send
+```
+
 It is the real read and send code over bytes held in memory, so guards, unread bytes, closing and deadlines behave as on a
 socket. It has no clock or thread: a read deadline ends in `runTest`'s virtual time. `stallSends()` makes sends wait until
 `resumeSends()` or their deadline; without it sends succeed at once, unless the peer reset or was lost. There is no connect,

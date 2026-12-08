@@ -27,7 +27,8 @@ import kotlin.time.Duration
  * ```
  *
  * One [enqueue] is one chunk of what the code under test reads. What the peer does next comes after what was queued:
- * [finish], [reset] or [lose]. Sends succeed at once, unless the peer is gone or [stallSends] holds them.
+ * [finish], [reset], [lose] or [stallReads], in the order they are called. Sends succeed at once, unless the peer is gone or
+ * [stallSends] holds them. Closing the socket ends a read or send that waits, as it does a real one.
  */
 @OptIn(InternalSocketApi::class)
 class FakeClientSocket(
@@ -52,8 +53,14 @@ class FakeClientSocket(
     /** After what was queued, the peer resets: reads end with `End.PeerReset`, and sends fail. */
     fun reset() = link.reset()
 
-    /** After what was queued, the link is lost for [kind] (`Other`, `EndUnconfirmed` or `NetworkGone`): reads end with `End.Lost`, and sends fail. */
+    /** After what was queued, the link is lost for [kind], any [LossKind]: reads and sends end with `End.Lost`. Queue part of a message first for a loss in the middle of it. */
     fun lose(kind: LossKind) = link.lose(kind)
+
+    /** After what was queued, nothing arrives until [resumeReads]: a read waits, and its deadline passes in the test's time. Bytes queued after still arrive. */
+    fun stallReads() = link.stallReads()
+
+    /** The oldest [stallReads] ends. */
+    fun resumeReads() = link.resumeReads()
 
     /** Everything sent so far, as a new buffer to read each time. */
     val sent: ReadBuffer get() = link.sent
@@ -61,8 +68,8 @@ class FakeClientSocket(
     /** Everything sent so far, as UTF-8 text. */
     fun sentText(): String = sent.let { it.readString(it.remaining()) }
 
-    /** Sends wait from now on: for [resumeSends], or their deadline, which fails them as a peer that takes nothing does. */
-    fun stallSends() = link.stallSends()
+    /** Sends wait from now on, for [resumeSends] or their deadline, which fails the send as on a socket: [afterBytes] of it have gone by then. */
+    fun stallSends(afterBytes: Int = 0) = link.stallSends(afterBytes)
 
     /** Sends held go on, and later ones are not held. */
     fun resumeSends() = link.resumeSends()
