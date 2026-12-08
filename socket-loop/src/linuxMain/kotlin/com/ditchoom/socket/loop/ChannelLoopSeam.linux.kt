@@ -25,9 +25,7 @@ actual class SeatKey {
 
     actual var interest: Int
         get() = epollNotWritten()
-        set(
-            @Suppress("UNUSED_PARAMETER") value
-        ) {
+        set(value) {
             epollNotWritten()
         }
 }
