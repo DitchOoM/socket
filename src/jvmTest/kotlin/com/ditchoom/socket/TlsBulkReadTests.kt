@@ -83,6 +83,47 @@ class TlsBulkReadTests {
             }
         }
 
+    @Test
+    fun aRecordIsNotLostWhenTheReadEndsInsideTheNextThroughJsse() = endsInsideTheNext(SSLContext.getInstance("TLSv1.3"))
+
+    @Test
+    fun aRecordIsNotLostWhenTheReadEndsInsideTheNextThroughConscrypt() =
+        endsInsideTheNext(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
+
+    /** A whole record and the start of the next arrive, and the read's deadline passes before the rest does. */
+    private fun endsInsideTheNext(clientContext: SSLContext) =
+        runBlocking {
+            clientContext.init(null, arrayOf(TrustAll), null)
+            val client = clientContext.createSSLEngine("localhost", 443).apply { useClientMode = true }
+            val server = testServerTlsContext().createSSLEngine().apply { useClientMode = false }
+            handshake(client, server)
+            val first = seal(server, 0)
+            val second = seal(server, 1)
+            val reads = ArrayDeque(listOf(first + second.copyOf(100), ByteArray(0), second.copyOfRange(100, second.size)))
+            val records =
+                TlsRecords(
+                    client,
+                    rawRead = { buffer, _ ->
+                        val bytes = reads.removeFirst()
+                        if (bytes.isEmpty()) throw SocketTimeoutException(TimeoutContext.Read(Duration.ZERO), LocalStall.Unsupported)
+                        buffer.byteBuffer.put(bytes)
+                        bytes.size
+                    },
+                    rawWrite = { _, _ -> error("nothing is written here") },
+                    bufferFactory = BufferFactory.Default,
+                )
+            val got = mutableListOf<Byte>()
+            while (reads.isNotEmpty()) {
+                try {
+                    val bytes = records.unwrap(Duration.INFINITE)
+                    got += bytes[0]
+                    assertEquals(HALF, bytes.remaining())
+                } catch (_: SocketTimeoutException) {
+                }
+            }
+            assertEquals(listOf<Byte>(0, 1), got, "the first byte of each record read")
+        }
+
     private fun readsWhole(clientContext: SSLContext) {
         clientContext.init(null, arrayOf(TrustAll), null)
         val client = clientContext.createSSLEngine("localhost", 443).apply { useClientMode = true }

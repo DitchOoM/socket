@@ -407,7 +407,7 @@ jobs:
     # 9m23s -> 26m52s): run 42980546933 took 43m06s, and run 42980590574 passed every step and was
     # then cancelled at 45m05s — which skipped `publish` for a release whose tests were all green.
     # Plus 20 for the wait for `natives` (see the top of this file).
-    timeout-minutes: 80
+    timeout-minutes: 110
     strategy:
       # One shard's failure must not cancel the others — with fail-fast the first red shard hides
       # whether the rest would have passed, which is the single most useful thing to know when
@@ -506,11 +506,12 @@ jobs:
         with:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
-      # The marker every failure-capture window starts from, and a hang watchdog: at 52 minutes (the
-      # job is cancelled at 80, 60 after the natives wait above, and a cancelled job may run no further
-      # step) it samples every live test.kexe, then ends the test processes so the capture step below
-      # still gets its turn. 52 is the longest healthy run seen (43 min on the 2026-11-11 slow runners)
-      # plus margin; see the action for why this is a watchdog and not a step-level timeout-minutes.
+      # The marker every failure-capture window starts from, and a hang watchdog: at 72 minutes (the
+      # job is cancelled at 110, at least 90 after the natives wait above, and a cancelled job may run no
+      # further step) it samples every live test.kexe, then ends the test processes so the capture step
+      # below still gets its turn. 72 is the slowest link seen (49 min, run 47971926143, whose passing
+      # tests a budget of 52 ended 3 min in) plus the longest test step (~10 min) plus margin; see the
+      # action for why this is a watchdog and not a step-level timeout-minutes.
       # Started after the wait, so the budget counts this job's own work only.
       # A test this lane's last red left unexplained runs with the heavy capture (CORE_CAPTURE_HEAVY); set before the
       # capture's start, which samples faster when it is.
@@ -520,7 +521,7 @@ jobs:
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
-          hang-budget-minutes: "52"
+          hang-budget-minutes: "72"
           kill-after-dump: "true"
           # Timeline ring of the test binary: `sample` snapshots on the iOS simulator shard only (its
           # test.kexe runs as a host process), none on the tvOS / watchOS / ktlint / ABI

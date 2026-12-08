@@ -30,6 +30,15 @@ class TlsRecordsTruncationTests {
 
     private enum class Cut { Fin, Rst }
 
+    /** How the bytes arrive: together, one at a time, or one at a time with a read's deadline passing before each. */
+    private enum class Arriving(
+        val chunk: Int,
+    ) {
+        Together(Int.MAX_VALUE),
+        OneByOne(1),
+        OneByOnePastDeadlines(1),
+    }
+
     private val engines =
         listOf("JSSE" to { SSLContext.getInstance("TLS") }, "Conscrypt" to { SSLContext.getInstance("TLS", Conscrypt.newProvider()) })
 
@@ -56,17 +65,20 @@ class TlsRecordsTruncationTests {
     private fun read(
         client: SSLEngine,
         bytes: ByteArray,
-        chunk: Int,
+        arriving: Arriving,
         end: () -> Throwable,
     ): List<String> =
         runBlocking {
             val source = ByteBuffer.wrap(bytes)
+            var inTime = true
             val records =
                 TlsRecords(
                     client,
                     rawRead = { into, _ ->
+                        if (arriving == Arriving.OneByOnePastDeadlines) inTime = !inTime
+                        if (!inTime) throw SocketTimeoutException(TimeoutContext.Read(Duration.ZERO), LocalStall.Unsupported)
                         if (!source.hasRemaining()) throw end()
-                        val n = minOf(chunk, source.remaining(), into.byteBuffer.remaining())
+                        val n = minOf(arriving.chunk, source.remaining(), into.byteBuffer.remaining())
                         repeat(n) { into.byteBuffer.put(source.get()) }
                         n
                     },
@@ -84,6 +96,8 @@ class TlsRecordsTruncationTests {
                         assertTrue(ends.isEmpty(), "data after $ends")
                         text.append(read.readString(read.remaining()))
                     }
+                } catch (_: SocketTimeoutException) {
+                    // Nothing yet: read on.
                 } catch (e: SocketClosedException) {
                     ends += e.javaClass.simpleName
                 }
@@ -98,7 +112,7 @@ class TlsRecordsTruncationTests {
             val length = wire().records.sumOf { it.size }
             for (cut in 0..length) {
                 for (how in Cut.entries) {
-                    for (chunk in listOf(Int.MAX_VALUE, 1)) {
+                    for (arriving in Arriving.entries) {
                         val w = wire()
                         val bytes = w.records.reduce(ByteArray::plus).copyOf(cut)
                         val (one, two) = w.records.map { it.size }
@@ -110,13 +124,13 @@ class TlsRecordsTruncationTests {
                                 else -> "ConnectionReset"
                             }
                         val got =
-                            read(w.client, bytes, chunk) {
+                            read(w.client, bytes, arriving) {
                                 when (how) {
                                     Cut.Fin -> SocketClosedException.EndOfStream()
                                     Cut.Rst -> SocketClosedException.ConnectionReset("reset")
                                 }
                             }
-                        assertEquals(listOf(text, end, end), got, "$engine, $how at byte $cut of $length, $chunk at a time")
+                        assertEquals(listOf(text, end, end), got, "$engine, $how at byte $cut of $length, $arriving")
                         cases++
                     }
                 }
@@ -137,7 +151,7 @@ class TlsRecordsTruncationTests {
             for ((raw, end) in cases) {
                 val w = wire()
                 val got =
-                    read(w.client, w.records[0], Int.MAX_VALUE) {
+                    read(w.client, w.records[0], Arriving.Together) {
                         w.client.closeOutbound()
                         raw
                     }
@@ -151,7 +165,7 @@ class TlsRecordsTruncationTests {
         everyEngine { engine, wire ->
             val w = wire()
             w.client.closeOutbound()
-            val got = read(w.client, w.records.reduce(ByteArray::plus), Int.MAX_VALUE) { error("read past close_notify") }
+            val got = read(w.client, w.records.reduce(ByteArray::plus), Arriving.Together) { error("read past close_notify") }
             assertEquals(listOf(FIRST + SECOND, "end", "end"), got, engine)
         }
 

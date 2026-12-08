@@ -1,25 +1,39 @@
 package com.ditchoom.socket
 
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
+import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Rejected
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 
 /** [receive] over chunks handed out by hand: frames across them, several in one, and the ways one never comes. */
+@OptIn(InternalSocketApi::class)
 class ScopedReceiveTests {
     private val chunks = ScriptedChunks()
     private val link = ScriptedIn(chunks)
 
     private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
+
+    private fun Outcome<*>.failure(): Failure = fold({ error("got $it") }, { it })
 
     @Test
     fun framesAcrossAndWithinChunksComeOneAtATime() =
@@ -34,7 +48,7 @@ class ScopedReceiveTests {
             chunks.send(framed("a") + framed("b") + framed("c"))
             chunks.end(ReadResult.End)
             val rest = mutableListOf<String>()
-            assertEquals(End.PeerFinished, link.receiveEach(TextCodec) { text: String -> rest += text })
+            assertEquals<Any>(End.PeerFinished, link.receiveEach(TextCodec) { text: String -> rest += text })
             assertEquals(listOf("a", "b", "c"), rest)
             assertEquals(chunks.given.size, chunks.back.size, "every chunk went back")
         }
@@ -48,13 +62,80 @@ class ScopedReceiveTests {
         }
 
     @Test
-    fun aFrameOverTheBoundEndsTheLinksReads() =
+    fun aFrameOverTheBoundEndsTheLinksReadsForGood() =
         runTest {
             chunks.send(framed("x".repeat(100)))
-            repeat(2) {
-                val end = link.receive(TextCodec, maxFrameBytes = 50) { text: String -> text }.fold({ error("got $it") }, { it })
-                assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(end).which)
-            }
+            val end = link.receive(TextCodec, maxFrameBytes = 50) { text: String -> text }.failure()
+            assertEquals(Limit.MessageBytes, assertIs<End.Overrun>(end).which)
+            nothingIsReadAgain(end)
+        }
+
+    @Test
+    fun aFrameWhoseEndCannotBeFoundEndsTheLinksReadsForGood() =
+        runTest {
+            chunks.send(Endless.MARK + framed("after"))
+            val end = link.receive(Endless) { text: String -> text }.failure()
+            assertEquals(LossKind.MessageBoundary, assertIs<End.Lost>(end).why)
+            nothingIsReadAgain(end)
+        }
+
+    @Test
+    fun aFrameSaidToBeOfNoBytesEndsTheLinksReadsForGood() =
+        runTest {
+            chunks.send("0")
+            val end = link.receiveEach(Endless) { _: String -> error("received") }
+            assertEquals(LossKind.MessageBoundary, assertIs<End.Lost>(end).why)
+            nothingIsReadAgain(end)
+        }
+
+    /** Every read answers [end] at once, what was held went back, and the bytes that come after are never taken. */
+    private suspend fun nothingIsReadAgain(end: Failure) {
+        assertEquals(chunks.given.size, chunks.back.size, "what was held went back")
+        val taken = chunks.given.size
+        chunks.send(framed("later"))
+        repeat(2) {
+            assertSame(end, link.receive(TextCodec) { text: String -> text }.failure())
+            assertSame(end, link.read { it.readString() }.failure())
+            assertSame(end, link.receiveEach(TextCodec) { _: String -> error("received") })
+            assertSame(end, link.readEach { error("read") })
+            assertEquals(ReadResult.Reset, link.scopedReads.owned { error("read") })
+        }
+        assertEquals(taken, chunks.given.size)
+        link.scopedReads.close()
+        assertSame<Any>(LinkFailures.weClosed, link.receive(TextCodec) { text: String -> text }.failure())
+    }
+
+    @Test
+    fun aReceiveCancelledAsItsLostBoundaryArrivesLeavesNothingToAnyoneButThatEnd() =
+        runTest {
+            val receiving = launch(start = CoroutineStart.UNDISPATCHED) { link.receive(Endless) { _: String -> error("received") } }
+            chunks.send(Endless.MARK + framed("after"))
+            receiving.cancel()
+            receiving.join()
+            val end = link.receive(Endless) { text: String -> text }.failure()
+            assertEquals(LossKind.MessageBoundary, assertIs<End.Lost>(end).why)
+            nothingIsReadAgain(end)
+        }
+
+    @Test
+    fun aCloseAsTheBoundaryIsLostGivesEverythingBackAndNothingIsReceived() =
+        runTest {
+            // Inside the detector: the receive has the turn, and has not found the boundary lost yet.
+            val closing =
+                object : Codec<String> by TextCodec {
+                    override fun peekFrameSize(
+                        stream: StreamProcessor,
+                        baseOffset: Int,
+                    ): PeekResult {
+                        link.scopedReads.close()
+                        throw RefusedText()
+                    }
+                }
+            chunks.send(framed("a"))
+            chunks.send(framed("b"))
+            assertIs<End>(link.receive(closing) { _: String -> error("received") }.failure())
+            assertEquals(chunks.given.size, chunks.back.size)
+            assertSame<Any>(LinkFailures.weClosed, link.receive(TextCodec) { _: String -> error("received") }.failure())
         }
 
     @Test
@@ -68,11 +149,54 @@ class ScopedReceiveTests {
         }
 
     @Test
-    fun aDecoderThatThrowsSkipsItsFrameAndTheNextOneComes() =
+    fun aMessageTheDecoderThrowsAtIsSkippedAndTheNextOneComes() =
         runTest {
-            chunks.send(framed(TextCodec.REFUSED) + framed("next"))
-            assertFailsWith<RefusedText> { link.receive(TextCodec) { text: String -> text } }
+            chunks.send(framed("one") + framed(TextCodec.REFUSED) + framed("next") + framed(TextCodec.REFUSED) + "raw")
+            assertEquals("one", link.receive(TextCodec) { text: String -> text }.value())
+            val why = link.receive(TextCodec) { _: String -> error("received") }.failure()
+            assertIs<RefusedText>(assertIs<DecodeRejected>(why).thrown)
+            assertIs<Rejected>(why)
             assertEquals("next", link.receive(TextCodec) { text: String -> text }.value())
+            assertIs<DecodeRejected>(link.receive(TextCodec) { _: String -> error("received") }.failure())
+            assertEquals("raw", link.read { it.readString() }.value())
+            assertEquals(chunks.given.size, chunks.back.size)
+        }
+
+    @Test
+    fun aDecoderThatReadsPastItsMessageIsRejectedAndTakesNoByteOfTheNext() =
+        runTest {
+            chunks.send("${0.toChar()}${0.toChar()}" + framed("next"))
+            val greedy =
+                object : Codec<String> by TextCodec {
+                    override fun decode(
+                        buffer: ReadBuffer,
+                        context: DecodeContext,
+                    ): String = buffer.readString(buffer.remaining() + 1)
+                }
+            assertIs<DecodeRejected>(link.receive(greedy) { _: String -> error("received") }.failure())
+            assertEquals("next", link.receive(TextCodec) { text: String -> text }.value())
+        }
+
+    @Test
+    fun theLoopStopsAtABadMessageAndGoesOnAfterItWhenAskedAgain() =
+        runTest {
+            chunks.send(framed("one") + framed(TextCodec.REFUSED) + framed("two"))
+            chunks.end(ReadResult.End)
+            val got = mutableListOf<String>()
+            assertIs<DecodeRejected>(link.receiveEach(TextCodec) { text: String -> got += text })
+            assertEquals(listOf("one"), got)
+            assertEquals<Any>(End.PeerFinished, link.receiveEach(TextCodec) { text: String -> got += text })
+            assertEquals(listOf("one", "two"), got)
+        }
+
+    @Test
+    fun whatTheBlockThrowsIsThrownAndItsMessageWasReceived() =
+        runTest {
+            chunks.send(framed("one") + framed("two"))
+            assertFailsWith<RefusedText> { link.receive(TextCodec) { _: String -> throw RefusedText() } }
+            assertFailsWith<RefusedText> { link.receiveEach(TextCodec) { _: String -> throw RefusedText() } }
+            chunks.end(ReadResult.End)
+            assertEquals<Any>(End.PeerFinished, link.receive(TextCodec) { text: String -> text }.failure())
         }
 
     @Test
@@ -81,6 +205,21 @@ class ScopedReceiveTests {
             chunks.send("abc")
             assertFailsWith<DecoderFindsNoFrames> { link.receive(NoFrames) { text: String -> text } }
         }
+
+    /** [TextCodec]'s frames, until [MARK] comes: no frame starts so. "0" says its frame has no bytes. */
+    private object Endless : Codec<String> by TextCodec {
+        const val MARK = "x"
+
+        override fun peekFrameSize(
+            stream: StreamProcessor,
+            baseOffset: Int,
+        ): PeekResult =
+            when (stream.peekByte(baseOffset)) {
+                MARK[0].code.toByte() -> throw RefusedText()
+                '0'.code.toByte() -> PeekResult.Complete(0)
+                else -> TextCodec.peekFrameSize(stream, baseOffset)
+            }
+    }
 
     private object NoFrames : Decoder<String> by TextCodec, FrameDetector
 }

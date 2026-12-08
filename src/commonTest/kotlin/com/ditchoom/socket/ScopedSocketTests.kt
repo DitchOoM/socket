@@ -101,7 +101,7 @@ class ScopedSocketTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withPair { client, served ->
                 served.send(bytesOf("abc")).ok()
-                client.readKeeping(atLeast = 3) { it.readByte() }.ok()
+                client.read(atLeast = 3) { it.readByte() }.ok()
                 served.send(bytesOf("d")).ok()
                 assertEquals("bc", client.readString())
                 assertEquals("d", client.readString())

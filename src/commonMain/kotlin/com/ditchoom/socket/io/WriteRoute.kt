@@ -50,4 +50,5 @@ internal class OneWriteAtATime(
     }
 }
 
-private fun stalled(bytes: ReadBuffer) = SocketWriteStalledException(ByteSinkStalledException(accepted = 0, pending = bytes.remaining()))
+/** A link that took none of [bytes], and has not failed. */
+internal fun stalled(bytes: ReadBuffer) = SocketWriteStalledException(ByteSinkStalledException(accepted = 0, pending = bytes.remaining()))
