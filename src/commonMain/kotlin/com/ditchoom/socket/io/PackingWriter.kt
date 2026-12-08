@@ -401,19 +401,25 @@ internal class PackingWriter(
         }
     }
 
-    /** A caller stopped waiting for [write] (a deadline passed): skipped if still queued, else the sink decides. */
-    internal fun giveUp(write: PendingWrite) = cancelled(write)
+    /** What a cancelled caller of this writer's link does before it leaves ([GatherSink.cancelledCaller]). */
+    internal val cancelledCaller: CancelledCaller get() = sink.cancelledCaller
 
-    private fun cancelled(write: PendingWrite) {
-        if (write.cancel()) return
+    /**
+     * Asks the sink to end the gather that holds [write]'s bytes, if one does: for a caller that waits for its write's end
+     * by a way of its own, as [NowWrite]'s does.
+     */
+    internal fun stopGatherOf(write: PendingWrite) {
         if (write.isTaken) sink.takenCancelled()
     }
 
     /**
-     * [cancelled] for a suspended caller on its way out: where the sink's gather reads the caller's memory in place, the
-     * caller leaves only once the gather is over. The sink's [GatherSink.takenCancelled] ends it, so the wait is short;
-     * it is uncancellable because the caller is already cancelled and its next step may free what the kernel reads.
+     * A caller stopped waiting for [write] (cancelled, or its deadline passed): a write still queued is skipped, its bytes
+     * untouched. One whose bytes are in a gather ends it through the sink, and where that gather reads the caller's memory
+     * in place the caller leaves only once the gather is over, uncancellably: it is already cancelled, and its next step
+     * may free what the kernel reads. The sink's [GatherSink.takenCancelled] ends the gather, so the wait is short.
      */
+    internal suspend fun giveUp(write: PendingWrite) = cancelledAndOver(write)
+
     private suspend fun cancelledAndOver(write: PendingWrite) {
         if (write.cancel()) return
         if (!write.isTaken) return

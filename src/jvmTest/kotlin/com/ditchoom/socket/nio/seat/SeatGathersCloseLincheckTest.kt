@@ -7,6 +7,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.InternalSocketLoopApi
+import kotlinx.coroutines.CompletableDeferred
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -27,7 +28,7 @@ import kotlin.test.assertFailsWith
  * queued; the link closes once its bytes are in a gather), and the socket closes from another thread. The loop runs
  * the seat's tasks in turn; the selector reports the socket writable only while it is open (a closed channel's key is
  * never reported again). [Validate] checks, once the loop has run everything owed: every write ended exactly once
- * (written, failed or skipped), none is left waiting, and the gather task was never queued twice.
+ * (written, failed or skipped), none is left waiting, every cancelled caller that waits for its gather was told it is over, and the gather task was never queued twice.
  *
  * [ClosesOnlyTheChannel] is the control: a cancelled write that closes the channel and not the seat (before S1). It
  * MUST fail (a parked write stranded); if it passes, this check no longer reaches a close under a parked gather.
@@ -40,6 +41,9 @@ abstract class SeatGathersCloseModel {
     private val skipped = AtomicIntegerArray(IDS)
     private val latest = AtomicReferenceArray<Write>(IDS)
     private val jobs = ConcurrentLinkedQueue<Job>()
+
+    /** What each cancelled caller whose bytes were in a gather waits on, as the seat's [CancelledCaller.WaitsForTheGather] has it. */
+    private val waits = ConcurrentLinkedQueue<CompletableDeferred<Unit>>()
     private val gatherQueued = AtomicInteger()
     private val doubleQueued = AtomicInteger()
     private val calls = AtomicInteger()
@@ -179,6 +183,7 @@ abstract class SeatGathersCloseModel {
         if (w.cancel()) {
             skipped.incrementAndGet(id)
         } else if (w.isTaken) {
+            waits += w.watchOver()
             gathers.takenCancelled()
         }
     }
@@ -212,6 +217,7 @@ abstract class SeatGathersCloseModel {
     fun everyWriteEndsOnce() {
         check(doubleQueued.get() == 0) { "a seat task was queued while already queued" }
         if (!finished) return
+        check(waits.all { it.isCompleted }) { "a cancelled caller was left waiting for its gather (stranded)" }
         for (id in 0 until IDS) {
             val asked = submitted.get(id)
             val ended = written.get(id) + failed.get(id) + skipped.get(id)
