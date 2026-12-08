@@ -748,7 +748,14 @@
       "keyupdate": "unsupported",
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "peer and simulator: the transfer ends at a rebinding, as kwik's can: the simulator's third rebinding (11 s) fell as the download finished, our client, which had answered all four challenges that reached it, closed with NO_ERROR and exited 0 with the download verified, and rama validated the new address with a PATH_CHALLENGE that no closed connection answers (RFC 9000 §10.2.1), which the runner fails (run 48041404889, attempt 1 and retry; run 48032118471, the same image of rama, finished before 11 s and passed)",
+          "signature": {
+            "kind": "peer-challenge-never-reached-our-open-connection"
+          }
+        }
+      },
       "rebind-port": "pass",
       "resumption": "pass",
       "retry": "pass",
