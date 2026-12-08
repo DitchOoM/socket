@@ -64,9 +64,13 @@ Rejected as it is: the memory is worth having, the slowdown is not.
 
 - 1000 streams: buffers are taken and returned per message; the pool keeps 256 spare, up to 908 are out at once, so it allocates and
   zeroes new 64 KiB buffers (about 11% of Java samples).
-- Bulk 64: senders slept 18,852 times in 2 s, against 5,292 on the base.
-- Also on the base: with 1000 streams the sender's workers wake about 12,500 times a second, about 26% of its connection thread's
-  samples; copying is 7-10% of samples in bulk 64.
+- Bulk 64: senders slept more often than on the base (18,852 against 5,292 recorded; the traces lost part of their window, so the
+  ratio is rough).
+- Also on the base: with 1000 streams the sender's workers wake about once a message, about 26% of its connection thread's samples;
+  copying is 7-10% of samples in bulk 64.
+- Found later in the same traces: about one packet a message with 1000 streams. quiche 0.30 puts one stream's data in a packet.
+- **Trace trap:** System Trace dropped most of its window while another process made 3 million system calls. Look for time gaps before
+  working out a rate; shares of samples are still good.
 
 **Open:** over Thunderbolt one connection's bulk speed falls as streams are added, on the base too: 1,133 / 615 / 503 MiB/s at
 1 / 4 / 64. Loopback doesn't show it.
