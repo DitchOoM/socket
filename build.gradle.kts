@@ -449,10 +449,8 @@ kotlin {
     }
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
-        // The JDK 21 FFM reactive network monitor (multi-release JAR under META-INF/versions/21) moved
-        // to the com.ditchoom:network-monitor module along with the rest of the NetworkMonitor
-        // implementation — including, since issue #269, the native Linux (netlink) and Apple
-        // (NWPathMonitor) monitors and `NetworkMonitor.open()`. :socket keeps no monitor of its own.
+        // The network monitors (JDK 21 FFM, Linux netlink, Apple NWPathMonitor) live in com.ditchoom:network-monitor.
+        // :socket keeps none and does not depend on it; `withNetworkMonitor()` in socket-network is how a transport hears it.
     }
     js {
         browser {
@@ -561,14 +559,6 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
-            // Network-awareness (NetworkMonitor / NetworkId) extracted to its own published module so
-            // ../webrtc and other consumers can use it standalone. Since issue #269 that module owns
-            // EVERY monitor — including the native Linux netlink and Apple NWPathMonitor ones, each with
-            // its own cinterop — plus `NetworkMonitor.open()`, because expect/actual cannot span a
-            // module boundary. api, not implementation: all of it is part of :socket's public surface
-            // (NetworkMonitor.open()/
-            // shared(), InterfaceIndex), re-exported from the same packages as before.
-            api(project(":network-monitor"))
             implementation(libs.buffer)
             // The sans-io contract the transports implement: `ClientSocket.transport(…)` is a sans-io `Transport`, and
             // the receive-chunk pool lends its chunks as `Kept`.
@@ -717,8 +707,7 @@ android {
         .manifest
         .srcFile("src/androidMain/AndroidManifest.xml")
     defaultConfig {
-        // Same floor as :network-monitor (an `api` dependency, so its floor is ours — a lower value here
-        // is a manifest-merger failure, not a silent downgrade).
+        // Same floor as :network-monitor and :sans-io, which :socket's dependents also bring.
         minSdk = 28
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Shipped in the AAR as proguard.txt. Every module of this library depends on :socket, so this

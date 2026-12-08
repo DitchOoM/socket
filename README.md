@@ -39,6 +39,18 @@ dependencies {
 
 Find the latest versions on [Maven Central](https://central.sonatype.com/search?q=com.ditchoom).
 
+### Extension: `socket-network`
+
+A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you, and the core `socket` module carries no network monitor. Add `socket-network` to make any sans-io `Transport` redial at once when the network returns or changes, and slow down while there is none:
+
+```kotlin
+dependencies {
+    implementation("com.ditchoom:socket-network:<latest-version>")
+}
+
+val transport = ClientSocket.transport(1883, "broker.example.com", TransportConfig()).withNetworkMonitor()
+```
+
 ### Sister module: `socket-quic`
 
 QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same buffer discipline, and no outcome of a connect, open, read or write is an exception: each answers a typed result.

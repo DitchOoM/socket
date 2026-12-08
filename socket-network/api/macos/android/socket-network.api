@@ -1,0 +1,5 @@
+public final class com/ditchoom/socket/network/WithNetworkMonitorKt {
+	public static final fun withNetworkMonitor (Lcom/ditchoom/sansio/Transport;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/Transport;
+	public static synthetic fun withNetworkMonitor$default (Lcom/ditchoom/sansio/Transport;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/sansio/Transport;
+}
+

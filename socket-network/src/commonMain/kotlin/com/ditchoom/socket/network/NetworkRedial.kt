@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.sansio
+package com.ditchoom.socket.network
 
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi

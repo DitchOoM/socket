@@ -1,6 +1,6 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class)
 
-package com.ditchoom.socket.sansio
+package com.ditchoom.socket.network
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -27,7 +27,6 @@ import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
-import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.InternetAccess
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.NetworkMonitorScript

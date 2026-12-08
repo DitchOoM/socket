@@ -77,6 +77,7 @@ pluginManagement {
 
 rootProject.name = "socket"
 include(":network-monitor")
+include(":socket-network")
 include(":socket-quic")
 include(":socket-trace")
 include(":outcome")

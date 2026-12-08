@@ -85,6 +85,8 @@ kotlin {
             // NetworkAvailability / Liveness) in their public surface, so consumers need them
             // transitively. No QUIC dependency — that is the whole point of the split.
             api(project(":"))
+            // api: NetworkMonitorRecorder and the osnet fixtures carry NetworkMonitor, NetworkState and NetworkId.
+            api(project(":network-monitor"))
             // The trace model (TraceSink / TraceEvent / v1 codec) lives in :socket-trace so that
             // production modules can use it without this harness. `api`: testkit users keep seeing
             // those types exactly as before.

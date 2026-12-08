@@ -15,14 +15,11 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ConnectionFailure
 import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
-import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
@@ -31,7 +28,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.allocate
-import com.ditchoom.socket.shared
 import com.ditchoom.socket.shutdownWrite
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
@@ -46,10 +42,9 @@ import kotlin.time.Duration
  * val closed = session.runOn(ClientSocket.transport(7000, "example.com", TransportConfig()))
  * ```
  *
- * While the session waits to dial again, the transport feeds it what the process-shared [NetworkMonitor] says: the
- * network worth trying or another network means dial now (paced; see `Reconnect.withHintPace`), no network means the
- * slow offline pace. The monitor starts at the first wait, not before. [network] chooses another (a test's, or
- * `{ NetworkMonitor.AlwaysAvailable }` to opt out); one that cannot be had means a plain backoff.
+ * While the session waits to dial again, the transport sleeps its plan's backoff and knows nothing of the network. To
+ * redial at once when the network returns or changes, add `socket-network` and call its `withNetworkMonitor()` on this
+ * transport.
  *
  * Reads never time out (`config.readPolicy` is not used: a session's machine owns its deadlines). A dial that fails
  * answers [Unreachable] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
@@ -60,21 +55,14 @@ fun ClientSocket.Companion.transport(
     port: Int,
     hostname: String,
     config: TransportConfig,
-    network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() },
-): Transport = SocketTransport(port, hostname, config, NetworkRedial(network))
+): Transport = SocketTransport(port, hostname, config)
 
 private class SocketTransport(
     private val port: Int,
     private val hostname: String,
     private val config: TransportConfig,
-    private val redials: NetworkRedial,
 ) : Transport {
     override val clock: Clock get() = MonotonicClock
-
-    override suspend fun idle(
-        until: Nanos,
-        redial: Redial,
-    ): Unit = redials.idle(clock, until, redial)
 
     override suspend fun run(session: Driven): Failure {
         val socket = ClientSocket.allocate(config)

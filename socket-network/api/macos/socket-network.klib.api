@@ -1,0 +1,9 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:socket-network>
+final fun (com.ditchoom.sansio/Transport).com.ditchoom.socket.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.socket/NetworkMonitor> = ...): com.ditchoom.sansio/Transport // com.ditchoom.socket.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.sansio.Transport(kotlin.coroutines.SuspendFunction0<com.ditchoom.socket.NetworkMonitor>){}[0]
