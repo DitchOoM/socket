@@ -13,6 +13,28 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a connection's loop thread as a coroutine dispatcher (a7/dispatcher, prototype)
+
+Tried: `withContext(connection.dispatcher)` (a handler lane run by the connection's own loop thread after each pass) on the client, a
+server option that runs handlers there, both, and `QuicStreamReceiver.onBytes` on workers and on the loop thread. One connection,
+two JVMs, FFM both ends, 4 interleaved rounds, medians [min..max].
+
+| cell | today (workers) | client dispatcher | server on loop | both | onBytes, workers | onBytes, loop |
+|---|---|---|---|---|---|---|
+| rr p50 us | 71 [61..136] | 56 [52..97] | 81 [50..114] | 42 [41..80] | 64 [64..142] | 42 [38..82] |
+| perreq p50 us | 166 [143..351] | 164 [130..321] | 183 [129..236] | 126 [102..240] | 313 [144..420] | 149 [95..216] |
+| many msgs/s | 91.8k [78.5k..97.0k] | 105.7k [91.5k..170k] | 86.9k [75.9k..98.1k] | 130.7k [91.8k..159k] | 115.7k [101k..172k] | 136.6k [119k..175k] |
+| bulk1 MiB/s | 1500 [1331..1587] | 1556 [1172..1661] | 1880 [1327..2036] | 1695 [1588..1921] | 1598 [1108..1621] | 1650 [1372..1892] |
+| bulk64 MiB/s | 1433 [1271..1569] | 1572 [1382..1657] | 1300 [1219..1369] | 1749 [1482..1789] | 1403 [1017..1571] | 1439 [990..1586] |
+
+Context switches per round trip (client + server, a wake-up proxy): rr 3.8 + 3.7 today, 1.1 + 1.0 both. Client CPU per message in `many`:
+20 us today, 6 us both. Allocation per round trip: 385 B on the suspend path (today and dispatcher), 0 B with `onBytes`.
+Result, by the no-overlap rule: clear are context switches and client CPU per message (rr 35 -> 18..35 us, many 20 -> 6 us) with both
+ends on the dispatcher; every latency and rate row overlaps its base (rr p50 -41% in the median, but one loaded round of 136 us on the
+base overlaps), so those are noise by the rule, though 4 of 4 rounds of rr and many pointed the same way for both ends. The earlier bulk64 -30%
+(a6/one-thread-proto) did not reproduce: server-only is -9% (ranges overlap) on FFM and -5% on JNI, and the server loop thread was 28% busy.
+Not measured: a second connection on the same loop, a blocking handler, Linux, a real link, retained memory.
+
 ## 2026-12-08: the final alpha06 against alpha05, JVM TCP, TLS, HTTP/1.1 and HTTP/3
 
 Base v5.0.0-alpha05, new 066b676bc. A Linux machine, JDK 25, loopback, client and peer in separate processes, 8 rounds (16 for the TCP/TLS round trip and the HTTP/1.1 TLS bulk), interleaved, the same build run twice as a control.
