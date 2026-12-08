@@ -49,7 +49,10 @@ internal fun ConnParts.feed(
     is RecvFrom.Info -> {
         slots.ack.received()
         life.heard()
-        ingress.direct(bytes, length, info.recvInfo, flight)
+        when (ingress.direct(bytes, length, info.recvInfo, flight)) {
+            Fed.Taken -> Unit
+            Fed.Refused -> quicheCloses()
+        }
     }
     is RecvFrom.TooManyAddresses -> ingress.refused(length, from, flight)
 }

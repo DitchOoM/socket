@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
+import com.ditchoom.socket.quic.core.life.Refusal
 import com.ditchoom.socket.quic.core.sched.SendRecord
 import kotlinx.coroutines.Runnable
 
@@ -85,13 +86,13 @@ internal fun ConnParts.served(
     if (collected == Collected.Everything) rearm(now, fire)
 }
 
-/** A handshake that completed in this serve, and was not reported yet, is reported now. */
+/** A handshake that completed in this serve, and was not reported yet, is reported now, unless quiche refused it ([announceAtEnd]). */
 private fun ConnParts.announce(
     now: Nanos,
     paths: Paths,
 ) {
     when (handshake.announcement()) {
-        Announcement.Due -> report(now, paths)
+        Announcement.Due -> if (refusal() == Refusal.None) report(now, paths)
         Announcement.None -> Unit
     }
 }

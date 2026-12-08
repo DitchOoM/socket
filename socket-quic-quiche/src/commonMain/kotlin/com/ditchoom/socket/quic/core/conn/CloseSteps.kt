@@ -10,8 +10,10 @@ import com.ditchoom.socket.quic.core.life.Holding
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.LifeStep
 import com.ditchoom.socket.quic.core.life.PeerAddress
+import com.ditchoom.socket.quic.core.life.Refusal
 import com.ditchoom.socket.quic.core.life.errorCode
 import com.ditchoom.socket.quic.core.life.flightCode
+import com.ditchoom.socket.quic.core.life.refusalOf
 import com.ditchoom.socket.quic.core.path.Outgoing
 import com.ditchoom.socket.quic.core.stream.Side
 import com.ditchoom.socket.quic.core.udp.Room
@@ -33,6 +35,14 @@ internal fun ConnParts.close(
     end: ConnEnd,
     now: Nanos,
 ) = life.close(choice, end, now, streams::closePoint)
+
+/** quiche refused what the peer sent and holds the CONNECTION_CLOSE that says why: the close point, and it leaves in the next write. */
+internal fun ConnParts.quicheCloses() {
+    slots.ack.mustWrite()
+    life.quicheCloses(streams::closePoint)
+}
+
+internal fun ConnParts.refusal(): Refusal = refusalOf(life.view())
 
 /**
  * The start of the end, inside: [end] is recorded once and the answer says how a close asked of the connection went.

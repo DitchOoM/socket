@@ -1,7 +1,9 @@
 # The h3spec cases our server is KNOWN to fail, one per line: <h3spec description> TAB <why>. run-h3spec.sh holds the
 # run to exactly this list: a case missing from it that fails, and a case on it that passes, both fail the lane.
 # Every row is QUIC transport behaviour (RFC 9000), which quiche owns; none is HTTP/3 (RFC 9114) or QPACK (RFC 9204).
-QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if initial_source_connection_id is missing [Transport 7.3]	RFC 9000 §7.3, §18.2: transport layer (quiche); the connection is not closed with TRANSPORT_PARAMETER_ERROR
+# TRANSPORT_PARAMETER_ERROR: quiche refuses each parameter but sends nothing (lib.rs Connection::close: a connection
+# whose first packet failed is closed at once; QuicheFirstPacketRefusedTests).
+QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if initial_source_connection_id is missing [Transport 7.3]	RFC 9000 §7.3, §18.2: transport layer (quiche)
 QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if original_destination_connection_id is received [Transport 18.2]	RFC 9000 §18.2: transport layer (quiche)
 QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if preferred_address is received [Transport 18.2]	RFC 9000 §18.2: transport layer (quiche)
 QUIC servers MUST send TRANSPORT_PARAMETER_ERROR if retry_source_connection_id is received [Transport 18.2]	RFC 9000 §18.2: transport layer (quiche)
