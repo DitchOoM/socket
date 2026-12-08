@@ -4,6 +4,7 @@ import com.ditchoom.socket.bytesOf
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,9 +19,12 @@ class NowWriteTests {
         var starts = GatherStart.Now
         var gathers = 0
         var closed = 0
+        var cancelledCallers = CancelledCaller.Leaves
         val sent = mutableListOf<String>()
 
         override val start: GatherStart get() = starts
+
+        override val cancelledCaller: CancelledCaller get() = cancelledCallers
 
         override fun gather(
             first: PendingWrite,
@@ -103,5 +107,39 @@ class NowWriteTests {
             assertEquals(0, sink.gathers)
             sink.starts = GatherStart.Now
             assertIs<NowWrite>(writer.writeNow(bytesOf("b")))
+        }
+
+    @Test
+    fun aCancelledCallerWhoseGatherReadsItsMemoryLeavesOnlyOnceTheGatherIsOverAndItsWriteIsThenFree() =
+        runTest {
+            sink.cancelledCallers = CancelledCaller.WaitsForTheGather
+            val now = assertIs<NowWrite>(writer.writeNow(bytesOf("a")))
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { now.await() }
+            waiting.cancel()
+            runCurrent()
+            assertEquals(1, sink.closed)
+            assertEquals(false, waiting.isCompleted, "the caller returned while the kernel still read its buffer")
+            sink.takeAll()
+            runCurrent()
+            assertEquals(true, waiting.isCancelled && waiting.isCompleted)
+            // Free again, and the next caller's write is its own: nothing of the first one's end is left to find it.
+            val next = assertIs<NowWrite>(writer.writeNow(bytesOf("b")))
+            assertSame(next, next.look(), "the first write's end must not end the next one")
+            sink.takeAll()
+            assertSame(Unit, next.look())
+        }
+
+    @Test
+    fun aCancelledCallerWhoseGatherFailsLeavesWhenItFails() =
+        runTest {
+            sink.cancelledCallers = CancelledCaller.WaitsForTheGather
+            val now = assertIs<NowWrite>(writer.writeNow(bytesOf("a")))
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { now.await() }
+            waiting.cancel()
+            runCurrent()
+            assertEquals(false, waiting.isCompleted)
+            writer.gatherFailed(Refused())
+            runCurrent()
+            assertEquals(true, waiting.isCompleted)
         }
 }

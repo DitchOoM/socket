@@ -4,6 +4,7 @@ package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.PlatformIOException
+import com.ditchoom.socket.io.CancelledCaller
 import com.ditchoom.socket.io.GatherSink
 import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
@@ -150,6 +151,14 @@ internal class SeatGathers(
 
     /** A caller whose bytes wait in a gather stopped waiting: only closing the link stops them being written. */
     override fun takenCancelled() = loopSide.closeLink()
+
+    /**
+     * A write's memory is read by whichever thread owns the gather, in a `writev` of the channel. Closing the channel does
+     * not end that read on every platform: JDK 11+ waits for a write in progress, but Android's `SocketChannelImpl` (every
+     * release) closes without taking its write lock, so the caller would return, and free or reuse its buffer, under the
+     * kernel's copy. The close fails the gather (a parked or handed-off one on the loop's detach), which ends the wait.
+     */
+    override val cancelledCaller: CancelledCaller get() = CancelledCaller.WaitsForTheGather
 
     internal companion object {
         /** Gathers a caller writes before the loop takes over (the prototype's measured knee). */

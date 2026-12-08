@@ -6,6 +6,7 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.io.CancelledCaller
 import com.ditchoom.socket.io.GatherSink
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
@@ -45,7 +46,8 @@ internal const val INLINE_GATHERS = 16
  *
  * A gather first tries the socket directly ([gather]); one the socket will not take now runs as a coroutine started
  * on the calling thread and resumed on [Dispatchers.Default], never on the poller. A cancelled caller whose bytes
- * are in flight closes the socket ([closeLink]): the kernel may still be reading that caller's memory.
+ * are in flight closes the socket ([closeLink]) and leaves only once the gather is over ([cancelledCaller]): the kernel may
+ * still be reading that caller's memory, which the caller frees or reuses as soon as it returns.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class IoUringGatherSink(
@@ -249,6 +251,9 @@ internal class IoUringGatherSink(
         }
 
     override fun takenCancelled() = closeLink()
+
+    /** The ring's `sendmsg` and the inline `send` read the caller's memory in place: the caller leaves when they are over. */
+    override val cancelledCaller: CancelledCaller get() = CancelledCaller.WaitsForTheGather
 
     private companion object {
         const val SEND_FLAGS = MSG_NOSIGNAL or MSG_DONTWAIT
