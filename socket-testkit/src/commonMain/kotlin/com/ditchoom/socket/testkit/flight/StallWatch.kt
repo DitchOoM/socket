@@ -2,7 +2,7 @@
 
 package com.ditchoom.socket.testkit.flight
 
-import com.ditchoom.socket.testkit.trace.LiveFlights
+import com.ditchoom.socket.trace.LiveFlights
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

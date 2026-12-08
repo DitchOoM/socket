@@ -4633,16 +4633,16 @@ public final class com/ditchoom/socket/quic/trace/QlogTarget$Off : com/ditchoom/
 }
 
 public final class com/ditchoom/socket/quic/trace/QuicConnectionCapture {
-	public fun <init> (Lcom/ditchoom/socket/testkit/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcom/ditchoom/socket/testkit/trace/TraceSink;
+	public fun <init> (Lcom/ditchoom/socket/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/socket/trace/TraceSink;
 	public final fun component2 ()Lcom/ditchoom/socket/quic/trace/QlogTarget;
 	public final fun component3 ()Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;
-	public final fun copy (Lcom/ditchoom/socket/testkit/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;)Lcom/ditchoom/socket/quic/trace/QuicConnectionCapture;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/trace/QuicConnectionCapture;Lcom/ditchoom/socket/testkit/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/trace/QuicConnectionCapture;
+	public final fun copy (Lcom/ditchoom/socket/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;)Lcom/ditchoom/socket/quic/trace/QuicConnectionCapture;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/trace/QuicConnectionCapture;Lcom/ditchoom/socket/trace/TraceSink;Lcom/ditchoom/socket/quic/trace/QlogTarget;Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/trace/QuicConnectionCapture;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getQlog ()Lcom/ditchoom/socket/quic/trace/QlogTarget;
-	public final fun getSink ()Lcom/ditchoom/socket/testkit/trace/TraceSink;
+	public final fun getSink ()Lcom/ditchoom/socket/trace/TraceSink;
 	public final fun getTrafficSecrets ()Lcom/ditchoom/socket/quic/trace/TrafficSecretsLog;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -4650,8 +4650,8 @@ public final class com/ditchoom/socket/quic/trace/QuicConnectionCapture {
 
 public final class com/ditchoom/socket/quic/trace/QuicTraceCapture {
 	public static final field Companion Lcom/ditchoom/socket/quic/trace/QuicTraceCapture$Companion;
-	public fun <init> (Lcom/ditchoom/socket/testkit/trace/TraceSink;Z)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/testkit/trace/TraceSink;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/socket/trace/TraceSink;Z)V
+	public synthetic fun <init> (Lcom/ditchoom/socket/trace/TraceSink;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/socket/quic/trace/QlogDeclaration;Z)V
 	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Lcom/ditchoom/socket/quic/trace/QlogDeclaration;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCaptureFor ()Lkotlin/jvm/functions/Function0;

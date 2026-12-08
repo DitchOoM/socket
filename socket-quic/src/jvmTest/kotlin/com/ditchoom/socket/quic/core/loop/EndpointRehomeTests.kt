@@ -19,8 +19,8 @@ import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.trace.QuicTraceRecorder
 import com.ditchoom.socket.quic.trace.TraceCapture
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import java.net.BindException
 import kotlin.test.Test
 import kotlin.test.assertEquals

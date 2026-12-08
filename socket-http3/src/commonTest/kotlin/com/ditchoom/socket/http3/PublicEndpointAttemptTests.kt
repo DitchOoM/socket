@@ -6,7 +6,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.testkit.flight.recordedTest
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

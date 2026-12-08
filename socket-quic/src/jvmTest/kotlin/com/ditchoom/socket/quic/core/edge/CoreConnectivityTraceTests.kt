@@ -16,7 +16,7 @@ import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout

@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 /** A recording to read hand-offs from: a connection's trace or a loop's, named by [label]. */
 data class Recording(

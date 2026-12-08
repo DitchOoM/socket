@@ -4002,26 +4002,26 @@ final class com.ditchoom.socket.quic.trace/QlogSegment { // com.ditchoom.socket.
 }
 
 final class com.ditchoom.socket.quic.trace/QuicConnectionCapture { // com.ditchoom.socket.quic.trace/QuicConnectionCapture|null[0]
-    constructor <init>(com.ditchoom.socket.testkit.trace/TraceSink, com.ditchoom.socket.quic.trace/QlogTarget = ..., com.ditchoom.socket.quic.trace/TrafficSecretsLog = ...) // com.ditchoom.socket.quic.trace/QuicConnectionCapture.<init>|<init>(com.ditchoom.socket.testkit.trace.TraceSink;com.ditchoom.socket.quic.trace.QlogTarget;com.ditchoom.socket.quic.trace.TrafficSecretsLog){}[0]
+    constructor <init>(com.ditchoom.socket.trace/TraceSink, com.ditchoom.socket.quic.trace/QlogTarget = ..., com.ditchoom.socket.quic.trace/TrafficSecretsLog = ...) // com.ditchoom.socket.quic.trace/QuicConnectionCapture.<init>|<init>(com.ditchoom.socket.trace.TraceSink;com.ditchoom.socket.quic.trace.QlogTarget;com.ditchoom.socket.quic.trace.TrafficSecretsLog){}[0]
 
     final val qlog // com.ditchoom.socket.quic.trace/QuicConnectionCapture.qlog|{}qlog[0]
         final fun <get-qlog>(): com.ditchoom.socket.quic.trace/QlogTarget // com.ditchoom.socket.quic.trace/QuicConnectionCapture.qlog.<get-qlog>|<get-qlog>(){}[0]
     final val sink // com.ditchoom.socket.quic.trace/QuicConnectionCapture.sink|{}sink[0]
-        final fun <get-sink>(): com.ditchoom.socket.testkit.trace/TraceSink // com.ditchoom.socket.quic.trace/QuicConnectionCapture.sink.<get-sink>|<get-sink>(){}[0]
+        final fun <get-sink>(): com.ditchoom.socket.trace/TraceSink // com.ditchoom.socket.quic.trace/QuicConnectionCapture.sink.<get-sink>|<get-sink>(){}[0]
     final val trafficSecrets // com.ditchoom.socket.quic.trace/QuicConnectionCapture.trafficSecrets|{}trafficSecrets[0]
         final fun <get-trafficSecrets>(): com.ditchoom.socket.quic.trace/TrafficSecretsLog // com.ditchoom.socket.quic.trace/QuicConnectionCapture.trafficSecrets.<get-trafficSecrets>|<get-trafficSecrets>(){}[0]
 
-    final fun component1(): com.ditchoom.socket.testkit.trace/TraceSink // com.ditchoom.socket.quic.trace/QuicConnectionCapture.component1|component1(){}[0]
+    final fun component1(): com.ditchoom.socket.trace/TraceSink // com.ditchoom.socket.quic.trace/QuicConnectionCapture.component1|component1(){}[0]
     final fun component2(): com.ditchoom.socket.quic.trace/QlogTarget // com.ditchoom.socket.quic.trace/QuicConnectionCapture.component2|component2(){}[0]
     final fun component3(): com.ditchoom.socket.quic.trace/TrafficSecretsLog // com.ditchoom.socket.quic.trace/QuicConnectionCapture.component3|component3(){}[0]
-    final fun copy(com.ditchoom.socket.testkit.trace/TraceSink = ..., com.ditchoom.socket.quic.trace/QlogTarget = ..., com.ditchoom.socket.quic.trace/TrafficSecretsLog = ...): com.ditchoom.socket.quic.trace/QuicConnectionCapture // com.ditchoom.socket.quic.trace/QuicConnectionCapture.copy|copy(com.ditchoom.socket.testkit.trace.TraceSink;com.ditchoom.socket.quic.trace.QlogTarget;com.ditchoom.socket.quic.trace.TrafficSecretsLog){}[0]
+    final fun copy(com.ditchoom.socket.trace/TraceSink = ..., com.ditchoom.socket.quic.trace/QlogTarget = ..., com.ditchoom.socket.quic.trace/TrafficSecretsLog = ...): com.ditchoom.socket.quic.trace/QuicConnectionCapture // com.ditchoom.socket.quic.trace/QuicConnectionCapture.copy|copy(com.ditchoom.socket.trace.TraceSink;com.ditchoom.socket.quic.trace.QlogTarget;com.ditchoom.socket.quic.trace.TrafficSecretsLog){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic.trace/QuicConnectionCapture.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic.trace/QuicConnectionCapture.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket.quic.trace/QuicConnectionCapture.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket.quic.trace/QuicTraceCapture { // com.ditchoom.socket.quic.trace/QuicTraceCapture|null[0]
-    constructor <init>(com.ditchoom.socket.testkit.trace/TraceSink, kotlin/Boolean = ...) // com.ditchoom.socket.quic.trace/QuicTraceCapture.<init>|<init>(com.ditchoom.socket.testkit.trace.TraceSink;kotlin.Boolean){}[0]
+    constructor <init>(com.ditchoom.socket.trace/TraceSink, kotlin/Boolean = ...) // com.ditchoom.socket.quic.trace/QuicTraceCapture.<init>|<init>(com.ditchoom.socket.trace.TraceSink;kotlin.Boolean){}[0]
     constructor <init>(kotlin/Function0<com.ditchoom.socket.quic.trace/QuicConnectionCapture>, com.ditchoom.socket.quic.trace/QlogDeclaration, kotlin/Boolean = ...) // com.ditchoom.socket.quic.trace/QuicTraceCapture.<init>|<init>(kotlin.Function0<com.ditchoom.socket.quic.trace.QuicConnectionCapture>;com.ditchoom.socket.quic.trace.QlogDeclaration;kotlin.Boolean){}[0]
 
     final val captureFor // com.ditchoom.socket.quic.trace/QuicTraceCapture.captureFor|{}captureFor[0]
@@ -4032,7 +4032,7 @@ final class com.ditchoom.socket.quic.trace/QuicTraceCapture { // com.ditchoom.so
         final fun <get-recordNetworkObservations>(): kotlin/Boolean // com.ditchoom.socket.quic.trace/QuicTraceCapture.recordNetworkObservations.<get-recordNetworkObservations>|<get-recordNetworkObservations>(){}[0]
 
     final object Companion { // com.ditchoom.socket.quic.trace/QuicTraceCapture.Companion|null[0]
-        final fun invoke(kotlin/Function0<com.ditchoom.socket.testkit.trace/TraceSink>, kotlin/Boolean = ...): com.ditchoom.socket.quic.trace/QuicTraceCapture // com.ditchoom.socket.quic.trace/QuicTraceCapture.Companion.invoke|invoke(kotlin.Function0<com.ditchoom.socket.testkit.trace.TraceSink>;kotlin.Boolean){}[0]
+        final fun invoke(kotlin/Function0<com.ditchoom.socket.trace/TraceSink>, kotlin/Boolean = ...): com.ditchoom.socket.quic.trace/QuicTraceCapture // com.ditchoom.socket.quic.trace/QuicTraceCapture.Companion.invoke|invoke(kotlin.Function0<com.ditchoom.socket.trace.TraceSink>;kotlin.Boolean){}[0]
     }
 }
 

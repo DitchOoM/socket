@@ -10,8 +10,8 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.VirtualClock
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.nanoseconds

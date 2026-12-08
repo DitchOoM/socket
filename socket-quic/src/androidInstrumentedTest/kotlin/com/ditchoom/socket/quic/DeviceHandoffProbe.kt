@@ -61,8 +61,6 @@ import com.ditchoom.socket.testkit.migration.forConnection
 import com.ditchoom.socket.testkit.migration.forRun
 import com.ditchoom.socket.testkit.osnet.OsNetWatch
 import com.ditchoom.socket.testkit.trace.TraceBudget
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.testkit.walk.AttemptOutcome
 import com.ditchoom.socket.testkit.walk.AttemptTotals
 import com.ditchoom.socket.testkit.walk.BuildRevision
@@ -78,6 +76,8 @@ import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

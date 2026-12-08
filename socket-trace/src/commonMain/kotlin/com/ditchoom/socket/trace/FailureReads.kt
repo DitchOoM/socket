@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 /**
  * An event loop that started while evidence was kept, listed so that a failure reads it while it still runs: a loop a

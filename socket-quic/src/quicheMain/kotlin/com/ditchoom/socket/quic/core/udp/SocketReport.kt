@@ -1,12 +1,12 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.testkit.trace.BuffersRead
-import com.ditchoom.socket.testkit.trace.Evidence
-import com.ditchoom.socket.testkit.trace.FlightEvidence
-import com.ditchoom.socket.testkit.trace.OpenedSocket
-import com.ditchoom.socket.testkit.trace.SocketDropsRead
-import com.ditchoom.socket.testkit.trace.SocketRead
+import com.ditchoom.socket.trace.BuffersRead
+import com.ditchoom.socket.trace.Evidence
+import com.ditchoom.socket.trace.FlightEvidence
+import com.ditchoom.socket.trace.OpenedSocket
+import com.ditchoom.socket.trace.SocketDropsRead
+import com.ditchoom.socket.trace.SocketRead
 
 /** The datagrams the operating system dropped for one socket because its receive buffer was full. */
 internal sealed interface SocketDrops {

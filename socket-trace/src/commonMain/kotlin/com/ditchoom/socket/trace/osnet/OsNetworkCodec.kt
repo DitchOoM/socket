@@ -1,12 +1,12 @@
-package com.ditchoom.socket.testkit.osnet
+package com.ditchoom.socket.trace.osnet
 
 import com.ditchoom.network.NetworkState
-import com.ditchoom.socket.testkit.trace.decodeInternetAccess
-import com.ditchoom.socket.testkit.trace.decodeNetworkId
-import com.ditchoom.socket.testkit.trace.encodeInternetAccess
-import com.ditchoom.socket.testkit.trace.encodeNetworkId
-import com.ditchoom.socket.testkit.trace.escapeLabel
-import com.ditchoom.socket.testkit.trace.unescapeLabel
+import com.ditchoom.socket.trace.decodeInternetAccess
+import com.ditchoom.socket.trace.decodeNetworkId
+import com.ditchoom.socket.trace.encodeInternetAccess
+import com.ditchoom.socket.trace.encodeNetworkId
+import com.ditchoom.socket.trace.escapeLabel
+import com.ditchoom.socket.trace.unescapeLabel
 
 // The one rendering of OsNetworkFacts, used verbatim by the probe log's `OS-NET` line and the replay
 // trace's `OS_NET` line. Every field is a space-free `key=value`, so the fields are read by name and

@@ -13,11 +13,11 @@ plugins {
 // A published, pure-Kotlin module with NO QUIC dependency, so any KMP consumer (or any of the three
 // transport stacks — TCP `:socket`, UDP `:socket-udp`, QUIC `:socket-quic*`) can reuse the neutral
 // recorder/replay machinery without dragging quiche in. P0 lands the trace model here (TraceSink /
-// TraceEvent / the v1 line codec), de-namespaced under `com.ditchoom.socket.testkit.trace`; the
+// TraceEvent / the v1 line codec), which is now in `:socket-trace`; the
 // quiche-backed `QuicTraceRecorder` (one module downstream) keeps projecting quiche's PathKey /
 // QuicPathStats onto these neutral types. Later phases add FaultSchedule + the neutral Tier-A pipe.
 //
-// The trace model itself now lives in `:socket-trace` (same packages), re-exported here with `api`.
+// `:socket-trace` (com.ditchoom.socket.trace) is re-exported here with `api`.
 //
 // Depends only on root `:socket` for the connectivity vocabulary the trace already carries
 // (NetworkAvailability / NetworkId / Liveness); those move to `:network-monitor` in P5, at which

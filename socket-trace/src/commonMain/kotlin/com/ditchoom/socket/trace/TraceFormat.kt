@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 import com.ditchoom.network.BlockReason
 import com.ditchoom.network.InternetAccess
@@ -8,7 +8,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
-import com.ditchoom.socket.testkit.osnet.decodeOsNetworkFacts
+import com.ditchoom.socket.trace.osnet.decodeOsNetworkFacts
 import kotlin.time.Duration.Companion.nanoseconds
 import com.ditchoom.socket.transport.Liveness as TransportLiveness
 

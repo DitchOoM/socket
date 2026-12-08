@@ -4,7 +4,7 @@ import com.ditchoom.socket.quic.core.observe.CloseSpace
 import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.path.AtLimit
 import com.ditchoom.socket.quic.core.stream.WriteEnd
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.time.Duration
 
 /** The trace's [TraceEvent.Error.type] for a [PacingClockMismatch]: its qualified name. */

@@ -24,11 +24,11 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
-import com.ditchoom.socket.testkit.trace.EndedLoop
-import com.ditchoom.socket.testkit.trace.FlightEvidence
-import com.ditchoom.socket.testkit.trace.KeepStart
-import com.ditchoom.socket.testkit.trace.KeptRecord
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.EndedLoop
+import com.ditchoom.socket.trace.FlightEvidence
+import com.ditchoom.socket.trace.KeepStart
+import com.ditchoom.socket.trace.KeptRecord
+import com.ditchoom.socket.trace.TraceEvent
 import kotlinx.coroutines.Runnable
 import kotlin.test.Test
 import kotlin.test.assertEquals

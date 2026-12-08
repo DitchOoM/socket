@@ -11,9 +11,8 @@ plugins {
 // :socket-trace — the trace MODEL: TraceSink / TraceEvent (+ TracePath, TracePathStats, the migration
 // enums) and the v1 trace line codec, carved out of :socket-testkit so that production modules
 // (:socket-quic and everything above it) can expose trace capture WITHOUT inheriting the test and
-// field-walk harness. Declarations keep their original package (com.ditchoom.socket.testkit.trace /
-// .osnet), so source and JVM binary compatibility hold for existing users; :socket-testkit re-exports
-// this module with `api`, so testkit users see no change.
+// field-walk harness. Packages: com.ditchoom.socket.trace and .trace.osnet. :socket-testkit re-exports
+// this module with `api`.
 //
 // Depends only on root `:socket` for the connectivity vocabulary the trace carries (NetworkState /
 // NetworkId / Liveness). No QUIC dependency.

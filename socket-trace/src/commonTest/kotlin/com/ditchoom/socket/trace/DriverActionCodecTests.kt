@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

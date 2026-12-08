@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.trace
 
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import java.net.InetAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -35,11 +35,11 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.trace.EndedFlight
-import com.ditchoom.socket.testkit.trace.FlightEvidence
-import com.ditchoom.socket.testkit.trace.FlightSide
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TracePath
+import com.ditchoom.socket.trace.EndedFlight
+import com.ditchoom.socket.trace.FlightEvidence
+import com.ditchoom.socket.trace.FlightSide
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TracePath
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation

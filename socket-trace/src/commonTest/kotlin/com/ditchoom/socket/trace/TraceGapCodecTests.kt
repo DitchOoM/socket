@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.MonitorCapability

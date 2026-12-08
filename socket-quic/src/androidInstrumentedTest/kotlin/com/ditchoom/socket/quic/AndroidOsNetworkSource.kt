@@ -9,17 +9,17 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.osnet.CellularBearer
-import com.ditchoom.socket.testkit.osnet.CellularData
-import com.ditchoom.socket.testkit.osnet.CellularLine
-import com.ditchoom.socket.testkit.osnet.CellularRegistration
-import com.ditchoom.socket.testkit.osnet.CellularRoaming
-import com.ditchoom.socket.testkit.osnet.CellularSignal
-import com.ditchoom.socket.testkit.osnet.CellularStatus
-import com.ditchoom.socket.testkit.osnet.OsNetworkReading
-import com.ditchoom.socket.testkit.osnet.OsNetworkSource
-import com.ditchoom.socket.testkit.osnet.SimState
-import com.ditchoom.socket.testkit.osnet.osLinksFrom
+import com.ditchoom.socket.trace.osnet.CellularBearer
+import com.ditchoom.socket.trace.osnet.CellularData
+import com.ditchoom.socket.trace.osnet.CellularLine
+import com.ditchoom.socket.trace.osnet.CellularRegistration
+import com.ditchoom.socket.trace.osnet.CellularRoaming
+import com.ditchoom.socket.trace.osnet.CellularSignal
+import com.ditchoom.socket.trace.osnet.CellularStatus
+import com.ditchoom.socket.trace.osnet.OsNetworkReading
+import com.ditchoom.socket.trace.osnet.OsNetworkSource
+import com.ditchoom.socket.trace.osnet.SimState
+import com.ditchoom.socket.trace.osnet.osLinksFrom
 
 /**
  * What Android will say about this device's network beyond the ladder — the radio, and the links

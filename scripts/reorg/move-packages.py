@@ -247,11 +247,10 @@ def qualified(table, files):
                 print(f"note: {pkg}.{n} became {sorted(t)}; qualified uses are left as they are", file=sys.stderr)
         if moved:
             alt = "|".join(sorted(map(re.escape, moved), key=len, reverse=True))
-            for sep in (".", "/", "_"):
-                p = pkg.replace(".", sep)
-                out.append((re.compile((r"(?<![\w.])" if sep == "." else r"(?<![a-z])") + re.escape(p) + re.escape(sep) + rf"({alt})(?![\w])")
-                            if sep != "_" else re.compile(r"\bJava_" + re.escape(p) + rf"_({alt})(?=_)"),
-                            lambda m, moved=moved, sep=sep: ("Java_" if sep == "_" else "") + moved[m.group(1)].replace(".", sep) + sep + m.group(1)))
+            to = lambda sep, moved=moved: lambda m: moved[m.group(2)].replace(".", sep) + m.group(1) + m.group(2)
+            # ktlint wraps a long qualified name before a dot.
+            out.append((re.compile(r"(?<![\w.])" + re.escape(pkg) + rf"(\s*\.)({alt})(?!\w)"), to(".")))
+            out.append((re.compile(r"(?<![a-z])" + re.escape(pkg.replace(".", "/")) + rf"(/)({alt})(?!\w)"), to("/")))
     return out
 
 

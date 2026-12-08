@@ -1,8 +1,8 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkState
-import com.ditchoom.socket.testkit.osnet.OsNetworkFacts
+import com.ditchoom.socket.trace.osnet.OsNetworkFacts
 import kotlin.time.Duration
 import com.ditchoom.socket.transport.Liveness as TransportLiveness
 

@@ -10,8 +10,14 @@ import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.socket.testkit.echo.DeviceSignals
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
+import com.ditchoom.socket.trace.osnet.CellularData
+import com.ditchoom.socket.trace.osnet.CellularSignal
+import com.ditchoom.socket.trace.osnet.CellularStatus
+import com.ditchoom.socket.trace.osnet.OsNetworkFacts
+import com.ditchoom.socket.trace.osnet.OsNetworkReading
+import com.ditchoom.socket.trace.osnet.OsNetworkSource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

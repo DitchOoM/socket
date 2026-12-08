@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.trace
+package com.ditchoom.socket.trace
 
 /**
  * Where recorded trace events go. The recorder never touches files or sockets — the **consumer**

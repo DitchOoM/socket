@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.trace
 
-import com.ditchoom.socket.testkit.osnet.OsLink
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TracePath
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TracePath
+import com.ditchoom.socket.trace.osnet.OsLink
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -22,7 +22,7 @@ import java.net.InetAddress
  * makes a redacted trace a fixed point: [redact] over its own output changes nothing, and that is
  * what [WalkFixtureRegenerationTests] checks every committed window against.
  *
- * The cost: [com.ditchoom.socket.testkit.osnet.OsNetworkFacts] derives each link's address *scope*
+ * The cost: [com.ditchoom.socket.trace.osnet.OsNetworkFacts] derives each link's address *scope*
  * from its literals, so a carrier-NAT or link-local address reads back as global once redacted. The
  * probe log's `OS-NET` lines, which stay with the walk, keep the true scopes.
  */

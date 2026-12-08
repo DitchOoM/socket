@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.walk.WalkPath
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration

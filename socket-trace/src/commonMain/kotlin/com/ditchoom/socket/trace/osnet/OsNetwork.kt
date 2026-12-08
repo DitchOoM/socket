@@ -1,4 +1,4 @@
-package com.ditchoom.socket.testkit.osnet
+package com.ditchoom.socket.trace.osnet
 
 import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.network.NetworkState

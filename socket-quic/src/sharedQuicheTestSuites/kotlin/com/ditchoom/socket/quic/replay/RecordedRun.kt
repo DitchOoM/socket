@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic.replay
 
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.time.Duration
 
 /**

@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.observe
 
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 

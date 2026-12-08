@@ -9,10 +9,10 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPathStats
 import com.ditchoom.socket.quic.core.edge.ConnectionPhase
 import com.ditchoom.socket.quic.describe
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TracePath
-import com.ditchoom.socket.testkit.trace.TracePathStats
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TracePath
+import com.ditchoom.socket.trace.TracePathStats
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

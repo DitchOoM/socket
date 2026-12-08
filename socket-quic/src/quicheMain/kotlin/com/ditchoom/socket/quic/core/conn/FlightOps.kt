@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.core.observe.OpRecord
 import com.ditchoom.socket.quic.core.observe.OpStage
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.time.Duration
 
 /** [record] as its v1 trace line's event, at [at] since the trace's origin. */

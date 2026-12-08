@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic.replay
 import com.ditchoom.socket.quic.MigrationSimEnv
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.testkit.flight.recordedTest
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

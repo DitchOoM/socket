@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.observe
 
-import com.ditchoom.socket.testkit.trace.LoopTally
+import com.ditchoom.socket.trace.LoopTally
 
 /** What one loop did, counted on its thread; read on that thread or after the loop stopped, all but [load]. */
 @LoopOnly

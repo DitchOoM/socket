@@ -168,7 +168,7 @@ class RebindFeedTests {
             }
 
         fun marks(): List<String> {
-            val recorded = ArrayList<com.ditchoom.socket.testkit.trace.TraceEvent>()
+            val recorded = ArrayList<com.ditchoom.socket.trace.TraceEvent>()
             rig.conn.submit(
                 object : ConnWork() {
                     override fun run(inside: Inside) = inside.dump { recorded += it }
@@ -177,7 +177,7 @@ class RebindFeedTests {
                 },
             )
             rig.pass(now)
-            return recorded.filterIsInstance<com.ditchoom.socket.testkit.trace.TraceEvent.PathState>().map { it.phase }
+            return recorded.filterIsInstance<com.ditchoom.socket.trace.TraceEvent.PathState>().map { it.phase }
         }
     }
 
