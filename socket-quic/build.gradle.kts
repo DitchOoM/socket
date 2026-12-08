@@ -9135,11 +9135,6 @@ val generateQuicHarnessConfig =
         group = "verification"
         description = "Generate QuicHarnessConfig.kt from test-harness/harness.env"
         inputs.file(quicHarnessEnvFile)
-        // The harness CA is NOT an input: gen-certs.sh mints a new one on every CI run, and the PEM used to
-        // be embedded in the generated source, so every test compilation of this module changed with it and
-        // none could come from Gradle's build cache. The config carries the file's PATH (stable across runs)
-        // and the test reads the file when it runs.
-        inputs.property("caCertPath", quicHarnessCaCertFile.absolutePath)
         outputs.dir(quicHarnessGeneratedDir)
         doLast {
             val env =
@@ -9157,14 +9152,6 @@ val generateQuicHarnessConfig =
             // the codegen doesn't fail standalone. Tests use isHarnessAvailable() to
             // skip if the harness isn't actually up.
             val port = env["QUIC_ECHO_PORT"] ?: "14433"
-            // The harness CA's path; the PEM is read at run time (see the inputs above).
-            val caCertPath = quicHarnessCaCertFile.absolutePath
-            // The path as the body of a Kotlin string literal.
-            val caCertLiteral =
-                caCertPath
-                    .replace("\\", "\\\\")
-                    .replace("\"", "\\\"")
-                    .replace("$", "\\$")
             val pkgDir =
                 quicHarnessGeneratedDir
                     .get()
@@ -9187,14 +9174,15 @@ val generateQuicHarnessConfig =
                     append("    const val quicEchoPort: Int = $port\n")
                     append("    /** ALPN advertised by the harness QUIC echo server (QuicEchoTestServer). */\n")
                     append("    const val alpn: String = \"test\"\n")
-                    append("    /** Path of the harness CA (test-harness/tls/certs/ca.crt) on the machine that built this. */\n")
-                    append("    const val caCertPath: String = \"$caCertLiteral\"\n")
                     append("    /**\n")
                     append("     * Harness CA in PEM, read when a test asks, for pinning as a trust anchor where the platform's\n")
                     append("     * default trust rejects the private CA (Apple QUIC - issue #81). Null when the cert matrix\n")
                     append("     * hasn't been generated (test-harness/tls/gen-certs.sh) or the file is not readable here.\n")
+                    append("     * Found by walking up from the working directory, not through an absolute path: that path was a\n")
+                    append("     * compile input, so a checkout elsewhere (another runner, another OS) could not reuse the build cache.\n")
                     append("     */\n")
-                    append("    val caCertPem: String? get() = readHarnessCaCertPem(caCertPath)\n")
+                    append("    val caCertPem: String? get() =\n")
+                    append("        (0..4).firstNotNullOfOrNull { up -> readHarnessCaCertPem(\"../\".repeat(up) + \"test-harness/tls/certs/ca.crt\") }\n")
                     append("}\n")
                 },
             )
