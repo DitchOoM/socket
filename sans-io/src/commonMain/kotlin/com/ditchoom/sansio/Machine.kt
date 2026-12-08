@@ -2,6 +2,7 @@ package com.ditchoom.sansio
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.outcome.Failure
 
 /**
  * A protocol over one ordered byte stream. Confined: its session calls it from one place at a time. No I/O, no clock,
@@ -12,7 +13,7 @@ import com.ditchoom.buffer.WriteBuffer
  *    [Want.atLeast]. A machine never keeps a copy of a partial frame, and refuses a frame larger than its limit from the
  *    frame's header, before any of its body is held.
  * 2. Payloads are pieces, handed up as they arrive. [Mark.Finished] inside a frame is
- *    [End.Failed.Protocol.Truncated].
+ *    [End.Truncated].
  * 3. Output has one path: [onFlush] writes what is owed; everything else only records it.
  * 4. [Want.Hold] is only for waits that library code ends, never for user code. A wait on user code answers
  *    [Want.More], and the flush that sees it end answers [Next.Reoffer] when bytes were left unread.
@@ -44,7 +45,7 @@ public interface Machine {
 
     /** The stream below is over. Called once, last. */
     public fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     )
 }

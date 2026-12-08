@@ -2,15 +2,15 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.h1.H1Client
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
-import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import kotlinx.coroutines.CoroutineScope
@@ -42,9 +42,9 @@ internal class Conn(
     /** When it was dialled, on the transport's clock. */
     val born: Long,
 ) : Slot,
-    MachineFactory<Any?> {
+    MachineFactory {
     val machine: H1Client = H1Client(settings.h1)
-    val session: Session<Any?> = Session(this, Limits.Default.withMaxInFlightOps(1), Reconnect.Never)
+    val session: Session = Session(this, Limits.Default.withMaxInFlightOps(1), Reconnect.Never)
     val lease = AtomicLong(FIRST_LEASE)
 
     /** When it last went idle, and when it must be retired if still idle: written before the lease is given back. */
@@ -52,21 +52,20 @@ internal class Conn(
     var retireAt = 0L
 
     override fun machine(
-        session: Session<Any?>,
-        link: LinkAttempt<Any?>,
+        session: Session,
+        link: LinkAttempt,
     ): Machine = machine
 
-    override fun verdict(end: End<*>): End<Any?> = machine.verdict(end)
+    override fun verdict(end: Failure): Failure = machine.verdict(end)
 
     /** Ends the link now: an idle connection retired, or one whose exchange the caller left. */
-    fun abort() = session.close(Duration.ZERO, ABORT)
+    fun abort() = session.close(Duration.ZERO, EndCode.None)
 
     override fun toString(): String = "Conn(lease=${lease.load()})"
 
     companion object {
         const val RETIRED = -1L
         const val FIRST_LEASE = 1L
-        private val ABORT = ResetCode(0)
 
         fun isIdle(word: Long): Boolean = word >= 0 && word and 1L == 0L
 

@@ -4,12 +4,15 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * One scripted origin: an [Http] over a [VirtualTransport] on a [VirtualClock], its connections pumped inline on the
@@ -18,6 +21,7 @@ import kotlin.test.assertTrue
 internal class Origin(
     maxConnections: Int = 6,
     wait: WritePolicy = WritePolicy.UntilClosed,
+    maxContentBytes: Long = 8L * 1024 * 1024,
     pause: (Int) -> Unit = Pool.NoPause,
 ) {
     val clock = VirtualClock()
@@ -28,15 +32,19 @@ internal class Origin(
             Authority("example.test"),
             BufferFactory.managed(),
             HttpSettings.Default
+                .withMaxContentBytes(maxContentBytes)
                 .withDispatcher(Dispatchers.Unconfined)
                 .withPool(PoolLimits.Default.withMaxConnections(maxConnections).withWait(wait)),
             pause,
         )
     val pool: Pool get() = http.core.pool
 
+    /** Error-body bytes lent out and not yet given back. */
+    fun held(): Long = http.core.evidence.let { it.limits.totalBytes - it.remaining() }
+
     fun open(): MachineHarness = net.open()
 
-    suspend fun get(path: String): HttpResult<String> {
+    suspend fun get(path: String): Outcome<String> {
         val ex = http.begin(GET)
         ex.path(path)
         return ex.receive(Bodies.Text)
@@ -46,7 +54,7 @@ internal class Origin(
         path: String,
         text: String,
         idempotencyKey: String = "",
-    ): HttpResult<String> {
+    ): Outcome<String> {
         val ex = http.begin(POST)
         ex.path(path)
         if (idempotencyKey.isNotEmpty()) ex.header(com.ditchoom.sansio.FieldName("idempotency-key"), idempotencyKey)
@@ -64,6 +72,11 @@ internal class Origin(
         ): String = "HTTP/1.1 200 OK\r\ncontent-length: ${body.length}\r\n" + fields.joinToString("") { "$it\r\n" } + "\r\n" + body
     }
 }
+
+internal fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
+
+/** Why it failed; its evidence is released on the way out, as for any caller who keeps the failure and not a copy. */
+internal fun <T> Outcome<T>.failure(): Failure = fold({ fail("expected a failure, was $it") }, { it })
 
 /** The request line of what [this] link was sent since the last take. */
 internal fun MachineHarness.requestLine(): String {

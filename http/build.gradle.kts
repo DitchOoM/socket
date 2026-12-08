@@ -10,7 +10,7 @@ plugins {
 
 // :http (com.ditchoom:http, package com.ditchoom.http.client): the HTTP client named after its protocol. `Http(transport)`:
 // pooled HTTP/1.1 connections (http1's machine, one sans-io Session each) on any sans-io Transport, typed results
-// (HttpResult, HttpException), body codecs, and the staged Exchange a KSP-generated API client (:http-ksp) drives.
+// (Outcome), body codecs, and the staged Exchange a KSP-generated API client (:http-ksp) drives.
 // Everything public is @ExperimentalHttpApi until the HTTP family's 1.0 bar.
 
 val appleTargets =

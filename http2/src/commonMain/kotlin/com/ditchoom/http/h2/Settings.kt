@@ -2,8 +2,8 @@ package com.ditchoom.http.h2
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HeadLimits
+import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.FieldName
-import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration

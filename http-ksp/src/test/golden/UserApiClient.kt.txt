@@ -12,9 +12,9 @@ import com.ditchoom.http.client.BodyDecoder
 import com.ditchoom.http.client.BodyEncoder
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
-import com.ditchoom.http.client.HttpResult
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.json.JsonBody
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.call.ReplaySafety
@@ -43,11 +43,11 @@ private class UserApiImpl(
 
   private val encoder2: BodyEncoder<NewUser> = JsonBody.encoder(json, serializer<NewUser>())
 
-  override suspend fun user(id: Long): User {
+  override suspend fun user(id: Long): Outcome<User> {
     val call = http.begin(route0_user)
     call.path("/users/")
     call.segment(id)
-    return call.receiveOrThrow(decoder0)
+    return call.receive(decoder0)
   }
 
   override suspend fun search(
@@ -56,7 +56,7 @@ private class UserApiImpl(
     order: Order,
     page: Int?,
     trace: String,
-  ): HttpResult<List<User>> {
+  ): Outcome<List<User>> {
     val call = http.begin(route1_search)
     call.path("/users")
     call.query("q", text)
@@ -67,29 +67,29 @@ private class UserApiImpl(
     return call.receive(decoder1)
   }
 
-  override suspend fun create(user: NewUser): HttpResult<User> {
+  override suspend fun create(user: NewUser): Outcome<User> {
     val call = http.begin(route2_create)
     call.path("/users")
     call.body(encoder2, user)
     return call.receive(decoder0)
   }
 
-  override suspend fun upload(path: String, content: ReadBuffer) {
+  override suspend fun upload(path: String, content: ReadBuffer): Outcome<Unit> {
     val call = http.begin(route3_upload)
     call.path("/files/")
     call.rawPath(path)
     call.body(Bodies.OctetStream, content)
-    return call.receiveOrThrow(Bodies.Discard)
+    return call.receive(Bodies.Discard)
   }
 
-  override suspend fun props(name: String): String {
+  override suspend fun props(name: String): Outcome<String> {
     val call = http.begin(route4_props)
     call.path("/dav/")
     call.segment(name)
-    return call.receiveOrThrow(Bodies.Text)
+    return call.receive(Bodies.Text)
   }
 
-  override suspend fun delete(id: Long, key: String): HttpResult<Unit> {
+  override suspend fun delete(id: Long, key: String): Outcome<Unit> {
     val call = http.begin(route5_delete)
     call.path("/users/")
     call.segment(id)

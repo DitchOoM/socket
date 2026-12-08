@@ -11,17 +11,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.http.HttpFailure
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
-import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.sansio.transport
 import kotlinx.coroutines.runBlocking
@@ -92,8 +91,8 @@ class NscChainRejection {
         try {
             val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
             ex.path("/1k")
-            val result = runBlocking { ex.receiveEach { } }
-            assertTrue("$result", result is CallResult.Failed<*> && result.failure is HttpFailure.Rejected.Untrusted)
+            val why = runBlocking { ex.receiveEach { }.fold({ "ok" }, { it }) }
+            assertTrue("$why", why is Untrusted)
         } finally {
             http.close()
         }

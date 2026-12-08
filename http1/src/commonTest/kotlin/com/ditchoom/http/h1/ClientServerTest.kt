@@ -6,8 +6,9 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -40,8 +41,11 @@ class ClientServerTest {
                     content.release()
                 }
 
-                override fun contentEnded(end: End<*>) {
-                    if (end !is End.ByPeer.Finished<*>) return
+                override fun contentEnded(
+                    end: End,
+                    trailers: Fields,
+                ) {
+                    if (end !is End.PeerFinished) return
                     val trailers = FieldList(BufferFactory.managed()).also { it.add(FieldName("x-length"), body.length.toString()) }
                     val answer =
                         when {
@@ -52,7 +56,7 @@ class ClientServerTest {
                     server.respond(exchange, responseHead(Status.Ok, "X-Echo" to "1"), answer)
                 }
 
-                override fun ended(end: End<*>) = log.event("server exchange ${exchange.sequence} $end")
+                override fun ended(end: End) = log.event("server exchange ${exchange.sequence} $end")
             }
         }
     }
@@ -118,9 +122,9 @@ class ClientServerTest {
         val t = p.log.transcript()
         assertEquals(2, events.ends, t)
         assertTrue(t.contains("message(656d707479)"), t)
-        assertTrue(events.endList.all { it is End.ByPeer.Finished<*> }, t)
+        assertTrue(events.endList.all { it is End.PeerFinished }, t)
         assertTrue(p.c.isEnded && p.s.isEnded, t)
-        assertEquals(2, Regex("end\\(End.ByPeer.Finished\\(kotlin.Unit").findAll(t).count(), "both links end in order\n$t")
+        assertEquals(2, Regex("end\\(Failure/End/ByPeer/PeerFinished").findAll(t).count(), "both links end in order\n$t")
     }
 
     @Test
@@ -133,7 +137,7 @@ class ClientServerTest {
         val t = p.log.transcript()
         assertTrue(
             t.contains(
-                "message(57696b697065646961);exchange Finished End.ByPeer.Finished(Complete, PeerReason.None, trailers=1) trailers=[x-length=9]",
+                "message(57696b697065646961);exchange PeerFinished Failure/End/ByPeer/PeerFinished trailers=[x-length=9]",
             ),
             t,
         )
@@ -154,7 +158,7 @@ class ClientServerTest {
         p.client.send(requestHead(Method.Head, "/x", "Host" to "h"), RequestContent.None, events)
         p.run()
         assertEquals(2, events.ends)
-        assertTrue(events.endList.all { it is End.ByPeer.Finished<*> }, p.log.transcript())
+        assertTrue(events.endList.all { it is End.PeerFinished }, p.log.transcript())
     }
 
     @Test
@@ -174,9 +178,12 @@ class ClientServerTest {
                 object : RequestEvents {
                     override fun piece(content: Kept) = content.release()
 
-                    override fun contentEnded(end: End<*>) = Unit
+                    override fun contentEnded(
+                        end: End,
+                        trailers: Fields,
+                    ) = Unit
 
-                    override fun ended(end: End<*>) = log.event("server exchange $end")
+                    override fun ended(end: End) = log.event("server exchange $end")
                 }
             }
         val c = MachineHarness(client)
@@ -197,8 +204,8 @@ class ClientServerTest {
         s.feed(wire("from client"))
         c.feed(wire("from server"))
         val t = log.transcript()
-        assertTrue(t.contains("server exchange End.ByUs.Finished"), t)
-        assertTrue(t.contains("End.ByPeer.Finished(Switched"), t)
+        assertTrue(t.contains("server exchange Failure/End/ByUs/WeFinished"), t)
+        assertTrue(t.contains("exchange PeerFinished Failure/End/ByPeer/PeerFinished"), t)
         assertEquals(2, Regex("above opened").findAll(t).count(), t)
         assertTrue(t.contains("partial(66726f6d20636c69656e74"), t)
         assertTrue(t.contains("66726f6d20736572766572"), t)
@@ -220,6 +227,6 @@ class ClientServerTest {
         val t = p.log.transcript()
         assertTrue(t.contains("head 414 "), t)
         assertEquals(1, events.ends, t)
-        assertTrue(t.contains("end(End.Failed.Bound.Overrun(Limit(${com.ditchoom.http.HttpLimit.RequestLineBytes.id}"), t)
+        assertTrue(t.contains("end(Failure/End/Broke/Overrun(which=Limit(${com.ditchoom.http.HttpLimit.RequestLineBytes.id}"), t)
     }
 }

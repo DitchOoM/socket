@@ -25,8 +25,10 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -39,7 +41,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
@@ -224,7 +226,7 @@ internal class OursH1Client(
         val ex = http.begin(route)
         ex.path(path)
         val result = ex.receiveEach { total += it.remaining() }
-        check(result is CallResult.Ok<*>) { "h1 GET: $result" }
+        check(result == com.ditchoom.outcome.Outcome.Ok) { "h1 GET: $result" }
         return total
     }
 
@@ -243,21 +245,21 @@ internal class OursH2Client(
 
     private class Factory(
         private val scheme: Scheme,
-    ) : MachineFactory<Any?> {
+    ) : MachineFactory {
         @Volatile lateinit var client: H2Client
 
         override fun machine(
-            session: Session<Any?>,
-            link: LinkAttempt<Any?>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine = H2Client(H2Settings.Default, scheme, BufferFactory.managed()).also { client = it }
 
-        override fun verdict(end: End<*>): End<Any?> = client.verdict(end)
+        override fun verdict(end: Failure): Failure = client.verdict(end)
     }
 
     /** One GET as an operation: sent on the lane, settled when its response ends. */
     private class Get(
         private val factory: Factory,
-        private val session: Session<Any?>,
+        private val session: Session,
         private val head: RequestHead,
     ) : Op(),
         ResponseEvents<ReceivedHead> {
@@ -285,8 +287,14 @@ internal class OursH2Client(
             content.release()
         }
 
-        override fun ended(end: End<*>) {
-            val ok = end is End.ByPeer.Finished<*> && status == 200
+        /** The session's end; the exchange's is the one with trailers. Either finishes the call. */
+        override fun ended(end: Failure) = ended(end.asEnd(), Fields.Empty)
+
+        override fun ended(
+            end: End,
+            trailers: Fields,
+        ) {
+            val ok = end == End.PeerFinished && status == 200
             val first =
                 if (ok) {
                     done.complete(
@@ -329,7 +337,7 @@ internal class OursH2Client(
 
                 override fun settled(outcome: Outcome) = Unit
 
-                override fun ended(end: End<*>) = Unit
+                override fun ended(end: Failure) = Unit
             }
         runBlocking {
             var seq = Seq(-1)

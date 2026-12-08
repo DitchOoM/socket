@@ -6,18 +6,22 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.describe
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.PeerReason
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.sansio.LinkReads
 import com.ditchoom.socket.sansio.LinkWrites
@@ -37,9 +41,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * val closed = session.runOn(connection.streamTransport())
  * ```
  *
- * The link's codes are QUIC's own: a peer's RESET_STREAM ends it `End.ByPeer.Reset(code: QuicAppErrorCode, …)`; a
- * connection the peer closed with an application code ends it `End.ByPeer.Finished(code: QuicAppErrorCode, reason, …)`,
- * with a transport error `End.ByPeer.Reset(error: QuicTransportError, reason)`. The machine's `Mark.Finished` is our
+ * The link's codes are QUIC's own: a peer's RESET_STREAM ends it `End.PeerReset(code)`; a connection the peer
+ * closed, with an application code or a transport error, ends it `End.PeerClosed(code, reason)`. The machine's `Mark.Finished` is our
  * FIN, `Want.stop(code)` is STOP_SENDING and `Next.abort(code)` resets both directions with `code`.
  */
 @ExperimentalSansIoApi
@@ -50,13 +53,13 @@ private class QuicStreamTransport(
 ) : Transport {
     override val clock: Clock get() = MonotonicClock
 
-    override suspend fun run(session: Driven): End<*> =
+    override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
             { stream -> pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES) },
             { why ->
                 when (why) {
                     is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(why.end)
-                    StreamOpen.NotOpened.DeadlinePassed -> End.Failed.Link.Unreachable(QuicStreamRefused(why))
+                    StreamOpen.NotOpened.DeadlinePassed -> QuicStreamRefused(why)
                 }
             },
         )
@@ -104,11 +107,11 @@ internal class QuicStreamLink(
                             mark(STOPPED)
                             return to.finished()
                         }
-                        is ScopedRead.End.PeerReset -> return to.ended(End.ByPeer.Reset(why.code, PeerReason.None))
-                        is ScopedRead.End.ConnectionEnded -> return to.ended(connectionEnd(why.end))
+                        is ScopedRead.End.PeerReset -> return to.ended(End.PeerReset(RawCode(why.code.value)))
+                        is ScopedRead.End.ConnectionEnded -> return to.ended(connectionEnd(why.end).asEnd())
                         // Reads never time out here; a read that says so is asked again.
                         ScopedRead.DeadlinePassed -> Unit
-                        is ScopedRead.Broken -> return to.ended(End.Failed.Link.Lost(QuicReadBroken(why)))
+                        is ScopedRead.Broken -> return to.ended(End.Lost(LossKind.Other))
                     }
                 },
             )
@@ -132,12 +135,12 @@ internal class QuicStreamLink(
         if (wrote == StreamWrite.Written) to.written() else to.ended(writeEnd(wrote as StreamWrite.NotWritten))
     }
 
-    override fun stop(code: ResetCode) {
-        if (mark(STOPPED)) stream.receive.stop(QuicAppErrorCode(code.raw))
+    override fun stop(code: EndCode) {
+        if (mark(STOPPED)) stream.receive.stop(code.app())
     }
 
-    override suspend fun abort(code: ResetCode) {
-        val app = QuicAppErrorCode(code.raw)
+    override suspend fun abort(code: EndCode) {
+        val app = code.app()
         if (mark(SENT)) stream.send.reset(app)
         if (mark(STOPPED)) stream.receive.stop(app)
     }
@@ -164,50 +167,52 @@ internal class QuicStreamLink(
     }
 }
 
-/** A QUIC connection's end, carried as the detail of a link failure. */
-internal class QuicEnded(
-    val end: QuicConnectionEnd,
-) : EndDetail {
-    override fun toString(): String = "QuicEnded($end)"
-}
-
-/** A stream open that answered [why] instead of a stream. */
+/** No stream was opened, for [why]: a later run may open one. */
 internal class QuicStreamRefused(
     val why: StreamOpen.NotOpened,
-) : EndDetail {
-    override fun toString(): String = "QuicStreamRefused($why)"
+) : Unavailable {
+    override fun toString(): String = "Failure/Unavailable/Quic/StreamRefused($why)"
 }
 
-/** A stream write that answered [why]. */
-internal class QuicWriteRefused(
-    val why: StreamWrite.NotWritten,
-) : EndDetail {
-    override fun toString(): String = "QuicWriteRefused($why)"
+/** The connection was never made, for [end]: a later dial may make one. */
+internal class QuicNotConnected(
+    val end: QuicConnectionEnd,
+) : Unavailable {
+    override fun toString(): String = "Failure/Unavailable/Quic/NotConnected($end)"
 }
 
-/** A read that found the stream broken. */
-internal class QuicReadBroken(
-    val why: ScopedRead.Broken,
-) : EndDetail {
-    override fun toString(): String = "QuicReadBroken($why)"
+/** The transport error a side closed the connection with. */
+internal class QuicErrorCode(
+    val error: QuicError,
+) : WireCode {
+    override val wire: Long get() = error.code
+    override val name: String get() = error.describe()
+
+    override fun toString(): String = describe()
 }
 
 /** How a stream link ends when its connection ended with [end]. */
-internal fun connectionEnd(end: QuicConnectionEnd): End<*> =
+internal fun connectionEnd(end: QuicConnectionEnd): Failure =
     when (end) {
-        is QuicConnectionEnd.ByASide.ByPeerApplication -> End.ByPeer.Finished(end.code, reasonOf(end.reason), Fields.Empty)
-        is QuicConnectionEnd.ByASide.ByPeerTransport -> End.ByPeer.Reset(end.error, reasonOf(end.reason))
-        is QuicConnectionEnd.ByASide.ByLocal -> End.ByUs.Reset(end.error)
-        is QuicConnectionEnd.Refused -> End.Failed.Link.Refused(QuicEnded(end), PeerReason.None)
-        is QuicConnectionEnd.TimedOut.Handshake -> End.Failed.Link.Unreachable(QuicEnded(end))
-        else -> End.Failed.Link.Lost(QuicEnded(end))
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> End.PeerClosed(RawCode(end.code.value), PeerReason.of(end.reason))
+        is QuicConnectionEnd.ByASide.ByPeerTransport -> End.PeerClosed(QuicErrorCode(end.error), PeerReason.of(end.reason))
+        is QuicConnectionEnd.ByASide.ByLocal -> End.WeReset(QuicErrorCode(end.error))
+        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> QuicNotConnected(end)
+        is QuicConnectionEnd.TimedOut.Idle -> End.Lost(LossKind.IdleTimeout)
+        is QuicConnectionEnd.Network -> End.Lost(LossKind.NetworkGone)
+        else -> End.Lost(LossKind.Other)
     }
 
-private fun writeEnd(why: StreamWrite.NotWritten): End<*> =
+private fun writeEnd(why: StreamWrite.NotWritten): End =
     when (why) {
-        is Gone.PeerStopped -> End.ByPeer.Reset(why.code, PeerReason.None)
-        is Gone.ConnectionEnded -> connectionEnd(why.end)
-        else -> End.Failed.Link.Lost(QuicWriteRefused(why))
+        is Gone.PeerStopped -> End.PeerReset(RawCode(why.code.value))
+        is Gone.ConnectionEnded -> connectionEnd(why.end).asEnd()
+        else -> End.Lost(LossKind.Other)
     }
 
-private fun reasonOf(text: String): PeerReason = if (text.isEmpty()) PeerReason.None else PeerReason.Text(text.toReadBuffer())
+/** The number [this] goes on the wire as; a link that ends without a code sends 0. */
+private fun EndCode.app(): QuicAppErrorCode =
+    when (this) {
+        EndCode.None -> QuicAppErrorCode(0)
+        is WireCode -> QuicAppErrorCode(wire)
+    }

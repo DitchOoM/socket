@@ -3,7 +3,9 @@
 package com.ditchoom.socket.sansio
 
 import com.ditchoom.buffer.toReadBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -17,7 +19,6 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.Outcome
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
@@ -82,7 +83,7 @@ class ReofferPumpTests {
             check(session.submit(op.seq) == Submit.Queued)
             val got = withTimeoutOrNull(5.seconds) { gates.events.receive() }
             assertEquals("read ab", got, "the bytes after the question are read once it is answered, with no new byte")
-            session.close(Duration.ZERO, ResetCode(1))
+            session.close(Duration.ZERO, RawCode(1))
             withTimeout(10.seconds) { closed.await() }
             serverDone.complete(Unit)
             server.close()
@@ -110,10 +111,10 @@ class ReofferPumpTests {
             }
             val flushes = Channel<Unit>(Channel.UNLIMITED)
             val factory =
-                object : MachineFactory<Unit> {
+                object : MachineFactory {
                     override fun machine(
-                        session: Session<Unit>,
-                        link: LinkAttempt<Unit>,
+                        session: Session,
+                        link: LinkAttempt,
                     ): Machine =
                         object : Machine {
                             override fun onBytes(
@@ -131,20 +132,20 @@ class ReofferPumpTests {
                             }
 
                             override fun onEnd(
-                                end: End<*>,
+                                end: Failure,
                                 now: Nanos,
                             ) = Unit
                         }
 
-                    override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+                    override fun verdict(end: Failure): Failure = end
                 }
             val session = Session(factory, Limits.Default, Reconnect.Never)
             val closed =
                 async(Dispatchers.Default) { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
             // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
             val last = withTimeout(10.seconds) { closed.await() }.last
-            assertIs<End.Failed.Protocol.Violation<*>>(last, "a spin ends the session as a violation, was $last")
-            assertIs<ReofferSpin>(last.detail, "the detail names the rule broken: ${last.detail}")
+            assertIs<End.Violated>(last, "a spin ends the session as a violation, was $last")
+            assertIs<ReofferSpin>(last, "the end names the rule broken: $last")
             var count = 0
             while (flushes.tryReceive().isSuccess) count++
             check(count < 100) { "$count flushes: the lane re-offered without progress" }
@@ -154,21 +155,21 @@ class ReofferPumpTests {
 }
 
 /** Builds a [PumpGate] per link; it reports "asked" and "read …" to [events]. */
-private class Gates : MachineFactory<Unit> {
+private class Gates : MachineFactory {
     val events = Channel<String>(Channel.UNLIMITED)
     lateinit var current: PumpGate
 
     override fun machine(
-        session: Session<Unit>,
-        link: LinkAttempt<Unit>,
+        session: Session,
+        link: LinkAttempt,
     ): Machine = PumpGate(session, events).also { current = it }
 
-    override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+    override fun verdict(end: Failure): Failure = end
 }
 
 /** As the kit's test gate: a `?` waits on user code ([decide]); what follows is read once it is answered. */
 private class PumpGate(
-    private val session: Session<Unit>,
+    private val session: Session,
     private val events: Channel<String>,
 ) : Machine {
     private var phase = READING
@@ -211,7 +212,7 @@ private class PumpGate(
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) = Unit
 
@@ -232,5 +233,5 @@ private class Decide(
 
     override fun settled(outcome: Outcome) = Unit
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(end: Failure) = Unit
 }

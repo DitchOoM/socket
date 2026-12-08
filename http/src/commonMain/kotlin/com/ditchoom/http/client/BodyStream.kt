@@ -1,10 +1,10 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.ReceiveStream
-import com.ditchoom.sansio.call.Received
 import com.ditchoom.sansio.call.StreamState
 import kotlinx.coroutines.CompletionHandler
 import kotlinx.coroutines.DisposableHandle
@@ -38,14 +38,14 @@ import kotlin.coroutines.resume
  * segments of [SEGMENT]; a consumed segment goes back to the producer, so steady state allocates nothing. Reused by its
  * exchange from call to call ([reset]).
  */
-internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
+internal class BodyStream : ReceiveStream<ReadBuffer> {
     private val word = AtomicLong(0L)
     private val waiter = AtomicReference<Continuation<Unit>>(Idle)
     private val spare = AtomicReference<Chain>(ChainEnd)
 
     /** How the content ended: written by the lane before it publishes [ENDED]. */
-    private var ending: End<Any> = End.ByUs.Finished
-    private val states = MutableStateFlow<StreamState<Any>>(StreamState.Open)
+    private var ending: End = End.WeFinished
+    private val states = MutableStateFlow<StreamState>(StreamState.Open)
     private val cancelled: CompletionHandler = { wake() }
 
     // The producer's end (lane only).
@@ -57,7 +57,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
     private var headAt = 0
     private var taken = 0L
 
-    override val state: StateFlow<StreamState<Any>> get() = states
+    override val state: StateFlow<StreamState> get() = states
 
     /** Whether the content ended (read whole, reset, or cut); the lane offers nothing after. Any thread. */
     val isEnded: Boolean get() = word.load() and ENDED != 0L
@@ -92,11 +92,9 @@ internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
      * The content is over with [end]. The first end counts. Lane only. Once [ENDED] is published the caller may return
      * and the stream be [reset] for the next call: after it, only a [wake] (harmless to a later waiter) touches it.
      */
-    fun end(end: End<*>) {
+    fun end(end: End) {
         if (word.load() and ENDED != 0L) return
-        // A version's codes are its own type (H1Code, H2Code); the stream carries them as they are.
-        @Suppress("UNCHECKED_CAST")
-        ending = end as End<Any>
+        ending = end
         states.value = StreamState.Ended(ending)
         while (true) {
             val w = word.load()
@@ -118,7 +116,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
      * Runs [each] on every piece until the content ends, releasing each piece when [each] returns. What [each] throws,
      * or the caller's cancellation, closes the stream (every held piece released) and is rethrown.
      */
-    override suspend fun receiveEach(each: FlowCollector<ReadBuffer>): End<Any> {
+    override suspend fun receiveEach(each: FlowCollector<ReadBuffer>): End {
         val watch = watch()
         try {
             while (true) {
@@ -143,7 +141,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
         }
     }
 
-    override suspend fun <R> receive(block: suspend (ReadBuffer) -> R): Received<R, Any> {
+    override suspend fun <R> receive(block: suspend (ReadBuffer) -> R): Outcome<R> {
         val watch = watch()
         try {
             while (true) {
@@ -151,12 +149,12 @@ internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
                 if (count(w) > taken) {
                     val piece = take()
                     try {
-                        return Received.Value(block(piece.bytes))
+                        return Outcome.ok(block(piece.bytes))
                     } finally {
                         piece.release()
                     }
                 }
-                if (w and ENDED != 0L) return Received.Ended(ending)
+                if (w and ENDED != 0L) return Outcome.failed(ending)
                 await()
             }
         } catch (e: Throwable) {
@@ -186,7 +184,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer, Any> {
     fun reset() {
         val w = word.load()
         word.store(count(w) shl FLAG_BITS)
-        ending = End.ByUs.Finished
+        ending = End.WeFinished
         states.value = StreamState.Open
     }
 

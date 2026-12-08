@@ -3,7 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
@@ -26,7 +26,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -100,13 +99,13 @@ class PumpedDeliveryTest {
     private suspend fun get(
         http: Http,
         each: PieceHandler,
-    ): HttpResult<Unit> {
+    ): Outcome<Unit> {
         val ex = http.begin(route)
         ex.path("/")
         return ex.receiveEach(PieceDelivery.ConnectionThread(each))
     }
 
-    private suspend fun getText(http: Http): HttpResult<String> {
+    private suspend fun getText(http: Http): Outcome<String> {
         val ex = http.begin(route)
         ex.path("/")
         return ex.receive(Bodies.Text)
@@ -138,7 +137,7 @@ class PumpedDeliveryTest {
             val callB = async { getText(b) }
             if (otherGoesOn) {
                 nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\ntwo")
-                assertEquals("two", (withTimeout(5.seconds) { callB.await() } as CallResult.Ok).value, "B, on another pump thread, goes on")
+                assertEquals("two", withTimeout(5.seconds) { callB.await() }.value(), "B, on another pump thread, goes on")
             } else {
                 // Its dial is a turn on the blocked thread too: not even its connection is made until A's handler returns.
                 delay(300.milliseconds)
@@ -148,9 +147,9 @@ class PumpedDeliveryTest {
             release.countDown()
             serverA.send("world")
             if (!otherGoesOn) nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\ntwo")
-            assertIs<CallResult.Ok<Unit>>(withTimeout(5.seconds) { callA.await() })
+            withTimeout(5.seconds) { callA.await() }.value()
             assertEquals(10, got)
-            assertEquals("two", (withTimeout(5.seconds) { callB.await() } as CallResult.Ok).value)
+            assertEquals("two", withTimeout(5.seconds) { callB.await() }.value())
         } finally {
             a.close()
             b.close()
@@ -174,7 +173,7 @@ class PumpedDeliveryTest {
                 server.send("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n")
                 delay(50.milliseconds)
                 server.send("6\r\n world\r\n0\r\n\r\n")
-                assertIs<CallResult.Ok<Unit>>(withTimeout(5.seconds) { call.await() })
+                withTimeout(5.seconds) { call.await() }.value()
                 assertEquals("hello world", text.toString())
                 val next = async { getText(http) }
                 // The same connection: no new accept, the next request read on it.
@@ -183,7 +182,7 @@ class PumpedDeliveryTest {
                     "${pool.dialled.load()} dialled, ${pool.idleCount()} idle, ${pool.lentCount()} lent, ${accepted.size} accepted beside this one"
                 }
                 server.send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
-                assertEquals("ok", (withTimeout(5.seconds) { next.await() } as CallResult.Ok).value)
+                assertEquals("ok", withTimeout(5.seconds) { next.await() }.value())
                 assertTrue(accepted.isEmpty(), "the connection was reused")
             } finally {
                 http.close()
@@ -205,7 +204,7 @@ class PumpedDeliveryTest {
                 assertEquals(-1, server.getInputStream().read(), "the connection was ended")
                 val next = async { getText(http) }
                 nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
-                assertEquals("ok", (withTimeout(5.seconds) { next.await() } as CallResult.Ok).value)
+                assertEquals("ok", withTimeout(5.seconds) { next.await() }.value())
             } finally {
                 http.close()
             }

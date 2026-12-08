@@ -1,6 +1,6 @@
 package com.ditchoom.sansio.testkit
 
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Mark
 import java.lang.management.ManagementFactory
@@ -27,7 +27,7 @@ class InletOutletAllocationTest {
             kept.release()
         }
 
-        override fun ended(end: End<*>) {}
+        override fun ended(end: Failure) {}
     }
 
     private val h = MachineHarness(LengthPrefixedMachine(LIMIT, IDLE.inWholeNanoseconds, Released))

@@ -2,6 +2,8 @@ package com.ditchoom.sansio
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +19,7 @@ class SessionAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private class Owed(
-        private val session: Session<Unit>,
+        private val session: Session,
     ) : Machine {
         private val owed = LongArray(OPS)
         private var count = 0
@@ -43,20 +45,20 @@ class SessionAllocationTest {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = Unit
     }
 
-    private class Factory : MachineFactory<Unit> {
+    private class Factory : MachineFactory {
         lateinit var machine: Owed
 
         override fun machine(
-            session: Session<Unit>,
-            link: LinkAttempt<Unit>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine = Owed(session).also { machine = it }
 
-        override fun verdict(end: End<*>): End<Unit> = End.ByUs.Finished
+        override fun verdict(end: Failure): Failure = End.WeFinished
     }
 
     private class Pooled(
@@ -71,7 +73,7 @@ class SessionAllocationTest {
             outcomes += outcome.raw
         }
 
-        override fun ended(end: End<*>) = Unit
+        override fun ended(end: Failure) = Unit
     }
 
     /** Passes every flush through; the carrier's machine is one more layer on the lane. */
@@ -90,7 +92,7 @@ class SessionAllocationTest {
         ): Next = above.onFlush(out, now)
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = above.onEnd(end, now)
     }

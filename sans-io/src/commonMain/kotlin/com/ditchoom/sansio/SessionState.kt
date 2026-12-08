@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.Failure
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
@@ -31,7 +32,7 @@ public sealed interface SessionState {
     /** The link ended with [last]; the next dial is [retryIn] after this state was reported. */
     public class Waiting(
         public val retryIn: Duration,
-        public val last: End<*>,
+        public val last: Failure,
     ) : SessionState {
         override fun toString(): String = "SessionState.Waiting($retryIn, $last)"
     }
@@ -45,7 +46,7 @@ public sealed interface SessionState {
 
     /** Over for good: closed by us, or the reconnect plan gave up after [last]. */
     public class Closed(
-        public val last: End<*>,
+        public val last: Failure,
     ) : SessionState {
         override fun toString(): String = "SessionState.Closed($last)"
     }

@@ -1,7 +1,8 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -162,7 +163,7 @@ class ServerInterleavingTest {
                 ): Next = Next.Idle
 
                 override fun onEnd(
-                    end: End<*>,
+                    end: Failure,
                     now: Nanos,
                 ) = Unit
             }
@@ -183,6 +184,6 @@ class ServerInterleavingTest {
         rig.h.room(3)
         rig.h.lose()
         assertEquals(1, rig.log.endCount)
-        assertTrue(rig.requests.ends.all { it is End.Failed.Link.Lost }, rig.requests.ends.toString())
+        assertTrue(rig.requests.ends.all { it is End.Lost }, rig.requests.ends.toString())
     }
 }

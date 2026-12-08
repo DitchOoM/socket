@@ -9,9 +9,12 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -22,9 +25,7 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
@@ -49,7 +50,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class QuicStreamTransportTests {
     @Test
-    fun bytesBothWaysThenFinBothWaysEndsByPeerFinished() =
+    fun bytesBothWaysThenFinBothWaysEndsPeerFinished() =
         runQuicTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "hello")
@@ -57,7 +58,7 @@ class QuicStreamTransportTests {
             stream.arrive("ld")
             stream.arrive(ScopedRead.End.PeerFinished)
             val end = run.end()
-            assertIs<End.ByPeer.Finished<*>>(end)
+            assertIs<End.PeerFinished>(end)
             assertEquals("world", run.recorder.text.toString())
             assertEquals("hello", stream.sent.toString())
             assertEquals(1, stream.finishes, "our Mark.Finished became one FIN")
@@ -71,8 +72,8 @@ class QuicStreamTransportTests {
             val run = start(stream, say = "")
             stream.arrive(ScopedRead.End.PeerReset(QuicAppErrorCode(0x33)))
             val end = run.end()
-            assertIs<End.ByPeer.Reset<*>>(end)
-            assertEquals(QuicAppErrorCode(0x33), end.code)
+            assertIs<End.PeerReset>(end)
+            assertEquals(RawCode(0x33), end.code)
             assertEquals(listOf(0L), stream.resets.map { it.value }, "our open direction is reset when the link closes")
         }
 
@@ -83,8 +84,8 @@ class QuicStreamTransportTests {
             val run = start(stream, say = "")
             stream.arrive("!abort")
             val end = run.end()
-            assertIs<End.ByUs.Reset<*>>(end)
-            assertEquals(ResetCode(7), end.code)
+            assertIs<End.WeReset>(end)
+            assertEquals(RawCode(7), end.code)
             assertEquals(listOf(7L), stream.resets.map { it.value }, "RESET_STREAM once, with the machine's code")
             assertEquals(listOf(7L), stream.stops.map { it.value }, "STOP_SENDING once, with the machine's code")
         }
@@ -96,7 +97,7 @@ class QuicStreamTransportTests {
             val run = start(stream, say = "")
             stream.arrive("a!stop")
             val end = run.end()
-            assertIs<End.ByPeer.Finished<*>>(end, "stopped, then our FIN: the link is done both ways")
+            assertIs<End.PeerFinished>(end, "stopped, then our FIN: the link is done both ways")
             assertEquals(listOf(9L), stream.stops.map { it.value })
             assertEquals("a!stop", run.recorder.text.toString())
         }
@@ -108,11 +109,11 @@ class QuicStreamTransportTests {
             val run = start(stream, say = "")
             stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(5), "bye")))
             val end = run.end()
-            assertIs<End.ByPeer.Finished<*>>(end)
-            assertEquals(QuicAppErrorCode(5), end.code)
-            assertEquals("bye", (end.reason as PeerReason.Text).text())
-            assertIs<End.Failed.Link.Lost>(connectionEnd(QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
-            assertIs<End.Failed.Link.Lost>(
+            assertIs<End.PeerClosed>(end)
+            assertEquals(RawCode(5), end.code)
+            assertEquals("bye", (end.reason as PeerReason.Text).text)
+            assertIs<End.Lost>(connectionEnd(QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
+            assertIs<End.Lost>(
                 connectionEnd(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
                 "an idle timeout is a lost link",
             )
@@ -122,9 +123,9 @@ class QuicStreamTransportTests {
 
     private class Run(
         val recorder: Recorder,
-        private val done: kotlinx.coroutines.Deferred<End<*>>,
+        private val done: kotlinx.coroutines.Deferred<Failure>,
     ) {
-        suspend fun end(): End<*> = withContext(Dispatchers.Default) { withTimeout(10.seconds) { done.await() } }
+        suspend fun end(): Failure = withContext(Dispatchers.Default) { withTimeout(10.seconds) { done.await() } }
     }
 
     private fun kotlinx.coroutines.CoroutineScope.start(
@@ -133,20 +134,20 @@ class QuicStreamTransportTests {
     ): Run {
         val recorder = Recorder(say)
         val factory =
-            object : MachineFactory<Any> {
+            object : MachineFactory {
                 override fun machine(
-                    session: Session<Any>,
-                    link: LinkAttempt<Any>,
+                    session: Session,
+                    link: LinkAttempt,
                 ): Machine = recorder
 
-                override fun verdict(end: End<*>): End<Any> = end as End<Any>
+                override fun verdict(end: Failure): Failure = end
             }
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val transport =
             object : Transport {
                 override val clock: Clock get() = MonotonicClock
 
-                override suspend fun run(session: Driven): End<*> =
+                override suspend fun run(session: Driven): Failure =
                     pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, 1024)
             }
         val done = async(Dispatchers.Default) { session.runOn(transport).last }
@@ -173,7 +174,7 @@ class QuicStreamTransportTests {
             if (text.endsWith("!abort")) abort = true
             if (text.endsWith("!stop")) {
                 finish = true
-                return Want.stop(ResetCode(9))
+                return Want.stop(RawCode(9))
             }
             return Want.More
         }
@@ -182,7 +183,7 @@ class QuicStreamTransportTests {
             out: Outlet,
             now: Nanos,
         ): Next {
-            if (abort) return Next.abort(ResetCode(7))
+            if (abort) return Next.abort(RawCode(7))
             if (say.isNotEmpty()) {
                 out.buffer().writeString(say)
                 say = ""
@@ -195,7 +196,7 @@ class QuicStreamTransportTests {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = Unit
     }

@@ -27,7 +27,7 @@ class ClientSmugglingTest {
         assertTrue(verdict.contains(expected), "$expected: the connection ended $verdict\n$out")
         val exchange = out.substringAfter("exchange ").substringBefore(";")
         if (exchangeFinishedFirst) {
-            assertTrue(exchange.startsWith("Finished"), "$expected: the answered exchange ended $exchange\n$out")
+            assertTrue(exchange.startsWith("PeerFinished"), "$expected: the answered exchange ended $exchange\n$out")
         } else {
             assertTrue(exchange.contains(expected), "$expected: the exchange ended $exchange\n$out")
         }

@@ -1,7 +1,7 @@
 package com.ditchoom.http.h1
 
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Next
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +32,7 @@ class ServerTimeoutTest {
             hexToText(rig.h.writtenHex()),
         )
         rig.h.finish()
-        assertTrue(rig.log.transcript().endsWith("end(End.Failed.Bound.Deadline(frame=${H1Frame.Head.id}));"), rig.log.transcript())
+        assertTrue(rig.log.transcript().endsWith("end(${End.Lost(H1Loss.Head)});"), rig.log.transcript())
         assertEquals(0, rig.requests.exchanges.size)
     }
 
@@ -50,7 +50,7 @@ class ServerTimeoutTest {
         assertEquals("|Finished|", rig.h.writtenHex())
         rig.h.finish()
         assertTrue(
-            rig.log.transcript().endsWith("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"),
+            rig.log.transcript().endsWith("end(Failure/End/ByPeer/PeerFinished);"),
             rig.log.transcript(),
         )
     }
@@ -64,7 +64,7 @@ class ServerTimeoutTest {
         rig.h.advance(29 * second)
         assertEquals(Next.wakeAt(com.ditchoom.sansio.Nanos(30 * second)), rig.h.lastNext)
         rig.h.advance(1 * second)
-        assertTrue(rig.log.transcript().endsWith("end(End.ByUs.Reset(ResetCode(raw=0)));"), rig.log.transcript())
+        assertTrue(rig.log.transcript().endsWith("end(Failure/End/ByUs/WeReset(code=NONE));"), rig.log.transcript())
     }
 
     @Test
@@ -89,7 +89,7 @@ class ServerTimeoutTest {
             "HTTP/1.1 408 Request Timeout\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|",
             hexToText(rig.h.writtenHex()),
         )
-        val deadline = "End.Failed.Bound.Deadline(frame=${H1Frame.Content.id})"
+        val deadline = "${End.Lost(H1Loss.Content)}"
         assertTrue(rig.log.transcript().contains("content 0 $deadline"), rig.log.transcript())
         rig.h.finish()
         assertTrue(rig.log.transcript().endsWith("end($deadline);"), rig.log.transcript())
@@ -107,7 +107,7 @@ class ServerTimeoutTest {
         rig.h.advance(5 * second)
         assertEquals("|Finished|", rig.h.writtenHex(), "answered already: only the close")
         rig.h.finish()
-        assertTrue(rig.log.transcript().endsWith("end(End.Failed.Bound.Deadline(frame=${H1Frame.Chunked.id}));"), rig.log.transcript())
+        assertTrue(rig.log.transcript().endsWith("end(${End.Lost(H1Loss.Chunked)});"), rig.log.transcript())
     }
 
     @Test
@@ -120,9 +120,39 @@ class ServerTimeoutTest {
         assertFailsWith<WaitOutOfRange> { settings.withContentWait((-1).seconds) }
     }
 
+    /** Compile test: a caller's `when` over the categories, and over one category's leaves, needs no `else`. */
+    private fun what(v: H1Violation): String =
+        when (v) {
+            is H1Violation.Line ->
+                when (v) {
+                    H1Violation.Line.BareLf -> "lf"
+                    H1Violation.Line.BareCr -> "cr"
+                }
+            is H1Violation.StartLine -> "start line"
+            is H1Violation.Field -> "field"
+            is H1Violation.Host -> "host"
+            is H1Violation.Framing -> "framing"
+            is H1Violation.Chunk -> "chunk"
+            is H1Violation.Response -> "response"
+        }
+
+    @Test
+    fun aViolationKeepsItsRuleItsStatusAndItsPlaceInTheSpec() {
+        val v = H1Violation.Framing.UnsupportedTransferCoding
+        assertEquals("framing", what(v))
+        assertEquals(Status.NotImplemented, v.status)
+        assertEquals(
+            "Failure/End/Broke/Violated/Http1/Framing/UnsupportedTransferCoding(code=Not Implemented(0x1f5), " +
+                "spec=RFC 9112 section 6.1, at=${H1Frame.Head}, evidence=Evidence(size=0))",
+            v.toString(),
+        )
+        assertEquals(listOf("lf", "cr"), listOf(H1Violation.Line.BareLf, H1Violation.Line.BareCr).map { what(it) })
+        assertEquals(violations.size, violations.map { it.path }.toSet().size, "one path a rule")
+    }
+
     @Test
     fun answerForAndTheServerAgree() {
-        assertEquals(Status.RequestTimeout, answerFor(End.Failed.Bound.Deadline(H1Frame.Head)))
-        assertEquals(Status.UriTooLong, answerFor(End.Failed.Bound.Overrun(com.ditchoom.http.HttpLimit.RequestLineBytes, 64)))
+        assertEquals(Status.RequestTimeout, answerFor(End.Lost(H1Loss.Head)))
+        assertEquals(Status.UriTooLong, answerFor(End.Overrun(com.ditchoom.http.HttpLimit.RequestLineBytes, 64)))
     }
 }

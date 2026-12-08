@@ -1,7 +1,14 @@
 package com.ditchoom.sansio.call
 
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.EvidenceBudget
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.WireCode
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,12 +24,12 @@ class RetryTest {
 
     private fun call(
         replay: ReplaySafety,
-        vararg failures: EchoFailure,
+        vararg failures: Failure,
     ): EchoCall = EchoCall(CallId(7), replay).also { c -> c.answers = ArrayDeque(failures.map { CallResult.failed(it) }) }
 
-    private fun busy(): EchoFailure = EchoFailure.Busy()
+    private fun busy(): Failure = EchoUnavailable.Busy
 
-    private fun describe(r: CallResult<String, EchoFailure>): String = r.fold({ "ok $it" }, { "failed ${it.kind}" })
+    private fun describe(r: CallResult<String>): String = r.fold({ "ok $it" }, { "failed $it" })
 
     @Test
     fun aSafeCallIsRetriedAfterADoublingWaitOnTheGivenClock() {
@@ -44,10 +51,13 @@ class RetryTest {
     @Test
     fun anUnsafeCallIsRetriedOnlyWhenThePeerDidNotProcessIt() {
         val unsafe = call(ReplaySafety.Unsafe, busy())
-        assertEquals("failed Busy", describe(Started { Arounds.of(retry(noJitter, clock)).wrap(unsafe, unsafe).run() }.value))
+        assertEquals(
+            "failed ${EchoUnavailable.Busy}",
+            describe(Started { Arounds.of(retry(noJitter, clock)).wrap(unsafe, unsafe).run() }.value),
+        )
         assertEquals(1, unsafe.runs)
 
-        val notProcessed = call(ReplaySafety.Unsafe, EchoFailure.NotProcessed())
+        val notProcessed = call(ReplaySafety.Unsafe, EchoUnavailable.NotProcessed)
         val run = Started { Arounds.of(retry(noJitter, clock)).wrap(notProcessed, notProcessed).run() }
         clock.advance(100.milliseconds.inWholeNanoseconds)
         assertEquals("ok echo", describe(run.value))
@@ -56,11 +66,67 @@ class RetryTest {
 
     @Test
     fun goneAndNeverThisAreNeverRetried() {
-        val gone = call(ReplaySafety.Safe, EchoFailure.Closed(End.ByUs.Finished))
-        assertEquals("failed Ended", describe(Started { Arounds.of(retry(noJitter, clock)).wrap(gone, gone).run() }.value))
-        val never = call(ReplaySafety.Safe, EchoFailure.TooLarge())
-        assertEquals("failed LimitExceeded", describe(Started { Arounds.of(retry(noJitter, clock)).wrap(never, never).run() }.value))
+        val gone = call(ReplaySafety.Safe, End.WeFinished)
+        assertEquals("failed ${End.WeFinished}", describe(Started { Arounds.of(retry(noJitter, clock)).wrap(gone, gone).run() }.value))
+        val never = call(ReplaySafety.Safe, EchoRejected.TooLarge)
+        assertEquals(
+            "failed ${EchoRejected.TooLarge}",
+            describe(Started { Arounds.of(retry(noJitter, clock)).wrap(never, never).run() }.value),
+        )
         assertEquals(1, gone.runs + never.runs - 1)
+    }
+
+    /** The whole rule: what the protocol says of the failure, and whether the call is safe to repeat. */
+    @Test
+    fun aFailureIsRepeatedAsTheProtocolSaysAndTheCallAllows() {
+        fun retried(
+            failure: Failure,
+            replay: ReplaySafety,
+        ): Boolean {
+            val c = call(replay, failure)
+            val run = Started { Arounds.of(retry(noJitter, clock)).wrap(c, c).run() }
+            clock.advance(1.seconds.inWholeNanoseconds)
+            check(run.result != null)
+            return c.runs > 1
+        }
+        val rows =
+            listOf(
+                Triple(EchoUnavailable.NotProcessed, true, true),
+                Triple(EchoUnavailable.Busy, true, false),
+                Triple(RetryBudgetSpent, true, false),
+                Triple(EchoRejected.TooLarge, false, false),
+                Triple(End.WeFinished, false, false),
+            )
+        for ((failure, safe, unsafe) in rows) {
+            assertEquals(safe, retried(failure, ReplaySafety.Safe), "$failure, safe")
+            assertEquals(unsafe, retried(failure, ReplaySafety.Unsafe), "$failure, unsafe")
+        }
+    }
+
+    @Test
+    fun aFailureTheRetrySupersedesGivesItsEvidenceBackAndTheAnsweredOneIsTheCallersToRead() {
+        val kept = EvidenceBudget()
+
+        class Wrong : End.Violated {
+            override val code: WireCode get() = RawCode(1)
+            override val spec: SpecRef get() = SpecRef("echo 1")
+            override val at: FrameKind get() = FrameKind.None
+            override val path: String get() = "Echo/Wrong"
+            override val evidence: Evidence = kept.capture(8, 8) { 'x'.code.toByte() }
+        }
+
+        val violating =
+            object : CallInfo by EchoCall(CallId(1), ReplaySafety.Safe), Attempt<String> {
+                override suspend fun run(): CallResult<String> = CallResult.failed(Wrong())
+
+                override fun repeat(why: Failure): Repeat = Repeat.Always
+            }
+        val run = Started { Arounds.of(retry(noJitter.withAttempts(3), clock)).wrap(violating, violating).run() }
+        repeat(2) { clock.advance(10.seconds.inWholeNanoseconds) }
+        assertEquals(8L, kept.limits.totalBytes - kept.remaining(), "three failures made, one answered")
+        val read = run.value.outcome().fold({ "" }, { (it as Wrong).evidence.decodeToString() })
+        assertEquals("xxxxxxxx", read)
+        assertEquals(kept.limits.totalBytes, kept.remaining(), "handled by the caller: given back")
     }
 
     @Test
@@ -68,12 +134,12 @@ class RetryTest {
         val c = call(ReplaySafety.Safe, busy(), busy(), busy())
         val run = Started { Arounds.of(retry(noJitter.withAttempts(2), clock)).wrap(c, c).run() }
         clock.advance(1.seconds.inWholeNanoseconds)
-        assertEquals("failed Busy", describe(run.value))
+        assertEquals("failed ${EchoUnavailable.Busy}", describe(run.value))
         assertEquals(2, c.runs)
     }
 
     @Test
-    fun pastTheBudgetTheCallFailsRetryBudgetExhaustedInTheProtocolsType() {
+    fun pastTheBudgetTheCallFailsRetryBudgetSpent() {
         val tight = noJitter.withBudget(RetryBudget.Default.withPercent(0).withMinimum(1))
         val around = retry(tight, clock)
         val first = call(ReplaySafety.Safe, busy())
@@ -82,8 +148,8 @@ class RetryTest {
         assertEquals("ok echo", describe(run.value), "the minimum allows one retry")
         val second = call(ReplaySafety.Safe, busy())
         val refused = Started { Arounds.of(around).wrap(second, second).run() }.value
-        assertEquals("failed RetryBudgetExhausted", describe(refused))
-        assertTrue(refused.fold({ false }, { it is EchoFailure.Refused }))
+        assertEquals("failed $RetryBudgetSpent", describe(refused))
+        assertTrue(refused.fold({ false }, { it is Unavailable }))
         assertEquals(1, second.runs)
     }
 
@@ -141,6 +207,5 @@ class RetryTest {
             assertFailsWith<RetryPolicyOutOfRange> { RetryBudget.Default.withWindow(1.milliseconds) }.setting,
         )
         assertEquals(RetrySetting.BudgetMinimum, assertFailsWith<RetryPolicyOutOfRange> { RetryBudget.Default.withMinimum(-1) }.setting)
-        assertEquals(FailureKind.RetryBudgetExhausted, EchoFailure.Refused(FailureKind.RetryBudgetExhausted).kind)
     }
 }

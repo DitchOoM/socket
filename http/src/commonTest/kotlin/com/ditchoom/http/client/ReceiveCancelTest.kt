@@ -1,13 +1,11 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.sansio.call.CallResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -44,7 +42,7 @@ class ReceiveCancelTest {
             var body = 0
             while (head.length + body.toString().length + 4 + body < link.holdBound) body++
             link.feed(Origin.ok("x".repeat(body)))
-            assertEquals(body, assertIs<CallResult.Ok<String>>(next.await()).value.length)
+            assertEquals(body, next.await().value().length)
             assertEquals(1, o.net.dials)
             link.assertNothingKept()
         }

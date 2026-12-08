@@ -2,20 +2,6 @@ public abstract interface class com/ditchoom/http/CodingStep {
 	public abstract fun step-vFX7xzg (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;I)I
 }
 
-public abstract interface class com/ditchoom/http/ConnectionUse {
-}
-
-public final class com/ditchoom/http/ConnectionUse$Fresh : com/ditchoom/http/ConnectionUse {
-	public static final field INSTANCE Lcom/ditchoom/http/ConnectionUse$Fresh;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/ConnectionUse$Reused : com/ditchoom/http/ConnectionUse {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getIdleFor-UwyO8pc ()J
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/http/ContentCodec {
 	public abstract fun decoder ()Lcom/ditchoom/http/CodingStep;
 	public abstract fun encoder ()Lcom/ditchoom/http/CodingStep;
@@ -76,6 +62,12 @@ public final class com/ditchoom/http/ContentLengthMismatch : java/lang/IllegalSt
 public abstract interface class com/ditchoom/http/ContentOutlet {
 	public abstract fun finish-_x-Ue0Q (Lcom/ditchoom/sansio/Fields;)I
 	public abstract fun piece-_x-Ue0Q (Lcom/ditchoom/buffer/ReadBuffer;)I
+}
+
+public final class com/ditchoom/http/ContentTooLarge : com/ditchoom/http/HttpRejected {
+	public fun <init> (J)V
+	public final fun getAllowed ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface annotation class com/ditchoom/http/ExperimentalHttpApi : java/lang/annotation/Annotation {
@@ -208,6 +200,14 @@ public final class com/ditchoom/http/HeadLimits$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/HeadLimits;
 }
 
+public final class com/ditchoom/http/HeadTooLarge : com/ditchoom/http/HttpRejected {
+	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowed ()J
+	public final fun getAsked ()J
+	public final fun getWhich-455H-uU ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/HeadsKt {
 	public static final field PORT_OPTIONAL I
 	public static final field PORT_REQUIRED I
@@ -220,125 +220,19 @@ public final class com/ditchoom/http/HeadsKt {
 	public static final fun isTargetOctet (I)Z
 }
 
-public abstract interface class com/ditchoom/http/HttpFailure {
-	public abstract fun getKind-pDjNLQc ()I
-}
-
-public abstract interface class com/ditchoom/http/HttpFailure$Answered : com/ditchoom/http/HttpFailure {
-	public abstract fun getContent ()Lcom/ditchoom/buffer/ReadBuffer;
-	public abstract fun getStatus-kktcdmY ()I
-}
-
-public abstract interface class com/ditchoom/http/HttpFailure$Closed : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Closed {
-}
-
-public final class com/ditchoom/http/HttpFailure$Closed$Ended : com/ditchoom/http/HttpFailure$Closed {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/http/HttpFailure$Rejected : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Rejected {
-}
-
-public final class com/ditchoom/http/HttpFailure$Rejected$ContentTooLarge : com/ditchoom/http/HttpFailure$Rejected {
-	public fun <init> (J)V
-	public final fun getAllowed ()J
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Rejected$HeadTooLarge : com/ditchoom/http/HttpFailure$Rejected {
-	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAllowed ()J
-	public final fun getAsked ()J
-	public fun getKind-pDjNLQc ()I
-	public final fun getWhich-lqRNqZ4 ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Rejected$Refused : com/ditchoom/http/HttpFailure$Answered, com/ditchoom/http/HttpFailure$Rejected {
-	public synthetic fun <init> (ILcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getContent ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun getKind-pDjNLQc ()I
-	public fun getStatus-kktcdmY ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Rejected$Undecodable : com/ditchoom/http/HttpFailure$Rejected {
-	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun getCause ()Ljava/lang/Throwable;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Rejected$Unsupported : com/ditchoom/http/HttpFailure$Rejected {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getKind-pDjNLQc ()I
-	public final fun getVersion-oZG0mM8 ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Rejected$Untrusted : com/ditchoom/http/HttpFailure$Rejected {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public final fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ditchoom/http/HttpFailure$Unavailable : com/ditchoom/http/HttpFailure, com/ditchoom/sansio/Failure$Unavailable {
-}
-
-public final class com/ditchoom/http/HttpFailure$Unavailable$Busy : com/ditchoom/http/HttpFailure$Unavailable {
-	public static final field INSTANCE Lcom/ditchoom/http/HttpFailure$Unavailable$Busy;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Unavailable$Declined : com/ditchoom/http/HttpFailure$Unavailable {
-	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Unavailable$Interrupted : com/ditchoom/http/HttpFailure$Unavailable {
-	public fun <init> (Lcom/ditchoom/sansio/End;Lcom/ditchoom/http/Phase;Lcom/ditchoom/http/ConnectionUse;)V
-	public final fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun getKind-pDjNLQc ()I
-	public final fun getPhase ()Lcom/ditchoom/http/Phase;
-	public final fun getUse ()Lcom/ditchoom/http/ConnectionUse;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Unavailable$Later : com/ditchoom/http/HttpFailure$Answered, com/ditchoom/http/HttpFailure$Unavailable {
-	public synthetic fun <init> (ILcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getContent ()Lcom/ditchoom/buffer/ReadBuffer;
-	public fun getKind-pDjNLQc ()I
-	public fun getStatus-kktcdmY ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Unavailable$NotConnected : com/ditchoom/http/HttpFailure$Unavailable {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public final fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/http/HttpFailure$Unavailable$NotProcessed : com/ditchoom/http/HttpFailure$Unavailable {
-	public static final field INSTANCE Lcom/ditchoom/http/HttpFailure$Unavailable$NotProcessed;
-	public fun getKind-pDjNLQc ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/HttpLimit {
 	public static final field INSTANCE Lcom/ditchoom/http/HttpLimit;
-	public final fun getChunkLineBytes-lqRNqZ4 ()I
-	public final fun getFieldCount-lqRNqZ4 ()I
-	public final fun getHeadBytes-lqRNqZ4 ()I
-	public final fun getInFlightRequests-lqRNqZ4 ()I
-	public final fun getRequestLineBytes-lqRNqZ4 ()I
+	public final fun getChunkLineBytes-455H-uU ()I
+	public final fun getFieldCount-455H-uU ()I
+	public final fun getHeadBytes-455H-uU ()I
+	public final fun getInFlightRequests-455H-uU ()I
+	public final fun getRequestLineBytes-455H-uU ()I
+}
+
+public abstract interface class com/ditchoom/http/HttpRejected : com/ditchoom/outcome/Rejected {
+}
+
+public abstract interface class com/ditchoom/http/HttpUnavailable : com/ditchoom/outcome/Unavailable {
 }
 
 public final class com/ditchoom/http/HttpVersion {
@@ -385,6 +279,14 @@ public final class com/ditchoom/http/InvalidSyntax : java/lang/IllegalArgumentEx
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/Later : com/ditchoom/http/HttpUnavailable, com/ditchoom/outcome/Evidenced {
+	public synthetic fun <init> (ILcom/ditchoom/http/RetryHint;Lcom/ditchoom/outcome/Evidence;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public final fun getHint ()Lcom/ditchoom/http/RetryHint;
+	public final fun getStatus-kktcdmY ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/ListsKt {
 	public static final fun forEachListElement (Lcom/ditchoom/buffer/ReadBuffer;IILkotlin/jvm/functions/Function2;)I
 	public static final fun isListSpace (I)Z
@@ -426,6 +328,12 @@ public abstract interface class com/ditchoom/http/NamedFields : com/ditchoom/san
 	public abstract fun nameIs-fCoOSw4 (ILjava/lang/String;)Z
 }
 
+public final class com/ditchoom/http/NotProcessed : com/ditchoom/http/HttpUnavailable {
+	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
+	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/Owed {
 	public static final field Companion Lcom/ditchoom/http/Owed$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/Owed;
@@ -442,14 +350,6 @@ public final class com/ditchoom/http/Owed {
 public final class com/ditchoom/http/Owed$Companion {
 	public final fun getMore-dgFH2QI ()I
 	public final fun getNothing-dgFH2QI ()I
-}
-
-public final class com/ditchoom/http/Phase : java/lang/Enum {
-	public static final field ResponseBody Lcom/ditchoom/http/Phase;
-	public static final field ResponseHead Lcom/ditchoom/http/Phase;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/Phase;
-	public static fun values ()[Lcom/ditchoom/http/Phase;
 }
 
 public final class com/ditchoom/http/PrefixedInteger {
@@ -469,6 +369,13 @@ public abstract interface class com/ditchoom/http/ReceivedHead {
 	public abstract fun getStatus-kktcdmY ()I
 	public abstract fun getVersion-oZG0mM8 ()I
 	public abstract fun toHead (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/ResponseHead;
+}
+
+public final class com/ditchoom/http/Refused : com/ditchoom/http/HttpRejected, com/ditchoom/outcome/Evidenced {
+	public synthetic fun <init> (ILcom/ditchoom/outcome/Evidence;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public final fun getStatus-kktcdmY ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/http/RequestContent {
@@ -515,7 +422,7 @@ public final class com/ditchoom/http/RequestTarget$Companion {
 }
 
 public abstract interface class com/ditchoom/http/ResponseEvents {
-	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public abstract fun ended (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
 	public abstract fun head (Lcom/ditchoom/http/ReceivedHead;)V
 	public abstract fun piece (Lcom/ditchoom/sansio/Kept;)V
 }
@@ -529,6 +436,20 @@ public final class com/ditchoom/http/ResponseHead {
 	public final fun withFields (Lcom/ditchoom/sansio/Fields;)Lcom/ditchoom/http/ResponseHead;
 	public final fun withStatus-xNITtjg (I)Lcom/ditchoom/http/ResponseHead;
 	public final fun withVersion-U5RNzYs (I)Lcom/ditchoom/http/ResponseHead;
+}
+
+public abstract interface class com/ditchoom/http/RetryHint {
+}
+
+public final class com/ditchoom/http/RetryHint$After : com/ditchoom/http/RetryHint {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDelay-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/RetryHint$Unstated : com/ditchoom/http/RetryHint {
+	public static final field INSTANCE Lcom/ditchoom/http/RetryHint$Unstated;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/Scan {
@@ -569,7 +490,7 @@ public final class com/ditchoom/http/Scheme$Companion {
 	public final fun getHttps-Dap4Ng8 ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/Status {
+public final class com/ditchoom/http/Status : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/http/Status$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/Status;
 	public static fun constructor-impl (I)I
@@ -579,9 +500,12 @@ public final class com/ditchoom/http/Status {
 	public static final fun getAsksLater-impl (I)Z
 	public final fun getCode ()I
 	public static final fun getForbidsContent-impl (I)Z
-	public static final fun getKind-pDjNLQc (I)I
+	public fun getName ()Ljava/lang/String;
+	public static fun getName-impl (I)Ljava/lang/String;
 	public static final fun getReasonPhrase-impl (I)Ljava/lang/String;
 	public static final fun getStatusClass-impl (I)Lcom/ditchoom/http/StatusClass;
+	public fun getWire ()J
+	public static fun getWire-impl (I)J
 	public fun hashCode ()I
 	public static fun hashCode-impl (I)I
 	public fun toString ()Ljava/lang/String;
@@ -696,6 +620,19 @@ public final class com/ditchoom/http/TargetForm : java/lang/Enum {
 
 public final class com/ditchoom/http/TargetForm$Companion {
 	public final fun of-33GIGA8 (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/TargetForm;
+}
+
+public final class com/ditchoom/http/Undecodable : com/ditchoom/http/HttpRejected, com/ditchoom/outcome/Evidenced {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/outcome/Evidence;)V
+	public final fun getDetail ()Ljava/lang/String;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Unsupported : com/ditchoom/http/HttpRejected {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getVersion-oZG0mM8 ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/VersionOutOfRange : java/lang/IllegalArgumentException {

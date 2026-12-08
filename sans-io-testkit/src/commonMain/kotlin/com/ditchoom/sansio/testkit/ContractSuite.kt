@@ -1,12 +1,19 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
-import com.ditchoom.sansio.Fields
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Feature
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LimitExceeded
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.NotNegotiated
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.PeerReason
 import kotlin.test.Test
 
 /**
@@ -20,15 +27,15 @@ import kotlin.test.Test
  *   again reads none of it ([ContractRule.Stalled]); a wait that ends with bytes unread answers `Next.Reoffer`.
  * - Output has one path: with no room nothing is written and nothing is lost; room granted a byte more at a time gives
  *   the same output as ample room ([ContractRule.ZeroRoomChangedResult]).
- * - The stream finishing at every offset gives a typed end: `End.ByPeer.Finished` at a frame boundary,
- *   `End.Failed.Protocol.Truncated` otherwise, whose `receivedBytes` counts from the last boundary and is less than `expectedBytes`
- *   ([ContractRule.UntypedEnd]); lost at every offset, `End.Failed.Link.Lost`, reported once.
+ * - The stream finishing at every offset gives a typed end: `End.PeerFinished` at a frame boundary,
+ *   `End.Truncated` otherwise, whose `receivedBytes` counts from the last boundary and is less than `expectedBytes`
+ *   ([ContractRule.UntypedEnd]); lost at every offset, `End.Lost`, reported once.
  * - A frame larger than the limit is refused from its header, before any of its body is held
  *   ([ContractRule.NotRefusedFromHeader]).
  * - The leak gate: every kept slice is released by the end of every run ([ContractRule.Leaked]).
- * - Every failure the protocol can produce is in exactly one of `Failure.Unavailable`, `Failure.Closed`, `Failure.Rejected`
- *   ([ContractRule.FailureNotInOneGroup]); the compiler cannot stop a class implementing two. Its kind is one of
- *   sans-io's, or carries the protocol's prefix above 0xFFFF ([ContractRule.FailureKindUnowned]).
+ * - Every failure the protocol can produce is in exactly one of `Unavailable`, `Rejected`, `End`
+ *   ([ContractRule.FailureNotInOneGroup]); the compiler cannot stop a class implementing two. A kind
+ *   it names is one of outcome's, or carries the protocol's prefix above 0xFFFF ([ContractRule.FailureKindUnowned]).
  *
  * The checks run under JUnit 4 and JUnit 5 (Jupiter) alike: each carries both frameworks' test annotation, and the
  * kit brings neither framework, so a consumer's own test runtime decides. A runtime with both engines (Jupiter plus
@@ -48,7 +55,7 @@ public abstract class ContractSuite {
     public abstract val frameEnds: IntArray
 
     /**
-     * One of each failure leaf the protocol can produce (its own sealed failure type, and any sans-io failure it hands
+     * One of each failure leaf the protocol can produce (its own sealed failure type, and any shared failure it hands
      * out such as `LimitExceeded`), or [Failures.None] for a protocol that produces none: declared either way, so the
      * check below is never passed by leaving it out.
      */
@@ -174,29 +181,29 @@ public abstract class ContractSuite {
             h.room(Int.MAX_VALUE)
             feedRange(h, 0, k)
             if (!h.isEnded) h.finish()
-            if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+            if (!h.isEnded) h.end(End.PeerFinished)
             h.assertNothingKept()
             if (log.endCount != 1) violation(ContractRule.UntypedEnd, "finished at offset $k: ${log.endCount} ends reported")
             val end = log.lastEnd
             var frameStart = 0
             for (e in ends) if (e <= k) frameStart = e
             if (frameStart == k) {
-                if (end !is End.ByPeer.Finished) {
+                if (end != End.PeerFinished) {
                     violation(
                         ContractRule.UntypedEnd,
-                        "finished at boundary $k: $end, not End.ByPeer.Finished",
+                        "finished at boundary $k: $end, not End.PeerFinished",
                     )
                 }
             } else {
                 val typed =
-                    end is End.Failed.Protocol.Truncated &&
+                    end is End.Truncated &&
                         end.receivedBytes == (k - frameStart).toLong() &&
                         end.expectedBytes > end.receivedBytes
                 if (!typed) {
                     violation(
                         ContractRule.UntypedEnd,
                         "finished at offset $k, ${k - frameStart} bytes into the frame at $frameStart: $end, " +
-                            "not End.Failed.Protocol.Truncated with received=${k - frameStart}, expected > received",
+                            "not End.Truncated with received=${k - frameStart}, expected > received",
                     )
                 }
             }
@@ -215,7 +222,7 @@ public abstract class ContractSuite {
             h.lose()
             h.lose()
             h.assertNothingKept()
-            if (log.endCount != 1 || log.lastEnd !is End.Failed.Link.Lost) {
+            if (log.endCount != 1 || log.lastEnd !is End.Lost) {
                 violation(
                     ContractRule.UntypedEnd,
                     "lost at offset $k: ${log.endCount} ends, last ${if (log.endCount > 0) log.lastEnd else "none"}",
@@ -257,23 +264,22 @@ public abstract class ContractSuite {
     public fun everyFailureIsInExactlyOneGroup() {
         for (f in failures.all) {
             val groups =
-                (if (f is Failure.Unavailable) 1 else 0) + (if (f is Failure.Closed) 1 else 0) + (if (f is Failure.Rejected) 1 else 0)
+                (if (f is Unavailable) 1 else 0) + (if (f is Rejected) 1 else 0) + (if (f is End) 1 else 0)
             if (groups != 1) {
-                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of Unavailable, Closed, Rejected")
+                violation(ContractRule.FailureNotInOneGroup, "$f (${f::class.simpleName}) is in $groups of Unavailable, Rejected, End")
             }
         }
     }
 
     @Test
     @JupiterTest
-    public fun everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix() {
+    public fun everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix() {
         for (f in failures.all) {
-            val id = f.kind.id
-            val owned = if (id in 0..SANS_IO_KINDS) f.kind in SansIoKinds else id > SANS_IO_KINDS
+            val (id, owned) = kindOf(f)
             if (!owned) {
                 violation(
                     ContractRule.FailureKindUnowned,
-                    "$f (${f::class.simpleName}) has kind id $id: ids up to 0xFFFF are sans-io's own kinds; a protocol's carry its prefix above",
+                    "$f (${f::class.simpleName}) has kind id $id: ids up to 0xFFFF are outcome's own kinds; a protocol's carry its prefix above",
                 )
             }
         }
@@ -291,7 +297,7 @@ public abstract class ContractSuite {
         }
         val output = h.writtenHex()
         if (!h.isEnded) h.finish()
-        if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+        if (!h.isEnded) h.end(End.PeerFinished)
         h.assertNothingKept()
         return "events: ${log.transcript()}\noutput: $output${h.writtenHex()}"
     }
@@ -342,25 +348,31 @@ public abstract class ContractSuite {
         detail: String,
     ): Nothing = throw ContractViolation(rule, detail)
 
+    /** The id of the open kind [f] names (0 for none), and whether outcome declares it or it carries a protocol's prefix. */
+    private fun kindOf(f: Failure): Pair<Int, Boolean> =
+        when (f) {
+            is Busy -> owned(f.what.id, f.what in BusyKinds)
+            is LimitExceeded -> owned(f.which.id, f.which in Limits)
+            is NotNegotiated -> owned(f.feature.id, f.feature in Features)
+            is End.Lost -> owned(f.why.id, f.why in LossKinds)
+            is End.Overrun -> owned(f.which.id, f.which in Limits)
+            is End.Truncated -> owned(f.at.id, f.at == FrameKind.None)
+            is End.Violated -> owned(f.at.id, f.at == FrameKind.None)
+            else -> owned(0, true)
+        }
+
+    private fun owned(
+        id: Int,
+        known: Boolean,
+    ): Pair<Int, Boolean> = id to (known || id > OUTCOME_KINDS)
+
     private companion object {
-        const val SANS_IO_KINDS = 0xFFFF
-        val SansIoKinds =
-            setOf(
-                FailureKind.Unreachable,
-                FailureKind.Lost,
-                FailureKind.Refused,
-                FailureKind.Truncated,
-                FailureKind.Violation,
-                FailureKind.Codec,
-                FailureKind.Overrun,
-                FailureKind.Deadline,
-                FailureKind.LimitExceeded,
-                FailureKind.Busy,
-                FailureKind.NotProcessed,
-                FailureKind.RetryBudgetExhausted,
-                FailureKind.HandlerFailed,
-                FailureKind.Ended,
-            )
+        const val OUTCOME_KINDS = 0xFFFF
+        val BusyKinds = setOf(BusyKind.Queue, BusyKind.FlowWindow, BusyKind.Sender, BusyKind.PacketIds)
+        val Limits = setOf(Limit.MessageBytes, Limit.HeldBytes, Limit.HeldMessages, Limit.InFlightOps, Limit.QueuedSendBytes)
+        val Features = setOf(Feature.QuicDatagrams, Feature.WebSocketExtension, Feature.ServerPush)
+        val LossKinds =
+            setOf(LossKind.IdleTimeout, LossKind.KeepAliveUnanswered, LossKind.NetworkGone, LossKind.StatelessReset, LossKind.Other)
     }
 }
 
@@ -374,7 +386,7 @@ public class Failures private constructor(
     override fun toString(): String = if (all.isEmpty()) "Failures.None" else "Failures(${all.joinToString()})"
 
     public companion object {
-        /** The protocol produces no failure of its own and hands out none of sans-io's. */
+        /** The protocol produces no failure of its own and hands out none of the shared ones. */
         public val None: Failures = Failures(emptyList())
 
         /** [first] and each of [more]: one of each leaf the protocol can produce. */

@@ -16,12 +16,13 @@ import com.ditchoom.http.count
 import com.ditchoom.http.forEachListElement
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueBytes
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FrameKind
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.Fields
-import com.ditchoom.sansio.FrameKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
@@ -29,12 +30,11 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Put
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.asEnd
 
-/** The parts of an HTTP/1.1 message a truncation names (`End.Failed.Protocol.Truncated.frame`). */
+/** The parts of an HTTP/1.1 message a truncation names ([End.Truncated.at]). */
 @ExperimentalHttpApi
 public object H1Frame {
     /**
@@ -74,10 +74,6 @@ public class H1Client(
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
     private val continueNanos = settings.continueWait.inWholeNanoseconds
-    private val endComplete = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, Fields.Empty)
-    private val endCompleteTrailers = End.ByPeer.Finished(H1Code.Complete, PeerReason.None, chunks.trailers.fields)
-    private val endUntilClose = End.ByPeer.Finished(H1Code.UntilClose, PeerReason.None, Fields.Empty)
-    private val endSwitched = End.ByPeer.Finished(H1Code.Switched, PeerReason.None, Fields.Empty)
 
     // ── the exchange in flight ───────────────────────────────────────────────────────────────────────────────────
     private var request: RequestHead = NoRequest.head
@@ -110,7 +106,7 @@ public class H1Client(
 
     // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────
     private var conn = C_OPEN
-    private var failure: End<*> = End.ByUs.Finished
+    private var failure: End = End.WeFinished
     private var out: Outlet = NoOutlet
 
     private val contentOutlet =
@@ -135,7 +131,7 @@ public class H1Client(
 
     /**
      * As [send], for a request that may switch protocols (an Upgrade field, or CONNECT). On the switch [events] get the
-     * 101 (or 2xx) head and `End.ByPeer.Finished` with [H1Code.Switched], and [then] gets every later byte and call,
+     * 101 (or 2xx) head and [End.PeerFinished], and [then] gets every later byte and call,
      * opening at the next flush. Any other final response is an ordinary exchange, and [then] is never called.
      *
      * @throws UpgradeMismatch when [request] cannot switch.
@@ -170,7 +166,7 @@ public class H1Client(
      * How the connection ended, given [link], the end its link reported: a failure this side recorded (a violation, a
      * truncation, a bound passed) when there was one, else [link] itself. What a session's `verdict` answers.
      */
-    public fun verdict(link: End<*>): End<*> = if (conn == C_FAILED || conn == C_ENDED_FAILED) failure else link
+    public fun verdict(link: Failure): Failure = if (conn == C_FAILED || conn == C_ENDED_FAILED) failure else link
 
     override fun onBytes(
         input: Inlet,
@@ -216,7 +212,7 @@ public class H1Client(
                     events.piece(input.keep(n))
                     responseBytes += n
                     bodyLeft -= n
-                    if (bodyLeft == 0L) complete(endComplete)
+                    if (bodyLeft == 0L) complete(Fields.Empty)
                 }
                 S_CHUNKED -> {
                     val at = b.position()
@@ -227,7 +223,7 @@ public class H1Client(
                         }, { STEP_MORE }, { _ -> STEP_DONE }, { failed -> return fail(failed) })
                     responseBytes += b.position() - at
                     if (step == STEP_MORE) break
-                    if (step == STEP_DONE) complete(endCompleteTrailers)
+                    if (step == STEP_DONE) complete(chunks.trailers.fields)
                 }
                 else -> {
                     val n = b.remaining()
@@ -295,7 +291,7 @@ public class H1Client(
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         if (conn == C_SWITCHED || conn == C_SWITCH_OWED) {
@@ -304,7 +300,7 @@ public class H1Client(
             return
         }
         conn = if (conn == C_FAILED) C_ENDED_FAILED else C_ENDED
-        if (responsePhase != S_NONE) endExchange(end)
+        if (responsePhase != S_NONE) endExchange(end.asEnd(), Fields.Empty)
     }
 
     override fun toString(): String = "H1Client(conn=$conn, request=$requestPhase, response=$responsePhase)"
@@ -323,12 +319,12 @@ public class H1Client(
         responseCloses = if (head.persistence == Persistence.Close) CLOSE else KEEP
         return head.framing.fold(
             none = {
-                complete(endComplete)
+                complete(Fields.Empty)
                 STEP_ON
             },
             length = { bytes ->
                 if (bytes == 0L) {
-                    complete(endComplete)
+                    complete(Fields.Empty)
                 } else {
                     bodyLeft = bytes
                     expectedTotal = responseBytes + bytes
@@ -349,7 +345,7 @@ public class H1Client(
                 // What was not written of the request is the switched protocol's to send: it is dropped here.
                 requestPhase = R_NONE
                 conn = C_SWITCH_OWED
-                endExchange(endSwitched)
+                endExchange(End.PeerFinished, Fields.Empty)
                 STEP_SWITCH
             },
         )
@@ -358,34 +354,41 @@ public class H1Client(
     private fun peerFinished(unread: Long): Want {
         when (responsePhase) {
             S_NONE -> if (conn == C_OPEN) conn = C_CLOSE_OWED
-            S_UNTIL_CLOSE -> complete(endUntilClose)
+            S_UNTIL_CLOSE -> {
+                // The server's finish is what ended it: the connection carries no other exchange.
+                if (conn == C_OPEN) conn = C_CLOSE_OWED
+                complete(Fields.Empty)
+            }
             S_HEAD ->
                 if (responseBytes + unread == 0L) {
                     // A boundary: the connection ended in order, the request was never answered.
-                    endExchange(End.Failed.Protocol.Truncated(H1Frame.Head, 1, 0))
+                    endExchange(End.Truncated(H1Frame.Head, 1, 0), Fields.Empty)
                     if (conn == C_OPEN) conn = C_CLOSE_OWED
                 } else {
                     val received = responseBytes + unread
-                    return fail(End.Failed.Protocol.Truncated(H1Frame.Head, received + 1, received))
+                    return fail(End.Truncated(H1Frame.Head, received + 1, received))
                 }
-            S_LENGTH -> return fail(End.Failed.Protocol.Truncated(H1Frame.Content, expectedTotal, responseBytes))
+            S_LENGTH -> return fail(End.Truncated(H1Frame.Content, expectedTotal, responseBytes))
             else -> {
                 val received = responseBytes + unread
-                return fail(End.Failed.Protocol.Truncated(H1Frame.Chunked, received + 1, received))
+                return fail(End.Truncated(H1Frame.Chunked, received + 1, received))
             }
         }
         return Want.More
     }
 
-    /** The response was read whole: the exchange ends with [end]; the connection closes if either side asked. */
-    private fun complete(end: End<*>) {
+    /** The response was read whole: the exchange ends with its [trailers]; the connection closes if either side asked. */
+    private fun complete(trailers: Fields) {
         if (requestPhase != R_DONE || responseCloses == CLOSE || requestCloses == CLOSE) {
             if (conn == C_OPEN) conn = C_CLOSE_OWED
         }
-        endExchange(end)
+        endExchange(End.PeerFinished, trailers)
     }
 
-    private fun endExchange(end: End<*>) {
+    private fun endExchange(
+        end: End,
+        trailers: Fields,
+    ) {
         val to = events
         responsePhase = S_NONE
         requestPhase = R_NONE
@@ -395,18 +398,18 @@ public class H1Client(
         request = NoRequest.head
         hasPending = 0
         pending = ReadBuffer.EMPTY_BUFFER
-        to.ended(end)
+        to.ended(end, trailers)
     }
 
-    private fun failStep(failed: End.Failed<*>): Int {
+    private fun failStep(failed: End.Broke): Int {
         fail(failed)
         return STEP_FAILED
     }
 
-    private fun fail(failed: End.Failed<*>): Want {
+    private fun fail(failed: End.Broke): Want {
         failure = failed
         conn = C_FAILED
-        if (responsePhase != S_NONE) endExchange(failed)
+        if (responsePhase != S_NONE) endExchange(failed, Fields.Empty)
         return Want.stop(ABORT)
     }
 
@@ -524,7 +527,7 @@ public class H1Client(
     }
 
     private companion object {
-        val ABORT = ResetCode(0)
+        val ABORT = EndCode.None
         const val CHUNKED = "chunked"
         const val CONTINUE = "100-continue"
 
@@ -571,7 +574,7 @@ public class H1Client(
         const val STEP_FAILED = 3
         const val STEP_SWITCH = 4
 
-        fun violation(code: Int): End.Failed<H1Violation> = End.Failed.Protocol.Violation(violations[code], EndDetail.None)
+        fun violation(code: Int): End.Broke = violations[code]
 
         fun Put.discard() = Unit
     }
@@ -616,7 +619,10 @@ private object NoEvents : ResponseEvents<ReceivedResponse> {
 
     override fun piece(content: Kept) = content.release()
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) = Unit
 }
 
 /** A machine asked to keep bytes from a delivery that is only a mark: there are none. */
@@ -647,7 +653,7 @@ internal object NoMachine : Machine {
     ): Next = Next.Idle
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) = Unit
 }

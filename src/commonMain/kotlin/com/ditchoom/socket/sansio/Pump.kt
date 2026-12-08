@@ -4,9 +4,9 @@ package com.ditchoom.socket.sansio
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
@@ -46,7 +46,7 @@ suspend fun pumpSession(
     clock: Clock,
     limits: Limits,
     chunkBytes: Int,
-): End<*> {
+): End {
     val bounds =
         PumpBounds(
             chunkBytes = chunkBytes,
@@ -83,7 +83,7 @@ private class Pump(
     /** The time the running timer posts [PumpLane.TIMER] at, or [PumpLane.NEVER]. */
     private var armedAt = PumpLane.NEVER
 
-    suspend fun run(): End<*> =
+    suspend fun run(): End =
         coroutineScope {
             val reader = launch(start = CoroutineStart.UNDISPATCHED) { readLoop() }
             val writer = launch(start = CoroutineStart.UNDISPATCHED) { writeLoop() }
@@ -106,7 +106,7 @@ private class Pump(
             } finally {
                 timers.coroutineContext[Job]!!.cancel()
                 withContext(NonCancellable) {
-                    if (lane.phase == LanePhase.Open) lane.linkEnded(End.ByUs.Finished, clock.now())
+                    if (lane.phase == LanePhase.Open) lane.linkEnded(End.WeFinished, clock.now())
                     if (lane.phase == LanePhase.Aborted) link.abort(lane.abortCode)
                     link.close()
                     reader.cancelAndJoin()

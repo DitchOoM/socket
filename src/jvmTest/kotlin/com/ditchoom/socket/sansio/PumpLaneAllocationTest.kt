@@ -6,7 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
@@ -20,7 +21,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Want
 import com.ditchoom.socket.InternalSocketApi
@@ -72,20 +72,20 @@ class PumpLaneAllocationTest {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = Unit
     }
 
-    private class Echoes : MachineFactory<Unit> {
+    private class Echoes : MachineFactory {
         val echo = Echo()
 
         override fun machine(
-            session: Session<Unit>,
-            link: LinkAttempt<Unit>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine = echo
 
-        override fun verdict(end: End<*>): End<Unit> = unitVerdict(end)
+        override fun verdict(end: Failure): Failure = end
     }
 
     private object NoLink : PumpLink {
@@ -103,9 +103,9 @@ class PumpLaneAllocationTest {
 
         override suspend fun finish(to: LinkWrites) = Unit
 
-        override fun stop(code: ResetCode) = Unit
+        override fun stop(code: EndCode) = Unit
 
-        override suspend fun abort(code: ResetCode) = Unit
+        override suspend fun abort(code: EndCode) = Unit
 
         override suspend fun close() = Unit
     }

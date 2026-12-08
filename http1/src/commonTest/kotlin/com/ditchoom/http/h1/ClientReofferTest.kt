@@ -2,7 +2,7 @@ package com.ditchoom.http.h1
 
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
@@ -53,7 +53,7 @@ class ClientReofferTest {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = Unit
 

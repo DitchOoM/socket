@@ -1,0 +1,38 @@
+package com.ditchoom.http.client
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Undecodable
+import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.Outcome
+import kotlin.coroutines.cancellation.CancellationException
+
+/** HTTP's own [BusyKind] ids, in the protocol half (`0x4854_xxxx`, "HT"). */
+@ExperimentalHttpApi
+public object HttpBusy {
+    /** Every connection of the origin was lent for as long as [PoolLimits.wait] allows. */
+    public val Connections: BusyKind = BusyKind(0x4854_0001)
+}
+
+/**
+ * This error body decoded with [decoder], in buffers from [buffers] when it needs any: an API's own error type, read
+ * only when the caller asks, inside the block that handles the failure. The bytes are not consumed. [Undecodable] when
+ * the codec refuses them, as it may for a body the evidence limits cut short ([Evidence.truncated]).
+ */
+@ExperimentalHttpApi
+public fun <E : Any> Evidence.body(
+    decoder: BodyDecoder<E>,
+    buffers: BufferFactory,
+): Outcome<E> {
+    val content = buffers.allocate(size)
+    for (i in 0 until size) content.writeByte(this[i])
+    content.resetForRead()
+    return try {
+        Outcome.ok(decoder.decode(content, buffers))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Outcome.failed(Undecodable(e.toString(), Evidence.None))
+    }
+}

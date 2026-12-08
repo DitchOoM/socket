@@ -1,7 +1,7 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.Method
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -17,12 +17,12 @@ class ConformanceTest {
 
     private class Connection(
         val code: H2Code,
-        val rule: H2Rule,
+        val rule: H2Violation,
     ) : Outcome
 
     private class Stream(
         val code: H2Code,
-        val rule: H2Rule,
+        val rule: H2Violation,
     ) : Outcome
 
     private object Ignored : Outcome
@@ -40,264 +40,316 @@ class ConformanceTest {
             Row(
                 "3.4 first frame not SETTINGS",
                 frame(PING, 0, 0, ByteArray(8)),
-                Connection(H2Code.ProtocolError, H2Rule.PrefaceNotSettings),
+                Connection(H2Code.ProtocolError, H2Violation.Settings.PrefaceNotSettings),
                 hello = ByteArray(0),
             ),
             Row(
                 "4.2 frame above MAX_FRAME_SIZE",
                 frame(DATA, 0, 1, ByteArray(16_385)),
-                Connection(H2Code.FrameSizeError, H2Rule.FrameTooLarge),
+                Connection(H2Code.FrameSizeError, H2Violation.Frame.FrameTooLarge),
             ),
             Row("4.1 unknown frame type ignored", frame(0x42, 0xFF, 1, ascii("whatever")), Ignored),
             // §6.1 DATA
-            Row("6.1 DATA on stream 0", frame(DATA, 0, 0, ascii("x")), Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero)),
+            Row("6.1 DATA on stream 0", frame(DATA, 0, 0, ascii("x")), Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero)),
             Row(
                 "6.1 DATA padding too long",
                 headers(1, 0, status200) + frame(DATA, PADDED, 1, bytes(3) + ascii("ab")),
-                Connection(H2Code.ProtocolError, H2Rule.PaddingTooLong),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong),
             ),
-            Row("6.1 DATA before the response head", frame(DATA, 0, 1, ascii("x")), Stream(H2Code.ProtocolError, H2Rule.UnexpectedData)),
-            Row("5.1 DATA on an idle stream", frame(DATA, 0, 3, ascii("x")), Connection(H2Code.ProtocolError, H2Rule.IdleStream)),
+            Row(
+                "6.1 DATA before the response head",
+                frame(DATA, 0, 1, ascii("x")),
+                Stream(H2Code.ProtocolError, H2Violation.Message.UnexpectedData),
+            ),
+            Row(
+                "5.1 DATA on an idle stream",
+                frame(DATA, 0, 3, ascii("x")),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.IdleStream),
+            ),
             // §6.2 HEADERS
-            Row("6.2 HEADERS on stream 0", headers(0, END_STREAM, status200), Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero)),
+            Row(
+                "6.2 HEADERS on stream 0",
+                headers(0, END_STREAM, status200),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero),
+            ),
             Row(
                 "5.1.1 HEADERS on an even (server) stream",
                 headers(2, END_STREAM, status200),
-                Connection(H2Code.ProtocolError, H2Rule.IdleStream),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.IdleStream),
             ),
             Row(
                 "6.2 HEADERS padding too long",
                 frame(HEADERS, PADDED or END_HEADERS, 1, bytes(9) + status200),
-                Connection(H2Code.ProtocolError, H2Rule.PaddingTooLong),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.PaddingTooLong),
             ),
             // §6.3 PRIORITY (deprecated: read and ignored)
             Row("6.3 PRIORITY ignored", frame(PRIORITY, 0, 1, bytes(0, 0, 0, 0, 16)), Ignored),
             Row(
                 "6.3 PRIORITY on stream 0",
                 frame(PRIORITY, 0, 0, bytes(0, 0, 0, 0, 16)),
-                Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero),
             ),
             Row(
                 "6.3 PRIORITY of the wrong size",
                 frame(PRIORITY, 0, 1, bytes(0, 0, 0)),
-                Stream(H2Code.FrameSizeError, H2Rule.FrameSizeForType),
+                Stream(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
             ),
             // §6.4 RST_STREAM
-            Row("6.4 RST_STREAM on stream 0", frame(RST_STREAM, 0, 0, int32(0)), Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero)),
+            Row(
+                "6.4 RST_STREAM on stream 0",
+                frame(RST_STREAM, 0, 0, int32(0)),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero),
+            ),
             Row(
                 "6.4 RST_STREAM of the wrong size",
                 frame(RST_STREAM, 0, 1, bytes(0, 0)),
-                Connection(H2Code.FrameSizeError, H2Rule.FrameSizeForType),
+                Connection(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
             ),
-            Row("6.4 RST_STREAM on an idle stream", frame(RST_STREAM, 0, 5, int32(0)), Connection(H2Code.ProtocolError, H2Rule.IdleStream)),
+            Row(
+                "6.4 RST_STREAM on an idle stream",
+                frame(RST_STREAM, 0, 5, int32(0)),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.IdleStream),
+            ),
             // §6.5 SETTINGS
             Row(
                 "6.5 SETTINGS not a multiple of 6",
                 frame(SETTINGS, 0, 0, bytes(0, 1, 0, 0, 0)),
-                Connection(H2Code.FrameSizeError, H2Rule.FrameSizeForType),
+                Connection(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
             ),
-            Row("6.5 SETTINGS on a stream", frame(SETTINGS, 0, 1), Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero)),
+            Row("6.5 SETTINGS on a stream", frame(SETTINGS, 0, 1), Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero)),
             Row(
                 "6.5 SETTINGS ACK with a payload",
                 frame(SETTINGS, ACK, 0, bytes(0, 1, 0, 0, 0, 0)),
-                Connection(H2Code.FrameSizeError, H2Rule.SettingsAckWithPayload),
+                Connection(H2Code.FrameSizeError, H2Violation.Settings.SettingsAckWithPayload),
             ),
-            Row("6.5.2 ENABLE_PUSH = 1 from a server", settings(0x2 to 1L), Connection(H2Code.ProtocolError, H2Rule.SettingValue)),
-            Row("6.5.2 MAX_FRAME_SIZE below 2^14", settings(0x5 to 100L), Connection(H2Code.ProtocolError, H2Rule.SettingValue)),
-            Row("6.5.2 MAX_FRAME_SIZE above 2^24-1", settings(0x5 to (1L shl 24)), Connection(H2Code.ProtocolError, H2Rule.SettingValue)),
+            Row(
+                "6.5.2 ENABLE_PUSH = 1 from a server",
+                settings(0x2 to 1L),
+                Connection(H2Code.ProtocolError, H2Violation.Settings.SettingValue),
+            ),
+            Row(
+                "6.5.2 MAX_FRAME_SIZE below 2^14",
+                settings(0x5 to 100L),
+                Connection(H2Code.ProtocolError, H2Violation.Settings.SettingValue),
+            ),
+            Row(
+                "6.5.2 MAX_FRAME_SIZE above 2^24-1",
+                settings(0x5 to (1L shl 24)),
+                Connection(H2Code.ProtocolError, H2Violation.Settings.SettingValue),
+            ),
             Row(
                 "6.5.2 INITIAL_WINDOW_SIZE above 2^31-1",
                 settings(0x4 to (1L shl 31)),
-                Connection(H2Code.FlowControlError, H2Rule.WindowOverflow),
+                Connection(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow),
             ),
             Row("6.5.2 an unknown setting is ignored", settings(0x99 to 7L), Ignored),
             // §6.6 PUSH_PROMISE
             Row(
                 "8.4 PUSH_PROMISE with push disabled",
                 frame(PUSH_PROMISE, END_HEADERS, 1, int32(2) + status200),
-                Connection(H2Code.ProtocolError, H2Rule.PushDisabled),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.PushDisabled),
             ),
             // §6.7 PING
-            Row("6.7 PING of the wrong size", frame(PING, 0, 0, ByteArray(7)), Connection(H2Code.FrameSizeError, H2Rule.FrameSizeForType)),
-            Row("6.7 PING on a stream", frame(PING, 0, 1, ByteArray(8)), Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero)),
+            Row(
+                "6.7 PING of the wrong size",
+                frame(PING, 0, 0, ByteArray(7)),
+                Connection(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
+            ),
+            Row(
+                "6.7 PING on a stream",
+                frame(PING, 0, 1, ByteArray(8)),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero),
+            ),
             // §6.8 GOAWAY
             Row(
                 "6.8 GOAWAY on a stream",
                 frame(GOAWAY, 0, 1, int32(0) + int32(0)),
-                Connection(H2Code.ProtocolError, H2Rule.WrongStreamZero),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.WrongStreamZero),
             ),
-            Row("6.8 GOAWAY too short", frame(GOAWAY, 0, 0, int32(0)), Connection(H2Code.FrameSizeError, H2Rule.FrameSizeForType)),
+            Row(
+                "6.8 GOAWAY too short",
+                frame(GOAWAY, 0, 0, int32(0)),
+                Connection(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
+            ),
             // §6.9 WINDOW_UPDATE
             Row(
                 "6.9 WINDOW_UPDATE of 0 on the connection",
                 frame(WINDOW_UPDATE, 0, 0, int32(0)),
-                Connection(H2Code.ProtocolError, H2Rule.ZeroWindowIncrement),
+                Connection(H2Code.ProtocolError, H2Violation.Flow.ZeroWindowIncrement),
             ),
             Row(
                 "6.9 WINDOW_UPDATE of 0 on a stream",
                 frame(WINDOW_UPDATE, 0, 1, int32(0)),
-                Stream(H2Code.ProtocolError, H2Rule.ZeroWindowIncrement),
+                Stream(H2Code.ProtocolError, H2Violation.Flow.ZeroWindowIncrement),
             ),
             Row(
                 "6.9.1 connection window past 2^31-1",
                 frame(WINDOW_UPDATE, 0, 0, int32(Int.MAX_VALUE.toLong())),
-                Connection(H2Code.FlowControlError, H2Rule.WindowOverflow),
+                Connection(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow),
             ),
             Row(
                 "6.9.1 stream window past 2^31-1",
                 frame(WINDOW_UPDATE, 0, 1, int32(Int.MAX_VALUE.toLong())),
-                Stream(H2Code.FlowControlError, H2Rule.WindowOverflow),
+                Stream(H2Code.FlowControlError, H2Violation.Flow.WindowOverflow),
             ),
             Row(
                 "6.9 WINDOW_UPDATE of the wrong size",
                 frame(WINDOW_UPDATE, 0, 0, bytes(0, 0, 1)),
-                Connection(H2Code.FrameSizeError, H2Rule.FrameSizeForType),
+                Connection(H2Code.FrameSizeError, H2Violation.Frame.FrameSizeForType),
             ),
             // §6.10 CONTINUATION
             Row(
                 "6.10 CONTINUATION without a HEADERS",
                 frame(CONTINUATION, END_HEADERS, 1, status200),
-                Connection(H2Code.ProtocolError, H2Rule.ExpectedContinuation),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.ExpectedContinuation),
             ),
             Row(
                 "6.10 another frame inside a header block",
                 frame(HEADERS, 0, 1, status200) + frame(PING, 0, 0, ByteArray(8)),
-                Connection(H2Code.ProtocolError, H2Rule.ExpectedContinuation),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.ExpectedContinuation),
             ),
             Row(
                 "6.10 CONTINUATION of another stream",
                 frame(HEADERS, 0, 1, status200) + frame(CONTINUATION, END_HEADERS, 3, ByteArray(0)),
-                Connection(H2Code.ProtocolError, H2Rule.ExpectedContinuation),
+                Connection(H2Code.ProtocolError, H2Violation.Frame.ExpectedContinuation),
             ),
             // §8.1, §8.2, §8.3: malformed responses
-            Row("8.3.2 no :status", headers(1, END_STREAM, literal("x", "1")), Stream(H2Code.ProtocolError, H2Rule.MalformedStatus)),
+            Row(
+                "8.3.2 no :status",
+                headers(1, END_STREAM, literal("x", "1")),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedStatus),
+            ),
             Row(
                 "8.3.2 two :status",
                 headers(1, END_STREAM, status200, status("204")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedStatus),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedStatus),
             ),
             Row(
                 "8.3.2 :status not three digits",
                 headers(1, END_STREAM, status("2000")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedStatus),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedStatus),
             ),
-            Row("8.6 101 is not allowed", headers(1, END_STREAM, status("101")), Stream(H2Code.ProtocolError, H2Rule.MalformedStatus)),
+            Row(
+                "8.6 101 is not allowed",
+                headers(1, END_STREAM, status("101")),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedStatus),
+            ),
             Row(
                 "8.3 a request pseudo-field in a response",
                 headers(1, END_STREAM, status200, bytes(0x84)),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.3 a pseudo-field after a regular one",
                 headers(1, END_STREAM, literal("x", "1"), status200),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.2.1 an upper-case name",
                 headers(1, END_STREAM, status200, literal("X-Up", "1")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.2.1 a value with a leading space",
                 headers(1, END_STREAM, status200, literal("x", " 1")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.2.1 a value with CR LF",
                 headers(1, END_STREAM, status200, literal("x", "a\r\nb: c")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.2.2 a connection-specific field",
                 headers(1, END_STREAM, status200, literal("connection", "close")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.2.2 transfer-encoding",
                 headers(1, END_STREAM, status200, literal("transfer-encoding", "chunked")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             Row(
                 "8.1.1 content shorter than content-length",
                 headers(1, 0, status200, literal("content-length", "5")) + data(1, "abc", END_STREAM),
-                Stream(H2Code.ProtocolError, H2Rule.ContentLength),
+                Stream(H2Code.ProtocolError, H2Violation.Message.ContentLength),
             ),
             Row(
                 "8.1.1 content longer than content-length",
                 headers(1, 0, status200, literal("content-length", "2")) + data(1, "abc", END_STREAM),
-                Stream(H2Code.ProtocolError, H2Rule.ContentLength),
+                Stream(H2Code.ProtocolError, H2Violation.Message.ContentLength),
             ),
             Row(
                 "8.1.1 content-length without content",
                 headers(1, END_STREAM, status200, literal("content-length", "5")),
-                Stream(H2Code.ProtocolError, H2Rule.ContentLength),
+                Stream(H2Code.ProtocolError, H2Violation.Message.ContentLength),
             ),
             Row(
                 "8.1.1 content-lengths that disagree",
                 headers(1, 0, status200, literal("content-length", "1"), literal("content-length", "2")),
-                Stream(H2Code.ProtocolError, H2Rule.ContentLength),
+                Stream(H2Code.ProtocolError, H2Violation.Message.ContentLength),
             ),
             Row(
                 "8.1 trailers that do not end the stream",
                 headers(1, 0, status200) + headers(1, 0, literal("x", "1")),
-                Stream(H2Code.ProtocolError, H2Rule.UnexpectedHeaders),
+                Stream(H2Code.ProtocolError, H2Violation.Message.UnexpectedHeaders),
             ),
             Row(
                 "8.1 a 1xx that ends the stream",
                 headers(1, END_STREAM, status("100")),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedStatus),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedStatus),
             ),
             Row(
                 "8.1 pseudo-fields in trailers",
                 headers(1, 0, status200) + headers(1, END_STREAM, status200),
-                Stream(H2Code.ProtocolError, H2Rule.MalformedFields),
+                Stream(H2Code.ProtocolError, H2Violation.Message.MalformedFields),
             ),
             // RFC 7541: decoding errors are connection errors of type COMPRESSION_ERROR (RFC 9113 §4.3)
-            Row("7541 2.3.3 index 0", headers(1, END_STREAM, bytes(0x80)), Connection(H2Code.CompressionError, H2Rule.HpackIndex)),
+            Row("7541 2.3.3 index 0", headers(1, END_STREAM, bytes(0x80)), Connection(H2Code.CompressionError, H2Violation.Hpack.Index)),
             Row(
                 "7541 2.3.3 index past both tables",
                 headers(1, END_STREAM, bytes(0xBE)),
-                Connection(H2Code.CompressionError, H2Rule.HpackIndex),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Index),
             ),
             Row(
                 "7541 5.1 an integer cut short",
                 headers(1, END_STREAM, bytes(0xFF)),
-                Connection(H2Code.CompressionError, H2Rule.HpackTruncated),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Truncated),
             ),
             Row(
                 "7541 5.1 an integer too large",
                 headers(1, END_STREAM, bytes(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F)),
-                Connection(H2Code.CompressionError, H2Rule.HpackTruncated),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Truncated),
             ),
             Row(
                 "7541 5.2 a string past the block",
                 headers(1, END_STREAM, bytes(0x00, 0x05, 0x61)),
-                Connection(H2Code.CompressionError, H2Rule.HpackTruncated),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Truncated),
             ),
             Row(
                 "7541 5.2 Huffman padding not all ones",
                 headers(1, END_STREAM, status200, bytes(0x00, 0x81, 0x00, 0x00)),
-                Connection(H2Code.CompressionError, H2Rule.HpackHuffman),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Huffman),
             ),
             Row(
                 "7541 5.2 Huffman padding past 7 bits",
                 headers(1, END_STREAM, status200, bytes(0x00, 0x82, 0x1F, 0xFF, 0x00)),
-                Connection(H2Code.CompressionError, H2Rule.HpackHuffman),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Huffman),
             ),
             Row(
                 "7541 5.2 EOS inside a Huffman string",
                 headers(1, END_STREAM, status200, bytes(0x00, 0x84, 0xFF, 0xFF, 0xFF, 0xFF)),
-                Connection(H2Code.CompressionError, H2Rule.HpackHuffman),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.Huffman),
             ),
             Row(
                 "7541 4.2 table size above the setting",
                 headers(1, END_STREAM, bytes(0x3F, 0xE2, 0x1F) + status200),
-                Connection(H2Code.CompressionError, H2Rule.HpackTableSize),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.TableSize),
             ),
             Row(
                 "7541 4.2 table size update after a field",
                 headers(1, END_STREAM, status200, bytes(0x20)),
-                Connection(H2Code.CompressionError, H2Rule.HpackTableSize),
+                Connection(H2Code.CompressionError, H2Violation.Hpack.TableSize),
             ),
             Row("7541 4.2 table size update at the start", headers(1, END_STREAM, bytes(0x20) + status200), Ignored),
         )
@@ -329,20 +381,20 @@ class ConformanceTest {
         val reset = rig.resetCode(frames, 1)
         return when (val o = row.outcome) {
             is Connection -> {
-                val verdict = rig.client.verdict(End.ByUs.Finished)
+                val verdict = rig.client.verdict(End.WeFinished)
                 when {
-                    goAway != o.code.raw -> "expected GOAWAY ${o.code}, got ${if (goAway < 0) "none" else H2Code.of(goAway)}; $frames"
-                    verdict !is End.Failed.Protocol.Violation<*> || verdict.code != o.code || verdict.detail != o.rule -> "verdict $verdict"
-                    events.end !is End.Failed.Protocol.Violation<*> -> "the stream ended ${events.end}"
+                    goAway != o.code.wire -> "expected GOAWAY ${o.code}, got ${if (goAway < 0) "none" else H2Code.decode(goAway)}; $frames"
+                    verdict != o.rule || o.rule.code != o.code -> "verdict $verdict"
+                    events.end !is End.Violated -> "the stream ended ${events.end}"
                     else -> null
                 }
             }
             is Stream -> {
                 val end = events.end
                 when {
-                    goAway >= 0 -> "the connection failed (GOAWAY ${H2Code.of(goAway)}) for a stream error; $frames"
-                    reset != o.code.raw -> "expected RST_STREAM ${o.code}, got ${if (reset < 0) "none" else H2Code.of(reset)}; $frames"
-                    end !is End.Failed.Protocol.Violation<*> || end.code != o.code || end.detail != o.rule -> "the stream ended $end"
+                    goAway >= 0 -> "the connection failed (GOAWAY ${H2Code.decode(goAway)}) for a stream error; $frames"
+                    reset != o.code.wire -> "expected RST_STREAM ${o.code}, got ${if (reset < 0) "none" else H2Code.decode(reset)}; $frames"
+                    end != o.rule || o.rule.code != o.code -> "the stream ended $end"
                     else -> null
                 }
             }
@@ -363,8 +415,8 @@ class ConformanceTest {
         rig.frames()
         rig.feed(headers(1, END_STREAM, literal("x", "1")))
         rig.feed(headers(3, END_STREAM, status200))
-        assertIs<End.Failed.Protocol.Violation<*>>(a.end)
-        assertIs<End.ByPeer.Finished<*>>(b.end)
+        assertIs<End.Violated>(a.end)
+        assertIs<End.PeerFinished>(b.end)
     }
 
     @Test
@@ -378,8 +430,8 @@ class ConformanceTest {
         rig.feed(headers(1, END_STREAM, block1))
         // Stream 3 refers to it by index 62.
         rig.feed(headers(3, END_STREAM, status200, bytes(0xBE)))
-        assertIs<End.Failed.Protocol.Violation<*>>(a.end)
-        assertIs<End.ByPeer.Finished<*>>(b.end)
+        assertIs<End.Violated>(a.end)
+        assertIs<End.PeerFinished>(b.end)
         assertTrue(rig.log.any { it == "b head 200 [x-k=v1]" }, rig.log.toString())
     }
 
@@ -396,8 +448,34 @@ class ConformanceTest {
         val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
         rig.frames()
         rig.feed(headers(1, END_STREAM, status200, literal("x", "y".repeat(100))))
-        assertIs<End.Failed.Bound.Overrun>(events.end)
-        assertEquals(H2Code.ProtocolError.raw, rig.goAwayCode(rig.frames()))
+        assertIs<End.Overrun>(events.end)
+        assertEquals(H2Code.ProtocolError.wire, rig.goAwayCode(rig.frames()))
+    }
+
+    /** Compile test: a caller's `when` over the categories, and over the codes, needs no `else`. */
+    private fun what(v: H2Violation): String =
+        when (v) {
+            is H2Violation.Frame -> "frame"
+            is H2Violation.Settings -> "settings"
+            is H2Violation.Hpack -> "hpack"
+            is H2Violation.Message -> "message"
+            is H2Violation.Flow ->
+                when (v) {
+                    H2Violation.Flow.WindowOverflow -> "overflow"
+                    H2Violation.Flow.WindowExceeded -> "exceeded"
+                    H2Violation.Flow.ZeroWindowIncrement -> "zero"
+                }
+        }
+
+    @Test
+    fun aViolationKeepsItsRuleItsCodeAndItsPlaceInTheSpec() {
+        assertEquals("exceeded", what(H2Violation.Flow.WindowExceeded))
+        assertEquals(
+            "Failure/End/Broke/Violated/Http2/Hpack/Huffman(code=COMPRESSION_ERROR(0x9), spec=RFC 7541 section 5.2, " +
+                "at=${H2Frame.Frame}, evidence=Evidence(size=0))",
+            H2Violation.Hpack.Huffman.toString(),
+        )
+        for (wire in 0L..0xdL) assertEquals(wire, H2Code.decode(wire).wire)
     }
 
     @Test
@@ -407,8 +485,8 @@ class ConformanceTest {
         rig.frames()
         rig.feed(headers(1, 0, status200))
         rig.feed(data(1, "x".repeat(11)))
-        val end = assertIs<End.Failed.Protocol.Violation<*>>(events.end)
+        val end = assertIs<End.Violated>(events.end)
         assertEquals(H2Code.FlowControlError, end.code)
-        assertEquals(H2Code.FlowControlError.raw, rig.resetCode(rig.frames(), 1))
+        assertEquals(H2Code.FlowControlError.wire, rig.resetCode(rig.frames(), 1))
     }
 }

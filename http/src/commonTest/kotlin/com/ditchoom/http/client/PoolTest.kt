@@ -1,9 +1,20 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.http.ConnectionUse
-import com.ditchoom.http.HttpFailure
-import com.ditchoom.http.Phase
+import com.ditchoom.http.HttpRejected
+import com.ditchoom.http.HttpUnavailable
+import com.ditchoom.http.Later
+import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.Refused
+import com.ditchoom.http.RetryHint
+import com.ditchoom.http.Undecodable
+import com.ditchoom.http.h1.H1Frame
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EvidenceReleased
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.call.Around
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
@@ -28,11 +39,6 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PoolTest {
-    private fun <T> HttpResult<T>.value(): T = assertIs<CallResult.Ok<T>>(this, "expected Ok, was $this").value
-
-    private fun <T> HttpResult<T>.failure(): HttpFailure =
-        assertIs<CallResult.Failed<HttpFailure>>(this, "expected Failed, was $this").failure
-
     @Test
     fun aSecondCallReusesTheIdleConnection() =
         runTest {
@@ -150,7 +156,7 @@ class PoolTest {
             runCurrent()
             if (calls.isCompleted) fail("answered ${calls.await()} with \"$got\", half of its content")
             second.feed("def")
-            assertIs<CallResult.Ok<Unit>>(calls.await())
+            calls.await().value()
             assertEquals("abcdef", got.toString())
         }
 
@@ -276,9 +282,8 @@ class PoolTest {
             runCurrent()
             assertEquals("POST /pay HTTP/1.1", link.requestLine())
             link.finish()
-            val failure = assertIs<HttpFailure.Unavailable.Interrupted>(post.await().failure())
-            assertEquals(Phase.ResponseHead, failure.phase)
-            assertEquals(2.seconds, assertIs<ConnectionUse.Reused>(failure.use).idleFor)
+            val cut = assertIs<End.Truncated>(post.await().failure())
+            assertEquals(H1Frame.Head, cut.at)
             assertEquals(1, o.net.dials, "never sent again")
             assertEquals(0, o.net.waiting)
         }
@@ -366,7 +371,7 @@ class PoolTest {
             val b = async { o.get("/b") }
             runCurrent()
             advanceTimeBy(1.seconds + 1.seconds / 1000)
-            assertIs<HttpFailure.Unavailable.Busy>(b.await().failure())
+            assertEquals(HttpBusy.Connections, assertIs<Busy>(b.await().failure()).what)
             o.open().feed(Origin.ok("a"))
             assertEquals("a", a.await().value())
         }
@@ -447,14 +452,22 @@ class PoolTest {
             runCurrent()
             val link = o.open()
             link.feed("HTTP/1.1 404 Not Found\r\ncontent-length: 7\r\n\r\nmissing")
-            val refused = assertIs<HttpFailure.Rejected.Refused>(a.await().failure())
-            assertEquals(404, refused.status.code)
-            assertEquals("missing", refused.body(Bodies.Text, o.http.buffers))
+            val why = a.await()
+            assertEquals(
+                "404 missing",
+                why.fold({ "ok" }, {
+                    it as Refused
+                    "${it.status} ${it.evidence.body(Bodies.Text, o.http.buffers).value()}"
+                }),
+            )
+            assertEquals(0, o.held(), "the body is back once it was handled")
             val b = async { o.get("/b") }
             runCurrent()
             link.requestLine()
-            link.feed("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n")
-            assertEquals(503, assertIs<HttpFailure.Unavailable.Later>(b.await().failure()).status.code)
+            link.feed("HTTP/1.1 503 Service Unavailable\r\nretry-after: 7\r\ncontent-length: 0\r\n\r\n")
+            val later = assertIs<Later>(b.await().failure())
+            assertEquals(503, later.status.code)
+            assertEquals(7.seconds, assertIs<RetryHint.After>(later.hint).delay)
             assertEquals(1, o.net.dials, "a complete error response leaves the connection reusable")
         }
 
@@ -467,9 +480,7 @@ class PoolTest {
             val link = o.open()
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n12345")
             link.finish()
-            val failure = assertIs<HttpFailure.Unavailable.Interrupted>(a.await().failure())
-            assertEquals(Phase.ResponseBody, failure.phase)
-            assertEquals(ConnectionUse.Fresh, failure.use)
+            assertEquals(H1Frame.Content, assertIs<End.Truncated>(a.await().failure()).at)
             val b = async { o.get("/b") }
             runCurrent()
             assertEquals(2, o.net.dials)
@@ -496,7 +507,7 @@ class PoolTest {
         runTest {
             val o = Origin()
             o.http.close()
-            assertIs<HttpFailure.Closed.Ended>(o.get("/a").failure())
+            assertIs<End.WeClosed>(o.get("/a").failure())
         }
 
     @Test
@@ -523,10 +534,10 @@ class PoolTest {
             val o = Origin()
             val twice =
                 object : Around {
-                    override suspend fun <R, F : Any> around(
+                    override suspend fun <R> around(
                         call: CallInfo,
-                        attempt: Attempt<R, F>,
-                    ): CallResult<R, F> {
+                        attempt: Attempt<R>,
+                    ): CallResult<R> {
                         attempt.run().let { }
                         return attempt.run()
                     }
@@ -536,7 +547,7 @@ class PoolTest {
                 async {
                     val ex = http.begin(Origin.GET)
                     ex.path("/a")
-                    ex.receiveOrThrow(Bodies.Text)
+                    ex.receive(Bodies.Text)
                 }
             runCurrent()
             val link = o.open()
@@ -545,22 +556,85 @@ class PoolTest {
             runCurrent()
             assertEquals("GET /a HTTP/1.1", link.requestLine(), "the second run, on the connection the first gave back")
             link.feed(Origin.ok("two"))
-            assertEquals("two", call.await())
+            assertEquals("two", call.await().value())
             link.assertNothingKept()
         }
 
+    /** An error body outlives the connection that carried it, is bounded, and is released with the client. */
     @Test
-    fun receiveOrThrowThrowsTheFailureTyped() =
+    fun anErrorBodyIsBoundedOutlivesItsConnectionAndEndsWithTheClient() =
+        runTest {
+            val o = Origin()
+            val long = "x".repeat(100_000)
+            val call = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.feed("HTTP/1.1 500 Internal Server Error\r\nconnection: close\r\ncontent-length: ${long.length}\r\n\r\n")
+            for (part in long.chunked(20_000)) link.feed(part)
+            val why = call.await()
+            assertTrue(link.isEnded)
+            assertEquals(64L * 1024, o.held())
+            o.http.close()
+            assertEquals(0, o.held())
+            why.fold({ error("ok") }, {
+                val body = (it as Refused).evidence
+                assertEquals(64 * 1024, body.size)
+                assertEquals(long.length.toLong(), body.originalSize)
+                assertFailsWith<EvidenceReleased> { body.decodeToString() }
+            })
+        }
+
+    @Test
+    fun contentTheCodecRefusesIsUndecodableWithWhatItSaidAndTheContent() =
         runTest {
             val o = Origin()
             val call =
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
-                    assertFailsWith<HttpException> { ex.receiveOrThrow(Bodies.Text) }
+                    ex.receive<String> { content, _ ->
+                        content.readByte()
+                        throw NotJson()
+                    }
                 }
             runCurrent()
-            o.open().feed("HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
-            assertEquals(404, assertIs<HttpFailure.Rejected.Refused>(call.await().reason).status.code)
+            o.open().feed(Origin.ok("<html>"))
+            val seen =
+                call.await().fold({ "ok" }, {
+                    it as Undecodable
+                    "${it.detail}: ${it.evidence.decodeToString()}"
+                })
+            assertEquals("${NotJson()}: <html>", seen)
+        }
+
+    private class NotJson : RuntimeException("not JSON")
+
+    /** What a caller writes: no `else`, whichever leaves it names. */
+    private fun shown(result: Outcome<String>): String =
+        result.fold(
+            ok = { it },
+            no = { why ->
+                when (why) {
+                    is HttpUnavailable ->
+                        when (why) {
+                            is NotProcessed -> "not processed"
+                            is Later -> "busy, ${why.hint}"
+                        }
+                    is Unavailable -> "offline: $why"
+                    is HttpRejected -> "refused: $why"
+                    is Rejected -> "never: $why"
+                    is End -> "cut: $why"
+                }
+            },
+        )
+
+    @Test
+    fun aCallerBranchesOnAFailureExhaustively() =
+        runTest {
+            val o = Origin()
+            val call = async { o.get("/a") }
+            runCurrent()
+            o.open().feed("HTTP/1.1 429 Too Many Requests\r\nretry-after: Wed, 21 Oct 2026 07:28:00 GMT\r\ncontent-length: 0\r\n\r\n")
+            assertEquals("busy, Unstated", shown(call.await()))
         }
 }

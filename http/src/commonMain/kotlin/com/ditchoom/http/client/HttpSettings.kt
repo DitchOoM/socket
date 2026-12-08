@@ -6,6 +6,7 @@ import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.SyntaxKind
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.isHostValue
+import com.ditchoom.outcome.EvidenceLimits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -52,7 +53,7 @@ public sealed interface Lifetime {
 /**
  * The HTTP/1.1 connections of one origin. At most [maxConnections] at once, each carrying one exchange at a time; a
  * call that finds them all busy waits its turn (first come, first served) for as long as [wait] allows, then fails
- * `HttpFailure.Unavailable.Busy`. A connection idle for [idleFor] is closed, and one the server said it keeps for less
+ * [com.ditchoom.outcome.Busy] ([HttpBusy.Connections]). A connection idle for [idleFor] is closed, and one the server said it keeps for less
  * (`Keep-Alive: timeout=N`) is retired a second before the server would close it, so a request is not sent into a
  * connection the server is closing. Built from [Default] with one `with…` per field.
  */
@@ -135,7 +136,7 @@ public class HttpSettings private constructor(
     public val pool: PoolLimits,
     /** Each HTTP/1.1 connection's own settings (head bounds, 100-continue wait). */
     public val h1: H1Settings,
-    /** The most content one response may carry into a decoded value or an error body. */
+    /** The most content one response may carry into a decoded value. */
     public val maxContentBytes: Long,
     /**
      * Where connections are pumped and where a call made on a main thread decodes. Never a main dispatcher. The default,
@@ -145,24 +146,38 @@ public class HttpSettings private constructor(
      * each connection one task at a time on it; elsewhere the default is `Dispatchers.Default`.
      */
     public val dispatcher: CoroutineDispatcher,
+    /** How much of an error body a failure keeps, and all of a client's failures not yet handled keep together. */
+    public val evidence: EvidenceLimits,
 ) {
-    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher)
+    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher, evidence)
 
-    public fun withH1(settings: H1Settings): HttpSettings = HttpSettings(pool, settings, maxContentBytes, dispatcher)
+    public fun withH1(settings: H1Settings): HttpSettings = HttpSettings(pool, settings, maxContentBytes, dispatcher, evidence)
+
+    public fun withEvidence(limits: EvidenceLimits): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, limits)
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: Long): HttpSettings {
         if (bytes !in 0..Int.MAX_VALUE.toLong()) throw ContentBoundOutOfRange(bytes)
-        return HttpSettings(pool, h1, bytes, dispatcher)
+        return HttpSettings(pool, h1, bytes, dispatcher, evidence)
     }
 
-    public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher)
+    public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence)
 
     override fun toString(): String = "HttpSettings($pool, $h1, maxContentBytes=$maxContentBytes)"
 
     public companion object {
-        /** [PoolLimits.Default], [H1Settings.Default], 8 MiB of content, the library's pump threads (see [dispatcher]). */
-        public val Default: HttpSettings = HttpSettings(PoolLimits.Default, H1Settings.Default, 8L * 1024 * 1024, defaultPump())
+        /**
+         * [PoolLimits.Default], [H1Settings.Default], 8 MiB of content, the library's pump threads (see [dispatcher]),
+         * 64 KiB of an error body and 1 MiB of them together.
+         */
+        public val Default: HttpSettings =
+            HttpSettings(
+                PoolLimits.Default,
+                H1Settings.Default,
+                8L * 1024 * 1024,
+                defaultPump(),
+                EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
+            )
     }
 }
 

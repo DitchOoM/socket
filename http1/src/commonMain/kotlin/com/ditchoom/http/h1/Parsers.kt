@@ -23,7 +23,7 @@ import com.ditchoom.http.formOf
 import com.ditchoom.http.isHostValue
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.viewOf
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 
 /**
  * Reads request heads, one after another, for the server role (RFC 9112 §2–§3, §5, §6). Feed it the bytes as they
@@ -47,7 +47,7 @@ public class RequestParser(
         input: ReadBuffer,
         more: () -> R,
         head: (ReceivedRequest) -> R,
-        failed: (End.Failed<H1Violation>) -> R,
+        failed: (End.Broke) -> R,
     ): R =
         when (view.read(input)) {
             HeadScanner.MORE -> more()
@@ -77,7 +77,7 @@ public class ResponseParser(
         request: Method,
         more: () -> R,
         head: (ReceivedResponse) -> R,
-        failed: (End.Failed<H1Violation>) -> R,
+        failed: (End.Broke) -> R,
     ): R =
         when (view.read(input, request)) {
             HeadScanner.MORE -> more()

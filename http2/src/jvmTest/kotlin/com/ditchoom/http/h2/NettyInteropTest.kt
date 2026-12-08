@@ -10,7 +10,8 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Limits
@@ -25,6 +26,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.sansio.transport
@@ -213,29 +215,29 @@ class NettyInteropTest {
 
     // ── the client side ──────────────────────────────────────────────────────────────────────────────────────────
 
-    private class Factory : MachineFactory<Any?> {
+    private class Factory : MachineFactory {
         lateinit var client: H2Client
 
         override fun machine(
-            session: Session<Any?>,
-            link: LinkAttempt<Any?>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine = H2Client(H2Settings.Default, Scheme.Http, BufferFactory.managed()).also { client = it }
 
-        override fun verdict(end: End<*>): End<Any?> = client.verdict(end)
+        override fun verdict(end: Failure): Failure = client.verdict(end)
     }
 
     private class Result(
         val status: Int,
         val body: String,
         val bodyBytes: Long,
-        val end: End<*>,
+        val end: End,
         val trailers: Map<String, String>,
     )
 
     /** One exchange as an operation: sent on the lane, settled when its events end. */
     private class Exchange(
         private val factory: Factory,
-        private val session: Session<Any?>,
+        private val session: Session,
         private val head: RequestHead,
         private val content: RequestContent,
     ) : Op(),
@@ -253,16 +255,19 @@ class NettyInteropTest {
 
         override fun settled(outcome: Outcome) = Unit
 
-        override fun ended(end: End<*>) {
-            // ResponseEvents.ended (the exchange's end) and Op.ended (the session's) are one override: either finishes the call.
-            val trailers =
-                if (end is End.ByPeer.Finished<*>) {
-                    val t = end.trailers
-                    (0 until t.size).associate { t.name(it).text to t.value(it).let { v -> v.readString(v.remaining()) } }
-                } else {
-                    emptyMap()
+        /** The session's end; the exchange's is the one with trailers. Either finishes the call. */
+        override fun ended(end: Failure) = ended(end.asEnd(), Fields.Empty)
+
+        override fun ended(
+            end: End,
+            trailers: Fields,
+        ) {
+            val shown =
+                (0 until trailers.size).associate {
+                    trailers.name(it).text to
+                        trailers.value(it).let { v -> v.readString(v.remaining()) }
                 }
-            if (done.complete(Result(status, body.toString(), bytes, end, trailers)) && seq.raw >= 0) {
+            if (done.complete(Result(status, body.toString(), bytes, end, shown)) && seq.raw >= 0) {
                 session.settle(seq, Outcome(0)).let { }
             }
         }
@@ -318,14 +323,14 @@ class NettyInteropTest {
             return op
         }
 
-        suspend fun close(): End<*> {
+        suspend fun close(): Failure {
             val op =
                 object : Op() {
                     override fun run(now: Nanos) = factory.client.close()
 
                     override fun settled(outcome: Outcome) = Unit
 
-                    override fun ended(end: End<*>) = Unit
+                    override fun ended(end: Failure) = Unit
                 }
             var seq = Seq(-1)
             session.reserve(op, { error("full") }, { error("ended $it") }) { seq = it }
@@ -345,7 +350,7 @@ class NettyInteropTest {
             val r = withTimeout(10.seconds) { hello.done.await() }
             assertEquals(200, r.status, "ended ${r.end}")
             assertEquals("hello", r.body, "ended ${r.end}, ${r.bodyBytes} octets")
-            assertIs<End.ByPeer.Finished<*>>(r.end)
+            assertIs<End.PeerFinished>(r.end)
 
             val echo =
                 c.exchange(
@@ -362,7 +367,7 @@ class NettyInteropTest {
                 assertEquals("hello", x.body, "status ${x.status}, ended ${x.end}, ${x.bodyBytes} octets, opened ${m.opened.await()}")
             }
             val last = c.close()
-            assertTrue(last !is End.Failed, "closed in order: $last")
+            assertTrue(last !is End.Broke, "closed in order: $last")
 
             val s = clientSettings.single()
             assertEquals(false, s.pushEnabled(), "SETTINGS_ENABLE_PUSH = 0 as the server read it")
@@ -376,7 +381,7 @@ class NettyInteropTest {
             val big = c.exchange(get("/big"))
             val r = withTimeout(30.seconds) { big.done.await() }
             assertEquals(BIG.toLong(), r.bodyBytes)
-            assertIs<End.ByPeer.Finished<*>>(r.end)
+            assertIs<End.PeerFinished>(r.end)
             c.close()
         }
 
@@ -396,7 +401,7 @@ class NettyInteropTest {
         runBlocking<Unit> {
             val c = Connection(port)
             val reset = withTimeout(10.seconds) { c.exchange(get("/reset")).done.await() }
-            assertEquals(H2Code.RefusedStream, assertIs<End.ByPeer.Reset<*>>(reset.end).code)
+            assertEquals(H2Code.RefusedStream, assertIs<End.PeerReset>(reset.end).code)
             // A stream the server holds open keeps the connection draining after the GOAWAY: without one, the client
             // finishes the link as soon as /goaway ends (§6.8), and a request sent then races the session's end.
             val hold = c.exchange(get("/hold"))
@@ -405,19 +410,19 @@ class NettyInteropTest {
             assertEquals("after goaway", g.body, "the stream at or below last-stream-id runs to its end")
             val late = c.exchange(get("/hello"))
             assertEquals(H2Open.Closed, withTimeout(10.seconds) { late.opened.await() }, "no new stream after GOAWAY")
-            late.ended(End.ByUs.Finished)
+            late.ended(End.WeFinished)
             answerHold()
             val h = withTimeout(10.seconds) { hold.done.await() }
             assertEquals("held", h.body, "a stream open across the GOAWAY runs to its end")
-            assertIs<End.ByPeer.Finished<*>>(h.end)
+            assertIs<End.PeerFinished>(h.end)
             // The last stream ended: the client finishes the connection itself, its end the server's GOAWAY.
             val last = withTimeout(10.seconds) { c.closed.await() }.last
-            assertTrue(last is End.ByPeer.Finished<*> && last.code == H2Code.NoError, "the session's end is the server's GOAWAY: $last")
-            var refused: End<*> = End.ByUs.Finished
+            assertTrue(last is End.PeerClosed && last.code == H2Code.NoError, "the session's end is the server's GOAWAY: $last")
+            var refused: Failure = End.WeFinished
             c.session.reserve(Exchange(c.factory, c.session, get("/hello"), RequestContent.None), { error("full") }, { refused = it }) {
                 error("reserved after the session ended")
             }
-            assertEquals<End<*>>(last, refused, "a request after the end is refused with that end")
+            assertEquals<Failure>(last, refused, "a request after the end is refused with that end")
         }
 
     private companion object {

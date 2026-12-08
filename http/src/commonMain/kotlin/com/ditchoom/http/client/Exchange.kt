@@ -2,39 +2,49 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.http.ConnectionUse
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.ContentTooLarge
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
-import com.ditchoom.http.HttpFailure
 import com.ditchoom.http.HttpVersion
-import com.ditchoom.http.Phase
+import com.ditchoom.http.Later
+import com.ditchoom.http.NotProcessed
+import com.ditchoom.http.Refused
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
+import com.ditchoom.http.Undecodable
 import com.ditchoom.http.h1.Begun
-import com.ditchoom.http.h1.H1Code
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.http.valueBytes
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
-import com.ditchoom.sansio.Outcome
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Settle
+import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallId
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.call.Resume
 import kotlinx.coroutines.CancellableContinuation
@@ -51,7 +61,8 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
-import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.sansio.Outcome as OpOutcome
 
 /**
  * One call of a generated method, staged: the request target and fields ([path], [segment], [query], [header]), the
@@ -69,7 +80,7 @@ public class Exchange internal constructor(
     private val http: Http,
 ) : Op(),
     CallInfo,
-    Attempt<Any, HttpFailure> {
+    Attempt<Any> {
     private val pool = http.core.pool
     private val settings = http.core.settings
     private val maxContent = settings.maxContentBytes
@@ -114,14 +125,19 @@ public class Exchange internal constructor(
 
     /** 0 on a call's first try, 1 on its one retry on a fresh connection: a field, not a frame's local. */
     private var tries = 0
+
+    /** How far [receive] is without a frame of its own: [S_WHOLE], [S_TRIED] or [S_RETRY]. */
+    private var stage = S_WHOLE
+    private var result: CallResult<Any> = NO_RESULT
     private var seq = Seq(0)
     private var waiter: Continuation<Unit> = NoWaiter
     private var offered = OFFER_NONE
     private var sent = 0
     private var outcome = O_NONE
-    private var end: End<*> = End.ByUs.Finished
+    private var end: Failure = End.WeFinished
     private var status = 0
     private var keepAlive = Pool.NO_KEEP_ALIVE
+    private var hint: RetryHint = RetryHint.Unstated
     private var received = 0L
     private var pieces = 0
     private var held: Kept = NoKept
@@ -149,7 +165,10 @@ public class Exchange internal constructor(
 
             override fun piece(content: Kept) = onPiece(content)
 
-            override fun ended(end: End<*>) = onResponseEnded(end)
+            override fun ended(
+                end: End,
+                trailers: Fields,
+            ) = onResponseEnded(end)
 
             override fun writeTo(out: ContentOutlet) = writeContent(out)
         }
@@ -261,31 +280,63 @@ public class Exchange internal constructor(
      * why not. The exchange goes back to its pool when this returns, and is dropped when the caller is cancelled.
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend fun <T : Any> receive(decoder: BodyDecoder<T>): HttpResult<T> {
-        prepare(decoder)
-        // With no interceptor the attempts run in this frame: no frame of `run`'s own.
-        val result = if (bound === this) attempts() else bound.run()
-        recycle()
-        return result as HttpResult<T>
+    public suspend inline fun <T : Any> receive(decoder: BodyDecoder<T>): Outcome<T> {
+        // Inlined: a suspend function that answers an Outcome is never a tail call on the JVM, so the generated method
+        // has a frame, and the wait for the response is in that one.
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        return take() as Outcome<T>
     }
 
-    /**
-     * As [receive], for a method declared to return `T`: the value, or [HttpException] with the failure. A generated
-     * method ends in it as a tail call, so the method has no frame of its own.
-     */
-    @Suppress("UNCHECKED_CAST")
-    public suspend fun <T : Any> receiveOrThrow(decoder: BodyDecoder<T>): T {
+    /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
+    @PublishedApi
+    internal fun start(decoder: BodyDecoder<*>): Boolean {
         prepare(decoder)
-        val result = if (bound === this) attempts() else bound.run()
+        tries = 0
+        stage = S_WHOLE
+        if (bound !== this || pool.tryAcquire(this, false) != Pool.GOT) return false
+        stage = S_TRIED
+        return place()
+    }
+
+    /** The first attempt's answer, when it is this call's and [context] may decode it; false leaves it to [finish]. */
+    @PublishedApi
+    internal fun settle(context: CoroutineContext): Boolean {
+        if (stage == S_WHOLE) return false
+        if (retryFresh()) {
+            stage = S_RETRY
+            return false
+        }
+        if (isMain(context)) return false
+        result = answer()
+        return true
+    }
+
+    /** What [start] and [settle] left: the interceptors or a wait for a permit, the retry, or a decode off the main thread. */
+    @PublishedApi
+    internal suspend fun finish() {
+        result =
+            when (stage) {
+                S_TRIED -> withContext(workOf(settings.dispatcher)) { answer() }
+                S_RETRY -> attempts()
+                else -> if (bound === this) attempts() else bound.run()
+            }
+    }
+
+    /** The call's answer; the exchange goes back to its pool. */
+    @PublishedApi
+    internal fun take(): Outcome<Any> {
+        val answered = result
+        result = NO_RESULT
         recycle()
-        return (result as HttpResult<T>).orThrow()
+        return answered.outcome()
     }
 
     /**
      * Runs the call through the client's interceptors and, for a 2xx, hands its content to [each] piece by piece as it
      * arrives, without a copy: a piece is valid only inside [each] and is released when [each] returns or throws, so a
      * slow [each] is the backpressure (the connection holds no more than its bound; on HTTP/2 the stream's window).
-     * Answers `Ok` once the content was read whole; `Interrupted` (phase `ResponseBody`) when it was cut. What [each]
+     * Answers `Ok` once the content was read whole, or the [End] that cut it. What [each]
      * throws is rethrown unchanged, as from `Flow.collect`, every piece released and the connection ended when content
      * was left unread. Any other status is a failure with its body, as for [receive].
      *
@@ -293,12 +344,12 @@ public class Exchange internal constructor(
      * one. Once a piece may have reached [each], the call is no longer replay-safe: an interceptor does not send it again.
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend fun receiveEach(each: FlowCollector<ReadBuffer>): HttpResult<Unit> {
+    public suspend fun receiveEach(each: FlowCollector<ReadBuffer>): Outcome<Unit> {
         handler = each
         prepare(Bodies.Discard)
         val result = streamedAttempts()
         recycle()
-        return result as HttpResult<Unit>
+        return result.outcome() as Outcome<Unit>
     }
 
     /**
@@ -307,7 +358,7 @@ public class Exchange internal constructor(
      * piece is read, and resumes this call once, when the content ends (see its rules: it must not block).
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend fun receiveEach(delivery: PieceDelivery): HttpResult<Unit> =
+    public suspend fun receiveEach(delivery: PieceDelivery): Outcome<Unit> =
         when (delivery) {
             is PieceDelivery.CallerDispatcher -> receiveEach(delivery.each)
             is PieceDelivery.ConnectionThread -> {
@@ -316,24 +367,15 @@ public class Exchange internal constructor(
                 prepare(Bodies.Discard)
                 val result = streamedAttempts()
                 recycle()
-                result as HttpResult<Unit>
+                result.outcome() as Outcome<Unit>
             }
         }
 
-    /** As [receiveEach], for a method declared to return `Unit`: [HttpException] with the failure. */
-    @Suppress("UNCHECKED_CAST")
-    public suspend fun receiveEachOrThrow(each: FlowCollector<ReadBuffer>) {
-        handler = each
-        prepare(Bodies.Discard)
-        val result = streamedAttempts()
-        recycle()
-        (result as HttpResult<Unit>).orThrow()
-    }
-
     /** The attempts of a streamed call: when its handler threw, the exchange is pooled again before the throw goes on. */
     @Suppress("NOTHING_TO_INLINE")
-    private suspend inline fun streamedAttempts(): CallResult<Any, HttpFailure> =
+    private suspend inline fun streamedAttempts(): CallResult<Any> =
         try {
+            tries = 0
             if (bound === this) attempts() else bound.run()
         } catch (e: CancellationException) {
             throw e
@@ -355,20 +397,30 @@ public class Exchange internal constructor(
 
     // ── Attempt ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-    override fun failure(kind: FailureKind): HttpFailure = HttpFailure.Unavailable.Declined(kind)
+    /** Sent again whatever the method when the server did not act on it; when replay-safe if it may have, or never heard. */
+    override fun repeat(why: Failure): Repeat =
+        when (why) {
+            is NotProcessed -> Repeat.Always
+            is Unavailable -> Repeat.WhenSafe
+            is End.ByUs -> Repeat.Never
+            is End.ByPeer, is End.Broke -> Repeat.WhenSafe
+            is Rejected -> Repeat.Never
+        }
 
     /** One try through the interceptors: once more on a fresh connection when a reused one failed in a way that allows it. */
-    override suspend fun run(): CallResult<Any, HttpFailure> = attempts()
+    override suspend fun run(): CallResult<Any> {
+        tries = 0
+        return attempts()
+    }
 
     /**
-     * The attempts, inlined into the one frame that runs them ([receive]'s, or [run]'s under interceptors): taking a
+     * The attempts, inlined into the one frame that runs them ([finish]'s or [receiveEach]'s, or [run]'s under interceptors): taking a
      * connection and answering suspend only when they must wait (a permit, a decode moved off a main thread), so a call
      * on an idle pooled connection suspends once, for its response.
      */
     @Suppress("NOTHING_TO_INLINE")
-    private suspend inline fun attempts(): CallResult<Any, HttpFailure> {
+    private suspend inline fun attempts(): CallResult<Any> {
         // Only `this` is live across the suspension for the response, so the frame holding it stays small.
-        tries = 0
         while (true) {
             var got = pool.tryAcquire(this, tries != 0)
             if (got == Pool.WAIT) got = pool.acquire(this, tries != 0)
@@ -392,8 +444,7 @@ public class Exchange internal constructor(
         }
     }
 
-    private fun refused(got: Int): CallResult<Any, HttpFailure> =
-        CallResult.failed(if (got == Pool.BUSY) HttpFailure.Unavailable.Busy else closedFailure)
+    private fun refused(got: Int): CallResult<Any> = CallResult.failed(if (got == Pool.BUSY) BUSY else CLOSED)
 
     /** Whether to try once more, on a fresh connection: the first try's reused connection failed in a way that allows it. */
     private fun retryFresh(): Boolean {
@@ -417,11 +468,12 @@ public class Exchange internal constructor(
         val c = conn
         if (c !is Conn) return false
         outcome = O_NONE
-        end = End.ByUs.Finished
+        end = End.WeFinished
         sent = 0
         offered = OFFER_NONE
         status = 0
         keepAlive = Pool.NO_KEEP_ALIVE
+        hint = RetryHint.Unstated
         received = 0
         pieces = 0
         tooLarge = 0
@@ -441,7 +493,8 @@ public class Exchange internal constructor(
     }
 
     /** Waits for the place [place] reserved: on the lane, the response's end, a refused [run] or [ended] resumes [cont]. */
-    private fun submit(cont: CancellableContinuation<Unit>) {
+    @PublishedApi
+    internal fun submit(cont: CancellableContinuation<Unit>) {
         waiter = cont
         handover.reset()
         cont.invokeOnCancellation(cancelled)
@@ -475,9 +528,9 @@ public class Exchange internal constructor(
     }
 
     /** Nothing: whoever settles the place resumes the caller, once the connection is back in the pool or retired. */
-    override fun settled(outcome: Outcome) {}
+    override fun settled(outcome: OpOutcome) {}
 
-    override fun ended(end: End<*>) {
+    override fun ended(end: Failure) {
         // The session ended before the machine took the request (a dial that failed, a link that closed first).
         if (outcome == O_NONE) outcome = if (sent == 0) O_NOT_PROCESSED else O_ENDED
         this.end = end
@@ -492,6 +545,7 @@ public class Exchange internal constructor(
         if (code < 200) return
         status = code
         keepAlive = keepAliveTimeout(response.fields)
+        if (response.status.asksLater) hint = retryAfter(response.fields)
         if (handler === NoHandler || Status(code).statusClass != StatusClass.Successful) return
         if (handler === OnLane) {
             // The pieces go to the handler here, as they come; the caller is resumed when the content ends.
@@ -566,14 +620,14 @@ public class Exchange internal constructor(
         }
     }
 
-    private fun onResponseEnded(end: End<*>) {
+    private fun onResponseEnded(end: End) {
         this.end = end
         val c = conn
         if (c !is Conn) return
         val l = lease
-        val complete = end is End.ByPeer.Finished<*> && status != 0
+        val complete = end == End.PeerFinished && status != 0
         outcome = if (complete) O_ANSWERED else O_ENDED
-        val reusable = complete && end.code == H1Code.Complete && tooLarge == 0 && c.machine.readiness() == Begun.Started
+        val reusable = complete && tooLarge == 0 && c.machine.readiness() == Begun.Started
         val keep = keepAlive
         pool.pause(Pool.BEFORE_SETTLE)
         val to = streaming
@@ -599,41 +653,53 @@ public class Exchange internal constructor(
 
     // ── the caller, after the attempt ─────────────────────────────────────────────────────────────────────────────
 
-    /** A request nothing of which was sent: the dial's own end when no link was made, else the peer's "not acted on". */
-    private fun notProcessed(): HttpFailure {
-        val e = end
-        return when {
-            e is End.Failed<*> && e.kind == FailureKind.Untrusted -> HttpFailure.Rejected.Untrusted(e)
-            e is End.Failed.Link.Unreachable || e is End.Failed.Link.Refused -> HttpFailure.Unavailable.NotConnected(e)
-            else -> HttpFailure.Unavailable.NotProcessed
+    /** A request nothing of which was sent: what the dial said when no link was made, else that it was not acted on. */
+    private fun notProcessed(): Failure {
+        if (pool.isClosed) return CLOSED
+        return when (val e = end) {
+            is End -> NOT_PROCESSED
+            is Unavailable, is Rejected -> e
         }
     }
 
-    private fun answer(): CallResult<Any, HttpFailure> {
+    /** A request cut by [end]: that end. One this side ended to retire the connection is no choice of the caller's: lost. */
+    private fun interrupted(end: Failure): End {
+        if (pool.isClosed) return CLOSED
+        val e = end.asEnd()
+        return if (e is End.ByUs) LOST else e
+    }
+
+    /** What [content] from [from] to its limit holds, as far as the client's evidence limits keep it. */
+    private fun evidence(
+        content: ReadBuffer,
+        from: Int,
+    ): Evidence {
+        val n = content.limit() - from
+        return http.core.evidence.capture(n.toLong(), n) { content[from + it] }
+    }
+
+    private fun answer(): CallResult<Any> {
         try {
             when (outcome) {
-                O_NOT_PROCESSED -> return CallResult.failed(if (pool.isClosed) closedFailure else notProcessed())
-                O_ENDED -> {
-                    if (pool.isClosed) return CallResult.failed(closedFailure)
-                    val phase = if (status == 0) Phase.ResponseHead else Phase.ResponseBody
-                    val use = if (idleNanos == Pool.FRESH) ConnectionUse.Fresh else ConnectionUse.Reused(idleNanos.nanoseconds)
-                    return CallResult.failed(HttpFailure.Unavailable.Interrupted(end, phase, use))
-                }
+                O_NOT_PROCESSED -> return CallResult.failed(notProcessed())
+                O_ENDED -> return CallResult.failed(interrupted(end))
             }
-            if (tooLarge != 0) return CallResult.failed(HttpFailure.Rejected.ContentTooLarge(maxContent))
+            if (tooLarge != 0) return CallResult.failed(ContentTooLarge(maxContent))
             val s = Status(status)
             if (s.statusClass != StatusClass.Successful) {
-                val copy = Bodies.Bytes.decode(contentView(), buffers)
-                return CallResult.failed(if (s.asksLater) HttpFailure.Unavailable.Later(s, copy) else HttpFailure.Rejected.Refused(s, copy))
+                val view = contentView()
+                val body = evidence(view, view.position())
+                return CallResult.failed(if (s.asksLater) Later(s, hint, body) else Refused(s, body))
             }
             val d = decoder
             val view = contentView()
+            val from = view.position()
             return try {
                 CallResult.ok(d.decode(view, buffers))
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                CallResult.failed(HttpFailure.Rejected.Undecodable(e))
+                CallResult.failed(Undecodable(e.toString(), evidence(view, from)))
             }
         } finally {
             releaseContent()
@@ -644,7 +710,7 @@ public class Exchange internal constructor(
      * A streamed 2xx, on the caller: the content to [handler] until it ends. Reads only what the lane does not write
      * any more ([seq], [conn], [lease], [idleNanos]) and the stream.
      */
-    private suspend fun streamed(): CallResult<Any, HttpFailure> {
+    private suspend fun streamed(): CallResult<Any> {
         replay = ReplaySafety.Unsafe
         val end =
             try {
@@ -656,14 +722,11 @@ public class Exchange internal constructor(
                 leaveStream()
                 throw e
             }
-        if (end is End.ByPeer.Finished<*>) return CallResult.ok(Unit)
-        if (pool.isClosed) return CallResult.failed(closedFailure)
-        val use = if (idleNanos == Pool.FRESH) ConnectionUse.Fresh else ConnectionUse.Reused(idleNanos.nanoseconds)
-        return CallResult.failed(HttpFailure.Unavailable.Interrupted(end, Phase.ResponseBody, use))
+        return if (end == End.PeerFinished) CallResult.ok(Unit) else CallResult.failed(interrupted(end))
     }
 
     /** A call handled on the lane, resumed: what the handler threw, or how the content ended. */
-    private fun handledOnLane(): CallResult<Any, HttpFailure> {
+    private fun handledOnLane(): CallResult<Any> {
         val handled = laneHandled
         if (handled is LaneHandled.Threw) {
             // The lane may still hand this exchange pieces until the link ends: it is not pooled again.
@@ -671,10 +734,7 @@ public class Exchange internal constructor(
             abandon()
             throw handled.error
         }
-        if (end is End.ByPeer.Finished<*>) return CallResult.ok(Unit)
-        if (pool.isClosed) return CallResult.failed(closedFailure)
-        val use = if (idleNanos == Pool.FRESH) ConnectionUse.Fresh else ConnectionUse.Reused(idleNanos.nanoseconds)
-        return CallResult.failed(HttpFailure.Unavailable.Interrupted(end, Phase.ResponseBody, use))
+        return if (end == End.PeerFinished) CallResult.ok(Unit) else CallResult.failed(interrupted(end))
     }
 
     /** The caller left a streamed content (it threw, or was cancelled): what was held is released, the exchange ended. */
@@ -758,17 +818,26 @@ public class Exchange internal constructor(
         claimed.store(0)
     }
 
-    private val closedFailure: HttpFailure get() = HttpFailure.Closed.Ended(End.ByUs.Finished)
-
     override fun toString(): String = "Exchange(${route.method} $target, outcome=$outcome, status=$status)"
 
     private suspend inline fun <R> offMain(crossinline block: () -> R): R =
         if (onMain()) withContext(workOf(settings.dispatcher)) { block() } else block()
 
     @Suppress("NOTHING_TO_INLINE")
-    private suspend inline fun onMain(): Boolean = currentCoroutineContext()[ContinuationInterceptor] is MainCoroutineDispatcher
+    private suspend inline fun onMain(): Boolean = isMain(currentCoroutineContext())
+
+    private fun isMain(context: CoroutineContext): Boolean = context[ContinuationInterceptor] is MainCoroutineDispatcher
 
     private companion object {
+        /** Nothing was tried yet. */
+        const val S_WHOLE = 0
+
+        /** The first attempt ended. */
+        const val S_TRIED = 1
+
+        /** It ended on a stale connection: a fresh one is next. */
+        const val S_RETRY = 2
+        val NO_RESULT: CallResult<Any> = CallResult.ok(Unit)
         const val O_NONE = 0
         const val O_NOT_PROCESSED = 1
         const val O_ENDED = 2
@@ -783,7 +852,11 @@ public class Exchange internal constructor(
         /** [streaming]: a streamed 2xx whose pieces go to the caller, or to the handler on the lane. */
         const val ON_CALLER = 1
         const val ON_LANE = 2
-        val DONE = Outcome(0)
+        val DONE = OpOutcome(0)
+        val BUSY = Busy(HttpBusy.Connections)
+        val CLOSED = End.WeClosed(EndCode.None)
+        val LOST = End.Lost(LossKind.Other)
+        val NOT_PROCESSED = NotProcessed(EndCode.None)
         val NoRoute = Route(com.ditchoom.http.Method.Get, ReplaySafety.Safe)
         val NoHead = RequestHead(com.ditchoom.http.Method.Get, RequestTarget.Root, HttpVersion.Http11, Fields.Empty)
     }
@@ -837,6 +910,25 @@ internal fun keepAliveTimeout(fields: Fields): Long {
     }
     return Pool.NO_KEEP_ALIVE
 }
+
+/** The server's `Retry-After` in seconds; [RetryHint.Unstated] when absent or a date. */
+internal fun retryAfter(fields: Fields): RetryHint {
+    for (i in 0 until fields.size) {
+        if (!fields.name(i).text.equals("retry-after", ignoreCase = true)) continue
+        return fields.valueBytes(i) { b, from, to ->
+            var delay = 0L
+            var at = from
+            while (at < to && at - from < MAX_DELAY_DIGITS && b[at].toInt() in '0'.code..'9'.code) {
+                delay = delay * 10 + (b[at] - '0'.code)
+                at++
+            }
+            if (at == from || at != to) RetryHint.Unstated else RetryHint.After(delay.seconds)
+        }
+    }
+    return RetryHint.Unstated
+}
+
+private const val MAX_DELAY_DIGITS = 9
 
 private fun timeoutParam(
     b: ReadBuffer,

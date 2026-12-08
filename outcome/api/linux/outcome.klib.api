@@ -10,6 +10,11 @@ abstract fun interface com.ditchoom.outcome/CodeDecoder { // com.ditchoom.outcom
     abstract fun decode(kotlin/Long): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/CodeDecoder.decode|decode(kotlin.Long){}[0]
 }
 
+abstract interface com.ditchoom.outcome/Evidenced { // com.ditchoom.outcome/Evidenced|null[0]
+    abstract val evidence // com.ditchoom.outcome/Evidenced.evidence|{}evidence[0]
+        abstract fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidenced.evidence.<get-evidence>|<get-evidence>(){}[0]
+}
+
 abstract interface com.ditchoom.outcome/Rejected : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Rejected|null[0]
 
 abstract interface com.ditchoom.outcome/Unavailable : com.ditchoom.outcome/Failure // com.ditchoom.outcome/Unavailable|null[0]
@@ -22,7 +27,7 @@ abstract interface com.ditchoom.outcome/WireCode : com.ditchoom.outcome/EndCode 
 }
 
 sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // com.ditchoom.outcome/End|null[0]
-    abstract interface Violated : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Violated|null[0]
+    abstract interface Violated : com.ditchoom.outcome/End.Broke, com.ditchoom.outcome/Evidenced { // com.ditchoom.outcome/End.Violated|null[0]
         abstract val at // com.ditchoom.outcome/End.Violated.at|{}at[0]
             abstract fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.outcome/End.Violated.at.<get-at>|<get-at>(){}[0]
         abstract val code // com.ditchoom.outcome/End.Violated.code|{}code[0]

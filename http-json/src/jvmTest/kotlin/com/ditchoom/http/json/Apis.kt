@@ -8,7 +8,7 @@ import com.ditchoom.http.api.POST
 import com.ditchoom.http.api.Path
 import com.ditchoom.http.api.Query
 import com.ditchoom.http.api.StaticHeader
-import com.ditchoom.http.client.HttpResult
+import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.serialization.Serializable
 
@@ -28,33 +28,28 @@ interface ItemApi {
     @GET("items/{id}")
     suspend fun item(
         @Path id: Long,
-    ): Item
-
-    @GET("items/{id}")
-    suspend fun itemResult(
-        @Path id: Long,
-    ): HttpResult<Item>
+    ): Outcome<Item>
 
     @GET("search")
     suspend fun search(
         @Query("q") text: String,
         @Query tag: List<String>,
         @Header("x-trace") trace: String,
-    ): String
+    ): Outcome<String>
 
     @POST("items")
     @StaticHeader("accept", "application/json")
     suspend fun create(
         @Body item: NewItem,
-    ): HttpResult<Item>
+    ): Outcome<Item>
 
     @GET("ping")
-    suspend fun ping()
+    suspend fun ping(): Outcome<Unit>
 
     /** The content streamed to [each], piece by piece. */
     @GET("export")
     suspend fun export(
         @Query("size") size: Int,
         each: FlowCollector<ReadBuffer>,
-    ): HttpResult<Unit>
+    ): Outcome<Unit>
 }

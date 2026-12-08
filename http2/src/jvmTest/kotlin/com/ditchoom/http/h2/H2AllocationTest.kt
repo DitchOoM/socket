@@ -12,8 +12,9 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -85,8 +86,11 @@ class H2AllocationTest {
                 if (holdPieces) held[heldCount++] = content else content.release()
             }
 
-            override fun ended(end: End<*>) {
-                sink += if (end is End.ByPeer.Finished<*>) end.trailers.size + 1 else -1000
+            override fun ended(
+                end: End,
+                trailers: Fields,
+            ) {
+                sink += if (end is End.PeerFinished) trailers.size + 1 else -1000
             }
         }
 
@@ -126,7 +130,7 @@ class H2AllocationTest {
 
     private fun exchange() {
         val opened = client.send(get, RequestContent.None, events).fold({ it.id }, { -1 }, { -2 })
-        check(opened == stream) { "GET opened $opened, expected $stream: $client, verdict ${client.verdict(End.ByUs.Finished)}" }
+        check(opened == stream) { "GET opened $opened, expected $stream: $client, verdict ${client.verdict(End.WeFinished)}" }
         h.flush()
         h.discardOutput()
         val g = responses[stream]

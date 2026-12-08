@@ -10,6 +10,7 @@ import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.Route
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.call.ReplaySafety
@@ -29,7 +30,7 @@ private class GitHubApiImpl(
     owner: String,
     repo: String,
     ref: String?,
-  ): String {
+  ): Outcome<String> {
     val call = http.begin(route0_readme)
     call.path("/repos/")
     call.segment(owner)
@@ -37,7 +38,7 @@ private class GitHubApiImpl(
     call.segment(repo)
     call.path("/readme")
     if (ref != null) call.query("ref", ref)
-    return call.receiveOrThrow(Bodies.Text)
+    return call.receive(Bodies.Text)
   }
 
   private companion object {

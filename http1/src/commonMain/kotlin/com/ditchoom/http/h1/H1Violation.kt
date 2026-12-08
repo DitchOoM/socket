@@ -3,217 +3,186 @@ package com.ditchoom.http.h1
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.render
 
 /**
- * A rule of RFC 9112 (or of RFC 9110 as HTTP/1.1 carries it) that the bytes broke: the code of an HTTP/1.1
- * [End.Failed.Protocol.Violation]. Exhaustive: HTTP/1.1 has no error codes on the wire, so these are this library's
- * names for the rules, and a `when` over them needs no `else`. [status] is what a server answers before it closes.
+ * A rule of RFC 9112 (or of RFC 9110 as HTTP/1.1 carries it) that the bytes broke: how an HTTP/1.1 connection or
+ * exchange ended. HTTP/1.1 has no error codes on the wire, so these are this library's names for the rules, and the
+ * [code] is the [status] a server answers before it closes. Layered by what was malformed and exhaustive: a `when` over
+ * the categories, or over every leaf, needs no `else`.
  */
 @ExperimentalHttpApi
-public sealed interface H1Violation {
+public sealed class H1Violation(
     /** The status a server sends for it (RFC 9112 §2.2: 400 unless a rule names another). */
-    public val status: Status
+    public val status: Status,
+    override val spec: SpecRef,
+    override val at: FrameKind,
+    override val path: String,
+) : End.Violated {
+    override val code: WireCode get() = status
+    override val evidence: Evidence get() = Evidence.None
 
-    /** A line ended in LF without CR (§2.2; the MAY to accept a bare LF is not taken). */
-    public object BareLf : H1Violation {
-        override val status: Status get() = Status.BadRequest
+    override fun toString(): String = render()
 
-        override fun toString(): String = "BareLf"
+    /** How a line ends. */
+    public sealed class Line(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Line/$leaf") {
+        /** A line ended in LF without CR (§2.2; the MAY to accept a bare LF is not taken). */
+        public object BareLf : Line(Status.BadRequest, "RFC 9112 section 2.2", "BareLf")
+
+        /** A CR not followed by LF inside a line (§2.2). */
+        public object BareCr : Line(Status.BadRequest, "RFC 9112 section 2.2", "BareCr")
     }
 
-    /** A CR not followed by LF inside a line (§2.2). */
-    public object BareCr : H1Violation {
-        override val status: Status get() = Status.BadRequest
+    /** The request line or the status line. */
+    public sealed class StartLine(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/StartLine/$leaf") {
+        /** The request line is not `method SP request-target SP HTTP-version` with single spaces (§3). */
+        public object InvalidRequestLine : StartLine(Status.BadRequest, "RFC 9112 section 3", "InvalidRequestLine")
 
-        override fun toString(): String = "BareCr"
+        /** The method is not a token (§3.1). */
+        public object InvalidMethod : StartLine(Status.BadRequest, "RFC 9112 section 3.1", "InvalidMethod")
+
+        /** The request target holds an octet a URI may not, or is not in the form its method needs (§3.2). */
+        public object InvalidTarget : StartLine(Status.BadRequest, "RFC 9112 section 3.2", "InvalidTarget")
+
+        /** The version is not `HTTP/DIGIT.DIGIT`, case-sensitive (§2.3). */
+        public object InvalidVersion : StartLine(Status.BadRequest, "RFC 9112 section 2.3", "InvalidVersion")
+
+        /** A major version other than 1 (RFC 9110 §15.6.6). */
+        public object UnsupportedVersion : StartLine(Status.HttpVersionNotSupported, "RFC 9110 section 15.6.6", "UnsupportedVersion")
+
+        /** The status line is not `HTTP-version SP 3DIGIT [SP reason-phrase]` with a code in 100–599 (§4). */
+        public object InvalidStatusLine : StartLine(Status.BadGateway, "RFC 9112 section 4", "InvalidStatusLine")
     }
 
-    /** The request line is not `method SP request-target SP HTTP-version` with single spaces (§3). */
-    public object InvalidRequestLine : H1Violation {
-        override val status: Status get() = Status.BadRequest
+    /** A field line of a head or a trailer section. */
+    public sealed class Field(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Field/$leaf") {
+        /** A line that starts with whitespace right after the start line (§2.2). */
+        public object WhitespaceBeforeFirstField : Field(Status.BadRequest, "RFC 9112 section 2.2", "WhitespaceBeforeFirstField")
 
-        override fun toString(): String = "InvalidRequestLine"
+        /** Obsolete line folding (§5.2), refused in both roles. */
+        public object ObsFold : Field(Status.BadRequest, "RFC 9112 section 5.2", "ObsFold")
+
+        /** A field name that is empty, not a token, or not followed by a colon (§5.1). */
+        public object InvalidFieldName : Field(Status.BadRequest, "RFC 9112 section 5.1", "InvalidFieldName")
+
+        /** Whitespace between a field name and its colon (§5.1: a server MUST reject it). */
+        public object WhitespaceBeforeColon : Field(Status.BadRequest, "RFC 9112 section 5.1", "WhitespaceBeforeColon")
+
+        /** A field value with NUL or another control octet but HTAB, or DEL (RFC 9110 §5.5). */
+        public object InvalidFieldValue : Field(Status.BadRequest, "RFC 9110 section 5.5", "InvalidFieldValue")
     }
 
-    /** The method is not a token (§3.1). */
-    public object InvalidMethod : H1Violation {
-        override val status: Status get() = Status.BadRequest
+    /** The Host field of a request. */
+    public sealed class Host(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Host/$leaf") {
+        /** An HTTP/1.1 request without Host (§3.2). */
+        public object MissingHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "MissingHost")
 
-        override fun toString(): String = "InvalidMethod"
+        /** A request with more than one Host line (§3.2). */
+        public object DuplicateHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "DuplicateHost")
+
+        /** A Host value that is not `uri-host [":" port]` (§3.2). */
+        public object InvalidHost : Host(Status.BadRequest, "RFC 9112 section 3.2", "InvalidHost")
     }
 
-    /** The request target holds an octet a URI may not, or is not in the form its method needs (§3.2). */
-    public object InvalidTarget : H1Violation {
-        override val status: Status get() = Status.BadRequest
+    /** What says how long the content is: every one of them a request-smuggling vector. */
+    public sealed class Framing(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Framing/$leaf") {
+        /** Content-Length that is not one decimal count, or lines that disagree (§6.3 rule 5). */
+        public object InvalidContentLength : Framing(Status.BadRequest, "RFC 9112 section 6.3", "InvalidContentLength")
 
-        override fun toString(): String = "InvalidTarget"
+        /** Both Content-Length and Transfer-Encoding (§6.3 rule 3: handled as an error, the smuggling vector CL.TE / TE.CL). */
+        public object ContentLengthWithTransferEncoding : Framing(
+            Status.BadRequest,
+            "RFC 9112 section 6.3",
+            "ContentLengthWithTransferEncoding",
+        )
+
+        /** Transfer-Encoding in an HTTP/1.0 message (§6.1: its framing is faulty). */
+        public object TransferEncodingInHttp10 : Framing(Status.BadRequest, "RFC 9112 section 6.1", "TransferEncodingInHttp10")
+
+        /** A Transfer-Encoding value that is not a list of tokens (RFC 9110 §10.1.4). */
+        public object InvalidTransferEncoding : Framing(Status.BadRequest, "RFC 9110 section 10.1.4", "InvalidTransferEncoding")
+
+        /** chunked applied more than once (§6.1). */
+        public object ChunkedTwice : Framing(Status.BadRequest, "RFC 9112 section 6.1", "ChunkedTwice")
+
+        /** A request whose final transfer coding is not chunked (§6.3 rule 4). */
+        public object ChunkedNotFinal : Framing(Status.BadRequest, "RFC 9112 section 6.3", "ChunkedNotFinal")
+
+        /** A transfer coding other than chunked, which this library does not decode (§6.1: 501). */
+        public object UnsupportedTransferCoding : Framing(Status.NotImplemented, "RFC 9112 section 6.1", "UnsupportedTransferCoding")
     }
 
-    /** The version is not `HTTP/DIGIT.DIGIT`, case-sensitive (§2.3). */
-    public object InvalidVersion : H1Violation {
-        override val status: Status get() = Status.BadRequest
+    /** The chunked coding of the content. */
+    public sealed class Chunk(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Chunked, "Http1/Chunk/$leaf") {
+        /** A chunk-size that is not `1*HEXDIG`, or is larger than 2^62 − 1 (§7.1). */
+        public object InvalidChunkSize : Chunk(Status.BadRequest, "RFC 9112 section 7.1", "InvalidChunkSize")
 
-        override fun toString(): String = "InvalidVersion"
+        /** A chunk extension that is not `;name[=token|quoted-string]` (§7.1.1). */
+        public object InvalidChunkExtension : Chunk(Status.BadRequest, "RFC 9112 section 7.1.1", "InvalidChunkExtension")
+
+        /** Chunk data not followed by exactly CRLF (§7.1). */
+        public object MissingChunkDataEnd : Chunk(Status.BadRequest, "RFC 9112 section 7.1", "MissingChunkDataEnd")
     }
 
-    /** A major version other than 1 (RFC 9110 §15.6.6). */
-    public object UnsupportedVersion : H1Violation {
-        override val status: Status get() = Status.HttpVersionNotSupported
+    /** A response that answers nothing asked. */
+    public sealed class Response(
+        status: Status,
+        section: String,
+        leaf: String,
+    ) : H1Violation(status, SpecRef(section), H1Frame.Head, "Http1/Response/$leaf") {
+        /**
+         * Response bytes with no request written to answer: before the request went out, or after the response before them
+         * ended (RFC 9112 §9.3: responses answer requests in order). Attributing them to the next request is response
+         * queue poisoning, so the client closes.
+         */
+        public object UnexpectedResponse : Response(Status.BadGateway, "RFC 9112 section 9.3", "UnexpectedResponse")
 
-        override fun toString(): String = "UnsupportedVersion"
+        /** 101 Switching Protocols to a request that asked for no upgrade (RFC 9110 §15.2.2). */
+        public object UnrequestedSwitch : Response(Status.BadGateway, "RFC 9110 section 15.2.2", "UnrequestedSwitch")
     }
+}
 
-    /** The status line is not `HTTP-version SP 3DIGIT [SP reason-phrase]` with a code in 100–599 (§4). */
-    public object InvalidStatusLine : H1Violation {
-        override val status: Status get() = Status.BadGateway
+/** HTTP/1.1's own [LossKind] ids, in the protocol half (`0x4831_xxxx`, "H1"): what a server waited for too long. */
+@ExperimentalHttpApi
+public object H1Loss {
+    /** A whole request head ([H1ServerSettings.headWait]). */
+    public val Head: LossKind = LossKind(0x4831_0001)
 
-        override fun toString(): String = "InvalidStatusLine"
-    }
+    /** The next bytes of a request's content ([H1ServerSettings.contentWait]). */
+    public val Content: LossKind = LossKind(0x4831_0002)
 
-    /** A line that starts with whitespace right after the start line (§2.2). */
-    public object WhitespaceBeforeFirstField : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "WhitespaceBeforeFirstField"
-    }
-
-    /** Obsolete line folding (§5.2), refused in both roles. */
-    public object ObsFold : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "ObsFold"
-    }
-
-    /** A field name that is empty, not a token, or not followed by a colon (§5.1). */
-    public object InvalidFieldName : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidFieldName"
-    }
-
-    /** Whitespace between a field name and its colon (§5.1: a server MUST reject it). */
-    public object WhitespaceBeforeColon : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "WhitespaceBeforeColon"
-    }
-
-    /** A field value with NUL or another control octet but HTAB, or DEL (RFC 9110 §5.5). */
-    public object InvalidFieldValue : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidFieldValue"
-    }
-
-    /** An HTTP/1.1 request without Host (§3.2). */
-    public object MissingHost : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "MissingHost"
-    }
-
-    /** A request with more than one Host line (§3.2). */
-    public object DuplicateHost : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "DuplicateHost"
-    }
-
-    /** A Host value that is not `uri-host [":" port]` (§3.2). */
-    public object InvalidHost : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidHost"
-    }
-
-    /** Content-Length that is not one decimal count, or lines that disagree (§6.3 rule 5). */
-    public object InvalidContentLength : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidContentLength"
-    }
-
-    /** Both Content-Length and Transfer-Encoding (§6.3 rule 3: handled as an error, the smuggling vector CL.TE / TE.CL). */
-    public object ContentLengthWithTransferEncoding : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "ContentLengthWithTransferEncoding"
-    }
-
-    /** Transfer-Encoding in an HTTP/1.0 message (§6.1: its framing is faulty). */
-    public object TransferEncodingInHttp10 : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "TransferEncodingInHttp10"
-    }
-
-    /** A Transfer-Encoding value that is not a list of tokens (RFC 9110 §10.1.4). */
-    public object InvalidTransferEncoding : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidTransferEncoding"
-    }
-
-    /** chunked applied more than once (§6.1). */
-    public object ChunkedTwice : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "ChunkedTwice"
-    }
-
-    /** A request whose final transfer coding is not chunked (§6.3 rule 4). */
-    public object ChunkedNotFinal : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "ChunkedNotFinal"
-    }
-
-    /** A transfer coding other than chunked, which this library does not decode (§6.1: 501). */
-    public object UnsupportedTransferCoding : H1Violation {
-        override val status: Status get() = Status.NotImplemented
-
-        override fun toString(): String = "UnsupportedTransferCoding"
-    }
-
-    /** A chunk-size that is not `1*HEXDIG`, or is larger than 2^62 − 1 (§7.1). */
-    public object InvalidChunkSize : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidChunkSize"
-    }
-
-    /** A chunk extension that is not `;name[=token|quoted-string]` (§7.1.1). */
-    public object InvalidChunkExtension : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "InvalidChunkExtension"
-    }
-
-    /** Chunk data not followed by exactly CRLF (§7.1). */
-    public object MissingChunkDataEnd : H1Violation {
-        override val status: Status get() = Status.BadRequest
-
-        override fun toString(): String = "MissingChunkDataEnd"
-    }
-
-    /**
-     * Response bytes with no request written to answer: before the request went out, or after the response before them
-     * ended (RFC 9112 §9.3: responses answer requests in order). Attributing them to the next request is response
-     * queue poisoning, so the client closes.
-     */
-    public object UnexpectedResponse : H1Violation {
-        override val status: Status get() = Status.BadGateway
-
-        override fun toString(): String = "UnexpectedResponse"
-    }
-
-    /** 101 Switching Protocols to a request that asked for no upgrade (RFC 9110 §15.2.2). */
-    public object UnrequestedSwitch : H1Violation {
-        override val status: Status get() = Status.BadGateway
-
-        override fun toString(): String = "UnrequestedSwitch"
-    }
+    /** The next bytes of a request's chunked content ([H1ServerSettings.contentWait]). */
+    public val Chunked: LossKind = LossKind(0x4831_0003)
 }
 
 /**
@@ -222,50 +191,54 @@ public sealed interface H1Violation {
  * received in time.
  */
 @ExperimentalHttpApi
-public fun answerFor(failed: End.Failed<H1Violation>): Status =
+public fun answerFor(failed: End.Broke): Status =
     when (failed) {
-        is End.Failed.Protocol.Violation -> failed.code.status
-        is End.Failed.Bound.Overrun ->
+        is H1Violation -> failed.status
+        is End.Overrun ->
             when (failed.which) {
                 HttpLimit.ChunkLineBytes -> Status.ContentTooLarge
                 HttpLimit.RequestLineBytes -> Status.UriTooLong
                 else -> Status.RequestHeaderFieldsTooLarge
             }
-        is End.Failed.Bound.Deadline -> Status.RequestTimeout
-        else -> Status.BadRequest
+        is End.Lost ->
+            when (failed.why) {
+                H1Loss.Head, H1Loss.Content, H1Loss.Chunked -> Status.RequestTimeout
+                else -> Status.BadRequest
+            }
+        is End.Violated, is End.Truncated -> Status.BadRequest
     }
 
 // Violations by code, for failures recorded as an Int and built only when asked for.
 internal val violations: Array<H1Violation> =
     arrayOf(
-        H1Violation.BareLf,
-        H1Violation.BareCr,
-        H1Violation.InvalidRequestLine,
-        H1Violation.InvalidMethod,
-        H1Violation.InvalidTarget,
-        H1Violation.InvalidVersion,
-        H1Violation.UnsupportedVersion,
-        H1Violation.InvalidStatusLine,
-        H1Violation.WhitespaceBeforeFirstField,
-        H1Violation.ObsFold,
-        H1Violation.InvalidFieldName,
-        H1Violation.WhitespaceBeforeColon,
-        H1Violation.InvalidFieldValue,
-        H1Violation.MissingHost,
-        H1Violation.DuplicateHost,
-        H1Violation.InvalidHost,
-        H1Violation.InvalidContentLength,
-        H1Violation.ContentLengthWithTransferEncoding,
-        H1Violation.TransferEncodingInHttp10,
-        H1Violation.InvalidTransferEncoding,
-        H1Violation.ChunkedTwice,
-        H1Violation.ChunkedNotFinal,
-        H1Violation.UnsupportedTransferCoding,
-        H1Violation.InvalidChunkSize,
-        H1Violation.InvalidChunkExtension,
-        H1Violation.MissingChunkDataEnd,
-        H1Violation.UnexpectedResponse,
-        H1Violation.UnrequestedSwitch,
+        H1Violation.Line.BareLf,
+        H1Violation.Line.BareCr,
+        H1Violation.StartLine.InvalidRequestLine,
+        H1Violation.StartLine.InvalidMethod,
+        H1Violation.StartLine.InvalidTarget,
+        H1Violation.StartLine.InvalidVersion,
+        H1Violation.StartLine.UnsupportedVersion,
+        H1Violation.StartLine.InvalidStatusLine,
+        H1Violation.Field.WhitespaceBeforeFirstField,
+        H1Violation.Field.ObsFold,
+        H1Violation.Field.InvalidFieldName,
+        H1Violation.Field.WhitespaceBeforeColon,
+        H1Violation.Field.InvalidFieldValue,
+        H1Violation.Host.MissingHost,
+        H1Violation.Host.DuplicateHost,
+        H1Violation.Host.InvalidHost,
+        H1Violation.Framing.InvalidContentLength,
+        H1Violation.Framing.ContentLengthWithTransferEncoding,
+        H1Violation.Framing.TransferEncodingInHttp10,
+        H1Violation.Framing.InvalidTransferEncoding,
+        H1Violation.Framing.ChunkedTwice,
+        H1Violation.Framing.ChunkedNotFinal,
+        H1Violation.Framing.UnsupportedTransferCoding,
+        H1Violation.Chunk.InvalidChunkSize,
+        H1Violation.Chunk.InvalidChunkExtension,
+        H1Violation.Chunk.MissingChunkDataEnd,
+        H1Violation.Response.UnexpectedResponse,
+        H1Violation.Response.UnrequestedSwitch,
     )
 
 internal object V {

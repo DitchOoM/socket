@@ -12,8 +12,7 @@ import com.ditchoom.http.formOf
 import com.ditchoom.http.isTargetOctet
 import com.ditchoom.http.latin1Of
 import com.ditchoom.http.viewOf
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldIndexOutOfRange
 import com.ditchoom.sansio.FieldName
 
@@ -204,14 +203,14 @@ internal class HeadScanner(
     }
 
     /** The failure recorded, as an end: a violation or a bound overrun. */
-    fun failure(): End.Failed<H1Violation> =
+    fun failure(): End.Broke =
         when (failCode) {
             V.OVER_HEAD_BYTES ->
-                End.Failed.Bound.Overrun(
+                End.Overrun(
                     if (role == REQUEST && phase == START) HttpLimit.RequestLineBytes else HttpLimit.HeadBytes,
                     limits.maxHeadBytes.toLong(),
                 )
-            V.OVER_FIELDS -> End.Failed.Bound.Overrun(HttpLimit.FieldCount, limits.maxFields.toLong())
+            V.OVER_FIELDS -> End.Overrun(HttpLimit.FieldCount, limits.maxFields.toLong())
             else -> failureOf(failCode)
         }
 
@@ -365,11 +364,11 @@ internal class HeadScanner(
         private const val LF: Byte = 0x0A
 
         /** A violation [code], or the chunk-line overrun, as an end. */
-        fun failureOf(code: Int): End.Failed<H1Violation> =
+        fun failureOf(code: Int): End.Broke =
             if (code == V.OVER_CHUNK_LINE) {
-                End.Failed.Bound.Overrun(HttpLimit.ChunkLineBytes, MAX_CHUNK_LINE.toLong())
+                End.Overrun(HttpLimit.ChunkLineBytes, MAX_CHUNK_LINE.toLong())
             } else {
-                End.Failed.Protocol.Violation(violations[code], EndDetail.None)
+                violations[code]
             }
 
         fun isWs(c: Int): Boolean = c == SP || c == HTAB

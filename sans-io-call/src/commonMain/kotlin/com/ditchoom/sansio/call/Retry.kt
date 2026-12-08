@@ -2,8 +2,6 @@ package com.ditchoom.sansio.call
 
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Nanos
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -74,7 +72,7 @@ public class RetryPolicy private constructor(
 /**
  * How many retries the calls of one interceptor may make: within any [window], retries up to [percent] percent of the
  * calls made in it, and at least [minimum] whatever the calls. Past it a call is not retried and fails
- * [FailureKind.RetryBudgetExhausted]. Built from [Default] with `with…` functions.
+ * [RetryBudgetSpent]. Built from [Default] with `with…` functions.
  */
 @ExperimentalSansIoApi
 public class RetryBudget private constructor(
@@ -157,10 +155,9 @@ public class RetryPolicyOutOfRange(
 
 /**
  * An [Around] that repeats a call by [policy], waiting on [clock] (the session's transport clock, so a virtual clock
- * moves the backoff with everything else). It repeats only a [Failure.Unavailable] failure, and only when the peer said it did not
- * act on the call ([FailureKind.NotProcessed]) or the call is [ReplaySafety.Safe]. Every call counts toward the budget;
- * a retry the budget does not allow fails the call with the protocol's own failure of kind
- * [FailureKind.RetryBudgetExhausted]. Past [RetryPolicy.attempts] the last failure is the answer. Build one per client:
+ * moves the backoff with everything else). It repeats a failure the protocol says may be repeated
+ * ([Attempt.repeat]): [Repeat.Always], or [Repeat.WhenSafe] and the call is [ReplaySafety.Safe]. Every call counts
+ * toward the budget; a retry the budget does not allow fails the call [RetryBudgetSpent]. Past [RetryPolicy.attempts] the last failure is the answer. Build one per client:
  * its budget is shared by every call it wraps.
  */
 @ExperimentalSansIoApi
@@ -177,27 +174,28 @@ private class Retrying(
     private val firstNanos = policy.first.inWholeNanoseconds
     private val capNanos = policy.cap.inWholeNanoseconds
 
-    override suspend fun <R, F : Any> around(
+    override suspend fun <R> around(
         call: CallInfo,
-        attempt: Attempt<R, F>,
-    ): CallResult<R, F> {
+        attempt: Attempt<R>,
+    ): CallResult<R> {
         budget.deposit(clock.now().raw)
         var tries = 1
         while (true) {
             val result = attempt.run()
             val failure = result.fold({ return result }, { it })
-            if (tries >= policy.attempts || !repeatable(failure, call)) return result
+            if (tries >= policy.attempts || !repeatable(attempt.repeat(failure), call)) return result
             val now = clock.now().raw
-            if (!budget.withdraw(now)) return CallResult.failed(attempt.failure(FailureKind.RetryBudgetExhausted))
+            result.outcome().fold({}, {}) // superseded: handled here, so its evidence goes back
+            if (!budget.withdraw(now)) return CallResult.failed(RetryBudgetSpent)
             clock.sleepUntil(Nanos(now + wait(tries, call, now)))
             tries++
         }
     }
 
     private fun repeatable(
-        failure: Any,
+        repeat: Repeat,
         call: CallInfo,
-    ): Boolean = failure is Failure.Unavailable && (failure.kind == FailureKind.NotProcessed || call.replay == ReplaySafety.Safe)
+    ): Boolean = repeat == Repeat.Always || (repeat == Repeat.WhenSafe && call.replay == ReplaySafety.Safe)
 
     /** The wait before try [tries] + 1: doubled per try up to the cap, then shortened by the jitter share. */
     private fun wait(

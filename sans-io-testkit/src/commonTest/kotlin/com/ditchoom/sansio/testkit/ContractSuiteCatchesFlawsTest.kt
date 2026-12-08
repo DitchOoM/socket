@@ -4,10 +4,19 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Feature
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LimitExceeded
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.NotNegotiated
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.ChainedBytes
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.Failure
-import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
@@ -114,7 +123,7 @@ class ContractSuiteCatchesFlawsTest {
                             mark: Mark,
                         ) = log.piece(kept.bytes, mark)
 
-                        override fun ended(end: End<*>) = log.ended(end)
+                        override fun ended(end: Failure) = log.ended(end)
                     },
                 )
             }
@@ -152,10 +161,8 @@ class ContractSuiteCatchesFlawsTest {
 
     /** A failure leaf that says both "try later" and "never": generic retry code would act on either. */
     private class BusyAndRefused :
-        Failure.Unavailable,
-        Failure.Rejected {
-        override val kind: FailureKind get() = FailureKind.Busy
-    }
+        Unavailable,
+        Rejected
 
     @Test
     fun aFailureInTwoGroupsIsCaught() {
@@ -163,26 +170,23 @@ class ContractSuiteCatchesFlawsTest {
         assertBreaks(ContractRule.FailureNotInOneGroup) { s.everyFailureIsInExactlyOneGroup() }
     }
 
-    /** A protocol's own failure whose kind id sits in sans-io's range without being one of sans-io's kinds. */
-    private class SquattingKind : Failure.Rejected {
-        override val kind: FailureKind get() = FailureKind(0x123)
-    }
-
-    /** The same leaf with the protocol's prefix in the upper half, as the id rule asks. */
-    private class PrefixedKind : Failure.Rejected {
-        override val kind: FailureKind get() = FailureKind(0x7_0001)
-    }
-
     @Test
-    fun aFailureKindInSansIosRangeThatIsNotSansIosIsCaught() {
-        val s = suite(failures = Failures.of(SquattingKind())) { log -> sample(log) }
-        assertBreaks(ContractRule.FailureKindUnowned) { s.everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix() }
-        suite(failures = Failures.of(PrefixedKind(), BusyNow())) { log -> sample(log) }
-            .everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix()
-    }
-
-    private class BusyNow : Failure.Unavailable {
-        override val kind: FailureKind get() = FailureKind.Busy
+    fun aFailureKindInOutcomesRangeThatIsNotOutcomesIsCaught() {
+        val squatting =
+            listOf(
+                Busy(BusyKind(0x123)),
+                LimitExceeded(Limit(0x123), 2, 1),
+                NotNegotiated(Feature(0x123)),
+                End.Lost(LossKind(0x123)),
+                End.Overrun(Limit(0x123), 1),
+                End.Truncated(FrameKind(0x123), 2, 1),
+            )
+        for (f in squatting) {
+            val s = suite(failures = Failures.of(f)) { log -> sample(log) }
+            assertBreaks(ContractRule.FailureKindUnowned) { s.everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix() }
+        }
+        suite(failures = Failures.of(Busy(BusyKind(0x7_0001)), Busy(BusyKind.Queue), End.Lost(LossKind.Other))) { log -> sample(log) }
+            .everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix()
     }
 
     /** Speaks first ("HI" on opening) and loses it when opened with no room: the opening is owed, not dropped. */
@@ -212,7 +216,7 @@ class ContractSuiteCatchesFlawsTest {
                     }
 
                     override fun onEnd(
-                        end: End<*>,
+                        end: Failure,
                         now: Nanos,
                     ) = inner.onEnd(end, now)
                 }
@@ -269,7 +273,7 @@ class ContractSuiteCatchesFlawsTest {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = inner.onEnd(end, now)
     }
@@ -292,7 +296,7 @@ class ContractSuiteCatchesFlawsTest {
                     ): Next = Next.Idle
 
                     override fun onEnd(
-                        end: End<*>,
+                        end: Failure,
                         now: Nanos,
                     ) {}
                 },
@@ -375,7 +379,7 @@ class ContractSuiteCatchesFlawsTest {
         ): Next = if (seen.length in from until until) Next.Reoffer else Next.Idle
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) {}
     }

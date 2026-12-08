@@ -6,7 +6,7 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.testkit.EventLog
 import kotlin.test.Test
@@ -25,13 +25,13 @@ class ServerTest {
         rig.h.feed("GET /a HTTP/1.1\r\nHost: h\r\n\r\n")
         assertEquals(
             "request 0 GET /a HTTP/1.1 [host=h] Framing.None;message();" +
-                "content 0 End.ByPeer.Finished(Complete, PeerReason.None, trailers=0) trailers=;",
+                "content 0 Failure/End/ByPeer/PeerFinished trailers=;",
             rig.log.transcript(),
         )
         assertEquals(Answered.Taken, rig.server.respond(rig.requests.exchanges[0], ok, ScriptedContent(listOf("hi"))))
         rig.h.flush()
         assertEquals("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi", rig.h.written())
-        assertEquals("exchange 0 End.ByUs.Finished;", rig.requests.ended.toString())
+        assertEquals("exchange 0 Failure/End/ByUs/WeFinished;", rig.requests.ended.toString())
         rig.h.feed("GET /b HTTP/1.1\r\nHost: h\r\n\r\n")
         rig.server.respond(rig.requests.exchanges[1], responseHead(Status.NoContent), ResponseContent.None)
         rig.h.flush()
@@ -118,7 +118,7 @@ class ServerTest {
         assertEquals("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 0\r\n\r\n|Finished|", hexToText(rig.h.writtenHex()))
         rig.h.finish()
         assertTrue(
-            rig.log.transcript().endsWith(";end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));"),
+            rig.log.transcript().endsWith(";end(Failure/End/ByPeer/PeerFinished);"),
             rig.log.transcript(),
         )
     }
@@ -150,16 +150,16 @@ class ServerTest {
                 "POST /a HTTP/1.1\r\nHost: h\r\nContent-Length: 5\r\n\r\nhello" +
                     "POST /b HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nWiki\r\n5;x=1\r\npedia\r\n0\r\nX-Sum: 9\r\n\r\n",
             )
-        assertTrue(out.contains("message(68656c6c6f);content 0 End.ByPeer.Finished(Complete"), out)
+        assertTrue(out.contains("message(68656c6c6f);content 0 Failure/End/ByPeer/PeerFinished"), out)
         assertTrue(
             out.contains(
-                "message(57696b697065646961);content 1 End.ByPeer.Finished(Complete, PeerReason.None, trailers=1) trailers=[x-sum=9]",
+                "message(57696b697065646961);content 1 Failure/End/ByPeer/PeerFinished trailers=[x-sum=9]",
             ),
             out,
         )
         assertTrue(
             out.contains(
-                "end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));\nexchanges: exchange 0 End.ByUs.Finished;exchange 1 End.ByUs.Finished;",
+                "end(Failure/End/ByPeer/PeerFinished);\nexchanges: exchange 0 Failure/End/ByUs/WeFinished;exchange 1 Failure/End/ByUs/WeFinished;",
             ),
             out,
         )
@@ -187,7 +187,7 @@ class ServerTest {
             "HTTP/1.1 413 Content Too Large\r\ncontent-length: 0\r\nconnection: close\r\n\r\n|Finished|",
             hexToText(rig.h.writtenHex()),
         )
-        assertTrue(rig.log.transcript().contains("content 0 End.ByUs.Finished"), rig.log.transcript())
+        assertTrue(rig.log.transcript().contains("content 0 Failure/End/ByUs/WeFinished"), rig.log.transcript())
     }
 
     @Test
@@ -223,7 +223,7 @@ class ServerTest {
         rig.h.feed("frame")
         assertEquals("above opened;", log.transcript().substringBefore("partial"))
         assertTrue(log.transcript().contains("partial(6672616d65)"), log.transcript())
-        assertEquals("exchange 0 End.ByUs.Finished;", rig.requests.ended.toString())
+        assertEquals("exchange 0 Failure/End/ByUs/WeFinished;", rig.requests.ended.toString())
     }
 
     @Test
@@ -288,7 +288,7 @@ class ServerTest {
         }
         rig.h.lose()
         assertEquals(Answered.Closed, rig.server.respond(rig.requests.exchanges[1], ok, ScriptedContent(listOf("hi"))))
-        assertIs<End.Failed.Link.Lost>(rig.requests.ends.last())
+        assertIs<End.Lost>(rig.requests.ends.last())
     }
 
     @Test
@@ -365,18 +365,18 @@ class ServerTest {
     @Test
     fun thePeerFinishingInsideARequestIsATruncationWithCountsAndAborts() {
         for ((bytes, expect) in listOf(
-            "GET / HT" to "End.Failed.Protocol.Truncated(frame=${H1Frame.Head.id}, expected=9, received=8)",
+            "GET / HT" to "${End.Truncated(H1Frame.Head, 9, 8)}",
             "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 10\r\n\r\nabc" to
-                "End.Failed.Protocol.Truncated(frame=${H1Frame.Content.id}, expected=58, received=51)",
+                "${End.Truncated(H1Frame.Content, 58, 51)}",
             "POST / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab" to
-                "End.Failed.Protocol.Truncated(frame=${H1Frame.Chunked.id}, expected=62, received=61)",
+                "${End.Truncated(H1Frame.Chunked, 62, 61)}",
         )) {
             val out = runServerCase(bytes, intArrayOf(bytes.length), answer = { _, _, _ -> })
             assertTrue(out.contains("end($expect);\n"), "$bytes\n$out")
         }
         val extraLine = "GET / HTTP/1.1\r\nHost: h\r\n\r\n\r\n"
         val blank = runServerCase(extraLine, intArrayOf(extraLine.length))
-        assertTrue(blank.contains("end(End.ByPeer.Finished(kotlin.Unit, PeerReason.None, trailers=0));\n"), blank)
+        assertTrue(blank.contains("end(Failure/End/ByPeer/PeerFinished);\n"), blank)
     }
 
     @Test
@@ -389,7 +389,7 @@ class ServerTest {
                 "POST / HTTP/1.0\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nokHEADa/ HTTP/1.0\r\n\r\n",
                 answer = fuzzAnswer(1),
             )
-        assertTrue(out.contains("end(End.ByPeer.Finished(kotlin.Unit"), out)
+        assertTrue(out.contains("end(Failure/End/ByPeer/PeerFinished"), out)
     }
 
     @Test
@@ -402,7 +402,7 @@ class ServerTest {
                 "PUT / HTTP/1.1\r\nHost: h\r\nTransfer-Encoding: chunked\r\nExpect: 100-continue\r\n\r\nzz\r\n",
                 answer = fuzzAnswer(0),
             )
-        assertTrue(out.contains("content 0 End.ByUs.Finished"), out)
+        assertTrue(out.contains("content 0 Failure/End/ByUs/WeFinished"), out)
         assertTrue(out.contains("connection: close"), out)
     }
 }

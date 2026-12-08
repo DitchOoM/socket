@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicLongArray
@@ -185,7 +186,7 @@ internal class InFlightTable(
      * The session ended for good: no place is reserved again, every place still held is freed and its op's `ended`
      * runs (unless abandoned), and the inbox is emptied. Lane only, once.
      */
-    fun sweep(end: End<*>) {
+    fun sweep(end: Failure) {
         sealed.store(SEALED)
         pause.at(Interleave.SWEEP_SEALED)
         for (i in 0 until size) {
@@ -221,7 +222,7 @@ internal class InFlightTable(
 
         override fun settled(outcome: Outcome) = Unit
 
-        override fun ended(end: End<*>) = Unit
+        override fun ended(end: Failure) = Unit
     }
 
     companion object {

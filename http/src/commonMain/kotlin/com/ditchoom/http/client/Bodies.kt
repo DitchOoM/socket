@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.utf8Size
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.HttpFailure
 
 /**
  * Turns a response's content into a [T]. Chosen per type when the API is processed (never looked up at run time) and
@@ -15,7 +14,7 @@ public fun interface BodyDecoder<out T : Any> {
     /**
      * [content], position to limit, is the whole content, borrowed for this call only: answer a value that does not
      * refer to it, in buffers from [buffers] (the client's) when it needs any. A throw is the call's
-     * `HttpFailure.Rejected.Undecodable`.
+     * [com.ditchoom.http.Undecodable].
      */
     public fun decode(
         content: ReadBuffer,
@@ -96,13 +95,3 @@ public object Bodies {
         override fun toString(): String = "Bodies.text($contentType)"
     }
 }
-
-/**
- * Decodes this failure's body with [decoder], in buffers from [buffers] when it needs any: an API's own error type, read
- * only when the caller asks. [content] is not consumed, so it can be read again.
- */
-@ExperimentalHttpApi
-public fun <E : Any> HttpFailure.Answered.body(
-    decoder: BodyDecoder<E>,
-    buffers: BufferFactory,
-): E = decoder.decode(content.slice(), buffers)

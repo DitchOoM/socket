@@ -1,11 +1,11 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.http.HttpFailure
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.FailureKind
-import com.ditchoom.sansio.PeerReason
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.http.NotProcessed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -19,42 +19,38 @@ import kotlin.test.assertSame
 /** A dial that ends before any link is the call's answer with the dial's end kept, not "not processed". */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DialFailureTest {
+    /** A transport's own dial failures, as a transport declares them. */
+    private object Unreachable : Unavailable
+
+    private object Untrusted : Rejected
+
     private suspend fun TestScope.failureOf(
-        end: End<*>,
+        end: Failure,
         dials: (Int) -> Unit = {},
-    ): HttpFailure {
+    ): Failure {
         val o = Origin()
         val call = async { o.get("/a") }
         runCurrent()
         o.net.refuse(end)
-        val failed = assertIs<CallResult.Failed<HttpFailure>>(call.await())
+        val failed = call.await().failure()
         dials(o.net.dials)
-        return failed.failure
+        return failed
     }
 
     @Test
-    fun aRefusedDialIsNotConnectedAndKeepsItsEnd() =
-        runTest {
-            val refused = End.Failed.Link.Unreachable(EndDetail.None)
-            val failure = assertIs<HttpFailure.Unavailable.NotConnected>(failureOf(refused))
-            assertSame(refused, failure.end)
-            assertEquals(FailureKind.Unreachable, failure.kind)
-        }
+    fun aRefusedDialIsTheTransportsOwnFailure() = runTest { assertSame<Failure>(Unreachable, failureOf(Unreachable)) }
 
     @Test
     fun anUntrustedCertificateIsRejectedAndNotRetried() =
         runTest {
-            val untrusted = End.Failed.Link.Other(FailureKind.Untrusted, EndDetail.None)
             var dials = -1
-            val failure = assertIs<HttpFailure.Rejected.Untrusted>(failureOf(untrusted) { dials = it })
-            assertSame(untrusted, failure.end)
+            assertSame<Failure>(Untrusted, failureOf(Untrusted) { dials = it })
             assertEquals(1, dials)
         }
 
     @Test
     fun aPeerThatEndedBeforeTheRequestIsStillNotProcessed() =
         runTest {
-            val failure = failureOf(End.ByPeer.Reset(Unit, PeerReason.None))
-            assertIs<HttpFailure.Unavailable.NotProcessed>(failure)
+            assertIs<NotProcessed>(failureOf(End.PeerReset(EndCode.None)))
         }
 }

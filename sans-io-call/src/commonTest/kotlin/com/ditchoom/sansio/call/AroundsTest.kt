@@ -1,6 +1,7 @@
 package com.ditchoom.sansio.call
 
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -11,10 +12,10 @@ class AroundsTest {
         private val name: String,
         private val log: StringBuilder,
     ) : Around {
-        override suspend fun <R, F : Any> around(
+        override suspend fun <R> around(
             call: CallInfo,
-            attempt: Attempt<R, F>,
-        ): CallResult<R, F> {
+            attempt: Attempt<R>,
+        ): CallResult<R> {
             log.append("$name>")
             val r = attempt.run()
             log.append("<$name")
@@ -22,19 +23,19 @@ class AroundsTest {
         }
     }
 
-    /** Answers its protocol's own refusal without running the rest. */
+    /** Refuses without running the rest. */
     private object Breaker : Around {
-        override suspend fun <R, F : Any> around(
+        override suspend fun <R> around(
             call: CallInfo,
-            attempt: Attempt<R, F>,
-        ): CallResult<R, F> = CallResult.failed(attempt.failure(FailureKind.Busy))
+            attempt: Attempt<R>,
+        ): CallResult<R> = CallResult.failed(Busy(BusyKind.Queue))
     }
 
     private val call = EchoCall(CallId(1), ReplaySafety.Safe)
 
     @Test
     fun noInterceptorIsTheAttemptItself() {
-        assertSame<Attempt<*, *>>(call, Arounds.None.wrap(call, call))
+        assertSame<Attempt<*>>(call, Arounds.None.wrap(call, call))
     }
 
     @Test
@@ -51,10 +52,10 @@ class AroundsTest {
     }
 
     @Test
-    fun anInterceptorAnswersInTheProtocolsOwnFailureType() {
+    fun anInterceptorThatKnowsNothingOfTheProtocolAnswersAFailureOfItsOwn() {
         val bound = Arounds.of(Breaker).wrap(call, call)
         val failure = Started { bound.run() }.value.fold({ error("ran") }, { it })
-        assertEquals(FailureKind.Busy, (failure as EchoFailure.Refused).kind)
+        assertEquals(BusyKind.Queue, (failure as Busy).what)
         assertEquals(0, call.runs)
     }
 

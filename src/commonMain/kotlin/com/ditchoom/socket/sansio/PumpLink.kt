@@ -4,10 +4,10 @@ package com.ditchoom.socket.sansio
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LinkInfo
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.socket.InternalSocketApi
 
 /**
@@ -41,10 +41,10 @@ interface PumpLink {
     suspend fun finish(to: LinkWrites)
 
     /** The machine reads no more: tells the peer with [code] where the link can (STOP_SENDING). Never suspends. */
-    fun stop(code: ResetCode)
+    fun stop(code: EndCode)
 
     /** The machine tore the stream down with [code]: reset both directions where the link can, else close. */
-    suspend fun abort(code: ResetCode)
+    suspend fun abort(code: EndCode)
 
     /** Releases the link. Called once, last; a read or write still waiting ends. */
     suspend fun close()
@@ -57,7 +57,7 @@ interface LinkReads {
 
     fun finished()
 
-    fun ended(end: End<*>)
+    fun ended(end: End)
 }
 
 /** Where a [PumpLink.write] or [PumpLink.finish] reports. Exactly one call per write. */
@@ -65,5 +65,5 @@ interface LinkReads {
 interface LinkWrites {
     fun written()
 
-    fun ended(end: End<*>)
+    fun ended(end: End)
 }

@@ -18,29 +18,29 @@ abstract fun interface <#A: in kotlin/Any?> com.ditchoom.sansio.call/Tap { // co
     abstract fun see(#A, com.ditchoom.sansio.call/CallInfo) // com.ditchoom.sansio.call/Tap.see|see(1:0;com.ditchoom.sansio.call.CallInfo){}[0]
 }
 
-abstract interface <#A: in kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.sansio.call/SendStream { // com.ditchoom.sansio.call/SendStream|null[0]
+abstract interface <#A: in kotlin/Any?> com.ditchoom.sansio.call/SendStream { // com.ditchoom.sansio.call/SendStream|null[0]
     abstract val state // com.ditchoom.sansio.call/SendStream.state|{}state[0]
-        abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState<#B>> // com.ditchoom.sansio.call/SendStream.state.<get-state>|<get-state>(){}[0]
+        abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState> // com.ditchoom.sansio.call/SendStream.state.<get-state>|<get-state>(){}[0]
 
-    abstract suspend fun finish(com.ditchoom.sansio/Fields): com.ditchoom.sansio.call/Sent<#B> // com.ditchoom.sansio.call/SendStream.finish|finish(com.ditchoom.sansio.Fields){}[0]
-    abstract suspend fun send(#A): com.ditchoom.sansio.call/Sent<#B> // com.ditchoom.sansio.call/SendStream.send|send(1:0){}[0]
+    abstract suspend fun finish(com.ditchoom.sansio/Fields): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.finish|finish(com.ditchoom.sansio.Fields){}[0]
+    abstract suspend fun send(#A): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.sansio.call/SendStream.send|send(1:0){}[0]
 }
 
-abstract interface <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/Attempt { // com.ditchoom.sansio.call/Attempt|null[0]
-    abstract fun failure(com.ditchoom.sansio/FailureKind): #B // com.ditchoom.sansio.call/Attempt.failure|failure(com.ditchoom.sansio.FailureKind){}[0]
-    abstract suspend fun run(): com.ditchoom.sansio.call/CallResult<#A, #B> // com.ditchoom.sansio.call/Attempt.run|run(){}[0]
+abstract interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/Attempt { // com.ditchoom.sansio.call/Attempt|null[0]
+    abstract fun repeat(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/Repeat // com.ditchoom.sansio.call/Attempt.repeat|repeat(com.ditchoom.outcome.Failure){}[0]
+    abstract suspend fun run(): com.ditchoom.sansio.call/CallResult<#A> // com.ditchoom.sansio.call/Attempt.run|run(){}[0]
 }
 
-abstract interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.sansio.call/ReceiveStream { // com.ditchoom.sansio.call/ReceiveStream|null[0]
+abstract interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/ReceiveStream { // com.ditchoom.sansio.call/ReceiveStream|null[0]
     abstract val state // com.ditchoom.sansio.call/ReceiveStream.state|{}state[0]
-        abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState<#B>> // com.ditchoom.sansio.call/ReceiveStream.state.<get-state>|<get-state>(){}[0]
+        abstract fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio.call/StreamState> // com.ditchoom.sansio.call/ReceiveStream.state.<get-state>|<get-state>(){}[0]
 
-    abstract suspend fun <#A1: kotlin/Any?> receive(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.sansio.call/Received<#A1, #B> // com.ditchoom.sansio.call/ReceiveStream.receive|receive(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
-    abstract suspend fun receiveEach(kotlinx.coroutines.flow/FlowCollector<#A>): com.ditchoom.sansio/End<#B> // com.ditchoom.sansio.call/ReceiveStream.receiveEach|receiveEach(kotlinx.coroutines.flow.FlowCollector<1:0>){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> receive(kotlin.coroutines/SuspendFunction1<#A, #A1>): com.ditchoom.outcome/Outcome<#A1> // com.ditchoom.sansio.call/ReceiveStream.receive|receive(kotlin.coroutines.SuspendFunction1<1:0,0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun receiveEach(kotlinx.coroutines.flow/FlowCollector<#A>): com.ditchoom.outcome/End // com.ditchoom.sansio.call/ReceiveStream.receiveEach|receiveEach(kotlinx.coroutines.flow.FlowCollector<1:0>){}[0]
 }
 
 abstract interface com.ditchoom.sansio.call/Around { // com.ditchoom.sansio.call/Around|null[0]
-    abstract suspend fun <#A1: kotlin/Any?, #B1: kotlin/Any> around(com.ditchoom.sansio.call/CallInfo, com.ditchoom.sansio.call/Attempt<#A1, #B1>): com.ditchoom.sansio.call/CallResult<#A1, #B1> // com.ditchoom.sansio.call/Around.around|around(com.ditchoom.sansio.call.CallInfo;com.ditchoom.sansio.call.Attempt<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any>}[0]
+    abstract suspend fun <#A1: kotlin/Any?> around(com.ditchoom.sansio.call/CallInfo, com.ditchoom.sansio.call/Attempt<#A1>): com.ditchoom.sansio.call/CallResult<#A1> // com.ditchoom.sansio.call/Around.around|around(com.ditchoom.sansio.call.CallInfo;com.ditchoom.sansio.call.Attempt<0:0>){0§<kotlin.Any?>}[0]
 }
 
 abstract interface com.ditchoom.sansio.call/CallInfo { // com.ditchoom.sansio.call/CallInfo|null[0]
@@ -52,75 +52,7 @@ abstract interface com.ditchoom.sansio.call/CallInfo { // com.ditchoom.sansio.ca
         abstract fun <get-resume>(): com.ditchoom.sansio.call/Resume // com.ditchoom.sansio.call/CallInfo.resume.<get-resume>|<get-resume>(){}[0]
 }
 
-sealed interface <#A: out kotlin/Any?, #B: out kotlin/Any?> com.ditchoom.sansio.call/Received { // com.ditchoom.sansio.call/Received|null[0]
-    final class <#A1: out kotlin/Any?> Ended : com.ditchoom.sansio.call/Received<kotlin/Nothing, #A1> { // com.ditchoom.sansio.call/Received.Ended|null[0]
-        constructor <init>(com.ditchoom.sansio/End<#A1>) // com.ditchoom.sansio.call/Received.Ended.<init>|<init>(com.ditchoom.sansio.End<1:0>){}[0]
-
-        final val end // com.ditchoom.sansio.call/Received.Ended.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.sansio/End<#A1> // com.ditchoom.sansio.call/Received.Ended.end.<get-end>|<get-end>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.sansio.call/Received.Ended.toString|toString(){}[0]
-    }
-
-    final class <#A1: out kotlin/Any?> Value : com.ditchoom.sansio.call/Received<#A1, kotlin/Nothing> { // com.ditchoom.sansio.call/Received.Value|null[0]
-        constructor <init>(#A1) // com.ditchoom.sansio.call/Received.Value.<init>|<init>(1:0){}[0]
-
-        final val value // com.ditchoom.sansio.call/Received.Value.value|{}value[0]
-            final fun <get-value>(): #A1 // com.ditchoom.sansio.call/Received.Value.value.<get-value>|<get-value>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.sansio.call/Received.Value.toString|toString(){}[0]
-    }
-}
-
-sealed interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/Sent { // com.ditchoom.sansio.call/Sent|null[0]
-    sealed interface <#A1: out kotlin/Any?> NotSent : com.ditchoom.sansio.call/Sent<#A1> { // com.ditchoom.sansio.call/Sent.NotSent|null[0]
-        final class <#A2: out kotlin/Any?> Ended : com.ditchoom.sansio.call/Sent.NotSent<#A2> { // com.ditchoom.sansio.call/Sent.NotSent.Ended|null[0]
-            constructor <init>(com.ditchoom.sansio/End<#A2>) // com.ditchoom.sansio.call/Sent.NotSent.Ended.<init>|<init>(com.ditchoom.sansio.End<1:0>){}[0]
-
-            final val end // com.ditchoom.sansio.call/Sent.NotSent.Ended.end|{}end[0]
-                final fun <get-end>(): com.ditchoom.sansio/End<#A2> // com.ditchoom.sansio.call/Sent.NotSent.Ended.end.<get-end>|<get-end>(){}[0]
-
-            final fun toString(): kotlin/String // com.ditchoom.sansio.call/Sent.NotSent.Ended.toString|toString(){}[0]
-        }
-
-        final class Later : com.ditchoom.sansio.call/Sent.NotSent<kotlin/Nothing> { // com.ditchoom.sansio.call/Sent.NotSent.Later|null[0]
-            constructor <init>(com.ditchoom.sansio/Failure.Unavailable) // com.ditchoom.sansio.call/Sent.NotSent.Later.<init>|<init>(com.ditchoom.sansio.Failure.Unavailable){}[0]
-
-            final val failure // com.ditchoom.sansio.call/Sent.NotSent.Later.failure|{}failure[0]
-                final fun <get-failure>(): com.ditchoom.sansio/Failure.Unavailable // com.ditchoom.sansio.call/Sent.NotSent.Later.failure.<get-failure>|<get-failure>(){}[0]
-
-            final fun toString(): kotlin/String // com.ditchoom.sansio.call/Sent.NotSent.Later.toString|toString(){}[0]
-        }
-
-        final class Never : com.ditchoom.sansio.call/Sent.NotSent<kotlin/Nothing> { // com.ditchoom.sansio.call/Sent.NotSent.Never|null[0]
-            constructor <init>(com.ditchoom.sansio/Failure.Rejected) // com.ditchoom.sansio.call/Sent.NotSent.Never.<init>|<init>(com.ditchoom.sansio.Failure.Rejected){}[0]
-
-            final val failure // com.ditchoom.sansio.call/Sent.NotSent.Never.failure|{}failure[0]
-                final fun <get-failure>(): com.ditchoom.sansio/Failure.Rejected // com.ditchoom.sansio.call/Sent.NotSent.Never.failure.<get-failure>|<get-failure>(){}[0]
-
-            final fun toString(): kotlin/String // com.ditchoom.sansio.call/Sent.NotSent.Never.toString|toString(){}[0]
-        }
-    }
-
-    final object Taken : com.ditchoom.sansio.call/Sent<kotlin/Nothing> { // com.ditchoom.sansio.call/Sent.Taken|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.call/Sent.Taken.toString|toString(){}[0]
-    }
-}
-
-sealed interface <#A: out kotlin/Any?> com.ditchoom.sansio.call/StreamState { // com.ditchoom.sansio.call/StreamState|null[0]
-    final class <#A1: out kotlin/Any?> Ended : com.ditchoom.sansio.call/StreamState<#A1> { // com.ditchoom.sansio.call/StreamState.Ended|null[0]
-        constructor <init>(com.ditchoom.sansio/End<#A1>) // com.ditchoom.sansio.call/StreamState.Ended.<init>|<init>(com.ditchoom.sansio.End<1:0>){}[0]
-
-        final val end // com.ditchoom.sansio.call/StreamState.Ended.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.sansio/End<#A1> // com.ditchoom.sansio.call/StreamState.Ended.end.<get-end>|<get-end>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.sansio.call/StreamState.Ended.toString|toString(){}[0]
-    }
-
-    final object Open : com.ditchoom.sansio.call/StreamState<kotlin/Nothing> { // com.ditchoom.sansio.call/StreamState.Open|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.call/StreamState.Open.toString|toString(){}[0]
-    }
-}
+sealed interface com.ditchoom.sansio.call/CallUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.sansio.call/CallUnavailable|null[0]
 
 sealed interface com.ditchoom.sansio.call/Resume { // com.ditchoom.sansio.call/Resume|null[0]
     final class From : com.ditchoom.sansio.call/Resume { // com.ditchoom.sansio.call/Resume.From|null[0]
@@ -139,18 +71,26 @@ sealed interface com.ditchoom.sansio.call/Resume { // com.ditchoom.sansio.call/R
     }
 }
 
-abstract class com.ditchoom.sansio.call/CallException : kotlin/Exception { // com.ditchoom.sansio.call/CallException|null[0]
-    constructor <init>() // com.ditchoom.sansio.call/CallException.<init>|<init>(){}[0]
+sealed interface com.ditchoom.sansio.call/StreamState { // com.ditchoom.sansio.call/StreamState|null[0]
+    final class Ended : com.ditchoom.sansio.call/StreamState { // com.ditchoom.sansio.call/StreamState.Ended|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.sansio.call/StreamState.Ended.<init>|<init>(com.ditchoom.outcome.End){}[0]
 
-    abstract val failure // com.ditchoom.sansio.call/CallException.failure|{}failure[0]
-        abstract fun <get-failure>(): com.ditchoom.sansio/Failure // com.ditchoom.sansio.call/CallException.failure.<get-failure>|<get-failure>(){}[0]
+        final val end // com.ditchoom.sansio.call/StreamState.Ended.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.sansio.call/StreamState.Ended.end.<get-end>|<get-end>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.call/StreamState.Ended.toString|toString(){}[0]
+    }
+
+    final object Open : com.ditchoom.sansio.call/StreamState { // com.ditchoom.sansio.call/StreamState.Open|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.call/StreamState.Open.toString|toString(){}[0]
+    }
 }
 
 final class com.ditchoom.sansio.call/Arounds { // com.ditchoom.sansio.call/Arounds|null[0]
     final val size // com.ditchoom.sansio.call/Arounds.size|{}size[0]
         final fun <get-size>(): kotlin/Int // com.ditchoom.sansio.call/Arounds.size.<get-size>|<get-size>(){}[0]
 
-    final fun <#A1: kotlin/Any?, #B1: kotlin/Any> wrap(com.ditchoom.sansio.call/CallInfo, com.ditchoom.sansio.call/Attempt<#A1, #B1>): com.ditchoom.sansio.call/Attempt<#A1, #B1> // com.ditchoom.sansio.call/Arounds.wrap|wrap(com.ditchoom.sansio.call.CallInfo;com.ditchoom.sansio.call.Attempt<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any>}[0]
+    final fun <#A1: kotlin/Any?> wrap(com.ditchoom.sansio.call/CallInfo, com.ditchoom.sansio.call/Attempt<#A1>): com.ditchoom.sansio.call/Attempt<#A1> // com.ditchoom.sansio.call/Arounds.wrap|wrap(com.ditchoom.sansio.call.CallInfo;com.ditchoom.sansio.call.Attempt<0:0>){0§<kotlin.Any?>}[0]
     final fun then(com.ditchoom.sansio.call/Around): com.ditchoom.sansio.call/Arounds // com.ditchoom.sansio.call/Arounds.then|then(com.ditchoom.sansio.call.Around){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/Arounds.toString|toString(){}[0]
 
@@ -169,13 +109,11 @@ final class com.ditchoom.sansio.call/CancellationIsNotAFailure : kotlin/IllegalA
         final fun <get-cancellation>(): kotlin.coroutines.cancellation/CancellationException // com.ditchoom.sansio.call/CancellationIsNotAFailure.cancellation.<get-cancellation>|<get-cancellation>(){}[0]
 }
 
-final class com.ditchoom.sansio.call/HandlerFailed : com.ditchoom.sansio/Failure.Rejected { // com.ditchoom.sansio.call/HandlerFailed|null[0]
+final class com.ditchoom.sansio.call/HandlerFailed { // com.ditchoom.sansio.call/HandlerFailed|null[0]
     constructor <init>(kotlin/Throwable) // com.ditchoom.sansio.call/HandlerFailed.<init>|<init>(kotlin.Throwable){}[0]
 
     final val cause // com.ditchoom.sansio.call/HandlerFailed.cause|{}cause[0]
         final fun <get-cause>(): kotlin/Throwable // com.ditchoom.sansio.call/HandlerFailed.cause.<get-cause>|<get-cause>(){}[0]
-    final val kind // com.ditchoom.sansio.call/HandlerFailed.kind|{}kind[0]
-        final fun <get-kind>(): com.ditchoom.sansio/FailureKind // com.ditchoom.sansio.call/HandlerFailed.kind.<get-kind>|<get-kind>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/HandlerFailed.toString|toString(){}[0]
 }
@@ -260,6 +198,24 @@ final value class com.ditchoom.sansio.call/CallId { // com.ditchoom.sansio.call/
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallId.toString|toString(){}[0]
 }
 
+final value class com.ditchoom.sansio.call/Repeat { // com.ditchoom.sansio.call/Repeat|null[0]
+    final val id // com.ditchoom.sansio.call/Repeat.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // com.ditchoom.sansio.call/Repeat.id.<get-id>|<get-id>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.call/Repeat.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.sansio.call/Repeat.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio.call/Repeat.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.sansio.call/Repeat.Companion|null[0]
+        final val Always // com.ditchoom.sansio.call/Repeat.Companion.Always|{}Always[0]
+            final fun <get-Always>(): com.ditchoom.sansio.call/Repeat // com.ditchoom.sansio.call/Repeat.Companion.Always.<get-Always>|<get-Always>(){}[0]
+        final val Never // com.ditchoom.sansio.call/Repeat.Companion.Never|{}Never[0]
+            final fun <get-Never>(): com.ditchoom.sansio.call/Repeat // com.ditchoom.sansio.call/Repeat.Companion.Never.<get-Never>|<get-Never>(){}[0]
+        final val WhenSafe // com.ditchoom.sansio.call/Repeat.Companion.WhenSafe|{}WhenSafe[0]
+            final fun <get-WhenSafe>(): com.ditchoom.sansio.call/Repeat // com.ditchoom.sansio.call/Repeat.Companion.WhenSafe.<get-WhenSafe>|<get-WhenSafe>(){}[0]
+    }
+}
+
 final value class com.ditchoom.sansio.call/ReplaySafety { // com.ditchoom.sansio.call/ReplaySafety|null[0]
     final val id // com.ditchoom.sansio.call/ReplaySafety.id|{}id[0]
         final fun <get-id>(): kotlin/Int // com.ditchoom.sansio.call/ReplaySafety.id.<get-id>|<get-id>(){}[0]
@@ -300,19 +256,11 @@ final value class com.ditchoom.sansio.call/RetrySetting { // com.ditchoom.sansio
     }
 }
 
-sealed class <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/CallResult { // com.ditchoom.sansio.call/CallResult|null[0]
-    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<#B, #A1>): #A1 // com.ditchoom.sansio.call/CallResult.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<1:1,0:0>){0§<kotlin.Any?>}[0]
+sealed class <#A: out kotlin/Any?> com.ditchoom.sansio.call/CallResult { // com.ditchoom.sansio.call/CallResult|null[0]
+    final fun outcome(): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.sansio.call/CallResult.outcome|outcome(){}[0]
+    final inline fun <#A1: kotlin/Any?> fold(kotlin/Function1<#A, #A1>, kotlin/Function1<com.ditchoom.outcome/Failure, #A1>): #A1 // com.ditchoom.sansio.call/CallResult.fold|fold(kotlin.Function1<1:0,0:0>;kotlin.Function1<com.ditchoom.outcome.Failure,0:0>){0§<kotlin.Any?>}[0]
 
-    final class <#A1: out kotlin/Any> Failed : com.ditchoom.sansio.call/CallResult<kotlin/Nothing, #A1> { // com.ditchoom.sansio.call/CallResult.Failed|null[0]
-        final val failure // com.ditchoom.sansio.call/CallResult.Failed.failure|{}failure[0]
-            final fun <get-failure>(): #A1 // com.ditchoom.sansio.call/CallResult.Failed.failure.<get-failure>|<get-failure>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.call/CallResult.Failed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.call/CallResult.Failed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallResult.Failed.toString|toString(){}[0]
-    }
-
-    final class <#A1: out kotlin/Any?> Ok : com.ditchoom.sansio.call/CallResult<#A1, kotlin/Nothing> { // com.ditchoom.sansio.call/CallResult.Ok|null[0]
+    final class <#A1: out kotlin/Any?> Ok : com.ditchoom.sansio.call/CallResult<#A1> { // com.ditchoom.sansio.call/CallResult.Ok|null[0]
         final val value // com.ditchoom.sansio.call/CallResult.Ok.value|{}value[0]
             final fun <get-value>(): #A1 // com.ditchoom.sansio.call/CallResult.Ok.value.<get-value>|<get-value>(){}[0]
 
@@ -321,10 +269,23 @@ sealed class <#A: out kotlin/Any?, #B: out kotlin/Any> com.ditchoom.sansio.call/
         final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallResult.Ok.toString|toString(){}[0]
     }
 
-    final object Companion { // com.ditchoom.sansio.call/CallResult.Companion|null[0]
-        final fun <#A2: kotlin/Any> failed(#A2): com.ditchoom.sansio.call/CallResult<kotlin/Nothing, #A2> // com.ditchoom.sansio.call/CallResult.Companion.failed|failed(0:0){0§<kotlin.Any>}[0]
-        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.sansio.call/CallResult<#A2, kotlin/Nothing> // com.ditchoom.sansio.call/CallResult.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
+    final class Failed : com.ditchoom.sansio.call/CallResult<kotlin/Nothing> { // com.ditchoom.sansio.call/CallResult.Failed|null[0]
+        final val failure // com.ditchoom.sansio.call/CallResult.Failed.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.sansio.call/CallResult.Failed.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio.call/CallResult.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio.call/CallResult.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.call/CallResult.Failed.toString|toString(){}[0]
     }
+
+    final object Companion { // com.ditchoom.sansio.call/CallResult.Companion|null[0]
+        final fun <#A2: kotlin/Any?> ok(#A2): com.ditchoom.sansio.call/CallResult<#A2> // com.ditchoom.sansio.call/CallResult.Companion.ok|ok(0:0){0§<kotlin.Any?>}[0]
+        final fun failed(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/CallResult<kotlin/Nothing> // com.ditchoom.sansio.call/CallResult.Companion.failed|failed(com.ditchoom.outcome.Failure){}[0]
+    }
+}
+
+final object com.ditchoom.sansio.call/RetryBudgetSpent : com.ditchoom.sansio.call/CallUnavailable { // com.ditchoom.sansio.call/RetryBudgetSpent|null[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio.call/RetryBudgetSpent.toString|toString(){}[0]
 }
 
 final fun com.ditchoom.sansio.call/retry(com.ditchoom.sansio.call/RetryPolicy, com.ditchoom.sansio/Clock): com.ditchoom.sansio.call/Around // com.ditchoom.sansio.call/retry|retry(com.ditchoom.sansio.call.RetryPolicy;com.ditchoom.sansio.Clock){}[0]

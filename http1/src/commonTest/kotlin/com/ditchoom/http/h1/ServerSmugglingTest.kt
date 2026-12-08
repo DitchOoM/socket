@@ -131,7 +131,7 @@ class ServerSmugglingTest {
                 "chunk line too long",
                 "${head}Transfer-Encoding: chunked\r\n\r\n1;" + "a".repeat(ChunkedDecoder.MAX_CHUNK_LINE) + "\r\n",
                 "413 Content Too Large",
-                "Overrun(${HttpLimit.ChunkLineBytes}",
+                "Overrun(which=${HttpLimit.ChunkLineBytes}",
                 seen = 1,
                 answer = unanswered,
             ),
@@ -140,21 +140,21 @@ class ServerSmugglingTest {
                 "head too large",
                 "GET / HTTP/1.1\r\nHost: h\r\nX: " + "a".repeat(80) + "\r\n\r\n",
                 "431 Request Header Fields Too Large",
-                "Overrun(${HttpLimit.HeadBytes}",
+                "Overrun(which=${HttpLimit.HeadBytes}",
                 settings = small,
             ),
             Row(
                 "too many fields",
                 "GET / HTTP/1.1\r\nHost: h\r\nA: 1\r\nB: 2\r\nC: 3\r\nD: 4\r\n\r\n",
                 "431 Request Header Fields Too Large",
-                "Overrun(${HttpLimit.FieldCount}",
+                "Overrun(which=${HttpLimit.FieldCount}",
                 settings = small,
             ),
             Row(
                 "request line too long",
                 "GET /" + "a".repeat(80) + " HTTP/1.1\r\nHost: h\r\n\r\n",
                 "414 URI Too Long",
-                "Overrun(${HttpLimit.RequestLineBytes}",
+                "Overrun(which=${HttpLimit.RequestLineBytes}",
                 settings = small,
             ),
             // ── a good request, then smuggled bytes: the good one is answered first, in order ───────────────────────
@@ -195,7 +195,7 @@ class ServerSmugglingTest {
         val bytes = "${head}Transfer-Encoding: chunked\r\n\r\nz\r\n"
         val out = runServerCase(bytes, intArrayOf(bytes.length), answer = unanswered)
         assertTrue(out.contains("written: HTTP/1.1 400 Bad Request\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"), out)
-        assertTrue(out.contains("content 0 End.Failed.Protocol.Violation(InvalidChunkSize"), out)
-        assertTrue(out.contains("exchanges: exchange 0 End.Failed.Protocol.Violation(InvalidChunkSize"), out)
+        assertTrue(out.contains("content 0 Failure/End/Broke/Violated/Http1/Chunk/InvalidChunkSize"), out)
+        assertTrue(out.contains("exchanges: exchange 0 Failure/End/Broke/Violated/Http1/Chunk/InvalidChunkSize"), out)
     }
 }

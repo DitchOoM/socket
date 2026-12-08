@@ -5,23 +5,26 @@ package com.ditchoom.socket.sansio
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.render
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
-import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Put
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Want
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.io.ChunkMemory
@@ -66,25 +69,35 @@ internal class WroteAfterFinished : IllegalStateException()
 
 /**
  * The sans-io contract's Spin rule, broken by `Next.Reoffer`: asked again after a re-offer that read no byte and was
- * handed no mark, with [unread] bytes unread. The detail of the violation the lane ends with. A bug in the machine.
+ * handed no mark, with [unread] bytes unread. The violation the lane ends with. A bug in the machine.
  */
 internal class ReofferSpin(
     val unread: Int,
-) : IllegalStateException(),
-    EndDetail {
-    override fun toString(): String = "ReofferSpin(unread=$unread)"
-}
+) : Spin("SansIo/Spin/ReofferSpin(unread=$unread)")
 
 /**
  * The sans-io contract's Spin rule, broken by `Want.Hold`: held and released [rounds] times in one turn, [unread]
- * bytes still unread. The detail of the violation the lane ends with. A bug in the machine.
+ * bytes still unread. The violation the lane ends with. A bug in the machine.
  */
 internal class HoldSpin(
     val rounds: Int,
     val unread: Int,
-) : IllegalStateException(),
-    EndDetail {
-    override fun toString(): String = "HoldSpin(rounds=$rounds, unread=$unread)"
+) : Spin("SansIo/Spin/HoldSpin(rounds=$rounds, unread=$unread)")
+
+/** A machine of ours broke the sans-io contract's Spin rule: the link ends as after a violation, so nothing redials it. */
+internal sealed class Spin(
+    override val path: String,
+) : End.Violated {
+    override val code: WireCode get() = NoWireCode
+    override val spec: SpecRef get() = SpecRef("sans-io contract, Spin")
+    override val at: FrameKind get() = FrameKind.None
+    override val evidence: Evidence get() = Evidence.None
+
+    override fun toString(): String = render()
+
+    private companion object {
+        val NoWireCode = RawCode(0)
+    }
 }
 
 /**
@@ -121,11 +134,11 @@ internal class PumpLane(
         private set
 
     /** Meaningful once [phase] is not [LanePhase.Open]. */
-    lateinit var end: End<*>
+    lateinit var end: End
         private set
 
     /** The code the machine aborted with; meaningful once [phase] is [LanePhase.Aborted]. */
-    var abortCode: ResetCode = ResetCode(0)
+    var abortCode: EndCode = EndCode.None
         private set
 
     /** The time the machine last asked to be called at, or [NEVER]. */
@@ -274,7 +287,7 @@ internal class PumpLane(
             val unread = tail - head
             val needed = maxOf(atLeast, unread + 1).toLong()
             if (needed > bounds.maxMessageBytes) {
-                endWith(End.Failed.Bound.Overrun(Limit.MessageBytes, bounds.maxMessageBytes), now)
+                endWith(End.Overrun(Limit.MessageBytes, bounds.maxMessageBytes), now)
                 return Grant.No
             }
             val next =
@@ -382,7 +395,7 @@ internal class PumpLane(
         }
     }
 
-    private fun stopReading(code: ResetCode) {
+    private fun stopReading(code: EndCode) {
         input = Input.Stopped
         head = tail
         link.stop(code)
@@ -405,7 +418,7 @@ internal class PumpLane(
             },
             { code ->
                 abortCode = code
-                endWith(End.ByUs.Reset(code), now, LanePhase.Aborted)
+                endWith(End.WeReset(code), now, LanePhase.Aborted)
             },
         )
         if (phase == LanePhase.Open) bothFinished(now)
@@ -413,18 +426,18 @@ internal class PumpLane(
 
     /** The machine broke the Spin rule: end the lane with a violation naming it, and reset the link. */
     private fun spun(
-        rule: EndDetail,
+        rule: Spin,
         now: Nanos,
-    ) = endWith(End.Failed.Protocol.Violation(Unit, rule), now, LanePhase.Aborted)
+    ) = endWith(rule, now, LanePhase.Aborted)
 
     private fun bothFinished(now: Nanos) {
         if ((input == Input.FinishOffered || input == Input.StoppedPeerDone) && ours == Ours.Finished) {
-            endWith(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty), now)
+            endWith(End.PeerFinished, now)
         }
     }
 
     private fun endWith(
-        how: End<*>,
+        how: End,
         now: Nanos,
         phase: LanePhase = LanePhase.Ended,
     ) {
@@ -436,7 +449,7 @@ internal class PumpLane(
 
     /** The link ended on its own with [how] (cancelled, or an end the driver found): ends the machine once. */
     fun linkEnded(
-        how: End<*>,
+        how: End,
         now: Nanos,
     ) = endWith(how, now)
 
@@ -581,7 +594,7 @@ internal class PumpLane(
     class ReadResult : LinkReads {
         var kind: Outcome = Outcome.Bytes
         var count = 0
-        lateinit var end: End<*>
+        lateinit var end: End
 
         override fun bytes(count: Int) {
             this.count = count
@@ -592,7 +605,7 @@ internal class PumpLane(
             kind = Outcome.Finished
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: End) {
             this.end = end
             kind = Outcome.Ended
         }
@@ -601,13 +614,13 @@ internal class PumpLane(
     /** What a write reported. Written by the writing coroutine, read by the lane after [WRITTEN] is posted. */
     class WriteResult : LinkWrites {
         var kind: Outcome = Outcome.Bytes
-        lateinit var end: End<*>
+        lateinit var end: End
 
         override fun written() {
             kind = Outcome.Bytes
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: End) {
             this.end = end
             kind = Outcome.Ended
         }

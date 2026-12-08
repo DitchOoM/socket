@@ -1,18 +1,20 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Unavailable
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * A session's reconnect plan: [ReconnectDecide] answers when to dial again after each end, and a budget bounds the
- * dials: more than [dials] within [per] ends the session with `End.Failed.Bound.Other(RetryBudgetExhausted)`, its
- * detail a [BudgetSpent]. Pure values on the transport's clock; built from [with] or [Never] with `with…` functions.
+ * dials: more than [dials] within [per] ends the session with [BudgetSpent]. Pure values on the transport's clock; built from [with] or [Never] with `with…` functions.
  */
 @ExperimentalSansIoApi
 @MustUseReturnValues
-public class Reconnect<in C> private constructor(
-    private val decider: ReconnectDecide<C>,
+public class Reconnect private constructor(
+    private val decider: ReconnectDecide,
     /** At most this many dials within [per]. */
     public val dials: Int,
     public val per: Duration,
@@ -20,7 +22,7 @@ public class Reconnect<in C> private constructor(
     public val stableAfter: Duration,
 ) {
     internal fun decide(
-        end: End<C>,
+        end: Failure,
         attempt: Int,
         now: Nanos,
     ): ReconnectDecision = decider.decide(end, attempt, now)
@@ -33,13 +35,13 @@ public class Reconnect<in C> private constructor(
     public fun withBudget(
         dials: Int,
         per: Duration,
-    ): Reconnect<C> {
+    ): Reconnect {
         if (dials < 1 || !per.isPositive()) throw BudgetOutOfRange(dials, per)
         return Reconnect(decider, dials, per, stableAfter)
     }
 
     /** This plan, counting ends in a row afresh after a link that stayed up [time]. */
-    public fun withStableAfter(time: Duration): Reconnect<C> = Reconnect(decider, dials, per, time)
+    public fun withStableAfter(time: Duration): Reconnect = Reconnect(decider, dials, per, time)
 
     override fun toString(): String = "Reconnect($decider, $dials dials per $per, stable after $stableAfter)"
 
@@ -49,20 +51,20 @@ public class Reconnect<in C> private constructor(
         private val DefaultStable: Duration = 10.seconds
 
         /** [decide] with the default budget (30 dials a minute) and a link stable after 10 s. */
-        public fun <C> with(decide: ReconnectDecide<C>): Reconnect<C> = Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable)
+        public fun with(decide: ReconnectDecide): Reconnect = Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable)
 
-        /** Never dials again: the first end is the session's. Fits a session of any code type. */
-        public val Never: Reconnect<Any?> = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
+        /** Never dials again: the first end is the session's. */
+        public val Never: Reconnect = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
 
         /**
-         * The generic default: gives up on a protocol violation and on our own orderly end; otherwise dials again after
+         * The generic default: gives up on a protocol violation, a truncated frame and our own orderly end; otherwise dials again after
          * 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
-         * Each protocol ships its own default over its spec codes. Fits a session of any code type.
+         * Each protocol ships its own default over its spec codes.
          */
-        public val Exponential: ReconnectDecide<Any?> = ExponentialBackoff
+        public val Exponential: ReconnectDecide = ExponentialBackoff
 
-        /** [Exponential] with the default budget. Fits a session of any code type. */
-        public val Default: Reconnect<Any?> = with(Exponential)
+        /** [Exponential] with the default budget. */
+        public val Default: Reconnect = with(Exponential)
     }
 }
 
@@ -73,28 +75,32 @@ public class BudgetOutOfRange(
     public val per: Duration,
 ) : IllegalArgumentException()
 
-/** Why a session ended `RetryBudgetExhausted`: [last] ended the link, and one more dial would pass [dials] per [per]. */
+/** What sans-io itself answers when a session may work later. Sealed: one leaf so far. */
+@ExperimentalSansIoApi
+public sealed interface SessionUnavailable : Unavailable
+
+/** A session's dials are spent: [last] was why the link was over, and one more dial would pass [dials] per [per]. */
 @ExperimentalSansIoApi
 public class BudgetSpent(
-    public val last: End<*>,
+    public val last: Failure,
     public val dials: Int,
     public val per: Duration,
-) : EndDetail {
-    override fun toString(): String = "BudgetSpent($dials dials per $per, last $last)"
+) : SessionUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Session/BudgetSpent(dials=$dials, per=$per, last=$last)"
 }
 
-private object ExponentialBackoff : ReconnectDecide<Any?> {
+private object ExponentialBackoff : ReconnectDecide {
     private val First = 250.milliseconds.inWholeNanoseconds
     private val Cap = 30.seconds.inWholeNanoseconds
     private const val MAX_DOUBLINGS = 7
 
     override fun decide(
-        end: End<Any?>,
+        end: Failure,
         attempt: Int,
         now: Nanos,
     ): ReconnectDecision =
         when (end) {
-            is End.Failed.Protocol, End.ByUs.Finished -> ReconnectDecision.GiveUp
+            is End.Violated, is End.Truncated, End.WeFinished -> ReconnectDecision.GiveUp
             else -> {
                 val full = minOf(Cap, First shl (attempt - 1).coerceIn(0, MAX_DOUBLINGS))
                 val half = full / 2

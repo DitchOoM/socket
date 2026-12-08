@@ -5,6 +5,7 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Method
 import com.ditchoom.http.checkField
+import com.ditchoom.outcome.EvidenceBudget
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.FieldsWriter
 import com.ditchoom.sansio.Transport
@@ -40,7 +41,7 @@ public annotation class HttpBindingApi
  *
  * A value: [around] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
  * connections are pumped on [HttpSettings.dispatcher]. [close] ends every connection; a call after it fails
- * `HttpFailure.Closed.Ended`.
+ * [End.WeClosed], and an error body not yet read is released.
  */
 @ExperimentalHttpApi
 public class Http internal constructor(
@@ -51,7 +52,7 @@ public class Http internal constructor(
     internal val arounds: Arounds = if (layers.isEmpty()) Arounds.None else Arounds.of(layers[0], *layers.drop(1).toTypedArray())
     private val spare = AtomicReference(emptyArray<Exchange>())
 
-    /** Where every buffer of this client comes from: what an error body's `body(decoder, buffers)` decodes into. */
+    /** Where every buffer of this client comes from: what an error body's [body] decodes into. */
     public val buffers: BufferFactory get() = core.buffers
 
     /** The transport's clock, the one `retry` should wait on. */
@@ -67,6 +68,7 @@ public class Http internal constructor(
     public fun close() {
         core.pool.close()
         core.scope.cancel()
+        core.evidence.close()
     }
 
     /** Begins a call of [route]: a pooled exchange the generated method fills, then [Exchange.receive]s. */
@@ -108,6 +110,9 @@ internal class HttpCore(
     val scope = CoroutineScope(SupervisorJob() + settings.dispatcher)
     val pool = Pool(transport, settings, scope, pause)
     val ids = AtomicLong(0)
+
+    /** What error bodies are kept in: the client's, not a connection's, so a body outlives the connection it closed. */
+    val evidence = EvidenceBudget(settings.evidence)
 }
 
 /**

@@ -65,7 +65,7 @@ class ClientFuzzTest {
             val k = 1 + random.nextInt(size)
             if (k < size) assertEquals(whole, runCase(case, intArrayOf(k, size)), "cut at $k: $response")
             assertEquals(whole, runCase(case, IntArray(size) { it + 1 }), "byte by byte: $response")
-            if (whole.contains("exchange Finished")) finished++
+            if (whole.contains("exchange PeerFinished")) finished++
         }
         check(finished > ROUNDS / 10) { "only $finished of $ROUNDS mutated exchanges finished: the corpus no longer exercises acceptance" }
     }

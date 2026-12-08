@@ -6,150 +6,147 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:http2>
-final enum class com.ditchoom.http.h2/H2Rule : com.ditchoom.sansio/EndDetail, kotlin/Enum<com.ditchoom.http.h2/H2Rule> { // com.ditchoom.http.h2/H2Rule|null[0]
-    enum entry ContentLength // com.ditchoom.http.h2/H2Rule.ContentLength|null[0]
-    enum entry ExpectedContinuation // com.ditchoom.http.h2/H2Rule.ExpectedContinuation|null[0]
-    enum entry FieldSectionTooLarge // com.ditchoom.http.h2/H2Rule.FieldSectionTooLarge|null[0]
-    enum entry FrameSizeForType // com.ditchoom.http.h2/H2Rule.FrameSizeForType|null[0]
-    enum entry FrameTooLarge // com.ditchoom.http.h2/H2Rule.FrameTooLarge|null[0]
-    enum entry HeaderBlockTooLarge // com.ditchoom.http.h2/H2Rule.HeaderBlockTooLarge|null[0]
-    enum entry HpackHuffman // com.ditchoom.http.h2/H2Rule.HpackHuffman|null[0]
-    enum entry HpackIndex // com.ditchoom.http.h2/H2Rule.HpackIndex|null[0]
-    enum entry HpackTableSize // com.ditchoom.http.h2/H2Rule.HpackTableSize|null[0]
-    enum entry HpackTruncated // com.ditchoom.http.h2/H2Rule.HpackTruncated|null[0]
-    enum entry IdleStream // com.ditchoom.http.h2/H2Rule.IdleStream|null[0]
-    enum entry MalformedFields // com.ditchoom.http.h2/H2Rule.MalformedFields|null[0]
-    enum entry MalformedStatus // com.ditchoom.http.h2/H2Rule.MalformedStatus|null[0]
-    enum entry PaddingTooLong // com.ditchoom.http.h2/H2Rule.PaddingTooLong|null[0]
-    enum entry PrefaceNotSettings // com.ditchoom.http.h2/H2Rule.PrefaceNotSettings|null[0]
-    enum entry PushDisabled // com.ditchoom.http.h2/H2Rule.PushDisabled|null[0]
-    enum entry SettingValue // com.ditchoom.http.h2/H2Rule.SettingValue|null[0]
-    enum entry SettingsAckWithPayload // com.ditchoom.http.h2/H2Rule.SettingsAckWithPayload|null[0]
-    enum entry UnexpectedData // com.ditchoom.http.h2/H2Rule.UnexpectedData|null[0]
-    enum entry UnexpectedHeaders // com.ditchoom.http.h2/H2Rule.UnexpectedHeaders|null[0]
-    enum entry WindowExceeded // com.ditchoom.http.h2/H2Rule.WindowExceeded|null[0]
-    enum entry WindowOverflow // com.ditchoom.http.h2/H2Rule.WindowOverflow|null[0]
-    enum entry WrongStreamZero // com.ditchoom.http.h2/H2Rule.WrongStreamZero|null[0]
-    enum entry ZeroWindowIncrement // com.ditchoom.http.h2/H2Rule.ZeroWindowIncrement|null[0]
+sealed interface com.ditchoom.http.h2/H2Code : com.ditchoom.outcome/WireCode { // com.ditchoom.http.h2/H2Code|null[0]
+    abstract val wire // com.ditchoom.http.h2/H2Code.wire|{}wire[0]
+        abstract fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.wire.<get-wire>|<get-wire>(){}[0]
 
-    final val entries // com.ditchoom.http.h2/H2Rule.entries|#static{}entries[0]
-        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h2/H2Rule> // com.ditchoom.http.h2/H2Rule.entries.<get-entries>|<get-entries>#static(){}[0]
+    final class Unknown : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.Unknown|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http.h2/H2Code.Unknown.<init>|<init>(kotlin.Long){}[0]
 
-    final fun valueOf(kotlin/String): com.ditchoom.http.h2/H2Rule // com.ditchoom.http.h2/H2Rule.valueOf|valueOf#static(kotlin.String){}[0]
-    final fun values(): kotlin/Array<com.ditchoom.http.h2/H2Rule> // com.ditchoom.http.h2/H2Rule.values|values#static(){}[0]
-}
+        final val name // com.ditchoom.http.h2/H2Code.Unknown.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.Unknown.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.Unknown.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.Unknown.wire.<get-wire>|<get-wire>(){}[0]
 
-sealed interface com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code|null[0]
-    abstract val raw // com.ditchoom.http.h2/H2Code.raw|{}raw[0]
-        abstract fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.raw.<get-raw>|<get-raw>(){}[0]
-
-    final class Unrecognized : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.Unrecognized|null[0]
-        constructor <init>(kotlin/Long) // com.ditchoom.http.h2/H2Code.Unrecognized.<init>|<init>(kotlin.Long){}[0]
-
-        final val raw // com.ditchoom.http.h2/H2Code.Unrecognized.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.Unrecognized.raw.<get-raw>|<get-raw>(){}[0]
-
-        final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.Unrecognized.toString|toString(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.Unknown.toString|toString(){}[0]
     }
 
     final object Cancel : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.Cancel|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.Cancel.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.Cancel.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.Cancel.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.Cancel.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.Cancel.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.Cancel.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.Cancel.toString|toString(){}[0]
     }
 
-    final object Companion { // com.ditchoom.http.h2/H2Code.Companion|null[0]
-        final fun of(kotlin/Long): com.ditchoom.http.h2/H2Code // com.ditchoom.http.h2/H2Code.Companion.of|of(kotlin.Long){}[0]
+    final object Companion : com.ditchoom.outcome/CodeDecoder { // com.ditchoom.http.h2/H2Code.Companion|null[0]
+        final fun decode(kotlin/Long): com.ditchoom.http.h2/H2Code // com.ditchoom.http.h2/H2Code.Companion.decode|decode(kotlin.Long){}[0]
     }
 
     final object CompressionError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.CompressionError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.CompressionError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.CompressionError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.CompressionError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.CompressionError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.CompressionError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.CompressionError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.CompressionError.toString|toString(){}[0]
     }
 
     final object ConnectError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.ConnectError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.ConnectError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.ConnectError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.ConnectError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.ConnectError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.ConnectError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.ConnectError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.ConnectError.toString|toString(){}[0]
     }
 
     final object EnhanceYourCalm : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.EnhanceYourCalm|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.EnhanceYourCalm.toString|toString(){}[0]
     }
 
     final object FlowControlError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.FlowControlError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.FlowControlError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.FlowControlError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.FlowControlError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.FlowControlError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.FlowControlError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.FlowControlError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.FlowControlError.toString|toString(){}[0]
     }
 
     final object FrameSizeError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.FrameSizeError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.FrameSizeError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.FrameSizeError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.FrameSizeError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.FrameSizeError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.FrameSizeError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.FrameSizeError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.FrameSizeError.toString|toString(){}[0]
     }
 
     final object Http11Required : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.Http11Required|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.Http11Required.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.Http11Required.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.Http11Required.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.Http11Required.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.Http11Required.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.Http11Required.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.Http11Required.toString|toString(){}[0]
     }
 
     final object InadequateSecurity : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.InadequateSecurity|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.InadequateSecurity.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.InadequateSecurity.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.InadequateSecurity.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.InadequateSecurity.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.InadequateSecurity.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.InadequateSecurity.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.InadequateSecurity.toString|toString(){}[0]
     }
 
     final object InternalError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.InternalError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.InternalError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.InternalError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.InternalError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.InternalError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.InternalError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.InternalError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.InternalError.toString|toString(){}[0]
     }
 
     final object NoError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.NoError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.NoError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.NoError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.NoError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.NoError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.NoError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.NoError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.NoError.toString|toString(){}[0]
     }
 
     final object ProtocolError : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.ProtocolError|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.ProtocolError.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.ProtocolError.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.ProtocolError.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.ProtocolError.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.ProtocolError.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.ProtocolError.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.ProtocolError.toString|toString(){}[0]
     }
 
     final object RefusedStream : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.RefusedStream|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.RefusedStream.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.RefusedStream.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.RefusedStream.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.RefusedStream.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.RefusedStream.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.RefusedStream.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.RefusedStream.toString|toString(){}[0]
     }
 
     final object SettingsTimeout : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.SettingsTimeout|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.SettingsTimeout.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.SettingsTimeout.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.SettingsTimeout.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.SettingsTimeout.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.SettingsTimeout.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.SettingsTimeout.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.SettingsTimeout.toString|toString(){}[0]
     }
 
     final object StreamClosed : com.ditchoom.http.h2/H2Code { // com.ditchoom.http.h2/H2Code.StreamClosed|null[0]
-        final val raw // com.ditchoom.http.h2/H2Code.StreamClosed.raw|{}raw[0]
-            final fun <get-raw>(): kotlin/Long // com.ditchoom.http.h2/H2Code.StreamClosed.raw.<get-raw>|<get-raw>(){}[0]
+        final val name // com.ditchoom.http.h2/H2Code.StreamClosed.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.http.h2/H2Code.StreamClosed.name.<get-name>|<get-name>(){}[0]
+        final val wire // com.ditchoom.http.h2/H2Code.StreamClosed.wire|{}wire[0]
+            final fun <get-wire>(): kotlin/Long // com.ditchoom.http.h2/H2Code.StreamClosed.wire.<get-wire>|<get-wire>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Code.StreamClosed.toString|toString(){}[0]
     }
@@ -176,12 +173,12 @@ final class com.ditchoom.http.h2/H2Client : com.ditchoom.sansio/Machine, com.dit
     final fun cancel(com.ditchoom.http.h2/H2Stream) // com.ditchoom.http.h2/H2Client.cancel|cancel(com.ditchoom.http.h2.H2Stream){}[0]
     final fun close() // com.ditchoom.http.h2/H2Client.close|close(){}[0]
     final fun onBytes(com.ditchoom.sansio/Inlet, com.ditchoom.sansio/Mark, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Want // com.ditchoom.http.h2/H2Client.onBytes|onBytes(com.ditchoom.sansio.Inlet;com.ditchoom.sansio.Mark;com.ditchoom.sansio.Nanos){}[0]
-    final fun onEnd(com.ditchoom.sansio/End<*>, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h2/H2Client.onEnd|onEnd(com.ditchoom.sansio.End<*>;com.ditchoom.sansio.Nanos){}[0]
+    final fun onEnd(com.ditchoom.outcome/Failure, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h2/H2Client.onEnd|onEnd(com.ditchoom.outcome.Failure;com.ditchoom.sansio.Nanos){}[0]
     final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h2/H2Client.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
     final fun probe(com.ditchoom.sansio/Nanos) // com.ditchoom.http.h2/H2Client.probe|probe(com.ditchoom.sansio.Nanos){}[0]
     final fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http/ReceivedHead>): com.ditchoom.http.h2/H2Open // com.ditchoom.http.h2/H2Client.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.ReceivedHead>){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Client.toString|toString(){}[0]
-    final fun verdict(com.ditchoom.sansio/End<*>): com.ditchoom.sansio/End<*> // com.ditchoom.http.h2/H2Client.verdict|verdict(com.ditchoom.sansio.End<*>){}[0]
+    final fun verdict(com.ditchoom.outcome/Failure): com.ditchoom.outcome/Failure // com.ditchoom.http.h2/H2Client.verdict|verdict(com.ditchoom.outcome.Failure){}[0]
 }
 
 final class com.ditchoom.http.h2/H2Settings { // com.ditchoom.http.h2/H2Settings|null[0]
@@ -267,26 +264,98 @@ final value class com.ditchoom.http.h2/H2Stream { // com.ditchoom.http.h2/H2Stre
     final fun toString(): kotlin/String // com.ditchoom.http.h2/H2Stream.toString|toString(){}[0]
 }
 
+sealed class com.ditchoom.http.h2/H2Violation : com.ditchoom.outcome/End.Violated { // com.ditchoom.http.h2/H2Violation|null[0]
+    open val at // com.ditchoom.http.h2/H2Violation.at|{}at[0]
+        open fun <get-at>(): com.ditchoom.outcome/FrameKind // com.ditchoom.http.h2/H2Violation.at.<get-at>|<get-at>(){}[0]
+    open val code // com.ditchoom.http.h2/H2Violation.code|{}code[0]
+        open fun <get-code>(): com.ditchoom.http.h2/H2Code // com.ditchoom.http.h2/H2Violation.code.<get-code>|<get-code>(){}[0]
+    open val evidence // com.ditchoom.http.h2/H2Violation.evidence|{}evidence[0]
+        open fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.http.h2/H2Violation.evidence.<get-evidence>|<get-evidence>(){}[0]
+    open val path // com.ditchoom.http.h2/H2Violation.path|{}path[0]
+        open fun <get-path>(): kotlin/String // com.ditchoom.http.h2/H2Violation.path.<get-path>|<get-path>(){}[0]
+    open val spec // com.ditchoom.http.h2/H2Violation.spec|{}spec[0]
+        open fun <get-spec>(): com.ditchoom.outcome/SpecRef // com.ditchoom.http.h2/H2Violation.spec.<get-spec>|<get-spec>(){}[0]
+
+    open fun toString(): kotlin/String // com.ditchoom.http.h2/H2Violation.toString|toString(){}[0]
+
+    sealed class Flow : com.ditchoom.http.h2/H2Violation { // com.ditchoom.http.h2/H2Violation.Flow|null[0]
+        final object WindowExceeded : com.ditchoom.http.h2/H2Violation.Flow // com.ditchoom.http.h2/H2Violation.Flow.WindowExceeded|null[0]
+
+        final object WindowOverflow : com.ditchoom.http.h2/H2Violation.Flow // com.ditchoom.http.h2/H2Violation.Flow.WindowOverflow|null[0]
+
+        final object ZeroWindowIncrement : com.ditchoom.http.h2/H2Violation.Flow // com.ditchoom.http.h2/H2Violation.Flow.ZeroWindowIncrement|null[0]
+    }
+
+    sealed class Frame : com.ditchoom.http.h2/H2Violation { // com.ditchoom.http.h2/H2Violation.Frame|null[0]
+        final object ExpectedContinuation : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.ExpectedContinuation|null[0]
+
+        final object FrameSizeForType : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.FrameSizeForType|null[0]
+
+        final object FrameTooLarge : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.FrameTooLarge|null[0]
+
+        final object HeaderBlockTooLarge : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.HeaderBlockTooLarge|null[0]
+
+        final object IdleStream : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.IdleStream|null[0]
+
+        final object PadLengthMissing : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.PadLengthMissing|null[0]
+
+        final object PaddingTooLong : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.PaddingTooLong|null[0]
+
+        final object PushDisabled : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.PushDisabled|null[0]
+
+        final object WrongStreamZero : com.ditchoom.http.h2/H2Violation.Frame // com.ditchoom.http.h2/H2Violation.Frame.WrongStreamZero|null[0]
+    }
+
+    sealed class Hpack : com.ditchoom.http.h2/H2Violation { // com.ditchoom.http.h2/H2Violation.Hpack|null[0]
+        final object Huffman : com.ditchoom.http.h2/H2Violation.Hpack // com.ditchoom.http.h2/H2Violation.Hpack.Huffman|null[0]
+
+        final object Index : com.ditchoom.http.h2/H2Violation.Hpack // com.ditchoom.http.h2/H2Violation.Hpack.Index|null[0]
+
+        final object TableSize : com.ditchoom.http.h2/H2Violation.Hpack // com.ditchoom.http.h2/H2Violation.Hpack.TableSize|null[0]
+
+        final object Truncated : com.ditchoom.http.h2/H2Violation.Hpack // com.ditchoom.http.h2/H2Violation.Hpack.Truncated|null[0]
+    }
+
+    sealed class Message : com.ditchoom.http.h2/H2Violation { // com.ditchoom.http.h2/H2Violation.Message|null[0]
+        final object ContentLength : com.ditchoom.http.h2/H2Violation.Message // com.ditchoom.http.h2/H2Violation.Message.ContentLength|null[0]
+
+        final object MalformedFields : com.ditchoom.http.h2/H2Violation.Message // com.ditchoom.http.h2/H2Violation.Message.MalformedFields|null[0]
+
+        final object MalformedStatus : com.ditchoom.http.h2/H2Violation.Message // com.ditchoom.http.h2/H2Violation.Message.MalformedStatus|null[0]
+
+        final object UnexpectedData : com.ditchoom.http.h2/H2Violation.Message // com.ditchoom.http.h2/H2Violation.Message.UnexpectedData|null[0]
+
+        final object UnexpectedHeaders : com.ditchoom.http.h2/H2Violation.Message // com.ditchoom.http.h2/H2Violation.Message.UnexpectedHeaders|null[0]
+    }
+
+    sealed class Settings : com.ditchoom.http.h2/H2Violation { // com.ditchoom.http.h2/H2Violation.Settings|null[0]
+        final object PrefaceNotSettings : com.ditchoom.http.h2/H2Violation.Settings // com.ditchoom.http.h2/H2Violation.Settings.PrefaceNotSettings|null[0]
+
+        final object SettingValue : com.ditchoom.http.h2/H2Violation.Settings // com.ditchoom.http.h2/H2Violation.Settings.SettingValue|null[0]
+
+        final object SettingsAckWithPayload : com.ditchoom.http.h2/H2Violation.Settings // com.ditchoom.http.h2/H2Violation.Settings.SettingsAckWithPayload|null[0]
+    }
+}
+
 final object com.ditchoom.http.h2/H2Frame { // com.ditchoom.http.h2/H2Frame|null[0]
     final val Frame // com.ditchoom.http.h2/H2Frame.Frame|{}Frame[0]
-        final fun <get-Frame>(): com.ditchoom.sansio/FrameKind // com.ditchoom.http.h2/H2Frame.Frame.<get-Frame>|<get-Frame>(){}[0]
-    final val GoAway // com.ditchoom.http.h2/H2Frame.GoAway|{}GoAway[0]
-        final fun <get-GoAway>(): com.ditchoom.sansio/FrameKind // com.ditchoom.http.h2/H2Frame.GoAway.<get-GoAway>|<get-GoAway>(){}[0]
-    final val Ping // com.ditchoom.http.h2/H2Frame.Ping|{}Ping[0]
-        final fun <get-Ping>(): com.ditchoom.sansio/FrameKind // com.ditchoom.http.h2/H2Frame.Ping.<get-Ping>|<get-Ping>(){}[0]
-    final val Settings // com.ditchoom.http.h2/H2Frame.Settings|{}Settings[0]
-        final fun <get-Settings>(): com.ditchoom.sansio/FrameKind // com.ditchoom.http.h2/H2Frame.Settings.<get-Settings>|<get-Settings>(){}[0]
+        final fun <get-Frame>(): com.ditchoom.outcome/FrameKind // com.ditchoom.http.h2/H2Frame.Frame.<get-Frame>|<get-Frame>(){}[0]
 }
 
 final object com.ditchoom.http.h2/H2Limit { // com.ditchoom.http.h2/H2Limit|null[0]
     final val ConcurrentStreams // com.ditchoom.http.h2/H2Limit.ConcurrentStreams|{}ConcurrentStreams[0]
-        final fun <get-ConcurrentStreams>(): com.ditchoom.sansio/Limit // com.ditchoom.http.h2/H2Limit.ConcurrentStreams.<get-ConcurrentStreams>|<get-ConcurrentStreams>(){}[0]
+        final fun <get-ConcurrentStreams>(): com.ditchoom.outcome/Limit // com.ditchoom.http.h2/H2Limit.ConcurrentStreams.<get-ConcurrentStreams>|<get-ConcurrentStreams>(){}[0]
     final val ConnectionWindow // com.ditchoom.http.h2/H2Limit.ConnectionWindow|{}ConnectionWindow[0]
-        final fun <get-ConnectionWindow>(): com.ditchoom.sansio/Limit // com.ditchoom.http.h2/H2Limit.ConnectionWindow.<get-ConnectionWindow>|<get-ConnectionWindow>(){}[0]
+        final fun <get-ConnectionWindow>(): com.ditchoom.outcome/Limit // com.ditchoom.http.h2/H2Limit.ConnectionWindow.<get-ConnectionWindow>|<get-ConnectionWindow>(){}[0]
     final val FrameSize // com.ditchoom.http.h2/H2Limit.FrameSize|{}FrameSize[0]
-        final fun <get-FrameSize>(): com.ditchoom.sansio/Limit // com.ditchoom.http.h2/H2Limit.FrameSize.<get-FrameSize>|<get-FrameSize>(){}[0]
+        final fun <get-FrameSize>(): com.ditchoom.outcome/Limit // com.ditchoom.http.h2/H2Limit.FrameSize.<get-FrameSize>|<get-FrameSize>(){}[0]
     final val HeaderTable // com.ditchoom.http.h2/H2Limit.HeaderTable|{}HeaderTable[0]
-        final fun <get-HeaderTable>(): com.ditchoom.sansio/Limit // com.ditchoom.http.h2/H2Limit.HeaderTable.<get-HeaderTable>|<get-HeaderTable>(){}[0]
+        final fun <get-HeaderTable>(): com.ditchoom.outcome/Limit // com.ditchoom.http.h2/H2Limit.HeaderTable.<get-HeaderTable>|<get-HeaderTable>(){}[0]
     final val StreamWindow // com.ditchoom.http.h2/H2Limit.StreamWindow|{}StreamWindow[0]
-        final fun <get-StreamWindow>(): com.ditchoom.sansio/Limit // com.ditchoom.http.h2/H2Limit.StreamWindow.<get-StreamWindow>|<get-StreamWindow>(){}[0]
+        final fun <get-StreamWindow>(): com.ditchoom.outcome/Limit // com.ditchoom.http.h2/H2Limit.StreamWindow.<get-StreamWindow>|<get-StreamWindow>(){}[0]
+}
+
+final object com.ditchoom.http.h2/H2Loss { // com.ditchoom.http.h2/H2Loss|null[0]
+    final val Settings // com.ditchoom.http.h2/H2Loss.Settings|{}Settings[0]
+        final fun <get-Settings>(): com.ditchoom.outcome/LossKind // com.ditchoom.http.h2/H2Loss.Settings.<get-Settings>|<get-Settings>(){}[0]
 }

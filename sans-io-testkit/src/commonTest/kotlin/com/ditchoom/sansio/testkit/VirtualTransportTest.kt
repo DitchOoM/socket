@@ -2,8 +2,11 @@
 
 package com.ditchoom.sansio.testkit
 
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -19,7 +22,6 @@ import com.ditchoom.sansio.PlaceNotRun
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionWatch
@@ -40,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class VirtualTransportTest {
     class Greeter(
-        private val session: Session<Unit>,
+        private val session: Session,
     ) : Machine {
         private var greeted = false
         val owed = ArrayDeque<Pair<Seq, String>>()
@@ -79,29 +81,20 @@ class VirtualTransportTest {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) = Unit
     }
 
-    class Greeters : MachineFactory<Unit> {
+    class Greeters : MachineFactory {
         val built = ArrayList<Greeter>()
 
         override fun machine(
-            session: Session<Unit>,
-            link: LinkAttempt<Unit>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine = Greeter(session).also { built += it }
 
-        override fun verdict(end: End<*>): End<Unit> =
-            when (end) {
-                is End.ByPeer.Finished<*> -> End.ByPeer.Finished(Unit, end.reason, end.trailers)
-                is End.ByPeer.Reset<*> -> End.ByPeer.Reset(Unit, end.reason)
-                End.ByUs.Finished -> End.ByUs.Finished
-                is End.ByUs.Reset<*> -> End.ByUs.Reset(Unit)
-                is End.Failed.Link -> end
-                is End.Failed.Bound -> end
-                is End.Failed.Protocol<*> -> End.Failed.Protocol.Violation(Unit, end.detail)
-            }
+        override fun verdict(end: Failure): Failure = end
     }
 
     class Say(
@@ -126,7 +119,7 @@ class VirtualTransportTest {
             log.append("settled ${outcome.raw};")
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: Failure) {
             log.append("ended;")
         }
     }
@@ -135,18 +128,24 @@ class VirtualTransportTest {
     private val transport = VirtualTransport(clock)
     private val greeters = Greeters()
     private val states = ArrayList<String>()
-    private val lost = End.Failed.Link.Lost(EndDetail.None)
+    private val lost = End.Lost(LossKind.Other)
+
+    /** A dial answered "no". */
+    private object Refused : Unavailable {
+        override fun toString(): String = "Refused"
+    }
+
     private val everySecond =
         Reconnect.with(
-            ReconnectDecide<Unit> { end, _, now ->
-                if (end == End.ByUs.Finished) ReconnectDecision.GiveUp else ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
+            ReconnectDecide { end, _, now ->
+                if (end == End.WeFinished) ReconnectDecision.GiveUp else ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
             },
         )
 
-    private fun session(limits: Limits = Limits.Default): Session<Unit> =
+    private fun session(limits: Limits = Limits.Default): Session =
         Session(greeters, limits, everySecond, SessionWatch { states += it.toString() })
 
-    private fun Session<Unit>.say(op: Say): String =
+    private fun Session.say(op: Say): String =
         reserve(op, { "full" }, { "ended" }) { seq ->
             op.seq = seq
             submit(seq).toString()
@@ -179,28 +178,28 @@ class VirtualTransportTest {
         assertEquals(1, transport.dials)
         transport.advance(1)
         assertEquals(2, transport.dials)
-        transport.refuse(End.Failed.Link.Refused(EndDetail.None, com.ditchoom.sansio.PeerReason.None))
+        transport.refuse(Refused)
         transport.advance(SECOND)
         assertEquals(3, transport.dials)
         val link = transport.open()
         assertEquals("HELLO;", link.written(), "a new machine speaks first again")
         assertEquals(2, greeters.built.size, "the refused dial built no machine")
-        session.close(5.seconds, ResetCode(1))
+        session.close(5.seconds, RawCode(1))
         assertEquals("", link.written())
-        link.end(End.ByUs.Finished)
+        link.end(End.WeFinished)
         assertTrue(run.isOver)
-        assertIs<End.ByUs.Finished>(run.closed.last)
+        assertIs<End.WeFinished>(run.closed.last)
         assertEquals(
             listOf(
                 "SessionState.Connecting(1)",
                 "SessionState.Live(single)",
                 "SessionState.Waiting(1s, $lost)",
                 "SessionState.Connecting(2)",
-                "SessionState.Waiting(1s, End.Failed.Link.Refused(EndDetail.None, PeerReason.None))",
+                "SessionState.Waiting(1s, Refused)",
                 "SessionState.Connecting(3)",
                 "SessionState.Live(single)",
                 "SessionState.Closing(5s)",
-                "SessionState.Closed(End.ByUs.Finished)",
+                "SessionState.Closed(Failure/End/ByUs/WeFinished)",
             ),
             states,
         )
@@ -262,10 +261,10 @@ class VirtualTransportTest {
     }
 
     @Test
-    fun reconnectNeverAndDefaultFitASessionOfAnyCodeType() {
-        fun <C> anyCodes(factory: MachineFactory<C>): List<Session<C>> =
+    fun reconnectNeverAndDefaultFitAnySession() {
+        fun sessions(factory: MachineFactory): List<Session> =
             listOf(Session(factory, Limits.Default, Reconnect.Never), Session(factory, Limits.Default, Reconnect.Default))
-        assertEquals(2, anyCodes(greeters).size)
+        assertEquals(2, sessions(greeters).size)
     }
 
     private companion object {

@@ -1,0 +1,123 @@
+package com.ditchoom.http
+
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.Evidenced
+import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.describe
+import kotlin.time.Duration
+
+/**
+ * Why an HTTP call got no answer now, and the same call may get one later. Generic code (retry, breakers, metrics)
+ * branches on [Unavailable]; HTTP code on these leaves. A call whose connection ended under it fails with that
+ * connection's [com.ditchoom.outcome.End] itself, and one whose dial failed with what the transport said.
+ */
+@ExperimentalHttpApi
+public sealed interface HttpUnavailable : Unavailable
+
+/**
+ * The peer did not act on the request, and may have said so with [code] (HTTP/2 or HTTP/3 GOAWAY past it,
+ * REFUSED_STREAM); [EndCode.None] for an HTTP/1.1 connection that closed before the request went out. Safe to send
+ * again, whatever the method.
+ */
+@ExperimentalHttpApi
+public class NotProcessed(
+    public val code: EndCode,
+) : HttpUnavailable {
+    override fun toString(): String = "Failure/Unavailable/Http/NotProcessed(code=${code.describe()})"
+}
+
+/**
+ * The server answered [status], one that asks to try later (408, 425, 429, 502, 503, 504; [Status.asksLater]), with
+ * [hint] when it said how much later. [evidence] is the response's body, as far as the client's evidence limits keep it.
+ */
+@ExperimentalHttpApi
+public class Later(
+    public val status: Status,
+    public val hint: RetryHint,
+    override val evidence: Evidence,
+) : HttpUnavailable,
+    Evidenced {
+    override fun toString(): String = "Failure/Unavailable/Http/Later(status=$status, hint=$hint, body=$evidence)"
+}
+
+/** When a server that asked to try later said to (`Retry-After`, RFC 9110 section 10.2.3). */
+@ExperimentalHttpApi
+public sealed interface RetryHint {
+    /** It did not say, or named a date. */
+    public object Unstated : RetryHint {
+        override fun toString(): String = "Unstated"
+    }
+
+    /** Not before [delay] has passed since the response. */
+    public class After(
+        public val delay: Duration,
+    ) : RetryHint {
+        override fun toString(): String = "After($delay)"
+    }
+}
+
+/** Why an HTTP call cannot succeed as asked: do not repeat it unchanged. */
+@ExperimentalHttpApi
+public sealed interface HttpRejected : Rejected
+
+/**
+ * The server answered [status], neither a success nor one that asks to try later. [evidence] is the response's body, as
+ * far as the client's evidence limits keep it.
+ */
+@ExperimentalHttpApi
+public class Refused(
+    public val status: Status,
+    override val evidence: Evidence,
+) : HttpRejected,
+    Evidenced {
+    override fun toString(): String = "Failure/Rejected/Http/Refused(status=$status, body=$evidence)"
+}
+
+/** The request's head is larger than [which] allows: [asked] where [allowed] is the bound. */
+@ExperimentalHttpApi
+public class HeadTooLarge(
+    public val which: Limit,
+    public val asked: Long,
+    public val allowed: Long,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/HeadTooLarge(which=$which, asked=$asked, allowed=$allowed)"
+}
+
+/** The response's content passed [allowed] bytes, the most the call holds. */
+@ExperimentalHttpApi
+public class ContentTooLarge(
+    public val allowed: Long,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/ContentTooLarge(allowed=$allowed)"
+}
+
+/**
+ * The response's content could not be decoded into the call's type: [detail] is what its codec said, for people, and
+ * [evidence] the content, as far as the client's evidence limits keep it.
+ */
+@ExperimentalHttpApi
+public class Undecodable(
+    detail: String,
+    override val evidence: Evidence,
+) : HttpRejected,
+    Evidenced {
+    /** At most [MAX_DETAIL] characters. */
+    public val detail: String = if (detail.length > MAX_DETAIL) detail.substring(0, MAX_DETAIL) else detail
+
+    override fun toString(): String = "Failure/Rejected/Http/Undecodable(detail=$detail, content=$evidence)"
+
+    private companion object {
+        const val MAX_DETAIL = 256
+    }
+}
+
+/** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */
+@ExperimentalHttpApi
+public class Unsupported(
+    public val version: HttpVersion,
+) : HttpRejected {
+    override fun toString(): String = "Failure/Rejected/Http/Unsupported(version=$version)"
+}

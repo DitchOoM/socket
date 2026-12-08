@@ -2,10 +2,10 @@
 
 package com.ditchoom.socket.sansio
 
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.ClientSocket
@@ -25,16 +25,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * }
  * ```
  *
- * An accepted connection cannot be dialled again: a run after the first answers `End.Failed.Link.Unreachable` with
- * [AcceptedOnce] and touches nothing, so run its session with `Reconnect.Never`. Ends are typed as for a dialled link.
+ * An accepted connection cannot be dialled again: a run after the first answers [AcceptedOnce]
+ * and touches nothing, so run its session with `Reconnect.Never`. Ends are typed as for a dialled link.
  */
 @ExperimentalSansIoApi
 fun ClientSocket.transport(config: TransportConfig): Transport = AcceptedTransport(this, config)
 
 /** Why a run of an accepted connection's [Transport] after its first did not run: the connection was already used. */
-@ExperimentalSansIoApi
-internal object AcceptedOnce : EndDetail {
-    override fun toString(): String = "AcceptedOnce"
+internal object AcceptedOnce : Unavailable {
+    override fun toString(): String = "Failure/Unavailable/Socket/AcceptedOnce"
 }
 
 private class AcceptedTransport(
@@ -45,8 +44,8 @@ private class AcceptedTransport(
 
     override val clock: Clock get() = MonotonicClock
 
-    override suspend fun run(session: Driven): End<*> {
-        if (!runs.compareAndSet(0, 1)) return End.Failed.Link.Unreachable(AcceptedOnce)
+    override suspend fun run(session: Driven): Failure {
+        if (!runs.compareAndSet(0, 1)) return AcceptedOnce
         return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
 

@@ -73,11 +73,10 @@ internal class BodyModel(
     val codec: Codec,
 )
 
-/** What the method returns: the value type, decoded by [codec], and whether failures throw. */
+/** What the method returns: the value type of its `Outcome`, decoded by [codec]. */
 internal class ReturnModel(
     val type: KSType,
     val codec: Codec,
-    val throws: Boolean,
 )
 
 /** A codec chosen when the API is processed, never at run time. */

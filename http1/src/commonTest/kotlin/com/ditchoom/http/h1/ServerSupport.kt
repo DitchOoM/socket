@@ -7,14 +7,14 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.testkit.EventLog
 import com.ditchoom.sansio.testkit.MachineHarness
 
@@ -39,7 +39,7 @@ class LoggedRequests(
 ) : Requests {
     lateinit var server: H1Server
     val exchanges = ArrayList<H1Exchange>()
-    val ends = ArrayList<End<*>>()
+    val ends = ArrayList<End>()
     var contentEnds = 0
 
     /**
@@ -67,14 +67,17 @@ class LoggedRequests(
     ) : RequestEvents {
         override fun piece(content: Kept) = log.piece(content, Mark.None)
 
-        override fun contentEnded(end: End<*>) {
+        override fun contentEnded(
+            end: End,
+            trailers: Fields,
+        ) {
             contentEnds++
             log.piece(ReadBuffer.EMPTY_BUFFER, Mark.EndOfMessage)
-            val trailers = if (end is End.ByPeer.Finished<*>) " trailers=${render(end.trailers)}" else ""
-            log.event("content $seq $end$trailers")
+            val shown = if (end is End.PeerFinished) " trailers=${render(trailers)}" else ""
+            log.event("content $seq $end$shown")
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: End) {
             ends.add(end)
             ended.append("exchange $seq $end;")
         }
@@ -87,7 +90,7 @@ class LoggedServer(
     private val log: EventLog,
 ) : Machine by server {
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         server.onEnd(end, now)
@@ -143,7 +146,7 @@ fun runServerCase(
     if (!h.isEnded) h.flush()
     if (!h.isEnded && !h.hasRefused) h.finish()
     written.append(hexToText(h.writtenHex()))
-    if (!h.isEnded) h.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+    if (!h.isEnded) h.end(End.PeerFinished)
     h.assertNothingKept()
     return "written: $written\nlog: ${rig.log.transcript()}\nexchanges: ${rig.requests.ended}"
 }

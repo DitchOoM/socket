@@ -6,11 +6,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
@@ -18,7 +18,6 @@ import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
@@ -38,8 +37,8 @@ import com.ditchoom.sansio.Want
  * - `Next.Reoffer`: what is unread is offered again at once, as though it had just arrived, and `onFlush` runs again
  *   whether or not anything was offered. Answering `Next.Reoffer` to that flush when the re-offer read no byte and was
  *   handed no mark is [ContractRule.Spin].
- * - `Next.abort(code)` ends the link: [Machine.onEnd] gets `End.ByUs.Reset(code)`. The peer's `Finished` delivered and
- *   the machine's own `Mark.Finished` cut ends it as `End.ByPeer.Finished` (codes of a plain link are [Unit]). [end] ends it any other way. `onEnd` runs once.
+ * - `Next.abort(code)` ends the link: [Machine.onEnd] gets `End.WeReset(code)`. The peer's `Finished` delivered and
+ *   the machine's own `Mark.Finished` cut ends it as `End.PeerFinished`. [end] ends it any other way. `onEnd` runs once.
  * - `Next.wakeAt(t)`: [advance] runs `onFlush` once the clock reaches `t`.
  *
  * Steady state allocates nothing: input and output live in buffers made here, kept slices come from a pool, and the
@@ -102,7 +101,7 @@ public class MachineHarness(
     private var wakePending = false
 
     /** Told the link's end once, after [Machine.onEnd]: how a [VirtualTransport] answers its dial. */
-    internal var onEnded: (End<*>) -> Unit = NoOne
+    internal var onEnded: (Failure) -> Unit = NoOne
 
     /** The largest number of bytes the layer below held for the machine at once. */
     public var heldHighWater: Int = 0
@@ -246,14 +245,14 @@ public class MachineHarness(
     }
 
     /** Ends the link with [end]; [Machine.onEnd] runs unless the link already ended. */
-    public fun end(end: End<*>) {
+    public fun end(end: Failure) {
         openOnce()
         endOnce(end)
     }
 
     /** Ends the link as lost (no answer), the commonest unplanned end. */
     public fun lose() {
-        end(End.Failed.Link.Lost(EndDetail.None))
+        end(End.Lost(LossKind.Other))
     }
 
     /**
@@ -434,14 +433,14 @@ public class MachineHarness(
             reofferedAt = progress
         }, { code ->
             refusedBy = REFUSED
-            endOnce(End.ByUs.Reset(code))
+            endOnce(End.WeReset(code))
         })
         if (!ended && peerFinished == Phase.Finished && marksCount == 0 && ourEnd == Phase.Finished) {
-            endOnce(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+            endOnce(End.PeerFinished)
         }
     }
 
-    private fun endOnce(end: End<*>) {
+    private fun endOnce(end: Failure) {
         if (ended) return
         ended = true
         machine.onEnd(end, clock.now())
@@ -556,7 +555,7 @@ public class MachineHarness(
         const val NOT_REFUSED = 0
         const val REFUSED = 1
         val HEX = "0123456789abcdef".toCharArray()
-        val NoOne: (End<*>) -> Unit = { }
+        val NoOne: (Failure) -> Unit = { }
 
         fun wholeView(buffer: PlatformBuffer): PlatformBuffer {
             buffer.position(0)

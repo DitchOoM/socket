@@ -8,7 +8,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
@@ -88,12 +88,15 @@ class ServerAllocationTest {
                 content.release()
             }
 
-            override fun contentEnded(end: End<*>) {
-                sink += if (end is End.ByPeer.Finished<*>) end.trailers.size + 1 else -1000
+            override fun contentEnded(
+                end: End,
+                trailers: Fields,
+            ) {
+                sink += if (end is End.PeerFinished) trailers.size + 1 else -1000
             }
 
-            override fun ended(end: End<*>) {
-                sink += if (end === End.ByUs.Finished) 1 else -1000
+            override fun ended(end: End) {
+                sink += if (end === End.WeFinished) 1 else -1000
             }
         }
 

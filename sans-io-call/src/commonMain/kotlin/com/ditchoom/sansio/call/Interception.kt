@@ -1,7 +1,7 @@
 package com.ditchoom.sansio.call
 
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.FailureKind
 import kotlin.jvm.JvmInline
 
 /**
@@ -15,23 +15,49 @@ import kotlin.jvm.JvmInline
 @ExperimentalSansIoApi
 public interface Around {
     /** Runs the call: `attempt.run()` any number of times, or answers without it. [attempt] is valid until this returns. */
-    public suspend fun <R, F : Any> around(
+    public suspend fun <R> around(
         call: CallInfo,
-        attempt: Attempt<R, F>,
-    ): CallResult<R, F>
+        attempt: Attempt<R>,
+    ): CallResult<R>
 }
 
 /** The rest of a call's chain, as one [Around] sees it. Implemented by the protocol binding and by [Arounds]. */
 @ExperimentalSansIoApi
-public interface Attempt<out R, out F : Any> {
+public interface Attempt<out R> {
     /** Runs the rest of the chain once. */
-    public suspend fun run(): CallResult<R, F>
+    public suspend fun run(): CallResult<R>
 
     /**
-     * The protocol's own failure for a refusal generic code decided ([FailureKind.RetryBudgetExhausted], a breaker
-     * open): how an [Around] that knows nothing of the protocol answers in its type.
+     * Whether a call that failed with [why] may be sent again: what the protocol knows and an [Around] that knows
+     * nothing of it does not.
      */
-    public fun failure(kind: FailureKind): F
+    public fun repeat(why: Failure): Repeat
+}
+
+/** Whether a failed call may be sent again. An open set. */
+@ExperimentalSansIoApi
+@JvmInline
+public value class Repeat private constructor(
+    public val id: Int,
+) {
+    override fun toString(): String =
+        when (this) {
+            Never -> "Repeat.Never"
+            WhenSafe -> "Repeat.WhenSafe"
+            Always -> "Repeat.Always"
+            else -> "Repeat($id)"
+        }
+
+    public companion object {
+        /** The same call fails the same way, or this side ended it. */
+        public val Never: Repeat = Repeat(0)
+
+        /** The peer may have acted on it: only a [ReplaySafety.Safe] call. */
+        public val WhenSafe: Repeat = Repeat(1)
+
+        /** The peer did not act on it: any call. */
+        public val Always: Repeat = Repeat(2)
+    }
 }
 
 /**
@@ -118,11 +144,11 @@ public class Arounds private constructor(
     public fun then(inner: Around): Arounds = Arounds(arrayOf(*layers, inner))
 
     /** [attempt] reached through every interceptor for [call]: [attempt] itself when there are none. */
-    public fun <R, F : Any> wrap(
+    public fun <R> wrap(
         call: CallInfo,
-        attempt: Attempt<R, F>,
-    ): Attempt<R, F> {
-        var inner: Attempt<R, F> = attempt
+        attempt: Attempt<R>,
+    ): Attempt<R> {
+        var inner: Attempt<R> = attempt
         for (i in layers.indices.reversed()) inner = Layer(layers[i], call, inner, attempt)
         return inner
     }
@@ -130,15 +156,15 @@ public class Arounds private constructor(
     override fun toString(): String = "Arounds(${layers.joinToString()})"
 
     /** One interceptor's view of the rest of the chain: running it calls the next interceptor in tail position. */
-    private class Layer<R, F : Any>(
+    private class Layer<R>(
         private val around: Around,
         private val call: CallInfo,
-        private val next: Attempt<R, F>,
-        private val terminal: Attempt<R, F>,
-    ) : Attempt<R, F> {
-        override suspend fun run(): CallResult<R, F> = around.around(call, next)
+        private val next: Attempt<R>,
+        private val terminal: Attempt<R>,
+    ) : Attempt<R> {
+        override suspend fun run(): CallResult<R> = around.around(call, next)
 
-        override fun failure(kind: FailureKind): F = terminal.failure(kind)
+        override fun repeat(why: Failure): Repeat = terminal.repeat(why)
     }
 
     public companion object {

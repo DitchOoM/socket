@@ -10,7 +10,8 @@ import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
-import com.ditchoom.http.client.orThrow
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -56,15 +57,19 @@ class GeneratedGetAllocationTest {
     private val json = wire("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 23\r\n\r\n{\"id\":7,\"name\":\"seven\"}")
     private val empty = wire("HTTP/1.1 204 No Content\r\n\r\n")
 
-    private val itemCall: suspend () -> Any? = { api.item(7) }
-    private val pingCall: suspend () -> Any? = { api.ping() }
+    private val itemCall: suspend () -> Any? = { api.item(7).getOrElse { error("$it") } }
+    private val pingCall: suspend () -> Any? = { api.ping().getOrElse { error("$it") } }
     private val nothing: suspend () -> Any? = { 1 }
     private val route = Route(Method.Get, ReplaySafety.Safe)
-    private val handCall: suspend () -> Any? = {
+    private val handCall: suspend () -> Any? = { handPing().getOrElse { error("$it") } }
+
+    /** What the processor writes for `ping`, by hand. */
+    private suspend fun handPing(): Outcome<Unit> {
         val call = http.begin(route)
         call.path("/ping")
-        call.receive(Bodies.Discard).orThrow()
+        return call.receive(Bodies.Discard)
     }
+
     private val decoder = JsonBody.decoder(Json, Item.serializer())
     private val content = wire("{\"id\":7,\"name\":\"seven\"}")
     private val decodeOnly: suspend () -> Any? = {
@@ -118,14 +123,14 @@ class GeneratedGetAllocationTest {
                 "hand-driven Exchange GET Unit=$hand B, generated GET Unit=$discard B, generated GET JSON Item=$item B, " +
                 "JSON decode alone=$codec B",
         )
-        // Pinned from JDK 25 (Zulu) on Apple silicon, about 10 % over the measured value (184 B and 776 B, the same under
-        // C1 and C2): a regression fails here. Over the start: one frame (`receiveOrThrow`'s, 48 B) and the wait for the
-        // response (suspendCancellableCoroutine's continuation, its cancel handler and completed state, 96 B); JSON adds
-        // kotlinx-serialization's decode (616 B) and the Ok holding the value.
+        // Pinned from JDK 25 (Zulu) on Apple silicon (measured 200 B and 800 B, the same under C1 and C2): a regression
+        // fails here. Over the start: the generated method's one frame and the Outcome it boxes to resume its caller
+        // (56 B), and the wait for the response (suspendCancellableCoroutine's continuation, its cancel handler and
+        // completed state, 96 B); JSON adds kotlinx-serialization's decode (616 B) and the Ok holding the value.
         val (unitCeiling, itemCeiling) = 200L to 848L
         assertTrue(discard <= unitCeiling, "generated GET Unit: $discard B per call > $unitCeiling B")
         assertTrue(item <= itemCeiling, "generated GET JSON: $item B per call > $itemCeiling B")
-        // The generated method ends in `receiveOrThrow` as a tail call: no frame of its own over the hand-driven Exchange.
+        // `receive` is inlined into the generated method: no frame over the same method by hand.
         assertTrue(discard <= hand, "the generated method costs ${discard - hand} B over the hand-driven Exchange")
     }
 

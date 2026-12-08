@@ -1,14 +1,22 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.render
 import com.ditchoom.sansio.BudgetSpent
 import com.ditchoom.sansio.Carrier
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.FailureKind
 import com.ditchoom.sansio.Fallback
-import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
@@ -24,13 +32,11 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.Outcome
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.PlaceNotRun
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.RungName
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -66,27 +72,42 @@ import kotlin.time.Duration.Companion.seconds
 class SessionTest {
     // ── the protocol under test: lines out, "BYE" in means the server is shutting down ─────────────────────────────
 
-    sealed interface Code {
-        object Normal : Code
-
-        object Shutdown : Code
-
-        object Aborted : Code
+    enum class Code(
+        override val wire: Long,
+    ) : WireCode {
+        Normal(0),
+        Shutdown(1),
+        Aborted(2),
     }
 
-    class Status(
-        val code: Int,
-    ) : EndDetail
+    /** A carrier's handshake answered "no" with [status]. */
+    class UpgradeRefused(
+        val status: Int,
+    ) : Rejected
+
+    /** No link was made. */
+    object Unreachable : Unavailable
+
+    /** A rule of the protocol, broken. */
+    object Garbled : End.Violated {
+        override val code: WireCode get() = Code.Aborted
+        override val spec: SpecRef get() = SpecRef("chat 1.2")
+        override val at: FrameKind get() = FrameKind.None
+        override val path: String get() = "Chat/Line/Garbled"
+        override val evidence: Evidence get() = Evidence.None
+
+        override fun toString(): String = render()
+    }
 
     class Chat(
-        private val session: Session<Code>,
-        val link: LinkAttempt<Code>,
+        private val session: Session,
+        val link: LinkAttempt,
     ) : Machine,
         Probe {
         val owed = ArrayDeque<Pair<Seq, String>>()
         var bye = false
         var probes = 0
-        val ends = ArrayList<End<*>>()
+        val ends = ArrayList<Failure>()
 
         override fun probe(now: Nanos) {
             probes++
@@ -115,44 +136,31 @@ class SessionTest {
         }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
         ) {
             ends += end
         }
     }
 
-    class Chats : MachineFactory<Code> {
+    class Chats : MachineFactory {
         val built = ArrayList<Chat>()
-        val verdicts = ArrayList<End<*>>()
+        val verdicts = ArrayList<Failure>()
         val current: Chat get() = built.last()
 
         override fun machine(
-            session: Session<Code>,
-            link: LinkAttempt<Code>,
+            session: Session,
+            link: LinkAttempt,
         ): Machine = Chat(session, link).also { built += it }
 
-        override fun verdict(end: End<*>): End<Code> {
+        override fun verdict(end: Failure): Failure {
             verdicts += end
             return when (end) {
-                is End.ByPeer.Finished<*> ->
-                    End.ByPeer.Finished(
-                        if (built.lastOrNull()?.bye ==
-                            true
-                        ) {
-                            Code.Shutdown
-                        } else {
-                            Code.Normal
-                        },
-                        end.reason,
-                        end.trailers,
-                    )
-                is End.ByPeer.Reset<*> -> End.ByPeer.Reset(Code.Aborted, end.reason)
-                End.ByUs.Finished -> End.ByUs.Finished
-                is End.ByUs.Reset<*> -> End.ByUs.Reset(Code.Aborted)
-                is End.Failed.Link -> end
-                is End.Failed.Bound -> end
-                is End.Failed.Protocol<*> -> End.Failed.Protocol.Violation(Code.Aborted, end.detail)
+                End.PeerFinished ->
+                    End.PeerClosed(if (built.lastOrNull()?.bye == true) Code.Shutdown else Code.Normal, PeerReason.None)
+                is End.PeerReset -> End.PeerReset(Code.Aborted)
+                is End.WeReset -> End.WeReset(Code.Aborted)
+                else -> end
             }
         }
     }
@@ -173,7 +181,7 @@ class SessionTest {
             log.append("settled ${outcome.raw};")
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(end: Failure) {
             log.append("ended $end;")
         }
     }
@@ -187,14 +195,14 @@ class SessionTest {
         val dials = ArrayList<Dial>()
         val dial: Dial get() = dials.last()
 
-        override suspend fun run(session: Driven): End<*> = suspendCoroutine { dials += Dial(session, it, name) }
+        override suspend fun run(session: Driven): Failure = suspendCoroutine { dials += Dial(session, it, name) }
 
         override fun toString(): String = name
     }
 
     class Dial(
         val driven: Driven,
-        private val done: Continuation<End<*>>,
+        private val done: Continuation<Failure>,
         private val name: String,
     ) {
         var wakes = 0
@@ -208,26 +216,26 @@ class SessionTest {
         }
 
         /** The link ended with [end]: the pump ends the machine, then `run` answers. */
-        fun end(end: End<*>) {
+        fun end(end: Failure) {
             link.end(end)
             done.resume(end)
         }
 
         /** The dial failed with [end] before any link: `run` answers without opening. */
-        fun fail(end: End<*>) = done.resume(end)
+        fun fail(end: Failure) = done.resume(end)
 
         /** `run` answers [end] without the pump ending the machine. */
-        fun answer(end: End<*>) = done.resume(end)
+        fun answer(end: Failure) = done.resume(end)
 
         fun cancel() = done.resumeWithException(CancellationException("cancelled"))
     }
 
-    class Running<C>(
-        session: Session<C>,
+    class Running(
+        session: Session,
         transport: Transport,
     ) {
-        var result: Result<SessionClosed<C>>? = null
-        val closed: SessionClosed<C> get() = result!!.getOrThrow()
+        var result: Result<SessionClosed>? = null
+        val closed: SessionClosed get() = result!!.getOrThrow()
 
         init {
             suspend { session.runOn(transport) }.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
@@ -246,35 +254,30 @@ class SessionTest {
     private val transport = Scripted(clock, "tcp")
     private val chats = Chats()
     private val states = States()
-    private val lost = End.Failed.Link.Lost(EndDetail.None)
+    private val lost = End.Lost(LossKind.Other)
 
     /** Retries 1 s after every end, attempt recorded. */
     private val attempts = ArrayList<Int>()
     private val everySecond =
         Reconnect.with(
-            ReconnectDecide<Code> { end, attempt, now ->
+            ReconnectDecide { end, attempt, now ->
                 attempts += attempt
                 when (end) {
-                    is End.ByPeer.Finished ->
-                        if (end.code ==
-                            Code.Shutdown
-                        ) {
-                            ReconnectDecision.GiveUp
-                        } else {
-                            ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
-                        }
-                    is End.ByPeer.Reset, is End.ByUs.Reset, is End.Failed -> ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
-                    End.ByUs.Finished -> ReconnectDecision.GiveUp
+                    is End.PeerClosed ->
+                        if (end.code == Code.Shutdown) ReconnectDecision.GiveUp else ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
+                    is End.ByPeer, is End.Broke, is Unavailable, is Rejected, is End.WeReset, is End.WeClosed ->
+                        ReconnectDecision.retryAt(Nanos(now.raw + SECOND))
+                    End.WeFinished -> ReconnectDecision.GiveUp
                 }
             },
         )
 
     private fun session(
-        reconnect: Reconnect<in Code> = everySecond,
+        reconnect: Reconnect = everySecond,
         limits: Limits = Limits.Default,
-    ): Session<Code> = Session(chats, limits, reconnect, states)
+    ): Session = Session(chats, limits, reconnect, states)
 
-    private fun Session<Code>.send(op: Send): String =
+    private fun Session.send(op: Send): String =
         reserve(op, { "full" }, { "ended $it" }) { seq ->
             op.seq = seq
             submit(seq).toString()
@@ -308,7 +311,7 @@ class SessionTest {
         val link = transport.dial.open(clock)
         assertEquals("later\n", link.written(), "the inbox drains on the new link's first turn")
         assertEquals("run;settled 6;", op.log.toString())
-        assertIs<LinkAttempt.After<*>>(chats.current.link).also {
+        assertIs<LinkAttempt.After>(chats.current.link).also {
             assertEquals(2, it.number)
             assertSame(lost, it.previous)
         }
@@ -344,7 +347,7 @@ class SessionTest {
         transport.dial.end(lost)
         clock.advance(SECOND)
         transport.dial.open(clock).feed("BYE\n")
-        transport.dial.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
+        transport.dial.end(End.PeerFinished)
         assertEquals(
             listOf(
                 "SessionState.Connecting(1)",
@@ -356,7 +359,7 @@ class SessionTest {
             ),
             states.seen,
         )
-        val last = assertIs<End.ByPeer.Finished<*>>(run.closed.last)
+        val last = assertIs<End.PeerClosed>(run.closed.last)
         assertSame(Code.Shutdown, last.code, "the machine's own record decides the code")
         assertEquals(listOf(1, 2), attempts, "neither link stayed up 10 s")
     }
@@ -380,9 +383,9 @@ class SessionTest {
     fun aLinkThatNeverReachesTheMachineBuildsNoMachineAndItsEndPassesThrough() {
         val session = session(reconnect = Reconnect.Never)
         val run = Running(session, transport)
-        transport.dial.fail(End.Failed.Link.Unreachable(Status(0)))
+        transport.dial.fail(Unreachable)
         assertEquals(0, chats.built.size)
-        assertIs<End.Failed.Link.Unreachable>(run.closed.last)
+        assertSame(Unreachable, run.closed.last)
         assertEquals(listOf("SessionState.Connecting(1)", "SessionState.Closed(${run.closed.last})"), states.seen)
     }
 
@@ -392,7 +395,7 @@ class SessionTest {
         Running(session, transport)
         transport.dial.open(clock).flush()
         transport.dial.answer(lost)
-        assertEquals(listOf<End<*>>(lost), chats.current.ends)
+        assertEquals(listOf<Failure>(lost), chats.current.ends)
     }
 
     @Test
@@ -428,13 +431,12 @@ class SessionTest {
     }
 
     @Test
-    fun pastTheBudgetTheSessionEndsRetryBudgetExhausted() {
-        val immediately = Reconnect.with(ReconnectDecide<Code> { _, _, now -> ReconnectDecision.retryAt(now) }).withBudget(3, 60.seconds)
+    fun pastTheBudgetTheSessionEndsBudgetSpent() {
+        val immediately = Reconnect.with(ReconnectDecide { _, _, now -> ReconnectDecision.retryAt(now) }).withBudget(3, 60.seconds)
         val run = Running(session(reconnect = immediately), transport)
         repeat(3) { transport.dial.fail(lost) }
-        val last = assertIs<End.Failed.Bound.Other>(run.closed.last)
-        assertEquals(FailureKind.RetryBudgetExhausted, last.kind)
-        val spent = assertIs<BudgetSpent>(last.detail)
+        val spent = assertIs<BudgetSpent>(run.closed.last)
+        assertIs<Unavailable>(run.closed.last, "a later run may work")
         assertSame(lost, spent.last)
         assertEquals(3, transport.dials.size)
     }
@@ -444,7 +446,7 @@ class SessionTest {
         val slow =
             Reconnect
                 .with(
-                    ReconnectDecide<Code> {
+                    ReconnectDecide {
                         _,
                         _,
                         now,
@@ -466,10 +468,10 @@ class SessionTest {
         val session = session()
         val run = Running(session, transport)
         val link = transport.dial.open(clock)
-        session.close(5.seconds, ResetCode(9))
+        session.close(5.seconds, RawCode(9))
         link.flush()
-        transport.dial.end(End.ByPeer.Finished(Unit, PeerReason.None, Fields.Empty))
-        assertIs<End.ByPeer.Finished<*>>(run.closed.last)
+        transport.dial.end(End.PeerFinished)
+        assertIs<End.PeerClosed>(run.closed.last)
         assertEquals(1, transport.dials.size)
         assertEquals("SessionState.Closing(5s)", states.seen[2])
     }
@@ -479,12 +481,12 @@ class SessionTest {
         val session = session()
         val run = Running(session, transport)
         val link = transport.dial.open(clock)
-        session.close(5.seconds, ResetCode(9))
+        session.close(5.seconds, RawCode(9))
         assertEquals(Next.wakeAt(Nanos(5 * SECOND)), link.flush())
         link.advance(5 * SECOND)
-        assertEquals(listOf<End<*>>(End.ByUs.Reset(ResetCode(9))).toString(), chats.current.ends.toString())
-        transport.dial.answer(End.ByUs.Reset(ResetCode(9)))
-        assertIs<End.ByUs.Reset<*>>(run.closed.last)
+        assertEquals(listOf<Failure>(End.WeReset(RawCode(9))).toString(), chats.current.ends.toString())
+        transport.dial.answer(End.WeReset(RawCode(9)))
+        assertIs<End.WeReset>(run.closed.last)
     }
 
     @Test
@@ -492,9 +494,9 @@ class SessionTest {
         val session = session()
         val run = Running(session, transport)
         transport.dial.fail(lost)
-        session.close(5.seconds, ResetCode(9))
+        session.close(5.seconds, RawCode(9))
         clock.advance(SECOND)
-        assertSame(End.ByUs.Finished, run.closed.last)
+        assertSame(End.WeFinished, run.closed.last)
         assertEquals(1, transport.dials.size)
     }
 
@@ -509,9 +511,9 @@ class SessionTest {
         link.flush()
         transport.dial.cancel()
         assertIs<CancellationException>(run.result!!.exceptionOrNull())
-        assertEquals("run;ended ${End.ByUs.Finished};", held.log.toString())
-        assertEquals(listOf<End<*>>(End.ByUs.Finished), chats.current.ends)
-        assertEquals("SessionState.Closed(${End.ByUs.Finished})", states.seen.last())
+        assertEquals("run;ended ${End.WeFinished};", held.log.toString())
+        assertEquals(listOf<Failure>(End.WeFinished), chats.current.ends)
+        assertEquals("SessionState.Closed(${End.WeFinished})", states.seen.last())
     }
 
     // ── carriers, capabilities, fallback ────────────────────────────────────────────────────────────────────────────
@@ -546,14 +548,14 @@ class SessionTest {
         ): Next =
             when (state) {
                 "open" -> above.onFlush(out, now)
-                "refused" -> Next.abort(ResetCode(403))
+                "refused" -> Next.abort(RawCode(403))
                 else -> Next.Idle
             }
 
         override fun onEnd(
-            end: End<*>,
+            end: Failure,
             now: Nanos,
-        ) = above.onEnd(if (state == "refused") End.Failed.Link.Refused(Status(403), PeerReason.None) else end, now)
+        ) = above.onEnd(if (state == "refused") UpgradeRefused(403) else end, now)
     }
 
     @Test
@@ -563,7 +565,7 @@ class SessionTest {
             object : Transport {
                 override val clock: Clock = this@SessionTest.clock
 
-                override suspend fun run(session: Driven): End<*> = transport.run(session.under(Handshake()))
+                override suspend fun run(session: Driven): Failure = transport.run(session.under(Handshake()))
             }
         Running(session, wrapped)
         val link = transport.dial.open(clock)
@@ -584,13 +586,13 @@ class SessionTest {
             object : Transport {
                 override val clock: Clock = this@SessionTest.clock
 
-                override suspend fun run(session: Driven): End<*> = ws.run(session.under(Handshake()))
+                override suspend fun run(session: Driven): Failure = ws.run(session.under(Handshake()))
             }
         val session = session()
         val run = Running(session, Fallback.of(wsOverHandshake, tcp))
         val refused = ws.dial.open(clock)
         refused.feed("NO\n")
-        ws.dial.answer(End.ByUs.Reset(ResetCode(403)))
+        ws.dial.answer(End.WeReset(RawCode(403)))
         assertEquals(0, chats.built.size, "the refused rung never reached the machine")
         tcp.dial.open(clock).flush()
         assertEquals("SessionState.Live(tcp)", states.seen[1])
@@ -598,12 +600,12 @@ class SessionTest {
         clock.advance(SECOND)
         assertEquals(2, tcp.dials.size, "the next dial starts at the rung that opened")
         assertEquals(1, ws.dials.size)
-        tcp.dial.fail(End.Failed.Link.Unreachable(Status(0)))
+        tcp.dial.fail(Unreachable)
         ws.dial.open(clock).feed("NO\n")
-        ws.dial.answer(End.ByUs.Reset(ResetCode(403)))
+        ws.dial.answer(End.WeReset(RawCode(403)))
         clock.advance(SECOND)
         assertEquals(null, run.result)
-        assertIs<End.Failed.Link.Refused>(chats.verdicts.last(), "the end the session saw is the carrier's, not the pump's")
+        assertIs<UpgradeRefused>(chats.verdicts.last(), "the end the session saw is the carrier's, not the pump's")
     }
 
     @Test
@@ -620,7 +622,7 @@ class SessionTest {
             session(
                 reconnect =
                     Reconnect.with(
-                        ReconnectDecide<Code> {
+                        ReconnectDecide {
                             _,
                             _,
                             now,
@@ -644,8 +646,9 @@ class SessionTest {
             val full = minOf(30 * SECOND, 250_000_000L shl minOf(attempt - 1, 7))
             assertTrue(at in full / 2..full, "attempt $attempt waited $at of $full")
         }
-        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.Failed.Protocol.Violation(Code.Aborted, EndDetail.None), 1, Nanos(0)))
-        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.ByUs.Finished, 1, Nanos(0)))
+        assertEquals(ReconnectDecision.GiveUp, decide.decide(Garbled, 1, Nanos(0)))
+        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.Truncated(FrameKind.None, 2, 1), 1, Nanos(0)))
+        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.WeFinished, 1, Nanos(0)))
     }
 
     @Test

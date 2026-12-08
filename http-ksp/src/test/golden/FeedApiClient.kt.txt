@@ -9,8 +9,8 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpBindingApi
-import com.ditchoom.http.client.HttpResult
 import com.ditchoom.http.client.Route
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.ReplaySafety
 import kotlin.Long
@@ -27,18 +27,18 @@ public fun FeedApi(http: Http): FeedApi = FeedApiImpl(http)
 private class FeedApiImpl(
   private val http: Http,
 ) : FeedApi {
-  override suspend fun export(since: Long, each: FlowCollector<ReadBuffer>): HttpResult<Unit> {
+  override suspend fun export(since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit> {
     val call = http.begin(route0_export)
     call.path("/export")
     call.query("since", since)
     return call.receiveEach(each)
   }
 
-  override suspend fun logs(id: Long, each: FlowCollector<ReadBuffer>) {
+  override suspend fun logs(id: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit> {
     val call = http.begin(route1_logs)
     call.path("/logs/")
     call.segment(id)
-    return call.receiveEachOrThrow(each)
+    return call.receiveEach(each)
   }
 
   private companion object {

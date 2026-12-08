@@ -6,7 +6,8 @@ import com.ditchoom.http.HeadLimits
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Status
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LimitOutOfRange
 import kotlin.jvm.JvmInline
@@ -39,17 +40,20 @@ public interface RequestEvents {
     public fun piece(content: Kept)
 
     /**
-     * The request content is over: `End.ByPeer.Finished` with [H1Code.Complete] when read whole (at once for a request
-     * without content), its trailers valid only inside this call; `End.ByUs.Finished` when this side stopped reading it
-     * (the connection closed after the response); a failure or the link's end otherwise.
+     * The request content is over: [End.PeerFinished] when read whole (at once for a request without content), with its
+     * [trailers] ([Fields.Empty] for none, or for any other end; valid only inside this call); [End.WeFinished] when
+     * this side stopped reading it (the connection closed after the response); a failure or the link's end otherwise.
      */
-    public fun contentEnded(end: End<*>)
+    public fun contentEnded(
+        end: End,
+        trailers: Fields,
+    )
 
     /**
-     * The exchange is over: `End.ByUs.Finished` once its response was written whole (a switch of protocols included) and
+     * The exchange is over: `End.WeFinished` once its response was written whole (a switch of protocols included) and
      * its content ended; otherwise the connection's verdict when it ended first.
      */
-    public fun ended(end: End<*>)
+    public fun ended(end: End)
 }
 
 /**
@@ -99,7 +103,7 @@ public value class Answered private constructor(
 /**
  * The settings of one HTTP/1.1 server connection. Built from [Default] with one `with…` per field, each returning a new
  * value. A wait of [Duration.INFINITE] never ends (as `ReadPolicy.UntilClosed` reads: liveness is then the
- * transport's); a wait that passes is `End.Failed.Bound.Deadline` naming what was late.
+ * transport's); a wait that passes is an [End.Lost] whose [H1Loss] names what was late.
  */
 @ExperimentalHttpApi
 public class H1ServerSettings private constructor(
@@ -112,7 +116,7 @@ public class H1ServerSettings private constructor(
     public val maxInFlight: Int,
     /**
      * How long a request head may take from its first byte to its empty line (a slow head, the slowloris shape): past
-     * it the request is answered 408 and the connection closes, verdict `Deadline(H1Frame.Head)`.
+     * it the request is answered 408 and the connection closes, verdict [H1Loss.Head].
      */
     public val headWait: Duration,
     /**
@@ -123,7 +127,7 @@ public class H1ServerSettings private constructor(
     public val idleWait: Duration,
     /**
      * How long request content may go without a byte arriving while it is owed: past it the request is answered 408
-     * (when it has no answer yet) and the connection closes, verdict `Deadline(H1Frame.Content)` (or `Chunked`).
+     * (when it has no answer yet) and the connection closes, verdict [H1Loss.Content] (or [H1Loss.Chunked]).
      * Content a handler holds back (by keeping its pieces) counts as not arriving.
      */
     public val contentWait: Duration,
