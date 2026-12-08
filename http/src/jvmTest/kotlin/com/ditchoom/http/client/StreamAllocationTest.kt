@@ -15,8 +15,9 @@ import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
@@ -120,7 +121,10 @@ class StreamAllocationTest {
 
                     override fun piece(content: Kept) = body.offer(content)
 
-                    override fun ended(end: End<*>) = body.end(end)
+                    override fun ended(
+                        end: End,
+                        trailers: Fields,
+                    ) = body.end(end)
                 },
             ).fold({ it }, { error("busy") }, { error("closed") })
         val consume: suspend () -> Any? = { body.receiveEach(handler) }

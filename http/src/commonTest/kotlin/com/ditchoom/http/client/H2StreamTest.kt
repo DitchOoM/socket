@@ -15,8 +15,9 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h2.H2Stream
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -49,7 +50,10 @@ class H2StreamTest {
 
         override fun piece(content: Kept) = body.offer(content)
 
-        override fun ended(end: End<*>) = body.end(end)
+        override fun ended(
+            end: End,
+            trailers: Fields,
+        ) = body.end(end)
     }
 
     /** Releases every piece at once, counting its bytes. */
@@ -63,7 +67,10 @@ class H2StreamTest {
             content.release()
         }
 
-        override fun ended(end: End<*>) = Unit
+        override fun ended(
+            end: End,
+            trailers: Fields,
+        ) = Unit
     }
 
     private class Rig {
@@ -154,7 +161,7 @@ class H2StreamTest {
 
             rig.feed(data(1, 0, END_STREAM))
             runCurrent()
-            assertIs<End.ByPeer.Finished<*>>(consumer.await())
+            assertIs<End.PeerFinished>(consumer.await())
             assertEquals(0, rig.h.keptOutstanding)
         }
 
@@ -179,8 +186,8 @@ class H2StreamTest {
             // What the exchange does next: the stream is cancelled, and its events end with our reset.
             rig.client.cancel(stream)
             rig.updates(1)
-            val ended = assertIs<com.ditchoom.sansio.call.StreamState.Ended<*>>(body.state.value).end
-            assertIs<End.ByUs.Reset<*>>(ended)
+            val ended = assertIs<com.ditchoom.sansio.call.StreamState.Ended>(body.state.value).end
+            assertIs<End.WeReset>(ended)
             rig.feed(data(1, 1_000))
             assertEquals(0, rig.h.keptOutstanding, "a piece that arrives after the caller left is released by the lane")
         }

@@ -3,9 +3,9 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.HttpFailure
-import com.ditchoom.http.Phase
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.http.Refused
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,7 +42,7 @@ class StreamTest {
         path: String,
         through: Http = http,
         each: FlowCollector<ReadBuffer>,
-    ): HttpResult<Unit> {
+    ): Outcome<Unit> {
         val ex = through.begin(Origin.GET)
         ex.path(path)
         return ex.receiveEach(each)
@@ -61,14 +61,14 @@ class StreamTest {
             runCurrent()
             assertEquals(listOf("hello"), seen, "the first piece is handed over before the rest arrives")
             link.feed("6\r\n world\r\n0\r\n\r\n")
-            assertIs<CallResult.Ok<Unit>>(call.await())
+            call.await().value()
             assertEquals(listOf("hello", " world"), seen)
             link.assertNothingKept()
             val next = async { o.get("/b") }
             runCurrent()
             assertEquals("GET /b HTTP/1.1", link.requestLine(), "a body read whole leaves the connection reusable")
             link.feed(Origin.ok("two"))
-            assertEquals("two", (next.await() as CallResult.Ok).value)
+            assertEquals("two", next.await().value())
             assertEquals(1, o.net.dials)
         }
 
@@ -116,7 +116,7 @@ class StreamTest {
                 advanceTimeBy(1)
                 runCurrent()
             }
-            assertIs<CallResult.Ok<Unit>>(call.await())
+            call.await().value()
             assertEquals(total, got)
             assertTrue(stalls > 0, "the handler's pace stopped the reads: the pieces it had not finished were still held")
             assertTrue(link.heldHighWater <= bound, "held ${link.heldHighWater} > the bound $bound")
@@ -153,7 +153,7 @@ class StreamTest {
             runCurrent()
             assertEquals(2, o.net.dials)
             o.open().feed(Origin.ok("two"))
-            assertIs<CallResult.Ok<String>>(next.await())
+            next.await().value()
         }
 
     @Test
@@ -178,7 +178,7 @@ class StreamTest {
             runCurrent()
             assertEquals("GET /b HTTP/1.1", link.requestLine())
             link.feed(Origin.ok("two"))
-            assertEquals("two", assertIs<CallResult.Ok<String>>(next.await()).value)
+            assertEquals("two", next.await().value())
             assertEquals(1, o.net.dials)
             link.assertNothingKept()
         }
@@ -255,9 +255,12 @@ class StreamTest {
             runCurrent()
             val link = o.open()
             link.feed("HTTP/1.1 404 Not Found\r\ncontent-length: 4\r\n\r\nnope")
-            val failure = assertIs<HttpFailure.Rejected.Refused>(assertIs<CallResult.Failed<HttpFailure>>(call.await()).failure)
-            assertEquals(404, failure.status.code)
-            assertEquals("nope", failure.content.readString(failure.content.remaining()))
+            val why =
+                call.await().fold({ "ok" }, {
+                    it as Refused
+                    "${it.status} ${it.evidence.decodeToString()}"
+                })
+            assertEquals("404 nope", why)
             assertEquals(0, calls)
             link.assertNothingKept()
         }
@@ -283,9 +286,7 @@ class StreamTest {
             runCurrent()
             o.clock.advance(60_000 * MILLI)
             runCurrent()
-            val failure = assertIs<CallResult.Failed<HttpFailure>>(call.await()).failure
-            val cut = assertIs<HttpFailure.Unavailable.Interrupted>(failure)
-            assertEquals(Phase.ResponseBody, cut.phase)
+            assertIs<End.Lost>(call.await().failure())
             assertEquals(10, got)
             assertEquals(1, o.net.dials, "pieces already handed over are never handed over twice")
             link.assertNothingKept()
@@ -299,7 +300,7 @@ class StreamTest {
             val call = async { o.stream("/a") { calls++ } }
             runCurrent()
             o.open().feed("HTTP/1.1 204 No Content\r\n\r\n")
-            assertIs<CallResult.Ok<Unit>>(call.await())
+            call.await().value()
             assertEquals(0, calls)
         }
 
