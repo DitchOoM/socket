@@ -128,7 +128,7 @@ static void *udp_churn(void *arg) {
 
 static void udp_scenario(void) {
     reader_fd = udp_socket(&reader_at);
-    qn_udp_set_gro(reader_fd); /* a no-op returning 0 where there is no UDP_GRO */
+    printf("reader socket: gro scratch %s\n", qn_udp_set_gro(reader_fd) == 1 ? "on (coalesced path driven)" : "off (plain path driven)");
     pthread_t reader, senders[SENDERS], churn[2];
     pthread_create(&reader, NULL, udp_reader, NULL);
     for (int i = 0; i < SENDERS; i++) pthread_create(&senders[i], NULL, udp_sender, NULL);
