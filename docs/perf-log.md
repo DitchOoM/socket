@@ -13,6 +13,28 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a stream's send queue keeps its counters in fields, not in an `AtomicLongArray`
+
+Base 1351cab02. On Android's runtime every element access of `java.util.concurrent.atomic.AtomicLongArray` goes through a VarHandle
+call (`artInvokePolymorphic`) that allocates: 5.6% of a Pixel's samples in a 64 B round trip came from `SendChunks`' words. Now the gate
+is one `AtomicLong` and the five counters, one writer each, are `@Volatile` fields.
+
+| Case, realme | Before | After |
+|---|---|---|
+| bulk 1 | 101.7 MiB/s, 22.5 ms/MiB | **125.4 MiB/s (+23%, clear), 20.0 ms/MiB (-11%, clear)** |
+| new stream per request, p50 / CPU | 2277 us / 2683 us | **2172 us (-4.6%) / 2576 us (-4%, clear)** |
+| 1 stream, p50 / CPU | 899 us / 1059 us | 860 us / 997 us (noise) |
+| 1000 streams | 26.4k msg/s | same |
+| Pi 5 (HotSpot), every case | | within noise (1 stream p50 89.7 -> 88.4 us, bulk 1 301 -> 364 MiB/s with overlapping ranges) |
+
+Rig: realme RMX3933, Android 16, release build, JNI, both ends in one process, 2 passes of 5 rounds interleaved with the arm before;
+Pi 5, JDK 25, FFM, loopback, two processes, 3 rounds interleaved. The object holds 40 bytes of fields and one 16-byte `AtomicLong` in
+place of a 64-byte array. The send queue's Lincheck models pass.
+
+Other `AtomicLongArray` / `AtomicIntArray` users that run on ART and were not changed, because no profile points at them: `OpTrail`
+(about six stores a stage, every operation), `DatagramRing` (datagrams only), `ReceiveChunkPool` (TCP), `sans-io` `InFlight` and
+`OrderedRing`. Profile before touching them.
+
 ## 2026-12-08: a read that comes back short is not followed by a read that finds nothing (`GotLast`)
 
 Base 9ec4e9b83. A UDP read that returns fewer datagrams than it had room for found the socket empty (`recvmmsg` stops at EAGAIN; level
