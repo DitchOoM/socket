@@ -826,7 +826,7 @@ jobs:
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
-          hang-budget-minutes: "15"
+          hang-budget-minutes: "25"
           kill-after-dump: "false"
 
       # Flight Recorder ring on the test worker: FFM traced, JNI untraced (`jfr` matrix flag), so the
@@ -845,8 +845,9 @@ jobs:
       # Only executes tests. Its output also goes through gradle-test-progress.py, which keeps a
       # time-stamped copy so a run that reaches the limit is reported as still progressing (last test
       # event seconds old) or silent (a test that never ended); see apple-failure-capture.sh.
+      # Takes about 18 minutes; a slow runner reached 20 with every test passing (run 48074127573).
       - name: Run socket-quic-quiche JVM tests (${{ matrix.backend.name }})
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           # This lane builds its own natives, so nothing in SkipReason can legitimately fire here —
           # and its first inventory confirmed zero. A skip now means the artifact plumbing broke.
