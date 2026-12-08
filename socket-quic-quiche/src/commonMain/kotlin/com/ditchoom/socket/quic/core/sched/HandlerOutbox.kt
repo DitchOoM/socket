@@ -24,14 +24,18 @@ private sealed interface Pass {
  * passes the loop's thread is like any other, so a resume then is queued as from any thread.
  */
 @Queue
-internal class HandlerOutbox {
+internal class HandlerOutbox(
+    /** Any thread: makes the loop run another pass, so a step handed to a lane its own thread runs is not left waiting. */
+    private val wake: () -> Unit = {},
+) {
+    private val loopPoolRef = AtomicReference<LoopPoolSlot>(LoopPoolSlot.Unmade)
     private val pass = AtomicReference<Pass>(Pass.Between)
 
     /** Every pool this loop feeds, registered from any thread as each first gets a lane here. */
     private val feeds = AtomicReference(emptyArray<LoopFeed>())
 
     /** Loop thread only, as is every member but [inPassHere]. */
-    private var on = Pass.On(currentThreadId())
+    private var on = Pass.On(Long.MIN_VALUE)
     private var passes = 0L
     private val touched = ArrayList<HandlerLane>()
     private val readied = ArrayList<LoopFeed>()
@@ -78,6 +82,36 @@ internal class HandlerOutbox {
         for (i in fed.indices) fed[i].pool.passEnded()
     }
 
+    /** Any thread: makes the loop run a pass. */
+    fun wakeLoop() = wake()
+
+    /** Any thread: whether this is the thread that drives the loop. */
+    fun onLoopThread(): Boolean = on.thread == currentThreadId()
+
+    /**
+     * Any thread: the pool whose lanes this loop's own thread runs after each pass, made by the first caller under
+     * [contain]; a stopped loop's is stopped.
+     */
+    fun loopPool(contain: (kotlinx.coroutines.Runnable) -> Caught): HandlerPool {
+        while (true) {
+            when (val now = loopPoolRef.load()) {
+                is LoopPoolSlot.Made -> return now.pool
+                is LoopPoolSlot.Unmade -> {
+                    val made = HandlerPool(HandlerThreads.ByLoopCaller, "loop-lane", contain)
+                    if (loopPoolRef.compareAndSet(now, LoopPoolSlot.Made(made))) return made
+                }
+            }
+        }
+    }
+
+    /** Loop thread, as it stops: nothing runs this loop's lanes any more, so what waits in them runs off the loop, and so does all that comes. */
+    fun stopped() {
+        when (val now = loopPoolRef.load()) {
+            is LoopPoolSlot.Made -> now.pool.loopStopped()
+            is LoopPoolSlot.Unmade -> Unit
+        }
+    }
+
     /** Any thread: [feed] feeds a pool from this loop. */
     fun fed(feed: LoopFeed) {
         while (true) {
@@ -85,6 +119,15 @@ internal class HandlerOutbox {
             if (feeds.compareAndSet(now, now + feed)) return
         }
     }
+}
+
+/** Whether this loop's own pool is made. */
+private sealed interface LoopPoolSlot {
+    data object Unmade : LoopPoolSlot
+
+    class Made(
+        val pool: HandlerPool,
+    ) : LoopPoolSlot
 }
 
 /**

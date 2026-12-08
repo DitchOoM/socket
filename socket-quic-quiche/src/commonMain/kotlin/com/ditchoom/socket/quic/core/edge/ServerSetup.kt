@@ -68,6 +68,8 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBuffer
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.encodeToNative
+import com.ditchoom.socket.quic.core.sched.HandlerHome
+import com.ditchoom.socket.quic.core.sched.serverHandlerHome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.channels.Channel
@@ -110,6 +112,13 @@ internal class ServerSetup(
                     config.handlerStallBound,
                 )
             LoopDriver.Caller -> HandlerPool(HandlerThreads.ByLoopCaller, SERVER_HANDLER_THREAD, ::poolContained, config.handlerStallBound)
+        }
+
+    /** The pool the server's handlers run on: the connection loop's own thread when the server was started so, else its workers. */
+    private fun handlerPoolOn(loop: Loop): HandlerPool =
+        when (serverHandlerHome()) {
+            HandlerHome.ConnectionLoop -> loop.handlers.loopPool(::poolContained)
+            HandlerHome.Workers -> handlers
         }
 
     fun start(): CoreServer {
@@ -222,7 +231,7 @@ internal class ServerSetup(
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, HandlerSeats(handlers, loop.handlers))
+        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, HandlerSeats(handlerPoolOn(loop), loop.handlers))
         val parts =
             ServerParts(
                 SlotRules.forWaits(

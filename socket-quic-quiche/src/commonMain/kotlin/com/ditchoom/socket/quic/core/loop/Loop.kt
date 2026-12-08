@@ -63,7 +63,7 @@ internal class Loop(
     val life = LoopLifeCell().also { listForFailures(this) }
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at the pass's end. */
-    val handlers = HandlerOutbox()
+    val handlers = HandlerOutbox { port.poke() }
 
     /** Connections placed here, counted when placed and not when they end: what placement balances. */
     val connections = Counter()
@@ -279,7 +279,7 @@ internal class Loop(
         life.stopped(name, loopEnd, counts, flight)
         val end = loopEnd.connEnd()
         // A pass that threw left its resumed lanes unclaimed; what the stop resumes is queued as from any thread.
-        var outcome: StopOutcome = StopOutcome.Clean.then { handlers.end() }
+        var outcome: StopOutcome = StopOutcome.Clean.then { handlers.end() }.then { handlers.stopped() }
         slots.clear { slot ->
             when (slot) {
                 is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }

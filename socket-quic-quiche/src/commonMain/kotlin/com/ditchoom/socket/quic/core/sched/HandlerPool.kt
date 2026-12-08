@@ -51,6 +51,7 @@ internal class HandlerPool(
     private val parkedCount = AtomicInt(0)
     private val liveThreads = AtomicInt(0)
     private val wakeFrom = AtomicInt(0)
+    private val loopEnded = AtomicInt(0)
 
     /** Any thread: a connection starts running handlers here; the first use starts the threads, off this thread. */
     fun enter(): Entered {
@@ -112,7 +113,17 @@ internal class HandlerPool(
     fun liveThreads(): Int = liveThreads.load()
 
     /** Whether what is ready runs off the pool's threads: after a stop, or when none of them could start. */
-    fun runsOffPool(): Boolean = life.load() is PoolLife.Stopped || started.load() is PoolThreads.NoneStarted
+    fun runsOffPool(): Boolean =
+        life.load() is PoolLife.Stopped || started.load() is PoolThreads.NoneStarted || loopEnded.load() != 0
+
+    /** Whether the threads of this pool are its loop's own. */
+    fun runsOnLoop(): Boolean = threads is HandlerThreads.ByLoopCaller
+
+    /** The loop whose thread runs this [HandlerThreads.ByLoopCaller] pool stopped: every lane waiting, and every step that comes, runs off it. */
+    fun loopStopped() {
+        loopEnded.store(1)
+        rescueReady()
+    }
 
     /** Any thread: every later observation goes to [to]. A sink that throws loses that observation. */
     fun observe(to: (HandlerObservation) -> Unit) = reports.observe(to)
@@ -139,6 +150,8 @@ internal class HandlerPool(
     fun placeFromAnywhere(lane: HandlerLane) {
         anywhere.push(lane.link)
         wakeOne()
+        // No thread of its own: the loop's thread runs this pool after its next pass, so it is made to pass, unless it is the thread asking.
+        if (threads is HandlerThreads.ByLoopCaller && !lane.outbox().onLoopThread()) lane.outbox().wakeLoop()
         if (runsOffPool()) anywhere.drain(rescueLink)
     }
 

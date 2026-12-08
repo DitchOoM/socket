@@ -111,6 +111,9 @@ internal class CoreQuicConnection(
         }
     }
 
+    /** The dispatcher of the connection's loop thread. */
+    fun loopDispatcher() = core.handlers.dispatcher()
+
     override fun changeStandbyLink(link: StandbyLink): StandbyLinkChange = core.changeStandbyLink(link)
 
     override fun life(): QuicConnectionLife =

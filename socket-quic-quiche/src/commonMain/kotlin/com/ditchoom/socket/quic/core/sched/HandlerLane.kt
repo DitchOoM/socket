@@ -105,6 +105,9 @@ internal class HandlerLane(
         }
     }
 
+    /** The loop side this lane's steps come from. */
+    fun outbox(): HandlerOutbox = feed.outbox
+
     /** The loop thread, at the end of a pass in which a step joined [fromLoop]: an idle lane becomes ready. */
     fun readyFromLoop() {
         if (claim.compareAndSet(LaneClaim.Idle, LaneClaim.Ready)) feed.readied(this)

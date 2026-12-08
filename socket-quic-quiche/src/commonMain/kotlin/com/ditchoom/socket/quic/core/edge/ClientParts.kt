@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.core.sched.HandlerHome
+import com.ditchoom.socket.quic.core.sched.clientHandlerHome
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.EncodedSockAddr
@@ -200,7 +202,14 @@ internal class ClientParts(
             w.writePolicy,
             w.options.streamOpenPolicy.toDeadline(),
             w.scope,
-            HandlerSeat(w.running.handlers.pool(::poolContained), loop.handlers, identity.session),
+            HandlerSeat(
+                when (clientHandlerHome()) {
+                    HandlerHome.ConnectionLoop -> loop.handlers.loopPool(::poolContained)
+                    HandlerHome.Workers -> w.running.handlers.pool(::poolContained)
+                },
+                loop.handlers,
+                identity.session,
+            ),
             w.options.abortCodes,
             w.socket.hold(),
             standby,

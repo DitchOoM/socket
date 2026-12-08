@@ -39,6 +39,14 @@ internal sealed interface LaneEntry {
     data object Refused : LaneEntry
 }
 
+private sealed interface LoopLaneSlot {
+    data object Unmade : LoopLaneSlot
+
+    class Made(
+        val lane: HandlerLane,
+    ) : LoopLaneSlot
+}
+
 /** Whether a connection has its lane yet, and whether its streams are handled. */
 private sealed interface Seat {
     data object Empty : Seat
@@ -73,6 +81,39 @@ internal class HandlerSeat(
     private val connection: QuicSessionId,
 ) {
     private val seat = AtomicReference<Seat>(Seat.Empty)
+    private val loopLane = AtomicReference<LoopLaneSlot>(LoopLaneSlot.Unmade)
+
+    /**
+     * Any thread: the dispatcher of the connection's own loop thread, for [kotlinx.coroutines.withContext]. A pool whose threads
+     * are the loop's gives its own lane; any other, a lane on the loop's pool, made on first use. It holds no pool use: it runs
+     * a step handed to it after the connection ended, and after the loop stopped off the loop.
+     */
+    fun dispatcher(): HandlerLane {
+        if (pool.runsOnLoop()) return laneOnly()
+        while (true) {
+            when (val now = loopLane.load()) {
+                is LoopLaneSlot.Made -> return now.lane
+                is LoopLaneSlot.Unmade -> {
+                    val lane = outbox.loopPool(::poolContained).lane(outbox, connection)
+                    if (loopLane.compareAndSet(now, LoopLaneSlot.Made(lane))) return lane
+                }
+            }
+        }
+    }
+
+    /** The seat's lane, made if none, without a pool use. */
+    private fun laneOnly(): HandlerLane {
+        while (true) {
+            when (val now = seat.load()) {
+                is Seat.Laned -> return now.lane
+                is Seat.Handling -> return now.lane
+                is Seat.Empty -> {
+                    val lane = pool.lane(outbox, connection)
+                    if (seat.compareAndSet(now, Seat.Laned(lane))) return lane
+                }
+            }
+        }
+    }
 
     /** Any thread: the caller handles the connection's streams, unless another call does or the endpoint stopped. */
     fun claim(): HandlerClaim {
