@@ -14,6 +14,16 @@ inputs:
     description: "How long to wait."
     required: false
     default: "45"
+  timeout-seconds:
+    description: "Overrides timeout-minutes when set (a short wait)."
+    required: false
+    default: ""
+  optional:
+    description: >-
+      "true": the artifact is a shortcut, not an input. A timeout or a producer that ended without it is not an error and
+      annotates nothing, the producer is checked on every poll, and the `found` output says what happened.
+    required: false
+    default: ""
   github-token:
     description: "A token that can read this run's artifacts and jobs (actions: read)."
     required: true
@@ -21,12 +31,19 @@ inputs:
     description: "Seconds between polls. Each poll is an API request on the repository's shared token budget."
     required: false
     default: "30"
+outputs:
+  found:
+    description: "optional waits only: 'true' when the artifact arrived, 'false' when the wait ended without it."
+    value: ${{ steps.wait.outputs.found }}
 runs:
   using: "composite"
   steps:
     - name: Wait for ${{ inputs.name }}
+      id: wait
       shell: bash
       env:
+        AWAIT_OPTIONAL: ${{ inputs.optional == 'true' && '1' || '' }}
+        AWAIT_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
         GH_TOKEN: ${{ inputs.github-token }}
         NAME: ${{ inputs.name }}
         PRODUCER: ${{ inputs.producer }}

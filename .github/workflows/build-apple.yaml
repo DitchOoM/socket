@@ -709,27 +709,40 @@ jobs:
 
   # ── Stage 2a: one Kotlin compile of the JVM quiche suites, for the three legs below ──────────
   # Each `JVM quiche` leg is a fresh VM that compiled the same sources (3.4 to 8 minutes, 12+ on a slow runner; the
-  # dependencies and natives are cached, compiled Kotlin never was). This job compiles them once, beside `natives`
-  # (it needs none: nothing here is linked or run), stores the result in the local Gradle build cache and hands the
-  # NEW entries to the legs as an artifact, which they install into theirs: their compile then reports FROM-CACHE.
-  # Not an Actions cache (the repository sits at its 10 GB limit): a run artifact, one day, ~30 MB.
-  # Why it is safe: an entry is named by the hash of its task's inputs, so one that does not match is never used, and
-  # the artifact is this run's own. A leg that finds no artifact, or an entry that does not match, compiles itself.
-  # The tests are never cached: only compile and KSP tasks run here. macOS on purpose: the generated
-  # QuicHarnessConfig embeds the checkout's absolute path, so the key is the runner's workspace path, identical on every
-  # macos-26 runner and different on Linux. The task graph is the legs', gradle-args included (-PappleTargets=false
-  # keeps K/N out). The legs' -PquicheJvmBackend/-PjvmTestLauncher do not reach any compile task (the key is the same).
+  # dependencies and natives are cached, compiled Kotlin never was). This job compiles them once, on a small ubuntu
+  # runner (no macOS runner is queued for it, and the JVM compile is platform independent), into the local Gradle build
+  # cache, and hands the NEW entries to the legs as a one-day run artifact (~30 MB; not an Actions cache, the repository
+  # sits at its 10 GB limit). A leg installs them and its compile tasks report FROM-CACHE.
+  # Why it is safe: an entry is named by the hash of its task's inputs, so one that does not match is never used, and the
+  # artifact is this run's own. Tests are never cached: only compile and KSP tasks run here. Why Linux can produce what
+  # macOS consumes: no JVM compile input holds the checkout path, the OS or the JDK vendor; socket-quic's build keeps it so
+  # (the harness CA is found from the working directory, the java21 friend paths ride a task property). Measured across
+  # OSes (Linux arm64 container, Zulu 25.0.5, /work/src -> macOS, Zulu 25.0.4, another path): every Kotlin JVM compile,
+  # the JVM KSP tasks and the test compile hit (32 of 37). The 5 KSP *metadata* tasks of socket-quic and socket-http3 do
+  # not: their inputs are per-host metadata klibs of the dependencies. They run in the leg (seconds).
+  # A leg that finds no artifact (or an entry that does not match) compiles for itself, as it always did.
   jvm-compile:
-    name: "Apple JVM build cache"
+    name: "JVM build cache"
     if: ${{ !inputs.natives-only }}
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/apple-quiche-env
+      - name: Set up JDK 25
+        uses: ./.github/actions/setup-jdk
         with:
-          konan: "false"
-          natives: "false"
+          java-version: '25'
+      - name: Restore Gradle build outputs
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.gradle/caches
+          key: gradle-linux-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-linux-
+      - name: Restore Gradle wrapper distribution
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.gradle/wrapper
+          key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
       - name: Mark the start of the compile
         run: touch "$RUNNER_TEMP/build-cache-marker"
       - name: Compile the JVM tests of every module the legs build
@@ -737,13 +750,13 @@ jobs:
           .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :jvmTestClasses
           -PappleTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
       - name: Stage the build-cache entries it stored
-        run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/apple-jvm-build-cache"
+        run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/jvm-build-cache"
       # The entries are gzip files already: no further compression.
       - name: Upload the build-cache entries
         uses: actions/upload-artifact@v7
         with:
-          name: apple-jvm-build-cache
-          path: ${{ runner.temp }}/apple-jvm-build-cache/
+          name: jvm-build-cache
+          path: ${{ runner.temp }}/jvm-build-cache/
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
@@ -838,32 +851,34 @@ jobs:
               s.close()
           PY
 
-      # The compile from the `Apple JVM build cache` job, when it is there. It starts beside `natives`, and this leg has
-      # just waited for them, so it is usually ready; the wait is capped and every failure here is ignored: no
-      # artifact, a failed download or an entry that does not match just means this leg compiles for itself, below.
+      # The compile from the `JVM build cache` job, when it is there. It starts with the run, and this leg has just waited
+      # for the natives, so it is usually ready. The wait is capped at 90 s and ends at once if that job has failed; it
+      # annotates nothing (optional), and every failure below is ignored: no artifact, a failed download or an entry that
+      # does not match just means this leg compiles for itself, in the next step.
       - name: Wait for the shared compile
         id: cache-wait
         continue-on-error: true
         uses: ./.github/actions/await-artifact
         with:
-          name: apple-jvm-build-cache
-          producer: "Apple JVM build cache"
-          timeout-minutes: "6"
+          name: jvm-build-cache
+          producer: "JVM build cache"
+          optional: "true"
+          timeout-seconds: "90"
           github-token: ${{ github.token }}
-          poll-seconds: "20"
+          poll-seconds: "10"
       - name: Take the shared compile
         id: cache-take
-        if: steps.cache-wait.outcome == 'success'
+        if: steps.cache-wait.outputs.found == 'true'
         continue-on-error: true
         uses: ./.github/actions/download-artifact-retry
         with:
-          name: apple-jvm-build-cache
-          path: ${{ runner.temp }}/apple-jvm-build-cache
+          name: jvm-build-cache
+          path: ${{ runner.temp }}/jvm-build-cache
           github-token: ${{ github.token }}
       - name: Install the shared compile into the build cache
         if: steps.cache-take.outcome == 'success'
         continue-on-error: true
-        run: .github/scripts/jvm-build-cache.sh install "$RUNNER_TEMP/apple-jvm-build-cache"
+        run: .github/scripts/jvm-build-cache.sh install "$RUNNER_TEMP/jvm-build-cache"
 
       # Everything the tests need that is not test execution: every JVM module's main and test
       # classes (each backend lane is its own job, so this compiles from cold) and the staged quiche
