@@ -2908,6 +2908,20 @@ public final class com/ditchoom/socket/quic/QuicRttSample$Sampled : com/ditchoom
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicSendMemory {
+	public static final field Companion Lcom/ditchoom/socket/quic/QuicSendMemory$Companion;
+}
+
+public final class com/ditchoom/socket/quic/QuicSendMemory$Companion {
+	public final fun getDefault ()Lcom/ditchoom/socket/quic/QuicSendMemory;
+	public final fun mebibytes (I)Lcom/ditchoom/socket/quic/QuicSendMemory;
+}
+
+public final class com/ditchoom/socket/quic/QuicSendMemoryKt {
+	public static final fun quicSendMemoryBytes ()J
+	public static final fun setQuicSendMemory (Lcom/ditchoom/socket/quic/QuicSendMemory;)V
+}
+
 public abstract interface class com/ditchoom/socket/quic/QuicSendRefusal {
 }
 
