@@ -729,19 +729,6 @@ public abstract interface class com/ditchoom/socket/http3/codec/Http3Violation {
 	public abstract fun getErrorCode ()J
 }
 
-public final class com/ditchoom/socket/http3/codec/Http3Violation$CancelPushNotPromised : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$CancelPushNotPromised;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$CancelPushNotPromised;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$CancelPushNotPromised;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getPushId ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/socket/http3/codec/Http3Violation$ClosedCriticalStream : com/ditchoom/socket/http3/codec/Http3Violation {
 	public fun <init> (Lcom/ditchoom/socket/http3/codec/CriticalStreamType;)V
 	public final fun component1 ()Lcom/ditchoom/socket/http3/codec/CriticalStreamType;
@@ -760,34 +747,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$ConnectionClos
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$ConnectionSpecificField : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$ConnectionSpecificField;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$ConnectionSpecificField;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$ConnectionSpecificField;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$ContentLengthMismatch : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/socket/http3/codec/Http3Violation$ContentLengthMismatch;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$ContentLengthMismatch;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$ContentLengthMismatch;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getDeclared ()J
-	public fun getErrorCode ()J
-	public final fun getReceived ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -829,19 +788,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$DuplicateCriti
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/http3/codec/Http3Violation$DuplicatePseudoHeader : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$DuplicatePseudoHeader;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$DuplicatePseudoHeader;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$DuplicatePseudoHeader;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/socket/http3/codec/Http3Violation$DuplicateSetting : com/ditchoom/socket/http3/codec/Http3Violation {
 	public fun <init> (J)V
 	public final fun component1 ()J
@@ -853,68 +799,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$DuplicateSetti
 	public final fun getIdentifier ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$EmptyPseudoHeader : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$EmptyPseudoHeader;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$EmptyPseudoHeader;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$EmptyPseudoHeader;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$FieldNameNotLowercase : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldNameNotLowercase;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldNameNotLowercase;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldNameNotLowercase;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$FieldSectionExceedsPeerLimit : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldSectionExceedsPeerLimit;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldSectionExceedsPeerLimit;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldSectionExceedsPeerLimit;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getLimitBytes ()J
-	public final fun getSizeBytes ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$FieldSectionTooLarge : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldSectionTooLarge;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldSectionTooLarge;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldSectionTooLarge;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getLimitBytes ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault : java/lang/Enum {
-	public static final field EdgeWhitespace Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;
-	public static final field ForbiddenCharacter Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;
-	public static fun values ()[Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;
 }
 
 public final class com/ditchoom/socket/http3/codec/Http3Violation$FirstControlFrameNotSettings : com/ditchoom/socket/http3/codec/Http3Violation {
@@ -967,62 +851,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$FrameTruncated
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/http3/codec/Http3Violation$GoawayIncreased : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/socket/http3/codec/Http3Violation$GoawayIncreased;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$GoawayIncreased;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$GoawayIncreased;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getPrevious ()J
-	public final fun getRequested ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$InvalidContentLength : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidContentLength;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidContentLength;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidContentLength;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getRaw ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldName : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldName;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldName;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldName;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldValue : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;)Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldValue;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldValue;Ljava/lang/String;Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$InvalidFieldValue;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getFault ()Lcom/ditchoom/socket/http3/codec/Http3Violation$FieldValueFault;
-	public final fun getName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/socket/http3/codec/Http3Violation$MalformedFrame : com/ditchoom/socket/http3/codec/Http3Violation {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/Throwable;)V
@@ -1050,21 +878,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$MalformedQpack
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun getErrorCode ()J
 	public final fun getStream ()Lcom/ditchoom/socket/http3/codec/QpackStream;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$MaxPushIdDecreased : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (JJ)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun copy (JJ)Lcom/ditchoom/socket/http3/codec/Http3Violation$MaxPushIdDecreased;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$MaxPushIdDecreased;JJILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$MaxPushIdDecreased;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getPrevious ()J
-	public final fun getRequested ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1107,19 +920,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$PeerStreamDead
 	public final fun getDeadline-UwyO8pc ()J
 	public fun getErrorCode ()J
 	public final fun getStreamId-Wpn6kis ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$PseudoHeaderAfterRegularField : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$PseudoHeaderAfterRegularField;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$PseudoHeaderAfterRegularField;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$PseudoHeaderAfterRegularField;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1194,28 +994,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$PushStreamErro
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun getErrorCode ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$PushStreamFromClient : com/ditchoom/socket/http3/codec/Http3Violation {
-	public static final field INSTANCE Lcom/ditchoom/socket/http3/codec/Http3Violation$PushStreamFromClient;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$QpackBlockedStreamsExceeded : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackBlockedStreamsExceeded;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackBlockedStreamsExceeded;JILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$QpackBlockedStreamsExceeded;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getLimit ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1464,19 +1242,6 @@ public final class com/ditchoom/socket/http3/codec/Http3Violation$UnexpectedFram
 	public final fun getContext ()Lcom/ditchoom/socket/http3/codec/Http3FrameContext;
 	public fun getErrorCode ()J
 	public final fun getFrameType ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/socket/http3/codec/Http3Violation$UnexpectedPseudoHeader : com/ditchoom/socket/http3/codec/Http3Violation {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/socket/http3/codec/Http3Violation$UnexpectedPseudoHeader;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/http3/codec/Http3Violation$UnexpectedPseudoHeader;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/socket/http3/codec/Http3Violation$UnexpectedPseudoHeader;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getErrorCode ()J
-	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
