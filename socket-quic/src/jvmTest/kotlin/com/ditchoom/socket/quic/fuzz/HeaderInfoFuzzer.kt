@@ -17,7 +17,7 @@ import java.nio.ByteOrder
  * SIGABRT/SIGSEGV (the K/N sockaddr / cinterop crash history), so feeding it arbitrary bytes is the
  * highest-value thing to fuzz in the recv path.
  *
- * This is the dynamic counterpart to [com.ditchoom.socket.quic.QuicMalformedPacketTestSuite]: that suite
+ * This is the dynamic counterpart to [com.ditchoom.socket.testsuite.quic.QuicMalformedPacketTestSuite]: that suite
  * is a fixed regression floor; this drives the same entry point with libFuzzer's coverage feedback to
  * find inputs the hand-written list misses. libFuzzer (which Jazzer wraps) installs signal handlers, so a
  * native crash inside quiche is caught and saved as a `crash-*` repro input — exactly the class of bug a

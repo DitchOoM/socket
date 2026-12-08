@@ -11,8 +11,8 @@ import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

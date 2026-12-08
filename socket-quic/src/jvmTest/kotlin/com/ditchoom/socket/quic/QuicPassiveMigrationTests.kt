@@ -1,5 +1,9 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicPassiveMigrationTestSuite
+import com.ditchoom.socket.testsuite.quic.RebindingProxy
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /**
  * JVM passive NAT-rebind migration test — the JVM member of the shared [QuicPassiveMigrationTestSuite].
  *

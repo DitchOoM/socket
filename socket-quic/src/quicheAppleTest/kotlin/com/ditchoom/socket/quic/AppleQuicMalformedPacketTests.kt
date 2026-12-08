@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicMalformedPacketTestSuite
+
 /**
  * Apple K/Native member of [QuicMalformedPacketTestSuite] — the Apple counterpart of
  * [QuicMalformedPacketTests] (JVM), [LinuxQuicMalformedPacketTests] and

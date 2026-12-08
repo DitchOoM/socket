@@ -20,9 +20,9 @@ import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory

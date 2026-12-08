@@ -18,8 +18,8 @@ import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.delay

@@ -17,12 +17,12 @@ import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
 import com.ditchoom.socket.quic.hexToBytes
 import com.ditchoom.socket.quic.network
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred

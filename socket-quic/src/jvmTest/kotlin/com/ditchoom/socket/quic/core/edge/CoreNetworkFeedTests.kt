@@ -33,8 +33,8 @@ import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred

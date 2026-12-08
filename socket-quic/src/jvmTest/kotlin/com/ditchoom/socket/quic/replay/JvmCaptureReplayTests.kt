@@ -2,7 +2,7 @@ package com.ditchoom.socket.quic.replay
 
 import com.ditchoom.socket.quic.MigrationSimEnv
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
-import com.ditchoom.socket.quic.recordMissingNativeLib
+import com.ditchoom.socket.testsuite.quic.recordMissingNativeLib
 
 /** JVM member of [CaptureReplayTestSuite], on whichever `libquiche` binding `-PquicheJvmBackend` selected. */
 class JvmCaptureReplayTests : CaptureReplayTestSuite() {

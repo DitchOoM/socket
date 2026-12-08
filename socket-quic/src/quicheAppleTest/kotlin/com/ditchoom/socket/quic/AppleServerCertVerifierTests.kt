@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.ServerCertVerifierTestSuite
+
 /**
  * Apple member of [ServerCertVerifierTestSuite]. On iOS its third test also exercises the SecTrust path:
  * with verifyPeer on and the default [AppleTrustSource.SystemTrustStore], the device trust store refuses

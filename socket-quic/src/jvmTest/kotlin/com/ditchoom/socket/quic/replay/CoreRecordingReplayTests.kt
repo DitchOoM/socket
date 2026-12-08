@@ -46,12 +46,12 @@ import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.flight.TestFlights
 import com.ditchoom.socket.testkit.flight.TestName
 import com.ditchoom.socket.testkit.flight.TraceFile
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.trace.TraceDirection
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TracePath

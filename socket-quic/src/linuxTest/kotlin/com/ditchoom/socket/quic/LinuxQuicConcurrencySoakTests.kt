@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicConcurrencySoakTestSuite
 import platform.posix.F_OK
 import platform.posix.access
 

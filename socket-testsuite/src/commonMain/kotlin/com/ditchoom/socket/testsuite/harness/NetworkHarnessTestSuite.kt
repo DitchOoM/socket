@@ -23,8 +23,8 @@ import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.runQuicTest
-import com.ditchoom.socket.quic.scaled
+import com.ditchoom.socket.testsuite.quic.runQuicTest
+import com.ditchoom.socket.testsuite.quic.scaled
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -196,7 +196,7 @@ abstract class NetworkHarnessTestSuite {
      *
      * The send buffer comes from the connection's own [com.ditchoom.socket.quic.QuicConnection.bufferFactory], whose
      * native memory every QUIC write requires on every platform; that a heap buffer is *rejected by type* rather than
-     * crashing is [com.ditchoom.socket.quic.QuicServerTestSuite]'s to prove on every backend.
+     * crashing is [com.ditchoom.socket.testsuite.quic.QuicServerTestSuite]'s to prove on every backend.
      */
     @Test
     fun quicEchoAccessorStreamRoundTrips() =

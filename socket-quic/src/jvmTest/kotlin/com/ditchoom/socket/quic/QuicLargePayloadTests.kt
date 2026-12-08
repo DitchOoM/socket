@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicLargePayloadTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /** JVM large-payload integration test — the JVM member of [QuicLargePayloadTestSuite]. */
 class QuicLargePayloadTests : QuicLargePayloadTestSuite() {
     private fun certPath(name: String): String {

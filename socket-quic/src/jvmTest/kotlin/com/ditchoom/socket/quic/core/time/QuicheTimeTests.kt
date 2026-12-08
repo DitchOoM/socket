@@ -7,8 +7,8 @@ import com.ditchoom.socket.quic.QuicheClockPins
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.testing.VirtualClock
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

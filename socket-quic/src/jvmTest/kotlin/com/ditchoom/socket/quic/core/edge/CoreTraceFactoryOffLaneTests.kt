@@ -3,9 +3,9 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.withCoreEchoServer
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicPassiveMigrationTestSuite
+import com.ditchoom.socket.testsuite.quic.RebindingProxy
+
 /**
  * Shared (JVM + Android) [RebindingProxy] for [QuicPassiveMigrationTestSuite]. Lives in
  * `sharedJvmTestProtocol` so the JVM ([QuicPassiveMigrationTests]) and Android

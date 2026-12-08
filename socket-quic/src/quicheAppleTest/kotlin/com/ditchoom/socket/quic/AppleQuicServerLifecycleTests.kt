@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicServerLifecycleTestSuite
+
 /**
  * Apple K/Native member of [QuicServerLifecycleTestSuite] — the Apple counterpart of
  * [JvmQuicServerLifecycleTestSuite], [LinuxQuicServerLifecycleTests] and

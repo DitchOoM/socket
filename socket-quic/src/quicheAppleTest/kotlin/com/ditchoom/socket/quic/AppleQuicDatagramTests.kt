@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicDatagramTestSuite
+
 /**
  * Apple K/Native member of [QuicDatagramTestSuite] — the Apple counterpart of [JvmQuicDatagramTests],
  * [LinuxQuicDatagramTests] and `AndroidQuicDatagramTests` (issue #289). Before this, `appleTest` held no

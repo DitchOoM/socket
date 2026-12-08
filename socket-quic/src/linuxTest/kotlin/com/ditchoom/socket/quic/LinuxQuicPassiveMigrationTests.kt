@@ -4,6 +4,8 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.socket.testsuite.quic.QuicPassiveMigrationTestSuite
+import com.ditchoom.socket.testsuite.quic.RebindingProxy
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.free

@@ -19,8 +19,8 @@ import com.ditchoom.socket.quic.core.time.WakeState
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedTest
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

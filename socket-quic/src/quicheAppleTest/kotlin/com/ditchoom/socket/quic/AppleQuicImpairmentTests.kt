@@ -1,5 +1,10 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.ImpairAction
+import com.ditchoom.socket.testsuite.quic.ImpairDirection
+import com.ditchoom.socket.testsuite.quic.ImpairingProxy
+import com.ditchoom.socket.testsuite.quic.ImpairmentPolicy
+import com.ditchoom.socket.testsuite.quic.QuicImpairmentTestSuite
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.concurrent.AtomicInt

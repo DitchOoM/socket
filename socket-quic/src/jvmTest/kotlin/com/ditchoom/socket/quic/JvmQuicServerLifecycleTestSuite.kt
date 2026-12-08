@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicServerLifecycleTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /** JVM run of the shared [QuicServerLifecycleTestSuite]: every black-box lifecycle invariant of the base suite. */
 class JvmQuicServerLifecycleTestSuite : QuicServerLifecycleTestSuite() {
     private fun certPath(name: String): String {

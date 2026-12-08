@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicServerTestSuite
+
 /**
  * Apple K/Native member of [QuicServerTestSuite] — the Apple counterpart of [JvmQuicServerTestSuite],
  * [LinuxQuicServerTests] and `AndroidQuicServerTests` (issue #296). This is the big one: bind/accept,

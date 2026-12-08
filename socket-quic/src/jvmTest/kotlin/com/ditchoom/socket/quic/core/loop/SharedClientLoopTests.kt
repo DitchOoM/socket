@@ -44,10 +44,10 @@ import com.ditchoom.socket.quic.core.udp.ReceiveBatchResult
 import com.ditchoom.socket.quic.loadQuicheApi
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.ResumeTrailEvents
 import com.ditchoom.socket.testkit.flight.captureNow
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.trace.EndedLoop
 import com.ditchoom.socket.trace.FlightEvidence
 import com.ditchoom.socket.trace.LoopStop

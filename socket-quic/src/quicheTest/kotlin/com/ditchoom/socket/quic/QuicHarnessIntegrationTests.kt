@@ -12,6 +12,10 @@ import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
+import com.ditchoom.socket.testsuite.quic.QuicDatagramTestSuite
+import com.ditchoom.socket.testsuite.quic.QuicHarnessAvailability
+import com.ditchoom.socket.testsuite.quic.isAppleKNative
+import com.ditchoom.socket.testsuite.quic.quicHarnessAvailability
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope

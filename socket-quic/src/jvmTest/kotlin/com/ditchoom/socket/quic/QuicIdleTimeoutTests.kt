@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicIdleTimeoutTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /**
  * JVM idle-timeout / keepalive test — the JVM member of the shared [QuicIdleTimeoutTestSuite]. Provides
  * JVM cert resolution and the shared `skipOnMissingNativeLib` hook.

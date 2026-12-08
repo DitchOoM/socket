@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.socket.testsuite.quic.QuicServerLifecycleTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import org.junit.runner.RunWith
 
 /**
