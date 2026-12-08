@@ -559,6 +559,9 @@ fun downloadQuicheSource(
     // A stateless reset is read against the token of every peer id in use, not only the handshake's. Idempotent, fails
     // loudly on drift OR on an upstream fix. See the KDoc.
     patchQuicheStatelessResetOnEveryUsedId(sourceDir)
+    // A packet carries STREAM frames of as many flushable streams as it has room for, instead of one frame of the first.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheStreamFramesArePacked(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -5164,6 +5167,56 @@ fun patchQuicheCloseBeforeConfirmationAlsoInOneRtt(sourceDir: File) {
         """.trimMargin(),
     )
     libRs.writeText(text)
+}
+
+/**
+ * Patch quiche so a packet carries STREAM frames of every flushable stream it has room for.
+ *
+ * Upstream's `send_single` writes one STREAM frame for the first flushable stream and ends the packet; only the
+ * `fuzzing` feature goes on to the next stream. With many small streams each write became a packet of its own: a
+ * thousand streams trading 64 bytes sent about one packet for each message, and the system call that sends it was the
+ * largest cost on both ends.
+ *
+ * The edit: the loop that writes STREAM frames goes on to the next flushable stream while more than
+ * `MAX_STREAM_OVERHEAD` bytes are left, as the fuzzing build does. `peek_flushable` still yields streams in urgency
+ * order, a stream with nothing left is dropped from the queue after its frame, an incremental stream is rotated behind
+ * its peers of the same urgency (and writes at least a byte or ends the pass), and a frame that carries no data ends
+ * the pass as before. The loop ends when the packet or the congestion window is full.
+ *
+ * **Idempotent and loud on drift** (the [patchQuicheForCallerClock] discipline): the marker returns early, and a
+ * moved anchor throws rather than silently no-opping.
+ */
+fun patchQuicheStreamFramesArePacked(sourceDir: File) {
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+
+    val text = libRs.readText()
+    if (text.contains("socket-stream-frames-are-packed")) return // already patched
+
+    val anchor =
+        """
+        |                #[cfg(feature = "fuzzing")]
+        |                // Coalesce STREAM frames when fuzzing.
+        |                if left > frame::MAX_STREAM_OVERHEAD {
+        |                    continue;
+        |                }
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "socket-stream-frames-are-packed: the anchor was not found exactly once in quiche's lib.rs. A quiche bump " +
+                "reshaped send_single's STREAM frame loop. Re-fit the anchor and re-verify that a packet carries " +
+                "the frames of several streams. Anchor:\n$anchor",
+        )
+    }
+    val replacement =
+        """
+        |                // socket-stream-frames-are-packed: the next flushable stream rides the same packet while it has room.
+        |                if left > frame::MAX_STREAM_OVERHEAD {
+        |                    continue;
+        |                }
+        """.trimMargin()
+    libRs.writeText(text.replace(anchor, replacement))
+    logger.lifecycle("Patched quiche source: a packet carries STREAM frames of every flushable stream that fits")
 }
 
 /**
