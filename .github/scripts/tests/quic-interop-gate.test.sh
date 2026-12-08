@@ -1327,6 +1327,15 @@ signature_cell "a client that closed is not one that went silent" "$resent" xqui
 signature_cell "a client that reset a stream is not one that went silent" "$resent" xquic handshakeloss 'c["peer_resets"] = [{"stream_id": 0, "final_size": 0, "our_copies": 4}]' "$bad"
 signature_cell "a connection that ended before our idle timeout is a regression" "$resent" xquic handshakeloss 'c["end_ms"] = c["last_rx_ms"] + 5000' "$bad"
 signature_cell "a truncated qlog proves no absence" "$resent" xquic handshakeloss 'c["qlog_end"] = "truncated"' "$bad"
+other='t["connections"][1]'
+signature_cell "a short file served by a different, healthy-looking connection is a regression" "$resent" xquic handshakeloss 'x = t["connections"][1]; x["our_unacked_streams"] = []; t["requests_served"] = [{"path": "yellow-delighted-skirt", "session": x["qlog"].split("-")[2].split(".")[0]}]' "$bad"
+signature_cell "two short files with one unexplained is a regression" "$resent" xquic handshakeloss 't["runner"]["short_downloads"].append({"file": "other-file", "expected": 1024, "downloaded": 100}); t["runner"]["download_checks_failed"] = 2' "$bad"
+signature_cell "a failed download check that is not a short file is a regression" "$resent" xquic handshakeloss 't["runner"]["download_checks_failed"] = 2' "$bad"
+signature_cell "a short file with no REQUEST line is a regression" "$resent" xquic handshakeloss 't["requests_served"] = []' "$bad"
+signature_cell "a short file with two serving sessions is a regression" "$resent" xquic handshakeloss 't["requests_served"].append({"path": "yellow-delighted-skirt", "session": "0" * 32})' "$bad"
+signature_cell "a response of another size than the file is a regression" "$resent" xquic handshakeloss 't["runner"]["short_downloads"][0]["expected"] = 2000' "$bad"
+signature_cell "bytes past what the client holds that were acknowledged are a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["unacked_ranges"] = [[0, 900]]' "$bad"
+signature_cell "a client that holds more than the unacknowledged range starts at is a regression" "$resent" xquic handshakeloss 'c["our_unacked_streams"][0]["unacked_ranges"] = [[800, 1024]]' "$bad"
 signature_cell "a download that was not short is not this failure" "$resent" xquic handshakeloss 'del t["runner"]["short_downloads"]' "$bad"
 ok="| flaky (signature) | our-server | quiche | handshakecorruption | failed | flaky | peer-client-was-closing-when-the-runner-stopped:"
 bad="| REGRESSION | our-server | quiche | handshakecorruption | failed | flaky | failed, but not as any-of"
@@ -1355,9 +1364,9 @@ exec(sys.argv[2])
 PY
 }
 expect "a response sent whole, resent twice and never acknowledged" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True), (9, 0, 60, False), (10, 60, 100, True), (11, 0, 60, False), (12, 60, 100, True)]}, set(), set()))')" \
-  "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 100, 'min_sends_of_unacked': 3, 'reset_by_us': False}]"
+  "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 100, 'unacked_ranges': [[0, 100]], 'min_sends_of_unacked': 3, 'reset_by_us': False}]"
 expect "the bytes an acknowledged packet carried are not counted" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True), (9, 0, 60, False), (10, 60, 100, True)]}, {9}, {0}))')" \
-  "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 40, 'min_sends_of_unacked': 2, 'reset_by_us': True}]"
+  "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 40, 'unacked_ranges': [[60, 100]], 'min_sends_of_unacked': 2, 'reset_by_us': True}]"
 expect "a fully acknowledged stream is not listed" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True)]}, {7}, set()))')" "[]"
 expect "a stream whose FIN was never sent is not listed" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, False)]}, set(), set()))')" "[]"
 expect "a gap in what we sent is not sent whole" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 50, False), (8, 80, 100, True)]}, set(), set())[0]["sent_whole"])')" "False"

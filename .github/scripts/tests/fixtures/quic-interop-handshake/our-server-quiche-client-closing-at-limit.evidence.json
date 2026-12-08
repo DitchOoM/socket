@@ -29,7 +29,13 @@
        "reset_by_us": false,
        "sent_whole": true,
        "stream_id": 0,
-       "unacked_bytes": 1024
+       "unacked_bytes": 1024,
+       "unacked_ranges": [
+        [
+         0,
+         1024
+        ]
+       ]
       }
      ],
      "path_challenges_rx": 0,
@@ -107,7 +113,13 @@
        "reset_by_us": false,
        "sent_whole": true,
        "stream_id": 0,
-       "unacked_bytes": 1024
+       "unacked_bytes": 1024,
+       "unacked_ranges": [
+        [
+         0,
+         1024
+        ]
+       ]
       }
      ],
      "path_challenges_rx": 0,
@@ -185,7 +197,13 @@
        "reset_by_us": false,
        "sent_whole": true,
        "stream_id": 0,
-       "unacked_bytes": 1024
+       "unacked_bytes": 1024,
+       "unacked_ranges": [
+        [
+         0,
+         1024
+        ]
+       ]
       }
      ],
      "path_challenges_rx": 0,
@@ -263,7 +281,13 @@
        "reset_by_us": false,
        "sent_whole": true,
        "stream_id": 0,
-       "unacked_bytes": 1024
+       "unacked_bytes": 1024,
+       "unacked_ranges": [
+        [
+         0,
+         1024
+        ]
+       ]
       }
      ],
      "path_challenges_rx": 0,
@@ -337,7 +361,13 @@
        "reset_by_us": false,
        "sent_whole": true,
        "stream_id": 0,
-       "unacked_bytes": 119
+       "unacked_bytes": 119,
+       "unacked_ranges": [
+        [
+         905,
+         1024
+        ]
+       ]
       }
      ],
      "path_challenges_rx": 0,
@@ -415,7 +445,13 @@
        "reset_by_us": false,
        "sent_whole": true,
        "stream_id": 0,
-       "unacked_bytes": 1024
+       "unacked_bytes": 1024,
+       "unacked_ranges": [
+        [
+         0,
+         1024
+        ]
+       ]
       }
      ],
      "path_challenges_rx": 0,
@@ -506,6 +542,36 @@
    ],
    "peer_new_destinations": [],
    "peer_unanswered_requests": 0,
+   "requests_served": [
+    {
+     "path": "warm.txt",
+     "session": "263db5e976be12e73453472e2c5cbd82"
+    },
+    {
+     "path": "dry-happy-truck",
+     "session": "e12034a04ac29b2afd9fb3839be4f73d"
+    },
+    {
+     "path": "black-few-barbarian",
+     "session": "2b440815574d54a11b647e743eeb51e2"
+    },
+    {
+     "path": "heavy-sad-scarf",
+     "session": "04279454676f5c74697f9c47c7428e9e"
+    },
+    {
+     "path": "peaceful-excited-cheetah",
+     "session": "46ec88467c7a8c4fbb2bf9b54e35ce92"
+    },
+    {
+     "path": "glad-enormous-lugia",
+     "session": "1759f0cf9359ab44603d06b74d965c6a"
+    },
+    {
+     "path": "jealous-countless-cheetah",
+     "session": "57d1121bafb6a4b87f5968c4eafd3356"
+    }
+   ],
    "runner": {
     "time_limit_s": 300
    },

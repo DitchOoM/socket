@@ -39,7 +39,8 @@ size, whether our frames cover every byte, the unacknowledged byte count and the
 bytes. "peer_connections" (a server test with the stock quiche client's log) lists that client's connections in start
 order with whether each sent a CLOSE and logged "connection closed" (its draining over); a connection of ours tied to its
 port carries "peer_finished_connection" (the client closed it and did not give up on it). The runner's "missing_downloads" counts the files it
-found missing and its "short_downloads" lists those that arrived partly (expected and downloaded bytes). Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
+found missing and its "short_downloads" lists those that arrived partly (file name, expected and downloaded bytes); "requests_served" pairs each
+request path with the session id (the qlog's name) our server printed for it. Per test, "peer_new_destinations" lists each address a peer server sent to after its first,
 with whether its first datagram there (its PATH_CHALLENGE at a rebinding or our move) reached the client-side capture.
 "peer_backend_unanswered" lists the requests a haproxy server's log shows its backend closing with no response.
 Each destination also carries "peer_bytes" and "our_bytes": the UDP payload bytes the server-side capture shows the
@@ -74,7 +75,7 @@ DOWNLOAD_CHECK_FAILED = re.compile(r"Missing files|File size of .* doesn't match
 MISSING_FILES = re.compile(r"Missing files: \[(.*)\]")
 LSQUIC_HANDSHAKE_TIMEOUT = re.compile(r"\[QUIC:([0-9A-Fa-f]+)\] alarmset: ring expired HANDSHAKE alarm")
 LSQUIC_RECEIVED = re.compile(r"\[QUIC:([0-9A-Fa-f]+)\] conn: received (\d+) packets")
-SHORT_DOWNLOAD = re.compile(r"doesn't match\. Original: (\d+) bytes, downloaded: (\d+) bytes")
+SHORT_DOWNLOAD = re.compile(r"File size of \S*?([^/\s]+) doesn't match\. Original: (\d+) bytes, downloaded: (\d+) bytes")
 SIM_DATAGRAM = re.compile(r"\b(Forwarding|Corrupting|Dropping) \d+ bytes [\d.]+:(\d+) -> ([\d.]+):(\d+)")
 SIM_DROPLIST = re.compile(r"\bDropping packet \d+ \(\d+ bytes\) from ([\d.]+)")
 OUR_ADDRESS = {"client": "193.167.0.100", "server": "193.167.100.100"}
@@ -180,6 +181,7 @@ def unacked_streams(sent, acked_pns, reset):
             "final_size": final,
             "sent_whole": contiguous_end([(s, e) for _, s, e, _ in frames]) >= final,
             "unacked_bytes": sum(hi - lo for lo, hi in gaps),
+            "unacked_ranges": [[lo, hi] for lo, hi in gaps],
             "min_sends_of_unacked": min_sends(frames, gaps),
             "reset_by_us": stream_id in reset,
         })
@@ -831,6 +833,18 @@ def peer_connections(log_txt):
     return out
 
 
+def requests_served(output_txt):
+    """[{"path", "session"}] our server printed for each request (REQUEST session=<qlog id> path=/<file>), once each."""
+    seen = []
+    if os.path.exists(output_txt):
+        with open(output_txt, errors="replace") as f:
+            for line in f:
+                m = OUR_SERVER_REQUEST.search(line)
+                if m and {"path": m.group(2).lstrip("/"), "session": m.group(1)} not in seen:
+                    seen.append({"path": m.group(2).lstrip("/"), "session": m.group(1)})
+    return seen
+
+
 def peer_gave_up_by_port(log_txt):
     """{client port: requests the stock quiche client gave up on after its idle timeout} from its log, which names
     the connection's local port in the line before."""
@@ -988,8 +1002,10 @@ def runner_output(output_txt, side):
                 if DOWNLOAD_CHECK_FAILED.search(line):
                     runner["download_checks_failed"] = runner.get("download_checks_failed", 0) + 1
                 m = SHORT_DOWNLOAD.search(line)
-                if m and 0 < int(m.group(2)) < int(m.group(1)):
-                    runner.setdefault("short_downloads", []).append({"expected": int(m.group(1)), "downloaded": int(m.group(2))})
+                if m and 0 < int(m.group(3)) < int(m.group(2)):
+                    runner.setdefault("short_downloads", []).append(
+                        {"file": m.group(1), "expected": int(m.group(2)), "downloaded": int(m.group(3))}
+                    )
                 if ONE_RTT_OVERRUN.search(line):
                     runner["one_rtt_overrun"] = True
                 if EMPTY_DOWNLOAD.search(line):
@@ -1224,6 +1240,7 @@ def evidence(logs, direction, peer):
             "sim_droplist_from_peer": droplist_from_peer,
             "peer_unanswered_requests": unanswered,
             "peer_connections": theirs,
+            "requests_served": requests_served(os.path.join(test_dir, "output.txt")) if side == "server" else [],
             "peer_new_destinations": peer_new_destinations(captures, side, tokens),
             "peer_backend_unanswered": peer_backend_unanswered(os.path.join(test_dir, "server", "log.txt")) if side == "client" else [],
         }

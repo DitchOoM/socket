@@ -1125,11 +1125,12 @@ class PeerResentZeroRttItDeclaredLost:
 
 
 class PeerNeverAckedOurResentResponse:
-    """The peer's client left a download short (the runner's own check) on a connection where our server sent every byte
-    of a response and its FIN, sent each byte nobody acknowledged at least min_resends times again (every probe of
-    ours on time, each carrying every space's data), never reset the stream, never closed, received no acknowledgement
-    of those bytes and no close, reset or further word of the peer, and idled out idle_s seconds after our last
-    receipt: the peer received only part of it and sent nothing, so there was nothing of ours left to send."""
+    """The peer's client left downloads short (the runner's own check), and for EVERY short file the one connection our
+    server printed a REQUEST for it on (exactly one session; the id is its qlog's name) sent every byte of a response of
+    the file's size with its FIN, sent each byte nobody acknowledged (all of them from what the client held, `downloaded`,
+    to the end) at least min_resends times again, with every probe on time, no reset, close or word of the peer, and
+    idled out idle_s seconds after our last receipt: the client got only part of it and sent nothing. A short file
+    that is not so explained, or has no or two serving connections, is no match."""
 
     kind = "peer-never-acked-our-resent-response"
 
@@ -1139,24 +1140,36 @@ class PeerNeverAckedOurResentResponse:
         self.min_resends = positive_int(self.kind, {"min_resends": fields["min_resends"]}, "min_resends")
         self.ending = Ending(self.kind, {"ended_by": EndedBy.OUR_IDLE_TIMEOUT.value, "idle_s": fields["idle_s"]})
 
+    def explained(self, test_evidence, short):
+        """What the one connection serving [short] shows, or None when it does not show this failure."""
+        sessions = {r["session"] for r in test_evidence.get("requests_served", []) if r["path"] == short.get("file")}
+        served = [c for c in test_evidence.get("connections", []) if any(s in c["qlog"] for s in sessions)]
+        if len(sessions) != 1 or len(served) != 1 or not 0 < short["downloaded"] < short["expected"]:
+            return None
+        c = served[0]
+        quiet = not c["peer_closes"] and not c["peer_resets"] and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+        streams = c.get("our_unacked_streams", [])
+        if not (quiet and not any(s["reset_by_us"] for s in streams) and self.ending.ended(c)):
+            return None
+        for stream in streams:
+            held_lost = [r for r in stream.get("unacked_ranges", []) if r[0] <= short["downloaded"] and r[1] >= stream["final_size"]]
+            if (
+                stream["sent_whole"]
+                and stream["final_size"] == short["expected"]
+                and held_lost
+                and stream["min_sends_of_unacked"] >= 1 + self.min_resends
+            ):
+                return f"{c['qlog']}: {short['file']} {short['downloaded']} of {short['expected']} bytes, sent whole and {stream['min_sends_of_unacked'] - 1} times again, never acknowledged, idled out {(c['end_ms'] - heard_ms(c)) / 1000:.1f} s after our last receipt"
+        return None
+
     def match(self, test_evidence, peer_role):
-        short = test_evidence.get("runner", {}).get("short_downloads", [])
-        if peer_role != "client" or not short:
+        shorts = test_evidence.get("runner", {}).get("short_downloads", [])
+        if peer_role != "client" or not shorts or test_evidence.get("runner", {}).get("download_checks_failed", 0) != len(shorts):
             return NotMatched()
-        for c in test_evidence.get("connections", []):
-            streams = c.get("our_unacked_streams", [])
-            quiet = not c["peer_closes"] and not c["peer_resets"] and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
-            if not (streams and quiet and not any(s["reset_by_us"] for s in streams) and self.ending.ended(c)):
-                continue
-            for stream in streams:
-                if stream["sent_whole"] and stream["min_sends_of_unacked"] >= 1 + self.min_resends:
-                    return Matched(
-                        f"{c['qlog']}: stream {stream['stream_id']} of {stream['final_size']} bytes with its FIN sent whole and "
-                        f"{stream['min_sends_of_unacked'] - 1} times again, {stream['unacked_bytes']} bytes never acknowledged; "
-                        f"the client's download was {short[0]['downloaded']} of {short[0]['expected']} bytes; "
-                        f"idled out {(c['end_ms'] - heard_ms(c)) / 1000:.1f} s after our last receipt"
-                    )
-        return NotMatched()
+        shown = [self.explained(test_evidence, short) for short in shorts]
+        if any(text is None for text in shown):
+            return NotMatched()
+        return Matched("; ".join(shown))
 
 
 class PeerClientWasClosingWhenTheRunnerStopped:
