@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.flight.recordedTest
-import com.ditchoom.socket.transport.MemoryTransport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class QuicByteStreamTests {
     private fun createStream(): Pair<QuicByteStream, com.ditchoom.buffer.flow.ByteStream> {
-        val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = BufferFactory.Default))
+        val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = BufferFactory.Default))
         val stream = QuicByteStream(QuicStreamId(0), clientSide)
         return stream to serverSide
     }

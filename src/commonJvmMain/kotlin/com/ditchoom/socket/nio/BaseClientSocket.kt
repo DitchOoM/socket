@@ -42,7 +42,7 @@ import kotlin.time.Duration
  * deadline through an orphaned background read (RFC §3.2); a bounded write that times out closes the socket.
  * Non-blocking NIO runs on the owned loops instead (`SeatClientSocket`).
  */
-abstract class BaseClientSocket(
+internal abstract class BaseClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : ByteBufferClientSocket<SocketChannel>(config) {
     private val readMutex = Mutex()

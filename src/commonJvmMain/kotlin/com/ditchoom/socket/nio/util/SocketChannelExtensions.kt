@@ -22,7 +22,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 import kotlin.time.Duration
 
-suspend fun openSocketChannel(remote: SocketAddress? = null) =
+internal suspend fun openSocketChannel(remote: SocketAddress? = null) =
     suspendCoroutine<SocketChannel> {
         try {
             it.resume(
@@ -37,14 +37,14 @@ suspend fun openSocketChannel(remote: SocketAddress? = null) =
         }
     }
 
-fun SocketChannel.remoteAddressOrNull(): SocketAddress? =
+internal fun SocketChannel.remoteAddressOrNull(): SocketAddress? =
     try {
         remoteAddress
     } catch (e: Exception) {
         null
     }
 
-suspend fun SocketChannel.aConnect(
+internal suspend fun SocketChannel.aConnect(
     remote: SocketAddress,
     timeout: Duration,
 ) = if (isBlocking) {
@@ -72,7 +72,7 @@ private suspend fun SocketChannel.suspendConnect(remote: SocketAddress) {
 }
 
 /** Connects within [timeout]; a blocking channel connects on `Dispatchers.IO`. */
-suspend fun SocketChannel.connect(
+internal suspend fun SocketChannel.connect(
     remote: SocketAddress,
     timeout: Duration,
 ): Boolean {
@@ -83,7 +83,7 @@ suspend fun SocketChannel.connect(
     throw TimeoutException("Failed to connect to $remote within $timeout")
 }
 
-suspend fun SocketChannel.aFinishConnecting() =
+internal suspend fun SocketChannel.aFinishConnecting() =
     withContext(Dispatchers.Default) {
         suspendCancellableCoroutine {
             try {
@@ -96,7 +96,7 @@ suspend fun SocketChannel.aFinishConnecting() =
         }
     }
 
-suspend fun SelectableChannel.aConfigureBlocking(block: Boolean) =
+internal suspend fun SelectableChannel.aConfigureBlocking(block: Boolean) =
     suspendCoroutine<SelectableChannel> {
         try {
             it.resume(configureBlocking(block))
@@ -111,7 +111,7 @@ internal suspend fun <T> T.readBlocking(buffer: ByteBuffer): Int where T : Abstr
 internal suspend fun <T> T.writeBlocking(buffer: ByteBuffer): Int where T : AbstractSelectableChannel, T : WritableByteChannel =
     withContext(Dispatchers.IO) { suspendWrite(buffer) }
 
-fun NetworkChannel.closeOnCancel(cont: CancellableContinuation<*>) {
+internal fun NetworkChannel.closeOnCancel(cont: CancellableContinuation<*>) {
     cont.invokeOnCancellation {
         blockingClose()
     }

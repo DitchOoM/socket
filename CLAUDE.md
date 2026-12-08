@@ -59,7 +59,6 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 - `ServerSocket` - Server that emits `Flow<ClientToServerSocket>` from `bind()`
 - `ClientToServerSocket` - Server-side client connection
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
-- `ConnectionState` - Sealed interface: `Initialized`, `Connecting`, `Connected`, `Disconnected`
 
 ### Reader/Writer (in `com.ditchoom.data`)
 

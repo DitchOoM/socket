@@ -561,7 +561,7 @@ kotlin {
             // EVERY monitor — including the native Linux netlink and Apple NWPathMonitor ones, each with
             // its own cinterop — plus `NetworkMonitor.open()`, because expect/actual cannot span a
             // module boundary. api, not implementation: all of it is part of :socket's public surface
-            // (TransportConfig.networkId, ReconnectingConnection, NetworkMonitor.open()/
+            // (NetworkMonitor.open()/
             // shared(), InterfaceIndex), re-exported from the same packages as before.
             api(project(":network-monitor"))
             implementation(libs.buffer)
@@ -569,7 +569,6 @@ kotlin {
             // the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
             api(libs.buffer.flow)
-            api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {

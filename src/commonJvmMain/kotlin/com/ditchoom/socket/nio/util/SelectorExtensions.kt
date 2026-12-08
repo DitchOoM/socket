@@ -16,7 +16,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
 import kotlin.time.Duration
 
-suspend fun Selector.aSelect(timeout: Duration): Int {
+internal suspend fun Selector.aSelect(timeout: Duration): Int {
     val selector = this
     // The deadline elapsing with no key ready reports "no selection" (0): `Selector.select` translates a
     // 0 count into the uniform SocketTimeoutException (RFC_READ_TIMEOUT_CONTRACT §4.1, Axis 3). Only this
@@ -46,7 +46,7 @@ suspend fun Selector.aSelect(timeout: Duration): Int {
     }
 }
 
-suspend fun Selector.aClose() =
+internal suspend fun Selector.aClose() =
     suspendCoroutine<Unit> {
         try {
             it.resume(close())

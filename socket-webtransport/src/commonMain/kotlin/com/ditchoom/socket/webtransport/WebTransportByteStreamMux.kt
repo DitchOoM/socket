@@ -12,9 +12,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Adapts a [WebTransportSession] to a [ByteStreamMux], the codec-free mux primitive. Streams come back raw, so heterogeneous
- * protocols can classify each accepted stream before choosing a decoder; the single-codec typed
- * surface is `WebTransportStreamMux`, a [com.ditchoom.socket.transport.TypedMuxView] over this
- * adapter.
+ * protocols can classify each accepted stream before choosing a decoder.
  *
  * WebTransport already surfaces peer-initiated streams as two **separate** flows
  * ([WebTransportSession.incomingBidiStreams] / [incomingUniStreams][WebTransportSession.incomingUniStreams]),
