@@ -50,7 +50,14 @@ internal class TrackingBuffers(
     fun describeLive(): String =
         live.groupBy { it.size }.entries.joinToString("\n") { (size, group) ->
             "  ${group.size} x $size B, first at:\n" +
-                group.first().site.stackTraceToString().lines().drop(1).take(14).joinToString("\n") { "      $it" }
+                group
+                    .first()
+                    .site
+                    .stackTraceToString()
+                    .lines()
+                    .drop(1)
+                    .take(14)
+                    .joinToString("\n") { "      $it" }
         }
 
     private class Tracked(

@@ -57,7 +57,10 @@ class Http3BufferReturnTests {
         tracker: TrackingBuffers,
     ) {
         assertTrue(tracker.allocations > 0, "$label: the connection allocated nothing, so the test measures nothing")
-        assertTrue(tracker.live.isEmpty(), "$label: ${tracker.live.size} of ${tracker.allocations} buffers never freed:\n${tracker.describeLive()}")
+        assertTrue(
+            tracker.live.isEmpty(),
+            "$label: ${tracker.live.size} of ${tracker.allocations} buffers never freed:\n${tracker.describeLive()}",
+        )
     }
 
     private suspend fun client(
