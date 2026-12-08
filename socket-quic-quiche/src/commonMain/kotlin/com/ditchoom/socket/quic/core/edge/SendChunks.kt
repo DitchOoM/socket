@@ -36,8 +36,14 @@ internal abstract class SendChunks(
     /** Loop only: the count of the head chunk's first byte. */
     private var headStart = 0L
 
-    /** The chunk goes back to the pool it was lent from. */
-    protected abstract fun free(chunk: PlatformBuffer)
+    /** Loop only, inside the gate: the count of the last byte the budget was charged for. */
+    private var charged = 0L
+
+    /** The chunk goes back, to the stream's spare or the pool it was lent from; only its first [used] bytes were written. */
+    protected abstract fun free(
+        chunk: PlatformBuffer,
+        used: Int,
+    )
 
     /** The address of the chunk's memory, at index zero. */
     protected abstract fun addressOf(chunk: PlatformBuffer): Long
@@ -75,9 +81,6 @@ internal abstract class SendChunks(
 
     /** The chunks the queue has room for. */
     fun slotsFree(): Int = SEND_SLOTS - (words.loadAt(SLOT_TAIL) - words.loadAt(SLOT_HEAD)).toInt()
-
-    /** Whether the queue may hold a chunk with nothing to send: one the loop could not retire under the sender. */
-    fun holdsEmpty(): Boolean = queued() == 0 && slotsFree() < SEND_SLOTS
 
     /** The count the next queued byte gets. */
     fun tailCount(): Long = words.loadAt(TAIL)
@@ -117,10 +120,7 @@ internal abstract class SendChunks(
     }
 
     /** Publishes [length] more bytes of the last chunk, counted before the loop can take them. */
-    fun extend(length: Int) {
-        budget.queued(length)
-        words.storeAt(TAIL, words.loadAt(TAIL) + length)
-    }
+    fun extend(length: Int) = words.storeAt(TAIL, words.loadAt(TAIL) + length)
 
     /**
      * The array that holds [slot]: the one in use, or one twice its size with the queued chunks at their new places. Only
@@ -149,8 +149,8 @@ internal abstract class SendChunks(
             "queued ${words.loadAt(SLOT_TAIL)}, freed ${words.loadAt(SLOT_HEAD)}, open+1 ${words.loadAt(OPEN)}, gate ${gate.word()}"
 
     /**
-     * Frees the chunks quiche took all of, then answers the head chunk's bytes from the head. An open chunk the sender
-     * is inside for, or added to, stays: the sender hands the loop its feed as it leaves ([holdsEmpty]).
+     * Frees the chunks quiche took all of, then answers the head chunk's bytes from the head. The open chunk stays, with
+     * bytes joining it, until the stream has been idle ([retireIdle]).
      * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length. Native
      * code reads the answer from the chunk's memory, so an answer that would pass the chunk's end raises
      * [SendPastChunkEnd] instead.
@@ -172,17 +172,35 @@ internal abstract class SendChunks(
                 if (from + (end - sent) > bound) sendPastChunkEnd(SendPastChunkEnd(first, from, end - sent, bound, queued, sent, headStart))
                 return (end - sent).toInt()
             }
-            if (open &&
-                gate.retire(isStill = { words.loadAt(OPEN) == first + 1 && words.loadAt(TAIL) == sent }) == OpenChunk.Senders
-            ) {
-                return 0
-            }
-            free(drop(first))
+            // The open chunk stays while the stream is busy: the sweep retires it ([retireIdle]).
+            if (open) return 0
+            free(drop(first), chunk.limit())
             headStart = end
             first++
             words.storeAt(SLOT_HEAD, first)
         }
         return 0
+    }
+
+    /**
+     * Loop: with everything sent and no byte queued since the last look, the open chunk goes back: taken from the
+     * sender while it is not inside, which finds none open when it enters again. True when the queue holds no chunk
+     * after; false while the sender is inside, or chunks wait for quiche.
+     */
+    fun retireIdle(): Boolean {
+        waiting()
+        val first = words.loadAt(SLOT_HEAD)
+        val tail = words.loadAt(SLOT_TAIL)
+        if (first >= tail) return true
+        val sent = words.loadAt(HEAD)
+        if (words.loadAt(OPEN) != first + 1 || words.loadAt(TAIL) != sent) return false
+        if (gate.retire(isStill = { words.loadAt(OPEN) == first + 1 && words.loadAt(TAIL) == sent }) == OpenChunk.Senders) return false
+        val chunk = drop(first)
+        // The loop may free the open chunk now: the sender, finding it retired, takes a new one.
+        free(chunk, chunk.position())
+        headStart = sent
+        words.storeAt(SLOT_HEAD, first + 1)
+        return first + 1 >= tail
     }
 
     /** The address of the head byte; [waiting] answered more than zero. */
@@ -193,10 +211,22 @@ internal abstract class SendChunks(
         return addressOf(chunk) + start + (words.loadAt(HEAD) - headStart)
     }
 
+    /** Loop, inside the gate: the budget is charged for the bytes queued since it last was, before the loop takes any of them. */
+    fun chargeQueued() {
+        val tail = words.loadAt(TAIL)
+        val bytes = (tail - charged).toInt()
+        if (bytes <= 0) return
+        val fresh = charged == words.loadAt(HEAD)
+        charged = tail
+        budget.charged(bytes, fresh)
+    }
+
     /** quiche took [length] bytes from the head. */
     fun took(length: Int) {
-        words.storeAt(HEAD, words.loadAt(HEAD) + length)
-        budget.gone(length)
+        val head = words.loadAt(HEAD) + length
+        if (charged < head) chargeQueued()
+        words.storeAt(HEAD, head)
+        budget.took(length, drained = charged == head)
     }
 
     /** [side] leaves; the last to leave after the close returns the queue's chunks to the pool. */
@@ -213,15 +243,26 @@ internal abstract class SendChunks(
             GateExit.Stay -> Unit
         }
 
-    /** Whoever the gate chose, with nobody inside: every chunk still queued goes back, once, and its bytes to the budget. */
+    /** Whoever the gate chose, with nobody inside: every chunk still queued goes back, once, and the bytes charged for them leave the budget. */
     fun freeAll() {
-        budget.gone(queued())
+        val head = words.loadAt(HEAD)
+        if (charged > head) budget.took((charged - head).toInt(), drained = true)
+        charged = head
         var first = words.loadAt(SLOT_HEAD)
         val tail = words.loadAt(SLOT_TAIL)
-        while (first < tail) free(drop(first++))
+        while (first < tail) {
+            val chunk = drop(first)
+            // The open chunk was written up to its position, a sealed one up to its limit.
+            free(chunk, if (words.loadAt(OPEN) == first + 1) chunk.position() else chunk.limit())
+            first++
+        }
         words.storeAt(SLOT_HEAD, first)
         words.storeAt(OPEN, NONE_OPEN)
+        freedAll()
     }
+
+    /** The queue closed and every chunk went back: nothing it keeps aside is wanted either. */
+    protected abstract fun freedAll()
 
     /** A sealed chunk's byte count. */
     private fun lengthOf(chunk: PlatformBuffer): Int = chunk.limit() - chunk.position()

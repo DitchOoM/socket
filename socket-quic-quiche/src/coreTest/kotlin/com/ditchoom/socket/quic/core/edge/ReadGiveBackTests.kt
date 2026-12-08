@@ -2,38 +2,53 @@ package com.ditchoom.socket.quic.core.edge
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
-/** A read buffer goes back while its holder still has it: whoever runs at that moment finds the stream not the loop's. */
+/** A read buffer goes back only to the sweep, once the stream was idle and nobody has the buffer. */
 class ReadGiveBackTests {
     @Test
-    fun theLoopCannotHaveAStreamWhoseBufferIsOnItsWayBack() {
+    fun aBusyStreamKeepsItsBufferBetweenMessages() {
         val model = GiveBackModel()
         model.loopReads(3)
-        var seen: ReadHold = ReadHold.Idle
-        model.memory.onGiveBack = {
-            model.memory.onGiveBack = {}
-            seen = model.now()
-            // The loop runs at this very moment, for bytes that just came.
-            model.loopReads(2)
-        }
         model.blockReturns(3)
-        assertIs<ReadHold.Lent>(seen)
-        assertEquals("", model.wrong())
+        assertEquals(1, model.memory.out(), "the buffer stays with the stream after the block returned")
         model.loopReads(2)
-        assertEquals(1, model.memory.out(), "the next bytes take a buffer")
         model.blockReturns(2)
+        assertEquals(1, model.memory.out(), "and serves the next message")
+    }
+
+    @Test
+    fun theSweepGivesTheBufferBackOnTheSecondVisitWithNoByteBetween() {
+        val model = GiveBackModel()
+        model.loopReads(3)
+        model.blockReturns(3)
+        model.sweeps()
+        assertEquals(1, model.memory.out(), "bytes arrived since the visit before")
+        model.sweeps()
+        assertEquals(0, model.memory.out())
         assertEquals("", model.wrong())
     }
 
     @Test
-    fun theControlABlockThatGivesBackAfterItReturnedTakesTheLoopsBuffer() {
-        val model = GiveBackModel(GivesBack.AfterItReturned)
+    fun theSweepLeavesABufferABlockHas() {
+        val model = GiveBackModel()
         model.loopReads(3)
-        var seen: ReadHold = ReadHold.Lent
-        model.memory.onGiveBack = { seen = model.now() }
+        model.sweeps()
+        model.sweeps()
+        assertEquals(1, model.memory.out(), "the block has it")
         model.blockReturns(3)
-        assertIs<ReadHold.Idle>(seen)
+        assertEquals("", model.wrong())
+    }
+
+    @Test
+    fun theControlASweepThatTakesTheBufferABlockHasIsCaught() {
+        val model = GiveBackModel(Sweeps.WhoeverHasIt)
+        model.loopReads(3)
+        model.sweeps()
+        model.sweeps()
+        assertEquals(0, model.memory.out())
+        // The block finds its buffer gone.
+        assertFailsWith<IllegalStateException> { model.blockReturns(3) }
     }
 
     @Test
@@ -41,7 +56,9 @@ class ReadGiveBackTests {
         val model = GiveBackModel()
         model.loopReads(3)
         model.blockReturns(1)
-        assertEquals(1, model.memory.out())
+        model.sweeps()
+        model.sweeps()
+        assertEquals(1, model.memory.out(), "kept bytes are not swept")
         model.stop()
         model.runs()
         assertEquals(0, model.memory.out())
@@ -51,9 +68,12 @@ class ReadGiveBackTests {
     }
 
     @Test
-    fun theLoopThatReadNothingHoldsNothing() {
+    fun theLoopThatReadNothingIsSweptAfterTwoVisits() {
         val model = GiveBackModel()
         model.loopReads(0)
+        assertEquals(1, model.memory.out(), "taken to read into")
+        model.sweeps()
+        model.sweeps()
         assertEquals(0, model.memory.out())
     }
 }

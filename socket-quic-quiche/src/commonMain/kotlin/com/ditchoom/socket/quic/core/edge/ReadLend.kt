@@ -23,7 +23,8 @@ internal class ReadLend(
     private val connection: CoreConnection,
     private val stream: QuicStreamId,
     private val inbox: ReadInbox,
-) : ReadHoldCell() {
+) : ReadHoldCell(),
+    MemoryHolder {
     val bytes = LentBytes(connection.pool)
 
     /** The stream's reader only: the buffer whose frame a receive's block has, or [NotFramed]. */
@@ -64,6 +65,44 @@ internal class ReadLend(
             return returned()
         }
         connection.edge.heldDone(stream, lent, unread)
+    }
+
+    /** Whether the connection's sweep visits this while the buffer is held. */
+    private var watching = Watching.No
+
+    /** Inside: the connection's sweep visits this from now, once, until it finds the buffer gone. */
+    fun watched() {
+        if (watching == Watching.No) {
+            watching = Watching.Yes
+            connection.pool.watch(this)
+        }
+    }
+
+    /**
+     * The sweep, inside: a buffer nobody has, with nothing kept and no byte arrived since the last visit, goes back; one
+     * a read's block or a receiver has, or that keeps bytes, stays.
+     */
+    override fun visit(): IdleVisit {
+        val fresh = bytes.usedSince()
+        val visit =
+            when (now()) {
+                is ReadHold.Idle, is ReadHold.Waiting ->
+                    if (!bytes.isHeld()) {
+                        IdleVisit.Empty
+                    } else if (fresh == Arrival.Came || bytes.keeps()) {
+                        IdleVisit.Holding
+                    } else {
+                        bytes.giveBack()
+                        IdleVisit.Empty
+                    }
+                // Its buffer went back already.
+                is ReadHold.Left, is ReadHold.Spent -> IdleVisit.Empty
+                is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
+                is ReadHold.Leaving, is ReadHold.LeavingLent, is ReadHold.SpentLent,
+                -> IdleVisit.Holding
+            }
+        if (visit == IdleVisit.Empty) watching = Watching.No
+        return visit
     }
 
     /** A receive's block has the frame in [bytes] until [frameDone]. */

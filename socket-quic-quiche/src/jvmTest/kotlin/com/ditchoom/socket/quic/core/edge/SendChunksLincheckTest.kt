@@ -69,9 +69,14 @@ abstract class SendChunksModel(
 
     /** The queue over model chunks; it starts with one slot, so the model grows it. */
     private class Pieces : SendChunks(SendBudget()) {
-        override fun free(chunk: PlatformBuffer) {
+        override fun free(
+            chunk: PlatformBuffer,
+            used: Int,
+        ) {
             (chunk as Piece).frees.incrementAndGet()
         }
+
+        override fun freedAll() = Unit
 
         override fun addressOf(chunk: PlatformBuffer): Long = (chunk as Piece).id shl SHIFT
     }

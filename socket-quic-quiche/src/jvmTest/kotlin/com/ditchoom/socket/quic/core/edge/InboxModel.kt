@@ -80,6 +80,11 @@ internal class InboxModel(
         inbox.connectionEnded(ConnEnd.Released)
     }
 
+    /** The loop's sweep visits the stream: see [StreamInbox.visit]. */
+    fun sweeps() {
+        inbox.visit()
+    }
+
     /** What the lane handed the loop runs, or after the end is told of it. */
     fun late() {
         while (true) {
@@ -99,9 +104,11 @@ internal class InboxModel(
         while (steps.isNotEmpty()) lane()
         late()
         while (steps.isNotEmpty()) lane()
+        sweeps()
+        sweeps()
         if (memory.gaveBackTwice() > 0) return "a buffer went back twice"
         if (memory.touchedLate() > 0) return "a buffer was used after it went back"
-        if (takes == ALL && memory.out() > 0) return "${memory.out()} buffers are out with every byte taken"
+        if (takes == ALL && memory.out() > 0) return "${memory.out()} buffers are out with every byte taken, after two sweeps"
         end()
         while (steps.isNotEmpty() || handed.isNotEmpty()) {
             late()

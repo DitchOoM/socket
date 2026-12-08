@@ -22,7 +22,17 @@ internal interface StreamMemory {
     /** At least [size] bytes with a native address, ready to be written from zero; memory without one goes back and raises. */
     fun take(size: Int): PlatformBuffer
 
-    fun giveBack(buffer: PlatformBuffer)
+    /**
+     * Gives [buffer] back once. Its first [used] bytes are the only ones its holder wrote, and are wiped before it can
+     * go to another connection: memory crosses between connections here, and only here.
+     */
+    fun giveBack(
+        buffer: PlatformBuffer,
+        used: Int,
+    )
+
+    /** The loop: [holder] holds memory; it is visited every [IDLE_PERIOD_NANOS] until it holds none. See [IdleSweep]. */
+    fun watch(holder: MemoryHolder)
 }
 
 /**
@@ -34,6 +44,7 @@ internal interface StreamMemory {
 internal class EdgePool(
     factory: BufferFactory,
     private val idle: IdleBuffers,
+    private val sweep: IdleSweep = IdleSweep.Off,
 ) : StreamMemory {
     private val source: PoolSource = if (factory is BufferPool) PoolSource.Raw(factory) else PoolSource.Made(factory)
 
@@ -44,17 +55,32 @@ internal class EdgePool(
                 is PoolSource.Made -> idle.take(size, from.factory)
             }
         NativeBytes.addressing(taken, at = {}, notAddressable = {
-            giveBack(taken)
+            giveBack(taken, 0)
             raise(Raised.FactoryNotNative(taken), QuicCloseCircumstance.Ended)
         })
         return taken
     }
 
-    override fun giveBack(buffer: PlatformBuffer) =
+    override fun giveBack(
+        buffer: PlatformBuffer,
+        used: Int,
+    ) {
         when (val to = source) {
-            is PoolSource.Raw -> to.pool.releaseRaw(buffer)
+            is PoolSource.Raw -> {
+                // The shared pool lends it to any connection next.
+                if (used > 0) {
+                    buffer.position(0)
+                    buffer.setLimit(minOf(used, buffer.capacity))
+                    buffer.fill(0.toByte())
+                }
+                to.pool.releaseRaw(buffer)
+            }
+            // The connection's own: only it takes it next.
             is PoolSource.Made -> idle.keep(buffer)
         }
+    }
+
+    override fun watch(holder: MemoryHolder) = sweep.watch(holder)
 }
 
 private sealed interface PoolSource {

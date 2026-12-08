@@ -29,6 +29,9 @@ abstract class InboxGiveBackModelCheck internal constructor(
     @Operation(nonParallelGroup = "loop")
     fun late() = model.late()
 
+    @Operation(nonParallelGroup = "loop")
+    fun sweeps() = model.sweeps()
+
     @Operation(nonParallelGroup = "lane")
     fun lane() = model.lane()
 
@@ -70,6 +73,8 @@ class InboxGiveBackSpec {
     fun end() = Unit
 
     fun late() = Unit
+
+    fun sweeps() = Unit
 
     fun lane() = Unit
 }

@@ -532,6 +532,10 @@ public class CoreDefaultsCheck {
         SEAMS.put("OutboxHost", "edge");
         // The memory a stream holds bytes in, so a test counts every take and give-back, and model checks the races between them.
         SEAMS.put("StreamMemory", "edge");
+        // Something on a connection's loop that holds stream memory between uses, which the idle sweep visits, and a stream
+        // waiting to start that the loop wakes: a test or a model checker drives each.
+        SEAMS.put("MemoryHolder", "edge");
+        SEAMS.put("StarvedStream", "edge");
         // Which sockets a server's listener holds beside itself, a strategy per implementation, and what opens and retires
         // them: a test drives each on a virtual clock over fake sockets.
         SEAMS.put("SocketPlanner", "udp");

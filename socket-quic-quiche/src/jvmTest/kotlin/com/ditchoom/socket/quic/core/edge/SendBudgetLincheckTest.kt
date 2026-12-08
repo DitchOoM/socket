@@ -26,26 +26,29 @@ enum class SenderParks { AndLooksAgain, AndLooksNoMore }
 enum class LoopUncounts { Once, Twice }
 
 /**
- * A stream whose connection's budget other, stuck streams spent, under every interleaving of its sender, which queues
- * what it may and waits for room, the loop, and a reset. The real [StreamOutbox], [SenderGate] and [SendBudget]. After
- * it: the sender that waited was woken by its own bytes leaving, and the budget counts exactly the stuck streams' bytes.
+ * A stream with nothing queued on a connection whose other, stuck streams hold all it admits and whose process total is
+ * full, under every interleaving of its sender, which queues what it may and waits for room, the loop, which takes the
+ * stuck streams' bytes, and a reset. The real [StreamOutbox], [SenderGate], [SendBudget] and its line. After it: the
+ * sender that waited was woken once the others' bytes left, and the budget counts exactly the stuck streams' bytes.
  */
 abstract class SendBudgetModel(
-    reserve: Int,
     private val parks: SenderParks = SenderParks.AndLooksAgain,
     private val uncounts: LoopUncounts = LoopUncounts.Once,
 ) {
-    // Counted after the stream queued its first bytes: whatever the reserve, it has some to send.
-    private val budget = SendBudget(most = STUCK, reserve = reserve)
+    private val total = SendTotal { 1_000_000L }.also { it.claim(2_000_000L) }
+    private val budget = SendBudget(total)
     private val host = TestOutboxHost(budget = budget)
     private val gate = SenderGate()
     private val outbox = StreamOutbox(host, QuicStreamId(0L), gate)
     private val waits = AtomicInteger()
     private val woken = AtomicInteger()
+    private val stuckGone =
+        java.util.concurrent.atomic
+            .AtomicBoolean(false)
 
     init {
-        outbox.queue(BYTES, 0, WriteEnd.More)
-        budget.queued(STUCK)
+        // The stuck streams' bytes, charged as their loop did: the connection is tight with no headroom.
+        budget.charged(STUCK, fresh = true)
     }
 
     @Operation(nonParallelGroup = "sender")
@@ -83,9 +86,15 @@ abstract class SendBudgetModel(
         if (outbox.loopEnters() == GateEntry.Closed) return
         val waiting = outbox.headPiece()
         if (waiting > 0) outbox.handed(waiting)
-        if (uncounts == LoopUncounts.Twice) budget.gone(waiting)
+        if (uncounts == LoopUncounts.Twice) budget.took(waiting, drained = false)
         outbox.headPiece()
         outbox.loopLeaves()
+    }
+
+    /** The stuck streams' peer reads: their bytes leave. */
+    @Operation(nonParallelGroup = "loop")
+    fun stuckLeave() {
+        if (stuckGone.compareAndSet(false, true)) budget.took(STUCK, drained = true)
     }
 
     /** In no group: a reset in every scenario would wake every sender, and hide the wake the budget owes. */
@@ -94,10 +103,11 @@ abstract class SendBudgetModel(
 
     @Validate
     fun validate() {
+        stuckLeave()
         repeat(4) { loopTakes() }
-        check(waits.get() == woken.get()) { "a sender that waits for room was not woken by its own bytes leaving" }
+        check(waits.get() == woken.get()) { "a sender that waits to start was not woken once the stuck streams' bytes left" }
         outbox.letGo()
-        check(budget.used() == STUCK) { "the budget counts ${budget.used()}, not the stuck streams' $STUCK" }
+        check(budget.used() == 0) { "the budget counts ${budget.used()}, not none" }
     }
 
     protected fun options(): ModelCheckingOptions =
@@ -117,21 +127,13 @@ abstract class SendBudgetModel(
     }
 }
 
-class SendBudgetLincheckTest : SendBudgetModel(reserve = SEND_RESERVE) {
+class SendBudgetLincheckTest : SendBudgetModel() {
     @Test
-    fun aSenderThatWaitsIsWokenAndEveryByteIsUncountedOnce() = options().check(this::class)
-}
-
-/** The control: no reserve, so a stream waits for bytes other, stuck streams hold. The model must catch it. */
-class SendBudgetWithoutReserveLincheckTest : SendBudgetModel(reserve = 0) {
-    @Test
-    fun theModelCatchesAStreamStarvedByStuckOnes() {
-        assertFailsWith<LincheckAssertionError> { options().check(this::class) }
-    }
+    fun aSenderThatWaitsToStartIsWokenAndEveryByteIsUncountedOnce() = options().check(this::class)
 }
 
 /** The control: a sender that parks without looking again. The model must catch the wake it lost. */
-class SendBudgetLostWakeupLincheckTest : SendBudgetModel(reserve = SEND_RESERVE, parks = SenderParks.AndLooksNoMore) {
+class SendBudgetLostWakeupLincheckTest : SendBudgetModel(parks = SenderParks.AndLooksNoMore) {
     @Test
     fun theModelCatchesALostWakeUp() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
@@ -139,7 +141,7 @@ class SendBudgetLostWakeupLincheckTest : SendBudgetModel(reserve = SEND_RESERVE,
 }
 
 /** The control: a loop that uncounts what it took twice. The model must catch it. */
-class SendBudgetUncountedTwiceLincheckTest : SendBudgetModel(reserve = SEND_RESERVE, uncounts = LoopUncounts.Twice) {
+class SendBudgetUncountedTwiceLincheckTest : SendBudgetModel(uncounts = LoopUncounts.Twice) {
     @Test
     fun theModelCatchesBytesUncountedTwice() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
@@ -152,6 +154,8 @@ class SendBudgetSpec {
     fun waitForRoom() = Unit
 
     fun loopTakes() = Unit
+
+    fun stuckLeave() = Unit
 
     fun reset() = Unit
 }

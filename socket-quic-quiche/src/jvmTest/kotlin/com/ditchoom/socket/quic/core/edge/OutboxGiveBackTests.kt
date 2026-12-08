@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.buffer.pool.RawPoolApi::class)
+
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
@@ -12,10 +14,13 @@ import com.ditchoom.socket.quic.network
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
-/** A send queue's chunk goes back once quiche took all of it, never under a sender that has it. The test plays the loop and quiche. */
+/**
+ * A send queue keeps its chunk while it is busy, and gives it back, wiped, once the sweep finds it idle: nothing sent
+ * since the visit before, nothing waiting for quiche, and no sender inside. The test plays the loop, quiche and the sweep.
+ */
 class OutboxGiveBackTests {
     private val pool = CountedPool()
     private val host = TestOutboxHost(pool = EdgePool(pool.pool, IdleBuffers()))
@@ -25,59 +30,105 @@ class OutboxGiveBackTests {
     @AfterTest
     fun letGo() = outbox.letGo()
 
+    private fun takes(): Long = pool.pool.stats().let { it.poolHits + it.poolMisses }
+
     @Test
-    fun aQueueAllSentHoldsNothingAndTheNextSendTakesASmallChunk() {
+    fun aBusyQueueKeepsItsChunkAndTakesNoneAMessage() {
         send(100)
         assertEquals(1, pool.out())
-        assertEquals(OUTBOX_LEAST_CHUNK, outbox.openRoom() + 100, "the chunk a 100 B send takes")
-        loopSendsAll()
-        assertEquals(0, pool.out())
-        send(50)
-        loopSendsAll()
-        assertEquals(listOf(100, 50), sent)
-        assertEquals(0, pool.out())
-    }
-
-    @Test
-    fun aBusyQueueTakesLargerChunks() {
-        repeat(OUTBOX_CAPACITY / 100) { send(100) }
-        assertEquals(true, pool.out() <= 12, "${pool.out()} chunks for a full queue of small sends")
-        loopSendsAll()
-        assertEquals(0, pool.out())
-    }
-
-    @Test
-    fun aSenderInsideKeepsTheChunkTheLoopFoundEmpty() {
-        send(100)
-        host.handed.clear()
-        assertSame(Queued.All, outbox.place(7, inside { loopSendsAll() }, WriteEnd.More))
-        assertEquals(1, pool.out(), "the value's chunk")
-        loopSendsAll()
-        assertEquals(listOf(100, 4), sent)
-        assertEquals(0, pool.out())
-    }
-
-    @Test
-    fun aSenderThatQueuesNothingHandsTheLoopTheChunkItFoundEmptyUnderIt() {
-        send(100)
-        loopPicksUpTheFeed()
-        assertFailsWith<Refuses> {
-            outbox.place(
-                7,
-                inside {
-                    loopSendsAll()
-                    throw Refuses()
-                },
-                WriteEnd.More,
-            )
+        val before = takes()
+        repeat(10) {
+            loopSendsAll()
+            send(50)
         }
-        assertEquals(1, pool.out(), "the loop left the sender's chunk")
-        assertEquals(1, host.handed.size, "the sender asked the loop to look again")
         loopSendsAll()
+        assertEquals(1, pool.out(), "the open chunk stays after quiche took every byte")
+        assertEquals(before, takes(), "no chunk was taken for the messages that joined it")
+        assertEquals(listOf(100) + List(10) { 50 }, sent)
+    }
+
+    @Test
+    fun aFullChunkIsTheSpareAndTheStreamCyclesTwoChunksWithoutThePool() {
+        val message = OUTBOX_LEAST_CHUNK / 8
+        repeat(20) {
+            repeat(8) { send(message) }
+            loopSendsAll()
+        }
+        val before = takes()
+        repeat(20) {
+            repeat(8) { send(message) }
+            loopSendsAll()
+        }
+        assertEquals(before, takes(), "chunks cycle in the stream after the first two")
+    }
+
+    @Test
+    fun theSweepGivesTheChunkBackOnTheSecondVisitWithNothingSentBetween() {
+        send(100)
+        assertEquals(IdleVisit.Holding, outbox.visit(), "bytes were queued since the start")
+        loopSendsAll()
+        assertEquals(IdleVisit.Empty, outbox.visit(), "all sent, and nothing queued since the visit before")
         assertEquals(0, pool.out())
         send(5)
         loopSendsAll()
         assertEquals(listOf(100, 5), sent)
+        assertEquals(1, pool.out(), "the next send took a chunk again")
+    }
+
+    @Test
+    fun theSweepKeepsBytesQuicheHasNotTaken() {
+        send(100)
+        assertEquals(IdleVisit.Holding, outbox.visit())
+        assertEquals(IdleVisit.Holding, outbox.visit(), "100 bytes wait")
+        assertEquals(IdleVisit.Holding, outbox.visit())
+        assertEquals(1, pool.out())
+        loopSendsAll()
+        assertEquals(listOf(100), sent)
+    }
+
+    @Test
+    fun theChunkTheSweepGivesBackIsWipedAsFarAsItWasWritten() {
+        send(100)
+        loopSendsAll()
+        outbox.visit()
+        outbox.visit()
+        assertEquals(0, pool.out())
+        val again = pool.pool.acquireRaw(100)
+        try {
+            for (i in 0 until 100) assertEquals(0.toByte(), again.get(i), "byte $i of the chunk that went back")
+        } finally {
+            pool.pool.releaseRaw(again)
+        }
+    }
+
+    @Test
+    fun aSenderInsideKeepsTheChunkTheSweepFoundEmpty() {
+        send(100)
+        loopSendsAll()
+        outbox.visit()
+        assertSame(
+            Queued.All,
+            outbox.place(
+                7,
+                inside { assertEquals(IdleVisit.Holding, outbox.visit()) },
+                WriteEnd.More,
+            ),
+        )
+        assertEquals(1, pool.out(), "the chunk the sender was in")
+        loopSendsAll()
+        assertEquals(listOf(100, 4), sent)
+    }
+
+    @Test
+    fun aSenderThatComesAfterTheSweepFindsNoChunkOpen() {
+        send(100)
+        loopSendsAll()
+        outbox.visit()
+        assertEquals(IdleVisit.Empty, outbox.visit())
+        send(5)
+        loopSendsAll()
+        assertEquals(listOf(100, 5), sent)
+        assertTrue(pool.out() <= 1)
     }
 
     @Test
@@ -87,12 +138,10 @@ class OutboxGiveBackTests {
         assertEquals(0, pool.out())
     }
 
-    private class Refuses : RuntimeException()
-
     private fun send(length: Int) {
         val bytes: ReadBuffer =
             BufferFactory.network().allocate(length).apply {
-                repeat(length) { writeByte(it.toByte()) }
+                repeat(length) { writeByte((it + 1).toByte()) }
                 resetForRead()
             }
         assertSame(Queued.All, outbox.queue(bytes, bytes.position(), WriteEnd.More))

@@ -35,7 +35,12 @@ internal class ModelMemory : StreamMemory {
         throw AssertionError("the model's streams hold more buffers than they can")
     }
 
-    override fun giveBack(buffer: PlatformBuffer) {
+    override fun watch(holder: MemoryHolder) = Unit
+
+    override fun giveBack(
+        buffer: PlatformBuffer,
+        used: Int,
+    ) {
         onGiveBack()
         if (!out.compareAndSetAt(indexOf(buffer), 1, 0)) doubles.incrementAndFetch()
     }

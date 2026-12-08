@@ -204,18 +204,27 @@ internal fun readEndOf(why: ScopedRead.End): ReadEnd.Ended =
 
 /**
  * Inside: reads what quiche holds for [stream] into [bytes], after the bytes it keeps, until its room is full or
- * quiche has no more; the end the stream gave, [met] when it gave none. Nothing read and nothing kept holds no buffer.
+ * quiche has no more, and has [lend] watched by the connection's sweep; the end the stream gave, [met] when it gave none. The buffer is kept while the stream is busy.
  */
 internal fun StreamTable.fill(
     stream: QuicStreamId,
     bytes: LentBytes,
     met: ReadEnd,
+    lend: ReadLend,
 ): ReadEnd {
     if (met is ReadEnd.Ended) return met
     var end = met
     var until = bytes.until
     bytes.ready()
-    while (until < bytes.room && end is ReadEnd.Open) {
+    lend.watched()
+    while (end is ReadEnd.Open) {
+        // A full buffer with more to come is grown, never past [LentBytes.ROOM] here: a bulk stream is there in two reads.
+        if (until == bytes.room && !bytes.isFull()) {
+            bytes.holds(bytes.from, until)
+            bytes.grow()
+            until = bytes.until
+        }
+        if (until >= bytes.room) break
         val read =
             io.recv(stream, bytes.address + until, bytes.room - until).fold(
                 more = { it },
@@ -243,6 +252,5 @@ internal fun StreamTable.fill(
         if (read == 0) break
     }
     bytes.holds(bytes.from, until)
-    bytes.restIfEmpty()
     return end
 }

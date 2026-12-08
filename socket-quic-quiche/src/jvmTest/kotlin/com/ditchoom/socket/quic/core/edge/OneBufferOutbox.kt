@@ -86,17 +86,17 @@ internal class OneBufferOutbox(
             val bytes = host.pool.take(maxOf(size, 1))
             val room = minOf(bytes.capacity, VALUE_MAX_BYTES)
             val writer = PastEndWriter(bytes, room)
-            freedIfThrown({ host.pool.giveBack(bytes) }) { encoder.encode(writer, value, context) }
+            freedIfThrown({ host.pool.giveBack(bytes, bytes.capacity) }) { encoder.encode(writer, value, context) }
             val needed = writer.needed()
             if (needed <= room) {
                 writer.flip()
                 return try {
                     copiedWhole(bytes, end)
                 } finally {
-                    host.pool.giveBack(bytes)
+                    host.pool.giveBack(bytes, bytes.capacity)
                 }
             }
-            host.pool.giveBack(bytes)
+            host.pool.giveBack(bytes, bytes.capacity)
             if (needed > VALUE_MAX_BYTES) return Placed.TooLarge(needed)
             size = needed
         }
@@ -209,11 +209,11 @@ internal class OneBufferOutbox(
     override fun letGo() =
         synchronized(lock) {
             when (val now = memory) {
-                is Memory.Held -> host.pool.giveBack(now.buffer)
+                is Memory.Held -> host.pool.giveBack(now.buffer, now.buffer.capacity)
                 is Memory.Gone -> Unit
             }
             memory = Memory.Gone
-            outgrown.forEach { host.pool.giveBack(it) }
+            outgrown.forEach { host.pool.giveBack(it, it.capacity) }
             outgrown.clear()
         }
 

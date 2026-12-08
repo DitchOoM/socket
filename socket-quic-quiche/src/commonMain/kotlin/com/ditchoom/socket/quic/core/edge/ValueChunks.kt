@@ -74,7 +74,7 @@ internal abstract class ValueChunks(
                     chunk.position(chain.startOf(0) + bytes)
                     if (bytes > 0) extend(bytes)
                 }
-                bytes == 0 -> free(chunk)
+                bytes == 0 -> free(chunk, 0)
                 else -> {
                     chunk.position(bytes)
                     publish(chunk, bytes, ChunkKind.Copies)
@@ -103,6 +103,6 @@ internal abstract class ValueChunks(
     private fun chain(): ChainWriter =
         when (val made = writer) {
             is ChainWriter -> made
-            is ValueWriter.Unmade -> ChainWriter(VALUE_MAX_BYTES, { fresh(it) }, { free(it) }).also { writer = it }
+            is ValueWriter.Unmade -> ChainWriter(VALUE_MAX_BYTES, { fresh(it) }, { free(it, it.capacity) }).also { writer = it }
         }
 }

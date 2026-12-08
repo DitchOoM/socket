@@ -4,6 +4,9 @@ import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.core.conn.ConnWork
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.stream.Side
+import com.ditchoom.socket.quic.core.stream.StreamTable
 
 /** What a stream's [StreamInbox] takes from its connection: memory, the loop, a stop, and its handler seat. */
 internal interface InboxHost {
@@ -83,3 +86,37 @@ internal enum class InboxPace {
     /** Send room was made while a call was out: the call's end offers held bytes again even if it took none. */
     RoomInCall,
 }
+
+/**
+ * Inside: reads what quiche holds for [stream] into [address], at most [room] bytes, and says how many; the end the stream
+ * gave, if it gave one, goes to [ended].
+ */
+internal inline fun StreamTable.recvInto(
+    stream: QuicStreamId,
+    address: Long,
+    room: Int,
+    ended: (InboxEnding) -> Unit,
+): Int =
+    io.recv(stream, address, room).fold(
+        more = { it },
+        last = { read ->
+            entry(stream).finished()
+            ended(InboxEnding.With(ScopedRead.End.PeerFinished))
+            read
+        },
+        nothingYet = { 0 },
+        gone = {
+            ended(InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released))))
+            0
+        },
+        reset = { code ->
+            entry(stream).receiveEnded(Side.Reset(code))
+            ended(InboxEnding.With(ScopedRead.End.PeerReset(code)))
+            0
+        },
+        // quiche refused the read of an open stream: nothing more comes on it.
+        error = {
+            ended(InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released))))
+            0
+        },
+    )

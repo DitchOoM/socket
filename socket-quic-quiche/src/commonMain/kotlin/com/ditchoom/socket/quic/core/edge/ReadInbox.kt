@@ -211,7 +211,7 @@ internal class ReadInbox(
         } else if (bytes.from + waiting.want.need > bytes.room || bytes.room - bytes.until < bytes.room / 4) {
             if (bytes.from > 0) bytes.compact()
         }
-        end = table.fill(stream, bytes, end)
+        end = table.fill(stream, bytes, end, buffer)
         val from = bytes.from
         val until = bytes.until
         val length = until - from

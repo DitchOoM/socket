@@ -7,8 +7,9 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 
 /**
  * A stream's read buffer and where in it the bytes no block took yet are: [from] until [until]. The loop takes one from
- * the connection's pool ([ROOM] bytes) when a read waits, and it goes back once nothing is kept, so a stream with
- * nothing to read holds none. A frame that needs more in one piece grows it, up to the frame's bound, until what it
+ * the connection's pool ([START] bytes, grown fourfold while reads fill it) when a read waits, and it goes back once
+ * the stream has been idle ([IdleSweep]) with nothing kept, so a busy stream takes none per message and an idle one
+ * holds none. A frame that needs more in one piece grows it, up to the frame's bound, until what it
  * keeps fits again. Its fields are whoever's has the buffer, as its [ReadLend] says: the loop writes them before it
  * lends, a block's caller before it returns (a growth or a give-back included), and the lend's moves order the two. So
  * one reader at a time sees kept bytes, and no side reaches a buffer that went back.
@@ -23,6 +24,9 @@ internal class LentBytes(
     val answer = ReadNext.Lent(this)
 
     val address: Long get() = storage.address
+
+    /** Whether the loop read, or a block returned, since the sweep last asked: plain, a heuristic only. */
+    private var used = Arrival.Quiet
 
     /** How many bytes the buffer holds, or the next one taken. */
     val room: Int get() = storage.room
@@ -42,9 +46,33 @@ internal class LentBytes(
         from: Int,
         until: Int,
     ) {
+        // Bytes arrived when the end moved on from where it was.
+        if (until > this.until) used = Arrival.Came
         this.from = from
         this.until = until
+        storage.wrote(until)
     }
+
+    /**
+     * The loop read until the buffer was full with more perhaps to come: it holds four times as much, to [ROOM], and
+     * the kept bytes are moved to its start. A stream reading in bulk is at [ROOM] after two moves.
+     */
+    fun grow() {
+        storage.grow(from, until - from)
+        holds(0, until - from)
+    }
+
+    /** Whether the buffer is as large as a stream is given without a frame that needs more. */
+    fun isFull(): Boolean = storage.isFull()
+
+    /** Whether a buffer is held. */
+    fun isHeld(): Boolean = storage.isHeld()
+
+    /** Whether any byte is kept for the next read. */
+    fun keeps(): Boolean = until != from
+
+    /** The sweep: whether the buffer was used since it last asked; asking clears it. */
+    fun usedSince(): Arrival = used.also { used = Arrival.Quiet }
 
     /** The buffer shows a block the bytes [from] until [until]. */
     fun shows(
@@ -71,8 +99,8 @@ internal class LentBytes(
 
     /**
      * A block's caller, before it returns: the buffer holds [need] bytes in one piece, growing (by doubling, at most to
-     * [ceiling]) when it holds fewer; else one with nothing kept goes back, and a grown one whose kept bytes fit [ROOM]
-     * is that size again. The kept bytes move to the new buffer's start.
+     * [ceiling]) when it holds fewer; else a grown one whose kept bytes fit [ROOM] is that size again. The kept bytes
+     * move to the new buffer's start. One with nothing kept stays: it goes back when the stream is idle.
      */
     fun fit(
         need: Int,
@@ -81,23 +109,9 @@ internal class LentBytes(
         val kept = until - from
         if (need > room) {
             moveTo(maxOf(need, minOf(room * 2, ceiling)), kept)
-        } else if (need <= ROOM) {
-            if (kept == 0) {
-                rest()
-            } else if (room > ROOM && kept <= ROOM) {
-                moveTo(ROOM, kept)
-            }
+        } else if (need <= ROOM && room > ROOM && kept <= ROOM) {
+            moveTo(ROOM, kept)
         }
-    }
-
-    /** The loop read nothing for a read that waits: a buffer with nothing kept goes back, but one grown for a frame. */
-    fun restIfEmpty() {
-        if (from == until && room == ROOM) rest()
-    }
-
-    private fun rest() {
-        holds(0, 0)
-        storage.giveBack()
     }
 
     private fun moveTo(
@@ -132,10 +146,15 @@ internal class LentBytes(
     }
 
     /** Nobody has the buffer any more: it goes back, if there is one. */
-    fun giveBack() = storage.giveBack()
+    fun giveBack() {
+        storage.giveBack()
+    }
 
     companion object {
-        /** What a stream reads into until a frame needs more in one piece. */
+        /** What a stream's first read buffer holds: the pool's smallest class, enough for a small message. */
+        const val START = 4_096
+
+        /** What a stream reads into at most until a frame needs more in one piece. */
         const val ROOM = 65_536
     }
 }

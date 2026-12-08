@@ -4537,6 +4537,15 @@ final class com.ditchoom.socket.quic/QuicRefusedException : kotlin/UnsupportedOp
         final fun <get-refusal>(): com.ditchoom.socket.quic/QuicRefusal // com.ditchoom.socket.quic/QuicRefusedException.refusal.<get-refusal>|<get-refusal>(){}[0]
 }
 
+final class com.ditchoom.socket.quic/QuicSendMemory { // com.ditchoom.socket.quic/QuicSendMemory|null[0]
+    final object Companion { // com.ditchoom.socket.quic/QuicSendMemory.Companion|null[0]
+        final val Default // com.ditchoom.socket.quic/QuicSendMemory.Companion.Default|{}Default[0]
+            final fun <get-Default>(): com.ditchoom.socket.quic/QuicSendMemory // com.ditchoom.socket.quic/QuicSendMemory.Companion.Default.<get-Default>|<get-Default>(){}[0]
+
+        final fun mebibytes(kotlin/Int): com.ditchoom.socket.quic/QuicSendMemory // com.ditchoom.socket.quic/QuicSendMemory.Companion.mebibytes|mebibytes(kotlin.Int){}[0]
+    }
+}
+
 final class com.ditchoom.socket.quic/QuicSessionId { // com.ditchoom.socket.quic/QuicSessionId|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.socket.quic/QuicSessionId.<init>|<init>(kotlin.String){}[0]
 
@@ -4950,6 +4959,8 @@ final fun com.ditchoom.socket.quic/checkServerCertificatePinConstraints(com.ditc
 final fun com.ditchoom.socket.quic/encodeAlpnList(kotlin.collections/List<com.ditchoom.socket/ApplicationProtocol>, com.ditchoom.buffer/BufferFactory): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.socket.quic/encodeAlpnList|encodeAlpnList(kotlin.collections.List<com.ditchoom.socket.ApplicationProtocol>;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.socket.quic/notPinnable(com.ditchoom.socket.transport/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioRefusal): com.ditchoom.socket.quic/QuicRefusedException // com.ditchoom.socket.quic/notPinnable|notPinnable(com.ditchoom.socket.transport.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioRefusal){}[0]
 final fun com.ditchoom.socket.quic/quicConnectVerdict(kotlin/Throwable): com.ditchoom.socket/AttemptVerdict // com.ditchoom.socket.quic/quicConnectVerdict|quicConnectVerdict(kotlin.Throwable){}[0]
+final fun com.ditchoom.socket.quic/quicSendMemoryBytes(): kotlin/Long // com.ditchoom.socket.quic/quicSendMemoryBytes|quicSendMemoryBytes(){}[0]
+final fun com.ditchoom.socket.quic/setQuicSendMemory(com.ditchoom.socket.quic/QuicSendMemory) // com.ditchoom.socket.quic/setQuicSendMemory|setQuicSendMemory(com.ditchoom.socket.quic.QuicSendMemory){}[0]
 final inline fun (com.ditchoom.socket.quic/QuicDatagramBatch).com.ditchoom.socket.quic/forEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>) // com.ditchoom.socket.quic/forEach|forEach@com.ditchoom.socket.quic.QuicDatagramBatch(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.socket.quic/QuicConnect<#B>).com.ditchoom.socket.quic/getOrElse(kotlin/Function1<com.ditchoom.socket.quic/QuicConnect.NotConnected, #A>): #A // com.ditchoom.socket.quic/getOrElse|getOrElse@com.ditchoom.socket.quic.QuicConnect<0:1>(kotlin.Function1<com.ditchoom.socket.quic.QuicConnect.NotConnected,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]
 final inline fun <#A: kotlin/Any?, #B: #A> (com.ditchoom.socket.quic/QuicServe<#B>).com.ditchoom.socket.quic/getOrElse(kotlin/Function1<com.ditchoom.socket.quic/QuicServe.NotServing, #A>): #A // com.ditchoom.socket.quic/getOrElse|getOrElse@com.ditchoom.socket.quic.QuicServe<0:1>(kotlin.Function1<com.ditchoom.socket.quic.QuicServe.NotServing,0:0>){0§<kotlin.Any?>;1§<0:0>}[0]

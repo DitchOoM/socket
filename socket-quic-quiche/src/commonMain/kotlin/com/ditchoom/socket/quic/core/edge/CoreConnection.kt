@@ -86,7 +86,7 @@ internal class CoreConnection(
                 HandshakeRecord.Pending -> QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered)
             }
 
-    override val pool = EdgePool(bufferFactory, edge.idle)
+    override val pool = EdgePool(bufferFactory, edge.idle, IdleSweep(::handToLoop))
     override val budget = SendBudget()
 
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */

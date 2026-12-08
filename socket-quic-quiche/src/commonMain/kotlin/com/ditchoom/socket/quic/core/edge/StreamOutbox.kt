@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.stream.WriteEnd
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -29,20 +30,41 @@ internal class StreamOutbox(
     override val stream: QuicStreamId,
     override val gate: SenderGate,
 ) : ValueChunks(host.budget),
-    SendOutbox {
+    SendOutbox,
+    StarvedStream,
+    MemoryHolder {
     private val state = AtomicReference<OutboxState>(OutboxState.Open)
+
+    /** The chunk the loop freed and the sender takes next. */
+    private val spare = SpareChunk()
+
+    /** 1 while this is in its connection's line to start. */
+    private val starved = AtomicInt(0)
+
+    /** The loop only: whether the sweep visits this, and the count of the queue's last byte it saw. */
+    private var watching = Watching.No
+    private var seen = 0L
     private val feed = OutboxFeed(this)
     private val listener = AtomicReference<RoomListener>(NoRoomListener)
 
     override fun listen(room: RoomListener) = listener.store(room)
 
-    /** A chunk the queue is done with goes back to the pool it came from. */
-    override fun free(chunk: PlatformBuffer) = host.pool.giveBack(chunk)
+    /** A chunk the queue is done with is the sender's next, if there is no spare yet, else goes back to the pool. */
+    override fun free(
+        chunk: PlatformBuffer,
+        used: Int,
+    ) = spare.keep(host.pool, chunk, used)
+
+    /** The queue ended: the spare goes back, and no chunk is kept after. */
+    override fun freedAll() = spare.close(host.pool)
 
     /** Every chunk was checked for an address when it was queued. */
     override fun addressOf(chunk: PlatformBuffer): Long = checkedAddress(stream, chunk)
 
-    override fun fresh(size: Int): PlatformBuffer = host.pool.take(maxOf(size, queued().coerceIn(OUTBOX_LEAST_CHUNK, OUTBOX_COPY_CHUNK)))
+    override fun fresh(size: Int): PlatformBuffer {
+        val wanted = maxOf(size, queued().coerceIn(OUTBOX_LEAST_CHUNK, OUTBOX_COPY_CHUNK))
+        return spare.take(wanted) { host.pool.take(wanted) }
+    }
 
     override fun asksFinAt(at: Long) {
         state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(at))
@@ -74,7 +96,7 @@ internal class StreamOutbox(
             try {
                 copyIn(bytes, from, left, end)
             } finally {
-                leaveSending()
+                leaveFreeing(SENDER)
             }
         if (tailCount() != before) schedule()
         return sent
@@ -128,7 +150,7 @@ internal class StreamOutbox(
             try {
                 if (room() <= 0) Queued.Part else encodeIn(value, encoder, end, stated)
             } finally {
-                leaveSending()
+                leaveFreeing(SENDER)
             }
         if (placed === Queued.All) schedule()
         return placed
@@ -158,7 +180,7 @@ internal class StreamOutbox(
             try {
                 copyWhole(bytes, length, { fresh(it) }) { at -> if (end == WriteEnd.Finish) asksFinAt(at) }
             } finally {
-                leaveSending()
+                leaveFreeing(SENDER)
             }
         if (placed === Queued.All) schedule()
         return placed
@@ -189,13 +211,17 @@ internal class StreamOutbox(
         readiness(
             state.load(),
             wants,
-            roomy(),
+            roomy().also { if (!it && queued() == 0) waitsToStart() },
         )
 
-    /** The sender leaves; a chunk the loop found empty under it goes back by a feed of its own, if nothing was queued. */
-    private fun leaveSending() {
-        leaveFreeing(SENDER)
-        if (holdsEmpty()) schedule()
+    /** Nothing is queued and the connection admits nobody now: nobody's bytes will leave to wake this, so the loop is asked to. */
+    private fun waitsToStart() {
+        if (starved.compareAndSet(0, 1)) host.budget.starved(this)
+    }
+
+    override fun roomMayBeMade() {
+        starved.store(0)
+        gate.wake(this)
     }
 
     private fun schedule() =
@@ -206,11 +232,45 @@ internal class StreamOutbox(
 
     // ---- the loop's side, for its [OutboxFeed] ----
 
-    override fun fed() = feedIdle()
+    override fun fed() {
+        feedIdle()
+        if (watching == Watching.No) {
+            watching = Watching.Yes
+            host.pool.watch(this)
+        }
+    }
+
+    /** The sweep, inside: a queue with no byte queued since the last visit and none waiting gives its chunks back. */
+    override fun visit(): IdleVisit {
+        val tail = tailCount()
+        if (tail != seen || queued() > 0) {
+            seen = tail
+            return IdleVisit.Holding
+        }
+        val emptied =
+            when (loopEnters()) {
+                GateEntry.Closed -> true
+                GateEntry.In -> {
+                    try {
+                        retireIdle()
+                    } finally {
+                        leaveFreeing(LOOP)
+                    }
+                }
+            }
+        if (!emptied) return IdleVisit.Holding
+        spare.release(host.pool)
+        watching = Watching.No
+        seen = 0L
+        return IdleVisit.Empty
+    }
 
     override fun stateNow(): OutboxState = state.load()
 
-    override fun loopEnters(): GateEntry = enter(LOOP)
+    override fun loopEnters(): GateEntry =
+        enter(LOOP).also {
+            if (it == GateEntry.In) chargeQueued()
+        }
 
     /** Chunks the loop freed make room as bytes taken do, so a waiting sender is looked at. */
     override fun loopLeaves() {

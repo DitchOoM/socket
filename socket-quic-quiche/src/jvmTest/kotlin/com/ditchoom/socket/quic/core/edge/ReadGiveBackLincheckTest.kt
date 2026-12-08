@@ -13,9 +13,9 @@ import kotlin.test.assertFailsWith
 /** [GiveBackModel] under every interleaving of the loop, the stream's reader and the caller's stop. */
 @Param(name = "count", gen = IntGen::class, conf = "0:2")
 abstract class ReadGiveBackModelCheck internal constructor(
-    givesBack: GivesBack,
+    sweeping: Sweeps,
 ) {
-    private val model = GiveBackModel(givesBack)
+    private val model = GiveBackModel(sweeping)
 
     @Operation(nonParallelGroup = "loop")
     fun loopReads(
@@ -30,6 +30,9 @@ abstract class ReadGiveBackModelCheck internal constructor(
 
     @Operation(nonParallelGroup = "loop")
     fun runs() = model.runs()
+
+    @Operation(nonParallelGroup = "loop")
+    fun sweeps() = model.sweeps()
 
     @Operation(nonParallelGroup = "reader")
     fun blockReturns(
@@ -53,15 +56,15 @@ abstract class ReadGiveBackModelCheck internal constructor(
             .invocationsPerIteration(LincheckBudget.scaled(3_000))
 }
 
-class ReadGiveBackLincheckTest : ReadGiveBackModelCheck(GivesBack.WhileItHasIt) {
+class ReadGiveBackLincheckTest : ReadGiveBackModelCheck(Sweeps.WhileNobodyHasIt) {
     @Test
-    fun aBufferGoesBackOnceNobodyUsesItAfterAndNoneIsOutWithNothingToRead() = options().check(this::class)
+    fun aBufferGoesBackOnceNobodyUsesItAfterAndNoneIsOutWithNothingToReadAfterTwoSweeps() = options().check(this::class)
 }
 
-/** The control: a block that gives the buffer back after it returned the stream to the loop. The model must catch it. */
-class ReadGiveBackTooLateLincheckTest : ReadGiveBackModelCheck(GivesBack.AfterItReturned) {
+/** The control: a sweep that takes the buffer back while a block has it. The model must catch it. */
+class ReadGiveBackTooLateLincheckTest : ReadGiveBackModelCheck(Sweeps.WhoeverHasIt) {
     @Test
-    fun theModelCatchesAGiveBackOfABufferTheLoopHasAgain() {
+    fun theModelCatchesASweepThatTakesABufferABlockHas() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
     }
 }
@@ -74,6 +77,8 @@ class ReadGiveBackSpec {
     fun end() = Unit
 
     fun runs() = Unit
+
+    fun sweeps() = Unit
 
     fun blockReturns(take: Int) = Unit
 

@@ -6,16 +6,17 @@ import com.ditchoom.socket.quic.core.observe.Landed
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** When a model's block gives the empty buffer back: as production does, while it has it, or after it returned the stream. */
-internal enum class GivesBack { WhileItHasIt, AfterItReturned }
+/** When the sweep takes an idle buffer back: as production does, only while nobody has it, or whoever has it. */
+internal enum class Sweeps { WhileNobodyHasIt, WhoeverHasIt }
 
 /**
- * The real [ReadHoldCell] and [LentBytes] over [ModelMemory]: the loop takes a buffer to read into, gives one it read
- * nothing into back, and lends one it did; the block takes all or keeps some and returns; the stream stops, ends, or
- * the connection ends. A buffer is out only while the stream has bytes, a block has it, or the loop is reading.
+ * The real [ReadHoldCell] and [LentBytes] over [ModelMemory]: the loop takes a buffer to read into and lends it once it
+ * read something; the block takes all or keeps some and returns; the sweep, on the loop, takes back a buffer nobody has
+ * that holds nothing and saw no byte since its last visit; the stream stops, ends, or the connection ends. A buffer is
+ * out while the stream is busy, and two sweeps with nothing kept and no block have it none.
  */
 internal class GiveBackModel(
-    private val givesBack: GivesBack = GivesBack.WhileItHasIt,
+    private val sweeping: Sweeps = Sweeps.WhileNobodyHasIt,
 ) : ReadHoldCell() {
     val memory = ModelMemory()
     private val bytes = LentBytes(memory)
@@ -29,7 +30,6 @@ internal class GiveBackModel(
         memory.touched(bytes.lent())
         bytes.holds(bytes.from, bytes.until + count)
         val kept = keptCount()
-        bytes.restIfEmpty()
         if (kept == 0) return
         bytes.shows(bytes.from, bytes.until)
         if (moved(ReadHold.Idle, ReadHold.Lent)) blockHas.store(1)
@@ -43,16 +43,19 @@ internal class GiveBackModel(
         lent.position(minOf(lent.position() + take, lent.limit()))
         bytes.left(Unread.Kept)
         blockHas.store(0)
-        when (givesBack) {
-            GivesBack.WhileItHasIt -> {
-                bytes.fit(0, LentBytes.ROOM)
-                returned()
+        bytes.fit(0, LentBytes.ROOM)
+        returned()
+    }
+
+    /** The loop's sweep visits the stream: see [ReadLend.visit]. */
+    fun sweeps() {
+        val fresh = bytes.usedSince() == Arrival.Came
+        val take =
+            when (sweeping) {
+                Sweeps.WhoeverHasIt -> !fresh
+                Sweeps.WhileNobodyHasIt -> (now() is ReadHold.Idle || now() is ReadHold.Waiting) && !fresh && !bytes.keeps()
             }
-            GivesBack.AfterItReturned -> {
-                returned()
-                bytes.fit(0, LentBytes.ROOM)
-            }
-        }
+        if (take && bytes.isHeld()) bytes.giveBack()
     }
 
     /** The loop met the stream's end. */
@@ -72,11 +75,14 @@ internal class GiveBackModel(
     /** With nothing running: what is wrong with the memory, or the empty string. */
     fun wrong(): String {
         runs()
+        sweeps()
+        sweeps()
         val out = memory.out()
         return when {
             memory.gaveBackTwice() > 0 -> "a buffer went back twice"
             memory.touchedLate() > 0 -> "a buffer was used after it went back"
-            blockHas.load() == 0 && keptCount() == 0 && out > 0 -> "$out buffers are out with nothing to read"
+            blockHas.load() == 0 && keptCount() == 0 && out > 0 && now() !is ReadHold.Lent ->
+                "$out buffers are out with nothing to read after two sweeps"
             (now() is ReadHold.Left || now() is ReadHold.Spent) && out > 0 -> "$out buffers never went back"
             else -> ""
         }

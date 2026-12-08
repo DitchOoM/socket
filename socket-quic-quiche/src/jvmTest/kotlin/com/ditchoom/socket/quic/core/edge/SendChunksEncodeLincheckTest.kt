@@ -125,9 +125,14 @@ abstract class SendChunksEncodeModel internal constructor(
     private val q = Cells()
 
     private inner class Cells : ValueChunks(SendBudget()) {
-        override fun free(chunk: PlatformBuffer) {
+        override fun free(
+            chunk: PlatformBuffer,
+            used: Int,
+        ) {
             (chunk as EncodeCell).frees.incrementAndGet()
         }
+
+        override fun freedAll() = Unit
 
         override fun addressOf(chunk: PlatformBuffer): Long = (chunk as EncodeCell).id shl SHIFT
 

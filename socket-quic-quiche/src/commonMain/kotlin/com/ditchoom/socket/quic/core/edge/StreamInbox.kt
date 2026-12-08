@@ -13,7 +13,6 @@ import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.sched.HandlerSite
 import com.ditchoom.socket.quic.core.sched.QueuedOnce
 import com.ditchoom.socket.quic.core.stream.Retry
-import com.ditchoom.socket.quic.core.stream.Side
 import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Waiter
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,7 +35,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * A stream read before starts with what those reads kept, copied once into the buffer, and with the end they met.
  *
  * The loop owns the buffer while no delivery is out, the lane while one is; the hand-offs between them ([InboxTurn])
- * order the two. Whoever has it with nothing held gives it back to the pool, so an idle stream holds none.
+ * order the two. A busy stream keeps its buffer, which starts at [LentBytes.START] and grows fourfold while reads fill
+ * it; the connection's sweep ([IdleSweep]) takes it back, with nothing held, once no byte arrived for a period, so an
+ * idle stream holds none.
  */
 @Queue
 internal class StreamInbox(
@@ -48,8 +49,13 @@ internal class StreamInbox(
     before: InboxBefore = InboxBefore.Nothing,
 ) : ConnWork(),
     Waiter,
-    RoomListener {
+    RoomListener,
+    MemoryHolder {
     private val storage = EdgeRoom(connection.pool)
+
+    /** The loop only: whether the sweep visits this, and whether bytes arrived since its last visit. */
+    private var watching = Watching.No
+    private var arrived = Arrival.Quiet
     private val turn = AtomicReference<InboxTurn>(InboxTurn.Loops)
 
     private val pace = AtomicReference(InboxPace.Moving)
@@ -96,11 +102,12 @@ internal class StreamInbox(
         before = InboxBefore.Nothing
         val kept = reads.keptCount()
         // A receive may have grown the reads' buffer for a frame and left part of it: this one holds all it kept.
-        storage.ready(maxOf(kept, LentBytes.ROOM))
+        storage.ready(maxOf(kept, storage.room))
         val into = storage.held()
         into.setLimit(storage.room)
         into.position(0)
         held = reads.passTo(into)
+        storage.wrote(held)
         table.unpark(stream, reads)
         when (val met = reads.endMet()) {
             is ReadEnd.Open -> Unit
@@ -118,46 +125,37 @@ internal class StreamInbox(
     /** Reads what quiche holds after the held bytes and hands both to the lane, unless a delivery is still out. */
     private fun drain(table: StreamTable): Retry {
         if (turn.load() !is InboxTurn.Loops) return Retry.Again
-        if (ending is InboxEnding.Not) storage.ready()
-        val room = storage.room
+        if (ending is InboxEnding.Not) {
+            storage.ready()
+            if (watching == Watching.No) {
+                watching = Watching.Yes
+                connection.pool.watch(this)
+            }
+        }
+        var room = storage.room
         if (start > 0 && start + held > room - room / 4) compact()
         var end = start + held
-        while (ending is InboxEnding.Not && room - end > 0) {
-            val read =
-                table.io.recv(stream, storage.address + end, room - end).fold(
-                    more = { it },
-                    last = { read ->
-                        table.entry(stream).finished()
-                        ending = InboxEnding.With(ScopedRead.End.PeerFinished)
-                        read
-                    },
-                    nothingYet = { 0 },
-                    gone = {
-                        ending = InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
-                        0
-                    },
-                    reset = { code ->
-                        table.entry(stream).receiveEnded(Side.Reset(code))
-                        ending = InboxEnding.With(ScopedRead.End.PeerReset(code))
-                        0
-                    },
-                    error = {
-                        // quiche refused the read of an open stream: nothing more comes on it.
-                        ending = InboxEnding.With(ScopedRead.End.ConnectionEnded(publicEndOf(ConnEnd.Released)))
-                        0
-                    },
-                )
+        while (ending is InboxEnding.Not) {
+            // A full buffer with more to come is grown, never past [LentBytes.ROOM]: a bulk stream is there in two reads.
+            if (end == room && !storage.isFull()) {
+                storage.grow(start, end - start)
+                end -= start
+                start = 0
+                room = storage.room
+            }
+            if (room - end <= 0) break
+            val read = table.recvInto(stream, storage.address + end, room - end) { ending = it }
             end += read
             if (read == 0) break
         }
         val fresh = end - start - held
+        storage.wrote(end)
+        if (fresh > 0) arrived = Arrival.Came
         length = held + fresh
         val ended = ending !is InboxEnding.Not
         val moving = pace.load() == InboxPace.Moving
         if (fresh > 0 || (ended && held == 0) || (moving && (held > 0 || ended))) {
             if (turn.compareAndSet(InboxTurn.Loops, InboxTurn.Lanes)) lane.dispatch(HandlerSite.Unnamed, deliver)
-        } else {
-            giveBackIfEmpty()
         }
         return if (ended) Retry.Settled else Retry.Again
     }
@@ -233,7 +231,6 @@ internal class StreamInbox(
                 if (held == 0) return tellEnd(now.end)
             is InboxEnding.Not -> Unit
         }
-        giveBackIfEmpty()
         when (val now = turn.compareAndExchange(InboxTurn.Lanes, InboxTurn.Loops)) {
             is InboxTurn.LanesLast -> return tellEnd(now.end)
             is InboxTurn.Loops, is InboxTurn.Lanes, is InboxTurn.Over -> Unit
@@ -262,9 +259,24 @@ internal class StreamInbox(
         letGo()
     }
 
-    /** The side that has the bytes, none held: the buffer goes back before the other side can have it. */
-    private fun giveBackIfEmpty() {
-        if (held == 0) storage.giveBack()
+    /** The sweep, inside: with no delivery out, nothing held and no byte since the last visit, the buffer goes back. */
+    override fun visit(): IdleVisit {
+        val visit =
+            when (turn.load()) {
+                is InboxTurn.Over -> IdleVisit.Empty
+                is InboxTurn.Lanes, is InboxTurn.LanesLast -> IdleVisit.Holding
+                is InboxTurn.Loops ->
+                    if (!storage.isHeld()) {
+                        IdleVisit.Empty
+                    } else if (held > 0 || arrived.also { arrived = Arrival.Quiet } == Arrival.Came) {
+                        IdleVisit.Holding
+                    } else {
+                        storage.giveBack()
+                        IdleVisit.Empty
+                    }
+            }
+        if (visit == IdleVisit.Empty) watching = Watching.No
+        return visit
     }
 
     private fun letGo() {
