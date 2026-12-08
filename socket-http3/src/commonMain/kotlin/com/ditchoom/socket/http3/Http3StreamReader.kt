@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.socket.http3.codec.BlockedSection
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameCodec
 import com.ditchoom.socket.http3.codec.Http3FrameType
@@ -24,6 +25,7 @@ import com.ditchoom.socket.quic.ReadAtLeast
 import com.ditchoom.socket.quic.ReceivedFrame
 import com.ditchoom.socket.quic.ScopedRead
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlin.time.Duration
 
 /**
@@ -40,7 +42,7 @@ import kotlin.time.Duration
  */
 internal class Http3StreamReader(
     private val stream: H3Stream,
-) {
+) : BlockedSection {
     private var framing: Framing = Framing.AwaitingHeader
     private var borrow: Borrow = Borrow.Nothing
     private var source: Source = Source.Stream
@@ -187,6 +189,49 @@ internal class Http3StreamReader(
                     }
             }
         }
+    }
+
+    /**
+     * A copy of [section], a HEADERS frame's payload this reader lent, with the borrow ended: a section that must wait
+     * for QPACK's encoder stream is watched with the stream free to be read (RFC 9204 §2.2.1). What the connection held
+     * for a stream it ended is the reader's own and stays valid, so it is not copied.
+     */
+    override fun detach(section: ReadBuffer): ReadBuffer =
+        when (source) {
+            is Source.Drained -> section
+            Source.Stream -> {
+                val copy = stream.allocate(section.remaining().coerceAtLeast(1))
+                copy.write(section)
+                copy.resetForRead()
+                endBorrow()
+                copy
+            }
+        }
+
+    /**
+     * Suspends until the peer resets the stream or the connection ends under it, and returns that failure; a stream the
+     * peer finished is not abandoned, a section can still be completed, so that suspends on. Each wait is for more bytes
+     * than the stream already holds and gives them back untouched, so what [nextFrame] reads next is unchanged.
+     */
+    override suspend fun awaitAbandoned(): Throwable {
+        when (val from = source) {
+            is Source.Drained -> return from.failure
+            Source.Stream -> Unit
+        }
+        var held = 0
+        while (held < ReadAtLeast.MAX_BYTES - 1) {
+            when (val got = stream.reading { stream.readNextKeeping(ReadAtLeast.moreThan(held), Duration.INFINITE) }) {
+                is ReadBuffer -> {
+                    held = got.remaining()
+                    stream.readKept(got)
+                }
+                is ScopedRead.End.PeerReset -> return Http3StreamException(Http3Violation.StreamResetByPeer(got.code.value))
+                is ScopedRead.End.ConnectionEnded -> return Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(got.end))
+                // Finished, or a read that gave up: nothing more will be learned from the stream.
+                else -> break
+            }
+        }
+        awaitCancellation()
     }
 
     /** Ends the borrow, gives back what the reader holds and lets the stream go. Reads after it find no frames. */

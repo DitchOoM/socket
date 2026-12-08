@@ -8,7 +8,9 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.CriticalStreamGuard
 import com.ditchoom.socket.http3.codec.CriticalStreamType
+import com.ditchoom.socket.http3.codec.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.socket.http3.codec.DecoderStreamWrite
+import com.ditchoom.socket.http3.codec.FieldSectionOverrun
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameContext
@@ -81,7 +83,18 @@ class Http3ServerConnection internal constructor(
         }
 
     private val serverDecoder: QpackDecoder? =
-        if (qpackCapacity > 0) QpackDecoder(qpackCapacity, decoderAcks) else null
+        if (qpackCapacity > 0) {
+            QpackDecoder(qpackCapacity, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS) {
+                Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
+            }
+        } else {
+            null
+        }
+
+    // The client's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
+    // names none, what it will take is unbounded.
+    @Volatile
+    private var clientFieldSectionLimit: Long = Long.MAX_VALUE
 
     @Volatile
     private var serverEncoder: QpackEncoder? = null
@@ -394,6 +407,7 @@ class Http3ServerConnection internal constructor(
                 else -> {
                     // Reject duplicate / reserved-HTTP2 setting ids (H3_SETTINGS_ERROR) before using them.
                     val clientSettings = validatePeerSettings(first.entries)
+                    clientSettings.maxFieldSectionSize?.let { clientFieldSectionLimit = it }
                     if (qpackCapacity > 0) {
                         val clientMax = clientSettings.qpackMaxTableCapacity
                         if (clientMax > 0) {
@@ -528,7 +542,8 @@ class Http3ServerConnection internal constructor(
         try {
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
-            val fields = decodeSection(first.encodedFieldSection, streamId)
+            val fields = decodeSection(first.encodedFieldSection, streamId, reader)
+            val bound = Http3MessageRules.request(fields)
             // Extended CONNECT (RFC 9220): this server advertises no SETTINGS_ENABLE_CONNECT_PROTOCOL, and
             // serves no protocol over CONNECT, WebTransport included: it answers 501 and ends the stream.
             if (pseudoOrNull(fields, ":method") == "CONNECT" && pseudoOrNull(fields, ":protocol") != null) {
@@ -546,7 +561,8 @@ class Http3ServerConnection internal constructor(
                     reader = reader,
                     pool = pool,
                     readTimeout = config.readPolicy.toDeadline(),
-                    decodeFields = { decodeSection(it, streamId) },
+                    decodeFields = { decodeSection(it, streamId, reader) },
+                    bound = bound,
                 )
             val response =
                 Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }
@@ -665,6 +681,8 @@ class Http3ServerConnection internal constructor(
         fields: List<QpackHeaderField>,
         streamId: Http3StreamId,
     ): ReadBuffer {
+        // A section the client would refuse for its size is not sent (RFC 9114 §4.2.2).
+        checkFieldSectionSendable(fields, clientFieldSectionLimit)
         val encoder = serverEncoder
         return if (encoder != null) {
             encoder.encodeSection(fields, streamId, pool)
@@ -681,16 +699,23 @@ class Http3ServerConnection internal constructor(
     private suspend fun decodeSection(
         section: ReadBuffer,
         streamId: Http3StreamId,
+        reader: Http3StreamReader,
     ): List<QpackHeaderField> {
         val decoder = serverDecoder
         return if (decoder != null) {
-            decoder.decodeSection(section, streamId, pool)
+            decoder.decodeSection(section, streamId, pool, reader)
         } else {
             // The static codec throws a raw DecodeException; type it as QPACK_DECOMPRESSION_FAILED so a
             // malformed request HEADERS / trailer section is a typed connection error (RFC 9204 §2.2),
             // exactly as the dynamic QpackDecoder path does — not an untyped leak past reactToRequestError.
             try {
-                QpackFieldSectionCodec.decode(section, DecodeContext.Empty.with(QpackScratchPoolKey, pool))
+                QpackFieldSectionCodec.decodeBounded(
+                    section,
+                    DecodeContext.Empty.with(QpackScratchPoolKey, pool),
+                    DEFAULT_MAX_FIELD_SECTION_SIZE,
+                )
+            } catch (e: FieldSectionOverrun) {
+                throw Http3StreamException(Http3Violation.FieldSectionTooLarge(DEFAULT_MAX_FIELD_SECTION_SIZE))
             } catch (e: DecodeException) {
                 throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
             }
@@ -774,6 +799,7 @@ class Http3ServerConnection internal constructor(
             mutableListOf(
                 Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, qpackCapacity),
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > 0) BLOCKED_STREAMS else 0L),
+                Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
         val settings = Http3Frame.Settings(entries)
         Http3StreamWriter.writeStreamType(control, Http3StreamType.CONTROL)

@@ -13,6 +13,20 @@ import com.ditchoom.buffer.utf8Size
 internal const val QPACK_ENTRY_OVERHEAD: Long = 32
 
 /**
+ * The most a field section may decode to (RFC 9114 §4.2.2: every field's name and value octets plus 32), the
+ * `SETTINGS_MAX_FIELD_SECTION_SIZE` both roles advertise and hold what they receive to. Generous for real traffic
+ * (cookies, CSP and Set-Cookie sets are a few KiB; Chromium accepts 256 KiB, nginx 16 KiB per header line) yet small
+ * enough that a section of a few hundred encoded bytes cannot be made to hold megabytes.
+ */
+internal const val DEFAULT_MAX_FIELD_SECTION_SIZE: Long = 64 * 1024
+
+/** The `SETTINGS_QPACK_BLOCKED_STREAMS` both roles advertise, and the most streams they let wait on the encoder stream at once (RFC 9204 §2.1.2). */
+internal const val DEFAULT_MAX_BLOCKED_STREAMS: Long = 100
+
+/** A string literal or a field section reached the size limit while decoding; the decoder turns it into [Http3Violation.FieldSectionTooLarge]. */
+internal class FieldSectionOverrun : Exception("field section over the limit")
+
+/**
  * Size an entry contributes to the dynamic table: name + value octets + 32 (RFC 9204 §3.2.1).
  *
  * [utf8Size] is [Utf8.Lenient]'s `size`, which buffer guarantees equals the bytes

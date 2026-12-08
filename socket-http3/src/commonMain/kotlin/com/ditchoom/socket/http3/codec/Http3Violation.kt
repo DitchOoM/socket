@@ -153,6 +153,98 @@ sealed interface Http3Violation {
         override fun describe() = "${if (inPushPromise) "PUSH_PROMISE" else "request HEADERS"} missing the $name pseudo-header"
     }
 
+    /** A field name [name] with an upper-case letter: HTTP/3 field names are lower case on the wire (§4.2). */
+    data class FieldNameNotLowercase(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "field name \"$name\" is not lower case"
+    }
+
+    /** A connection-specific field [name] (§4.2: connection, keep-alive, proxy-connection, transfer-encoding, upgrade, a te other than trailers). */
+    data class ConnectionSpecificField(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "connection-specific field \"$name\" in an HTTP/3 message"
+    }
+
+    /** The pseudo-header [name] appeared more than once (§4.3). */
+    data class DuplicatePseudoHeader(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "pseudo-header $name appears more than once"
+    }
+
+    /** The pseudo-header [name] came after a regular field (§4.3: pseudo-headers precede every regular field). */
+    data class PseudoHeaderAfterRegularField(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "pseudo-header $name after a regular field"
+    }
+
+    /** The pseudo-header [name] is unknown, or not allowed in this kind of message (§4.3: a request's in a response, any in a trailer section, `:scheme`/`:path` of a CONNECT). */
+    data class UnexpectedPseudoHeader(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "pseudo-header $name is not allowed here"
+    }
+
+    /** A `content-length` value [raw] that is not a non-negative integer, or values that differ (RFC 9110 §8.6). */
+    data class InvalidContentLength(
+        val raw: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "invalid content-length: \"$raw\""
+    }
+
+    /** The content ended with [received] bytes, or went past them, where `content-length` declared [declared] (§4.1.2). */
+    data class ContentLengthMismatch(
+        val declared: Long,
+        val received: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "content-length declared $declared bytes, the content has $received"
+    }
+
+    /** A field section decoded to more than [limitBytes] (§4.2.2: names + values + 32 per field). */
+    data class FieldSectionTooLarge(
+        val limitBytes: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "field section larger than $limitBytes bytes"
+    }
+
+    /** A field section of [sizeBytes] we would send, more than the [limitBytes] the peer advertised in SETTINGS_MAX_FIELD_SECTION_SIZE. Nothing was sent. */
+    data class FieldSectionExceedsPeerLimit(
+        val sizeBytes: Long,
+        val limitBytes: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "field section of $sizeBytes bytes, more than the peer's limit of $limitBytes"
+    }
+
+    /** More than the [limit] streams we advertised in SETTINGS_QPACK_BLOCKED_STREAMS waited on the encoder stream at once (RFC 9204 §2.1.2). */
+    data class QpackBlockedStreamsExceeded(
+        val limit: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.QPACK_DECOMPRESSION_FAILED
+
+        override fun describe() = "more than $limit streams blocked on the QPACK encoder stream"
+    }
+
     // --- SETTINGS (RFC 9114 §7.2.4.1) — H3_SETTINGS_ERROR -----------------------------------------
 
     /** A reserved HTTP/2 setting identifier (§11.2.2) was received. */

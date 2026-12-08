@@ -41,12 +41,17 @@ class Http3Response internal constructor(
     // Decodes a trailing field section through the connection's QPACK decoder (so dynamic-table
     // references in trailers resolve, and the decoder emits a Section Ack for the trailer section).
     private val decodeFields: suspend (ReadBuffer) -> List<QpackHeaderField>,
+    // What the response's content-length holds its content to (RFC 9114 §4.1.2).
+    private val bound: BodyBound,
 ) {
     /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
     var trailers: List<QpackHeaderField>? = null
         private set
 
     private var bodyDone = false
+
+    // The failure that ended the body, kept: every later read fails with it, so a body that failed never reads as complete.
+    private var failure: Http3StreamException? = null
 
     // Completed by close()/cancel(). For a *pushed* response the push-stream coroutine awaits this
     // ([awaitClosed]) before its stream ends, so the body can stream lazily
@@ -61,16 +66,36 @@ class Http3Response internal constructor(
      * (RFC 9114 §9).
      */
     suspend fun nextBodyChunk(): ReadBuffer? {
+        failure?.let { throw it }
         if (bodyDone) return null
+        try {
+            return readChunk()
+        } catch (e: Http3StreamException) {
+            bodyDone = true
+            failure = e
+            // A body that disagrees with its length is a malformed message (§4.1.2): this stream alone is reset.
+            if (e.errorCode == Http3ErrorCode.MESSAGE_ERROR) stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR)
+            throw e
+        }
+    }
+
+    private suspend fun readChunk(): ReadBuffer? {
         while (true) {
             when (val frame = reader.nextFrame(readTimeout)) {
                 null -> {
+                    bound.end()
                     bodyDone = true
                     return null
                 }
-                is Http3Frame.Data -> return frame.payload
+                is Http3Frame.Data -> {
+                    bound.accept(frame.payload.remaining())
+                    return frame.payload
+                }
                 is Http3Frame.Headers -> {
-                    trailers = decodeFields(frame.encodedFieldSection)
+                    val section = decodeFields(frame.encodedFieldSection)
+                    Http3MessageRules.trailers(section)
+                    bound.end()
+                    trailers = section
                     bodyDone = true
                     return null
                 }
@@ -79,12 +104,10 @@ class Http3Response internal constructor(
                 // on a pushed response (onPushPromise == null) it is H3_FRAME_UNEXPECTED instead.
                 is Http3Frame.PushPromise -> {
                     val handler =
-                        onPushPromise ?: run {
-                            bodyDone = true
-                            throw Http3StreamException(
+                        onPushPromise
+                            ?: throw Http3StreamException(
                                 Http3Violation.UnexpectedFrame(Http3FrameType.PUSH_PROMISE, Http3FrameContext.PUSH_STREAM),
                             )
-                        }
                     handler(frame)
                 }
                 // GREASE/unknown frame types are ignored (RFC 9114 §9); a reserved HTTP/2 type is
@@ -92,12 +115,10 @@ class Http3Response internal constructor(
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
                 // Only DATA and a trailing HEADERS section are valid in a response body; anything
                 // else (SETTINGS, GOAWAY, …) on a request stream is H3_FRAME_UNEXPECTED (§4.1).
-                else -> {
-                    bodyDone = true
+                else ->
                     throw Http3StreamException(
                         Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.RESPONSE_BODY),
                     )
-                }
             }
         }
     }
@@ -110,14 +131,20 @@ class Http3Response internal constructor(
     suspend fun readFullBody(): ReadBuffer {
         val chunks = mutableListOf<ReadBuffer>()
         var total = 0
-        while (true) {
-            val chunk = nextBodyChunk() ?: break
-            val n = chunk.remaining()
-            val copy = pool.allocate(n.coerceAtLeast(1))
-            if (n > 0) copy.write(chunk)
-            copy.resetForRead()
-            chunks += copy
-            total += n
+        try {
+            while (true) {
+                val chunk = nextBodyChunk() ?: break
+                val n = chunk.remaining()
+                val copy = pool.allocate(n.coerceAtLeast(1))
+                if (n > 0) copy.write(chunk)
+                copy.resetForRead()
+                chunks += copy
+                total += n
+            }
+        } catch (t: Throwable) {
+            // A body that failed is not returned short: what was copied goes back.
+            for (chunk in chunks) chunk.freeIfNeeded()
+            throw t
         }
         val out = pool.allocate(total.coerceAtLeast(1))
         for (chunk in chunks) {

@@ -2,10 +2,16 @@ package com.ditchoom.socket.http3.codec
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -21,10 +27,24 @@ import kotlinx.coroutines.sync.withLock
  * One instance per connection; [maxCapacity] is the `SETTINGS_QPACK_MAX_TABLE_CAPACITY` *we* advertise
  * (the ceiling the peer's encoder must respect).
  */
-class QpackDecoder(
+class QpackDecoder internal constructor(
     maxCapacity: Long,
     private val decoderStream: QpackDecoderStream,
+    // The most a field section may decode to (RFC 9114 §4.2.2), checked field by field while it decodes.
+    private val maxFieldSectionSize: Long,
+    // The SETTINGS_QPACK_BLOCKED_STREAMS we advertised: the most streams that may wait on the encoder stream at once.
+    private val maxBlockedStreams: Long,
+    // Suspends until the connection ends and returns that failure, to end a section's wait with it.
+    private val connectionEnded: suspend () -> Throwable,
 ) {
+    constructor(maxCapacity: Long, decoderStream: QpackDecoderStream) :
+        this(maxCapacity, decoderStream, DEFAULT_MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_BLOCKED_STREAMS, { awaitCancellation() })
+
+    private val blockedStreams = QpackBlockedStreams()
+
+    /** Streams waiting on the encoder stream now. */
+    internal val blockedStreamCount: Int get() = blockedStreams.count
+
     private val table = QpackDynamicTable(maxCapacity)
 
     // Mirrors table.insertCount; lets a blocked decodeSection await new inserts reactively.
@@ -88,6 +108,14 @@ class QpackDecoder(
         buffer: ReadBuffer,
         streamId: Http3StreamId,
         scratchPool: BufferPool?,
+    ): List<QpackHeaderField> = decodeSection(buffer, streamId, scratchPool, BlockedSection.Unwatched)
+
+    /** [decodeSection] for a section that arrived on [stream]: its wait for the encoder stream ends if [stream] is abandoned. */
+    internal suspend fun decodeSection(
+        buffer: ReadBuffer,
+        streamId: Http3StreamId,
+        scratchPool: BufferPool?,
+        stream: BlockedSection,
     ): List<QpackHeaderField> {
         // Any failure to decode a field section — a bad prefix, an out-of-range static/dynamic index,
         // a malformed prefixed integer, invalid Huffman, a string literal or varint that reads past the
@@ -99,31 +127,101 @@ class QpackDecoder(
         // Only CancellationException (the blocking await) propagates unchanged. The Section
         // Acknowledgment (stream I/O) is emitted only after a successful decode, OUTSIDE this catch, so a
         // write failure is never mistyped.
-        val prefix: QpackPrefix
+        val prefix: QpackPrefix =
+            try {
+                // Snapshot the insert count from the StateFlow (atomic) for the prefix reconstruction.
+                QpackFieldSectionPrefix.decode(buffer, table.maxEntries, insertCount.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+            }
+        val referencesTable = prefix.requiredInsertCount > InsertCount.ZERO
+        // Block until enough entries have been inserted to resolve this section (§2.2.1) — OUTSIDE the mutex, so the
+        // encoder-stream router can keep inserting (and unblock us). The wait is the section's own, not a failure of
+        // decoding it, so it is outside the decode's translation to QPACK_DECOMPRESSION_FAILED.
+        var section = buffer
+        if (prefix.requiredInsertCount > insertCount.value) {
+            section = stream.detach(buffer)
+            awaitInserts(prefix.requiredInsertCount, streamId, stream)
+        }
         val fields: List<QpackHeaderField>
         try {
-            // Snapshot the insert count from the StateFlow (atomic) for the prefix reconstruction.
-            prefix = QpackFieldSectionPrefix.decode(buffer, table.maxEntries, insertCount.value)
-            // Block until enough entries have been inserted to resolve this section (§2.2.1) — OUTSIDE the
-            // mutex, so the encoder-stream router can keep inserting (and unblock us). The
-            // QPACK_BLOCKED_STREAMS limit (how many sections may block at once) is the peer encoder's
-            // responsibility; here we simply wait for the inserts it promised via the Required Insert Count.
-            if (prefix.requiredInsertCount > insertCount.value) {
-                insertCount.first { it >= prefix.requiredInsertCount }
-            }
             fields =
                 mutex.withLock {
-                    buildList { while (buffer.hasRemaining()) add(decodeFieldLine(buffer, prefix.base, scratchPool)) }
+                    buildList {
+                        var left = maxFieldSectionSize
+                        while (section.hasRemaining()) {
+                            val field = decodeFieldLine(section, prefix.base, scratchPool, left)
+                            left -= qpackEntrySize(field.name, field.value)
+                            if (left < 0) throw FieldSectionOverrun()
+                            add(field)
+                        }
+                    }
                 }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FieldSectionOverrun) {
+            // The section is refused, not malformed: the dynamic table is exactly as the encoder stream left it (a
+            // section only reads it), so nothing desynchronizes, but a section that referenced the table is outstanding
+            // at the peer's encoder until it is acknowledged or cancelled. Cancel it (RFC 9204 §4.4.2), as for any
+            // stream whose reading is abandoned, so those entries can be evicted. Insert Count Increments are
+            // independent of sections, so the Known Received Count is untouched.
+            if (referencesTable) decoderStream.cancelStream(streamId)
+            throw Http3StreamException(Http3Violation.FieldSectionTooLarge(maxFieldSectionSize))
         } catch (e: Throwable) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+        } finally {
+            if (section !== buffer) section.freeIfNeeded()
         }
         if (prefix.requiredInsertCount > InsertCount.ZERO) {
             decoderStream.acknowledgeSection(streamId, prefix.requiredInsertCount)
         }
         return fields
+    }
+
+    /**
+     * Waits until [required] insertions have been applied. One more blocked stream than we advertised is a connection
+     * error (RFC 9204 §2.1.2); the wait also ends, with the reason, if [stream] is reset by the peer or the connection
+     * ends, and the section is then cancelled (§4.4.2) so the peer's encoder can release what it referenced. The place
+     * taken in the count is given back however the wait ends.
+     */
+    private suspend fun awaitInserts(
+        required: InsertCount,
+        streamId: Http3StreamId,
+        stream: BlockedSection,
+    ) {
+        if (!blockedStreams.tryEnter(maxBlockedStreams)) {
+            throw Http3StreamException(Http3Violation.QpackBlockedStreamsExceeded(maxBlockedStreams))
+        }
+        val abandoned: Throwable? =
+            try {
+                coroutineScope {
+                    val inserted = async { insertCount.first { it >= required } }
+                    val streamGone = async { stream.awaitAbandoned() }
+                    val connectionGone = async { connectionEnded() }
+                    val reason: Throwable? =
+                        select {
+                            inserted.onAwait { null }
+                            streamGone.onAwait { it }
+                            connectionGone.onAwait { it }
+                        }
+                    coroutineContext.cancelChildren()
+                    reason
+                }
+            } finally {
+                blockedStreams.leave()
+            }
+        if (abandoned != null) {
+            try {
+                decoderStream.cancelStream(streamId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // The decoder stream is gone with the connection: there is no encoder left to tell.
+            }
+            throw abandoned
+        }
     }
 
     /** Notify the peer's encoder that [streamId]'s outstanding section references are abandoned (§4.4.2). */
@@ -133,6 +231,7 @@ class QpackDecoder(
         buffer: ReadBuffer,
         base: Long,
         scratchPool: BufferPool?,
+        left: Long,
     ): QpackHeaderField {
         val first = buffer.readByte().toInt() and 0xFF
         return when {
@@ -150,12 +249,12 @@ class QpackDecoder(
                     } else {
                         dynamicRelativeToBase(buffer, base, nameIndex).name
                     }
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool))
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
             // Literal with Literal Name (§4.5.6): 0 0 1 N H nameLen:3.
             first and 0x20 != 0 -> {
-                val name = QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool)
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool))
+                val name = QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool, left)
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
             // Indexed Field Line with Post-Base Index (§4.5.3): 0 0 0 1 index:4 — absolute = Base + index.
             first and 0x10 != 0 -> {
@@ -166,7 +265,7 @@ class QpackDecoder(
             else -> {
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
                 val name = dynamicPostBaseEntry(buffer, base, nameIndex).name
-                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool))
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
         }
     }
