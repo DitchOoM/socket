@@ -68,17 +68,19 @@ internal class OutboxFeed(
                     return Retry.Settled
                 }
             }
+        val pressed = outbox.pressed()
+        var took = false
         while (true) {
             val waiting = outbox.headPiece()
             val sent = outbox.headAt()
             val now = outbox.stateNow()
             if (waiting == 0) {
-                if (stepEnd(now, sent, 0) == WriteEnd.More) return Retry.Settled
+                if (stepEnd(now, sent, 0) == WriteEnd.More) return Retry.Settled.also { outbox.drained(Drain.KeptUp, pressed) }
                 val step = send.send(stream, 0L, 0, WriteEnd.Finish)
                 val code = step.code()
                 return when {
                     code >= 0 -> finTaken(table)
-                    code == QUICHE_ERR_DONE -> blocked(table)
+                    code == QUICHE_ERR_DONE -> blocked(table, pressed, took)
                     else -> refused(table, code, step.peer())
                 }
             }
@@ -88,16 +90,23 @@ internal class OutboxFeed(
             when {
                 code > 0 -> {
                     outbox.handed(code)
+                    took = true
                     if (last == WriteEnd.Finish && code == waiting) return finTaken(table)
-                    if (code < waiting) return blocked(table)
+                    if (code < waiting) return blocked(table, pressed, took)
                 }
-                code == 0 || code == QUICHE_ERR_DONE -> return blocked(table)
+                code == 0 || code == QUICHE_ERR_DONE -> return blocked(table, pressed, took)
                 else -> return refused(table, code, step.peer())
             }
         }
     }
 
-    private fun blocked(table: StreamTable): Retry {
+    private fun blocked(
+        table: StreamTable,
+        pressed: Boolean,
+        took: Boolean,
+    ): Retry {
+        // Stuck is quiche taking nothing at all: one that took part of it is full for now, as a busy path is.
+        if (!took) outbox.drained(Drain.Stuck, pressed)
         table.wantWritable(stream)
         return Retry.Again
     }

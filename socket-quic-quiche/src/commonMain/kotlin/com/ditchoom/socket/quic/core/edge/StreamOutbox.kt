@@ -175,6 +175,13 @@ internal class StreamOutbox(
         gate.wake(this)
     }
 
+    override fun pressed(): Boolean = host.budget.pressed()
+
+    override fun drained(
+        how: Drain,
+        pressed: Boolean,
+    ) = host.budget.drained(how, pressed)
+
     override fun isOpen(): Boolean = state.load() is OutboxState.Open
 
     override fun report(): String =

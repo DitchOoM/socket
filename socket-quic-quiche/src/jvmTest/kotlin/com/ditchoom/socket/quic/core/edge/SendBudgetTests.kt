@@ -52,7 +52,7 @@ class SendBudgetTests {
     @Test
     fun aSpentBudgetLeavesEveryStreamItsReserveAndNoMore() {
         stickOthers()
-        assertSame(Queued.Part, queue(sender, 10_000))
+        assertSame(Queued.Part, queue(sender, 2 * SEND_RESERVE))
         assertEquals(SEND_RESERVE, sender.queued())
         assertSame(Queued.Part, queue(sender, 1), "past the reserve a send waits")
         assertSame(Queued.Part, sender.place(BufferFactory.managed().wrap(ByteArray(1)), Bytes, WriteEnd.More))
@@ -74,7 +74,7 @@ class SendBudgetTests {
     @Test
     fun aStreamThatMayNotQueueIsReadyAgainOnceItsOwnBytesLeave() {
         stickOthers()
-        queue(sender, 10_000)
+        queue(sender, 2 * SEND_RESERVE)
         loopTakes(sender, SEND_RESERVE / 2)
         assertSame(OutboxReadiness.NotYet, sender.ready(OutboxWants.Room))
         loopTakes(sender, 1)

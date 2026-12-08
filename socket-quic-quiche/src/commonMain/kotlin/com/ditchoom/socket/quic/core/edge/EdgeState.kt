@@ -122,6 +122,12 @@ internal class EdgeState(
     /** The buffers the connection keeps between its streams' takes; freed once the connection ends. */
     val idle = IdleBuffers()
 
+    /** The buffers its streams trade between takes; the sweep gives them back once quiet, and the end frees them. */
+    val stash = StreamStash(StreamStash.SLOTS)
+
+    /** What the connection's streams may queue for quiche; what it holds from the process total goes back once the connection ends. */
+    val budget = SendBudget()
+
     /** The read buffers that kept bytes when the connection ended. */
     val kept = KeptAtEnd()
 
@@ -208,6 +214,8 @@ internal class EdgeState(
         endCell.store(ended)
         reads.close()
         idle.close()
+        stash.close()
+        budget.close()
         val inHand = handed.atEnd()
         val owing = held.owing() + inHand.streams()
         unread.value = if (owing.isEmpty()) QuicUnreadAtClose.AllRead else QuicUnreadAtClose.Unread(owing)

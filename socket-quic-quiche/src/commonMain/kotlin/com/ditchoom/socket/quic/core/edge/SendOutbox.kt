@@ -30,6 +30,15 @@ internal interface SendOutbox : RoomSource {
     /** The queue's state now, in words: read for a failure's report only, never on a send. */
     fun report(): String
 
+    /** Loop: whether the connection's queued bytes are over half its limit, read before a drain. */
+    fun pressed(): Boolean = false
+
+    /** Loop: a drain ended as [how]; the connection's limit moves by it. */
+    fun drained(
+        how: Drain,
+        pressed: Boolean,
+    ) = Unit
+
     /**
      * Copies what fits of [bytes] from their index [from] to their limit into the queue's own memory: the one place a
      * caller's bytes are copied in. [bytes] are read in place and never moved; [queuedEver] tells how many were taken.
