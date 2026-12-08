@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -173,9 +174,15 @@ class WriteTimeoutContractTests {
                 val first = client.writeOutcome(deadline, watchdog)
                 assertTrue(first is WriteOutcome.Threw, "precondition: first bounded write should time out; got $first")
                 val timedOut = describe(first)
+                // The throw has to be the deadline expiring, not an immediate failure, so the write must have been
+                // blocked for the deadline. One timer tick short is still the deadline: JS timers (and libuv's
+                // millisecond loop clock under them) can fire up to 1 ms early against a monotonic clock, which
+                // Node showed as "blocked for 999.917833ms" of a 1s deadline. A failure at once is off by orders
+                // of magnitude more than that.
                 assertTrue(
-                    first.blockedFor >= deadline,
-                    "precondition: the write that threw must have been blocked for the whole $deadline deadline; $timedOut",
+                    first.blockedFor >= deadline - TIMER_TICK,
+                    "precondition: the write that threw must have been blocked for the whole $deadline deadline " +
+                        "(to within one $TIMER_TICK timer tick); $timedOut",
                 )
                 assertTrue(
                     first.error is SocketTimeoutException,
@@ -242,3 +249,5 @@ class WriteTimeoutContractTests {
         "the write threw ${outcome.error::class.simpleName}(${outcome.error.message}) after ${outcome.elapsed}, " +
             "${outcome.bytesBefore} bytes written, blocked for ${outcome.blockedFor}; cause: ${outcome.error.cause}"
 }
+
+private val TIMER_TICK = 1.milliseconds
