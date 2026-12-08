@@ -262,7 +262,7 @@ public class Session internal constructor(
         var dialed = 0L
         var number = 1
         var inRow = 0
-        var kind = Dial.Planned
+        var kind: Dial = Dial.Planned
         var lastHinted = Long.MIN_VALUE / 2
         while (true) {
             when (val l = life.load()) {
@@ -317,7 +317,7 @@ public class Session internal constructor(
         retryAt: Long,
         lastHinted: Long,
     ): Dial {
-        var kind = Dial.Planned
+        var kind: Dial = Dial.Planned
         var due = retryAt
         while (true) {
             if (life.load() !is Life.Running) return kind
@@ -342,7 +342,13 @@ public class Session internal constructor(
     }
 
     /** Why a dial happens now: as planned and counted, as a transport's hint said, or because the offline pace came round. */
-    private enum class Dial { Planned, Hinted, Offline }
+    private sealed interface Dial {
+        object Planned : Dial
+
+        object Hinted : Dial
+
+        object Offline : Dial
+    }
 
     /** Ends the protocol machine if the pump did not, and answers the end it saw (or the link's, if never reached). */
     private fun closeLink(

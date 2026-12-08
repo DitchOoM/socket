@@ -19,7 +19,6 @@ public class VirtualClock : Clock {
     private class Sleeper(
         val until: Long,
         val continuation: Continuation<Unit>,
-        var done: Boolean = false,
     )
 
     override fun now(): Nanos = Nanos(time)
@@ -35,10 +34,7 @@ public class VirtualClock : Clock {
         while (true) {
             val due = sleepers.filter { it.until <= time }.minByOrNull { it.until } ?: return
             sleepers.remove(due)
-            if (!due.done) {
-                due.done = true
-                due.continuation.resume(Unit)
-            }
+            due.continuation.resume(Unit)
         }
     }
 
@@ -59,18 +55,11 @@ public class VirtualClock : Clock {
             val armed =
                 redial.arm(
                     LaneWake {
-                        if (!sleeper.done) {
-                            sleeper.done = true
-                            sleepers.remove(sleeper)
-                            continuation.resume(Unit)
-                        }
+                        // Gone already when the clock got there first.
+                        if (sleepers.remove(sleeper)) continuation.resume(Unit)
                     },
                 )
-            if (!armed) {
-                sleeper.done = true
-                sleepers.remove(sleeper)
-                continuation.resume(Unit)
-            }
+            if (!armed && sleepers.remove(sleeper)) continuation.resume(Unit)
         }
         redial.disarm()
     }

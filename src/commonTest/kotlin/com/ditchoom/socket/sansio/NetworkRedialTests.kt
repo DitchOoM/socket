@@ -239,7 +239,7 @@ class NetworkRedialTests {
                     network = {
                         {
                             asked++
-                            throw SecurityException("ACCESS_NETWORK_STATE removed")
+                            error("ACCESS_NETWORK_STATE removed")
                         }
                     },
                 )

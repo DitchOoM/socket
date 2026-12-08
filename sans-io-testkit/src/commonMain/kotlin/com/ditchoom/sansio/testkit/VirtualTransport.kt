@@ -61,7 +61,7 @@ public class VirtualTransport(
                 is Opened.Link -> o.harness
             }
 
-    private var heard: Redial? = null
+    private lateinit var heard: Redial
 
     /** Runs at the start of every wait for a redial, before the session sleeps: where a test makes a change land just before it. */
     public var atIdle: (Redial) -> Unit = {}
@@ -71,7 +71,7 @@ public class VirtualTransport(
      *
      * @throws NoLinkOpened when the session never waited to dial again.
      */
-    public val redial: Redial get() = heard ?: throw NoLinkOpened()
+    public val redial: Redial get() = if (::heard.isInitialized) heard else throw NoLinkOpened()
 
     override suspend fun idle(
         until: Nanos,
