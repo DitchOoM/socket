@@ -22,6 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The Security.framework evaluation answers on a dispatch queue after the caller may be gone. Cancelling
@@ -46,13 +47,41 @@ class AppleSystemChainTrustTests {
 
     private suspend fun evaluate() = (appleSystemChainTrust as PlatformChainTrust.AfterHandshake).evaluate("localhost", chain())
 
+    /**
+     * The first evaluation in a fresh simulator waits on the host's trust daemon, and run 48051550910 saw none come
+     * back in 30 s (the next test's 60 evaluations then finished in 24 s). A slow system and a lost callback look
+     * alike from one evaluation, so past [SLOW] a second, independent one is started while the first keeps its
+     * place: the first still answers (slow, and how long it took is printed), or only the second does (the first's
+     * callback was lost: our code), or neither does (the system, not the callback).
+     */
     @Test
     fun anEvaluationLeftToFinishAnswersUntrusted() =
-        recordedTest(timeout = 60.seconds) {
+        recordedTest(timeout = 180.seconds) {
             AppleTestCerts.skippingWhenSimulatorLacksFixtures(AppleSystemChainTrustTests::class) {
                 withContext(Dispatchers.Default) {
-                    val verdict = withTimeoutOrNull(30.seconds) { evaluate() }
-                    assertIs<SystemTrustVerdict.Untrusted>(verdict, "a self-signed chain is refused by the system store")
+                    val began = TimeSource.Monotonic.markNow()
+                    val first = async { evaluate() }
+                    try {
+                        var verdict: SystemTrustVerdict? = withTimeoutOrNull(SLOW) { first.await() }
+                        if (verdict == null) {
+                            println("no answer after ${began.elapsedNow()}; a second evaluation starts beside it")
+                            val second = async { withTimeoutOrNull(SECOND) { evaluate() } }
+                            verdict = withTimeoutOrNull(LATE) { first.await() }
+                            val secondAnswered = second.await() != null
+                            val where =
+                                when {
+                                    verdict != null -> "first answered after ${began.elapsedNow()} (second: $secondAnswered): a slow system"
+                                    secondAnswered -> "only the second answered within $SECOND: the first's callback was lost"
+                                    else -> "none answered (first waited ${began.elapsedNow()}): the system, not our callback"
+                                }
+                            println(where)
+                            assertIs<SystemTrustVerdict.Untrusted>(verdict, where)
+                        } else {
+                            assertIs<SystemTrustVerdict.Untrusted>(verdict, "a self-signed chain is refused by the system store")
+                        }
+                    } finally {
+                        first.cancel()
+                    }
                 }
             }
         }
@@ -78,4 +107,10 @@ class AppleSystemChainTrustTests {
                 }
             }
         }
+
+    private companion object {
+        val SLOW = 30.seconds
+        val SECOND = 30.seconds
+        val LATE = 60.seconds
+    }
 }
