@@ -6,7 +6,8 @@
 #
 #   socket-http3/h3spec/run-h3spec.sh                  # build h3spec, start our server, run, tear down
 #   H3SPEC_PORT=4567 socket-http3/h3spec/run-h3spec.sh
-#   H3SPEC_ARGS='-v'  socket-http3/h3spec/run-h3spec.sh # extra flags passed to h3spec
+#   H3SPEC_ARGS='-d'  socket-http3/h3spec/run-h3spec.sh # extra flags passed to h3spec
+#   H3SPEC_HOST=::1 socket-http3/h3spec/run-h3spec.sh   # the address h3spec connects to (default 127.0.0.1)
 #
 # The exit code is h3spec's, so once wired live this lane GATES on conformance. It is currently
 # STAGED-BUT-DORMANT: the build-linux `run-h3spec` input defaults false and the whole redesign branch
@@ -17,6 +18,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$DIR/../.." && pwd)"
 PORT="${H3SPEC_PORT:-4433}"
+HOST="${H3SPEC_HOST:-127.0.0.1}"
 IMAGE="socket-http3-h3spec"
 READY_MARKER="h3spec server ready on udp/"
 CERT="${H3SPEC_CERT:-$ROOT/socket-http3/testcerts/cert.crt}"
@@ -71,6 +73,8 @@ done
 [ "$ready" = 1 ] || { echo "ERROR: server not ready within 180s" >&2; tail -40 "$LOG" >&2; exit 1; }
 
 # 3. Run h3spec against the host server. --network host lets the container reach the host UDP port.
-echo "[h3spec] running: h3spec ${H3SPEC_ARGS:-} 127.0.0.1 $PORT"
+# -n (--no-validate) is h3spec's own switch for the client not checking the server certificate: the server here
+# presents the self-signed CN=localhost test certificate. Nothing of our library's TLS checking is weakened.
+echo "[h3spec] running: h3spec -n ${H3SPEC_ARGS:-} $HOST $PORT"
 # shellcheck disable=SC2086
-docker run --rm --network host "$IMAGE" ${H3SPEC_ARGS:-} 127.0.0.1 "$PORT"
+docker run --rm --network host "$IMAGE" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT"
