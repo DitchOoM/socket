@@ -1,7 +1,7 @@
 name: "Android Emulator Integration Test"
 on:
-  # A push to main or an integration branch runs only the jobs that fill caches (`natives`,
-  # `kotlin-build`): a cache entry is readable by the ref that wrote it, by pull requests into that
+  # A push to main runs only the jobs that fill caches (`natives`, `kotlin-build`); one to an
+  # integration branch runs the emulator as well. A cache entry is readable by the ref that wrote it, by pull requests into that
   # ref, and by the default branch's. Pull requests alone wrote theirs under refs/pull/N/merge, which
   # no other pull request can read, so every new PR started cold (measured: PR 970 and PR 971 each
   # built the same natives, digest defa8fc37cabb022, hours apart).
@@ -318,7 +318,8 @@ jobs:
     # the `run tests` step. Run 44683082787 (API 29) spent 312 s of that step's 16 min waiting for them
     # inside the step, and ran out of time while its tests were still passing.
     needs: [version, natives, kotlin-build]
-    if: ${{ github.event_name == 'pull_request' }}
+    # An integration branch is assembled without a pull request, so its pushes run the emulator too.
+    if: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/') }}
     # 25, unchanged: before `run tests` a lane spends ~2.5 min (setup, SDK install) and ~1.5 min after it,
     # so the step below gets RUN_TESTS_MINUTES = 19 of it.
     timeout-minutes: 25
