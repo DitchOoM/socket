@@ -33,13 +33,13 @@ import kotlin.coroutines.resume
  * back, so a slow handler is the backpressure: on HTTP/2 the stream's credit returns only on release, on HTTP/1.1 the
  * link's held bound stops the reads.
  *
- * One producer (the lane), one consumer (the caller); lock-free. One word holds the count of pieces offered and the
- * [ENDED] and [CLOSED] marks, so a piece offered as the caller closes is released by exactly one side. Pieces wait in
- * segments of [SEGMENT]; a consumed segment goes back to the producer, so steady state allocates nothing. Reused by its
- * exchange from call to call ([reset]).
+ * One producer (the lane), one consumer (the caller); lock-free. One word holds the [Turn] it serves, the count of its
+ * pieces offered and the [ENDED] and [CLOSED] marks, so a piece offered as the caller closes is released by exactly one
+ * side, and a piece or an end of another turn changes nothing. Pieces wait in segments of [SEGMENT]; a consumed segment
+ * goes back to the producer, so steady state allocates nothing. Reused from turn to turn ([begin]), up to [LAST_TURN].
  */
 internal class BodyStream : ReceiveStream<ReadBuffer> {
-    private val word = AtomicLong(0L)
+    private val word = AtomicLong(ENDED)
     private val waiter = AtomicReference<Continuation<Unit>>(Idle)
     private val spare = AtomicReference<Chain>(ChainEnd)
 
@@ -64,9 +64,23 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
 
     // ── the lane ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** A piece of the content, queued for the caller; released at once when the caller already closed. Lane only. */
-    fun offer(piece: Kept) {
-        if (word.load() and CLOSED != 0L) return piece.release()
+    /**
+     * A piece of [turn]'s content, queued for the caller; released at once when the caller already closed, or when [turn]
+     * is over or not the one served ([Admission.Late]). Lane only.
+     */
+    fun offer(
+        turn: Turn,
+        piece: Kept,
+    ): Admission {
+        val now = word.load()
+        if (now ushr TURN_SHIFT != turn.number || now and ENDED != 0L) {
+            piece.release()
+            return Admission.Late
+        }
+        if (now and CLOSED != 0L) {
+            piece.release()
+            return Admission.Left
+        }
         if (tailAt == SEGMENT) {
             val next = takeSpare()
             tail.next = next
@@ -81,19 +95,27 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
                 // Closed before it was counted: the caller's drain stopped short of it, so it is ours to release.
                 tailAt--
                 tail.items[tailAt] = NoPiece
-                return piece.release()
+                piece.release()
+                return Admission.Left
             }
             if (word.compareAndSet(w, w + ONE)) break
         }
         wake()
+        return Admission.Open
     }
 
     /**
-     * The content is over with [end]. The first end counts. Lane only. Once [ENDED] is published the caller may return
-     * and the stream be [reset] for the next call: after it, only a [wake] (harmless to a later waiter) touches it.
+     * [turn]'s content is over with [end]: the first end counts, and one of a turn that is not the one served changes
+     * nothing ([Admission.Late]). Lane only. Once [ENDED] is published the caller may return and the stream [begin] the
+     * next turn: after it, only a [wake] (harmless to a later waiter) touches it.
      */
-    fun end(end: End) {
-        if (word.load() and ENDED != 0L) return
+    fun end(
+        turn: Turn,
+        end: End,
+    ): Admission {
+        val now = word.load()
+        // A turn still to end is served until this ends it, so nothing begins between the check and the writes.
+        if (now ushr TURN_SHIFT != turn.number || now and ENDED != 0L) return Admission.Late
         ending = end
         states.value = StreamState.Ended(ending)
         while (true) {
@@ -101,6 +123,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
             if (word.compareAndSet(w, w or ENDED)) break
         }
         wake()
+        return Admission.Open
     }
 
     /** Resumes a waiting caller: after a piece, an end, or the caller's cancellation. Any thread. */
@@ -167,7 +190,7 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
 
     /**
      * The caller is done: every piece offered and not taken is released now, and every later one by the lane as it
-     * comes. Caller only; once, until [reset].
+     * comes. Caller only; once a turn.
      */
     fun close() {
         var w: Long
@@ -180,12 +203,12 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
         while (taken < offered) take().release()
     }
 
-    /** Open again for the next call: the lane is done with this stream (it [end]ed, or never began). Caller only. */
-    fun reset() {
-        val w = word.load()
-        word.store(count(w) shl FLAG_BITS)
+    /** Open for [turn]: the lane [end]ed the last one, or never began. Caller only. */
+    fun begin(turn: Turn) {
         ending = End.WeFinished
         states.value = StreamState.Open
+        taken = 0
+        word.store(turn.number shl TURN_SHIFT)
     }
 
     /** Wakes a waiting caller when its job is cancelled, so it leaves at once: one handle per call, none per piece. */
@@ -236,14 +259,18 @@ internal class BodyStream : ReceiveStream<ReadBuffer> {
 
     override fun toString(): String = "BodyStream(${word.load()}, taken=$taken)"
 
-    private companion object {
-        const val FLAG_BITS = 2
-        const val ENDED = 1L
-        const val CLOSED = 2L
-        const val ONE = 1L shl FLAG_BITS
-        const val SEGMENT = SEGMENT_SIZE
+    companion object {
+        private const val FLAG_BITS = 2
+        private const val ENDED = 1L
+        private const val CLOSED = 2L
+        private const val ONE = 1L shl FLAG_BITS
+        private const val SEGMENT = SEGMENT_SIZE
+        private const val TURN_SHIFT = 42
 
-        fun count(w: Long): Long = w ushr FLAG_BITS
+        /** The word's turn has 22 bits: past this one the stream is not reused, so no number ever comes back. */
+        const val LAST_TURN = (1L shl (Long.SIZE_BITS - TURN_SHIFT)) - 1
+
+        private fun count(w: Long): Long = w and ((1L shl TURN_SHIFT) - 1) ushr FLAG_BITS
     }
 }
 

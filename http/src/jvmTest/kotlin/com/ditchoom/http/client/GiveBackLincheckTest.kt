@@ -103,7 +103,7 @@ class ResumeFirstModel : LentConnection() {
         caller: Continuation<Unit>,
     ) {
         caller.resumeWith(Result.success(Unit))
-        pool.giveBack(conn, lease, true, Pool.NO_KEEP_ALIVE, NoWaiter)
+        pool.giveBack(conn, lease, true, Pool.NO_KEEP_ALIVE, Answered)
     }
 
     @Operation(runOnce = true)

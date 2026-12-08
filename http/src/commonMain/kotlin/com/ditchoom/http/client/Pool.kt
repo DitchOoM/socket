@@ -37,7 +37,7 @@ internal sealed interface Slot {
  * transition is one compare-and-set; whoever moves it out of a lent value releases the permit the lease held.
  */
 internal class Conn(
-    private val pool: Pool,
+    pool: Pool,
     settings: HttpSettings,
     /** When it was dialled, on the transport's clock. */
     val born: Long,
@@ -46,6 +46,7 @@ internal class Conn(
     val machine: H1Client = H1Client(settings.h1)
     val session: Session = Session(this, Limits.Default.withMaxInFlightOps(1), Reconnect.Never)
     val lease = AtomicLong(FIRST_LEASE)
+    val line = Line(this, pool)
 
     /** When it last went idle, and when it must be retired if still idle: written before the lease is given back. */
     var idleSince = 0L
@@ -100,6 +101,17 @@ internal class Pool(
 
     /** How many connections were dialled. */
     val dialled = AtomicLong(0)
+
+    private val late = AtomicLong(0)
+
+    /** How many events came for an attempt already over, and were refused: 0 unless a connection says more than it should. */
+    val refusedLate: Long get() = late.load()
+
+    /** An event for an attempt already over was refused. */
+    @Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
+    fun refuseLate() {
+        val _ = late.incrementAndFetch()
+    }
 
     val isClosed: Boolean get() = life.load() != OPEN
 
@@ -370,6 +382,7 @@ internal class Pool(
         const val BEFORE_IDLE = 3
         const val BEFORE_SETTLE = 4
         const val BEFORE_HOLD = 5
+        const val BEFORE_SUBMIT = 6
 
         val NoPause: (Int) -> Unit = {}
     }

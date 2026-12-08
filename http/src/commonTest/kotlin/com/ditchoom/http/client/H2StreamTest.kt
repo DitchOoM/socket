@@ -48,12 +48,12 @@ class H2StreamTest {
     ) : ResponseEvents<ReceivedHead> {
         override fun head(response: ReceivedHead) = Unit
 
-        override fun piece(content: Kept) = body.offer(content)
+        override fun piece(content: Kept) = body.offer(TURN, content).let { }
 
         override fun ended(
             end: End,
             trailers: Fields,
-        ) = body.end(end)
+        ) = body.end(TURN, end).let { }
     }
 
     /** Releases every piece at once, counting its bytes. */
@@ -126,7 +126,7 @@ class H2StreamTest {
     fun aSlowHandlerHoldsItsStreamsCreditUntilItReturnsWhileAnotherStreamFlows() =
         runTest {
             val rig = Rig()
-            val body = BodyStream()
+            val body = BodyStream().also { it.begin(TURN) }
             rig.open(Streamed(body))
             val other = Draining()
             rig.open(other)
@@ -169,7 +169,7 @@ class H2StreamTest {
     fun aThrowingHandlerReleasesItsPieceAndEveryQueuedOneAndTheStreamEndsTyped() =
         runTest {
             val rig = Rig()
-            val body = BodyStream()
+            val body = BodyStream().also { it.begin(TURN) }
             val stream = rig.open(Streamed(body))
             rig.feed(headers(1))
             val boom = Boom()
@@ -196,7 +196,7 @@ class H2StreamTest {
     fun aCallerCancelledMidBodyReleasesEveryPiece() =
         runTest {
             val rig = Rig()
-            val body = BodyStream()
+            val body = BodyStream().also { it.begin(TURN) }
             rig.open(Streamed(body))
             rig.feed(headers(1))
             val consumer = async { body.receiveEach { awaitCancellation() } }
@@ -212,6 +212,7 @@ class H2StreamTest {
         }
 
     private companion object {
+        val TURN = Turn(1)
         const val SECOND_MS = 1_000L
         const val DATA = 0x0
         const val HEADERS = 0x1
