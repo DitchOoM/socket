@@ -98,6 +98,7 @@ internal abstract class BaseClientSocket(
     @InternalSocketApi
     override val scopedSends = ScopedSends(OneWriteAtATime(::write), scopedReads)
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
 
     private suspend fun readOwned(deadline: Duration): ReadResult =

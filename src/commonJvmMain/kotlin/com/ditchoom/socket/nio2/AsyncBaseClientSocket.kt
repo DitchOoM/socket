@@ -10,16 +10,16 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.data.freeIfData
 import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.ScopedReads
 import com.ditchoom.socket.ScopedSends
-import com.ditchoom.socket.io.OrderedWrites
-import com.ditchoom.socket.io.OwnedChunks
-import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TimeoutContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WithinDeadline
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.loop.resumeOffThisThread
 import com.ditchoom.socket.nio.ByteBufferClientSocket
@@ -156,6 +156,7 @@ abstract class AsyncBaseClientSocket(
     @InternalSocketApi
     override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
 
     private suspend fun readOwned(deadline: Duration): ReadResult =

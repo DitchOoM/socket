@@ -49,6 +49,7 @@ class ScopedReads internal constructor(
 
     // Everything below belongs to whoever has the turn.
     private val held = HeldChunk(source)
+
     @Volatile
     private var ending: Ending = Ending.None
 
@@ -122,8 +123,7 @@ class ScopedReads internal constructor(
         decoder: D,
         maxFrameBytes: Int,
         policy: ReadPolicy,
-    ): Any where D : Decoder<*>, D : FrameDetector =
-        waiting(policy, ::truncated) { lookForFrame(decoder, maxFrameBytes) }
+    ): Any where D : Decoder<*>, D : FrameDetector = waiting(policy, ::truncated) { lookForFrame(decoder, maxFrameBytes) }
 
     /** The receive's block is done: the frame is dropped, and what came after it is the next read's. */
     @PublishedApi
@@ -157,7 +157,15 @@ class ScopedReads internal constructor(
     internal fun sendFailure(thrown: SocketException): Failure {
         val failure = thrown.asFailure(ourSide)
         val seen = ending
-        return if (failure === LinkFailures.weClosed && ourSide == OurSide.Open && seen is Ending.With && seen.end !== End.PeerFinished) seen.end else failure
+        return if (failure === LinkFailures.weClosed &&
+            ourSide == OurSide.Open &&
+            seen is Ending.With &&
+            seen.end !== End.PeerFinished
+        ) {
+            seen.end
+        } else {
+            failure
+        }
     }
 
     private val ourSide: OurSide

@@ -3,14 +3,11 @@ package com.ditchoom.socket.nio.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.io.NotNow
-import com.ditchoom.socket.nio.jvmBytes
-import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
@@ -24,13 +21,14 @@ import kotlin.time.Duration
  * ([ReadState.Idle.Unarmed]), so the next wait asks for it again.
  */
 internal class SeatReader(
-    private val channel: ChannelRead,
+    channel: ChannelRead,
     private val buffers: ChunkSource,
     private val loopSide: ReadInterest,
     private val wake: Wake = Wake.OffThisThread,
     private val deadlines: ReadDeadlines = ReadDeadlines.None,
 ) {
     private val state = AtomicReference<ReadState>(ReadState.Idle.Unarmed)
+    private val chunks = ChannelChunks(channel, buffers)
     private val slot = ReadState.Slot()
     private val aheadArmed = ReadState.Ahead(ReadState.Idle.Armed, slot)
     private val aheadUnarmed = ReadState.Ahead(ReadState.Idle.Unarmed, slot)
@@ -106,8 +104,9 @@ internal class SeatReader(
                     if (state.compareAndSet(now, now.then)) return bytes
                 }
                 is ReadState.Idle -> {
-                    val got = readChannel()
-                    if (got !== Moved) return got
+                    val got = chunks.read()
+                    if (got === NotNow) looked = Looked.FoundNothing
+                    if (got is ReadState) end(got) else return got
                 }
                 ReadState.Abandoned -> return NotNow
                 ReadState.Finished -> return eof()
@@ -117,47 +116,11 @@ internal class SeatReader(
         }
     }
 
-    /** One look at the channel: its bytes, [NotNow] when it had none, or [Moved] once its end moved the state. */
-    private fun readChannel(): Any {
-        val buffer = buffers.take()
-        val n =
-            try {
-                channel.read(buffer.jvmBytes)
-            } catch (e: IOException) {
-                buffers.giveBack(buffer)
-                end(ReadState.Failed(wrapJvmException(e)))
-                return Moved
-            }
-        if (n > 0) {
-            buffer.resetForRead()
-            return buffer
-        }
-        buffers.giveBack(buffer)
-        if (n < 0) {
-            end(ReadState.Finished)
-            return Moved
-        }
-        looked = Looked.FoundNothing
-        return NotNow
-    }
-
     /** Bytes read now, or null once the state moved (the stream ended, or the reader waited): the caller looks again. */
     private suspend fun readInline(): PlatformBuffer? {
-        val buffer = buffers.take()
-        val n =
-            try {
-                channel.read(buffer.jvmBytes)
-            } catch (e: IOException) {
-                buffers.giveBack(buffer)
-                end(ReadState.Failed(wrapJvmException(e)))
-                return null
-            }
-        if (n > 0) {
-            buffer.resetForRead()
-            return buffer
-        }
-        buffers.giveBack(buffer)
-        if (n < 0) end(ReadState.Finished) else awaitLoop()
+        val got = chunks.read()
+        if (got is PlatformBuffer) return got
+        if (got is ReadState) end(got) else awaitLoop()
         return null
     }
 
@@ -251,28 +214,15 @@ internal class SeatReader(
 
     /** Loop thread: reads for the reader that waits or gave up. Returns whether read interest stays on. */
     private fun readFor(): Boolean {
-        val buffer = buffers.take()
-        val n =
-            try {
-                channel.read(buffer.jvmBytes)
-            } catch (e: IOException) {
-                buffers.giveBack(buffer)
-                end(ReadState.Failed(wrapJvmException(e)))
-                return false
-            }
-        if (n == 0) {
-            buffers.giveBack(buffer)
-            return true
-        }
-        if (n < 0) {
-            buffers.giveBack(buffer)
-            end(ReadState.Finished)
+        val buffer = chunks.read()
+        if (buffer is ReadState) {
+            end(buffer)
             return false
         }
+        if (buffer !is PlatformBuffer) return true
         // A full chunk likely left more queued: the reader takes it inline, so interest goes off rather than wake the
         // loop again for bytes the reader will have taken. A short one drained the channel: interest stays for the next wait.
-        val ahead = if (n < buffer.capacity) aheadArmed else aheadUnarmed
-        buffer.resetForRead()
+        val ahead = if (buffer.limit() < buffer.capacity) aheadArmed else aheadUnarmed
         return deliver(buffer, ahead) && ahead === aheadArmed
     }
 
@@ -334,11 +284,7 @@ internal class SeatReader(
             when (val now = state.get()) {
                 is ReadState.Idle -> {
                     slot.buffer = buffer
-                    val ahead =
-                        when (now) {
-                            ReadState.Idle.Armed -> aheadArmed
-                            ReadState.Idle.Unarmed -> aheadUnarmed
-                        }
+                    val ahead = if (now === ReadState.Idle.Armed) aheadArmed else aheadUnarmed
                     if (state.compareAndSet(now, ahead)) return
                 }
                 ReadState.Finished, is ReadState.Failed -> {

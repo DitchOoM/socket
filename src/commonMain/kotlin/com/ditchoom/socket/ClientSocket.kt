@@ -21,7 +21,9 @@ interface ClientSocket :
 
     /** Bytes the caller owns and frees. */
     @Deprecated("The caller has to free what this answers. Use read { }, readEach { } or receive(decoder) { }, which lend the bytes.")
-    override suspend fun read(): ReadResult = @Suppress("DEPRECATION") read(readPolicy.toDeadline())
+    override suspend fun read(): ReadResult =
+        @Suppress("DEPRECATION")
+        read(readPolicy.toDeadline())
 
     companion object
 }

@@ -399,6 +399,7 @@ class LinuxClientSocket(
     @InternalSocketApi
     override val scopedSends = ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, scopedReads)
 
+    @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
 
     private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }

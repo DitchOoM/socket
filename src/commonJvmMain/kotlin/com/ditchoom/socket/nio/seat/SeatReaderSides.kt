@@ -17,9 +17,6 @@ internal fun interface ChannelRead {
 /** Whether a read that does not wait has just found the channel empty. */
 internal enum class Looked { NotYet, FoundNothing }
 
-/** A look at the channel found its end: the reader's state says which. */
-internal object Moved
-
 /** The seat's side of read interest: turns it on, on the loop. */
 internal fun interface ReadInterest {
     fun armRead()

@@ -80,12 +80,14 @@ public value class Outcome<out R>
     }
 
 /** The value, or what [onFailure] makes of why there is none; [onFailure] may leave instead. */
+@Suppress("WRONG_INVOCATION_KIND") // the compiler does not read fold's own contract here
 public inline fun <R, T : R> Outcome<T>.getOrElse(onFailure: (Failure) -> R): R {
     contract { callsInPlace(onFailure, InvocationKind.AT_MOST_ONCE) }
     return fold({ it }, onFailure)
 }
 
 /** The value, or [onFailure] runs and must leave (`return`, `throw`, `continue`). */
+@Suppress("WRONG_INVOCATION_KIND") // the compiler does not read fold's own contract here
 public inline fun <R> Outcome<R>.orReturn(onFailure: (Failure) -> Nothing): R {
     contract { callsInPlace(onFailure, InvocationKind.AT_MOST_ONCE) }
     return fold({ it }, onFailure)
