@@ -1,0 +1,35 @@
+package com.ditchoom.socket
+
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+
+/**
+ * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [readKeeping], [receive] and
+ * [receiveEach]. A link has one reader at a time: a read started while another runs, its block included, throws
+ * [ReadInProgress].
+ */
+@OptIn(InternalSocketApi::class)
+@SubclassOptInRequired(InternalSocketApi::class)
+interface ByteIn {
+    /** How long a read waits for bytes when the call names no other policy. */
+    val readPolicy: ReadPolicy
+
+    /** What the read verbs are inlined over. */
+    @InternalSocketApi
+    val scopedReads: ScopedReads
+}
+
+/**
+ * The sending half of a link of ordered bytes. [send] from any number of coroutines: each call's bytes go out whole, and
+ * one caller's calls in the order it made them.
+ */
+@OptIn(InternalSocketApi::class)
+@SubclassOptInRequired(InternalSocketApi::class)
+interface ByteOut {
+    /** How long a send waits for the peer to take bytes when the call names no other policy. */
+    val writePolicy: WritePolicy
+
+    /** What the send verbs are inlined over. */
+    @InternalSocketApi
+    val scopedSends: ScopedSends
+}

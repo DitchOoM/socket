@@ -568,6 +568,8 @@ kotlin {
             // The sans-io contract the transports implement: `ClientSocket.transport(…)` is a sans-io `Transport`, and
             // the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
+            // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
+            api(project(":outcome"))
             api(libs.buffer.flow)
             implementation(libs.kotlinx.coroutines.core)
         }

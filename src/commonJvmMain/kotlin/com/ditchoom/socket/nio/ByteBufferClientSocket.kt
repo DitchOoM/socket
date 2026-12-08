@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.JvmTlsHandler
 import com.ditchoom.socket.ReadBufferSource
@@ -24,6 +25,7 @@ import java.nio.channels.NetworkChannel
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
+@OptIn(InternalSocketApi::class)
 abstract class ByteBufferClientSocket<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig(),
@@ -178,6 +180,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
 
     override suspend fun close() {
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+        scopedReads.close()
         tlsHandler?.let {
             try {
                 it.closeOutbound()

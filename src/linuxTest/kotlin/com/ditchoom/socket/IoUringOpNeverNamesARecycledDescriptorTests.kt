@@ -1,8 +1,9 @@
 package com.ditchoom.socket
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.data.writeString
 import com.ditchoom.socket.linux.io_uring_prep_nop
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -105,8 +106,15 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                 val hold = PollerHold.engage()
                 val (impostor, write) =
                     try {
+                        // Larger than the socket's send buffer: a send of it is partly taken on the caller's thread and
+                        // the rest waits as a ring operation, which is the operation this test holds back.
+                        val bulk = BufferFactory.Default.allocate(BULK_WRITE)
+                        repeat(BULK_WRITE) { bulk.writeByte(1) }
+                        bulk.resetForRead()
                         val write =
-                            async(Dispatchers.Default) { runCatching { client.writeString(LEAKED, deadline = 10.seconds) } }
+                            async(Dispatchers.Default) {
+                                runCatching { client.write(bulk, 10.seconds) }.also { bulk.freeIfNeeded() }
+                            }
                         awaitQueuedBehindTheHold()
                         client.close()
                         Impostor.takeIfFree(number) to write
@@ -346,6 +354,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     private companion object {
         const val MARK = "another connection's bytes"
         const val LEAKED = "a closed client's bytes"
+        const val BULK_WRITE = 32 * 1024 * 1024
         const val DESCRIPTOR_SCAN = 4096
 
         /**

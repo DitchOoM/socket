@@ -1,6 +1,7 @@
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.ReadBufferSource
 
 /** Where a seat's reads get their buffers: pooled, sized once for the connection. */
@@ -9,14 +10,51 @@ internal fun interface ChunkSource {
 
     /** A taken buffer the seat is done with (nothing read into it, or the socket closed): back to where it came from. */
     fun giveBack(buffer: PlatformBuffer) = buffer.freeNativeMemory()
+
+    /** The reader: who the buffers taken from now on are read for. */
+    fun readFor(whose: Whose) = Unit
+
+    /** [buffer], taken here, as one its caller may keep and free. */
+    fun owned(buffer: PlatformBuffer): PlatformBuffer = buffer
 }
 
-/** Read buffers with a pool handle: a read hands them to its caller, who frees them with `freeNativeMemory()`. */
-internal class HandleChunks(
+/** Who has a read's buffer once it is read: the caller ([Callers]), or the library, which lends it ([Librarys]). */
+internal enum class Whose { Callers, Librarys }
+
+/**
+ * A plain connection's read buffers: with a pool handle for a read whose caller owns them and frees them with
+ * `freeNativeMemory()`, and with none, so nothing is allocated, for a scoped read, which only lends them. The loop may
+ * read for one kind of read what the other then takes: either kind goes back where it came from, and [owned] copies.
+ */
+internal class PlainChunks(
     private val source: ReadBufferSource,
     private val size: Int,
 ) : ChunkSource {
-    override fun take(): PlatformBuffer = source.acquire(size)
+    @Volatile
+    private var whose = Whose.Callers
+
+    override fun take(): PlatformBuffer =
+        when (whose) {
+            Whose.Callers -> source.acquire(size)
+            Whose.Librarys -> source.takeRaw(size)
+        }
+
+    override fun readFor(whose: Whose) {
+        if (this.whose != whose) this.whose = whose
+    }
+
+    override fun giveBack(buffer: PlatformBuffer) = if (hasHandle(buffer)) buffer.freeNativeMemory() else source.giveBackRaw(buffer)
+
+    override fun owned(buffer: PlatformBuffer): PlatformBuffer {
+        if (hasHandle(buffer)) return buffer
+        val own = source.acquire(buffer.remaining())
+        own.write(buffer)
+        own.resetForRead()
+        source.giveBackRaw(buffer)
+        return own
+    }
+
+    private fun hasHandle(buffer: PlatformBuffer): Boolean = buffer.unwrapFully() !== buffer
 }
 
 /** Read buffers with no handle, for a seat whose reads never leave the library: each goes back to [source] exactly once. */

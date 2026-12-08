@@ -14,6 +14,9 @@ internal fun interface ChannelRead {
     fun read(into: ByteBuffer): Int
 }
 
+/** Whether a read that does not wait has just found the channel empty. */
+internal enum class Looked { NotYet, FoundNothing }
+
 /** The seat's side of read interest: turns it on, on the loop. */
 internal fun interface ReadInterest {
     fun armRead()

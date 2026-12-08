@@ -118,6 +118,33 @@ internal class PackingWriter(
         return total
     }
 
+    private val nowWrite = NowWrite(this, resume)
+
+    /**
+     * Writes all of [buffer] if the link is free, with no suspension: [Unit] once written, the [Throwable] it failed with,
+     * or the [NowWrite] to wait on for what the socket did not take at once. [NotNow], with nothing taken, when the link
+     * is not free or would have the caller wait a turn: then [write] it.
+     */
+    fun writeNow(buffer: ReadBuffer): Any {
+        if (!nowWrite.claim()) return NotNow
+        nowWrite.begin(buffer)
+        if (!queue.start()) {
+            nowWrite.free()
+            return NotNow
+        }
+        if (sink.start != GatherStart.Now) {
+            // The queue goes back as it was: idle, or with what queued meanwhile on its way.
+            nowWrite.free()
+            if (stageNext()) sink.gather(batchHead!!, batchCount)
+            return NotNow
+        }
+        nowWrite.take()
+        batchHead = nowWrite
+        batchCount = 1
+        sink.gather(nowWrite, 1)
+        return nowWrite.look()
+    }
+
     /** The write of a sink that may defer its gather a turn. */
     private suspend fun writeDeferrable(
         buffer: ReadBuffer,
@@ -527,6 +554,9 @@ internal class PackingQueue {
             }
         }
     }
+
+    /** Makes an idle queue busy: whether it was, and the caller now starts the gather. */
+    fun start(): Boolean = top.compareAndSet(IdleTop, BusyTop)
 
     /**
      * By the busy owner: everything queued, oldest first (linked by [PendingWrite.nextInBatch]); or [IdleTop] when

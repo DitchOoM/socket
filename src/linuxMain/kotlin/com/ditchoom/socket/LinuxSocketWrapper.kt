@@ -8,9 +8,12 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
+import kotlinx.coroutines.yield
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
@@ -21,7 +24,7 @@ import kotlin.time.Duration
  * Uses IoUringManager for proper completion dispatch, ensuring concurrent operations
  * on multiple sockets don't interfere with each other.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
 open class LinuxSocketWrapper : ClientSocket {
     /**
      * The injected transport configuration. Server-accepted sockets inherit the default until
@@ -62,7 +65,16 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    override suspend fun read(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    @InternalSocketApi
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+
+    @InternalSocketApi
+    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 
@@ -129,7 +141,24 @@ open class LinuxSocketWrapper : ClientSocket {
         }
     }
 
+    private val fairness = DirectReadFairness()
+
+    /** Bytes already buffered come back on this thread; only an empty socket waits through io_uring. */
     private suspend fun readWithIoUring(
+        fd: Int,
+        ptr: CPointer<ByteVar>,
+        size: Int,
+        timeout: Duration,
+        buffer: PlatformBuffer,
+    ): Int {
+        if (fairness.yieldDue()) yield()
+        val now = recvNow(fd, ptr, size)
+        if (now != NOTHING_BUFFERED) return now
+        fairness.waited()
+        return waitForRecv(fd, ptr, size, timeout, buffer)
+    }
+
+    private suspend fun waitForRecv(
         fd: Int,
         ptr: CPointer<ByteVar>,
         size: Int,
@@ -202,6 +231,7 @@ open class LinuxSocketWrapper : ClientSocket {
     }
 
     override suspend fun close() {
+        scopedReads.close()
         closeInternal()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
