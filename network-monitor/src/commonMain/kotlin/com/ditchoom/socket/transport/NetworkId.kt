@@ -47,8 +47,7 @@ sealed interface NetworkKind {
 }
 
 /**
- * Typed identity of the network path a connect happens over — the key for the per-network
- * [CapabilityCache] scope (RFC_TRANSPORT_FALLBACK §6/§12).
+ * Typed identity of the network path a connect happens over — a key a consumer holds per network path.
  *
  * Sealed and exhaustive, with **no bare strings and no nulls**: every state a platform can report is a
  * distinct type the cache `when`s over totally (the same discipline as `ConnectionFailureReason` /

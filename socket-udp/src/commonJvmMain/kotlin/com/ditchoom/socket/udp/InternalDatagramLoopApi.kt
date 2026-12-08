@@ -1,8 +1,9 @@
 package com.ditchoom.socket.udp
 
 /**
- * Marks the non-suspending send ([NonSuspendingConnectedSend], [NonSuspendingAddressedSend]) the QUIC transport in
- * this library drives from its own loop. It is public only because the QUIC module is a separate module; its shape
+ * Marks what the QUIC transport in this library takes from this module on the JVM and Android: the non-suspending
+ * send ([NonSuspendingConnectedSend], [NonSuspendingAddressedSend]), the pinned `connect`, [DatagramSocketPin],
+ * `hostOsSockAddrLayout` and `jvmSendErrorOf`. It is public only because the QUIC module is a separate module; its shape
  * will change without notice, so nothing outside this library may use it.
  */
 @RequiresOptIn(

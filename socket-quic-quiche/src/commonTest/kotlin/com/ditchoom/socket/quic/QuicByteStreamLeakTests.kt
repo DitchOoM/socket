@@ -5,7 +5,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.flight.recordedTest
-import com.ditchoom.socket.transport.MemoryTransport
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
@@ -16,7 +15,7 @@ class QuicByteStreamLeakTests {
     fun stream_writeAndRead_usePattern_noLeaks() =
         recordedTest {
             val factory = TrackingBufferFactory()
-            val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = factory))
+            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             // Write with use {} — buffer freed automatically after write
@@ -41,7 +40,7 @@ class QuicByteStreamLeakTests {
     fun stream_multipleWritesThenClose_noLeaks() =
         recordedTest {
             val factory = TrackingBufferFactory()
-            val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = factory))
+            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             repeat(5) { i ->
@@ -69,7 +68,7 @@ class QuicByteStreamLeakTests {
     fun stream_closeWithoutReading_writeBufferFreed() =
         recordedTest {
             val factory = TrackingBufferFactory()
-            val (clientSide, serverSide) = MemoryTransport.createPair(TransportConfig(bufferFactory = factory))
+            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             factory.allocate(4).use { buf ->
@@ -77,7 +76,7 @@ class QuicByteStreamLeakTests {
                 buf.resetForRead()
                 stream.write(buf, 5.seconds)
             }
-            // Our write buffer is freed by use{}. MemoryTransport made an
+            // Our write buffer is freed by use{}. MemoryByteStreams made an
             // internal copy using our factory — that copy lives in the channel
             // and is the transport's responsibility. We verify our buffer was freed.
             factory.assertLiveCount(1) // only the transport's internal copy

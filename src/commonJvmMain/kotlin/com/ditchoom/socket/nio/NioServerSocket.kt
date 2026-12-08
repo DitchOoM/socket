@@ -23,7 +23,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * A server socket on plain NIO (blocking accept on [Dispatchers.IO]) for runtimes without NIO2: Android
  * below API 26. Binds through `socket().bind(…)` because `ServerSocketChannel.bind(…)` needs API 24.
  */
-class NioServerSocket(
+internal class NioServerSocket(
     private val config: TransportConfig = TransportConfig(),
 ) : ServerSocket {
     private sealed interface Listener {
@@ -110,7 +110,7 @@ class NioServerSocket(
 }
 
 /** The server side of a connection [NioServerSocket] accepted: blocking NIO, like [NioClientSocket]'s default. */
-class NioServerToClientSocket(
+internal class NioServerToClientSocket(
     channel: SocketChannel,
     config: TransportConfig = TransportConfig(),
 ) : BaseClientSocket(config) {

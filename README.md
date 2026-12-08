@@ -151,29 +151,6 @@ try {
 }
 ```
 
-## Reconnection
-
-`ReconnectionClassifier` decides whether to retry or give up, with exponential backoff:
-
-```kotlin
-val classifier = DefaultReconnectionClassifier()
-while (scope.isActive) {
-    try {
-        ClientSocket.connect(port, hostname, socketOptions) { socket ->
-            classifier.reset() // connected — reset backoff
-            socket.readFlowLines().collect { process(it) }
-        }
-    } catch (e: SocketException) {
-        when (val decision = classifier.classify(e)) {
-            is ReconnectDecision.RetryAfter -> delay(decision.delay)
-            is ReconnectDecision.GiveUp -> break // TLS failure, DNS failure — won't recover
-        }
-    }
-}
-```
-
-Protocol libraries (WebSocket, MQTT) layer domain-specific classifiers on top — see the [docs][docs].
-
 ## Quick Example
 
 ```kotlin

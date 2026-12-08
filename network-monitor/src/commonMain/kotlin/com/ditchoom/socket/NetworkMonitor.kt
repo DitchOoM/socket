@@ -48,8 +48,7 @@ interface NetworkMonitor {
      * with [canRouteOffLink] / [supportsLinkLocal] / [needsUserAction] / [isTransient] rather than an
      * exhaustive `when`.
      *
-     * A consumer watching for a **path change** (QUIC auto-migration, the transport-selection layer's
-     * per-network [com.ditchoom.socket.transport.CapabilityCache] scope) must key on identity, not on
+     * A consumer watching for a **path change** (QUIC auto-migration) must key on identity, not on
      * the whole value:
      * ```
      * monitor.state.map { it.networkId }.distinctUntilChanged().drop(1)
@@ -262,8 +261,7 @@ private val NoLinkAddresses: StateFlow<LinkAddresses> = MutableStateFlow(LinkAdd
  * Changes of the **network path itself** — the identity-keyed projection of [NetworkMonitor.state], with
  * the current value dropped so only genuine changes arrive.
  *
- * This is the flow QUIC auto-migration, the per-network
- * [CapabilityCache][com.ditchoom.socket.transport.CapabilityCache] scope, a reconnect-backoff race, and
+ * This is the flow QUIC auto-migration, a reconnect-backoff race, and
  * `../webrtc`'s ICE restart policy all actually want. It exists as one function because collapsing
  * availability and identity into a single [NetworkState] made the naive reading *wrong* in a new way: the
  * whole state now changes on reachability transitions too, so a consumer collecting `state` directly

@@ -67,6 +67,7 @@ private fun bigEndian(
  * Windows 23) makes quiche reject the sockaddr with a hard panic.
  */
 @ExperimentalDatagramApi
+@InternalDatagramLoopApi
 fun hostOsSockAddrLayout(): SockAddrLayout {
     val osName = System.getProperty("os.name").lowercase()
     val isBsd = osName.contains("mac") || osName.contains("darwin") || osName.contains("bsd")

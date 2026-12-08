@@ -14,7 +14,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 
 /** A client on blocking NIO: every read and write holds a `Dispatchers.IO` thread while it waits. */
-class NioClientSocket(
+internal class NioClientSocket(
     config: TransportConfig = TransportConfig(),
 ) : BaseClientSocket(config),
     ClientToServerSocket {

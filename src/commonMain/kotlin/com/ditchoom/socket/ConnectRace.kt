@@ -1,6 +1,5 @@
 package com.ditchoom.socket
 
-import com.ditchoom.socket.transport.DefaultFallbackPolicy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
@@ -55,8 +54,9 @@ sealed interface AttemptVerdict {
     data object Fatal : AttemptVerdict
 
     companion object {
-        /** [DefaultFallbackPolicy]'s word: a failure it would not fall back from is [Fatal]. */
-        fun of(error: Throwable): AttemptVerdict = if (DefaultFallbackPolicy.classify(error).fallback) TryOthers else Fatal
+        /** A definitely bad certificate recurs on every address and is [Fatal]; any other failure is [TryOthers]. */
+        fun of(error: Throwable): AttemptVerdict =
+            if ((error as? ConnectionFailure)?.reason == ConnectionFailureReason.TlsBadCertificate) Fatal else TryOthers
     }
 }
 
