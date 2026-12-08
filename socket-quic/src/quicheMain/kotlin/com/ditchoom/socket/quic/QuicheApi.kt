@@ -22,7 +22,7 @@ import kotlin.time.Duration
  * - JVM (JDK 21+): `FfmQuicheApi` — FFM downcalls
  * - Linux/Native: `CinteropQuicheApi` — K/N cinterop
  */
-interface QuicheApi {
+internal interface QuicheApi {
     // --- Config ---
 
     fun configNew(version: Int): QuicheConfig
@@ -1154,13 +1154,13 @@ internal fun activePathProbesOf(
 ): Long = (index shl ACTIVE_PATH_INDEX_SHIFT) or (probes and ACTIVE_PATH_PROBES_MASK)
 
 /** What [QuicheApi.connActivePathRttNanos] answers when the connection has no active path. */
-const val NO_RTT_NANOS = -1L
+internal const val NO_RTT_NANOS = -1L
 
 /** What [QuicheApi.connTimeoutNanos] answers when quiche has no timer armed. */
-const val NO_TIMEOUT_NANOS = -1L
+internal const val NO_TIMEOUT_NANOS = -1L
 
 /** What [QuicheApi.connDgramMaxWritableBytes] answers when datagrams cannot be sent. */
-const val NO_DATAGRAM_ROOM = -1
+internal const val NO_DATAGRAM_ROOM = -1
 
 /**
  * Slot width for [QuicheApi.connDrainRetiredScids]'s output buffer: one length byte followed by the
@@ -1171,10 +1171,10 @@ const val NO_DATAGRAM_ROOM = -1
  * which `internal` does not reach.
  */
 
-const val RETIRED_SCID_SLOT_BYTES = 1 + QUIC_MAX_CONN_ID_LEN
+internal const val RETIRED_SCID_SLOT_BYTES = 1 + QUIC_MAX_CONN_ID_LEN
 
 /** What [QuicheApi.connPeerClose] read of the peer's CONNECTION_CLOSE. */
-sealed interface QuichePeerClose {
+internal sealed interface QuichePeerClose {
     /** The peer has not closed the connection. */
     data object NotClosed : QuichePeerClose
 

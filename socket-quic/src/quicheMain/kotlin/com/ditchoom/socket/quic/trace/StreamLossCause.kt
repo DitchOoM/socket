@@ -12,7 +12,7 @@ package com.ditchoom.socket.quic.trace
  * That is exactly why they are all recorded — the distinction that matters to someone reading a trace
  * after a short stream is not "was this release correct" but "did the application get these bytes".
  */
-sealed interface StreamLossCause {
+internal sealed interface StreamLossCause {
     /**
      * The read side is gone for good — `close()`/`reset()` — so queued chunks are freed rather than
      * leaked. Expected, and still a loss: an application that closes mid-stream discards whatever the

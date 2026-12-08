@@ -69,7 +69,8 @@ val PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE: Duration = 1.hours
 /** Whether this QUIC stack can mint a [PeerCertificate]; read it from `peerCertificates`. */
 sealed interface PeerCertificateSupport {
     /** The engine supplies the crypto; [mint] mints certificates. */
-    data class Available(
+    @ConsistentCopyVisibility
+    data class Available internal constructor(
         private val backend: PeerCertificateBackend,
     ) : PeerCertificateSupport {
         /**

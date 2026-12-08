@@ -21,10 +21,10 @@ import kotlin.time.Duration
 // outcome is answered as a value here; only a cancellation and a programming error raise.
 
 /** Whether this platform can mint a [PeerCertificate], through the platform's own certificate backend. */
-expect val corePeerCertificates: PeerCertificateSupport
+internal expect val corePeerCertificates: PeerCertificateSupport
 
 /** `connectQuic` on the core: [peer]'s candidates raced, the winner handed out once its handshake completed. */
-suspend fun connectQuicOnCore(
+internal suspend fun connectQuicOnCore(
     peer: QuicPeer,
     options: QuicOptions,
     transport: TransportConfig,
@@ -32,7 +32,7 @@ suspend fun connectQuicOnCore(
 ): QuicConnect<QuicConnection> = connected(peer, options, transport, timeout)
 
 /** `connectQuic`'s block form on the core; what [block] throws reaches the caller as it is. */
-suspend fun <R> connectQuicOnCore(
+internal suspend fun <R> connectQuicOnCore(
     peer: QuicPeer,
     options: QuicOptions,
     transport: TransportConfig,
@@ -45,7 +45,7 @@ suspend fun <R> connectQuicOnCore(
     }
 
 /** `serveQuic` on the core; on the dual-stack wildcard `::` the port is owned for IPv4 as well ([Ipv4Half]). */
-suspend fun serveQuicOnCore(
+internal suspend fun serveQuicOnCore(
     port: Int,
     host: String,
     tls: QuicTlsConfig,
@@ -105,7 +105,7 @@ private const val DUAL_STACK_WILDCARD = "::"
 private const val WILDCARD_DRAWS = 8
 
 /** `serveQuic`'s block form on the core: the listener closes when [block] ends, and what [block] throws reaches the caller. */
-suspend fun <R> serveQuicOnCore(
+internal suspend fun <R> serveQuicOnCore(
     port: Int,
     host: String,
     tls: QuicTlsConfig,
@@ -146,7 +146,7 @@ private suspend fun connected(
  * connection or listener holds it, another connect or serve on it is refused with [QuicRefusal.InUse.Channel].
  */
 @OptIn(ExperimentalDatagramApi::class)
-suspend fun connectQuicOnCore(
+internal suspend fun connectQuicOnCore(
     channel: AddressedDatagramChannel,
     peer: QuicEndpoint,
     serverName: String,
@@ -163,7 +163,7 @@ suspend fun connectQuicOnCore(
  * A channel carries one QUIC role at a time, as for [connectQuicOnCore] over a channel.
  */
 @OptIn(ExperimentalDatagramApi::class)
-suspend fun serveQuicOnCore(
+internal suspend fun serveQuicOnCore(
     channel: AddressedDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,

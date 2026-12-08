@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  *
  * On JDK 21+, shadowed by FFM implementation via multi-release JAR.
  */
-object JniQuicheApi : QuicheApi {
+internal object JniQuicheApi : QuicheApi {
     init {
         NativeLibLoader.load()
     }

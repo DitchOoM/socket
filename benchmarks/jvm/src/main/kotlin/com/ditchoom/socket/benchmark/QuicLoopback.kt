@@ -9,7 +9,7 @@ import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
-import com.ditchoom.socket.quic.JniQuicheApi
+import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -18,9 +18,10 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.QuicheBinding
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.loadedQuicheBinding
 import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
@@ -155,26 +156,21 @@ internal fun assertQuicheBackend(): String {
             "The numbers would be reported under the wrong backend, so the run stops here."
     }
     println(
-        "# quiche backend: $actual (${loadQuicheApi()::class.java.name}) on JDK ${System.getProperty(
+        "# quiche backend: $actual on JDK ${System.getProperty(
             "java.version",
         )} (${System.getProperty("java.vm.version")})",
     )
     return actual
 }
 
-/**
- * "jni" or "ffm". Decided by identity with [JniQuicheApi] rather than by class name, so it still answers
- * correctly inside a shrunk and obfuscated jar (see ShrunkConsumerProbe). The FFM class lives under
- * META-INF/versions/21 and is not on this module's compile classpath, so "not JNI" is how it is named.
- * The recv_info guard (QUICHE_RECV_INFO_GUARD) wraps either backend and would hide which one it wraps.
- */
-internal fun loadedQuicheBackend(): String {
-    val api = loadQuicheApi()
-    check(!api::class.java.name.endsWith("RecvInfoGuardQuicheApi")) {
-        "The recv_info guard is on (QUICHE_RECV_INFO_GUARD); unset it to benchmark, it wraps every call."
+/** "jni" or "ffm". */
+@OptIn(InternalQuicApi::class)
+internal fun loadedQuicheBackend(): String =
+    when (loadedQuicheBinding()) {
+        QuicheBinding.Jni -> "jni"
+        QuicheBinding.Ffm -> "ffm"
+        QuicheBinding.Guarded -> error("The recv_info guard is on (QUICHE_RECV_INFO_GUARD); unset it to benchmark, it wraps every call.")
     }
-    return if (api === JniQuicheApi) "jni" else "ffm"
-}
 
 internal fun loopbackTls(): QuicTlsConfig = QuicLoopback.tlsConfig()
 

@@ -4,7 +4,7 @@ package com.ditchoom.socket.quic
  * The longest PTO interval quiche may wait, held by each path until its first RTT sample in the application space after
  * confirmation.
  */
-sealed interface PtoCeiling {
+internal sealed interface PtoCeiling {
     /** quiche's own PTO, uncapped. */
     data object None : PtoCeiling
 

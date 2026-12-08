@@ -20,7 +20,7 @@ package com.ditchoom.socket.quic
  * so a layout drift fails a build instead of silently switching migration off. See
  * `CoreBackendBindingTests` and `patchQuicheTransportParamsRepr` in the module's `build.gradle.kts`.
  */
-sealed interface PeerTransportParams {
+internal sealed interface PeerTransportParams {
     /**
      * The handshake has not processed the peer's transport parameters yet —
      * `quiche_conn_peer_transport_params` returned `false`. Resolves on its own; it is not a verdict.
@@ -72,7 +72,7 @@ sealed interface PeerTransportParams {
  * The narrow, dispatched-on projection of [PeerTransportParams] — three states, no boolean and no null,
  * because the two answers a boolean can carry are not the only two facts here.
  */
-sealed interface PeerMigrationPermission {
+internal sealed interface PeerMigrationPermission {
     /** The peer's parameters are known and it did **not** set `disable_active_migration`. */
     data object Permitted : PeerMigrationPermission
 

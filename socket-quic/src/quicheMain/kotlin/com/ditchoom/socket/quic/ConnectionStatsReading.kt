@@ -14,7 +14,7 @@ import kotlin.time.Duration
  *  - `dgram_recv`/`dgram_sent` — connection-level datagram counters are on [QuicConnStats].
  *  - `max_bandwidth`/`startup_exit_cwnd` — CC-tuning diagnostics, not needed by the trace tier.
  */
-data class QuicPathStats(
+internal data class QuicPathStats(
     /** Raw `validation_state` (ssize_t) — quiche's path validation progress. */
     val validationState: Long,
     /** Whether this path is active. */
@@ -66,7 +66,7 @@ data class QuicPathStats(
  *    in this slice — the negotiated values the driver acts on are already visible through the
  *    config/driver seams.
  */
-data class QuicConnStats(
+internal data class QuicConnStats(
     /** QUIC packets received on this connection. */
     val recv: Long,
     /** QUIC packets sent on this connection. */

@@ -7,8 +7,7 @@ package com.ditchoom.socket.quic
  * named `honorsLocalEndpoint` would be one more capability flag of exactly the kind this refactor is
  * deleting. It is also the value a diagnostic wants to print.
  */
-@InternalQuicApi
-sealed interface LocalEndpointSupport {
+internal sealed interface LocalEndpointSupport {
     /**
      * The platform binds what it is told (POSIX `bind` before `connect`) — JVM/Android via NIO, Linux
      * via io_uring. Any `localHost`/`localPort` request is honoured exactly.

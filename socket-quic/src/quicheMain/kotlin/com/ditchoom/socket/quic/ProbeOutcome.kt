@@ -14,7 +14,7 @@ package com.ditchoom.socket.quic
  * Each [QuicheApi] implementation decodes its platform-specific format into this hierarchy, so the
  * caller never deals with raw packed values.
  */
-sealed interface ProbeOutcome {
+internal sealed interface ProbeOutcome {
     /**
      * quiche armed a PATH_CHALLENGE on the path; [dcidSeq] is the destination CID sequence number it
      * linked to that path for now. A peer's Retire Prior To can move the path onto another, so the driver

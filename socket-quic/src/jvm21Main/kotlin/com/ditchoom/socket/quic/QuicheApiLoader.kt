@@ -20,7 +20,7 @@ import java.lang.foreign.SymbolLookup
  * the base `commonJvmMain` loader this shadows — or when a test deliberately
  * selects it by keeping this FFM loader off the classpath (`-PquicheJvmBackend`).
  */
-fun loadQuicheApi(): QuicheApi = ffmQuicheApi
+internal fun loadQuicheApi(): QuicheApi = ffmQuicheApi
 
 /**
  * Process-wide singleton. `loadQuicheApi()` is called per connection/server; loading per call

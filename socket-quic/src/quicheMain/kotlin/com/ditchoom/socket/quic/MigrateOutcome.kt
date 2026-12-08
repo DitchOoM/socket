@@ -9,7 +9,7 @@ package com.ditchoom.socket.quic
  * by pure-Kotlin test doubles. Each [QuicheApi] implementation decodes its platform-specific
  * format into this hierarchy, so the driver never deals with raw packed values.
  */
-sealed interface MigrateOutcome {
+internal sealed interface MigrateOutcome {
     /** quiche accepted the switch; [dcidSeq] is the DCID sequence number now active on the new path. */
     data class Migrated(
         val dcidSeq: Long,

@@ -9589,10 +9589,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
-        // This module OWNS the QUIC driver seam (@InternalQuicApi: UdpChannel, UdpChannelFactory,
-        // SendOutcome, NewPath, QuicheDriver, MigrationCapability), so every source set in it opts in
-        // wholesale rather than repeating @file:OptIn in ~20 files. The marker still does its real job:
-        // it is a compile ERROR for anyone outside this module, which is the audience it was added for.
+        // @InternalQuicApi marks what the sibling modules use of this one; here it is used freely.
         all {
             languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi")
             // The read and send verbs every link shares, over this module's streams.

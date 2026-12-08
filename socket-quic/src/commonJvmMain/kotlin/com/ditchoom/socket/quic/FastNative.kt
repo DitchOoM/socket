@@ -20,4 +20,4 @@ package dalvik.annotation.optimization
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class FastNative
+internal annotation class FastNative

@@ -3,37 +3,16 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
-import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.codec.annotations.LengthPrefix
-import com.ditchoom.buffer.codec.annotations.LengthPrefixed
-import com.ditchoom.buffer.codec.annotations.ProtocolMessage
 import com.ditchoom.socket.ApplicationProtocol
-
-/**
- * ALPN protocol in wire format (RFC 7301).
- *
- * The codec processor generates `AlpnProtocolCodec` per platform target with:
- * - `sizeOf()`: 1 + name.length
- * - `encode()`: writes 1-byte length prefix + ASCII string into WriteBuffer
- * - `decode()`: reads 1-byte length prefix + string from ReadBuffer
- *
- * For commonMain encoding, use [encodeAlpnList] which writes directly via WriteBuffer.
- */
-@ProtocolMessage
-data class AlpnProtocol(
-    @LengthPrefixed(prefix = LengthPrefix.Byte)
-    val name: String,
-)
 
 /**
  * Encode ALPN protocols directly into a [BufferFactory]-allocated buffer.
  *
- * Uses [WriteBuffer.writeText] — no ByteArray intermediaries. The format
- * matches what the generated `AlpnProtocolCodec.encode()` produces.
+ * The RFC 7301 wire format: each name after its length in one byte.
  *
  * Caller must free the returned buffer.
  */
-fun encodeAlpnList(
+internal fun encodeAlpnList(
     protocols: List<ApplicationProtocol>,
     factory: BufferFactory,
 ): PlatformBuffer {
@@ -58,7 +37,7 @@ fun encodeAlpnList(
  * buffer that receives a peer-chosen id with this; size nothing this endpoint issues with it — that is
  * [QUIC_ISSUED_CONN_ID_LEN].
  */
-const val QUIC_MAX_CONN_ID_LEN = 20
+internal const val QUIC_MAX_CONN_ID_LEN = 20
 
 /**
  * Length of every connection ID this endpoint issues — the client's SCID, the server's SCID, and each
@@ -72,4 +51,4 @@ const val QUIC_MAX_CONN_ID_LEN = 20
  * capture of a rebind (the interop runner's rebind-port / rebind-addr checks) shows no
  * PATH_CHALLENGE. Ids of any other length from 4 to 19 bytes link correctly.
  */
-const val QUIC_ISSUED_CONN_ID_LEN = 16
+internal const val QUIC_ISSUED_CONN_ID_LEN = 16

@@ -13,7 +13,7 @@ package com.ditchoom.socket.quic
  * not surface it (the JNI binding) so callers can tell "code unknown" from a real code of `0` — see
  * [QuicStreamAbort.applicationErrorCode].
  */
-class StreamSendResult(
+internal class StreamSendResult(
     val result: Int,
     val errorCode: QuicAppErrorCode? = null,
 )

@@ -12,7 +12,7 @@ import com.ditchoom.buffer.WriteBuffer
  *
  * Every method reports failure by throwing [PeerCertificateException].
  */
-interface PeerCertificateBackend {
+internal interface PeerCertificateBackend {
     /** A fresh ECDSA key pair on NIST P-256 (secp256r1), held in memory only. */
     fun generateKeyPair(): P256KeyPair
 
@@ -38,7 +38,7 @@ interface PeerCertificateBackend {
 }
 
 /** An in-memory ECDSA P-256 key pair produced by [PeerCertificateBackend.generateKeyPair]. */
-interface P256KeyPair : AutoCloseable {
+internal interface P256KeyPair : AutoCloseable {
     /** Write the SEC 1 uncompressed public point `04 ‖ X ‖ Y` (65 bytes) into [dest], advancing it. */
     fun writePublicKey(dest: WriteBuffer)
 
@@ -60,4 +60,4 @@ interface P256KeyPair : AutoCloseable {
 }
 
 /** Largest DER `ECDSA-Sig-Value` a P-256 signature encodes to. */
-const val P256_MAX_SIGNATURE_BYTES: Int = 72
+internal const val P256_MAX_SIGNATURE_BYTES: Int = 72

@@ -27,8 +27,7 @@ sealed interface Gone {
         val code: QuicAppErrorCode,
     ) : Over {
         /** This as the verbs answer it, made once. */
-        @InternalQuicApi
-        val failure: End = End.PeerReset(code)
+        internal val failure: End = End.PeerReset(code)
 
         override fun toString(): String = "PeerStopped($code)"
     }
@@ -39,8 +38,7 @@ sealed interface Gone {
     ) : Over,
         DatagramSend.NotSent {
         /** This as the verbs answer it, made once. */
-        @InternalQuicApi
-        val failure: End = end.asEnd()
+        internal val failure: End = end.asEnd()
 
         override fun toString(): String = "ConnectionEnded($end)"
     }
@@ -95,7 +93,8 @@ sealed interface NotNow {
      * still copying their datagrams, with none queued to evict; more sends copying at once than the engine keeps
      * spare memory slots for (64); or the queue's next cell still being emptied by the connection.
      */
-    data class QueueFull(
+    @ConsistentCopyVisibility
+    data class QueueFull internal constructor(
         private val room: DatagramRoomWait,
     ) : NotNow,
         DatagramSend.NotSent {

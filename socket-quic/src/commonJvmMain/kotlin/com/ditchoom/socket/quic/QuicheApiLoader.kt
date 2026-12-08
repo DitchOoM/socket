@@ -8,6 +8,6 @@ package com.ditchoom.socket.quic
  * and the api — including the recv_info guard wrapper, whose lifecycle bookkeeping should span the
  * whole process — must be one held instance, never per-call.
  */
-fun loadQuicheApi(): QuicheApi = jniQuicheApi
+internal fun loadQuicheApi(): QuicheApi = jniQuicheApi
 
 private val jniQuicheApi: QuicheApi by lazy { maybeGuardRecvInfo(JniQuicheApi) }

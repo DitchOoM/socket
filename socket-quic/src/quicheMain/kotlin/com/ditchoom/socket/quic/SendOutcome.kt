@@ -30,7 +30,7 @@ import kotlin.time.Duration
  * a second transient/terminal split alongside it would put the same knowledge in two places and let
  * them disagree — which is the shape of the defect this type exists to prevent.
  */
-sealed interface SendOutcome {
+internal sealed interface SendOutcome {
     /** The datagram was handed to the platform for transmission. */
     data object Sent : SendOutcome
 

@@ -6,7 +6,7 @@ package com.ditchoom.socket.quic
  * The ordinal of each entry matches quiche's C enum value (RFC 9000 connection
  * migration), so `QuichePathEventType.entries[type]` decodes a raw C int directly.
  */
-enum class QuichePathEventType {
+internal enum class QuichePathEventType {
     New,
     Validated,
     FailedValidation,

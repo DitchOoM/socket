@@ -158,7 +158,7 @@ private object RecvInfoLiveness {
  * `internal`) because the JDK 21+ FFM loader lives in the separate `jvm21Main` multi-release source
  * set, which can only see public common symbols; the guard types it delegates to stay internal.
  */
-fun maybeGuardRecvInfo(api: QuicheApi): QuicheApi = if (RecvInfoLifecycleGuard.enabled) RecvInfoGuardQuicheApi(api) else api
+internal fun maybeGuardRecvInfo(api: QuicheApi): QuicheApi = if (RecvInfoLifecycleGuard.enabled) RecvInfoGuardQuicheApi(api) else api
 
 /**
  * Wraps a [QuicheApi] to route recv_info new/free/use through [RecvInfoLifecycleGuard]. Kotlin

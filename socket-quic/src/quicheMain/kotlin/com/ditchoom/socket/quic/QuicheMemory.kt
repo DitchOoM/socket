@@ -49,7 +49,7 @@ import com.ditchoom.buffer.nativeMemoryAccess
  *    table *while quiche is inside the call*. Reachability of a field's holder is not a guarantee
  *    HotSpot makes; this is precisely what `Reference.reachabilityFence` exists for.
  */
-sealed interface QuicheMemory {
+internal sealed interface QuicheMemory {
     /** The address handed to quiche. `0` — a null pointer — when there is nothing to read or write. */
     val address: Long
 

@@ -72,7 +72,7 @@ internal object QuicEarlyDataReason {
  * The session a client offered before its first flight. A server driver takes [None]: its handshake
  * answers the peer's offer, which TLS reports to it directly.
  */
-sealed interface SessionOffer {
+internal sealed interface SessionOffer {
     /** When the first flight may leave. Only a session quiche took can carry 0-RTT, so only it can be held. */
     val firstFlight: FirstFlight
 
@@ -95,7 +95,7 @@ sealed interface SessionOffer {
 }
 
 /** When a client driver may send its first flight. */
-sealed interface FirstFlight {
+internal sealed interface FirstFlight {
     /** As soon as the driver starts. */
     data object Immediate : FirstFlight
 }

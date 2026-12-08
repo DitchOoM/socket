@@ -42,7 +42,7 @@ import kotlin.time.Instant
  *   Linux produces BoringSSL numeric ids (`"EC curve nid=415"`, `"key base_id=6"`). Treat it as text for
  *   a human reading a failure, and branch on [isEcP256] for anything programmatic.
  */
-class X509PinFields(
+internal class X509PinFields(
     val notBefore: Instant,
     val notAfter: Instant,
     val isEcP256: Boolean,
@@ -50,7 +50,7 @@ class X509PinFields(
 )
 
 /** W3C `serverCertificateHashes` maximum leaf validity period (2 weeks). */
-val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
+internal val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
 
 /**
  * Apply the W3C `serverCertificateHashes` certificate constraints to the per-platform-extracted [fields]
@@ -61,7 +61,7 @@ val MAX_PINNED_CERTIFICATE_VALIDITY = 14.days
  * Only called once the leaf's hash has already matched a pin, so [fields] describe the operator's own
  * pinned certificate — this is a policy check on a trusted certificate, not trust establishment.
  */
-fun checkServerCertificatePinConstraints(
+internal fun checkServerCertificatePinConstraints(
     fields: X509PinFields,
     now: Instant = Clock.System.now(),
 ): CertificateHashPinningFailure? {
