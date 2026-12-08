@@ -472,6 +472,13 @@ internal class FakeQuicConnection(
 
     val remainingUniStreams: Int get() = outgoing.size
 
+    private val scriptedBidi: List<QuicStream> = bidi.toList()
+
+    /** As the core does when a connection is gone: the bytes each stream kept unread are dropped. */
+    fun dropKept() {
+        for (stream in scriptedBidi) (stream as? FakeStream)?.receive?.dropKept()
+    }
+
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 
     /** Completed once [incoming] has run out: the connection's end, while its handlers may still be running. */

@@ -1,0 +1,67 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.CloseableBuffer
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.PlatformBuffer
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * A [BufferFactory] that counts what it allocates and what is freed, and remembers where each allocation came from, so a
+ * test can say which buffers a connection never gave back. Every platform runs it; wasm's linear memory and a native
+ * pool free nothing on their own.
+ */
+@OptIn(ExperimentalAtomicApi::class)
+internal class TrackingBuffers(
+    private val delegate: BufferFactory = BufferFactory.Default,
+) : BufferFactory {
+    private val entries = ArrayDeque<Entry>()
+
+    class Entry(
+        val size: Int,
+        val site: Throwable,
+    ) {
+        private val freedFlag = AtomicInt(0)
+        val freed: Boolean get() = freedFlag.load() != 0
+
+        fun free(): Boolean = freedFlag.compareAndSet(0, 1)
+    }
+
+    val allocations: Int get() = entries.size
+    val live: List<Entry> get() = entries.filter { !it.freed }
+
+    override fun allocate(
+        size: Int,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer {
+        val entry = Entry(size, Throwable("allocated $size"))
+        entries.addLast(entry)
+        return Tracked(delegate.allocate(size, byteOrder), entry)
+    }
+
+    override fun wrap(
+        array: ByteArray,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer = delegate.wrap(array, byteOrder)
+
+    /** The live buffers by size, with the first frames of one allocation site each, for a failure message. */
+    fun describeLive(): String =
+        live.groupBy { it.size }.entries.joinToString("\n") { (size, group) ->
+            "  ${group.size} x $size B, first at:\n" +
+                group.first().site.stackTraceToString().lines().drop(1).take(14).joinToString("\n") { "      $it" }
+        }
+
+    private class Tracked(
+        private val inner: PlatformBuffer,
+        private val entry: Entry,
+    ) : PlatformBuffer by inner,
+        CloseableBuffer {
+        override val isFreed: Boolean get() = entry.freed
+
+        override fun freeNativeMemory() {
+            if (entry.free()) inner.freeNativeMemory()
+        }
+    }
+}
