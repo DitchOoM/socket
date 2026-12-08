@@ -40,35 +40,35 @@ actual class SeatPoller : Poller {
 
     actual fun unseat(key: SeatKey): Int = TODO("epoll: EPOLL_CTL_DEL, then the token")
 
-    override fun add(
+    actual override fun add(
         socket: SocketRef,
         token: Int,
     ) {
         TODO("epoll: seat for reads")
     }
 
-    override fun remove(token: Int) {
+    actual override fun remove(token: Int) {
         TODO("epoll")
     }
 
-    override fun interest(
+    actual override fun interest(
         token: Int,
         write: WriteInterest,
     ) {
         TODO("epoll")
     }
 
-    override fun await(
+    actual override fun await(
         until: NextDue,
         ready: ReadyTokens,
         now: Nanos,
     ): WakeCause = TODO("epoll: epoll_wait with the deadline's timeout, ready bits as Ops")
 
-    override fun wake() {
+    actual override fun wake() {
         TODO("epoll: write the eventfd")
     }
 
-    override fun close() {
+    actual override fun close() {
         TODO("epoll: close the epoll descriptor and the eventfd")
     }
 }

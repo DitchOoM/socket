@@ -626,8 +626,12 @@ kotlin {
         androidMain.get().dependsOn(commonJvmMain)
         // Tests for the resolvers that block a thread (JVM, Linux, Apple), shared by those test source sets.
         val blockingResolverTestDir = file("src/blockingResolverTest/kotlin")
-        val commonJvmTest by creating {
+        // The seat logic's tests that need no thread, socket or JVM: they run wherever the seat does (JVM, Android, Linux).
+        val seatSharedTest by creating {
             dependsOn(commonTest.get())
+        }
+        val commonJvmTest by creating {
+            dependsOn(seatSharedTest)
             kotlin.srcDir(blockingResolverTestDir)
         }
         jvmTest.get().dependsOn(commonJvmTest)
@@ -683,6 +687,7 @@ kotlin {
                 }
             }
             named("linuxTest") {
+                dependsOn(seatSharedTest)
                 kotlin.srcDir(generateIoUringTest)
                 kotlin.srcDir(blockingResolverTestDir)
                 kotlin.srcDir(posixNativeTestDir)

@@ -43,6 +43,29 @@ expect class SeatPoller : Poller {
 
     /** Ends [key]'s seat and returns the token it was reported as; the OS lets go of the socket by the next wait. */
     fun unseat(key: SeatKey): Int
+
+    // The Poller's calls, repeated: an expect class does not inherit what it has not declared.
+    override fun add(
+        socket: SocketRef,
+        token: Int,
+    )
+
+    override fun remove(token: Int)
+
+    override fun interest(
+        token: Int,
+        write: WriteInterest,
+    )
+
+    override fun await(
+        until: NextDue,
+        ready: ReadyTokens,
+        now: Nanos,
+    ): WakeCause
+
+    override fun wake()
+
+    override fun close()
 }
 
 /** A poller for a new loop, with the best readiness scan this runtime has. */
