@@ -16,13 +16,8 @@ public final class com/ditchoom/sansio/call/Arounds$Companion {
 }
 
 public abstract interface class com/ditchoom/sansio/call/Attempt {
-	public abstract fun failure-9Ibjm-c (I)Ljava/lang/Object;
+	public abstract fun repeat-Qnvnw9c (Lcom/ditchoom/outcome/Failure;)I
 	public abstract fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract class com/ditchoom/sansio/call/CallException : java/lang/Exception {
-	public fun <init> ()V
-	public abstract fun getFailure ()Lcom/ditchoom/sansio/Failure;
 }
 
 public final class com/ditchoom/sansio/call/CallId {
@@ -48,16 +43,17 @@ public abstract interface class com/ditchoom/sansio/call/CallInfo {
 public abstract class com/ditchoom/sansio/call/CallResult {
 	public static final field Companion Lcom/ditchoom/sansio/call/CallResult$Companion;
 	public final fun fold (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun outcome-XNpLhso ()Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/CallResult$Companion {
-	public final fun failed (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
+	public final fun failed (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/sansio/call/CallResult;
 	public final fun ok (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
 }
 
 public final class com/ditchoom/sansio/call/CallResult$Failed : com/ditchoom/sansio/call/CallResult {
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFailure ()Ljava/lang/Object;
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -69,6 +65,9 @@ public final class com/ditchoom/sansio/call/CallResult$Ok : com/ditchoom/sansio/
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/sansio/call/CallUnavailable : com/ditchoom/outcome/Unavailable {
+}
+
 public final class com/ditchoom/sansio/call/CancellationIsNotAFailure : java/lang/IllegalArgumentException {
 	public fun <init> (Ljava/util/concurrent/CancellationException;)V
 	public final fun getCancellation ()Ljava/util/concurrent/CancellationException;
@@ -78,32 +77,36 @@ public abstract interface class com/ditchoom/sansio/call/Handler {
 	public abstract fun handle (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/sansio/call/HandlerFailed : com/ditchoom/sansio/Failure$Rejected {
+public final class com/ditchoom/sansio/call/HandlerFailed {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getCause ()Ljava/lang/Throwable;
-	public fun getKind-pDjNLQc ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/call/ReceiveStream {
 	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public abstract fun receive (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun receive-ogkYw7w (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun receiveEach (Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/sansio/call/Received {
+public final class com/ditchoom/sansio/call/Repeat {
+	public static final field Companion Lcom/ditchoom/sansio/call/Repeat$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/sansio/call/Repeat;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getId ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
 }
 
-public final class com/ditchoom/sansio/call/Received$Ended : com/ditchoom/sansio/call/Received {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public final fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/call/Received$Value : com/ditchoom/sansio/call/Received {
-	public fun <init> (Ljava/lang/Object;)V
-	public final fun getValue ()Ljava/lang/Object;
-	public fun toString ()Ljava/lang/String;
+public final class com/ditchoom/sansio/call/Repeat$Companion {
+	public final fun getAlways-aoNa0EE ()I
+	public final fun getNever-aoNa0EE ()I
+	public final fun getWhenSafe-aoNa0EE ()I
 }
 
 public final class com/ditchoom/sansio/call/ReplaySafety {
@@ -161,6 +164,11 @@ public final class com/ditchoom/sansio/call/RetryBudget$Companion {
 	public final fun getDefault ()Lcom/ditchoom/sansio/call/RetryBudget;
 }
 
+public final class com/ditchoom/sansio/call/RetryBudgetSpent : com/ditchoom/sansio/call/CallUnavailable {
+	public static final field INSTANCE Lcom/ditchoom/sansio/call/RetryBudgetSpent;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/call/RetryKt {
 	public static final fun retry (Lcom/ditchoom/sansio/call/RetryPolicy;Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/call/Around;
 }
@@ -212,38 +220,9 @@ public final class com/ditchoom/sansio/call/RetrySetting$Companion {
 }
 
 public abstract interface class com/ditchoom/sansio/call/SendStream {
-	public abstract fun finish (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun finish-ogkYw7w (Lcom/ditchoom/sansio/Fields;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public abstract fun send (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/sansio/call/Sent {
-}
-
-public abstract interface class com/ditchoom/sansio/call/Sent$NotSent : com/ditchoom/sansio/call/Sent {
-}
-
-public final class com/ditchoom/sansio/call/Sent$NotSent$Ended : com/ditchoom/sansio/call/Sent$NotSent {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public final fun getEnd ()Lcom/ditchoom/sansio/End;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/call/Sent$NotSent$Later : com/ditchoom/sansio/call/Sent$NotSent {
-	public fun <init> (Lcom/ditchoom/sansio/Failure$Unavailable;)V
-	public final fun getFailure ()Lcom/ditchoom/sansio/Failure$Unavailable;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/call/Sent$NotSent$Never : com/ditchoom/sansio/call/Sent$NotSent {
-	public fun <init> (Lcom/ditchoom/sansio/Failure$Rejected;)V
-	public final fun getFailure ()Lcom/ditchoom/sansio/Failure$Rejected;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/call/Sent$Taken : com/ditchoom/sansio/call/Sent {
-	public static final field INSTANCE Lcom/ditchoom/sansio/call/Sent$Taken;
-	public fun toString ()Ljava/lang/String;
+	public abstract fun send-ogkYw7w (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/SessionWatch {
@@ -261,8 +240,8 @@ public abstract interface class com/ditchoom/sansio/call/StreamState {
 }
 
 public final class com/ditchoom/sansio/call/StreamState$Ended : com/ditchoom/sansio/call/StreamState {
-	public fun <init> (Lcom/ditchoom/sansio/End;)V
-	public final fun getEnd ()Lcom/ditchoom/sansio/End;
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -21,7 +21,7 @@ abstract class com.ditchoom.sansio.testkit/ContractSuite { // com.ditchoom.sansi
     abstract fun machine(com.ditchoom.sansio.testkit/EventLog): com.ditchoom.sansio/Machine // com.ditchoom.sansio.testkit/ContractSuite.machine|machine(com.ditchoom.sansio.testkit.EventLog){}[0]
     final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader() // com.ditchoom.sansio.testkit/ContractSuite.aFrameLargerThanTheLimitIsRefusedFromItsHeader|aFrameLargerThanTheLimitIsRefusedFromItsHeader(){}[0]
     final fun everyFailureIsInExactlyOneGroup() // com.ditchoom.sansio.testkit/ContractSuite.everyFailureIsInExactlyOneGroup|everyFailureIsInExactlyOneGroup(){}[0]
-    final fun everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix() // com.ditchoom.sansio.testkit/ContractSuite.everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix|everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix(){}[0]
+    final fun everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix() // com.ditchoom.sansio.testkit/ContractSuite.everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix|everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix(){}[0]
     final fun inboundIsReadForwardAtEverySplit() // com.ditchoom.sansio.testkit/ContractSuite.inboundIsReadForwardAtEverySplit|inboundIsReadForwardAtEverySplit(){}[0]
     final fun inboundIsReadForwardByteByByte() // com.ditchoom.sansio.testkit/ContractSuite.inboundIsReadForwardByteByByte|inboundIsReadForwardByteByByte(){}[0]
     final fun noRoomWritesNothingAndLosesNothing() // com.ditchoom.sansio.testkit/ContractSuite.noRoomWritesNothingAndLosesNothing|noRoomWritesNothingAndLosesNothing(){}[0]
@@ -31,15 +31,6 @@ abstract class com.ditchoom.sansio.testkit/ContractSuite { // com.ditchoom.sansi
     final fun theOpeningSurvivesNoRoom() // com.ditchoom.sansio.testkit/ContractSuite.theOpeningSurvivesNoRoom|theOpeningSurvivesNoRoom(){}[0]
     final fun theStreamFinishingAtEveryOffsetGivesATypedEnd() // com.ditchoom.sansio.testkit/ContractSuite.theStreamFinishingAtEveryOffsetGivesATypedEnd|theStreamFinishingAtEveryOffsetGivesATypedEnd(){}[0]
     open fun harness(com.ditchoom.sansio/Machine): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/ContractSuite.harness|harness(com.ditchoom.sansio.Machine){}[0]
-}
-
-final class <#A: kotlin/Any?> com.ditchoom.sansio.testkit/VirtualRun { // com.ditchoom.sansio.testkit/VirtualRun|null[0]
-    final val closed // com.ditchoom.sansio.testkit/VirtualRun.closed|{}closed[0]
-        final fun <get-closed>(): com.ditchoom.sansio/SessionClosed<#A> // com.ditchoom.sansio.testkit/VirtualRun.closed.<get-closed>|<get-closed>(){}[0]
-    final val isOver // com.ditchoom.sansio.testkit/VirtualRun.isOver|{}isOver[0]
-        final fun <get-isOver>(): kotlin/Boolean // com.ditchoom.sansio.testkit/VirtualRun.isOver.<get-isOver>|<get-isOver>(){}[0]
-
-    final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/VirtualRun.toString|toString(){}[0]
 }
 
 final class com.ditchoom.sansio.testkit/ContractViolation : kotlin/AssertionError { // com.ditchoom.sansio.testkit/ContractViolation|null[0]
@@ -59,9 +50,9 @@ final class com.ditchoom.sansio.testkit/EventLog { // com.ditchoom.sansio.testki
     final val endCount // com.ditchoom.sansio.testkit/EventLog.endCount|{}endCount[0]
         final fun <get-endCount>(): kotlin/Int // com.ditchoom.sansio.testkit/EventLog.endCount.<get-endCount>|<get-endCount>(){}[0]
     final val lastEnd // com.ditchoom.sansio.testkit/EventLog.lastEnd|{}lastEnd[0]
-        final fun <get-lastEnd>(): com.ditchoom.sansio/End<*> // com.ditchoom.sansio.testkit/EventLog.lastEnd.<get-lastEnd>|<get-lastEnd>(){}[0]
+        final fun <get-lastEnd>(): com.ditchoom.outcome/Failure // com.ditchoom.sansio.testkit/EventLog.lastEnd.<get-lastEnd>|<get-lastEnd>(){}[0]
 
-    final fun ended(com.ditchoom.sansio/End<*>) // com.ditchoom.sansio.testkit/EventLog.ended|ended(com.ditchoom.sansio.End<*>){}[0]
+    final fun ended(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/EventLog.ended|ended(com.ditchoom.outcome.Failure){}[0]
     final fun event(kotlin/String) // com.ditchoom.sansio.testkit/EventLog.event|event(kotlin.String){}[0]
     final fun piece(com.ditchoom.buffer/ReadBuffer, com.ditchoom.sansio/Mark) // com.ditchoom.sansio.testkit/EventLog.piece|piece(com.ditchoom.buffer.ReadBuffer;com.ditchoom.sansio.Mark){}[0]
     final fun piece(com.ditchoom.sansio/Kept, com.ditchoom.sansio/Mark) // com.ditchoom.sansio.testkit/EventLog.piece|piece(com.ditchoom.sansio.Kept;com.ditchoom.sansio.Mark){}[0]
@@ -75,7 +66,7 @@ final class com.ditchoom.sansio.testkit/Failures { // com.ditchoom.sansio.testki
         final val None // com.ditchoom.sansio.testkit/Failures.Companion.None|{}None[0]
             final fun <get-None>(): com.ditchoom.sansio.testkit/Failures // com.ditchoom.sansio.testkit/Failures.Companion.None.<get-None>|<get-None>(){}[0]
 
-        final fun of(com.ditchoom.sansio/Failure, kotlin/Array<out com.ditchoom.sansio/Failure>...): com.ditchoom.sansio.testkit/Failures // com.ditchoom.sansio.testkit/Failures.Companion.of|of(com.ditchoom.sansio.Failure;kotlin.Array<out|com.ditchoom.sansio.Failure>...){}[0]
+        final fun of(com.ditchoom.outcome/Failure, kotlin/Array<out com.ditchoom.outcome/Failure>...): com.ditchoom.sansio.testkit/Failures // com.ditchoom.sansio.testkit/Failures.Companion.of|of(com.ditchoom.outcome.Failure;kotlin.Array<out|com.ditchoom.outcome.Failure>...){}[0]
     }
 }
 
@@ -110,7 +101,7 @@ final class com.ditchoom.sansio.testkit/MachineHarness { // com.ditchoom.sansio.
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/MachineHarness.advance|advance(kotlin.Long){}[0]
     final fun assertNothingKept() // com.ditchoom.sansio.testkit/MachineHarness.assertNothingKept|assertNothingKept(){}[0]
     final fun discardOutput() // com.ditchoom.sansio.testkit/MachineHarness.discardOutput|discardOutput(){}[0]
-    final fun end(com.ditchoom.sansio/End<*>) // com.ditchoom.sansio.testkit/MachineHarness.end|end(com.ditchoom.sansio.End<*>){}[0]
+    final fun end(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/MachineHarness.end|end(com.ditchoom.outcome.Failure){}[0]
     final fun feed(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio.testkit/MachineHarness.feed|feed(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun feed(com.ditchoom.buffer/ReadBuffer, com.ditchoom.sansio/Mark) // com.ditchoom.sansio.testkit/MachineHarness.feed|feed(com.ditchoom.buffer.ReadBuffer;com.ditchoom.sansio.Mark){}[0]
     final fun feed(kotlin/String) // com.ditchoom.sansio.testkit/MachineHarness.feed|feed(kotlin.String){}[0]
@@ -145,6 +136,15 @@ final class com.ditchoom.sansio.testkit/VirtualClock : com.ditchoom.sansio/Clock
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
 }
 
+final class com.ditchoom.sansio.testkit/VirtualRun { // com.ditchoom.sansio.testkit/VirtualRun|null[0]
+    final val closed // com.ditchoom.sansio.testkit/VirtualRun.closed|{}closed[0]
+        final fun <get-closed>(): com.ditchoom.sansio/SessionClosed // com.ditchoom.sansio.testkit/VirtualRun.closed.<get-closed>|<get-closed>(){}[0]
+    final val isOver // com.ditchoom.sansio.testkit/VirtualRun.isOver|{}isOver[0]
+        final fun <get-isOver>(): kotlin/Boolean // com.ditchoom.sansio.testkit/VirtualRun.isOver.<get-isOver>|<get-isOver>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/VirtualRun.toString|toString(){}[0]
+}
+
 final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/Transport { // com.ditchoom.sansio.testkit/VirtualTransport|null[0]
     constructor <init>(com.ditchoom.sansio.testkit/VirtualClock) // com.ditchoom.sansio.testkit/VirtualTransport.<init>|<init>(com.ditchoom.sansio.testkit.VirtualClock){}[0]
     constructor <init>(com.ditchoom.sansio.testkit/VirtualClock, com.ditchoom.sansio/LinkInfo, kotlin/Int) // com.ditchoom.sansio.testkit/VirtualTransport.<init>|<init>(com.ditchoom.sansio.testkit.VirtualClock;com.ditchoom.sansio.LinkInfo;kotlin.Int){}[0]
@@ -162,9 +162,9 @@ final class com.ditchoom.sansio.testkit/VirtualTransport : com.ditchoom.sansio/T
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualTransport.advance|advance(kotlin.Long){}[0]
     final fun open(): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(){}[0]
     final fun open(kotlin/Int): com.ditchoom.sansio.testkit/MachineHarness // com.ditchoom.sansio.testkit/VirtualTransport.open|open(kotlin.Int){}[0]
-    final fun refuse(com.ditchoom.sansio/End<*>) // com.ditchoom.sansio.testkit/VirtualTransport.refuse|refuse(com.ditchoom.sansio.End<*>){}[0]
+    final fun refuse(com.ditchoom.outcome/Failure) // com.ditchoom.sansio.testkit/VirtualTransport.refuse|refuse(com.ditchoom.outcome.Failure){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/VirtualTransport.toString|toString(){}[0]
-    final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.sansio/End<*> // com.ditchoom.sansio.testkit/VirtualTransport.run|run(com.ditchoom.sansio.Driven){}[0]
+    final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.sansio.testkit/VirtualTransport.run|run(com.ditchoom.sansio.Driven){}[0]
 }
 
 final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.sansio.testkit/ContractRule|null[0]
@@ -209,4 +209,4 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
     }
 }
 
-final fun <#A: kotlin/Any?> (com.ditchoom.sansio/Session<#A>).com.ditchoom.sansio.testkit/startOn(com.ditchoom.sansio.testkit/VirtualTransport): com.ditchoom.sansio.testkit/VirtualRun<#A> // com.ditchoom.sansio.testkit/startOn|startOn@com.ditchoom.sansio.Session<0:0>(com.ditchoom.sansio.testkit.VirtualTransport){0§<kotlin.Any?>}[0]
+final fun (com.ditchoom.sansio/Session).com.ditchoom.sansio.testkit/startOn(com.ditchoom.sansio.testkit/VirtualTransport): com.ditchoom.sansio.testkit/VirtualRun // com.ditchoom.sansio.testkit/startOn|startOn@com.ditchoom.sansio.Session(com.ditchoom.sansio.testkit.VirtualTransport){}[0]

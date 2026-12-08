@@ -1579,6 +1579,8 @@ public class CoreDefaultsCheck {
         return false;
     }
 
+    static final Pattern OUTCOME_IMPORT = Pattern.compile("(?m)^import com\\.ditchoom\\.outcome\\.(\\w+)$");
+
     static final Pattern THROWABLE = Pattern.compile("Exception|Throwable|\\bError\\b");
 
     /**
@@ -1591,11 +1593,18 @@ public class CoreDefaultsCheck {
         for (Source s : sources) all.addAll(typeDecls(s.path(), s.text()));
         Map<String, List<TypeDecl>> sealed = new HashMap<>();
         for (TypeDecl d : all) if (d.pub() && d.has("sealed")) sealed.computeIfAbsent(d.name(), k -> new ArrayList<>()).add(d);
+        // A name imported from :outcome is outcome's open type, whatever sealed type elsewhere shares its name.
+        Map<String, Set<String>> fromOutcome = new HashMap<>();
+        for (Source s : sources) {
+            var m = OUTCOME_IMPORT.matcher(s.text());
+            while (m.find()) fromOutcome.computeIfAbsent(s.path(), k -> new HashSet<>()).add(m.group(1));
+        }
         List<Finding> out = new ArrayList<>();
         for (TypeDecl d : all) {
             if (!d.pub() || d.kind().equals("interface") || d.has("sealed") || d.has("data") || d.has("companion")) continue;
             Set<String> parents = new HashSet<>(supertypeNames(d.supers()));
             parents.retainAll(sealed.keySet());
+            parents.removeAll(fromOutcome.getOrDefault(d.path(), Set.of()));
             if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
             out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
         }
@@ -1642,6 +1651,7 @@ public class CoreDefaultsCheck {
         clean.put("internal class Box {\n    sealed interface R {\n        class Ended(val why: String) : R\n    }\n}", path);
         clean.put("sealed class Failure(message: String) : Exception(message) {\n    class Refused(val why: String) : Failure(why)\n}", path);
         clean.put("sealed interface R {\n    // class Fake(val x: Int) : R\n    /** class Doc : R */\n    val s get() = \"class Str : R\"\n}", path);
+        clean.put("import com.ditchoom.outcome.R\nclass Leaf(val x: Int) : R\ninterface Other {\n    sealed interface R\n}", path);
         clean.put("interface Plain\nclass NotAVariant(val x: Int) : Plain", path);
         clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-quiche/src/jvmTest/kotlin/H.kt");
         clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-sim/src/main/kotlin/I.kt");

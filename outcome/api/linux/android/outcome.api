@@ -96,7 +96,7 @@ public final class com/ditchoom/outcome/End$Truncated : com/ditchoom/outcome/End
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/outcome/End$Violated : com/ditchoom/outcome/End$Broke {
+public abstract interface class com/ditchoom/outcome/End$Violated : com/ditchoom/outcome/End$Broke, com/ditchoom/outcome/Evidenced {
 	public abstract fun getAt-Sj986dQ ()I
 	public abstract fun getCode ()Lcom/ditchoom/outcome/WireCode;
 	public abstract fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
@@ -197,6 +197,10 @@ public final class com/ditchoom/outcome/EvidenceLimits$Companion {
 public final class com/ditchoom/outcome/EvidenceReleased : java/lang/IllegalStateException {
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getSize ()I
+}
+
+public abstract interface class com/ditchoom/outcome/Evidenced {
+	public abstract fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
 }
 
 public abstract interface class com/ditchoom/outcome/Failure {

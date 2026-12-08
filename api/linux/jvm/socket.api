@@ -1525,6 +1525,16 @@ public final class com/ditchoom/socket/TrustStoreUsed$UnreadableKeyStoreFile : c
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/Unreachable : com/ditchoom/outcome/Unavailable {
+	public final fun getWhy ()Lcom/ditchoom/socket/ConnectionFailureReason;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/Untrusted : com/ditchoom/outcome/Rejected {
+	public final fun getWhy ()Lcom/ditchoom/socket/ServerCertificateRejection;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditchoom/socket/ClientSocket {
 	protected field socket Ljava/nio/channels/NetworkChannel;
 	public fun <init> ()V
@@ -1566,12 +1576,12 @@ public final class com/ditchoom/socket/sansio/AcceptedTransportKt {
 
 public abstract interface class com/ditchoom/socket/sansio/LinkReads {
 	public abstract fun bytes (I)V
-	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
 	public abstract fun finished ()V
 }
 
 public abstract interface class com/ditchoom/socket/sansio/LinkWrites {
-	public abstract fun ended (Lcom/ditchoom/sansio/End;)V
+	public abstract fun ended (Lcom/ditchoom/outcome/End;)V
 	public abstract fun written ()V
 }
 
@@ -1586,12 +1596,12 @@ public final class com/ditchoom/socket/sansio/PumpKt {
 }
 
 public abstract interface class com/ditchoom/socket/sansio/PumpLink {
-	public abstract fun abort-W8qrZC0 (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun abort (Lcom/ditchoom/outcome/EndCode;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun finish (Lcom/ditchoom/socket/sansio/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getInfo ()Lcom/ditchoom/sansio/LinkInfo;
 	public abstract fun read (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/socket/sansio/LinkReads;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun stop-OBY4-dQ (J)V
+	public abstract fun stop (Lcom/ditchoom/outcome/EndCode;)V
 	public abstract fun write (Ljava/util/List;Lcom/ditchoom/socket/sansio/LinkWrites;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

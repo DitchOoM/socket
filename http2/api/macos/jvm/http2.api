@@ -14,128 +14,146 @@ public final class com/ditchoom/http/h2/H2Client : com/ditchoom/sansio/Machine, 
 	public final fun cancel-RS0E2_c (I)V
 	public final fun close ()V
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
-	public fun onEnd-K7UplKY (Lcom/ditchoom/sansio/End;J)V
+	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
 	public fun probe-H1eA7l0 (J)V
 	public final fun send-hfqGVj4 (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;)I
 	public fun toString ()Ljava/lang/String;
-	public final fun verdict (Lcom/ditchoom/sansio/End;)Lcom/ditchoom/sansio/End;
+	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
 }
 
-public abstract interface class com/ditchoom/http/h2/H2Code {
+public abstract interface class com/ditchoom/http/h2/H2Code : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/http/h2/H2Code$Companion;
-	public abstract fun getRaw ()J
+	public abstract fun getWire ()J
 }
 
 public final class com/ditchoom/http/h2/H2Code$Cancel : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$Cancel;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h2/H2Code$Companion {
-	public final fun of (J)Lcom/ditchoom/http/h2/H2Code;
+public final class com/ditchoom/http/h2/H2Code$Companion : com/ditchoom/outcome/CodeDecoder {
+	public fun decode (J)Lcom/ditchoom/http/h2/H2Code;
+	public synthetic fun decode (J)Lcom/ditchoom/outcome/WireCode;
 }
 
 public final class com/ditchoom/http/h2/H2Code$CompressionError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$CompressionError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$ConnectError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$ConnectError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$EnhanceYourCalm : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$EnhanceYourCalm;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$FlowControlError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$FlowControlError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$FrameSizeError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$FrameSizeError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$Http11Required : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$Http11Required;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$InadequateSecurity : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$InadequateSecurity;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$InternalError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$InternalError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$NoError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$NoError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$ProtocolError : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$ProtocolError;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$RefusedStream : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$RefusedStream;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$SettingsTimeout : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$SettingsTimeout;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Code$StreamClosed : com/ditchoom/http/h2/H2Code {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Code$StreamClosed;
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h2/H2Code$Unrecognized : com/ditchoom/http/h2/H2Code {
+public final class com/ditchoom/http/h2/H2Code$Unknown : com/ditchoom/http/h2/H2Code {
 	public fun <init> (J)V
-	public fun getRaw ()J
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h2/H2Frame {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Frame;
-	public final fun getFrame-svoQV4E ()I
-	public final fun getGoAway-svoQV4E ()I
-	public final fun getPing-svoQV4E ()I
-	public final fun getSettings-svoQV4E ()I
+	public final fun getFrame-Sj986dQ ()I
 }
 
 public final class com/ditchoom/http/h2/H2Limit {
 	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Limit;
-	public final fun getConcurrentStreams-lqRNqZ4 ()I
-	public final fun getConnectionWindow-lqRNqZ4 ()I
-	public final fun getFrameSize-lqRNqZ4 ()I
-	public final fun getHeaderTable-lqRNqZ4 ()I
-	public final fun getStreamWindow-lqRNqZ4 ()I
+	public final fun getConcurrentStreams-455H-uU ()I
+	public final fun getConnectionWindow-455H-uU ()I
+	public final fun getFrameSize-455H-uU ()I
+	public final fun getHeaderTable-455H-uU ()I
+	public final fun getStreamWindow-455H-uU ()I
+}
+
+public final class com/ditchoom/http/h2/H2Loss {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Loss;
+	public final fun getSettings-0OPBoro ()I
 }
 
 public final class com/ditchoom/http/h2/H2Open {
@@ -157,36 +175,6 @@ public final class com/ditchoom/http/h2/H2Open {
 public final class com/ditchoom/http/h2/H2Open$Companion {
 	public final fun getBusy-NZ7F-sU ()I
 	public final fun getClosed-NZ7F-sU ()I
-}
-
-public final class com/ditchoom/http/h2/H2Rule : java/lang/Enum, com/ditchoom/sansio/EndDetail {
-	public static final field ContentLength Lcom/ditchoom/http/h2/H2Rule;
-	public static final field ExpectedContinuation Lcom/ditchoom/http/h2/H2Rule;
-	public static final field FieldSectionTooLarge Lcom/ditchoom/http/h2/H2Rule;
-	public static final field FrameSizeForType Lcom/ditchoom/http/h2/H2Rule;
-	public static final field FrameTooLarge Lcom/ditchoom/http/h2/H2Rule;
-	public static final field HeaderBlockTooLarge Lcom/ditchoom/http/h2/H2Rule;
-	public static final field HpackHuffman Lcom/ditchoom/http/h2/H2Rule;
-	public static final field HpackIndex Lcom/ditchoom/http/h2/H2Rule;
-	public static final field HpackTableSize Lcom/ditchoom/http/h2/H2Rule;
-	public static final field HpackTruncated Lcom/ditchoom/http/h2/H2Rule;
-	public static final field IdleStream Lcom/ditchoom/http/h2/H2Rule;
-	public static final field MalformedFields Lcom/ditchoom/http/h2/H2Rule;
-	public static final field MalformedStatus Lcom/ditchoom/http/h2/H2Rule;
-	public static final field PaddingTooLong Lcom/ditchoom/http/h2/H2Rule;
-	public static final field PrefaceNotSettings Lcom/ditchoom/http/h2/H2Rule;
-	public static final field PushDisabled Lcom/ditchoom/http/h2/H2Rule;
-	public static final field SettingValue Lcom/ditchoom/http/h2/H2Rule;
-	public static final field SettingsAckWithPayload Lcom/ditchoom/http/h2/H2Rule;
-	public static final field UnexpectedData Lcom/ditchoom/http/h2/H2Rule;
-	public static final field UnexpectedHeaders Lcom/ditchoom/http/h2/H2Rule;
-	public static final field WindowExceeded Lcom/ditchoom/http/h2/H2Rule;
-	public static final field WindowOverflow Lcom/ditchoom/http/h2/H2Rule;
-	public static final field WrongStreamZero Lcom/ditchoom/http/h2/H2Rule;
-	public static final field ZeroWindowIncrement Lcom/ditchoom/http/h2/H2Rule;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h2/H2Rule;
-	public static fun values ()[Lcom/ditchoom/http/h2/H2Rule;
 }
 
 public final class com/ditchoom/http/h2/H2Settings {
@@ -228,6 +216,133 @@ public final class com/ditchoom/http/h2/H2Stream {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (I)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()I
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation : com/ditchoom/outcome/End$Violated {
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAt-Sj986dQ ()I
+	public fun getCode ()Lcom/ditchoom/http/h2/H2Code;
+	public synthetic fun getCode ()Lcom/ditchoom/outcome/WireCode;
+	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
+	public fun getPath ()Ljava/lang/String;
+	public fun getSpec-DIBllUo ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation$Flow : com/ditchoom/http/h2/H2Violation {
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Flow$WindowExceeded : com/ditchoom/http/h2/H2Violation$Flow {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Flow$WindowExceeded;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Flow$WindowOverflow : com/ditchoom/http/h2/H2Violation$Flow {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Flow$WindowOverflow;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Flow$ZeroWindowIncrement : com/ditchoom/http/h2/H2Violation$Flow {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Flow$ZeroWindowIncrement;
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation$Frame : com/ditchoom/http/h2/H2Violation {
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$ExpectedContinuation : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$ExpectedContinuation;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$FrameSizeForType : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$FrameSizeForType;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$FrameTooLarge : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$FrameTooLarge;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$HeaderBlockTooLarge : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$HeaderBlockTooLarge;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$IdleStream : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$IdleStream;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$PadLengthMissing : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$PadLengthMissing;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$PaddingTooLong : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$PaddingTooLong;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$PushDisabled : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$PushDisabled;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Frame$WrongStreamZero : com/ditchoom/http/h2/H2Violation$Frame {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Frame$WrongStreamZero;
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation$Hpack : com/ditchoom/http/h2/H2Violation {
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Hpack$Huffman : com/ditchoom/http/h2/H2Violation$Hpack {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Hpack$Huffman;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Hpack$Index : com/ditchoom/http/h2/H2Violation$Hpack {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Hpack$Index;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Hpack$TableSize : com/ditchoom/http/h2/H2Violation$Hpack {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Hpack$TableSize;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Hpack$Truncated : com/ditchoom/http/h2/H2Violation$Hpack {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Hpack$Truncated;
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation$Message : com/ditchoom/http/h2/H2Violation {
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Message$ContentLength : com/ditchoom/http/h2/H2Violation$Message {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Message$ContentLength;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Message$MalformedFields : com/ditchoom/http/h2/H2Violation$Message {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Message$MalformedFields;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Message$MalformedStatus : com/ditchoom/http/h2/H2Violation$Message {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Message$MalformedStatus;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Message$UnexpectedData : com/ditchoom/http/h2/H2Violation$Message {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Message$UnexpectedData;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Message$UnexpectedHeaders : com/ditchoom/http/h2/H2Violation$Message {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Message$UnexpectedHeaders;
+}
+
+public abstract class com/ditchoom/http/h2/H2Violation$Settings : com/ditchoom/http/h2/H2Violation {
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Code;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Settings$PrefaceNotSettings : com/ditchoom/http/h2/H2Violation$Settings {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Settings$PrefaceNotSettings;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Settings$SettingValue : com/ditchoom/http/h2/H2Violation$Settings {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Settings$SettingValue;
+}
+
+public final class com/ditchoom/http/h2/H2Violation$Settings$SettingsAckWithPayload : com/ditchoom/http/h2/H2Violation$Settings {
+	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Violation$Settings$SettingsAckWithPayload;
 }
 
 public final class com/ditchoom/http/h2/NoExchangeOutlet : java/lang/IllegalStateException {

@@ -34,7 +34,7 @@ public abstract class com/ditchoom/sansio/testkit/ContractSuite {
 	public fun <init> ()V
 	public final fun aFrameLargerThanTheLimitIsRefusedFromItsHeader ()V
 	public final fun everyFailureIsInExactlyOneGroup ()V
-	public final fun everyFailureKindIsSansIosOrCarriesTheProtocolsPrefix ()V
+	public final fun everyFailureKindIsOutcomesOrCarriesTheProtocolsPrefix ()V
 	public abstract fun getFailures ()Lcom/ditchoom/sansio/testkit/Failures;
 	public abstract fun getFrameEnds ()[I
 	public abstract fun getOversizedHeader ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -60,10 +60,10 @@ public final class com/ditchoom/sansio/testkit/ContractViolation : java/lang/Ass
 
 public final class com/ditchoom/sansio/testkit/EventLog {
 	public fun <init> ()V
-	public final fun ended (Lcom/ditchoom/sansio/End;)V
+	public final fun ended (Lcom/ditchoom/outcome/Failure;)V
 	public final fun event (Ljava/lang/String;)V
 	public final fun getEndCount ()I
-	public final fun getLastEnd ()Lcom/ditchoom/sansio/End;
+	public final fun getLastEnd ()Lcom/ditchoom/outcome/Failure;
 	public final fun piece-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
 	public final fun piece-N9xIxOM (Lcom/ditchoom/sansio/Kept;I)V
 	public final fun transcript ()Ljava/lang/String;
@@ -76,7 +76,7 @@ public final class com/ditchoom/sansio/testkit/Failures {
 
 public final class com/ditchoom/sansio/testkit/Failures$Companion {
 	public final fun getNone ()Lcom/ditchoom/sansio/testkit/Failures;
-	public final fun of (Lcom/ditchoom/sansio/Failure;[Lcom/ditchoom/sansio/Failure;)Lcom/ditchoom/sansio/testkit/Failures;
+	public final fun of (Lcom/ditchoom/outcome/Failure;[Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/sansio/testkit/Failures;
 }
 
 public final class com/ditchoom/sansio/testkit/MachineHarness {
@@ -85,7 +85,7 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun advance (J)V
 	public final fun assertNothingKept ()V
 	public final fun discardOutput ()V
-	public final fun end (Lcom/ditchoom/sansio/End;)V
+	public final fun end (Lcom/ditchoom/outcome/Failure;)V
 	public final fun feed (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun feed (Ljava/lang/String;)V
 	public final fun feed-N9xIxOM (Lcom/ditchoom/buffer/ReadBuffer;I)V
@@ -147,7 +147,7 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public final fun getWaiting ()I
 	public final fun open ()Lcom/ditchoom/sansio/testkit/MachineHarness;
 	public final fun open (I)Lcom/ditchoom/sansio/testkit/MachineHarness;
-	public final fun refuse (Lcom/ditchoom/sansio/End;)V
+	public final fun refuse (Lcom/ditchoom/outcome/Failure;)V
 	public fun run (Lcom/ditchoom/sansio/Driven;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 }
