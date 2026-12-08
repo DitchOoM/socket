@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.socket.benchmark.app
 
 import android.app.Activity
@@ -14,6 +16,7 @@ import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
@@ -29,9 +32,11 @@ import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.read
+import com.ditchoom.socket.readEach
+import com.ditchoom.socket.send
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -102,7 +107,7 @@ class MainActivity : Activity() {
                                     connection
                                         .openStream { (send, receive) ->
                                             small.position(0)
-                                            send.write(small, SendEnd.Finish, WritePolicy.Bounded(TIMEOUT))
+                                            send.send(small, SendEnd.Finish, WritePolicy.Bounded(TIMEOUT))
                                             receive.drain(Int.MAX_VALUE)
                                         }.getOrElse { error("no stream was opened: $it") }
                                 }
@@ -147,8 +152,12 @@ class MainActivity : Activity() {
     /** A QUIC stream the peer opened: echoed to its FIN, then finished by the library when this returns. */
     private suspend fun echoQuic(incoming: QuicIncomingStream) {
         when (incoming) {
-            is QuicReceiveStream -> incoming.readEach { }
-            is QuicStream -> incoming.receive.readEach { incoming.send.write(it, policy = WritePolicy.Bounded(TIMEOUT)) }
+            is QuicReceiveStream -> incoming.readEach { it.skip() }
+            is QuicStream ->
+                incoming.receive.readEach { chunk ->
+                    incoming.send.send(chunk.unguarded(), WritePolicy.Bounded(TIMEOUT))
+                    chunk.skip()
+                }
         }
     }
 
@@ -157,7 +166,7 @@ class MainActivity : Activity() {
         request: PlatformBuffer,
     ) {
         request.position(0)
-        stream.send.write(request, policy = WritePolicy.Bounded(TIMEOUT))
+        stream.send.send(request, WritePolicy.Bounded(TIMEOUT))
         check(stream.receive.drain(request.limit()) == request.limit()) { "short echo" }
     }
 
@@ -165,7 +174,12 @@ class MainActivity : Activity() {
         var got = 0
         val policy = ReadPolicy.Bounded(TIMEOUT)
         while (got < expected) {
-            if (read(policy) { got += it.remaining() }.fold({ false }, { true })) return got
+            val read =
+                read(policy) {
+                    got += it.remaining
+                    it.skip()
+                }
+            if (read.fold({ false }, { true })) return got
         }
         return got
     }
