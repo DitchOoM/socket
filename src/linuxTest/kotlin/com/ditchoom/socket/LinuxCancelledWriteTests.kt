@@ -37,7 +37,7 @@ class LinuxCancelledWriteTests {
                     val client = ClientSocket.allocate() as LinuxClientSocket
                     client.open(server.port())
                     val message = BufferFactory.deterministic().allocate(SIZE)
-                    repeat(SIZE) { message.writeByte(7) }
+                    message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes
                     message.resetForRead()
                     val write = launch(Dispatchers.Default) { client.write(message, Duration.INFINITE) }
                     withTimeout(20.seconds) { while (client.parkedWriteUserDataForTest() == 0L) delay(2) }
