@@ -1,6 +1,7 @@
 package com.ditchoom.socket
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -16,11 +17,10 @@ import kotlin.test.assertTrue
  */
 class JsSocketSmokeTests {
     @Test
-    fun networkCapabilities_includeTcpQuicAndWebTransport() {
-        // The JS capability set is static across Node/browser; assert the advertised surface.
+    fun networkCapabilities_nameTheSocketsOnlyWhereThereAreSome() {
         val transports = networkCapabilities().transports
-        assertTrue(TransportKind.TCP in transports, "JS must advertise TCP")
-        assertTrue(TransportKind.QUIC in transports, "JS must advertise QUIC")
+        assertEquals(isNodeJs, TransportKind.TCP in transports, "TCP")
+        assertEquals(isNodeJs, TransportKind.QUIC in transports, "QUIC")
         assertTrue(TransportKind.WEB_TRANSPORT in transports, "JS must advertise WebTransport")
         assertTrue(TransportKind.WEB_SOCKET in transports, "JS must advertise WebSocket")
     }
