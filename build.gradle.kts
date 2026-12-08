@@ -1562,12 +1562,18 @@ allprojects {
 // the class-file version, so each production JVM compilation also compiles against its target's API
 // (-Xjdk-release): a JDK 22+ call, or a JDK 21 preview FFM name renamed since (#287), fails to compile here
 // instead of failing on a consumer's JVM.
+//
+// String templates compile to StringBuilder calls (-Xstring-concat=inline), not to invokedynamic: R8 in class-file
+// mode (9.1 to 9.7 measured) drops a class that only an invokedynamic concatenation's descriptor still names, and
+// the shrunk app then dies on a NoClassDefFoundError while verifying the caller. :benchmark-jvm:shrunkConsumerProbe
+// runs such an app.
 allprojects {
     tasks
         .withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>()
         .matching { it.name in setOf("compileKotlinJvm", "compileJava21KotlinJvm", "compileKotlin") }
         .configureEach {
             compilerOptions.freeCompilerArgs.addAll(compilerOptions.jvmTarget.map { listOf("-Xjdk-release=${it.target}") })
+            compilerOptions.freeCompilerArgs.add("-Xstring-concat=inline")
         }
 }
 

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Tests for .github/scripts/verify-quiche-jvm-natives.sh: a complete set of artifacts passes, and each thing it
+# exists to catch fails. The natives are 64-byte ELF, Mach-O and PE headers, which is all file(1) reads.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+verify="$here/../verify-quiche-jvm-natives.sh"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+fail=0
+report() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "FAIL $1"; cat "$work/out"; fail=1; fi; }
+
+# repository <dir>: every artifact of version 1.0.0, as a release stages them.
+repository() {
+  rm -rf "$1"
+  python3 -I - "$1" <<'PY'
+import os, struct, sys, zipfile
+
+repo = os.path.join(sys.argv[1], "com", "ditchoom")
+
+
+def elf(machine):
+    return b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHI", 3, machine, 1) + bytes(40)
+
+
+def macho(cpu):
+    return struct.pack("<IIIIIIII", 0xFEEDFACF, cpu, 0, 6, 0, 0, 0, 0)
+
+
+pe = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<HHIIIHH", 0x8664, 0, 0, 0, 0, 240, 0x2022)
+pe += struct.pack("<H", 0x20B) + bytes(238)
+so = ["libquiche.so", "libquiche_jni.so"]
+dylib = ["libquiche.dylib", "libquiche_jni.dylib"]
+platforms = {
+    "linux-x64": (elf(62), so),
+    "linux-arm64": (elf(183), so),
+    "macos-x64": (macho(0x01000007), dylib),
+    "macos-arm64": (macho(0x0100000C), dylib),
+    "windows-x64": (pe, ["quiche_jni.dll"]),
+}
+
+
+def path(artifact, extension):
+    directory = os.path.join(repo, artifact, "1.0.0")
+    os.makedirs(directory, exist_ok=True)
+    return os.path.join(directory, "%s-1.0.0.%s" % (artifact, extension))
+
+
+for platform, (binary, names) in platforms.items():
+    with zipfile.ZipFile(path("socket-quic-natives-" + platform, "jar"), "w") as jar:
+        for name in names:
+            jar.writestr("META-INF/native/%s/%s" % (platform, name), binary)
+with open(path("socket-quic-natives-all", "pom"), "w") as pom:
+    for platform in platforms:
+        pom.write("<artifactId>socket-quic-natives-%s</artifactId>\n" % platform)
+with zipfile.ZipFile(path("socket-quic-jvm", "jar"), "w") as jar:
+    jar.writestr("com/ditchoom/socket/quic/QuicheApi.class", b"x")
+PY
+}
+
+group="$work/repo/com/ditchoom"
+jar() { echo "$group/$1/1.0.0/$1-1.0.0.jar"; }
+passes() { if bash "$verify" "$work/repo" 1.0.0 >"$work/out" 2>&1; then report "$1" 0; else report "$1" 1; fi; }
+fails_with() { # fails_with <description> <text>
+  if bash "$verify" "$work/repo" 1.0.0 >"$work/out" 2>&1; then report "$1 (passed, must fail)" 1; return; fi
+  if grep -q -F -e "$2" "$work/out"; then report "$1" 0; else report "$1 (failed without saying '$2')" 1; fi
+}
+
+repository "$work/repo"
+passes "a complete set passes"
+
+rm -r "$group/socket-quic-natives-macos-x64"
+fails_with "a platform whose artifact was not published" "missing socket-quic-natives-macos-x64"
+
+repository "$work/repo"
+zip -q -d "$(jar socket-quic-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib
+fails_with "an artifact without its JNI shim" "missing META-INF/native/macos-x64/libquiche_jni.dylib"
+
+repository "$work/repo"
+mkdir -p "$work/META-INF/native/macos-x64"
+unzip -p "$(jar socket-quic-natives-macos-arm64)" META-INF/native/macos-arm64/libquiche_jni.dylib \
+  > "$work/META-INF/native/macos-x64/libquiche_jni.dylib"
+(cd "$work" && zip -q "$(jar socket-quic-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib)
+fails_with "a library built for another CPU" "libquiche_jni.dylib is not built for x86_64"
+
+repository "$work/repo"
+grep -v windows "$group/socket-quic-natives-all/1.0.0/socket-quic-natives-all-1.0.0.pom" > "$work/pom"
+mv "$work/pom" "$group/socket-quic-natives-all/1.0.0/socket-quic-natives-all-1.0.0.pom"
+fails_with "-all without a platform" "does not bring socket-quic-natives-windows-x64"
+
+repository "$work/repo"
+(cd "$work" && zip -q "$(jar socket-quic-jvm)" META-INF/native/macos-x64/libquiche_jni.dylib)
+fails_with "natives left in socket-quic's own jar" "socket-quic-jvm carries natives"
+
+exit "$fail"

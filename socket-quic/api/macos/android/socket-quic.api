@@ -2749,6 +2749,42 @@ public final class com/ditchoom/socket/quic/QuicRefusal$Option$MaxUdpPayload$Too
 public abstract interface class com/ditchoom/socket/quic/QuicRefusal$Platform : com/ditchoom/socket/quic/QuicRefusal {
 }
 
+public abstract class com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing : com/ditchoom/socket/quic/QuicRefusal$Platform {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getArtifact ()Ljava/lang/String;
+	public final fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$LinuxArm64 : com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$LinuxArm64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
+public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$LinuxX64 : com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$LinuxX64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
+public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$MacosArm64 : com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$MacosArm64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
+public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$MacosX64 : com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$MacosX64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
+public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$WindowsX64 : com/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$Platform$NativesMissing$WindowsX64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
 public final class com/ditchoom/socket/quic/QuicRefusal$Platform$NoQuic : com/ditchoom/socket/quic/QuicRefusal$Platform {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicRefusal$Platform$NoQuic;
 	public fun equals (Ljava/lang/Object;)Z

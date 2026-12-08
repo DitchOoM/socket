@@ -15,6 +15,32 @@ dependencies {
 }
 ```
 
+### On a JVM, add the host's library
+
+On a desktop or server JVM, the native library is an artifact of its own, one per host, so an app ships only
+the hosts it runs on. Android, Linux native and Apple need nothing more: their artifacts carry it.
+
+| Host | Artifact |
+|------|----------|
+| Linux x64 | `com.ditchoom:socket-quic-natives-linux-x64` |
+| Linux arm64 | `com.ditchoom:socket-quic-natives-linux-arm64` |
+| macOS on Apple silicon | `com.ditchoom:socket-quic-natives-macos-arm64` |
+| macOS on Intel | `com.ditchoom:socket-quic-natives-macos-x64` |
+| Windows x64 | `com.ditchoom:socket-quic-natives-windows-x64` |
+| All of them | `com.ditchoom:socket-quic-natives-all` |
+
+```kotlin
+dependencies {
+    implementation("com.ditchoom:socket-quic:<latest-version>")
+    runtimeOnly("com.ditchoom:socket-quic-natives-linux-x64:<latest-version>")   // the server
+    runtimeOnly("com.ditchoom:socket-quic-natives-macos-arm64:<latest-version>") // a developer's Mac
+}
+```
+
+Keep them at `socket-quic`'s version; `platform("com.ditchoom:socket-bom:<latest-version>")` does it for you. In a
+multiplatform build they go in `jvmMain`. Without the host's, every connect and serve is refused with
+`QuicRefusal.Platform.NativesMissing`, which names the artifact to add.
+
 Find the latest version on [Maven Central](https://central.sonatype.com/search?q=com.ditchoom).
 
 ## Why QUIC?
@@ -30,7 +56,7 @@ Find the latest version on [Maven Central](https://central.sonatype.com/search?q
 
 | Platform | Backend | Notes |
 |----------|---------|-------|
-| JVM / Android | [quiche](https://github.com/cloudflare/quiche) | FFM on JDK 21+, JNI on JDK ≤20 |
+| JVM / Android | [quiche](https://github.com/cloudflare/quiche) | FFM on JDK 21+, JNI on JDK ≤20. A JVM needs its [host's library](#on-a-jvm-add-the-hosts-library) |
 | Linux (x64/arm64) | quiche cinterop | Static `libquiche.a`, io_uring UDP |
 | Apple (iOS/macOS) | quiche cinterop | Client UDP over `NWConnection` (path-migration aware), server on a dual-stack POSIX UDP socket |
 | tvOS / watchOS | — | Every connect and serve is refused with `QuicRefusal.Platform.NoQuic` (no quiche build) |

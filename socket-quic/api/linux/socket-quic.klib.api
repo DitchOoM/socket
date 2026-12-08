@@ -3012,6 +3012,38 @@ sealed interface com.ditchoom.socket.quic/QuicRefusal { // com.ditchoom.socket.q
             final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.Platform.RadioNotPinnable.toString|toString(){}[0]
         }
 
+        sealed class NativesMissing : com.ditchoom.socket.quic/QuicRefusal.Platform { // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing|null[0]
+            final val artifact // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.artifact|{}artifact[0]
+                final fun <get-artifact>(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.artifact.<get-artifact>|<get-artifact>(){}[0]
+
+            final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.toString|toString(){}[0]
+
+            final object LinuxArm64 : com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing { // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.LinuxArm64|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.LinuxArm64.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.LinuxArm64.hashCode|hashCode(){}[0]
+            }
+
+            final object LinuxX64 : com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing { // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.LinuxX64|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.LinuxX64.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.LinuxX64.hashCode|hashCode(){}[0]
+            }
+
+            final object MacosArm64 : com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing { // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.MacosArm64|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.MacosArm64.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.MacosArm64.hashCode|hashCode(){}[0]
+            }
+
+            final object MacosX64 : com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing { // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.MacosX64|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.MacosX64.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.MacosX64.hashCode|hashCode(){}[0]
+            }
+
+            final object WindowsX64 : com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing { // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.WindowsX64|null[0]
+                final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.WindowsX64.equals|equals(kotlin.Any?){}[0]
+                final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.NativesMissing.WindowsX64.hashCode|hashCode(){}[0]
+            }
+        }
+
         final object NoQuic : com.ditchoom.socket.quic/QuicRefusal.Platform { // com.ditchoom.socket.quic/QuicRefusal.Platform.NoQuic|null[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicRefusal.Platform.NoQuic.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicRefusal.Platform.NoQuic.hashCode|hashCode(){}[0]

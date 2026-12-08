@@ -6,7 +6,7 @@ sidebar_label: Shrinking & multi-release JARs
 
 # Shrinking and multi-release JARs
 
-If you shrink your JVM application with ProGuard, read this before you ship. A shrinker can
+If you shrink your JVM application with ProGuard or R8, read this before you ship. A shrinker can
 silently remove behaviour from `network-monitor-jvm`, and no error is produced when it does.
 
 ## What the versioned tier contains
@@ -42,6 +42,29 @@ is gone. The shrunk application runs different code than every unshrunk build of
 `-keep class com.ditchoom.socket.** { *; }` was tested: the output still had zero `META-INF/versions/`
 entries, and `mapping.txt` contained no `RouteNetworkMonitor`, `NetlinkNetworkMonitor`, or
 `FfmRoutingSocketNetworkMonitor` line at all.
+
+## What R8 does to it
+
+R8 in class-file mode (the mode for a desktop jar, not Android) copies `META-INF/versions/` through as resources, under
+the old names, and shrinks and renames only the root classes. The app runs the root classes: the polling monitor, and
+quiche over JNI. The fix below works for R8 too; with it the shrunk app runs quiche over FFM.
+
+Up to 5.0.0-alpha05 a QUIC app shrunk by R8 in class-file mode dies at its first connection with
+`NoClassDefFoundError: com/ditchoom/socket/InternetAccess`. R8 removes an interface that only a string
+concatenation's `invokedynamic` still names. Later versions compile their string templates without `invokedynamic`.
+On those older versions, keep the interfaces:
+
+```proguard
+-keep interface com.ditchoom.**
+```
+
+and, if you flatten the jars, the one method that they look up by name:
+
+```proguard
+-keep class com.ditchoom.socket.quic.PurgeEvery { *; }
+```
+
+Android apps are not affected: R8 turns these concatenations into plain calls when it makes dex.
 
 ## What it costs you
 

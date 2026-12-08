@@ -24,6 +24,8 @@ TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO sock
 - **Android**: API 28+ (minSdk)
 - **Build**: JDK 25 (Gradle toolchain); bytecode stays Java 17, plus the Java 21 FFM tier
 
+- **QUIC and HTTP/3 on a JVM**: the host's `socket-quic-natives` artifact ([which one](../quic/intro.md#on-a-jvm-add-the-hosts-library)); Android needs none
+
 ## Source Sets
 
 ```

@@ -15,6 +15,9 @@ dependencies {
 }
 ```
 
+A JVM (not Android) also needs QUIC's library for its host: see
+[On a JVM, add the host's library](../quic/intro.md#on-a-jvm-add-the-hosts-library).
+
 Like the rest of the stack, everything is scope-based: the connection (or server) lives for the
 duration of your block and tears down on exit. HTTP/3 inherits QUIC's platform support — JVM/Android,
 Linux native, and Apple; JS/wasmJs throw `UnsupportedOperationException`.

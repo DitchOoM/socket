@@ -1,0 +1,5 @@
+runtimeElements socket-quic-natives-linux-arm64
+runtimeElements socket-quic-natives-linux-x64
+runtimeElements socket-quic-natives-macos-arm64
+runtimeElements socket-quic-natives-macos-x64
+runtimeElements socket-quic-natives-windows-x64

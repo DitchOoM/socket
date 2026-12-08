@@ -16,8 +16,8 @@ import java.lang.invoke.MethodHandle
  * field or a `Lazy`, every call is a generic handle invocation through a LambdaForm, which cost the FFM backend
  * about 6% of a QUIC echo's CPU against JNI.
  *
- * `openFfmQuicheLibrary` extracts and loads the library on first use and fails the class initialiser if no
- * candidate loads, which [loadQuicheApi] reports as the packaging bug it is.
+ * `openFfmQuicheLibrary` extracts and loads the library on first use and fails the class initialiser if it
+ * does not load, which [loadQuicheApi] reports as the packaging bug it is.
  */
 internal object FfmLibrary {
     private val linker: Linker = Linker.nativeLinker()

@@ -69,8 +69,29 @@ sealed interface QuicRefusal {
 
     /** This platform cannot do what was asked. */
     sealed interface Platform : QuicRefusal {
-        /** This target has no QUIC. */
+        /** This target has no QUIC, or it is a JVM on a host no QUIC library is built for. */
         data object NoQuic : Platform
+
+        /**
+         * The QUIC library of this JVM's host is not on the classpath. Add [artifact] of group `com.ditchoom` to the
+         * runtime classpath, at the version of `socket-quic`; or `socket-quic-natives-all`, which brings every host's.
+         * Only a desktop or server JVM: every other target carries its library.
+         */
+        sealed class NativesMissing(
+            val artifact: String,
+        ) : Platform {
+            data object LinuxX64 : NativesMissing("socket-quic-natives-linux-x64")
+
+            data object LinuxArm64 : NativesMissing("socket-quic-natives-linux-arm64")
+
+            data object MacosX64 : NativesMissing("socket-quic-natives-macos-x64")
+
+            data object MacosArm64 : NativesMissing("socket-quic-natives-macos-arm64")
+
+            data object WindowsX64 : NativesMissing("socket-quic-natives-windows-x64")
+
+            final override fun toString(): String = "NativesMissing(add com.ditchoom:$artifact to the runtime classpath)"
+        }
 
         /** A [MigrationPolicy.Pinned] connection cannot be pinned to [radio], for [reason]. */
         data class RadioNotPinnable(

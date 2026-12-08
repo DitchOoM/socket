@@ -13,6 +13,21 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: QUIC's JVM natives in an artifact per host
+
+Jar sizes, not speed. A JVM app's download for QUIC was `socket-quic-jvm` with all five hosts' natives, 12.73 MB on this tree (alpha05's `socket-quic-quiche-jvm` alone: 11,841,332 B). Now `socket-quic-jvm` is 5,266,689 B, plus the hosts the app runs on:
+
+| `socket-quic-natives-` | bytes | app's total, against 12.73 MB |
+|---|---|---|
+| `macos-arm64` | 1,195,298 | 6.46 MB (-49%) |
+| `macos-x64` | 1,272,240 | 6.54 MB (-49%) |
+| `linux-arm64` | 1,348,026 | 6.61 MB (-48%) |
+| `linux-x64` | 1,418,340 | 6.69 MB (-47%) |
+| `windows-x64` | 2,238,529 | 7.51 MB (-41%) |
+| `all` (261 B itself) | 7,472,433 | 12.74 MB |
+
+macos-arm64 built from this tree; the other hosts' libraries are alpha05's.
+
 ## 2026-12-08: a stream per request, the read that kept nothing no longer wakes the loop
 
 Base v5.0.0-alpha05 and 066b676bc, new = 066b676bc plus the fix. A Linux machine, JDK 25 (FFM both ends), loopback, client and peer in separate processes, 2 to 3 interleaved rounds of 4 windows; the build before the unified QUIC verbs (9f216cb3b) measured beside them.

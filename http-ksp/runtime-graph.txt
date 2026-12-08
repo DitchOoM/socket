@@ -1,1 +1,3 @@
-
+runtimeElements com.google.devtools.ksp:symbol-processing-api
+runtimeElements com.squareup:kotlinpoet
+runtimeElements com.squareup:kotlinpoet-ksp

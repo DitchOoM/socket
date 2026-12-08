@@ -19,6 +19,9 @@ val mavenRepoPath = findProperty("mavenRepoPath") as String?
 
 val isMacOS = HostManager.hostIsMac
 val isLinux = HostManager.hostIsLinux
+val quicHost =
+    (if (HostManager.hostIsMingw) "windows" else if (isMacOS) "macos" else "linux") +
+        if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "-arm64" else "-x64"
 
 repositories {
     // The artifacts under test: an explicit merged maven-local repo in CI, else the developer's
@@ -96,18 +99,8 @@ kotlin {
         }
 
         jvmTest.dependencies {
-            // The macOS quiche natives ship as a per-host classifier jar (META-INF/native/<platform>/)
-            // that CI's validate-artifacts step injects into the merged socket-quic-jvm jar. For
-            // a LOCAL run the SNAPSHOT publication doesn't auto-attach it, so add the locally-built
-            // classifier jar to the runtime classpath (no-op in CI, where the natives are already in the jar).
-            val localNativeJar =
-                file(
-                    "${rootDir}/../../socket-quic/build/libs/" +
-                        "socket-quic-$socketVersion-macos-aarch64.jar",
-                )
-            if (mavenRepoPath == null && localNativeJar.exists()) {
-                runtimeOnly(files(localNativeJar))
-            }
+            // The QUIC library of the host that runs the smoke, as an app adds it.
+            runtimeOnly("com.ditchoom:socket-quic-natives-$quicHost:$socketVersion")
         }
     }
 }
