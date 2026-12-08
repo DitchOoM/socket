@@ -37,7 +37,12 @@ internal class GapZeroingWriter private constructor() : WriteBuffer {
 
     override fun setLimit(limit: Int) = into.setLimit(limit)
 
-    override fun resetForWrite() = into.resetForWrite()
+    override fun resetForWrite() {
+        // What was written before the rewind is the encoder's own, so a seek over it keeps it.
+        val here = into.position()
+        if (here > reach) reach = here
+        into.resetForWrite()
+    }
 
     override fun writeByte(byte: Byte): WriteBuffer {
         into.writeByte(byte)

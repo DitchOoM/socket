@@ -67,6 +67,29 @@ class StaleBytesTests {
     }
 
     @Test
+    fun aValueWrittenBeforeARewindIsKeptByASeekOverIt() {
+        dirtied()
+        val sent =
+            Staging.encoded(
+                Unit,
+                object : Encoder<Unit> {
+                    override fun encode(
+                        buffer: WriteBuffer,
+                        value: Unit,
+                        context: EncodeContext,
+                    ) {
+                        buffer.writeInt(0x01020304)
+                        buffer.resetForWrite()
+                        buffer.writeByte(9)
+                        buffer.position(6)
+                    }
+                },
+            )
+        assertEquals(listOf<Byte>(9, 2, 3, 4, 0, 0), bytes(sent))
+        Staging.giveBack(sent)
+    }
+
+    @Test
     fun aSeekForwardIsSentAsZerosWithAnExactSize() {
         dirtied()
         val sent = Staging.encoded(Unit, Skipping(8, WireSize.exact(10)))
