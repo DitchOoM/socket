@@ -427,6 +427,8 @@ final value class com.ditchoom.outcome/LossKind { // com.ditchoom.outcome/LossKi
     final fun toString(): kotlin/String // com.ditchoom.outcome/LossKind.toString|toString(){}[0]
 
     final object Companion { // com.ditchoom.outcome/LossKind.Companion|null[0]
+        final val EndUnconfirmed // com.ditchoom.outcome/LossKind.Companion.EndUnconfirmed|{}EndUnconfirmed[0]
+            final fun <get-EndUnconfirmed>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.EndUnconfirmed.<get-EndUnconfirmed>|<get-EndUnconfirmed>(){}[0]
         final val IdleTimeout // com.ditchoom.outcome/LossKind.Companion.IdleTimeout|{}IdleTimeout[0]
             final fun <get-IdleTimeout>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.IdleTimeout.<get-IdleTimeout>|<get-IdleTimeout>(){}[0]
         final val KeepAliveUnanswered // com.ditchoom.outcome/LossKind.Companion.KeepAliveUnanswered|{}KeepAliveUnanswered[0]

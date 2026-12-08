@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ClientSocket
@@ -120,7 +121,7 @@ class HttpsCutTest {
         val response = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\ncontent"
         assertEquals("content", calls(response, Close.WithNotify).ok())
         val cut = calls(response, Close.WithoutNotify).fold({ error("success with \"$it\"") }, { it })
-        assertIs<End.Lost>(cut)
+        assertEquals(LossKind.EndUnconfirmed, assertIs<End.Lost>(cut).why)
     }
 
     @Test

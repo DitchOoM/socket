@@ -372,7 +372,15 @@ public abstract class ContractSuite {
         val Limits = setOf(Limit.MessageBytes, Limit.HeldBytes, Limit.HeldMessages, Limit.InFlightOps, Limit.QueuedSendBytes)
         val Features = setOf(Feature.QuicDatagrams, Feature.WebSocketExtension, Feature.ServerPush)
         val LossKinds =
-            setOf(LossKind.IdleTimeout, LossKind.KeepAliveUnanswered, LossKind.NetworkGone, LossKind.StatelessReset, LossKind.Other)
+            setOf(
+                LossKind.IdleTimeout,
+                LossKind.KeepAliveUnanswered,
+                LossKind.NetworkGone,
+                LossKind.StatelessReset,
+                LossKind.Other,
+                LossKind.MessageBoundary,
+                LossKind.EndUnconfirmed,
+            )
     }
 }
 

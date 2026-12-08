@@ -293,6 +293,7 @@ public final class com/ditchoom/outcome/LossKind {
 }
 
 public final class com/ditchoom/outcome/LossKind$Companion {
+	public final fun getEndUnconfirmed-0OPBoro ()I
 	public final fun getIdleTimeout-0OPBoro ()I
 	public final fun getKeepAliveUnanswered-0OPBoro ()I
 	public final fun getMessageBoundary-0OPBoro ()I

@@ -48,6 +48,7 @@ public value class LossKind(
             StatelessReset -> "StatelessReset"
             Other -> "Other"
             MessageBoundary -> "MessageBoundary"
+            EndUnconfirmed -> "EndUnconfirmed"
             else -> "LossKind($id)"
         }
 
@@ -60,6 +61,12 @@ public value class LossKind(
 
         /** Where a message in the stream ends can no longer be told, so nothing after it can be read. */
         public val MessageBoundary: LossKind = LossKind(6)
+
+        /**
+         * The connection closed, and the peer did not confirm that it had sent everything (over TLS, with `close_notify`).
+         * What came may be whole or cut short.
+         */
+        public val EndUnconfirmed: LossKind = LossKind(7)
     }
 }
 

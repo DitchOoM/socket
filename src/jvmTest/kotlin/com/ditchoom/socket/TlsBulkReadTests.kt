@@ -209,7 +209,7 @@ class TlsBulkReadTests {
             val data =
                 try {
                     records.unwrap(Duration.INFINITE)
-                } catch (_: SocketClosedException.TlsTruncated) {
+                } catch (_: SocketClosedException.EndUnconfirmed) {
                     return ReadToEnd(received, reads, factory.allocated)
                 }
             received += data.remaining()

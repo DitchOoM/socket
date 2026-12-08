@@ -16,7 +16,7 @@ import kotlin.time.Instant
  * │   ├── ConnectionResetException       — peer sent RST (ECONNRESET)
  * │   ├── BrokenPipeException            — wrote to closed peer (EPIPE)
  * │   ├── EndOfStreamException           — clean EOF (bytesRead ≤ 0)
- * │   └── TlsTruncated                   — TCP ended without TLS's close_notify
+ * │   └── EndUnconfirmed                   — TCP ended without TLS's close_notify
  * ├── SocketConnectionException          — failed to establish connection   (ConnectionFailure)
  * │   ├── Refused                        — ECONNREFUSED
  * │   ├── NetworkUnreachable             — ENETUNREACH
@@ -84,14 +84,14 @@ abstract class SocketClosedException(
     ) : SocketClosedException(message, cause)
 
     /**
-     * The connection ended without the peer's TLS `close_notify`, so what it sent may be cut short (RFC 8446 §6.1): a
-     * broken peer, or someone on the path. Every byte that arrived is read first; then every read fails with this
-     * (`End.Lost` from the scoped reads and sessions).
+     * The connection ended without the peer's TLS `close_notify`, so what it sent may be whole or cut short
+     * (RFC 8446 §6.1): a peer that skips it, a broken one, or someone on the path. Every byte that arrived is read first; then every read fails with this
+     * (`End.Lost` with `LossKind.EndUnconfirmed` from the scoped reads and sessions).
      *
      * JVM, Android and Linux tell. Apple's Network.framework and Node do not: there it reads as a clean end, so over TLS
      * too, data that only a close ends cannot be known whole.
      */
-    class TlsTruncated internal constructor() : SocketClosedException("The connection ended without TLS close_notify")
+    class EndUnconfirmed internal constructor() : SocketClosedException("The connection ended without TLS close_notify")
 }
 
 // ──────────────────────────────────────────────────────────────────────

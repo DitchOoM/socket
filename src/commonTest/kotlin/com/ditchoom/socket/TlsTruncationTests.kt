@@ -61,8 +61,8 @@ class TlsTruncationTests {
                 is ReadResult.Data -> "${read.buffer.remaining()} more bytes"
                 else -> read.toString()
             }
-        } catch (e: SocketClosedException.TlsTruncated) {
-            "TlsTruncated"
+        } catch (e: SocketClosedException.EndUnconfirmed) {
+            "EndUnconfirmed"
         }
 
     private fun onPlatform(ifTold: String) =
@@ -90,7 +90,7 @@ class TlsTruncationTests {
                         val read = assertIs<ReadResult.Data>(client.read(10.seconds), where)
                         assertEquals(REPLY, read.buffer.readString(read.buffer.remaining()), where)
                     }
-                    val end = if (cut == whole) ReadResult.End.toString() else onPlatform("TlsTruncated")
+                    val end = if (cut == whole) ReadResult.End.toString() else onPlatform("EndUnconfirmed")
                     repeat(2) { assertEquals(end, ended(client), where) }
                 }
             }
@@ -103,7 +103,13 @@ class TlsTruncationTests {
             val record = record()
             for (cut in listOf(record, record + 7, Int.MAX_VALUE)) {
                 val expected: Failure =
-                    if (cut == Int.MAX_VALUE || tlsTruncation == TlsTruncation.LooksLikeAnEnd) End.PeerFinished else LinkFailures.lost
+                    if (cut == Int.MAX_VALUE ||
+                        tlsTruncation == TlsTruncation.LooksLikeAnEnd
+                    ) {
+                        End.PeerFinished
+                    } else {
+                        LinkFailures.unconfirmed
+                    }
                 val text = REPLY.drop(2)
                 cutAt(cut) { client ->
                     val got = StringBuilder()
@@ -131,7 +137,7 @@ class TlsTruncationTests {
             }
             cutAt(record) { client ->
                 assertIs<ReadResult.Data>(client.read(10.seconds))
-                assertEquals(onPlatform("TlsTruncated"), ended(client))
+                assertEquals(onPlatform("EndUnconfirmed"), ended(client))
                 client.close()
                 val after = runCatching { client.read(10.seconds) }
                 if (tlsTruncation == TlsTruncation.Reported) assertIs<SocketClosedException>(after.exceptionOrNull(), "$after")

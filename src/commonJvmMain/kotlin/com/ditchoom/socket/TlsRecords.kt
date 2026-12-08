@@ -141,7 +141,7 @@ internal class TlsRecords(
 
     /**
      * The next application data the peer sent, or [EMPTY_BUFFER] after its close_notify. A stream that ends without one
-     * fails with [SocketClosedException.TlsTruncated] once what came before was returned, and so does every read after.
+     * fails with [SocketClosedException.EndUnconfirmed] once what came before was returned, and so does every read after.
      */
     suspend fun unwrap(timeout: Duration): ReadBuffer {
         // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
@@ -216,11 +216,11 @@ internal class TlsRecords(
             try {
                 rawRead(into, timeout)
             } catch (_: SocketClosedException.EndOfStream) {
-                throw failed(SocketClosedException.TlsTruncated())
+                throw failed(SocketClosedException.EndUnconfirmed())
             } finally {
                 into.resetForRead()
             }
-        if (read < 1) throw failed(SocketClosedException.TlsTruncated())
+        if (read < 1) throw failed(SocketClosedException.EndUnconfirmed())
     }
 
     /** [why], which every later read fails with as well. */

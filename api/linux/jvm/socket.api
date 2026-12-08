@@ -1097,12 +1097,12 @@ public final class com/ditchoom/socket/SocketClosedException$EndOfStream : com/d
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
+public final class com/ditchoom/socket/SocketClosedException$EndUnconfirmed : com/ditchoom/socket/SocketClosedException {
+}
+
 public final class com/ditchoom/socket/SocketClosedException$General : com/ditchoom/socket/SocketClosedException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-}
-
-public final class com/ditchoom/socket/SocketClosedException$TlsTruncated : com/ditchoom/socket/SocketClosedException {
 }
 
 public abstract class com/ditchoom/socket/SocketConnectionException : com/ditchoom/socket/SocketException, com/ditchoom/socket/ConnectionFailure {

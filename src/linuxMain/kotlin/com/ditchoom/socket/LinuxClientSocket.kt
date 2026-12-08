@@ -510,7 +510,7 @@ class LinuxClientSocket(
                 SSL_ERROR_ZERO_RETURN -> return 0
                 // The socket itself: its end with no close_notify before it (a read of 0), or its error.
                 SSL_ERROR_SYSCALL ->
-                    throw if (result == 0) SocketClosedException.TlsTruncated() else mapErrnoToException(failure, "recv")
+                    throw if (result == 0) SocketClosedException.EndUnconfirmed() else mapErrnoToException(failure, "recv")
                 else -> throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
             }
         }

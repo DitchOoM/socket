@@ -120,7 +120,7 @@ class TlsRecordsTruncationTests {
                         val end =
                             when {
                                 cut == bytesOf(w) -> "end"
-                                how == Cut.Fin -> "TlsTruncated"
+                                how == Cut.Fin -> "EndUnconfirmed"
                                 else -> "ConnectionReset"
                             }
                         val got =
@@ -145,7 +145,7 @@ class TlsRecordsTruncationTests {
         everyEngine { engine, wire ->
             val cases =
                 listOf(
-                    SocketClosedException.EndOfStream() to "TlsTruncated",
+                    SocketClosedException.EndOfStream() to "EndUnconfirmed",
                     SocketClosedException.General("Socket closed during read") to "General",
                 )
             for ((raw, end) in cases) {
