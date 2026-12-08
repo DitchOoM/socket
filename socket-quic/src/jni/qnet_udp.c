@@ -543,12 +543,14 @@ static int32_t qn_gro_segment_size(struct msghdr *h) {
 
 
 /* What a coalescing socket keeps between reads, at the start of its scratch block: the whole messages one recvmmsg took
- * that did not all fit the caller's slots. A message is never split across reads, so what did not fit waits here, whole,
- * and the next read delivers it first. The caller zeroes the header once. Message i's bytes are at
+ * that did not all fit the caller's slots. What did not fit waits here and the next read delivers it first, whole unless it
+ * holds more datagrams than a read has slots: that one comes a read's worth at a time, or it would wait for good and the
+ * socket read nothing more. `start` is how much of the first waiting message went. The caller zeroes the header once. Message i's bytes are at
  * QN_GRO_HEADER_BYTES + i * QN_GRO_MESSAGE_BYTES. */
 struct qn_gro_state {
     int32_t first;
     int32_t count;
+    int32_t start;
     int32_t length[QN_GRO_MAX_DATAGRAMS];
     int32_t segment[QN_GRO_MAX_DATAGRAMS];
     int32_t truncated[QN_GRO_MAX_DATAGRAMS];
@@ -557,18 +559,25 @@ struct qn_gro_state {
 };
 _Static_assert(sizeof(struct qn_gro_state) <= QN_GRO_HEADER_BYTES, "the coalescing state outgrew its header");
 
-/* Delivers the waiting messages, whole and in order, while their datagrams fit the slots left. Returns the filled total. */
+/* Delivers the waiting messages in order, whole, while their datagrams fit the slots left; one that no read could hold fills
+ * this one's slots when it is the read's first. Returns the filled total. */
 static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_t *recs, int32_t filled, int32_t count,
                               int32_t size) {
     while (st->count > 0) {
         int32_t j = st->first;
-        int32_t n = qn_gro_count(st->length[j], st->segment[j]);
-        if (filled + n > count) break;
-        filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES, st->length[j], st->segment[j], st->truncated[j],
+        int32_t left = st->length[j] - st->start;
+        int32_t n = qn_gro_count(left, st->segment[j]);
+        if (filled > 0 && filled + n > count) break;
+        filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES + st->start, left, st->segment[j], st->truncated[j],
                                recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], st->dest[j]);
+        if (n > count) {
+            st->start += count * st->segment[j];
+            break;
+        }
         /* A message that took many pages gives them back once its datagrams are copied out: the buffer is free again. */
         if (st->length[j] > QN_GRO_RELEASE_ABOVE)
             madvise(messages + (size_t)j * QN_GRO_MESSAGE_BYTES, ((size_t)st->length[j] + 4095) & ~(size_t)4095, MADV_DONTNEED);
+        st->start = 0;
         st->first++;
         st->count--;
     }

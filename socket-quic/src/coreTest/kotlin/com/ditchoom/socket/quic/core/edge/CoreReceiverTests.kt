@@ -249,10 +249,14 @@ class CoreReceiverTests {
                     val end =
                         withTimeout(LONG_WAIT) {
                             receive.seam.readEach { bytes ->
-                                while (bytes.remaining() > 0) {
-                                    assertEquals((got.load() % PATTERN).toByte(), bytes.readByte(), "byte ${got.load()}")
-                                    got.addAndFetch(1L)
+                                // Plain locals and no message per byte: a slow emulator took 0.3 s a call, past the write's deadline.
+                                val from = got.load()
+                                val length = bytes.remaining()
+                                for (i in 0 until length) {
+                                    val byte = bytes.readByte()
+                                    if (byte != ((from + i) % PATTERN).toByte()) fail("byte ${from + i} is $byte")
                                 }
+                                got.addAndFetch(length.toLong())
                             }
                         }
                     assertEquals(false, heldTooLong.isCompleted, "the client never got what the server queued")
