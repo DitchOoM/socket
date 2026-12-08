@@ -1,0 +1,208 @@
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
+
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteOrder
+import com.ditchoom.buffer.NativeMemoryAccess
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.io.leaseSlotCount
+import com.ditchoom.socket.io.openLeaseCount
+import com.ditchoom.socket.quic.core.conn.CallerPlace
+import com.ditchoom.socket.quic.core.conn.ConnWork
+import com.ditchoom.socket.quic.core.conn.Inside
+import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.network
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * A factory over native memory that counts buffers by what they are for, and counts their frees, so what a connection
+ * still holds while it is open can be told from what its close frees: [LentBytes.ROOM] is a stream's read buffer,
+ * [OUTBOX_COPY_CHUNK] a send-queue chunk, anything else is other. A pool's own statistics cannot say this, since a buffer
+ * too big to pool is never counted back in.
+ */
+internal class OpenLiveFactory : BufferFactory {
+    private val made = Array(KINDS) { AtomicInt(0) }
+    private val freed = Array(KINDS) { AtomicInt(0) }
+
+    /** Buffers made that nobody has freed. */
+    fun live(kind: OpenBufferKind): Int = made[kind.ordinal].load() - freed[kind.ordinal].load()
+
+    /** Buffers ever made. */
+    fun made(kind: OpenBufferKind): Int = made[kind.ordinal].load()
+
+    override fun allocate(
+        size: Int,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer {
+        val kind = kindOf(size)
+        made[kind.ordinal].fetchAndAdd(1)
+        return OpenKindCountedBuffer(BufferFactory.network().allocate(size, byteOrder)) { freed[kind.ordinal].fetchAndAdd(1) }
+    }
+
+    override fun wrap(
+        array: ByteArray,
+        byteOrder: ByteOrder,
+    ): PlatformBuffer = BufferFactory.network().wrap(array, byteOrder)
+
+    private companion object {
+        val KINDS = OpenBufferKind.entries.size
+
+        fun kindOf(size: Int): OpenBufferKind =
+            when (size) {
+                LentBytes.ROOM -> OpenBufferKind.Read
+                OUTBOX_COPY_CHUNK -> OpenBufferKind.Chunk
+                else -> OpenBufferKind.Other
+            }
+    }
+}
+
+/** What a buffer of a [OpenLiveFactory] is for, told by its size. */
+internal enum class OpenBufferKind { Read, Chunk, Other }
+
+/** A buffer that reports its first free to [onFree] and hands its memory address on, so quiche can use it in place. */
+private class OpenKindCountedBuffer(
+    private val inner: PlatformBuffer,
+    private val onFree: () -> Unit,
+) : PlatformBuffer by inner,
+    NativeMemoryAccess {
+    private val released = AtomicInt(0)
+
+    override val nativeAddress: Long get() = inner.nativeMemoryAccess!!.nativeAddress
+    override val nativeSize: Long get() = inner.nativeMemoryAccess!!.nativeSize
+
+    override fun freeNativeMemory() {
+        if (released.compareAndSet(0, 1)) {
+            onFree()
+            inner.freeNativeMemory()
+        }
+    }
+}
+
+/**
+ * What one end of an open connection holds for its streams, read at one moment: inside the connection (its stream table,
+ * parked readers, reads handed their caller's bytes) and outside it (buffers its factory made and nobody freed).
+ */
+internal class OpenHeld(
+    val streams: Int,
+    val parked: Int,
+    val handed: Int,
+    val reads: Int,
+    val chunks: Int,
+    val other: Int,
+    /** The plain-form streams the public connection lists, or -1 for an end that has none. */
+    val plain: Int,
+    /** Each stream the table still has, with where each direction stands. */
+    val entries: List<String>,
+) {
+    override fun toString(): String =
+        "streams=$streams parked=$parked handed=$handed readBuffers=$reads sendChunks=$chunks otherBuffers=$other plain=$plain" +
+            if (entries.isEmpty()) "" else "\n      " + entries.joinToString("\n      ")
+}
+
+/** What the process holds in its lease table, which every connection in it shares. */
+internal class OpenLeased(
+    val open: Int,
+    val slots: Int,
+) {
+    override fun toString(): String = "openLeases=$open leaseSlots=$slots"
+
+    companion object {
+        fun now() = OpenLeased(openLeaseCount(), leaseSlotCount())
+    }
+}
+
+/** What an end's stream table holds, answered from inside the connection. */
+private class OpenHeldProbe(
+    private val core: CoreConnection,
+    private val factory: OpenLiveFactory,
+    private val plain: Int,
+) : ConnWork() {
+    val answer = CompletableDeferred<OpenHeld?>()
+
+    override fun run(inside: Inside) {
+        val entries = ArrayList<String>()
+        inside.streams.forEachEntry { entry ->
+            if (entries.size < SHOWN) {
+                entries +=
+                    "stream ${entry.id.id}: received=${entry.received::class.simpleName} sent=${entry.sent::class.simpleName} " +
+                    "reader=${entry.reader::class.simpleName} writer=${entry.writer::class.simpleName}"
+            }
+        }
+        answer.complete(
+            OpenHeld(
+                streams = inside.streams.liveStreams(),
+                parked = inside.streams.reads.waiting,
+                handed = core.edge.handed.held(),
+                reads = factory.live(OpenBufferKind.Read),
+                chunks = factory.live(OpenBufferKind.Chunk),
+                other = factory.live(OpenBufferKind.Other),
+                plain = plain,
+                entries = entries,
+            ),
+        )
+    }
+
+    override fun gone(end: ConnEnd) {
+        answer.complete(null)
+    }
+
+    private companion object {
+        const val SHOWN = 12
+    }
+}
+
+/**
+ * What this open connection holds now, read inside it on its loop; null once it has ended. [plain] is the public
+ * connection's count of plain-form streams it lists, or -1.
+ */
+internal suspend fun CoreConnection.heldBy(
+    factory: OpenLiveFactory,
+    plain: Int = -1,
+): OpenHeld? {
+    val probe = OpenHeldProbe(this, factory, plain)
+    submit(probe, CallerPlace.HandToLoop)
+    return withTimeout(PROBE_WAIT) { probe.answer.await() }
+}
+
+private val PROBE_WAIT = 10.seconds
+
+/**
+ * How the counts that must stay fixed compare between two moments of one run. [OpenHeld.handed] and [OpenHeld.plain] are not
+ * among them: they are pruned when the next stream is made, so they rise and fall with the streams in flight, and their
+ * bound is the level's.
+ */
+internal fun OpenHeld.grewFrom(earlier: OpenHeld): String? {
+    val grown = ArrayList<String>()
+    if (streams > earlier.streams) grown += "streams $streams > ${earlier.streams}"
+    if (parked > earlier.parked) grown += "parked $parked > ${earlier.parked}"
+    if (reads > earlier.reads) grown += "readBuffers $reads > ${earlier.reads}"
+    if (chunks > earlier.chunks) grown += "sendChunks $chunks > ${earlier.chunks}"
+    if (other > earlier.other) grown += "otherBuffers $other > ${earlier.other}"
+    return if (grown.isEmpty()) null else grown.joinToString(", ")
+}
+
+/** Polls [condition] every few milliseconds until it holds or [within] passes, on the wall clock; whether it held. */
+internal suspend fun waitFor(
+    within: Duration,
+    condition: suspend () -> Boolean,
+): Boolean {
+    val since = TimeSource.Monotonic.markNow()
+    while (!condition()) {
+        if (since.elapsedNow() >= within) return false
+        delay(POLL)
+    }
+    return true
+}
+
+private val POLL = 5.milliseconds

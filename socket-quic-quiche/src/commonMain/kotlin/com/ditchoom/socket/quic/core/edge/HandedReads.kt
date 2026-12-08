@@ -30,6 +30,9 @@ internal class HandedReads {
         streams.addLast(stream.id)
     }
 
+    /** How many reads this holds: those whose caller may not have taken its bytes yet, and taken ones no later read has let go. */
+    fun held(): Int = reads.size
+
     /** At the end: the reads whose caller has not taken its bytes yet. Empties this. */
     fun atEnd(): InHandAtEnd {
         val still = InHandAtEnd()

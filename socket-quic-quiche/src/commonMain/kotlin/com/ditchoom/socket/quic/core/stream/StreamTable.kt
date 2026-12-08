@@ -292,7 +292,8 @@ internal class StreamTable(
             is Streams.Open -> if (now.send.resume(id) == Replaying.Behind) return
             is Streams.Closing, is Streams.Ended -> Unit
         }
-        if (writeWaiters.remove(id.id)) return entry(id).wakeWriter(this)
+        // The waiter may have left with its entry (our reset let it go): an entry made now would stay for good.
+        if (writeWaiters.remove(id.id)) return entries.getOrDefault(id.id, absent).let { if (it !== absent) it.wakeWriter(this) }
         if (io.capacity(id) == QUICHE_ERR_STREAM_STOPPED.toLong()) stopped(id)
     }
 }
