@@ -21,6 +21,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -55,6 +57,13 @@ class LinuxClientSocket(
     private var sslCtx: CPointer<SSL_CTX>? = null
     private var ssl: CPointer<SSL>? = null
     private var currentTlsConfig: TlsConfig = TlsConfig.Default
+
+    /**
+     * One OpenSSL call at a time, with the look at why it did not finish: the connection is one state, and a read and a
+     * write in it at once report each other's outcome. Held for a call that never blocks, never for a wait on the socket.
+     * The descriptor's last-out release frees the connection only when no read or write is inside, so it never meets a call.
+     */
+    private val turn = Mutex()
 
     /** The CA certificates the context trusts, as [loadTrust] found them; reported when a chain is refused. */
     private var trustStore: TrustStoreUsed = TrustStoreUsed.NotReported
@@ -336,7 +345,9 @@ class LinuxClientSocket(
                     if (remaining.isNegative()) {
                         throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
                     }
-                    waitForPoll(fd, SocketDescriptor.Lane.Read, POLLIN.toShort(), remaining)
+                    if (waitForPoll(fd, SocketDescriptor.Lane.Read, POLLIN.toShort(), remaining) == Waited.TimedOut) {
+                        throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
+                    }
                 }
                 SSL_ERROR_WANT_WRITE -> {
                     // Wait for socket to be writable
@@ -344,7 +355,9 @@ class LinuxClientSocket(
                     if (remaining.isNegative()) {
                         throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
                     }
-                    waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining)
+                    if (waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining) == Waited.TimedOut) {
+                        throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
+                    }
                 }
                 else -> {
                     if (ssl_peer_refused_alpn() != 0) {
@@ -369,29 +382,30 @@ class LinuxClientSocket(
         }
     }
 
+    /** How a poll ended; one a close ended throws instead. */
+    private enum class Waited { Ready, TimedOut }
+
     /**
-     * Wait for socket to be ready for read or write using io_uring poll.
+     * Wait for socket to be ready for read or write using io_uring poll. A timeout is answered, not thrown: whether it is
+     * a handshake, a read or a write that timed out is the caller's to say.
      */
     private suspend fun waitForPoll(
         fd: Int,
         lane: SocketDescriptor.Lane,
         events: Short,
         timeout: Duration,
-    ) {
+    ): Waited {
         val result =
             descriptor.submit(fd, lane, timeout) { sqe, open ->
                 io_uring_prep_poll_add(sqe, open, events.toUInt())
             }
 
-        if (result < 0) {
-            val errorCode = -result
-            if (errorCode == ETIME || errorCode == ETIMEDOUT) {
-                throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
-            }
-            // A close cancels a parked poll: the socket is closed, not its handshake failed.
-            if (errorCode == ECANCELED || errorCode == EBADF) throw SocketClosedException.General("Socket is closed")
-            throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
-        }
+        if (result >= 0) return Waited.Ready
+        val errorCode = -result
+        if (errorCode == ETIME || errorCode == ETIMEDOUT) return Waited.TimedOut
+        // A close cancels a parked poll: the socket is closed, not its handshake failed.
+        if (errorCode == ECANCELED || errorCode == EBADF) throw SocketClosedException.General("Socket is closed")
+        throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
     @InternalSocketApi
@@ -491,28 +505,25 @@ class LinuxClientSocket(
         val mark = TimeSource.Monotonic.markNow()
 
         while (true) {
-            val result = SSL_read(ssl, ptr, size)
-            if (result > 0) return result
-            val failure = errno
-
-            when (SSL_get_error(ssl, result)) {
-                SSL_ERROR_WANT_READ -> {
-                    val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) throw readTimeout(timeout)
-                    waitForPoll(fd, SocketDescriptor.Lane.Read, POLLIN.toShort(), remaining)
+            val events =
+                turn.withLock {
+                    val result = SSL_read(ssl, ptr, size)
+                    if (result > 0) return result
+                    val failure = errno
+                    when (SSL_get_error(ssl, result)) {
+                        SSL_ERROR_WANT_READ -> POLLIN.toShort()
+                        SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
+                        // The peer's close_notify ends reads only: this side may still write, until it closes.
+                        SSL_ERROR_ZERO_RETURN -> return 0
+                        // The socket itself: its end with no close_notify before it (a read of 0), or its error.
+                        SSL_ERROR_SYSCALL ->
+                            throw if (result == 0) SocketClosedException.EndUnconfirmed() else mapErrnoToException(failure, "recv")
+                        else -> throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
+                    }
                 }
-                SSL_ERROR_WANT_WRITE -> {
-                    val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) throw readTimeout(timeout)
-                    waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining)
-                }
-                // The peer's close_notify ends reads only: this side may still write, until it closes.
-                SSL_ERROR_ZERO_RETURN -> return 0
-                // The socket itself: its end with no close_notify before it (a read of 0), or its error.
-                SSL_ERROR_SYSCALL ->
-                    throw if (result == 0) SocketClosedException.EndUnconfirmed() else mapErrnoToException(failure, "recv")
-                else -> throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
-            }
+            val remaining = timeout - mark.elapsedNow()
+            if (remaining.isNegative()) throw readTimeout(timeout)
+            if (waitForPoll(fd, SocketDescriptor.Lane.Read, events, remaining) == Waited.TimedOut) throw readTimeout(timeout)
         }
     }
 
@@ -673,7 +684,6 @@ class LinuxClientSocket(
                 buffer.position(buffer.position() + bytesSent.toInt())
                 bytesSent.toInt()
             }
-            ssl != null -> handleSslWriteError(bytesSent.toInt(), deadline)
             else -> {
                 val errorCode = (-bytesSent).toInt()
                 if (errorCode == ETIME || errorCode == ETIMEDOUT) {
@@ -699,8 +709,9 @@ class LinuxClientSocket(
         }
 
     /**
-     * SSL write with io_uring polling for non-blocking sockets.
-     * Handles WANT_READ/WANT_WRITE by polling until socket is ready.
+     * SSL write with io_uring polling for non-blocking sockets: every byte of [size], or a throw. OpenSSL keeps what it
+     * could not hand the socket as a half-sent record that only a retry with these same bytes finishes, so a write that
+     * ends (cancelled, timed out, failed) after OpenSSL asked to wait closes the link: no other write may follow it.
      */
     private suspend fun sslWrite(
         fd: Int,
@@ -709,46 +720,31 @@ class LinuxClientSocket(
         timeout: Duration,
     ): Int {
         val mark = TimeSource.Monotonic.markNow()
-
-        while (true) {
-            val result = SSL_write(ssl, ptr, size)
-            if (result > 0) return result
-
-            val error = SSL_get_error(ssl, result)
-            when (error) {
-                SSL_ERROR_WANT_READ -> {
-                    val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) {
-                        return -1 // Will trigger timeout error
+        var recordHalfSent = false
+        try {
+            while (true) {
+                val events =
+                    turn.withLock {
+                        val result = SSL_write(ssl, ptr, size)
+                        if (result > 0) return result
+                        when (SSL_get_error(ssl, result)) {
+                            SSL_ERROR_WANT_READ -> POLLIN.toShort()
+                            SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
+                            else -> throw SSLProtocolException("SSL write error: ${getOpenSSLError()}")
+                        }
                     }
-                    waitForPoll(fd, SocketDescriptor.Lane.Write, POLLIN.toShort(), remaining)
-                }
-                SSL_ERROR_WANT_WRITE -> {
-                    val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) {
-                        return -1
-                    }
-                    waitForPoll(fd, SocketDescriptor.Lane.Write, POLLOUT.toShort(), remaining)
-                }
-                else -> return result // Other error, let caller handle
+                recordHalfSent = true
+                val remaining = timeout - mark.elapsedNow()
+                if (remaining.isNegative()) throw writeTimeout(timeout)
+                if (waitForPoll(fd, SocketDescriptor.Lane.Write, events, remaining) == Waited.TimedOut) throw writeTimeout(timeout)
             }
+        } catch (e: Throwable) {
+            if (recordHalfSent) closeInternal()
+            throw e
         }
     }
 
-    private fun handleSslWriteError(
-        result: Int,
-        deadline: Duration,
-    ): Nothing {
-        val error = SSL_get_error(ssl, result)
-        when (error) {
-            SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
-                throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
-            }
-            else -> {
-                throw SSLProtocolException("SSL write error: ${getOpenSSLError()}")
-            }
-        }
-    }
+    private fun writeTimeout(deadline: Duration) = SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
 
     private fun handleWriteError(errorCode: Int): Nothing {
         val ex = mapErrnoToException(errorCode, "send")
@@ -767,13 +763,17 @@ class LinuxClientSocket(
     /** Sends close_notify, waiting for the socket to take it; the peer's own is not awaited (reads see it). */
     private suspend fun sslSendCloseNotify(fd: Int) {
         while (true) {
-            val result = SSL_shutdown(ssl)
-            if (result >= 0) return
-            when (SSL_get_error(ssl, result)) {
-                SSL_ERROR_WANT_WRITE -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLOUT.toShort(), Duration.INFINITE)
-                SSL_ERROR_WANT_READ -> waitForPoll(fd, SocketDescriptor.Lane.Write, POLLIN.toShort(), Duration.INFINITE)
-                else -> throw SSLProtocolException("SSL shutdown error: ${getOpenSSLError()}")
-            }
+            val events =
+                turn.withLock {
+                    val result = SSL_shutdown(ssl)
+                    if (result >= 0) return
+                    when (SSL_get_error(ssl, result)) {
+                        SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
+                        SSL_ERROR_WANT_READ -> POLLIN.toShort()
+                        else -> throw SSLProtocolException("SSL shutdown error: ${getOpenSSLError()}")
+                    }
+                }
+            waitForPoll(fd, SocketDescriptor.Lane.Write, events, Duration.INFINITE)
         }
     }
 
@@ -813,6 +813,9 @@ class LinuxClientSocket(
      * racing close() against it (issue #83) instead of guessing with a fixed delay.
      */
     internal fun parkedReadUserDataForTest(): Long = descriptor.inFlight(SocketDescriptor.Lane.Read)
+
+    /** Test hook: user_data of the send parked in io_uring, or 0 once the kernel is done with every send's buffer. */
+    internal fun parkedWriteUserDataForTest(): Long = descriptor.inFlight(SocketDescriptor.Lane.Write)
 }
 
 /** One CA file and the hashed directory beside it, as a distribution lays them out. */
