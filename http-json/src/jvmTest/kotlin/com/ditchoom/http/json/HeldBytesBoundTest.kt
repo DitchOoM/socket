@@ -6,7 +6,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -99,7 +98,7 @@ class HeldBytesBoundTest {
             }
             val stalled = written.get()
             gate.complete(Unit)
-            assertIs<CallResult.Ok<Unit>>(call.await())
+            assertEquals(Outcome.Ok, call.await())
             assertEquals(SIZE, read, "released, the handler reads the rest whole")
             writer.join()
             return stalled

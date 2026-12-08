@@ -125,6 +125,10 @@ public class Exchange internal constructor(
 
     /** 0 on a call's first try, 1 on its one retry on a fresh connection: a field, not a frame's local. */
     private var tries = 0
+
+    /** How far [receive] is without a frame of its own: [S_WHOLE], [S_TRIED] or [S_RETRY]. */
+    private var stage = S_WHOLE
+    private var result: CallResult<Any> = NO_RESULT
     private var seq = Seq(0)
     private var waiter: Continuation<Unit> = NoWaiter
     private var offered = OFFER_NONE
@@ -276,12 +280,56 @@ public class Exchange internal constructor(
      * why not. The exchange goes back to its pool when this returns, and is dropped when the caller is cancelled.
      */
     @Suppress("UNCHECKED_CAST")
-    public suspend fun <T : Any> receive(decoder: BodyDecoder<T>): Outcome<T> {
+    public suspend inline fun <T : Any> receive(decoder: BodyDecoder<T>): Outcome<T> {
+        // Inlined: a suspend function that answers an Outcome is never a tail call on the JVM, so the generated method
+        // has a frame, and the wait for the response is in that one.
+        if (start(decoder)) suspendCancellableCoroutine { submit(it) }
+        if (!settle(currentCoroutineContext())) finish()
+        return take() as Outcome<T>
+    }
+
+    /** The first attempt sent without waiting: false when there is nothing to wait for yet. */
+    @PublishedApi
+    internal fun start(decoder: BodyDecoder<*>): Boolean {
         prepare(decoder)
-        // With no interceptor the attempts run in this frame: no frame of `run`'s own.
-        val result = if (bound === this) attempts() else bound.run()
+        tries = 0
+        stage = S_WHOLE
+        if (bound !== this || pool.tryAcquire(this, false) != Pool.GOT) return false
+        stage = S_TRIED
+        return place()
+    }
+
+    /** The first attempt's answer, when it is this call's and [context] may decode it; false leaves it to [finish]. */
+    @PublishedApi
+    internal fun settle(context: CoroutineContext): Boolean {
+        if (stage == S_WHOLE) return false
+        if (retryFresh()) {
+            stage = S_RETRY
+            return false
+        }
+        if (isMain(context)) return false
+        result = answer()
+        return true
+    }
+
+    /** What [start] and [settle] left: the interceptors or a wait for a permit, the retry, or a decode off the main thread. */
+    @PublishedApi
+    internal suspend fun finish() {
+        result =
+            when (stage) {
+                S_TRIED -> withContext(workOf(settings.dispatcher)) { answer() }
+                S_RETRY -> attempts()
+                else -> if (bound === this) attempts() else bound.run()
+            }
+    }
+
+    /** The call's answer; the exchange goes back to its pool. */
+    @PublishedApi
+    internal fun take(): Outcome<Any> {
+        val answered = result
+        result = NO_RESULT
         recycle()
-        return result.outcome() as Outcome<T>
+        return answered.outcome()
     }
 
     /**
@@ -327,6 +375,7 @@ public class Exchange internal constructor(
     @Suppress("NOTHING_TO_INLINE")
     private suspend inline fun streamedAttempts(): CallResult<Any> =
         try {
+            tries = 0
             if (bound === this) attempts() else bound.run()
         } catch (e: CancellationException) {
             throw e
@@ -359,17 +408,19 @@ public class Exchange internal constructor(
         }
 
     /** One try through the interceptors: once more on a fresh connection when a reused one failed in a way that allows it. */
-    override suspend fun run(): CallResult<Any> = attempts()
+    override suspend fun run(): CallResult<Any> {
+        tries = 0
+        return attempts()
+    }
 
     /**
-     * The attempts, inlined into the one frame that runs them ([receive]'s, or [run]'s under interceptors): taking a
+     * The attempts, inlined into the one frame that runs them ([finish]'s or [receiveEach]'s, or [run]'s under interceptors): taking a
      * connection and answering suspend only when they must wait (a permit, a decode moved off a main thread), so a call
      * on an idle pooled connection suspends once, for its response.
      */
     @Suppress("NOTHING_TO_INLINE")
     private suspend inline fun attempts(): CallResult<Any> {
         // Only `this` is live across the suspension for the response, so the frame holding it stays small.
-        tries = 0
         while (true) {
             var got = pool.tryAcquire(this, tries != 0)
             if (got == Pool.WAIT) got = pool.acquire(this, tries != 0)
@@ -442,7 +493,8 @@ public class Exchange internal constructor(
     }
 
     /** Waits for the place [place] reserved: on the lane, the response's end, a refused [run] or [ended] resumes [cont]. */
-    private fun submit(cont: CancellableContinuation<Unit>) {
+    @PublishedApi
+    internal fun submit(cont: CancellableContinuation<Unit>) {
         waiter = cont
         handover.reset()
         cont.invokeOnCancellation(cancelled)
@@ -772,9 +824,20 @@ public class Exchange internal constructor(
         if (onMain()) withContext(workOf(settings.dispatcher)) { block() } else block()
 
     @Suppress("NOTHING_TO_INLINE")
-    private suspend inline fun onMain(): Boolean = currentCoroutineContext()[ContinuationInterceptor] is MainCoroutineDispatcher
+    private suspend inline fun onMain(): Boolean = isMain(currentCoroutineContext())
+
+    private fun isMain(context: CoroutineContext): Boolean = context[ContinuationInterceptor] is MainCoroutineDispatcher
 
     private companion object {
+        /** Nothing was tried yet. */
+        const val S_WHOLE = 0
+
+        /** The first attempt ended. */
+        const val S_TRIED = 1
+
+        /** It ended on a stale connection: a fresh one is next. */
+        const val S_RETRY = 2
+        val NO_RESULT: CallResult<Any> = CallResult.ok(Unit)
         const val O_NONE = 0
         const val O_NOT_PROCESSED = 1
         const val O_ENDED = 2

@@ -28,6 +28,8 @@ class ProcessorTest {
             KotlinCompilation().apply {
                 this.sources = sources.map { (name, text) -> SourceFile.kotlin(name, text) }
                 inheritClassPath = true
+                // Outcome and Exchange.receive are inline, in Java 17 bytecode: what an app compiles to as well.
+                jvmTarget = "17"
                 messageOutputStream = System.out
                 useKsp2()
                 configureKsp { symbolProcessorProviders += HttpApiProcessorProvider() }
@@ -75,7 +77,7 @@ class ProcessorTest {
                     import com.ditchoom.buffer.ReadBuffer
                     import com.ditchoom.http.ExperimentalHttpApi
                     import com.ditchoom.http.api.*
-                    import com.ditchoom.http.client.HttpResult
+                    import com.ditchoom.outcome.Outcome
                     import kotlinx.serialization.Serializable
 
                     @Serializable class User(val id: Long, val name: String)
@@ -85,7 +87,7 @@ class ProcessorTest {
                     @OptIn(ExperimentalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
                     interface UserApi {
                         @GET("users/{id}")
-                        suspend fun user(@Path id: Long): User
+                        suspend fun user(@Path id: Long): Outcome<User>
 
                         @GET("users")
                         suspend fun search(
@@ -94,21 +96,21 @@ class ProcessorTest {
                             @Query order: Order,
                             @Query("page") page: Int?,
                             @Header("x-trace") trace: String,
-                        ): HttpResult<List<User>>
+                        ): Outcome<List<User>>
 
                         @POST("users")
                         @StaticHeader("accept", "application/json")
-                        suspend fun create(@Body user: NewUser): HttpResult<User>
+                        suspend fun create(@Body user: NewUser): Outcome<User>
 
                         @Replay(ReplayAs.Safe)
                         @PUT("files/{path}")
-                        suspend fun upload(@Path(encoding = Encoding.Raw) path: String, @Body content: ReadBuffer): Unit
+                        suspend fun upload(@Path(encoding = Encoding.Raw) path: String, @Body content: ReadBuffer): Outcome<Unit>
 
                         @HTTP("PROPFIND", "dav/{name}")
-                        suspend fun props(@Path name: String): String
+                        suspend fun props(@Path name: String): Outcome<String>
 
                         @DELETE("users/{id}")
-                        suspend fun delete(@Path id: Long, @Header("idempotency-key") key: String): HttpResult<Unit>
+                        suspend fun delete(@Path id: Long, @Header("idempotency-key") key: String): Outcome<Unit>
                     }
                     """.trimIndent(),
             )
@@ -125,12 +127,13 @@ class ProcessorTest {
                     """
                     package sample
 
+                    import com.ditchoom.outcome.Outcome
                     import retrofit2.http.*
 
                     interface GitHubApi {
                         @Headers("Accept: application/vnd.github+json")
                         @GET("repos/{owner}/{repo}/readme")
-                        suspend fun readme(@Path("owner") owner: String, @Path("repo") repo: String, @Query("ref") ref: String?): String
+                        suspend fun readme(@Path("owner") owner: String, @Path("repo") repo: String, @Query("ref") ref: String?): Outcome<String>
                     }
                     """.trimIndent(),
             )
@@ -147,11 +150,12 @@ class ProcessorTest {
                     """
                     package sample
 
+                    import com.ditchoom.outcome.Outcome
                     import de.jensklingenberg.ktorfit.http.*
 
                     interface NoteApi {
                         @POST("notes/{id}")
-                        suspend fun save(@Path("id") id: Long, @Body text: String): String
+                        suspend fun save(@Path("id") id: Long, @Body text: String): Outcome<String>
                     }
                     """.trimIndent(),
             )
@@ -169,16 +173,16 @@ class ProcessorTest {
 
                     import com.ditchoom.buffer.ReadBuffer
                     import com.ditchoom.http.api.*
-                    import com.ditchoom.http.client.HttpResult
+                    import com.ditchoom.outcome.Outcome
                     import kotlinx.coroutines.flow.FlowCollector
 
                     @OptIn(com.ditchoom.http.ExperimentalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
                     interface FeedApi {
                         @GET("export")
-                        suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): HttpResult<Unit>
+                        suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
 
                         @GET("logs/{id}")
-                        suspend fun logs(@Path id: Long, each: FlowCollector<ReadBuffer>)
+                        suspend fun logs(@Path id: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
                     }
                     """.trimIndent(),
                 "Use.kt" to
@@ -186,11 +190,12 @@ class ProcessorTest {
                     package sample
 
                     import com.ditchoom.http.client.Http
+                    import com.ditchoom.outcome.orReturn
 
                     @OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
                     // What an application writes: the handler is a trailing lambda, each piece valid inside it.
                     suspend fun copy(http: Http, into: MutableList<Int>) {
-                        FeedApi(http).logs(7) { chunk -> into.add(chunk.remaining()) }
+                        FeedApi(http).logs(7) { chunk -> into.add(chunk.remaining()) }.orReturn { return }
                     }
                     """.trimIndent(),
             )
@@ -203,12 +208,13 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.buffer.ReadBuffer
             import com.ditchoom.http.api.*
             import kotlinx.coroutines.flow.FlowCollector
-            interface A { @GET("a") suspend fun a(each: FlowCollector<ReadBuffer>): String }
+            interface A { @GET("a") suspend fun a(each: FlowCollector<ReadBuffer>): Outcome<String> }
             """.trimIndent(),
-            "a streams its content to each: it returns Unit or HttpResult<Unit>",
+            "a streams its content to each: it returns Outcome<Unit>",
         )
 
     @Test
@@ -228,12 +234,13 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.buffer.ReadBuffer
             import com.ditchoom.http.api.*
             import kotlinx.coroutines.flow.FlowCollector
             interface A {
-                @GET("a") suspend fun a(one: FlowCollector<ReadBuffer>, two: FlowCollector<ReadBuffer>)
-                @HEAD("b") suspend fun b(each: FlowCollector<ReadBuffer>)
+                @GET("a") suspend fun a(one: FlowCollector<ReadBuffer>, two: FlowCollector<ReadBuffer>): Outcome<Unit>
+                @HEAD("b") suspend fun b(each: FlowCollector<ReadBuffer>): Outcome<Unit>
             }
             """.trimIndent(),
             "only one FlowCollector<ReadBuffer> per method",
@@ -248,8 +255,9 @@ class ProcessorTest {
                 "A.kt" to
                     """
                     package sample
+                    import com.ditchoom.outcome.Outcome
                     import retrofit2.http.*
-                    interface A { @Streaming @GET("a") suspend fun a(): String }
+                    interface A { @Streaming @GET("a") suspend fun a(): Outcome<String> }
                     """.trimIndent(),
             )
         assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, c.result.exitCode)
@@ -261,8 +269,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a/{id}") suspend fun a(): String }
+            interface A { @GET("a/{id}") suspend fun a(): Outcome<String> }
             """.trimIndent(),
             "{id} in the path has no @Path parameter",
         )
@@ -272,8 +281,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a") suspend fun a(@Path id: Long): String }
+            interface A { @GET("a") suspend fun a(@Path id: Long): Outcome<String> }
             """.trimIndent(),
             "@Path(\"id\") has no {id} in the path",
         )
@@ -283,8 +293,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a") fun a(): String }
+            interface A { @GET("a") fun a(): Outcome<String> }
             """.trimIndent(),
             "must be a suspend function",
         )
@@ -294,10 +305,11 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             interface A {
-                @GET("a") suspend fun a(): String
-                suspend fun b(): String
+                @GET("a") suspend fun a(): Outcome<String>
+                suspend fun b(): Outcome<String>
             }
             """.trimIndent(),
             "b has no HTTP method annotation",
@@ -308,8 +320,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a") suspend fun a(@Body b: String): String }
+            interface A { @GET("a") suspend fun a(@Body b: String): Outcome<String> }
             """.trimIndent(),
             "a GET request has no body",
         )
@@ -319,9 +332,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             class Plain(val x: Int)
-            interface A { @GET("a") suspend fun a(): Plain }
+            interface A { @GET("a") suspend fun a(): Outcome<Plain> }
             """.trimIndent(),
             "no codec for sample.Plain",
         )
@@ -331,10 +345,26 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a") suspend fun a(): String? }
+            interface A { @GET("a") suspend fun a(): Outcome<String?> }
             """.trimIndent(),
             "returns a nullable type",
+        )
+
+    @Test
+    fun aMethodThatDoesNotAnswerAnOutcomeIsRefused() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.http.api.*
+            interface A {
+                @GET("a") suspend fun a(): String
+                @GET("b") suspend fun b()
+            }
+            """.trimIndent(),
+            "a returns String: a generated method returns Outcome<String>",
+            "b returns Unit: a generated method returns Outcome<Unit>",
         )
 
     @Test
@@ -342,10 +372,11 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             interface A {
                 @StaticHeader("Content-Length", "3")
-                @GET("a") suspend fun a(@Header("Host") host: String): String
+                @GET("a") suspend fun a(@Header("Host") host: String): Outcome<String>
             }
             """.trimIndent(),
             "\"Host\" is a field the connection writes itself",
@@ -357,8 +388,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("https://example.com/a") suspend fun a(): String }
+            interface A { @GET("https://example.com/a") suspend fun a(): Outcome<String> }
             """.trimIndent(),
             "a path is relative to the client's origin",
         )
@@ -368,8 +400,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a b") suspend fun a(): String }
+            interface A { @GET("a b") suspend fun a(): Outcome<String> }
             """.trimIndent(),
             "cannot appear in a request target",
         )
@@ -379,9 +412,10 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
             class Id(val v: Long)
-            interface A { @GET("a") suspend fun a(@Query id: Id): String }
+            interface A { @GET("a") suspend fun a(@Query id: Id): Outcome<String> }
             """.trimIndent(),
             "sample.Id cannot be written as a path, query or field value",
         )
@@ -395,11 +429,12 @@ class ProcessorTest {
                 "A.kt" to
                     """
                     package sample
+                    import com.ditchoom.outcome.Outcome
                     import retrofit2.http.*
                     interface A {
-                        @FormUrlEncoded @POST("a") suspend fun a(@Query("x") x: String): String
+                        @FormUrlEncoded @POST("a") suspend fun a(@Query("x") x: String): Outcome<String>
                         @GET("b") fun b(): retrofit2.Call<String>
-                        @GET("c") suspend fun c(@QueryMap q: Map<String, String>): String
+                        @GET("c") suspend fun c(@QueryMap q: Map<String, String>): Outcome<String>
                     }
                     """.trimIndent(),
             )
@@ -415,8 +450,9 @@ class ProcessorTest {
         assertRejected(
             """
             package sample
+            import com.ditchoom.outcome.Outcome
             import com.ditchoom.http.api.*
-            interface A { @GET("a") @POST("a") suspend fun a(): String }
+            interface A { @GET("a") @POST("a") suspend fun a(): Outcome<String> }
             """.trimIndent(),
             "has 2 HTTP method annotations",
         )

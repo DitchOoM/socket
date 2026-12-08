@@ -126,7 +126,7 @@ internal class Analyzer(
             if (a.packageName() in foreignPackages && a.shortName.asString() == "Streaming") {
                 error(
                     "@Streaming: take the content as a FlowCollector<ReadBuffer> parameter instead (each piece is valid in " +
-                        "the handler and released when it returns) and return Unit or HttpResult<Unit>",
+                        "the handler and released when it returns) and return Outcome<Unit>",
                     fn,
                 )
             } else if (a.packageName() in foreignPackages && a.shortName.asString() in unsupported) {
@@ -181,11 +181,11 @@ internal class Analyzer(
         if (body != null && (token == "GET" || token == "HEAD")) error("a $token request has no body", fn)
         checkHoles(template, parameters, fn)
         val returns = returnOf(fn) ?: return null
-        if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Unit or HttpResult<Unit>", fn)
+        if (token == "HEAD" && returns.codec !is Codec.Discard) error("a HEAD response has no content: return Outcome<Unit>", fn)
         if (stream != null && token == "HEAD") error("a HEAD response has no content to stream", stream)
         if (stream != null && returns.codec !is Codec.Discard) {
             error(
-                "${fn.simpleName.asString()} streams its content to ${stream.name?.asString()}: it returns Unit or HttpResult<Unit>",
+                "${fn.simpleName.asString()} streams its content to ${stream.name?.asString()}: it returns Outcome<Unit>",
                 fn,
             )
         }
@@ -391,49 +391,36 @@ internal class Analyzer(
             )
         foreign[q]?.let {
             error(
-                "${fn.simpleName.asString()} returns $it: a generated method returns T (failures throw HttpException) or HttpResult<T>",
+                "${fn.simpleName.asString()} returns $it: a generated method returns Outcome<T>",
                 fn,
             )
             return null
         }
-        val result = resultValue(declared)
-        val value = result ?: declared
+        val value =
+            resultValue(declared) ?: run {
+                error(
+                    "${fn.simpleName.asString()} returns $declared: a generated method returns Outcome<$declared>, a value or why not",
+                    fn,
+                )
+                return null
+            }
         if (value.isMarkedNullable) {
             error("${fn.simpleName.asString()} returns a nullable type: a call answers a value or a typed failure, never null", fn)
             return null
         }
         val codec = codec(value, fn, encoding = false) ?: return null
-        return ReturnModel(value, codec, throws = result == null)
+        return ReturnModel(value, codec)
     }
 
-    /** `T` of `HttpResult<T>` or `CallResult<T, HttpFailure>`; null for any other type. */
+    /** `T` of `Outcome<T>`, or of an alias of it; null for any other type. */
     private fun resultValue(type: KSType): KSType? {
         val d = type.declaration
-        val q = d.qualifiedName?.asString()
-        if (q == "com.ditchoom.http.client.HttpResult") {
-            return type.arguments
-                .firstOrNull()
-                ?.type
-                ?.resolve()
-        }
         if (d is KSTypeAlias) return resultValue(d.type.resolve())
-        if (q == "com.ditchoom.sansio.call.CallResult") {
-            val failure =
-                type.arguments
-                    .getOrNull(1)
-                    ?.type
-                    ?.resolve()
-                    ?.declaration
-                    ?.qualifiedName
-                    ?.asString()
-            if (failure == "com.ditchoom.http.HttpFailure") {
-                return type.arguments
-                    .firstOrNull()
-                    ?.type
-                    ?.resolve()
-            }
-        }
-        return null
+        if (d.qualifiedName?.asString() != "com.ditchoom.outcome.Outcome" || type.isMarkedNullable) return null
+        return type.arguments
+            .firstOrNull()
+            ?.type
+            ?.resolve()
     }
 
     /** The codec for [type]: raw bytes, text, nothing, or JSON for a kotlinx-serialization type. */

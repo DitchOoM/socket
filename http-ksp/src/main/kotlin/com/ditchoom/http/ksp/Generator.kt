@@ -222,9 +222,7 @@ internal object Generator {
         m.body?.let { body -> f.addStatement("call.body(%L, %N)", codec(body.codec, true), body.parameter.name!!.asString()) }
         val stream = m.stream
         if (stream != null) {
-            f.addStatement("return call.%L(%N)", if (m.returns.throws) "receiveEachOrThrow" else "receiveEach", stream.name!!.asString())
-        } else if (m.returns.throws) {
-            f.addStatement("return call.receiveOrThrow(%L)", codec(m.returns.codec, false))
+            f.addStatement("return call.receiveEach(%N)", stream.name!!.asString())
         } else {
             f.addStatement("return call.receive(%L)", codec(m.returns.codec, false))
         }

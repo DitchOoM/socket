@@ -2,13 +2,13 @@ package com.ditchoom.http.json
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
-import com.ditchoom.http.HttpFailure
+import com.ditchoom.http.Refused
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
-import com.ditchoom.http.client.HttpException
 import com.ditchoom.http.client.body
-import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.sansio.transport
@@ -24,7 +24,6 @@ import java.util.concurrent.Executors
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -55,6 +54,8 @@ class GeneratedClientTest {
             BufferFactory.managed(),
         )
     private val api = ItemApi(http, Json)
+
+    private fun <T> Outcome<T>.value(): T = getOrElse { error("expected a value: $it") }
 
     private fun answer(ex: HttpExchange) {
         val body = ex.requestBody.readBytes().decodeToString()
@@ -122,10 +123,10 @@ class GeneratedClientTest {
                     // A slow consumer for the first pieces: the server is held back, nothing is lost or reordered.
                     if (pieces++ < 32) delay(2)
                 }
-            assertIs<CallResult.Ok<Unit>>(result)
+            result.value()
             assertEquals(size, at)
             assertTrue(pieces > 1, "the content arrived in pieces, each handed over as it came")
-            assertEquals("seven", api.item(7).name)
+            assertEquals("seven", api.item(7).value().name)
             val requests = seen.toList()
             assertEquals(requests[0].connection, requests[1].connection, "a stream read whole leaves the connection reusable")
         }
@@ -133,9 +134,9 @@ class GeneratedClientTest {
     @Test
     fun aGeneratedGetDecodesJsonAndReusesTheConnection() =
         runBlocking {
-            val first = api.item(7)
+            val first = api.item(7).value()
             assertEquals("seven", first.name)
-            val second = api.item(7)
+            val second = api.item(7).value()
             assertEquals(7, second.id)
             val requests = seen.toList()
             assertEquals(listOf("GET /items/7", "GET /items/7"), requests.map { "${it.method} ${it.target}" })
@@ -146,7 +147,7 @@ class GeneratedClientTest {
     @Test
     fun queryRepeatsAndFieldsReachTheServerEncoded() =
         runBlocking {
-            assertEquals("found", api.search("a b&c", listOf("x", "ü"), "t-1"))
+            assertEquals("found", api.search("a b&c", listOf("x", "ü"), "t-1").value())
             val r = seen.single()
             assertEquals("/search?q=a%20b%26c&tag=x&tag=%C3%BC", r.target)
             assertEquals(listOf("t-1"), r.fields["x-trace"])
@@ -155,9 +156,8 @@ class GeneratedClientTest {
     @Test
     fun aPostEncodesJsonWithItsStaticField() =
         runBlocking {
-            val made = api.create(NewItem("made"))
-            assertIs<CallResult.Ok<Item>>(made)
-            assertEquals(8, made.value.id)
+            val made = api.create(NewItem("made")).value()
+            assertEquals(8, made.id)
             val r = seen.single()
             assertEquals("POST", r.method)
             assertEquals("""{"name":"made"}""", r.body)
@@ -168,22 +168,19 @@ class GeneratedClientTest {
     @Test
     fun aNotFoundIsATypedRefusalWithItsBodyOnDemand() =
         runBlocking {
-            val result = api.itemResult(9)
-            assertIs<CallResult.Failed<HttpFailure>>(result)
-            val refused = assertIs<HttpFailure.Rejected.Refused>(result.failure)
-            assertEquals(404, refused.status.code)
-            assertEquals("""{"error":"no item"}""", refused.body(Bodies.Text, http.buffers))
-            val thrown = runCatching { api.item(9) }.exceptionOrNull()
-            val e = assertIs<HttpException>(thrown)
-            assertIs<HttpFailure.Rejected.Refused>(e.reason)
-            Unit
+            val shown =
+                api.item(9).fold(
+                    ok = { it.name },
+                    no = { why -> "${(why as Refused).status} ${why.evidence.body(Bodies.Text, http.buffers).value()}" },
+                )
+            assertEquals("""404 {"error":"no item"}""", shown)
         }
 
     @Test
     fun aUnitMethodReadsANoContentAnswer() =
         runBlocking {
-            api.ping()
-            api.ping()
+            api.ping().value()
+            api.ping().value()
             assertTrue(seen.all { it.target == "/ping" })
             Unit
         }
