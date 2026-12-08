@@ -1124,6 +1124,75 @@ class PeerResentZeroRttItDeclaredLost:
         return NotMatched()
 
 
+class PeerNeverAckedOurResentResponse:
+    """The peer's client left a download short (the runner's own check) on a connection where our server sent every byte
+    of a response and its FIN, sent each byte nobody acknowledged at least min_resends times again (every probe of
+    ours on time, each carrying every space's data), never reset the stream, never closed, received no acknowledgement
+    of those bytes and no close, reset or further word of the peer, and idled out idle_s seconds after our last
+    receipt: the peer received only part of it and sent nothing, so there was nothing of ours left to send."""
+
+    kind = "peer-never-acked-our-resent-response"
+
+    def __init__(self, fields):
+        if set(fields) != {"min_resends", "idle_s"}:
+            raise ExpectationError(f"{self.kind} takes exactly min_resends and idle_s, got {sorted(fields)}")
+        self.min_resends = positive_int(self.kind, {"min_resends": fields["min_resends"]}, "min_resends")
+        self.ending = Ending(self.kind, {"ended_by": EndedBy.OUR_IDLE_TIMEOUT.value, "idle_s": fields["idle_s"]})
+
+    def match(self, test_evidence, peer_role):
+        short = test_evidence.get("runner", {}).get("short_downloads", [])
+        if peer_role != "client" or not short:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            streams = c.get("our_unacked_streams", [])
+            quiet = not c["peer_closes"] and not c["peer_resets"] and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+            if not (streams and quiet and not any(s["reset_by_us"] for s in streams) and self.ending.ended(c)):
+                continue
+            for stream in streams:
+                if stream["sent_whole"] and stream["min_sends_of_unacked"] >= 1 + self.min_resends:
+                    return Matched(
+                        f"{c['qlog']}: stream {stream['stream_id']} of {stream['final_size']} bytes with its FIN sent whole and "
+                        f"{stream['min_sends_of_unacked'] - 1} times again, {stream['unacked_bytes']} bytes never acknowledged; "
+                        f"the client's download was {short[0]['downloaded']} of {short[0]['expected']} bytes; "
+                        f"idled out {(c['end_ms'] - heard_ms(c)) / 1000:.1f} s after our last receipt"
+                    )
+        return NotMatched()
+
+
+class PeerClientWasClosingWhenTheRunnerStopped:
+    """The runner stopped the test at its time limit while every connection of ours that received a request had the
+    peer's word that it was done (a NO_ERROR close, or the client's own log closing it after its responses), we had
+    sent no close or reset and no probe later than its PTO, and the client was what was left waiting: each of its
+    connections before the last was closed and the last had sent its CLOSE (which reached us) and not finished
+    draining, so the time went to the client's closing period, not to an answer of ours."""
+
+    kind = "peer-client-was-closing-when-the-runner-stopped"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        limit = test_evidence.get("runner", {}).get("time_limit_s")
+        theirs = test_evidence.get("peer_connections", [])
+        asked = [c for c in test_evidence.get("connections", []) if "first_request_ms" in c]
+        if peer_role != "client" or not limit or not theirs or not asked:
+            return NotMatched()
+        *earlier, last = theirs
+        if not (all(p["close_sent"] and p["closed"] for p in earlier) and last["close_sent"] and not last["closed"]):
+            return NotMatched()
+        clean = lambda c: bool(c["peer_closes"]) and all(close["code"] == 0 for close in c["peer_closes"])
+        for c in asked:
+            ours_fine = not c["local_closes"] and not c["peer_resets"] and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+            if not (qlog_whole(c) and ours_fine and (clean(c) or c.get("peer_finished_connection") is True)):
+                return NotMatched()
+        if not any(c.get("wire", {}).get("port") == last["port"] and clean(c) for c in asked):
+            return NotMatched()
+        return Matched(
+            f"runner stopped at {limit} s; {len(asked)} connection(s) of ours finished with the client, whose last "
+            f"connection (port {last['port']}) had sent its CLOSE and was still draining"
+        )
+
+
 class AnyOf:
     """The cell has more than one proven failure; a failure must match one of the listed signatures (each a
     {"kind": ..., ...fields} of another kind)."""
@@ -1214,6 +1283,8 @@ SIGNATURES = {
         PeerMoveNeverReachedUs,
         PeerPacketsLostWhileWeProbedOnTime,
         PeerResentZeroRttItDeclaredLost,
+        PeerNeverAckedOurResentResponse,
+        PeerClientWasClosingWhenTheRunnerStopped,
         AnyOf,
     )
 }
