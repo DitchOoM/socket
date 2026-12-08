@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.core.udp.LentDrops
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.core.udp.wiped
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.udp.DatagramSendError
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -271,7 +272,7 @@ internal const val LENT_SLOTS = 32
 internal fun lentSlotsOf(factory: BufferFactory): List<NativeBytes> {
     val made = ArrayList<NativeBytes>(2 * LENT_SLOTS)
     repeat(2 * LENT_SLOTS) {
-        val buffer = factory.allocate(MAX_DATAGRAM)
+        val buffer = factory.allocate(MAX_DATAGRAM).wiped()
         when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.Native -> made += addressed.bytes
             is Addressed.NotAddressable -> {

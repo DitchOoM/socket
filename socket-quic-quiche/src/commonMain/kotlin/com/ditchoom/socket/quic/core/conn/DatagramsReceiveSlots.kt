@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.core.udp.wiped
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -102,7 +103,7 @@ internal class ReceiveSlots(
 
     /** A new slot from the connection's factory, which the connect checked makes addressable memory. */
     private fun made(): ReceiveSlotTake {
-        val buffer = factory.allocate(DATAGRAM_ROOM)
+        val buffer = factory.allocate(DATAGRAM_ROOM).wiped()
         return when (val memory = NativeBytes.of(buffer)) {
             is Addressed.Native -> ReceiveSlot(memory.bytes)
             is Addressed.NotAddressable -> {

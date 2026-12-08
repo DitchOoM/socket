@@ -7,6 +7,7 @@ import com.ditchoom.socket.quic.core.stream.ReadChunk
 import com.ditchoom.socket.quic.core.stream.StreamIo
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
+import com.ditchoom.socket.quic.core.udp.wiped
 
 /**
  * Reads out everything quiche holds for one stream at the end, up to the peer's FIN or reset (with its code), into buffers of the
@@ -19,7 +20,7 @@ internal class EndHold(
     fun stream(id: QuicStreamId): HeldStream {
         val chunks = ArrayList<PlatformBuffer>()
         while (true) {
-            val chunk = factory.allocate(ReadChunk.MAX_BYTES)
+            val chunk = factory.allocate(ReadChunk.MAX_BYTES).wiped()
             val address =
                 when (val at = NativeBytes.addressOf(chunk)) {
                     is ReadAddress.At -> at.address

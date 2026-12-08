@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.SocketTicket
+import com.ditchoom.socket.quic.core.udp.wiped
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -189,7 +190,7 @@ internal class Ingress(
         from: PathKey,
         on: SocketTicket,
     ): Copy =
-        when (val fresh = NativeBytes.of(factory.allocate(length))) {
+        when (val fresh = NativeBytes.of(factory.allocate(length).wiped())) {
             is Addressed.Native -> {
                 fresh.bytes.copyFrom(bytes, 0, 0, length)
                 counts.datagramCopied()

@@ -21,6 +21,7 @@ import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Waiter
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
+import com.ditchoom.socket.quic.core.udp.wiped
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -54,7 +55,7 @@ internal class StreamInbox(
 ) : ConnWork(),
     Waiter,
     RoomListener {
-    private var lent = connection.bufferFactory.allocate(LENT_ROOM)
+    private var lent = connection.bufferFactory.allocate(LENT_ROOM).wiped()
     private var address = addressOf(lent)
 
     /** How many bytes [lent] holds: [LENT_ROOM], or more when the reads before kept more. */
@@ -106,7 +107,7 @@ internal class StreamInbox(
         val kept = reads.keptCount()
         if (kept > room) {
             // A receive grew the reads' buffer for a frame and left part of it: this one holds all it kept.
-            val bigger = connection.bufferFactory.allocate(kept)
+            val bigger = connection.bufferFactory.allocate(kept).wiped()
             val at = addressOf(bigger)
             lent.freeNativeMemory()
             lent = bigger

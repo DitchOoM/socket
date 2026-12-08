@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.udp.wiped
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -69,5 +70,5 @@ internal class IdleRead {
     private fun fresh(
         capacity: Int,
         factory: BufferFactory,
-    ) = ReadAnswer.Data(factory.allocate(capacity))
+    ) = ReadAnswer.Data(factory.allocate(capacity).wiped())
 }

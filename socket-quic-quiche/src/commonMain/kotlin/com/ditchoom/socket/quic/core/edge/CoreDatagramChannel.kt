@@ -52,6 +52,7 @@ import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
 import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.core.udp.wiped
 import com.ditchoom.socket.quic.quicError
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -215,7 +216,7 @@ internal class CoreDatagramChannel(
             is EdgeEnd.Open -> Unit
         }
         val context = currentCoroutineContext()
-        val buffer = factory.allocate(DATAGRAM_ROOM)
+        val buffer = factory.allocate(DATAGRAM_ROOM).wiped()
         buffer.position(0)
         buffer.setLimit(DATAGRAM_ROOM)
         val address =

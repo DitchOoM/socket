@@ -53,3 +53,16 @@ private fun addressOf(buffer: PlatformBuffer): Addressing =
     } catch (failure: Throwable) {
         Addressing.Failed(failure)
     }
+
+/**
+ * This buffer with every byte of its capacity zero, ready to write. A pooled factory lends memory another connection used,
+ * and a reader may raise its view's limit up to the capacity, so memory a reader is lent is wiped when it is made.
+ * Once for each buffer made, never for each read.
+ */
+internal fun PlatformBuffer.wiped(): PlatformBuffer {
+    position(0)
+    setLimit(capacity)
+    fill(0.toByte())
+    resetForWrite()
+    return this
+}

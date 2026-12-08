@@ -23,11 +23,20 @@ internal interface ChunkMemory {
     fun free(buffer: PlatformBuffer)
 }
 
-/** [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. */
+/**
+ * [ChunkMemory] from a [BufferFactory]; a chunk is freed with [PlatformBuffer.freeNativeMemory]. A pooled factory lends
+ * memory another link used, and a reader may raise a lent view's limit up to the chunk's capacity, so a chunk is wiped
+ * when it is made: once for each chunk the pool ever makes, never for each read.
+ */
 internal class FactoryChunkMemory(
     private val factory: BufferFactory,
 ) : ChunkMemory {
-    override fun allocate(size: Int): PlatformBuffer = factory.allocate(size)
+    override fun allocate(size: Int): PlatformBuffer =
+        factory.allocate(size).also {
+            it.setLimit(it.capacity)
+            it.fill(0.toByte())
+            it.resetForWrite()
+        }
 
     override fun free(buffer: PlatformBuffer) = buffer.freeNativeMemory()
 }
