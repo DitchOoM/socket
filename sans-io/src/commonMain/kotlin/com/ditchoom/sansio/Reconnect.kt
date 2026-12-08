@@ -21,6 +21,10 @@ public class Reconnect private constructor(
     public val per: Duration,
     /** A link that stays up this long starts the count of ends in a row (the decider's `attempt`) again at 1. */
     public val stableAfter: Duration,
+    /** At most one dial the transport's hints cause per this long (a network that flaps is not a dial storm). */
+    public val hintPace: Duration,
+    /** While the transport says there is no network, dial this often: the timer runs, and the dials spend no budget. */
+    public val offlineEvery: Duration,
 ) {
     internal fun decide(
         end: Failure,
@@ -38,28 +42,52 @@ public class Reconnect private constructor(
         per: Duration,
     ): Reconnect {
         if (dials < 1 || !per.isPositive()) throw BudgetOutOfRange(dials, per)
-        return Reconnect(decider, dials, per, stableAfter)
+        return Reconnect(decider, dials, per, stableAfter, hintPace, offlineEvery)
     }
 
     /** This plan, counting ends in a row afresh after a link that stayed up [time]. */
-    public fun withStableAfter(time: Duration): Reconnect = Reconnect(decider, dials, per, time)
+    public fun withStableAfter(time: Duration): Reconnect = Reconnect(decider, dials, per, time, hintPace, offlineEvery)
 
-    override fun toString(): String = "Reconnect($decider, $dials dials per $per, stable after $stableAfter)"
+    /**
+     * This plan, dialing for a transport's hint at most once per [pace]. A hinted dial spends no budget (the pace bounds
+     * them) and counts ends in a row afresh.
+     *
+     * @throws BudgetOutOfRange when [pace] is not positive.
+     */
+    public fun withHintPace(pace: Duration): Reconnect {
+        if (!pace.isPositive()) throw BudgetOutOfRange(dials, pace)
+        return Reconnect(decider, dials, per, stableAfter, pace, offlineEvery)
+    }
+
+    /**
+     * This plan, dialing every [every] while the transport says there is no network, on the slowest rung. The hint can be
+     * wrong, so the session never stops trying.
+     *
+     * @throws BudgetOutOfRange when [every] is not positive.
+     */
+    public fun withOfflineEvery(every: Duration): Reconnect {
+        if (!every.isPositive()) throw BudgetOutOfRange(dials, every)
+        return Reconnect(decider, dials, per, stableAfter, hintPace, every)
+    }
+
+    override fun toString(): String = "Reconnect($decider, $dials dials per $per, stable after $stableAfter, hints paced $hintPace, offline every $offlineEvery)"
 
     public companion object {
         private const val DEFAULT_DIALS = 30
         private val DefaultPer: Duration = 60.seconds
         private val DefaultStable: Duration = 10.seconds
+        private val DefaultHintPace: Duration = 1.seconds
+        private val DefaultOffline: Duration = 30.seconds
 
-        /** [decide] with the default budget (30 dials a minute) and a link stable after 10 s. */
-        public fun with(decide: ReconnectDecide): Reconnect = Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable)
+        /** [decide] with the default budget (30 dials a minute), a link stable after 10 s, a hinted dial a second at most, and one dial every 30 s while offline. */
+        public fun with(decide: ReconnectDecide): Reconnect = Reconnect(decide, DEFAULT_DIALS, DefaultPer, DefaultStable, DefaultHintPace, DefaultOffline)
 
         /** Never dials again: the first end is the session's. */
         public val Never: Reconnect = with(ReconnectDecide { _, _, _ -> ReconnectDecision.GiveUp })
 
         /**
          * The generic default: gives up on a [Rejected] dial (an untrusted certificate fails the same way again), a protocol
-         * violation, a truncated frame and our own orderly end; otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
+         * violation and our own orderly end (a frame cut short is retried: a dropped link does that); otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
          * Each protocol ships its own default over its spec codes.
          */
         public val Exponential: ReconnectDecide = ExponentialBackoff
@@ -101,7 +129,7 @@ private object ExponentialBackoff : ReconnectDecide {
         now: Nanos,
     ): ReconnectDecision =
         when (end) {
-            is Rejected, is End.Violated, is End.Truncated, End.WeFinished -> ReconnectDecision.GiveUp
+            is Rejected, is End.Violated, End.WeFinished -> ReconnectDecision.GiveUp
             else -> {
                 val full = minOf(Cap, First shl (attempt - 1).coerceIn(0, MAX_DOUBLINGS))
                 val half = full / 2

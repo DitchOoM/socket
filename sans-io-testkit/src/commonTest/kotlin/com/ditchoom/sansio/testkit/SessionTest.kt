@@ -57,6 +57,7 @@ import kotlin.coroutines.startCoroutine
 import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.sansio.Redial
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -194,8 +195,21 @@ class SessionTest {
     ) : Transport {
         val dials = ArrayList<Dial>()
         val dial: Dial get() = dials.last()
+        fun pending(): Boolean = dials.isNotEmpty() && !dials.last().settled
 
         override suspend fun run(session: Driven): Failure = suspendCoroutine { dials += Dial(session, it, name) }
+
+        lateinit var redial: Redial
+        var atIdle: (Redial) -> Unit = {}
+
+        override suspend fun idle(
+            until: Nanos,
+            redial: Redial,
+        ) {
+            this.redial = redial
+            atIdle(redial)
+            (clock as VirtualClock).sleepUntil(until, redial)
+        }
 
         override fun toString(): String = name
     }
@@ -206,6 +220,7 @@ class SessionTest {
         private val name: String,
     ) {
         var wakes = 0
+        var settled = false
         lateinit var link: MachineHarness
 
         fun open(clock: VirtualClock): MachineHarness {
@@ -218,11 +233,15 @@ class SessionTest {
         /** The link ended with [end]: the pump ends the machine, then `run` answers. */
         fun end(end: Failure) {
             link.end(end)
+            settled = true
             done.resume(end)
         }
 
         /** The dial failed with [end] before any link: `run` answers without opening. */
-        fun fail(end: Failure) = done.resume(end)
+        fun fail(end: Failure) {
+            settled = true
+            done.resume(end)
+        }
 
         /** `run` answers [end] without the pump ending the machine. */
         fun answer(end: Failure) = done.resume(end)
@@ -489,6 +508,143 @@ class SessionTest {
         assertIs<End.WeReset>(run.closed.last)
     }
 
+    // ── hints from the transport ────────────────────────────────────────────────────────────────────────────────────
+
+    private val hinted = everySecond.withHintPace(1.seconds).withOfflineEvery(30.seconds)
+
+    private fun failIfDialling() {
+        if (transport.pending()) transport.dial.fail(lost)
+    }
+
+    @Test
+    fun aHintedDialIsImmediateAndCountsEndsInARowAfresh() {
+        val session = session(reconnect = hinted)
+        Running(session, transport)
+        transport.dial.fail(lost)
+        clock.advance(SECOND)
+        transport.dial.fail(lost)
+        clock.advance(100_000_000)
+        assertEquals(2, transport.dials.size)
+        transport.redial.dialNow()
+        assertEquals(3, transport.dials.size, "dialled at once, not at the plan's second")
+        transport.dial.fail(lost)
+        assertEquals(listOf(1, 2, 1), attempts, "the end after the hint counted from 1")
+    }
+
+    @Test
+    fun hintedDialsAreSpacedByThePaceAndSpendNoBudget() {
+        val session = session(reconnect = hinted.withBudget(2, 60.seconds))
+        val run = Running(session, transport)
+        transport.dial.fail(lost)
+        repeat(10) {
+            transport.redial.dialNow()
+            clock.advance(100_000_000)
+            failIfDialling()
+        }
+        assertEquals(null, run.result, "ten hints passed a budget of two")
+        assertTrue(transport.dials.size <= 3, "a second's pace, a second of hints: ${transport.dials.size} dials")
+    }
+
+    @Test
+    fun aTunnelSpendsNoBudgetAndTheNetworkReturningDialsAtOnce() {
+        val session = session(reconnect = hinted.withBudget(3, 60.seconds))
+        val run = Running(session, transport)
+        // The transport tells again at every wait, as a socket's does from its monitor.
+        transport.atIdle = { it.offline() }
+        transport.dial.fail(lost)
+        repeat(600) {
+            clock.advance(SECOND)
+            failIfDialling()
+        }
+        assertEquals(null, run.result, "ten minutes offline did not end the session")
+        assertTrue(transport.dials.size in 18..22, "one dial per 30 s offline, not per plan: ${transport.dials.size}")
+        val before = transport.dials.size
+        transport.atIdle = {}
+        transport.redial.dialNow()
+        assertEquals(before + 1, transport.dials.size, "the network is back: dial now")
+    }
+
+    @Test
+    fun aMonitorThatSaysOfflineStillGetsADialAtTheOfflinePaceAndALivingLinkEndsTheDoubt() {
+        val session = session(reconnect = hinted)
+        Running(session, transport)
+        transport.dial.fail(lost)
+        transport.redial.offline()
+        clock.advance(29 * SECOND)
+        assertEquals(1, transport.dials.size)
+        clock.advance(SECOND)
+        assertEquals(2, transport.dials.size, "the offline pace came round")
+        transport.dial.open(clock).flush()
+        transport.dial.end(lost)
+        clock.advance(SECOND)
+        assertEquals(3, transport.dials.size, "the plan's pace again, the offline word spent")
+    }
+
+    @Test
+    fun aMonitorThatSaysOnlineButIsWrongCostsOneDialThenThePlanAgain() {
+        val session = session(reconnect = hinted)
+        Running(session, transport)
+        transport.dial.fail(lost)
+        transport.redial.dialNow()
+        assertEquals(2, transport.dials.size)
+        transport.dial.fail(lost)
+        clock.advance(SECOND - 1)
+        assertEquals(2, transport.dials.size)
+        clock.advance(1)
+        assertEquals(3, transport.dials.size, "no more hints: the plan's one second")
+    }
+
+    @Test
+    fun aChangeFlappingFiftyTimesInFiveSecondsIsASmallNumberOfDials() {
+        val session = session(reconnect = hinted)
+        Running(session, transport)
+        transport.dial.fail(lost)
+        repeat(50) { i ->
+            if (i % 2 == 0) transport.redial.dialNow() else transport.redial.offline()
+            clock.advance(100_000_000)
+            failIfDialling()
+        }
+        assertTrue(transport.dials.size <= 7, "at most one hinted dial a second: ${transport.dials.size}")
+    }
+
+    @Test
+    fun aChangeThatLandsJustBeforeTheSessionSleepsStillDialsNow() {
+        val session = session(reconnect = hinted)
+        Running(session, transport)
+        transport.atIdle = {
+            transport.atIdle = {}
+            it.dialNow()
+        }
+        transport.dial.fail(lost)
+        assertEquals(2, transport.dials.size, "the change raced the timer and won")
+    }
+
+    @Test
+    fun aCloseThatLandsBetweenTheHintAndTheDialDialsNothing() {
+        val session = session(reconnect = hinted)
+        val run = Running(session, transport)
+        transport.dial.fail(lost)
+        transport.redial.dialNow()
+        transport.dial.fail(lost)
+        transport.atIdle = {
+            transport.atIdle = {}
+            session.close(5.seconds, RawCode(9))
+        }
+        transport.redial.dialNow()
+        assertSame(End.WeFinished, run.closed.last)
+        assertEquals(2, transport.dials.size, "the paced dial never happened")
+    }
+
+    @Test
+    fun aCloseWhileWaitingWakesTheSleepAtOnce() {
+        val session = session(reconnect = hinted)
+        val run = Running(session, transport)
+        transport.dial.fail(lost)
+        session.close(5.seconds, RawCode(9))
+        assertSame(End.WeFinished, run.closed.last, "no wait for the retry time")
+        assertEquals(1, transport.dials.size)
+    }
+
     @Test
     fun aCloseWhileWaitingEndsAtTheRetryTimeWithoutDialling() {
         val session = session()
@@ -647,7 +803,7 @@ class SessionTest {
             assertTrue(at in full / 2..full, "attempt $attempt waited $at of $full")
         }
         assertEquals(ReconnectDecision.GiveUp, decide.decide(Garbled, 1, Nanos(0)))
-        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.Truncated(FrameKind.None, 2, 1), 1, Nanos(0)))
+        assertTrue(decide.decide(End.Truncated(FrameKind.None, 2, 1), 1, Nanos(0)) != ReconnectDecision.GiveUp, "a cut frame is a dropped link: dial again")
         assertEquals(ReconnectDecision.GiveUp, decide.decide(End.WeFinished, 1, Nanos(0)))
     }
 

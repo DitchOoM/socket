@@ -1,0 +1,78 @@
+package com.ditchoom.sansio
+
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
+
+/**
+ * What a transport tells a session that waits to dial again: the network is worth a try now ([dialNow]), or there is none
+ * ([offline]). A hint, never a fact: the session still tries at its slowest pace while offline, because whoever says so
+ * can be wrong. One per session; a transport gets it in [Transport.idle], from any thread, and nothing is queued: the last
+ * word stands. Pure state with no clock: the session reads it on its own clock, so tests run it in virtual time.
+ */
+@ExperimentalSansIoApi
+public class Redial internal constructor() {
+    private val heard = AtomicReference<Heard>(Heard.Nothing)
+    private val sleeper = AtomicReference<LaneWake>(Deaf)
+
+    /** The network can route off its link, or its identity changed: dial now (paced by the session), and count ends in a row afresh. */
+    public fun dialNow() {
+        heard.store(Heard.DialNow)
+        ring()
+    }
+
+    /** There is no network: keep the timer, but spend no dial budget and try only as slowly as the session's offline pace. */
+    public fun offline() {
+        // Said again, it changes nothing and wakes nobody: a transport may repeat what its monitor reports.
+        if (heard.exchange(Heard.Offline) !== Heard.Offline) ring()
+    }
+
+    /**
+     * For the transport's [Transport.idle]: [wake] runs once something rang (a hint, or the session closing). Answers
+     * false when it rang before, so there is nothing to wait for. Call [disarm] when idle returns.
+     */
+    public fun arm(wake: LaneWake): Boolean {
+        sleeper.store(wake)
+        return !rang.load()
+    }
+
+    /** Forgets the [arm]ed wake. */
+    public fun disarm() {
+        sleeper.store(Deaf)
+    }
+
+    private val rang = AtomicBoolean(false)
+
+    internal fun ring() {
+        rang.store(true)
+        sleeper.load().wake()
+    }
+
+    /** The session is about to sleep: forget the ring, so only what comes after wakes it. Read what was heard after this. */
+    internal fun rest() {
+        rang.store(false)
+    }
+
+    internal fun listen(): Heard = heard.load()
+
+    /** Takes the pending [Heard.DialNow]; an [Heard.Offline] heard since is kept. */
+    internal fun takeNow() {
+        heard.compareAndSet(Heard.DialNow, Heard.Nothing)
+    }
+
+    /** A dial begins: what was heard about the last wait is spent. */
+    internal fun spent() {
+        heard.store(Heard.Nothing)
+    }
+
+    internal sealed interface Heard {
+        object Nothing : Heard
+
+        object DialNow : Heard
+
+        object Offline : Heard
+    }
+
+    private object Deaf : LaneWake {
+        override fun wake() = Unit
+    }
+}
