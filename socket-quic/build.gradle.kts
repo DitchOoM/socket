@@ -9180,7 +9180,9 @@ val generateQuicHarnessConfig =
                     append("     * compile input, so a checkout elsewhere (another runner, another OS) could not reuse the build cache.\n")
                     append("     */\n")
                     append("    val caCertPem: String? get() =\n")
-                    append("        (0..4).firstNotNullOfOrNull { up -> readHarnessCaCertPem(\"../\".repeat(up) + \"test-harness/tls/certs/ca.crt\") }\n")
+                    append("        (0..4).firstNotNullOfOrNull { up ->\n")
+                    append("            readHarnessCaCertPem(\"../\".repeat(up) + \"test-harness/tls/certs/ca.crt\")\n")
+                    append("        }\n")
                     append("}\n")
                 },
             )
