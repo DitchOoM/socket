@@ -50,7 +50,19 @@ internal class PastEndWriter(
     override fun position(): Int = at
 
     override fun position(newPosition: Int) {
+        zeroUpTo(newPosition)
         at = newPosition
+    }
+
+    /**
+     * A write may start past everything written, leaving a gap the encoder never wrote; [into] is memory a datagram
+     * before this one (or another connection's, from a shared pool) filled, so the gap is zeroed as it opens.
+     */
+    private fun zeroUpTo(index: Int) {
+        if (index <= reach) return
+        // Past the room nothing is kept, so there is nothing to zero.
+        for (gap in reach until minOf(index, room)) into[start + gap] = 0
+        reach = index
     }
 
     /** A gibibyte past the room: an encoder never meets it, and what it writes past the room is only counted. */
@@ -120,6 +132,7 @@ internal class PastEndWriter(
         index: Int,
         byte: Byte,
     ): WriteBuffer {
+        zeroUpTo(index)
         if (index + 1 > reach) reach = index + 1
         if (index < room) into[start + index] = byte
         return this
