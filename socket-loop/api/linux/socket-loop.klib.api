@@ -60,6 +60,14 @@ abstract fun interface com.ditchoom.socket.loop/DeadlineFired { // com.ditchoom.
     abstract fun fired(kotlin/Long) // com.ditchoom.socket.loop/DeadlineFired.fired|fired(kotlin.Long){}[0]
 }
 
+abstract fun interface com.ditchoom.socket.loop/LoopClock { // com.ditchoom.socket.loop/LoopClock|null[0]
+    abstract fun nanos(): kotlin/Long // com.ditchoom.socket.loop/LoopClock.nanos|nanos(){}[0]
+
+    final object System : com.ditchoom.socket.loop/LoopClock { // com.ditchoom.socket.loop/LoopClock.System|null[0]
+        final fun nanos(): kotlin/Long // com.ditchoom.socket.loop/LoopClock.System.nanos|nanos(){}[0]
+    }
+}
+
 abstract fun interface com.ditchoom.socket.loop/WakeCounter { // com.ditchoom.socket.loop/WakeCounter|null[0]
     abstract fun woke() // com.ditchoom.socket.loop/WakeCounter.woke|woke(){}[0]
 }
@@ -67,6 +75,11 @@ abstract fun interface com.ditchoom.socket.loop/WakeCounter { // com.ditchoom.so
 abstract interface <#A: com.ditchoom.socket.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.socket.loop/PortWork { // com.ditchoom.socket.loop/PortWork|null[0]
     abstract fun gone(#A, #B) // com.ditchoom.socket.loop/PortWork.gone|gone(1:0;1:1){}[0]
     abstract fun run(#A, com.ditchoom.socket.loop/LoopPort<#A, #B>) // com.ditchoom.socket.loop/PortWork.run|run(1:0;com.ditchoom.socket.loop.LoopPort<1:0,1:1>){}[0]
+}
+
+abstract interface com.ditchoom.socket.loop/ChannelSeat { // com.ditchoom.socket.loop/ChannelSeat|null[0]
+    abstract fun loopStopped(com.ditchoom.socket.loop/LoopStopped) // com.ditchoom.socket.loop/ChannelSeat.loopStopped|loopStopped(com.ditchoom.socket.loop.LoopStopped){}[0]
+    abstract fun ready(kotlin/Int) // com.ditchoom.socket.loop/ChannelSeat.ready|ready(kotlin.Int){}[0]
 }
 
 abstract interface com.ditchoom.socket.loop/Poller { // com.ditchoom.socket.loop/Poller|null[0]
@@ -141,6 +154,14 @@ abstract class com.ditchoom.socket.loop/DeadlineNode : com.ditchoom.socket.loop/
     open fun release() // com.ditchoom.socket.loop/DeadlineNode.release|release(){}[0]
 }
 
+abstract class com.ditchoom.socket.loop/LoopTask : com.ditchoom.socket.loop/InboxItem<com.ditchoom.socket.loop/LoopTask> { // com.ditchoom.socket.loop/LoopTask|null[0]
+    constructor <init>() // com.ditchoom.socket.loop/LoopTask.<init>|<init>(){}[0]
+
+    abstract fun gone(com.ditchoom.socket.loop/LoopStopped) // com.ditchoom.socket.loop/LoopTask.gone|gone(com.ditchoom.socket.loop.LoopStopped){}[0]
+    abstract fun run(com.ditchoom.socket.loop/ChannelLoop) // com.ditchoom.socket.loop/LoopTask.run|run(com.ditchoom.socket.loop.ChannelLoop){}[0]
+    final fun self(): com.ditchoom.socket.loop/LoopTask // com.ditchoom.socket.loop/LoopTask.self|self(){}[0]
+}
+
 abstract class com.ditchoom.socket.loop/StateCell { // com.ditchoom.socket.loop/StateCell|null[0]
     constructor <init>() // com.ditchoom.socket.loop/StateCell.<init>|<init>(){}[0]
 
@@ -185,6 +206,47 @@ final class <#A: out kotlin/Any?> com.ditchoom.socket.loop/Shut : com.ditchoom.s
 
     final val end // com.ditchoom.socket.loop/Shut.end|{}end[0]
         final fun <get-end>(): #A // com.ditchoom.socket.loop/Shut.end.<get-end>|<get-end>(){}[0]
+}
+
+final class com.ditchoom.socket.loop/ChannelLoop : kotlinx.coroutines/Runnable { // com.ditchoom.socket.loop/ChannelLoop|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.socket.loop/ChannelLoop.<init>|<init>(kotlin.String){}[0]
+
+    final val clock // com.ditchoom.socket.loop/ChannelLoop.clock|{}clock[0]
+        final fun <get-clock>(): com.ditchoom.socket.loop/LoopClock // com.ditchoom.socket.loop/ChannelLoop.clock.<get-clock>|<get-clock>(){}[0]
+    final val isRunning // com.ditchoom.socket.loop/ChannelLoop.isRunning|{}isRunning[0]
+        final fun <get-isRunning>(): kotlin/Boolean // com.ditchoom.socket.loop/ChannelLoop.isRunning.<get-isRunning>|<get-isRunning>(){}[0]
+    final val name // com.ditchoom.socket.loop/ChannelLoop.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.socket.loop/ChannelLoop.name.<get-name>|<get-name>(){}[0]
+    final val onLoop // com.ditchoom.socket.loop/ChannelLoop.onLoop|{}onLoop[0]
+        final fun <get-onLoop>(): kotlin/Boolean // com.ditchoom.socket.loop/ChannelLoop.onLoop.<get-onLoop>|<get-onLoop>(){}[0]
+    final val port // com.ditchoom.socket.loop/ChannelLoop.port|{}port[0]
+        final fun <get-port>(): com.ditchoom.socket.loop/LoopPort<com.ditchoom.socket.loop/LoopTask, com.ditchoom.socket.loop/LoopStopped> // com.ditchoom.socket.loop/ChannelLoop.port.<get-port>|<get-port>(){}[0]
+    final val wakes // com.ditchoom.socket.loop/ChannelLoop.wakes|{}wakes[0]
+        final fun <get-wakes>(): kotlin/Long // com.ditchoom.socket.loop/ChannelLoop.wakes.<get-wakes>|<get-wakes>(){}[0]
+
+    final fun attach(com.ditchoom.socket.loop/SocketRef, kotlin/Int, com.ditchoom.socket.loop/ChannelSeat): com.ditchoom.socket.loop/SeatKey // com.ditchoom.socket.loop/ChannelLoop.attach|attach(com.ditchoom.socket.loop.SocketRef;kotlin.Int;com.ditchoom.socket.loop.ChannelSeat){}[0]
+    final fun detach(com.ditchoom.socket.loop/SeatKey) // com.ditchoom.socket.loop/ChannelLoop.detach|detach(com.ditchoom.socket.loop.SeatKey){}[0]
+    final fun lateness(): com.ditchoom.socket.loop/LoopLateness // com.ditchoom.socket.loop/ChannelLoop.lateness|lateness(){}[0]
+    final fun now(): com.ditchoom.socket.loop/Nanos // com.ditchoom.socket.loop/ChannelLoop.now|now(){}[0]
+    final fun run() // com.ditchoom.socket.loop/ChannelLoop.run|run(){}[0]
+    final fun start() // com.ditchoom.socket.loop/ChannelLoop.start|start(){}[0]
+    final fun submit(com.ditchoom.socket.loop/LoopTask) // com.ditchoom.socket.loop/ChannelLoop.submit|submit(com.ditchoom.socket.loop.LoopTask){}[0]
+}
+
+final class com.ditchoom.socket.loop/ChannelLoopGroup { // com.ditchoom.socket.loop/ChannelLoopGroup|null[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.socket.loop/ChannelLoopGroup.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val size // com.ditchoom.socket.loop/ChannelLoopGroup.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // com.ditchoom.socket.loop/ChannelLoopGroup.size.<get-size>|<get-size>(){}[0]
+
+    final fun next(): com.ditchoom.socket.loop/ChannelLoop // com.ditchoom.socket.loop/ChannelLoopGroup.next|next(){}[0]
+
+    final object Companion { // com.ditchoom.socket.loop/ChannelLoopGroup.Companion|null[0]
+        final val shared // com.ditchoom.socket.loop/ChannelLoopGroup.Companion.shared|{}shared[0]
+            final fun <get-shared>(): com.ditchoom.socket.loop/ChannelLoopGroup // com.ditchoom.socket.loop/ChannelLoopGroup.Companion.shared.<get-shared>|<get-shared>(){}[0]
+
+        final fun defaultSize(): kotlin/Int // com.ditchoom.socket.loop/ChannelLoopGroup.Companion.defaultSize|defaultSize(){}[0]
+    }
 }
 
 final class com.ditchoom.socket.loop/DeadlineQueue { // com.ditchoom.socket.loop/DeadlineQueue|null[0]
@@ -237,6 +299,22 @@ final class com.ditchoom.socket.loop/LoopLateness { // com.ditchoom.socket.loop/
         final fun <get-worst>(): kotlin.time/Duration // com.ditchoom.socket.loop/LoopLateness.worst.<get-worst>|<get-worst>(){}[0]
 }
 
+final class com.ditchoom.socket.loop/LoopStopped { // com.ditchoom.socket.loop/LoopStopped|null[0]
+    constructor <init>(kotlin/Throwable) // com.ditchoom.socket.loop/LoopStopped.<init>|<init>(kotlin.Throwable){}[0]
+
+    final val cause // com.ditchoom.socket.loop/LoopStopped.cause|{}cause[0]
+        final fun <get-cause>(): kotlin/Throwable // com.ditchoom.socket.loop/LoopStopped.cause.<get-cause>|<get-cause>(){}[0]
+}
+
+final class com.ditchoom.socket.loop/LoopThread { // com.ditchoom.socket.loop/LoopThread|null[0]
+    constructor <init>(kotlin/String, kotlinx.coroutines/Runnable) // com.ditchoom.socket.loop/LoopThread.<init>|<init>(kotlin.String;kotlinx.coroutines.Runnable){}[0]
+
+    final val isCurrent // com.ditchoom.socket.loop/LoopThread.isCurrent|{}isCurrent[0]
+        final fun <get-isCurrent>(): kotlin/Boolean // com.ditchoom.socket.loop/LoopThread.isCurrent.<get-isCurrent>|<get-isCurrent>(){}[0]
+
+    final fun start() // com.ditchoom.socket.loop/LoopThread.start|start(){}[0]
+}
+
 final class com.ditchoom.socket.loop/ReadyTokens { // com.ditchoom.socket.loop/ReadyTokens|null[0]
     constructor <init>(kotlin/Int) // com.ditchoom.socket.loop/ReadyTokens.<init>|<init>(kotlin.Int){}[0]
 
@@ -269,6 +347,30 @@ final class com.ditchoom.socket.loop/Rearmables { // com.ditchoom.socket.loop/Re
     final fun hasInbox(): kotlin/Boolean // com.ditchoom.socket.loop/Rearmables.hasInbox|hasInbox(){}[0]
     final fun make(com.ditchoom.socket.loop/DeadlineFired): com.ditchoom.socket.loop/Rearmable // com.ditchoom.socket.loop/Rearmables.make|make(com.ditchoom.socket.loop.DeadlineFired){}[0]
     final fun nextDue(): com.ditchoom.socket.loop/NextDue // com.ditchoom.socket.loop/Rearmables.nextDue|nextDue(){}[0]
+}
+
+final class com.ditchoom.socket.loop/SeatKey { // com.ditchoom.socket.loop/SeatKey|null[0]
+    constructor <init>() // com.ditchoom.socket.loop/SeatKey.<init>|<init>(){}[0]
+
+    final val isValid // com.ditchoom.socket.loop/SeatKey.isValid|{}isValid[0]
+        final fun <get-isValid>(): kotlin/Boolean // com.ditchoom.socket.loop/SeatKey.isValid.<get-isValid>|<get-isValid>(){}[0]
+
+    final var interest // com.ditchoom.socket.loop/SeatKey.interest|{}interest[0]
+        final fun <get-interest>(): kotlin/Int // com.ditchoom.socket.loop/SeatKey.interest.<get-interest>|<get-interest>(){}[0]
+        final fun <set-interest>(kotlin/Int) // com.ditchoom.socket.loop/SeatKey.interest.<set-interest>|<set-interest>(kotlin.Int){}[0]
+}
+
+final class com.ditchoom.socket.loop/SeatPoller : com.ditchoom.socket.loop/Poller { // com.ditchoom.socket.loop/SeatPoller|null[0]
+    constructor <init>() // com.ditchoom.socket.loop/SeatPoller.<init>|<init>(){}[0]
+
+    final fun add(com.ditchoom.socket.loop/SocketRef, kotlin/Int) // com.ditchoom.socket.loop/SeatPoller.add|add(com.ditchoom.socket.loop.SocketRef;kotlin.Int){}[0]
+    final fun await(com.ditchoom.socket.loop/NextDue, com.ditchoom.socket.loop/ReadyTokens, com.ditchoom.socket.loop/Nanos): com.ditchoom.socket.loop/WakeCause // com.ditchoom.socket.loop/SeatPoller.await|await(com.ditchoom.socket.loop.NextDue;com.ditchoom.socket.loop.ReadyTokens;com.ditchoom.socket.loop.Nanos){}[0]
+    final fun close() // com.ditchoom.socket.loop/SeatPoller.close|close(){}[0]
+    final fun interest(kotlin/Int, com.ditchoom.socket.loop/WriteInterest) // com.ditchoom.socket.loop/SeatPoller.interest|interest(kotlin.Int;com.ditchoom.socket.loop.WriteInterest){}[0]
+    final fun remove(kotlin/Int) // com.ditchoom.socket.loop/SeatPoller.remove|remove(kotlin.Int){}[0]
+    final fun seat(com.ditchoom.socket.loop/SocketRef, kotlin/Int, kotlin/Int): com.ditchoom.socket.loop/SeatKey // com.ditchoom.socket.loop/SeatPoller.seat|seat(com.ditchoom.socket.loop.SocketRef;kotlin.Int;kotlin.Int){}[0]
+    final fun unseat(com.ditchoom.socket.loop/SeatKey): kotlin/Int // com.ditchoom.socket.loop/SeatPoller.unseat|unseat(com.ditchoom.socket.loop.SeatKey){}[0]
+    final fun wake() // com.ditchoom.socket.loop/SeatPoller.wake|wake(){}[0]
 }
 
 final class com.ditchoom.socket.loop/SocketRef { // com.ditchoom.socket.loop/SocketRef|null[0]
@@ -351,9 +453,24 @@ final value class com.ditchoom.socket.loop/Wanted { // com.ditchoom.socket.loop/
     }
 }
 
+final object com.ditchoom.socket.loop/Ops { // com.ditchoom.socket.loop/Ops|null[0]
+    final const val ACCEPT // com.ditchoom.socket.loop/Ops.ACCEPT|{}ACCEPT[0]
+        final fun <get-ACCEPT>(): kotlin/Int // com.ditchoom.socket.loop/Ops.ACCEPT.<get-ACCEPT>|<get-ACCEPT>(){}[0]
+    final const val CONNECT // com.ditchoom.socket.loop/Ops.CONNECT|{}CONNECT[0]
+        final fun <get-CONNECT>(): kotlin/Int // com.ditchoom.socket.loop/Ops.CONNECT.<get-CONNECT>|<get-CONNECT>(){}[0]
+    final const val READ // com.ditchoom.socket.loop/Ops.READ|{}READ[0]
+        final fun <get-READ>(): kotlin/Int // com.ditchoom.socket.loop/Ops.READ.<get-READ>|<get-READ>(){}[0]
+    final const val WRITE // com.ditchoom.socket.loop/Ops.WRITE|{}WRITE[0]
+        final fun <get-WRITE>(): kotlin/Int // com.ditchoom.socket.loop/Ops.WRITE.<get-WRITE>|<get-WRITE>(){}[0]
+}
+
 final fun (com.ditchoom.socket.loop/Nanos).com.ditchoom.socket.loop/since(com.ditchoom.socket.loop/Nanos): com.ditchoom.socket.loop/Span // com.ditchoom.socket.loop/since|since@com.ditchoom.socket.loop.Nanos(com.ditchoom.socket.loop.Nanos){}[0]
 final fun (com.ditchoom.socket.loop/SocketRef).com.ditchoom.socket.loop/pollHandle(): com.ditchoom.socket.loop/PollHandle // com.ditchoom.socket.loop/pollHandle|pollHandle@com.ditchoom.socket.loop.SocketRef(){}[0]
 final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.socket.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.socket.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
+final fun com.ditchoom.socket.loop/hostProcessors(): kotlin/Int // com.ditchoom.socket.loop/hostProcessors|hostProcessors(){}[0]
+final fun com.ditchoom.socket.loop/hostSetting(kotlin/String): kotlin/String? // com.ditchoom.socket.loop/hostSetting|hostSetting(kotlin.String){}[0]
+final fun com.ditchoom.socket.loop/monotonicNanos(): kotlin/Long // com.ditchoom.socket.loop/monotonicNanos|monotonicNanos(){}[0]
+final fun com.ditchoom.socket.loop/newSeatPoller(): com.ditchoom.socket.loop/SeatPoller // com.ditchoom.socket.loop/newSeatPoller|newSeatPoller(){}[0]
 final fun com.ditchoom.socket.loop/notPolledRef(): com.ditchoom.socket.loop/SocketRef // com.ditchoom.socket.loop/notPolledRef|notPolledRef(){}[0]
 final fun com.ditchoom.socket.loop/reportOnThisThread(kotlin/Throwable) // com.ditchoom.socket.loop/reportOnThisThread|reportOnThisThread(kotlin.Throwable){}[0]
 final inline fun com.ditchoom.socket.loop/runGuarded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.socket.loop/runGuarded|runGuarded(kotlin.Function0<kotlin.Unit>){}[0]
