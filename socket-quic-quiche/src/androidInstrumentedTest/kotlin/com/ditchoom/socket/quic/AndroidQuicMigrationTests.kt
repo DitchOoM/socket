@@ -164,7 +164,7 @@ class AndroidQuicMigrationTests {
             out.resetForRead()
             assertEquals<StreamWrite>(
                 StreamWrite.Written,
-                send.write(out, policy = WritePolicy.Bounded(5.seconds)),
+                send.seam.write(out, policy = WritePolicy.Bounded(5.seconds)),
                 "'$payload' was not written",
             )
         } finally {

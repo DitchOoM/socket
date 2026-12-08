@@ -1,10 +1,14 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.socket.benchmark.android
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -18,14 +22,15 @@ import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.read
+import com.ditchoom.socket.readEach
+import com.ditchoom.socket.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,7 +131,7 @@ internal fun assertJniBackend() {
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = ReadPolicy.Bounded(10.minutes)
     when (incoming) {
-        is QuicReceiveStream -> incoming.readEach { }
+        is QuicReceiveStream -> incoming.readEach { it.skip() }
         is QuicStream -> {
             var echo = false
             var first = true
@@ -135,9 +140,10 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                     incoming.receive.read(policy) { chunk ->
                         if (first) {
                             first = false
-                            echo = chunk.remaining() > 0 && chunk[chunk.position()] == ECHO_MARKER
+                            echo = chunk[0] == ECHO_MARKER
                         }
-                        if (echo) incoming.send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) incoming.send.send(chunk.unguarded(), WritePolicy.Bounded(IO_TIMEOUT))
+                        chunk.skip()
                     }
                 if (read.fold({ false }, { true })) break
             }
@@ -149,18 +155,23 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = send(buffer, WritePolicy.Bounded(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) =
-    write(buffer, SendEnd.Finish, WritePolicy.Bounded(IO_TIMEOUT))
+    send(buffer, SendEnd.Finish, WritePolicy.Bounded(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     var got = 0
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (got < expected) {
-        read(policy) { got += it.remaining() }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
+        read(policy) {
+            got +=
+                it.remaining.also { _ ->
+                    it.skip()
+                }
+        }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
     return got
 }
@@ -170,7 +181,7 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (true) {
-        val read = read(policy) { got += it.remaining() }
-        read.fold({ }, { end -> if (end == ScopedRead.End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
+        val read = read(policy) { got += it.remaining.also { _ -> it.skip() } }
+        read.fold({ }, { end -> if (end == End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }

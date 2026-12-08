@@ -4,14 +4,16 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.send
+import com.ditchoom.socket.read
+import com.ditchoom.socket.send
 import kotlinx.coroutines.runBlocking
 import org.openjdk.jmh.annotations.Benchmark
 import org.openjdk.jmh.annotations.BenchmarkMode
@@ -172,19 +174,23 @@ open class QuicBulkThroughput {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
-    write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: com.ditchoom.buffer.ReadBuffer) = send(buffer, WritePolicy.Bounded(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
 internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: com.ditchoom.buffer.ReadBuffer) =
-    write(buffer, SendEnd.Finish, WritePolicy.Bounded(IO_TIMEOUT))
+    send(buffer, SendEnd.Finish, WritePolicy.Bounded(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     var got = 0
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (got < expected) {
-        seam.read(policy) { got += it.remaining() }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
+        read(policy) {
+            got +=
+                it.remaining.also { _ ->
+                    it.skip()
+                }
+        }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
     return got
 }
@@ -194,8 +200,8 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (true) {
-        val read = seam.read(policy) { got += it.remaining() }
-        read.fold({ }, { end -> if (end == ScopedRead.End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
+        val read = read(policy) { got += it.remaining.also { _ -> it.skip() } }
+        read.fold({ }, { end -> if (end == End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }
 

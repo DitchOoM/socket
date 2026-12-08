@@ -51,10 +51,10 @@ dependencies {
 // Client — handshake completes before the block runs; connection closes on block exit.
 connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
     connection.openStream { stream ->
-        stream.send.write(buf, SendEnd.Finish)          // read in place, never moved; you keep `buf` and free it
-        // Scoped read: your block gets the bytes, the buffer is released on every exit path.
-        stream.receive.read { it.readString(it.remaining(), Charset.UTF8) }
-            .fold({ response -> response }, { noData -> "no response: $noData" })
+        stream.send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
+        // Your block is lent the bytes; those it leaves unread are the next read's.
+        stream.receive.read { it.readString() }
+            .fold({ response -> response }, { why -> "no response: $why" })
     }
 }.fold({ opened -> /* the block's value */ }, { notConnected -> /* Refused or Failed, typed */ })
 
@@ -70,9 +70,9 @@ serveQuic(QuicTlsConfig(certChainPath, privKeyPath), quicOptions, port = 4433) {
 
 Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.Platform.NoQuic`.
 
-Each `QuicStream` has independent send/receive sides: `send.write()` / `receive.read { … }` for bytes, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
+Each `QuicStream` has independent send/receive sides: `send.send(…)` / `receive.read { … }` for bytes and `receive.receive(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
-Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`write` copies out of your buffer and takes no ownership** (you still own and free what you wrote), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers a `ScopedRead`: your block's value, or why there was no data (`PeerFinished`, `PeerReset`, `ConnectionEnded`, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
+Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`send` copies out of your buffer and takes no ownership** (you still own and free what you sent), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers an `Outcome`: your block's value, or the `Failure` why it did not run (`End.PeerFinished`, `End.PeerReset`, how the connection ended, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
 
 Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferFactory.network()` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection reclaims streams on exit, but buffers are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
 

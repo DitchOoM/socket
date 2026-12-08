@@ -174,7 +174,9 @@ internal class WebTransportSessionStreams(
         }
         val opened = session.table.link.openRawSendStream()
         return opened.fold(
-            { quic -> started(RawStream.SendOnly(quic)) { WebTransportSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) } },
+            { quic ->
+                started(RawStream.SendOnly(quic)) { WebTransportSendStream(quic.seam, it, owed(WebTransportWire.WT_UNI_STREAM_TYPE)) }
+            },
             { notOpened(it) },
         )
     }

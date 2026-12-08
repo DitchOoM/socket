@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
@@ -149,7 +148,7 @@ class RemoteQuicLoad {
                                 try {
                                     connection
                                         .openStream { (send, receive) ->
-                                            send.write(req, policy = WritePolicy.Bounded(timeoutS.seconds))
+                                            send.writeBounded(req)
                                             receive.readExactly(64)
                                         }.getOrElse { error("no stream was opened: $it") }
                                 } finally {

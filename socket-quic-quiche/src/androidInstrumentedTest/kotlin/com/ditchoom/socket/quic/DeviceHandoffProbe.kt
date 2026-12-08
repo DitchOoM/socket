@@ -1,3 +1,5 @@
+@file:OptIn(InternalQuicApi::class)
+
 package com.ditchoom.socket.quic
 
 import android.app.AlarmManager
@@ -29,6 +31,7 @@ import com.ditchoom.socket.CellularStandby
 import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.installAndroidApplicationContext
+import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.trace.QlogBudget
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogDirectory
@@ -76,6 +79,16 @@ import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicReferenceArray
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -87,16 +100,6 @@ import kotlinx.coroutines.launch
 import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.atomic.AtomicReferenceArray
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * SCRATCH — a hand-driven on-device probe, not part of the automated suite.
@@ -1123,7 +1126,7 @@ private class QuicEchoStream(
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
             // bounded write says how far it got when the deadline wins.
-            return when (val written = stream.send.write(out, policy = WritePolicy.Bounded(deadline))) {
+            return when (val written = stream.send.seam.write(out, policy = WritePolicy.Bounded(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is Gone.DeadlinePassed ->
                     if (written.bytesTaken ==
@@ -1149,6 +1152,7 @@ private class QuicEchoStream(
     // owed and is judged when it arrives.
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
+            .seam
             .read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
             .fold(
                 { StreamReply.Echoed(it) },

@@ -1,24 +1,24 @@
-@file:OptIn(ExperimentalForeignApi::class, DelicateCoroutinesApi::class, ExperimentalStdlibApi::class)
+@file:OptIn(InternalQuicApi::class, ExperimentalForeignApi::class, DelicateCoroutinesApi::class, ExperimentalStdlibApi::class)
 
 package com.ditchoom.socket.quic.probe
 
-import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.Gone
-import com.ditchoom.socket.quic.NotNow
-import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.shared
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
@@ -38,6 +38,7 @@ import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
+import com.ditchoom.socket.shared
 import com.ditchoom.socket.testkit.echo.DeviceSignals
 import com.ditchoom.socket.testkit.echo.EchoFailure
 import com.ditchoom.socket.testkit.echo.EchoLivenessTotals
@@ -73,6 +74,16 @@ import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
+import kotlin.concurrent.AtomicArray
+import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -110,16 +121,6 @@ import platform.darwin.task_info
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fputs
-import kotlin.concurrent.AtomicArray
-import kotlin.concurrent.AtomicInt
-import kotlin.concurrent.AtomicLong
-import kotlin.concurrent.AtomicReference
-import kotlin.concurrent.Volatile
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.
@@ -1004,7 +1005,7 @@ private class QuicEchoStream(
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
             // bounded write says how far it got when the deadline wins.
-            return when (val written = stream.send.write(out, policy = WritePolicy.Bounded(deadline))) {
+            return when (val written = stream.send.seam.write(out, policy = WritePolicy.Bounded(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is Gone.DeadlinePassed ->
                     if (written.bytesTaken == 0L) EchoWrite.TimedOut else EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
@@ -1024,6 +1025,7 @@ private class QuicEchoStream(
     // owed and is judged when it arrives.
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
+            .seam
             .read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
             .fold(
                 { StreamReply.Echoed(it) },
