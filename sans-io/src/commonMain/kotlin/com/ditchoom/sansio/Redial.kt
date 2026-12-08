@@ -14,6 +14,9 @@ public class Redial internal constructor() {
     private val heard = AtomicReference<Heard>(Heard.Nothing)
     private val sleeper = AtomicReference<LaneWake>(Deaf)
 
+    /** The transport's own, kept from one [Transport.idle] of this session to its next; the session never reads it. */
+    public var note: Any = Unit
+
     /** The network can route off its link, or its identity changed: dial now (paced by the session), and count ends in a row afresh. */
     public fun dialNow() {
         heard.store(Heard.DialNow)

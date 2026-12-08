@@ -41,18 +41,16 @@ internal class NetworkRedial(
         object Deaf : Slot
     }
 
-    /** What the last wait saw when it ended: the next one compares with it, so a change during a dial is not lost. */
-    private sealed interface Seen {
-        object Nothing : Seen
-
-        class Network(
-            val id: NetworkId,
-            val routable: Boolean,
-        ) : Seen
-    }
+    /**
+     * What a session's last wait saw when it ended, its [Redial.note]: the next one compares with it, so a change during a
+     * dial is not lost. Each session's own, so that every one that waits on this transport hears a change.
+     */
+    private class Seen(
+        val id: NetworkId,
+        val routable: Boolean,
+    )
 
     private val slot = AtomicReference<Slot>(Slot.Unasked)
-    private val last = AtomicReference<Seen>(Seen.Nothing)
 
     /** Waits until [until] on [clock], or until [redial] rings; tells [redial] what the network does meanwhile. */
     suspend fun idle(
@@ -109,14 +107,14 @@ internal class NetworkRedial(
         if (state == NetworkState.Unknown) return
         val id = state.networkId
         val routable = state.canRouteOffLink
-        val before = last.load()
-        last.store(Seen.Network(id, routable))
+        val before = redial.note
+        redial.note = Seen(id, routable)
         if (!routable) {
             redial.offline()
             return
         }
         // Worth trying: the route came back since the baseline, or the network is another one.
-        if (before is Seen.Network && (!before.routable || before.id != id)) redial.dialNow()
+        if (before is Seen && (!before.routable || before.id != id)) redial.dialNow()
     }
 
     /** Returns at [until], or at once when [redial] rang before or while sleeping. */

@@ -383,6 +383,10 @@ final class com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|nul
 }
 
 final class com.ditchoom.sansio/Redial { // com.ditchoom.sansio/Redial|null[0]
+    final var note // com.ditchoom.sansio/Redial.note|{}note[0]
+        final fun <get-note>(): kotlin/Any // com.ditchoom.sansio/Redial.note.<get-note>|<get-note>(){}[0]
+        final fun <set-note>(kotlin/Any) // com.ditchoom.sansio/Redial.note.<set-note>|<set-note>(kotlin.Any){}[0]
+
     final fun arm(com.ditchoom.sansio/LaneWake): kotlin/Boolean // com.ditchoom.sansio/Redial.arm|arm(com.ditchoom.sansio.LaneWake){}[0]
     final fun dialNow() // com.ditchoom.sansio/Redial.dialNow|dialNow(){}[0]
     final fun disarm() // com.ditchoom.sansio/Redial.disarm|disarm(){}[0]

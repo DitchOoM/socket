@@ -418,7 +418,9 @@ public final class com/ditchoom/sansio/Redial {
 	public final fun arm (Lcom/ditchoom/sansio/LaneWake;)Z
 	public final fun dialNow ()V
 	public final fun disarm ()V
+	public final fun getNote ()Ljava/lang/Object;
 	public final fun offline ()V
+	public final fun setNote (Ljava/lang/Object;)V
 }
 
 public final class com/ditchoom/sansio/RungName {

@@ -180,6 +180,19 @@ class NetworkRedialTests {
         }
 
     @Test
+    fun everySessionThatWaitsOnOneTransportHearsTheChange() =
+        runTest {
+            val monitor = ScriptedNetworkMonitor(script { after(5.seconds) { state(onCellular) } })
+            monitor.playIn(backgroundScope)
+            val transport = Failing(TestClock(testScheduler), NetworkRedial { monitor })
+            val slow = Reconnect.with { _, _, now -> ReconnectDecision.retryAt(Nanos(now.raw + 30_000_000_000L)) }
+            repeat(3) { backgroundScope.launch { Session(Quiet, Limits.Default, slow).runOn(transport) } }
+            advanceTimeBy(20.seconds)
+            runCurrent()
+            assertEquals(listOf(0L, 0L, 0L, 5_000L, 5_000L, 5_000L), transport.dialsAt)
+        }
+
+    @Test
     fun fiftyFlapsInFiveSecondsAreAtMostOneHintedDialASecond() =
         runTest {
             val t =
