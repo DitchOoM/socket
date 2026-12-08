@@ -489,4 +489,5 @@ final fun com.ditchoom.socket.loop/monotonicNanos(): kotlin/Long // com.ditchoom
 final fun com.ditchoom.socket.loop/newSeatPoller(): com.ditchoom.socket.loop/SeatPoller // com.ditchoom.socket.loop/newSeatPoller|newSeatPoller(){}[0]
 final fun com.ditchoom.socket.loop/notPolledRef(): com.ditchoom.socket.loop/SocketRef // com.ditchoom.socket.loop/notPolledRef|notPolledRef(){}[0]
 final fun com.ditchoom.socket.loop/reportOnThisThread(kotlin/Throwable) // com.ditchoom.socket.loop/reportOnThisThread|reportOnThisThread(kotlin.Throwable){}[0]
+final fun com.ditchoom.socket.loop/socketRefOf(kotlin/Function0<com.ditchoom.socket.loop/PollHandle>): com.ditchoom.socket.loop/SocketRef // com.ditchoom.socket.loop/socketRefOf|socketRefOf(kotlin.Function0<com.ditchoom.socket.loop.PollHandle>){}[0]
 final inline fun com.ditchoom.socket.loop/runGuarded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.socket.loop/runGuarded|runGuarded(kotlin.Function0<kotlin.Unit>){}[0]
