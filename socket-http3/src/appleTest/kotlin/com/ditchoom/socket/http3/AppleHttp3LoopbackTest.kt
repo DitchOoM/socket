@@ -16,7 +16,7 @@ import com.ditchoom.socket.testkit.skip.recordSkip
  * Apple subclass of [Http3LoopbackTestSuite] — a comprehensive HTTP/3 exercise on the Apple **quiche**
  * backend (plain GET/POST, dynamic QPACK, server push, the full WebTransport stream matrix,
  * close/drain/reset, and middleware), over the same Cloudflare-quiche QUIC engine JVM/Android/Linux use,
- * provided transitively through socket-quic-default → :socket-quic-quiche.
+ * provided transitively through :socket-quic.
  *
  * Like Linux's [LinuxHttp3LoopbackTest] it probes the cert/key on the filesystem and configures the
  * quiche server with loose PEM cert+key.

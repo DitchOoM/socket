@@ -108,7 +108,7 @@ jobs:
       - name: Build the endpoint jar and image
         run: |
           set -euo pipefail
-          ./gradlew :socket-quic-quiche:quicInteropJar -PlinuxTargets=false --no-configuration-cache
+          ./gradlew :socket-quic:quicInteropJar -PlinuxTargets=false --no-configuration-cache
           docker build -t "$IMAGE" test-harness/quic-interop
           docker save "$IMAGE" | zstd -T0 -3 -o /tmp/quic-interop-image.tar.zst
       - uses: actions/upload-artifact@v7

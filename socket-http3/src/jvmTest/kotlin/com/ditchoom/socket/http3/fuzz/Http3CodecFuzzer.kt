@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Coverage-guided **Jazzer** fuzz target over the hand-rolled HTTP/3 + QPACK *decoder* — the module's
  * real risk surface (RFC 9114 / RFC 9204), as opposed to quiche's interop-proven transport. Unlike the
- * native `quiche_header_info` fuzzer in `:socket-quic-quiche`, the code under test here is **pure
+ * native `quiche_header_info` fuzzer in `:socket-quic`, the code under test here is **pure
  * Kotlin**, so libFuzzer (which Jazzer wraps) gets genuine edge coverage of the parser via Jazzer's JVM
  * instrumentation — this is a true coverage-guided fuzzer, not just a crash harness.
  *

@@ -34,10 +34,14 @@ import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.ScopedReads
 import com.ditchoom.socket.sansio.MonotonicClock
 import com.ditchoom.socket.sansio.pumpSession
+import com.ditchoom.socket.testkit.flight.recordedTest
+import com.ditchoom.socket.testkit.testTimeScale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -53,7 +57,7 @@ import kotlin.time.Duration.Companion.seconds
 class QuicStreamTransportTests {
     @Test
     fun bytesBothWaysThenFinBothWaysEndsPeerFinished() =
-        runQuicTest {
+        transportTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "hello")
             stream.arrive("wor")
@@ -69,7 +73,7 @@ class QuicStreamTransportTests {
 
     @Test
     fun thePeersResetEndsTheLinkWithItsCode() =
-        runQuicTest {
+        transportTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "")
             stream.arrive(ScopedRead.End.PeerReset(QuicAppErrorCode(0x33)))
@@ -81,7 +85,7 @@ class QuicStreamTransportTests {
 
     @Test
     fun anAbortResetsAndStopsTheStreamWithTheMachinesCode() =
-        runQuicTest {
+        transportTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "")
             stream.arrive("!abort")
@@ -94,7 +98,7 @@ class QuicStreamTransportTests {
 
     @Test
     fun wantStopSendsStopSendingAndTheLinkEndsWhenWeFinish() =
-        runQuicTest {
+        transportTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "")
             stream.arrive("a!stop")
@@ -106,7 +110,7 @@ class QuicStreamTransportTests {
 
     @Test
     fun aConnectionThePeerClosedEndsInQuicsCodesWithItsReason() =
-        runQuicTest {
+        transportTest {
             val stream = ScriptedStream()
             val run = start(stream, say = "")
             stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(5), "bye")))
@@ -331,5 +335,13 @@ internal class ScriptedStream : QuicStream {
 
     private companion object {
         val STOP = Any()
+    }
+}
+
+/** A test body on `Dispatchers.Default` in real time, bounded and recorded. [recordedTest]'s own budget outlasts the body's. */
+private fun transportTest(block: suspend CoroutineScope.() -> Unit): TestResult {
+    val deadline = 15.seconds * testTimeScale()
+    return recordedTest(timeout = deadline * 2) {
+        withContext(Dispatchers.Default) { withTimeout(deadline) { block() } }
     }
 }

@@ -1,7 +1,7 @@
 name: QUIC benchmark
 
 # Nightly QUIC performance numbers, so a regression is seen the night it lands instead of in a user's
-# app. QuicBenchmark (socket-quic-quiche jvmTest) runs an in-process loopback server and client through
+# app. QuicBenchmark (socket-quic jvmTest) runs an in-process loopback server and client through
 # four workloads: bulk throughput, 64-stream throughput, request/response latency (p50/p99) and
 # handshake rate. It runs twice: on clean loopback, and under `tc netem` (delay + loss) so loss
 # recovery and congestion control are in the measurement too.
@@ -26,9 +26,6 @@ on:
     paths:
       - 'src/**'
       - 'socket-quic/**'
-      - 'socket-quic-quiche/src/**'
-      - 'socket-quic-quiche/build.gradle.kts'
-      - 'socket-quic-default/**'
       - 'socket-http3/src/**'
       - 'socket-udp/src/**'
       - 'benchmarks/jvm/**'
@@ -90,7 +87,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Build the benchmark jar
-        run: ./gradlew :socket-quic-quiche:quicEchoJar -PlinuxTargets=false --no-configuration-cache
+        run: ./gradlew :socket-quic:quicEchoJar -PlinuxTargets=false --no-configuration-cache
 
       - name: Run on clean loopback
         env:
@@ -222,9 +219,9 @@ jobs:
             exit 0
           fi
           echo "has-bench=true" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/base/socket-quic-quiche/libs"
-          cp -a socket-quic-quiche/libs/quiche "$RUNNER_TEMP/base/socket-quic-quiche/libs/"
-          find "$RUNNER_TEMP/base/socket-quic-quiche/libs/quiche" -name '.*built-*' -exec touch {} +
+          mkdir -p "$RUNNER_TEMP/base/socket-quic/libs"
+          cp -a socket-quic/libs/quiche "$RUNNER_TEMP/base/socket-quic/libs/"
+          find "$RUNNER_TEMP/base/socket-quic/libs/quiche" -name '.*built-*' -exec touch {} +
 
       # Base, head, base, head: interleaved per backend so a neighbour that slows the runner for a few
       # minutes lands on both sides of a comparison rather than on one.

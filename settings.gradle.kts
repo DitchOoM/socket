@@ -92,9 +92,7 @@ include(":http-json")
 include(":http2")
 include(":socket-testkit")
 include(":socket-testsuite")
-include(":socket-quic-quiche")
 include(":socket-quic-sim")
-include(":socket-quic-default")
 include(":socket-http3")
 include(":socket-webtransport")
 include(":socket-udp")
@@ -161,6 +159,7 @@ if (providers.gradleProperty("socket.skipNativeMetadata").orNull == "true") {
             "compileMacosMainKotlinMetadata",
             "compileTvosMainKotlinMetadata",
             "compileWatchosMainKotlinMetadata",
+            "compileQuicheNativeMainKotlinMetadata",
             "compileQuicheAppleMainKotlinMetadata",
             "compileUnsupportedAppleMainKotlinMetadata",
             "commonizeCInterop",

@@ -177,22 +177,22 @@ good='jobs:
         id: r
         uses: actions/cache/restore@v6
         with:
-          path: socket-quic-quiche/libs/quiche/linux-x64
+          path: socket-quic/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub
-        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic-quiche/libs/quiche/linux-x64
+        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic/libs/quiche/linux-x64
 
       - name: Save quiche Linux x64
         if: ${{ steps.r.outputs.cache-hit != '"'"'true'"'"' && !startsWith(github.ref, '"'"'refs/heads/ci/'"'"') }}
         uses: actions/cache/save@v6
         with:
-          path: socket-quic-quiche/libs/quiche/linux-x64
+          path: socket-quic/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}'
 passes "a restore, scrub and guarded save pass" "$good"
 catches "a libquiche key on the full digest is caught" "${good//lib-digest/digest}" "must key on quiche-native-key's lib-digest"
 catches "a restore without the scrub is caught" "${good//quiche-cache-scrub-shims.sh/true}" "must run quiche-cache-scrub-shims.sh"
-catches "a scrub that misses a restored directory is caught" "${good//shims.sh socket-quic-quiche\/libs\/quiche\/linux-x64/shims.sh elsewhere}" "does not name the restored directory"
+catches "a scrub that misses a restored directory is caught" "${good//shims.sh socket-quic\/libs\/quiche\/linux-x64/shims.sh elsewhere}" "does not name the restored directory"
 catches "an unguarded save is caught" "${good//&& !startsWith(github.ref, \'refs\/heads\/ci\/\')/}" "guard it with"
 catches "a read-write actions/cache is caught" "${good//actions\/cache\/restore@v6/actions/cache@v6}" "use cache/restore + a guarded cache/save"
 catches "two path lists for one key family are caught" "$good
@@ -200,11 +200,11 @@ catches "two path lists for one key family are caught" "$good
         uses: actions/cache/restore@v6
         with:
           path: |
-            socket-quic-quiche/libs/quiche/linux-x64
-            socket-quic-quiche/libs/quiche/extra
+            socket-quic/libs/quiche/linux-x64
+            socket-quic/libs/quiche/extra
           key: quiche-linux-x64-v10-\${{ steps.qkey.outputs.lib-digest }}
       - name: Scrub
-        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic-quiche/libs/quiche/linux-x64 socket-quic-quiche/libs/quiche/extra" "different path lists"
+        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic/libs/quiche/linux-x64 socket-quic/libs/quiche/extra" "different path lists"
 catches "a restore followed by a non-scrub step after another restore is caught" "${good//      - name: Scrub/      - name: Restore liburing
         uses: actions/cache/restore@v6
         with:

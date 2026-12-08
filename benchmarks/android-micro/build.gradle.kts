@@ -8,7 +8,7 @@
 //
 // -PbenchMinify=false turns R8 off, for the with/without comparison. -PbenchDefaultProguardFile=false drops
 // AGP's proguard-android-optimize.txt, leaving only the libraries' consumer rules: the configuration
-// that proves :socket-quic-quiche's consumer-rules.pro keeps JNI working on its own, for an app that
+// that proves :socket-quic's consumer-rules.pro keeps JNI working on its own, for an app that
 // does not use AGP's default file.
 //
 // On an emulator, Microbenchmark refuses to report unless told to: CI passes
@@ -33,9 +33,9 @@ val minify = providers.gradleProperty("benchMinify").map(String::toBooleanStrict
 val defaultProguardFile = providers.gradleProperty("benchDefaultProguardFile").map(String::toBooleanStrict).getOrElse(true)
 val androidxBenchmarkVersion = providers.gradleProperty("androidxBenchmarkVersion").get()
 
-// Copies the committed test certificate pair (socket-quic-quiche/testcerts, valid to 2047) into a
+// Copies the committed test certificate pair (socket-quic/testcerts, valid to 2047) into a
 // generated resource dir as certs/cert.crt and certs/cert.key, which the code reads as Java resources.
-// Not :socket-quic-quiche's androidInstrumentedTest resources: that dir also receives certs its own
+// Not :socket-quic's androidInstrumentedTest resources: that dir also receives certs its own
 // tasks generate, which this module must neither depend on nor race.
 abstract class CopyBenchmarkCerts : DefaultTask() {
     @get:InputFiles
@@ -54,7 +54,7 @@ abstract class CopyBenchmarkCerts : DefaultTask() {
     }
 }
 
-val testCerts = rootProject.files("socket-quic-quiche/testcerts/cert.crt", "socket-quic-quiche/testcerts/cert.key")
+val testCerts = rootProject.files("socket-quic/testcerts/cert.crt", "socket-quic/testcerts/cert.key")
 
 // Out of the repo-wide `connectedAndroidTest` / `connectedCheck`: android_integration.yaml's emulator
 // lane runs those aggregates across every project, and benchmarks are not instrumented tests. They run
@@ -86,7 +86,7 @@ android {
             (this as com.android.build.api.dsl.LibraryBuildType).androidTest.enableMinification = minify
             // The test APK is the app here: it holds the library code, the dependencies and the
             // benchmarks, and these are the rules R8 shrinks it with, on top of every dependency's
-            // consumer rules (:socket-quic-quiche's consumer-rules.pro among them).
+            // consumer rules (:socket-quic's consumer-rules.pro among them).
             val rules =
                 listOfNotNull(
                     getDefaultProguardFile("proguard-android-optimize.txt").takeIf { defaultProguardFile },
@@ -124,14 +124,13 @@ kotlin {
 
 dependencies {
     // -PbenchLibVersion=<version> builds the same benchmarks against that published release instead of
-    // this checkout, so a release and the working tree can be measured with one harness.
+    // this checkout, so a release and the working tree can be measured with one harness. A release that has the QUIC
+    // engine in socket-quic itself: 5.0.0-alpha06 or later.
     val benchLibVersion = providers.gradleProperty("benchLibVersion")
-    listOf("socket-quic", "socket-quic-default", "socket-quic-quiche").forEach { module ->
-        if (benchLibVersion.isPresent) {
-            androidTestImplementation("com.ditchoom:$module:${benchLibVersion.get()}")
-        } else {
-            androidTestImplementation(project(":$module"))
-        }
+    if (benchLibVersion.isPresent) {
+        androidTestImplementation("com.ditchoom:socket-quic:${benchLibVersion.get()}")
+    } else {
+        androidTestImplementation(project(":socket-quic"))
     }
     // CronetCompare: this library's HTTP/1.1 (the consumer :http client), HTTP/2 (the :http2 machine on a sans-io session over TLS) and HTTP/3, against Cronet.
     androidTestImplementation(project(":http"))

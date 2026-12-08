@@ -147,6 +147,19 @@ def read_tsv(path):
         raise SystemExit(f"error: {path}: {e}")
 
 
+# Modules folded into another since the recorded baseline (docs/reorg/r0-test-inventory-alpha05.tsv).
+FOLDED = {"socket-quic-quiche": "socket-quic", "socket-quic-default": "socket-quic"}
+
+
+def folded(rows):
+    """[rows] under today's module names, the counts of modules that became one added up."""
+    out = {}
+    for (lane, module, task), n in rows.items():
+        key = (lane, FOLDED.get(module, module), task)
+        out[key] = [a + b for a, b in zip(out.get(key, [0, 0, 0]), n)]
+    return out
+
+
 def compare(before, after):
     """[(key, executed before, executed after)] for every key whose executed count dropped; a missing key is 0."""
     return [(k, b[0], after.get(k, [0])[0]) for k, b in sorted(before.items()) if after.get(k, [0])[0] < b[0]]
@@ -188,7 +201,7 @@ def main(argv):
         for lane, t in sorted(lane_totals(rows).items()):
             print(f"{lane}\texecuted={t[0]}\tskipped={t[1]}\tfailed={t[2]}", file=sys.stderr)
         return 0
-    before, after = read_tsv(a.before), read_tsv(a.after)
+    before, after = folded(read_tsv(a.before)), folded(read_tsv(a.after))
     if not before:
         print("error: BEFORE has no rows", file=sys.stderr)
         return 2

@@ -14,7 +14,7 @@ package com.ditchoom.socket.quic
  *
  * Current producers, by platform:
  *  - [Enforced] — JVM/Android (`java.security`), Linux (BoringSSL), macOS and iOS (the shared structural
- *    DER walk in `:socket-quic-quiche`'s commonMain, held to a differential test against `java.security`).
+ *    DER walk in `quicheMain`, held to a differential test against `java.security`).
  *  - [LeafHashOnly] — **none**; see its own doc.
  *  - [NoQuicEngine] — tvOS/watchOS and JS/wasmJs, which route to a platform with no QUIC.
  */
@@ -34,7 +34,7 @@ sealed interface ServerCertificateConstraintSupport {
      * **This case currently has no producer.** Every platform that ships a QUIC engine supplies a
      * leaf-field parser, so all of them report [Enforced]; the platforms without an engine report
      * [NoQuicEngine], not this. It is kept because the state is genuinely reachable in the backend
-     * contract — `:socket-quic-quiche`'s `verifyServerCertificateHashes` takes a nullable
+     * contract — `quicheMain`'s `verifyServerCertificateHashes` takes a nullable
      * `parseLeafFields`, so a future backend there can deliberately be hash-only, and any third-party
      * QUIC stack is free to check the hash and nothing else — and because a type that cannot express
      * that would force such a backend to misreport itself as one of the other two.

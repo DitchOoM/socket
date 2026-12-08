@@ -3,8 +3,8 @@
 Repeatable CPU breakdown of the Kotlin/Native QUIC data path (client and server in one process, loopback).
 
 1. Build an optimized test binary (macOS arm64):
-   `./gradlew :socket-quic-quiche:linkReleaseTestMacosArm64 --no-configuration-cache --no-daemon -PlinuxTargets=false`
-   The binary is `socket-quic-quiche/build/bin/macosArm64/releaseTest/test.kexe` (dSYM beside it).
+   `./gradlew :socket-quic:linkReleaseTestMacosArm64 --no-configuration-cache --no-daemon -PlinuxTargets=false`
+   The binary is `socket-quic/build/bin/macosArm64/releaseTest/test.kexe` (dSYM beside it).
 2. Run the workload (inert unless `QUIC_PERF` is set), e.g. for CPU and quiche's own datagram counters:
    `QUIC_PERF=rr QUIC_PERF_SECONDS=30 /usr/bin/time -l test.kexe --ktest_filter='*QuicNativePerfTrace*'`
    `rr` = 64-byte request/echo on one stream; `bulk` = 64 KiB writes on one stream. The test prints

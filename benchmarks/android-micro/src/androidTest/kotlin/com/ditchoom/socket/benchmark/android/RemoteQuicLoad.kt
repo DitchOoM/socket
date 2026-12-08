@@ -31,7 +31,7 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Load from this device to a remote `RemoteLoadServer` (socket-quic-quiche jvmTest). Runs only when the
+ * Load from this device to a remote `RemoteLoadServer` (socket-quic jvmTest). Runs only when the
  * `remoteHost` instrumentation argument is given; results go to logcat (tag RemoteQuicLoad) and to the
  * instrumentation output.
  *

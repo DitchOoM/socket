@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
  *  - it is **additive**: a chain the platform's own validation refuses never reaches the verifier, so a verifier that
  *    answers Trusted cannot widen what is trusted.
  *
- * Members point at `socket-quic-quiche/testcerts/two-cert-chain.crt` (`cert.crt`, then a second self-signed
+ * Members point at `socket-quic/testcerts/two-cert-chain.crt` (`cert.crt`, then a second self-signed
  * certificate), served with `cert.key`, and hand over its text; the suite decodes the expected DER from that PEM itself,
  * independently of the code under test.
  */

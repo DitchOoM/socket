@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Kotlin/Native LINK gate (the Gap-A catcher). Building this test binary forces the linker to resolve
- * the full QUIC/H3 native stack reachable from [Smoke.connectAndGet] — including socket-quic-quiche's
+ * the full QUIC/H3 native stack reachable from [Smoke.connectAndGet] — including socket-quic's
  * cinterop `quiche_*` symbols. If the published artifacts don't carry the static archive those symbols
  * live in, this fails at LINK with undefined symbols (exactly the failure `resolveAll` cannot see).
  *

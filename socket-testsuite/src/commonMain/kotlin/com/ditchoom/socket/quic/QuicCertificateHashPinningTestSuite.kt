@@ -59,7 +59,7 @@ abstract class QuicCertificateHashPinningTestSuite {
      *    simulator's cwd cannot reach. Only the two generated-certificate cases, which need no fixture,
      *    run end-to-end there. See `AppleQuicCertificateHashPinningTests`.
      *  - tvOS/watchOS and JS/wasmJs — `NoQuicEngine`, and no member of this suite is compiled for them
-     *    at all (`:socket-quic-quiche` registers no such target), so this branch is a statement about the
+     *    at all (`:socket-quic` has no engine there), so this branch is a statement about the
      *    capability, not a run that happens.
      *
      * Returning `false` here does not skip — it **fails**. Every member of this suite is compiled only

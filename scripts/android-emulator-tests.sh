@@ -235,7 +235,7 @@ fi
 # When the step's own timeout ends a hung run, the runner kills this script with it, and nothing
 # says what was hung. The job log stops at a `> Task ...:connectedDebugAndroidTest` header, because
 # AGP 9.5's test engine prints no per-test progress. That happened in runs 42324622569,
-# 42382561575 and 42434499783 (API 24, each at the :socket-quic-quiche test APK's install).
+# 42382561575 and 42434499783 (API 24, each at the :socket-quic test APK's install).
 #
 # So the Gradle run is watched. It is declared hung when either:
 #   * an APK install has run for INSTALL_STALL_S. A green install takes about 10 s here, dex2oat
@@ -498,7 +498,7 @@ capture_no_tests_ran() {
 # the host's loopback, so it can address the docker-published quic-echo container directly. That
 # pairing — the compose file's fixed published port plus the emulator alias — is the only case where
 # a constant is the contract rather than a guess; both halves are absent on a physical device, where
-# `:socket-quic-quiche:androidQuicIntegrationTest` computes a reachable host address, probes it, and
+# `:socket-quic:androidQuicIntegrationTest` computes a reachable host address, probes it, and
 # carries it down instead. No argument is passed for the quic-echo endpoint below precisely so the
 # device takes that documented docker fallback. See HarnessEndpoints.kt.
 #
@@ -514,10 +514,10 @@ capture_no_tests_ran() {
 # connectedAndroidTest starts.
 TEST_EXIT=1
 if [ "$NETWORK_READY" = "1" ]; then
-  ./gradlew :socket-quic-quiche:startNetworkControlServer 2>&1 | tee emulator-diagnostics/gradle-netctrl-api"${API_LEVEL}".txt
+  ./gradlew :socket-quic:startNetworkControlServer 2>&1 | tee emulator-diagnostics/gradle-netctrl-api"${API_LEVEL}".txt
   echo "startNetworkControlServer build: $(grep -c 'FROM-CACHE$' emulator-diagnostics/gradle-netctrl-api"${API_LEVEL}".txt || true) tasks FROM-CACHE, $(grep -cE '^> Task .*[a-zA-Z]$' emulator-diagnostics/gradle-netctrl-api"${API_LEVEL}".txt || true) executed"
 
-  NET_CTRL_PORT_FILE=socket-quic-quiche/build/network-control-server.port
+  NET_CTRL_PORT_FILE=socket-quic/build/network-control-server.port
   NET_CTRL_PORT=$(cat "$NET_CTRL_PORT_FILE" 2>/dev/null || true)
   if [ -z "$NET_CTRL_PORT" ]; then
     echo "::error::startNetworkControlServer recorded no port at $NET_CTRL_PORT_FILE" >&2
@@ -557,7 +557,7 @@ if [ "$NETWORK_READY" = "1" ]; then
 
   set +e
   # shellcheck disable=SC2046  # alpn_host_args prints separate -P words
-  ./gradlew connectedAndroidTest :socket-quic-quiche:connectedAndroidTest \
+  ./gradlew connectedAndroidTest :socket-quic:connectedAndroidTest \
     $(alpn_host_args) \
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
@@ -628,12 +628,12 @@ Full capture: ${NO_TESTS_FILE} (artifact android-test-reports-${API_LEVEL})")"
     # The Gradle daemon is still cancelling the hung build, so a second Gradle invocation would queue
     # behind it or start a cold daemon. Stop the control server the way stopNetworkControlServer does:
     # by the PID it recorded. Its `adb reverse` mapping dies with the emulator.
-    NET_CTRL_PID=$(cat socket-quic-quiche/build/network-control-server.pid 2>/dev/null || true)
+    NET_CTRL_PID=$(cat socket-quic/build/network-control-server.pid 2>/dev/null || true)
     if [ -n "$NET_CTRL_PID" ]; then
       kill "$NET_CTRL_PID" 2>/dev/null || true
     fi
   else
-    ./gradlew :socket-quic-quiche:stopNetworkControlServer || true
+    ./gradlew :socket-quic:stopNetworkControlServer || true
   fi
 fi
 
@@ -731,7 +731,7 @@ echo "=== end core CPU per connection ==="
 # Per-test durations of the quiche suite, inline on every run (green too): the result XML is uploaded only on
 # failure, and comparing API levels needs the time each test took, not just the step's wall clock.
 echo "=== quiche suite per-test seconds, slowest 40 (API ${API_LEVEL}) ==="
-for f in socket-quic-quiche/build/outputs/androidTest-results/connected/debug/TEST-*.xml; do
+for f in socket-quic/build/outputs/androidTest-results/connected/debug/TEST-*.xml; do
   [ -f "$f" ] || continue
   awk '/<testcase / {
       name = $0; sub(/.* name="/, "", name); sub(/".*/, "", name)

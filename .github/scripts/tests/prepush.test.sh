@@ -65,14 +65,14 @@ grep -q 'unparseable result XML' <<<"$OUT"; check "a truncated result file is re
 OUT=$(bash "$script" lane-plan jdk17)
 grep -q "PREPUSH_SUBSET_ONLY='[^']" <<<"$OUT" && ! grep -q PREPUSH_SUBSET_SKIPPED <<<"$OUT" \
   && grep -q -- '-PjvmTestLauncher=17 ' <<<"$OUT" && ! grep -q quicheJvmBackend <<<"$OUT" \
-  && grep -q -- '-x :socket-quic-quiche:coreAllocationTest -x :socket-quic-quiche:timingSensitiveTest -x :socket-quic-quiche:jvmSimTest' <<<"$OUT"
+  && grep -q -- '-x :socket-quic:coreAllocationTest -x :socket-quic:timingSensitiveTest -x :socket-quic:jvmSimTest' <<<"$OUT"
 check "jdk17 runs its named classes on a JDK 17 JNI worker, without jvmTest's finalizer suites" $?
 
 OUT=$(bash "$script" lane-plan jdk17 | sed -n "s/.*PREPUSH_SUBSET_ONLY='\([^']*\)'.*/\1/p" | tr ',' '\n')
 missing=""
 while IFS= read -r p; do
   f="${p##*.}.kt"; dir="${p#\*.}"; dir="${dir%.*}"
-  hit=$(find "$here/../../../socket-quic-quiche/src" -name "$f" | grep -c -- "${dir//.//}" || true)
+  hit=$(find "$here/../../../socket-quic/src" -name "$f" | grep -c -- "${dir//.//}" || true)
   [ "$hit" -gt 0 ] || missing+="$p "
 done <<<"$OUT"
 OUT="no source for: $missing"; [ -z "$missing" ]; check "every jdk17 class pattern names a test class in this tree" $?

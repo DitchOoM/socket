@@ -18,7 +18,7 @@ import kotlin.time.Instant
  * signature and a fixed "digest", frozen. The vectors were checked outside this codebase:
  * `openssl asn1parse -inform DER` and `openssl x509 -inform DER -text` on [CERTIFICATE_DER], and
  * `openssl pkey -text` on [PRIVATE_KEY_PEM] (which reports the same public point as the certificate).
- * Real-key certificates are parsed back by independent parsers in `:socket-quic-quiche`'s tests.
+ * Real-key certificates are parsed back by independent parsers in `:socket-quic`'s tests.
  */
 class PeerCertificateKnownAnswerTests {
     private val notBefore = Instant.parse("2026-09-21T00:00:00Z")

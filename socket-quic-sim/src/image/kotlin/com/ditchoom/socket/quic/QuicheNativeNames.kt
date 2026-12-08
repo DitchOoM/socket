@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
 /**
- * The simulation library's file-name stems, under the name of the class `:socket-quic-quiche`'s loaders read theirs
+ * The simulation library's file-name stems, under the name of the class `:socket-quic`'s loaders read theirs
  * from. A test JVM that puts this class ahead of that module's runs its engine on `libquiche_sim`.
  */
 object QuicheNativeNames {

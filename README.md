@@ -57,7 +57,7 @@ QUIC client and server live in a separate artifact so the core `socket` module s
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-quic-default:<latest-version>")
+    implementation("com.ditchoom:socket-quic:<latest-version>")
 }
 
 // Client — handshake completes before the block runs; connection closes on block exit.

@@ -15,7 +15,7 @@ import platform.posix.AF_INET6
 // target at once.
 //
 // These two declarations survive here because they carry no platform-width types, and because
-// `:socket-quic-quiche`'s OWN `appleMain` consumes them: that module's shared Apple source needs them
+// `:socket-quic`'s OWN `quicheAppleMain` consumes them: that module's shared Apple source needs them
 // resolvable from metadata, which per-target `srcDir` output is not. Keep this file free of
 // `size_t`/`ssize_t`/`NSUInteger`-derived types.
 

@@ -28,9 +28,9 @@ repositories {
     mavenCentral()
 }
 
-// Copies the committed test certificate pair (socket-quic-quiche/testcerts, valid to 2047) into a
+// Copies the committed test certificate pair (socket-quic/testcerts, valid to 2047) into a
 // generated resource dir as certs/cert.crt and certs/cert.key, which the code reads as Java resources.
-// Not :socket-quic-quiche's androidInstrumentedTest resources: that dir also receives certs its own
+// Not :socket-quic's androidInstrumentedTest resources: that dir also receives certs its own
 // tasks generate, which this module must neither depend on nor race.
 abstract class CopyBenchmarkCerts : DefaultTask() {
     @get:InputFiles
@@ -49,7 +49,7 @@ abstract class CopyBenchmarkCerts : DefaultTask() {
     }
 }
 
-val testCerts = rootProject.files("socket-quic-quiche/testcerts/cert.crt", "socket-quic-quiche/testcerts/cert.key")
+val testCerts = rootProject.files("socket-quic/testcerts/cert.crt", "socket-quic/testcerts/cert.key")
 
 // Out of the repo-wide `connectedAndroidTest` / `connectedCheck`: android_integration.yaml's emulator
 // lane runs those aggregates across every project, and benchmarks are not instrumented tests. They run
@@ -116,8 +116,6 @@ baselineProfile {
 dependencies {
     implementation(project(":"))
     implementation(project(":socket-quic"))
-    implementation(project(":socket-quic-default"))
-    implementation(project(":socket-quic-quiche"))
     implementation(libs.buffer)
     implementation(libs.buffer.flow)
     implementation(libs.kotlinx.coroutines.core)
@@ -136,16 +134,13 @@ ktlint {
 // ── Splitting the app-wide profile into the libraries ───────────────────────────────────────────────
 //
 // A rule belongs to the library whose AAR holds its class. Classes are matched against each library's
-// compiled release classes, so a package two modules share (com.ditchoom.socket.quic lives in both
-// :socket-quic and :socket-quic-quiche) still splits correctly.
+// compiled release classes, so a package two modules share still splits correctly.
 val libraryModules =
     listOf(
         ":",
         ":network-monitor",
         ":socket-network",
         ":socket-quic",
-        ":socket-quic-default",
-        ":socket-quic-quiche",
         ":socket-udp",
     )
 

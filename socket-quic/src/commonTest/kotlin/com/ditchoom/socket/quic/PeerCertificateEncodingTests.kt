@@ -19,7 +19,7 @@ import kotlin.time.Instant
 /**
  * The validity bound and the DER/PEM encoder behind [PeerCertificate], against hand-checked vectors. The
  * encoded certificate as a whole is checked by parsing it back with three independent parsers in
- * `:socket-quic-quiche` (the DER walk, `java.security`, Security.framework).
+ * `:socket-quic` (the DER walk, `java.security`, Security.framework).
  */
 class PeerCertificateEncodingTests {
     // --- PeerCertificateValidity: > 14 days is unrepresentable ---

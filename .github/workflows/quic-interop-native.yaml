@@ -86,7 +86,7 @@ jobs:
           natives-run-id: ${{ inputs.apple-natives-run-id }}
           github-token: ${{ github.token }}
       - name: Build the endpoint jar
-        run: ./gradlew :socket-quic-quiche:quicInteropJar -PappleTargets=false --no-configuration-cache
+        run: ./gradlew :socket-quic:quicInteropJar -PappleTargets=false --no-configuration-cache
       - name: Run the pairs
         run: .github/scripts/quic-interop-native-run.sh
       - uses: actions/upload-artifact@v7
@@ -156,7 +156,7 @@ jobs:
       # link does not share the runner with a booting device.
       - name: Link the test binaries
         if: ${{ inputs.kn-test-binaries == 'link' }}
-        run: ./gradlew :socket-quic-quiche:linkDebugTestMacosArm64 :socket-quic-quiche:linkDebugTestIosSimulatorArm64 -Psocket.skipNativeMetadata=true --no-configuration-cache
+        run: ./gradlew :socket-quic:linkDebugTestMacosArm64 :socket-quic:linkDebugTestIosSimulatorArm64 -Psocket.skipNativeMetadata=true --no-configuration-cache
       # kn-test-binaries: this-run. The macOS binary rides build-apple's macos-arm64-test-binaries (every
       # module's, rooted at the repository), the iOS simulator one its own artifact.
       - name: Wait for the macOS test binaries of this run
@@ -187,15 +187,15 @@ jobs:
         uses: ./.github/actions/download-artifact-retry
         with:
           name: ios-simulator-arm64-quiche-test-binary
-          path: socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest
+          path: socket-quic/build/bin/iosSimulatorArm64/debugTest
           github-token: ${{ github.token }}
       - name: Wait for the iOS simulator to finish booting
         run: xcrun simctl bootstatus "$IOS_SIMULATOR_BOOTED_UDID" -b
       - name: Run the pairs
         run: >-
           .github/scripts/quic-interop-native-kn-run.sh
-          macos-arm64-kn=socket-quic-quiche/build/bin/macosArm64/debugTest/test.kexe
-          ios-simulator-arm64-kn=socket-quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe@"$IOS_SIMULATOR_BOOTED_UDID"
+          macos-arm64-kn=socket-quic/build/bin/macosArm64/debugTest/test.kexe
+          ios-simulator-arm64-kn=socket-quic/build/bin/iosSimulatorArm64/debugTest/test.kexe@"$IOS_SIMULATOR_BOOTED_UDID"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -232,14 +232,14 @@ jobs:
       - name: Link the test binaries
         run: >-
           .github/scripts/gradle-retry.sh
-          :socket-quic-quiche:linkDebugTestLinuxX64 :socket-quic-quiche:linkDebugTestLinuxArm64
+          :socket-quic:linkDebugTestLinuxX64 :socket-quic:linkDebugTestLinuxArm64
           --no-configuration-cache
       - uses: actions/upload-artifact@v7
         with:
           name: interop-kn-linux-binaries
           path: |
-            socket-quic-quiche/build/bin/linuxX64/debugTest/test.kexe
-            socket-quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
+            socket-quic/build/bin/linuxX64/debugTest/test.kexe
+            socket-quic/build/bin/linuxArm64/debugTest/test.kexe
           retention-days: 1
           if-no-files-found: error
 
@@ -259,7 +259,7 @@ jobs:
             runner: ubuntu-24.04
             binary: linuxX64
             artifact: linux-x64-test-binary
-            artifactRoot: socket-quic-quiche
+            artifactRoot: socket-quic
           - arch: arm64
             runner: ubuntu-24.04-arm
             binary: linuxArm64
@@ -271,7 +271,7 @@ jobs:
         if: ${{ inputs.kn-test-binaries == 'link' }}
         with:
           name: interop-kn-linux-binaries
-          path: socket-quic-quiche/build/bin
+          path: socket-quic/build/bin
       - name: Wait for the test binary of this run
         if: ${{ inputs.kn-test-binaries == 'this-run' }}
         uses: ./.github/actions/await-artifact
@@ -296,7 +296,7 @@ jobs:
       - name: Run the pairs
         run: >-
           .github/scripts/quic-interop-native-kn-run.sh
-          linux-${{ matrix.arch }}-kn=socket-quic-quiche/build/bin/${{ matrix.binary }}/debugTest/test.kexe
+          linux-${{ matrix.arch }}-kn=socket-quic/build/bin/${{ matrix.binary }}/debugTest/test.kexe
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -330,14 +330,14 @@ jobs:
       - uses: ./.github/actions/download-artifact-retry
         with:
           name: quiche-windows-test-natives
-          path: socket-quic-quiche/libs/quiche/windows-x64/lib
+          path: socket-quic/libs/quiche/windows-x64/lib
           run-id: ${{ inputs.windows-natives-run-id }}
           github-token: ${{ github.token }}
       # The test variant of the DLL (-DQJ_ABORT_REPORTER): an abort in a pair prints its native frames.
       - name: Assert the Windows DLL carries the abort reporter
-        run: .github/scripts/assert-windows-abort-reporter.sh present socket-quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll
+        run: .github/scripts/assert-windows-abort-reporter.sh present socket-quic/libs/quiche/windows-x64/lib/quiche_jni.dll
       - name: Build the endpoint jar
-        run: ./gradlew :socket-quic-quiche:quicInteropJar --no-configuration-cache
+        run: ./gradlew :socket-quic:quicInteropJar --no-configuration-cache
       - name: Run the pairs
         run: .github/scripts/quic-interop-native-run.sh
       - uses: actions/upload-artifact@v7

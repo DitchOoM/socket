@@ -15,7 +15,7 @@ plugins {
 // PUBLISHED to Maven Central since W7 (RFC_DETERMINISTIC_SIMULATION §8) so consumers can drive the
 // container harness via `withNetworkHarness` from their own `commonTest` — consumers depend on it as
 // `testImplementation` only (test-support library; never a main-code dependency). Two families today:
-//   - QUIC backend conformance (the `Quic*TestSuite`s): extended by :socket-quic-quiche's test
+//   - QUIC backend conformance (the `Quic*TestSuite`s): extended by :socket-quic's test
 //     source sets on every platform (quiche is the sole QUIC backend — jvm/android/linux/apple).
 //     These drive only the public entry points (connectQuic/serveQuic).
 //   - WebTransport conformance (`WebTransportTestSuite`): extended by :socket-webtransport's native
@@ -56,7 +56,7 @@ kotlin {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
     }
 
-    // Linux quiche-backend consumers (host-gated like :socket-quic-quiche).
+    // Linux quiche-backend consumers (host-gated like :socket-quic).
     if (linuxTargets) {
         linuxX64()
         linuxArm64()
@@ -82,10 +82,9 @@ kotlin {
         }
         commonMain.dependencies {
             // The suites drive QUIC through the public entry points (connectQuic/serveQuic),
-            // which live in :socket-quic-default; it
-            // transitively exposes the :socket-quic SPI. No cycle: the backends' *main* code never
-            // depends on this test-support module (only their *test* source sets do).
-            api(project(":socket-quic-default"))
+            // which live in :socket-quic. No cycle: its *main* code never depends on this test-support
+            // module (only its *test* source sets do).
+            api(project(":socket-quic"))
             // WebTransport conformance suite: the PUBLIC h3 server (withHttp3Server) lives in
             // :socket-http3, and the PUBLIC neutral client (webTransportSupport()) in
             // :socket-webtransport. socket-webtransport's http3Main pulls socket-http3 as
@@ -112,7 +111,7 @@ kotlin {
             api(kotlin("test-annotations-common"))
         }
 
-        // jvm + android share the JVM-flavoured harness actuals (mirrors :socket-quic-quiche).
+        // jvm + android share the JVM-flavoured harness actuals (mirrors :socket-quic).
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
             dependencies {
@@ -133,7 +132,7 @@ kotlin {
         androidMain.get().dependsOn(commonJvmMain)
         androidMain.dependencies {
             // buffer-android doesn't declare atomicfu in its metadata; the QUIC StateFlow path needs
-            // it at runtime on Android (see :socket-quic-quiche for the full note).
+            // it at runtime on Android (see :socket-quic for the full note).
             implementation("org.jetbrains.kotlinx:atomicfu:0.33.0")
         }
     }
@@ -156,7 +155,7 @@ android {
 }
 
 // NetworkHarnessTests' quicEcho scenario stands up a real quiche client, which on JDK 21+ loads
-// libquiche via FFM as a classloader resource under META-INF/native/<platform>/. :socket-quic-quiche
+// libquiche via FFM as a classloader resource under META-INF/native/<platform>/. :socket-quic
 // stages those natives onto its OWN jvmTest classpath but doesn't export them to dependents (they're
 // not in the base jvmJar), so reuse the same staged dir here and depend on its staging task — exactly
 // as :socket-http3 and :socket-webtransport do for jvmTest. Without it, this module's jvmTest (never
@@ -170,7 +169,7 @@ android {
 // variant tasks are covered whenever they are registered. (:socket-http3's second staging block wires
 // its `h3specServer` JavaExec, not its Android unit tests — there is no earlier precedent for this.)
 afterEvaluate {
-    val quicProject = project(":socket-quic-quiche")
+    val quicProject = project(":socket-quic")
     val stagedNatives = quicProject.layout.buildDirectory.dir("generated-native-resources/jvmMain")
     tasks
         .withType<org.gradle.api.tasks.testing.Test>()
@@ -181,8 +180,7 @@ afterEvaluate {
         }
 }
 
-// The JVM flags every QUIC module already gives its test JVMs (:socket-quic, :socket-quic-default,
-// :socket-quic-quiche): FFM native access for quiche on JDK 21+, and --add-opens java.base/java.nio
+// The JVM flags every QUIC module already gives its test JVMs (:socket-quic): FFM native access for quiche on JDK 21+, and --add-opens java.base/java.nio
 // for reflective direct-ByteBuffer address access. jvmTest gets by without the latter, but the Android
 // UNIT-test JVM runs the buffer library's *Android* variant on the host JDK, whose
 // `AndroidBufferHelper.getAddressField` reflects on `java.nio.Buffer.address` — the module system
@@ -240,7 +238,7 @@ afterEvaluate {
 }
 
 // --- Publishing (W7, RFC_DETERMINISTIC_SIMULATION §8) ---
-// Mirrors :socket-quic-default's block exactly. Publishing this module is what lets a consumer's
+// Mirrors :socket-quic's block exactly. Publishing this module is what lets a consumer's
 // commonTest depend on com.ditchoom:socket-testsuite from Central and call withNetworkHarness
 // against the GHCR-published harness stack (test-harness/harness-consumer.yml) — the #188 lesson:
 // every consumer-facing artifact must also ride the validate-artifacts.yaml merge/validation loop.
@@ -311,7 +309,7 @@ mavenPublishing {
 // ─── controllerJar ────────────────────────────────────────────────────
 // Runnable fat jar of the W6 harness control-plane controller (jvmMain
 // `HarnessController` — RFC_DETERMINISTIC_SIMULATION §7), modeled on
-// :socket-quic-quiche's quicEchoJar. Output:
+// :socket-quic's quicEchoJar. Output:
 // test-harness/controller/harness-controller.jar, where the controller
 // service's Dockerfile COPYs it. Wired as a dependsOn of the root
 // `harnessUp` so `docker compose up` always sees a jar that matches the
@@ -338,7 +336,7 @@ tasks.register<Jar>("controllerJar") {
     manifest {
         attributes(
             "Main-Class" to "com.ditchoom.socket.testsuite.controller.HarnessControllerKt",
-            // Dep jars (e.g. socket-quic-quiche) are multi-release; preserve that.
+            // Dep jars (e.g. socket-quic) are multi-release; preserve that.
             "Multi-Release" to "true",
         )
     }

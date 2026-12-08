@@ -415,7 +415,7 @@ linkerOpts.linux = -lpthread -ldl --unresolved-symbols=ignore-in-object-files"""
 // The io_uring engine: one source, src/linuxIoUringShared (tests: src/linuxIoUringSharedTest), also
 // compiled by :socket-udp. Each module takes its own copy in its own package, because two klibs
 // declaring the same internal name cannot link into one binary. The package rewrite also selects the
-// module's own cinterop. This module's IoUringManager is public: :socket-quic-quiche submits through it.
+// module's own cinterop. This module's IoUringManager is public: :socket-quic submits through it.
 fun Sync.ioUringCopy(
     source: String,
     target: String,
@@ -432,7 +432,7 @@ val generateIoUring by tasks.registering(Sync::class) {
     ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
     val manager = destinationDir.resolve("IoUringManager.kt")
     doLast {
-        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :socket-quic-quiche" }
+        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :socket-quic" }
     }
 }
 val generateIoUringTest by tasks.registering(Sync::class) {
@@ -671,7 +671,7 @@ kotlin {
         // src/linuxMain is automatically shared by linuxX64 and linuxArm64.
         // The canonical BoringSSL owner klib is added as `api` here so it (a) contributes the SINGLE
         // embedded libcrypto.a/libssl.a to every linux K/N final link, and (b) propagates transitively
-        // to downstream modules that depend on project(":") (e.g. :socket-quic-quiche).
+        // to downstream modules that depend on project(":") (e.g. :socket-quic).
         if (linuxTargets) {
             val linuxMain by getting {
                 dependsOn(seatShared)
@@ -992,14 +992,14 @@ project(":socket-loop") {
     }
 }
 
-// :socket-quic-quiche gets the same isolated task, configured from here rather than in its own build
-// script: socket-quic-quiche/build.gradle.kts is hashed into the quiche native cache keys
+// :socket-quic gets the same isolated task, configured from here rather than in its own build
+// script: socket-quic/build.gradle.kts is hashed into the quiche native cache keys
 // (quiche-*-v8, quiche-cargo-target-v3, quiche-apple-v3), so one test-dependency line there would make
 // every CI lane rebuild quiche from source once. The task takes jvmTest's compiled classes and runtime
 // classpath as they stand BEFORE that module's own afterEvaluate stages the quiche natives onto it, and
 // none of jvmTest's native-build dependencies: what it checks is plain Kotlin state (the deadline queue), so it
 // needs no JNI library and no cargo build.
-project(":socket-quic-quiche") {
+project(":socket-quic") {
     tasks.register<Test>("lincheckTest") {
         description = "Model checks concurrent code with Lincheck (runs on a JVM with no other agents)"
         group = "verification"
@@ -1443,7 +1443,7 @@ val acceptedSocketScopeDir = layout.projectDirectory.dir("src/acceptedSocketScop
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(acceptedSocketScopeDir) }
 kotlin.sourceSets.named("androidInstrumentedTest") { kotlin.srcDir(acceptedSocketScopeDir) }
 
-// The random model of the byte verbs, which QUIC streams' tests (:socket-quic-quiche) run too.
+// The random model of the byte verbs, which QUIC streams' tests (:socket-quic) run too.
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/scopedIoModel/kotlin")) }
 
 tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
@@ -1502,7 +1502,7 @@ allprojects {
 
 // Every JVM test worker logs its safepoints and collections to build/jvm-logs/, size-capped, so a stall can be
 // explained afterwards: a pause covering it, or none. CI uploads the directory with a failed run's reports, and
-// StallProbe (socket-quic-quiche's jvmTest) reads its own worker's safepoint log. `-PjvmLogs=false` turns it off.
+// StallProbe (socket-quic's jvmTest) reads its own worker's safepoint log. `-PjvmLogs=false` turns it off.
 // The path is relative to the worker's directory: -Xlog splits its option on ':', so a Windows drive letter breaks it.
 val jvmLogs =
     providers.gradleProperty("jvmLogs").orElse("true").get().let {
@@ -1576,7 +1576,7 @@ allprojects {
 // The build, the toolchain and the default test launcher are JDK 25; only the forked test worker moves.
 // CI uses it to keep the suites running on the JDKs consumers are still on (21, and 17 for the JNI base).
 //
-// ONE owner of the property. :socket-quic-quiche's Test task is the one exception to the launcher
+// ONE owner of the property. :socket-quic's Test task is the one exception to the launcher
 // assignment: its own build script already assigns the launcher, and additionally strips
 // `--enable-native-access` below 21 and refuses the FFM backend below 21, so a second assignment
 // here would be two owners racing on `javaLauncher`. It still gets the two checks below.
@@ -1595,7 +1595,7 @@ allprojects {
         .withType<org.gradle.api.tasks.testing.Test>()
         .matching { it.name == "jvmTest" }
         .configureEach {
-            if (requestedLauncher != null && project.path != ":socket-quic-quiche") {
+            if (requestedLauncher != null && project.path != ":socket-quic") {
                 javaLauncher.set(
                     project.extensions.getByType<JavaToolchainService>().launcherFor {
                         languageVersion.set(JavaLanguageVersion.of(requestedLauncher))
@@ -1641,9 +1641,9 @@ allprojects {
 // unresolved, the Kotlin stdlib and the JDK included (`listOf`, `Test`, `assertEquals`,
 // `DatagramChannel`), and ProtocolMessageProcessor reports "Cannot resolve
 // com.ditchoom.buffer.codec.Payload — buffer-codec must be on the classpath". buffer-codec IS on that
-// classpath (an `api` dependency of :socket-quic-quiche's main source set); nothing resolved at all.
+// classpath (an `api` dependency of :socket-quic's main source set); nothing resolved at all.
 //
-// Seen as ~14,000 such errors from :socket-quic-quiche:kspDebugUnitTestKotlinAndroid in the K/N ktlint
+// Seen as ~14,000 such errors from :socket-quic:kspDebugUnitTestKotlinAndroid in the K/N ktlint
 // lane (runs 42303021364, 42345536285, 42387874081). In all three its first error lands 3-5 s after
 // its sibling kspDebugAndroidTestKotlinAndroid finishes. Those two and kspTestKotlinJvm all run the
 // codec processor over the shared commonJvmTest protocol and become ready at the same moment, so they
@@ -1732,7 +1732,7 @@ allprojects {
         //
         // Set unconditionally, including for modules with no testcerts/: the Kotlin side probes for
         // the pair and falls through, and a configuration-time isDirectory() check would be wrong
-        // for any module whose certs are generated by a later task (socket-quic-quiche mints one).
+        // for any module whose certs are generated by a later task (socket-quic mints one).
         // projectDir is read at configuration time, so this stays configuration-cache safe.
         environment("SIMCTL_CHILD_SOCKET_TESTCERTS_DIR", projectDir.resolve("testcerts").absolutePath)
 
@@ -1934,10 +1934,10 @@ val harnessUp by tasks.registering {
     //
     // ⚠️ The branch stays INSIDE this configuration block and the subproject edge stays wrapped in
     // `tasks.named`, because both are lazy there. Hoisting either to a top-level `val` resolves the
-    // subproject task eagerly, before :socket-quic-quiche has registered it, and every build fails with
+    // subproject task eagerly, before :socket-quic has registered it, and every build fails with
     // `Task with name 'quicEchoJar' not found` — on Linux only, so a macOS run cannot see it.
     if (isLinux) {
-        dependsOn(project(":socket-quic-quiche").tasks.named("quicEchoJar"))
+        dependsOn(project(":socket-quic").tasks.named("quicEchoJar"))
     }
     // W6 — same treatment for the harness controller image's input artefact
     // (a fat jar of :socket-testsuite's jvmMain HarnessController; see
@@ -1987,7 +1987,8 @@ listOf("jvmTest", "linuxX64Test", "jsNodeTest").forEach { name ->
         dependsOn(harnessUp)
         finalizedBy(harnessDown)
     }
-    project(":socket-quic-quiche").tasks.matching { it.name == name }.configureEach {
+    // Not :socket-quic's jsNodeTest: there is no QUIC engine on JS, so none of its tests reaches the harness.
+    project(":socket-quic").tasks.matching { it.name == name && name != "jsNodeTest" }.configureEach {
         dependsOn(harnessUp)
         finalizedBy(harnessDown)
     }
@@ -2004,7 +2005,7 @@ listOf("jvmTest", "linuxX64Test", "jsNodeTest").forEach { name ->
 // :socket-testsuite ONLY: also give the macOS-native lanes the harness window, so
 // NetworkHarnessTests runs its live scenarios on developer Macs (Docker Desktop)
 // instead of racing whichever other task holds the stack. Deliberately NOT extended
-// to the root/:socket-quic-quiche macos tasks: their TLS harness tests require the
+// to the root/:socket-quic macos tasks: their TLS harness tests require the
 // harness CA in the macOS keychain (never injected on dev machines — only Linux CI
 // injects it), so a guaranteed-live harness would turn their skip into a guaranteed
 // -9808 trust failure. withNetworkHarness scenarios have no such precondition.
@@ -2031,7 +2032,7 @@ listOf("macosArm64Test", "testDebugUnitTest").forEach { name ->
 // gets an exact key hit, logs "Cache restored successfully", and re-fetches its half of the graph
 // from Maven Central COLD on every single run. That standing burst is what draws rate limiting: on
 // 2026-08-20 it killed "Publish Linux targets to Maven Local" (run 32406698331, on
-// `:jsNpmAggregated`) and "QUIC quiche JVM (JNI)" (run 32411168329, on :socket-quic-quiche's test
+// `:jsNpmAggregated`) and "QUIC quiche JVM (JNI)" (run 32411168329, on :socket-quic's test
 // classpath), each with every module answering 429 at once, seconds into the build.
 //
 // Resolving the graph in the cache writer, before its save, is what makes the cached entry match

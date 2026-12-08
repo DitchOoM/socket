@@ -388,7 +388,7 @@ jobs:
           java-version: '25'
 
       # :socket-testsuite:controllerJar is pure-JVM, but configuring the project pulls in
-      # socket-quic-quiche's linuxArm64 target, whose :buildBoringsslArm64 cmake-configures with
+      # socket-quic's linuxArm64 target, whose :buildBoringsslArm64 cmake-configures with
       # aarch64-linux-gnu-g++. Without the cross-toolchain on PATH the job dies with
       # "CMAKE_C_COMPILER aarch64-linux-gnu-gcc ... not found in the PATH" (same fix as review.yaml /
       # android_integration.yaml / native-deps-freshness.yaml).

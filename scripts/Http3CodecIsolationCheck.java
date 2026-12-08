@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * The layer of a :socket-http3 file is its directory: everything under `.../com/ditchoom/socket/http3/codec/` is the
  * codec and declares package `com.ditchoom.socket.http3.codec`; nothing else does. A codec file may not mention
  * package `com.ditchoom.socket.quic` (an import or a qualified name), nor any public top-level type declared under
- * that package in :socket-quic or :socket-quic-quiche, nor any non-private top-level type declared in a binding file
+ * that package in :socket-quic, nor any non-private top-level type declared in a binding file
  * (a main-source file outside the codec directory): a codec that needs a binding type would drag the transport in
  * with it. A binding file is not checked for QUIC use.
  * The check also fails on a file under the codec directory that declares another package, and on a file anywhere in
@@ -29,7 +29,7 @@ import java.util.stream.Stream;
  */
 public class Http3CodecIsolationCheck {
     static final String MODULE = "socket-http3";
-    static final List<String> QUIC_MODULES = List.of("socket-quic", "socket-quic-quiche");
+    static final List<String> QUIC_MODULES = List.of("socket-quic");
     static final String QUIC_DIR = "/com/ditchoom/socket/quic/";
     static final String CODEC_DIR = "/com/ditchoom/socket/http3/codec/";
     static final String CODEC_PACKAGE = "com.ditchoom.socket.http3.codec";

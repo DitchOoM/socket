@@ -2,7 +2,7 @@
 
 Status: **deferred — not implemented.** Today `connectQuic` / `serveQuic` on
 the JS and wasmJs targets answer `QuicRefusal.Platform.NoQuic` (see
-`:socket-quic-default`'s `QuicStack.js.kt`), and its `JsQuicRefusalTests` positively assert that
+`:socket-quic`'s `QuicStack.js.kt`), and its `JsQuicRefusalTests` positively assert that
 contract. This note records the viable path, **what's actually blocked**, and why — so the
 next attempt starts from evidence rather than optimism.
 
@@ -31,7 +31,7 @@ next attempt starts from evidence rather than optimism.
 
 ## Why it's zero-copy (the key insight — still valid)
 
-`QuicheApi` (commonMain) passes all data as native addresses (`Long`) — "no byte array copies
+`QuicheApi` (quicheMain) passes all data as native addresses (`Long`) — "no byte array copies
 anywhere." Each platform impl (JNI, FFM, K/N cinterop) supplies a real pointer. JS has no
 native heap and no FFI, so the question was whether a JS buffer can yield a pointer the wasm
 QUIC core can use. It can — if the core runs as wasm:

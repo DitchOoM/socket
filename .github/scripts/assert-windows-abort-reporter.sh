@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails unless quiche_jni.dll carries the SIGABRT reporter exactly where it should: in the DLL CI's Windows
 # test lanes load (`present`, built with -DQJ_ABORT_REPORTER) and never in the one that ships (`absent`).
-# The reporter's banner (socket-quic-quiche/src/jni/quiche_jni.c, qj_report_abort) is a string literal the
+# The reporter's banner (socket-quic/src/jni/quiche_jni.c, qj_report_abort) is a string literal the
 # linker keeps in .rdata after --strip-all, so its bytes are in the file exactly when the code is.
 #
 # Usage: assert-windows-abort-reporter.sh present|absent <quiche_jni.dll>

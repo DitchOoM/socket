@@ -28,7 +28,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-QUIC = os.path.join(ROOT, "socket-quic-quiche/src")
+QUIC = os.path.join(ROOT, "socket-quic/src")
 JNI_QUICHE = os.path.join(QUIC, "commonJvmMain/kotlin/com/ditchoom/socket/quic/JniQuicheApi.kt")
 JNI_QNET = os.path.join(QUIC, "commonJvmMain/kotlin/com/ditchoom/socket/quic/JniNetShim.kt")
 FFM_QUICHE = os.path.join(QUIC, "jvm21Main/kotlin/com/ditchoom/socket/quic/FfmDowncalls.kt")

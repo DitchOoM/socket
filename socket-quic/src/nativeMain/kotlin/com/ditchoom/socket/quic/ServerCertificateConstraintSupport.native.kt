@@ -13,8 +13,8 @@ import kotlin.native.Platform
  *    (`parsePinnedLeafFieldsDer`) on Apple — so the full W3C constraints are
  *    [ServerCertificateConstraintSupport.Enforced].
  *  - **tvOS and watchOS** report [ServerCertificateConstraintSupport.NoQuicEngine].
- *    `:socket-quic-quiche` registers no tvOS/watchOS target and `socket-quic-default` routes those
- *    families to a platform with no QUIC, so `connect()` throws before any certificate exists: not even
+ *    `:socket-quic` builds no engine for tvOS/watchOS (`unsupportedAppleMain`): those
+ *    families have no QUIC, so `connect()` throws before any certificate exists: not even
  *    the leaf hash is checked there, because no leaf is ever presented. Reporting `LeafHashOnly` would
  *    claim a pin check that nothing performs.
  *

@@ -275,7 +275,7 @@ expect fun isAppleKNative(): Boolean
  *
  * The harness CA is read here, when a test runs, and not embedded in the generated `QuicHarnessConfig` source:
  * `gen-certs.sh` mints a new CA on every CI run, so an embedded PEM changed the compile inputs of every test
- * compilation of :socket-quic-quiche on every run and none of them could come from Gradle's build cache.
+ * compilation of :socket-quic on every run and none of them could come from Gradle's build cache.
  */
 expect fun readHarnessCaCertPem(path: String): String?
 

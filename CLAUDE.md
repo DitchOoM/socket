@@ -40,7 +40,7 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 ./gradlew publishToMavenLocal
 ```
 
-Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)`) and the default `jvmTest` launcher. Published bytecode does not move: Java 17 for the base classes and Java 21 for the multi-release FFM tier (`META-INF/versions/21`), each compiled against that release's API (`-Xjdk-release`, root `build.gradle.kts`), so consumers run on JDK 17+ (FFM on 21+). `:socket-quic-quiche:jvmTest` defaults to the backend the jar selects on its launcher (FFM on 21+, JNI below); `-PjvmTestLauncher=21|17` and `-PquicheJvmBackend=jni|ffm` select the compatibility lanes CI runs. Apple targets only build on macOS.
+Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)`) and the default `jvmTest` launcher. Published bytecode does not move: Java 17 for the base classes and Java 21 for the multi-release FFM tier (`META-INF/versions/21`), each compiled against that release's API (`-Xjdk-release`, root `build.gradle.kts`), so consumers run on JDK 17+ (FFM on 21+). `:socket-quic:jvmTest` defaults to the backend the jar selects on its launcher (FFM on 21+, JNI below); `-PjvmTestLauncher=21|17` and `-PquicheJvmBackend=jni|ffm` select the compatibility lanes CI runs. Apple targets only build on macOS.
 
 ## Architecture
 
@@ -75,7 +75,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 | Apple | `NWConnection` via C helpers in `nw_helpers.h` | `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
 
-The table above covers TCP in the root module. QUIC (`:socket-quic-quiche`) is Cloudflare quiche on **every** platform — including Apple, where the client's UDP datagrams ride `NWConnection` (for path-migration awareness) and the server uses a dual-stack POSIX UDP socket. There is no Network.framework-native QUIC backend (the former `:socket-quic-nw` module was deleted in June 2026).
+The table above covers TCP in the root module. QUIC (`:socket-quic`) is Cloudflare quiche on **every** platform — including Apple, where the client's UDP datagrams ride `NWConnection` (for path-migration awareness) and the server uses a dual-stack POSIX UDP socket. The engine is in `quicheMain` (with `quicheNativeMain`, `quicheAppleMain`), under the targets that have quiche; `commonMain` is the API every target sees, and tvOS/watchOS/JS/wasmJs answer that there is no QUIC. There is no Network.framework-native QUIC backend (the former `:socket-quic-nw` module was deleted in June 2026).
 
 ### Randomness and the simulation library
 
@@ -83,7 +83,7 @@ No published artifact can seed, pin or replace the randomness behind TLS, connec
 
 `:socket-quic-sim` is the one place quiche's own draws can be seeded. It is never published (`checkSimNeverPublished`), builds `libquiche_sim` from the same source and patches as `libquiche` plus the entropy pin under `--cfg socket_sim`, and holds the seeding API (`QuicheRandomPin`, `QuicheEntropy`, `QuicheEntropySource`, `QuicheSimLibrary`). JVM hosts only.
 
-Tests that seed quiche run in `:socket-quic-quiche:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
+Tests that seed quiche run in `:socket-quic:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
 
 ### Source Set Hierarchy
 

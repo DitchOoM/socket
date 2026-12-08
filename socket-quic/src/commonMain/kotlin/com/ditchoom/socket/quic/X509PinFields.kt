@@ -11,7 +11,7 @@ import kotlin.time.Instant
  * The X.509 leaf-certificate fields the W3C `serverCertificateHashes` constraints need. Extraction is
  * per-backend — `java.security` on JVM/Android, BoringSSL on Linux, and on Apple (which has no usable
  * native option: `SecCertificateCopyValues` is macOS-only and the portable replacement is above K/N's
- * deployment floor) a shared, hand-rolled **structural** DER walk in `:socket-quic-quiche`'s commonMain.
+ * deployment floor) a shared, hand-rolled **structural** DER walk in `quicheMain`.
  * That walk reads only the fields below — no signatures, no names, no key material.
  *
  * The walk's correctness evidence is differential, the same standard this repo requires of its

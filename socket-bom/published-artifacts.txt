@@ -14,8 +14,6 @@ socket-http3
 socket-loop
 socket-network
 socket-quic
-socket-quic-default
-socket-quic-quiche
 socket-quic-trace-tools
 socket-testkit
 socket-testsuite

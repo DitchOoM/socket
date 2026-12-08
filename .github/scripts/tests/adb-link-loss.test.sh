@@ -103,7 +103,7 @@ cat >"$tmp/boot-then-run.txt" <<'EOF'
 00:33:00.340 start pid=8370 caller=java(4560) adb version
 00:33:01.247 start pid=8426 caller=java(8381) adb -s emulator-5554 shell getprop ro.build.version.release
 00:33:01.263 end   pid=8426 rc=0 16ms
-00:33:01.764 start pid=8610 (install guard) adb -s emulator-5554 install --bypass-low-target-sdk-block -t -g --user 0 /work/socket-quic-quiche-debug-androidTest.apk
+00:33:01.764 start pid=8610 (install guard) adb -s emulator-5554 install --bypass-low-target-sdk-block -t -g --user 0 /work/socket-quic-debug-androidTest.apk
 00:33:02.778 end   pid=8610 (install guard) rc=0
 00:33:02.948 start pid=8731 caller=java(8381) adb -s emulator-5554 shell am instrument -r -w com.ditchoom.socket.quic.quiche.test/com.ditchoom.socket.quic.HeapCheckedTestRunner
 00:38:11.654 end   pid=4144 rc=255 507253ms FAILED adb logcat -v threadtime -T 12-02 00:29:42.529 | stderr:

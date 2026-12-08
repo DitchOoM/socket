@@ -3,7 +3,7 @@
 # Tests for scripts/android-test-outcomes.sh: how a module's instrumented-test run is classified, and
 # which failed adb commands are left once the expected non-zero exits are removed. The fixtures are cut
 # from an API 35 run in which :socket-http3 ran 34 tests with one failure, Gradle stopped there,
-# :socket-webtransport had already started, and :socket-quic-quiche never began.
+# :socket-webtransport had already started, and :socket-quic never began.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -47,10 +47,10 @@ check "a module that ran tests and none failed passed" "PASSED 8" "$(module_outc
 check "a module whose tests failed says how many of how many" "FAILED 1/34" "$(module_outcome socket-http3 gradle-stopped.txt 1)"
 check "errors count as failures" "FAILED 2/3" "$(module_outcome socket-erroring gradle-stopped.txt 1)"
 check "a module that started after the failure and passed passed" "PASSED 5" "$(module_outcome socket-webtransport gradle-stopped.txt 1)"
-check "a module Gradle never reached was not started, not 'ran none'" "NOT_STARTED" "$(module_outcome socket-quic-quiche gradle-stopped.txt 1)"
+check "a module Gradle never reached was not started, not 'ran none'" "NOT_STARTED" "$(module_outcome socket-quic gradle-stopped.txt 1)"
 check "a module that started and reported zero tests ran none" "RAN_NONE 0" "$(module_outcome socket-empty gradle-stopped.txt 1)"
-check "with no Gradle failure, a module with no result ran none" "RAN_NONE no result file" "$(module_outcome socket-quic-quiche gradle-stopped.txt 0)"
-check "a missing Gradle output file never hides a module with no result" "NOT_STARTED" "$(module_outcome socket-quic-quiche missing.txt 1)"
+check "with no Gradle failure, a module with no result ran none" "RAN_NONE no result file" "$(module_outcome socket-quic gradle-stopped.txt 0)"
+check "a missing Gradle output file never hides a module with no result" "NOT_STARTED" "$(module_outcome socket-quic missing.txt 1)"
 
 # Verbatim from the run's adb journal (the lines it flagged FAILED), plus one install failure in the
 # install guard's own wording.
@@ -70,14 +70,14 @@ check "a missing journal yields nothing" "0" "$(failed_adb_commands missing-jour
 # Tracked paths as `git ls-files` prints them: the root project's test, a module with sources and
 # resources, a Java-only module, and a module whose test set holds only resources.
 tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/socket/LoopbackEchoInstrumentedTest.kt
-socket-quic-quiche/src/androidInstrumentedTest/AndroidManifest.xml
-socket-quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/socket/quic/AndroidQuicTests.kt
-socket-quic-quiche/src/androidInstrumentedTest/resources/certs/cert.crt
+socket-quic/src/androidInstrumentedTest/AndroidManifest.xml
+socket-quic/src/androidInstrumentedTest/kotlin/com/ditchoom/socket/quic/AndroidQuicTests.kt
+socket-quic/src/androidInstrumentedTest/resources/certs/cert.crt
 socket-legacy/src/androidInstrumentedTest/java/com/ditchoom/LegacyTest.java
 socket-webtransport/src/androidInstrumentedTest/resources/certs/cert.crt
 socket-webtransport/src/androidInstrumentedTest/resources/certs/cert.key"
 check "modules with test sources are listed, the root as '.', a resources-only set is not" \
-  ". socket-legacy socket-quic-quiche" \
+  ". socket-legacy socket-quic" \
   "$(modules_with_instrumented_tests <<<"$tracked" | tr '\n' ' ' | sed 's/ $//')"
 
 echo "---"
