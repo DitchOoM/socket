@@ -13,6 +13,33 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: holding the ACK for the handler's reply (AckRule.AcrossTurns as the default), 64 B request and response
+
+Base 9ec4e9b83 (phone: f2023d8f7 plus the measurement harness). Prototype: `AcrossTurns` as the default rule of clients and servers. Rejected.
+
+**Where the four datagrams come from.** The default rule, `UntilPassEnds`, holds an ACK only until the loop pass ends. A handler
+runs on its own thread, so its reply lands after the pass and the held ACK leaves alone, then the data follows: 2 datagrams each way.
+`AcrossTurns` (`AckHold`, already in the tree) holds the ACK for the reply, within max_ack_delay, and halves them.
+
+| Case | Datagrams a round trip (client / server) | p50 | CPU, both ends |
+|---|---|---|---|
+| Pi 5, 1 stream | 2.0 / 2.0 -> 1.0 / 1.0 | 86.2 -> 101.8 us (**+18%, clear**) | 152 -> 160 us (noise) |
+| Pi 5, new stream per request | 4.0 / 4.0 -> 2.0 / 3.0 | 241 -> 260 us (+8%, clear) | 432 -> 394 us (-9%, noise) |
+| Pi 5, 1000 streams, bulk 1 | same | same | same |
+| realme, 1 stream | not counted | 831-926 -> 1124-1161 us (**+30%, clear**) | 902-1013 -> 1070-1128 us (+11%, clear) |
+| realme, 1000 streams | not counted | 25.6-27.1k -> 24.3-25.2k msg/s (-5%, clear) | 112-119 -> 119-122 us |
+| realme, new stream per request, bulk 1 | not counted | same | same |
+
+Rig: Pi 5 (4 cores), JDK 25, FFM backend, loopback, two processes, 2 rounds x 5 counted samples, interleaved; realme RMX3933 (6 x A55
++ 2 x A75), Android 16, release build, JNI backend, both ends in one process, 5 rounds.
+
+**Why it loses.** The wins are fewer datagrams, but the loop then parks in `epoll_wait` until the reply and the reply must wake it: `strace -c` on
+the Pi shows eventfd writes a round trip going from 0.36 to 1.0 on each side. With the ACK written alone, the loop is busy for 10-57 us
+(a `sendmmsg`) while the handler thread replies, so the reply finds it awake; the ACK-only datagram costs CPU and hides a wake. The
+work-count gates (`CoreWorkCountAllocationTests`) also fail: rearms-taken 4.0 an op against a gate of 2.2, one timer re-arm for each hold.
+Not measured: a real network with a round trip of milliseconds, where the wake is cheap against the delay; loss recovery with holds.
+Kept for a later try: hold only while the reply is due within a few microseconds (a spin of the loop is not affordable).
+
 ## 2026-12-08: an encoder's skipped bytes are zeroed on TCP/TLS (security fix)
 
 Base 4784b3259. Nanoseconds to encode one message into a pooled buffer, no network.
