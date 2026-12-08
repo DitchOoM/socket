@@ -224,7 +224,8 @@ public class Exchange internal constructor(
 
     /**
      * Runs the call through the client's interceptors and answers: the content decoded by [decoder] for a 2xx, else
-     * why not. The exchange goes back to its pool when this returns, and is dropped when the caller is cancelled.
+     * why not. A response with no length is whole when the server closes (see [Http]). The exchange goes back to its pool
+     * when this returns, and is dropped when the caller is cancelled.
      */
     @Suppress("UNCHECKED_CAST")
     public suspend inline fun <T : Any> receive(decoder: BodyDecoder<T>): Outcome<T> {
@@ -283,9 +284,9 @@ public class Exchange internal constructor(
      * Runs the call through the client's interceptors and, for a 2xx, hands its content to [each] piece by piece as it
      * arrives, without a copy: a piece is valid only inside [each] and is released when [each] returns or throws, so a
      * slow [each] is the backpressure (the connection holds no more than its bound; on HTTP/2 the stream's window).
-     * Answers `Ok` once the content was read whole, or the [End] that cut it. What [each]
-     * throws is rethrown unchanged, as from `Flow.collect`, every piece released and the connection ended when content
-     * was left unread. Any other status is a failure with its body, as for [receive].
+     * Answers `Ok` once the content was read whole, or the [End] that cut it; content with no length is whole when the
+     * server closes (see [Http]). What [each] throws is rethrown unchanged, as from `Flow.collect`, every piece released
+     * and the connection ended when content was left unread. Any other status is a failure with its body, as for [receive].
      *
      * [each] runs on the caller's dispatcher, or off the main thread (see [HttpSettings.dispatcher]) when the caller is on
      * one. Once a piece may have reached [each], the call is no longer replay-safe: an interceptor does not send it again.
