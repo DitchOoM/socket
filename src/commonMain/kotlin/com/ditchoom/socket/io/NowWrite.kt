@@ -3,7 +3,10 @@ package com.ditchoom.socket.io
 import com.ditchoom.buffer.ReadBuffer
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -34,8 +37,13 @@ internal class NowWrite(
             val caller: CancellableContinuation<Unit>,
         ) : Progress
 
-        /** In flight still; its caller was cancelled, so whoever sees it over frees it. */
+        /** In flight still; its caller was cancelled and left (the gather holds no memory of its own), so whoever sees it over frees it. */
         data object Abandoned : Progress
+
+        /** In flight still; its caller was cancelled and waits here, then frees it: the gather reads the caller's memory. */
+        class Cancelled(
+            val leaves: CompletableDeferred<Unit>,
+        ) : Progress
 
         sealed interface Over : Progress
 
@@ -69,7 +77,7 @@ internal class NowWrite(
         when (val now = progress.load()) {
             Progress.Written -> Unit.also { free() }
             is Progress.Failed -> now.cause.also { free() }
-            Progress.InFlight, is Progress.Awaited, Progress.Abandoned -> this
+            Progress.InFlight, is Progress.Awaited, Progress.Abandoned, is Progress.Cancelled -> this
         }
 
     /** The claimer, after [look] answered this: waits for the write to be over. */
@@ -79,13 +87,41 @@ internal class NowWrite(
                 if (!progress.compareAndSet(Progress.InFlight, Progress.Awaited(cont))) cont.resumeWith(Result.success(Unit))
             }
         } catch (cancelled: CancellationException) {
-            val now = progress.load()
-            if (now is Progress.Over || !progress.compareAndSet(now, Progress.Abandoned)) free() else writer.giveUp(this)
+            leave()
             throw cancelled
         }
         val over = progress.load()
         free()
         if (over is Progress.Failed) throw over.cause
+    }
+
+    /**
+     * The claimer, cancelled while the write is in flight. Where the gather reads the caller's memory in place, it ends the
+     * gather and returns only once the write is over, then frees: the completion is the last thing to touch this write, so
+     * the next caller's write is never mistaken for it. Otherwise it leaves at once and the completion frees.
+     */
+    private suspend fun leave() {
+        val leaves = leaving() ?: return
+        withContext(NonCancellable) { leaves.await() }
+        free()
+    }
+
+    /**
+     * The cancelled claimer's first step: null when it may leave now (the write was over and is freed, or the completion
+     * frees it); else what to wait on, after which it frees.
+     */
+    internal fun leaving(): CompletableDeferred<Unit>? {
+        if (progress.load() is Progress.Over) return free().let { null }
+        // Before it can be freed (by us, or by a completion that finds it abandoned): only then is the write surely ours.
+        writer.stopGatherOf(this)
+        val waits = writer.cancelledCaller == CancelledCaller.WaitsForTheGather
+        val leaves = CompletableDeferred<Unit>()
+        while (true) {
+            val now = progress.load()
+            if (now is Progress.Over) return free().let { null }
+            if (progress.compareAndSet(now, if (waits) Progress.Cancelled(leaves) else Progress.Abandoned)) break
+        }
+        return if (waits) leaves else null
     }
 
     override fun written() = over(Progress.Written)
@@ -96,6 +132,7 @@ internal class NowWrite(
         when (val was = progress.exchange(end)) {
             is Progress.Awaited -> resume.resume(was.caller, Result.success(Unit))
             Progress.Abandoned -> free()
+            is Progress.Cancelled -> was.leaves.complete(Unit)
             Progress.InFlight, is Progress.Over -> Unit
         }
     }

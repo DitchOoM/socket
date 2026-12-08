@@ -65,7 +65,8 @@ internal class CoreReceiveStream(
 
     override val scopedReads: ScopedReads get() = this
 
-    override val seam: QuicReadSeam get() = CoreReadSeam(this, codes)
+    /** Made once with the stream, as the sending direction's is. */
+    override val seam: QuicReadSeam = CoreReadSeam(this, codes)
 
     override val mostBytes: Int get() = ReadWant.FRAME_MAX_BYTES
 

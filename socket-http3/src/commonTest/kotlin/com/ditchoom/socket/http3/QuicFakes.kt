@@ -12,6 +12,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
@@ -435,12 +436,15 @@ internal fun peerStream(
  * [bidi]; [handleStreams] runs its handler for every stream of [incoming], all at once as the core interleaves them, and
  * returns once [incoming] has completed and every handler has returned: a finite [incoming] is the connection ending.
  * A close is recorded in [closeErrorCode] (its application error, `0` for any other close) and ends nothing.
+ *
+ * Its default memory is the garbage collector's: a wasm linear buffer is freed only by its owner, and the module's tests
+ * share one linear memory. [Http3BufferReturnTests] passes a tracking factory and holds the connection to freeing all it takes.
  */
 internal class FakeQuicConnection(
     private val outgoing: ArrayDeque<QuicSendStream> = ArrayDeque(),
     private val incoming: Flow<QuicIncomingStream> = emptyList<QuicIncomingStream>().asFlow(),
     private val bidi: ArrayDeque<QuicStream> = ArrayDeque(),
-    override val bufferFactory: BufferFactory = BufferFactory.Default,
+    override val bufferFactory: BufferFactory = BufferFactory.managed(),
     /** What every open answers instead of a stream, for a connection that ended before the endpoint opened any. */
     private val opens: Opens = Opens.Scripted,
     /** The connection's datagrams: a [FakeDatagrams] a test scripts, or none, which throws on any use. */
@@ -461,7 +465,7 @@ internal class FakeQuicConnection(
         outgoing: ArrayDeque<QuicSendStream>,
         incoming: List<QuicIncomingStream>,
         bidi: ArrayDeque<QuicStream> = ArrayDeque(),
-        bufferFactory: BufferFactory = BufferFactory.Default,
+        bufferFactory: BufferFactory = BufferFactory.managed(),
         datagrams: QuicDatagrams = NoDatagrams,
     ) : this(outgoing, incoming.asFlow(), bidi, bufferFactory, Opens.Scripted, datagrams)
 
@@ -477,6 +481,13 @@ internal class FakeQuicConnection(
     val closeErrorCode = CompletableDeferred<Long>()
 
     val remainingUniStreams: Int get() = outgoing.size
+
+    private val scriptedBidi: List<QuicStream> = bidi.toList()
+
+    /** As the core does when a connection is gone: the bytes each stream kept unread are dropped. */
+    fun dropKept() {
+        for (stream in scriptedBidi) (stream as? FakeStream)?.receive?.dropKept()
+    }
 
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 

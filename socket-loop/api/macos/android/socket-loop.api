@@ -10,8 +10,8 @@ public final class com/ditchoom/socket/loop/Began : java/lang/Enum {
 
 public final class com/ditchoom/socket/loop/ChannelLoop : java/lang/Runnable {
 	public fun <init> (Ljava/lang/String;)V
-	public final fun attach (Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/socket/loop/ChannelSeat;)Ljava/nio/channels/SelectionKey;
-	public final fun detach (Ljava/nio/channels/SelectionKey;)V
+	public final fun attach (Lcom/ditchoom/socket/loop/SocketRef;ILcom/ditchoom/socket/loop/ChannelSeat;)Lcom/ditchoom/socket/loop/SeatKey;
+	public final fun detach (Lcom/ditchoom/socket/loop/SeatKey;)V
 	public final fun getClock ()Lcom/ditchoom/socket/loop/LoopClock;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getOnLoop ()Z
@@ -37,7 +37,12 @@ public final class com/ditchoom/socket/loop/ChannelLoopGroup$Companion {
 	public final fun getShared ()Lcom/ditchoom/socket/loop/ChannelLoopGroup;
 }
 
-public final class com/ditchoom/socket/loop/ChannelLoopKt {
+public final class com/ditchoom/socket/loop/ChannelLoopSeam_jvmKt {
+	public static final fun attach (Lcom/ditchoom/socket/loop/ChannelLoop;Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/socket/loop/ChannelSeat;)Lcom/ditchoom/socket/loop/SeatKey;
+	public static final fun hostProcessors ()I
+	public static final fun hostSetting (Ljava/lang/String;)Lcom/ditchoom/socket/loop/HostSetting;
+	public static final fun monotonicNanos ()J
+	public static final fun newSeatPoller ()Lcom/ditchoom/socket/loop/SelectorPoller;
 	public static final fun selectedKeysOfThisRuntime ()Lcom/ditchoom/socket/loop/SelectedKeys;
 }
 
@@ -118,6 +123,21 @@ public final class com/ditchoom/socket/loop/HeapSlot$Companion {
 	public final fun getUnqueued-DBKeSuE ()I
 }
 
+public abstract interface class com/ditchoom/socket/loop/HostSetting {
+}
+
+public final class com/ditchoom/socket/loop/HostSetting$Set : com/ditchoom/socket/loop/HostSetting {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/loop/HostSetting$Unset : com/ditchoom/socket/loop/HostSetting {
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/HostSetting$Unset;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/socket/loop/InboxItem : com/ditchoom/socket/loop/InboxLink {
 	public fun <init> ()V
 	public abstract fun self ()Lcom/ditchoom/socket/loop/InboxItem;
@@ -195,6 +215,12 @@ public abstract class com/ditchoom/socket/loop/LoopTask : com/ditchoom/socket/lo
 	public final fun self ()Lcom/ditchoom/socket/loop/LoopTask;
 }
 
+public final class com/ditchoom/socket/loop/LoopThread {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Runnable;)V
+	public final fun isCurrent ()Z
+	public final fun start ()V
+}
+
 public final class com/ditchoom/socket/loop/Nanos {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/socket/loop/Nanos;
 	public static final fun compareTo-spI44Bk (JJ)I
@@ -245,6 +271,14 @@ public final class com/ditchoom/socket/loop/NodeState$Disarmed : com/ditchoom/so
 
 public final class com/ditchoom/socket/loop/NodeState$Fired : com/ditchoom/socket/loop/NodeState {
 	public static final field INSTANCE Lcom/ditchoom/socket/loop/NodeState$Fired;
+}
+
+public final class com/ditchoom/socket/loop/Ops {
+	public static final field ACCEPT I
+	public static final field CONNECT I
+	public static final field INSTANCE Lcom/ditchoom/socket/loop/Ops;
+	public static final field READ I
+	public static final field WRITE I
 }
 
 public abstract interface class com/ditchoom/socket/loop/PollHandle {
@@ -349,6 +383,12 @@ public final class com/ditchoom/socket/loop/ResumeOffThreadKt {
 	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
 }
 
+public final class com/ditchoom/socket/loop/SeatKey {
+	public final fun getInterest ()I
+	public final fun isValid ()Z
+	public final fun setInterest (I)V
+}
+
 public final class com/ditchoom/socket/loop/SelectedKeys : java/lang/Enum {
 	public static final field ByConsumer Lcom/ditchoom/socket/loop/SelectedKeys;
 	public static final field BySet Lcom/ditchoom/socket/loop/SelectedKeys;
@@ -363,9 +403,9 @@ public final class com/ditchoom/socket/loop/SelectorPoller : com/ditchoom/socket
 	public fun await-zb2KL3o (JLcom/ditchoom/socket/loop/ReadyTokens;J)Lcom/ditchoom/socket/loop/WakeCause;
 	public fun close ()V
 	public fun interest (ILcom/ditchoom/socket/loop/WriteInterest;)V
-	public final fun register (Ljava/nio/channels/SelectableChannel;II)Ljava/nio/channels/SelectionKey;
 	public fun remove (I)V
-	public final fun tokenOf (Ljava/nio/channels/SelectionKey;)I
+	public final fun seat (Lcom/ditchoom/socket/loop/SocketRef;II)Lcom/ditchoom/socket/loop/SeatKey;
+	public final fun unseat (Lcom/ditchoom/socket/loop/SeatKey;)I
 	public fun wake ()V
 }
 

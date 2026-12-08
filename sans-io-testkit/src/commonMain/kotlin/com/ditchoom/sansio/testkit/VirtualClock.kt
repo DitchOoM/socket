@@ -1,7 +1,9 @@
 package com.ditchoom.sansio.testkit
 
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Redial
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
@@ -39,5 +41,26 @@ public class VirtualClock : Clock {
     override suspend fun sleepUntil(time: Nanos) {
         if (time.raw <= this.time) return
         suspendCoroutine { sleepers.add(Sleeper(time.raw, it)) }
+    }
+
+    /** Returns once the clock reaches [time], or at once when [redial] rings first (a hint, or the session closing). */
+    public suspend fun sleepUntil(
+        time: Nanos,
+        redial: Redial,
+    ) {
+        if (time.raw <= this.time) return
+        suspendCoroutine { continuation ->
+            val sleeper = Sleeper(time.raw, continuation)
+            sleepers.add(sleeper)
+            val armed =
+                redial.arm(
+                    LaneWake {
+                        // Gone already when the clock got there first.
+                        if (sleepers.remove(sleeper)) continuation.resume(Unit)
+                    },
+                )
+            if (!armed && sleepers.remove(sleeper)) continuation.resume(Unit)
+        }
+        redial.disarm()
     }
 }

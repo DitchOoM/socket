@@ -16,7 +16,7 @@ import kotlin.test.assertSame
 class LoopBuffersTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun buffers(max: Int = LoopBuffers.DEFAULT_MAX_OUT) = LoopBuffers(Thread.currentThread(), BufferFactory.Default, CHUNK, max)
+    private fun buffers(max: Int = LoopBuffers.DEFAULT_MAX_OUT) = LoopBuffers(ThreadMark.ofCurrent(), BufferFactory.Default, CHUNK, max)
 
     @Test
     fun aTakeAndGiveBackAllocateNothingOnceWarm() {

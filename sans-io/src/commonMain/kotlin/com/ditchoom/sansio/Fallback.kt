@@ -33,6 +33,12 @@ public class Fallback private constructor(
         }
     }
 
+    /** The first rung's: the rungs share one network. */
+    override suspend fun idle(
+        until: Nanos,
+        redial: Redial,
+    ): Unit = rungs[0].idle(until, redial)
+
     override fun toString(): String = "Fallback(${rungs.joinToString()})"
 
     public companion object {

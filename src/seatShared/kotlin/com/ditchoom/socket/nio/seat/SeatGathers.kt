@@ -2,18 +2,16 @@
 
 package com.ditchoom.socket.nio.seat
 
-import com.ditchoom.buffer.BaseJvmBuffer
-import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.PlatformIOException
+import com.ditchoom.socket.io.CancelledCaller
 import com.ditchoom.socket.io.GatherSink
 import com.ditchoom.socket.io.GatherStart
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopClock
-import com.ditchoom.socket.wrapJvmException
-import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.SocketChannel
+import kotlin.concurrent.Volatile
 
 /** Where a seat's gathers stand between drives: nothing owed, owed and waiting for writability, or handed to the loop. */
 private enum class Parked { No, Writable, Handed }
@@ -22,7 +20,7 @@ private enum class Parked { No, Writable, Handed }
 private enum class Contention { Quiet, Contended }
 
 /**
- * A [PackingWriter]'s gathers on a non-blocking [SocketChannel], written by whoever owns the writer's queue: the
+ * A [PackingWriter]'s gathers on a non-blocking socket, written by whoever owns the writer's queue: the
  * caller whose write found the link free writes inline, and keeps writing what queued meanwhile while each gather
  * empties (the adaptive drain), for at most [CALLER_GATHERS] gathers; then, or when the socket's send buffer is full,
  * the loop takes over. So a lone write costs one `write` on the caller's thread and no hand-off, and a busy link
@@ -45,7 +43,7 @@ internal class SeatGathers(
 
     lateinit var writer: PackingWriter
 
-    private var sources = arrayOfNulls<ByteBuffer>(INITIAL_SOURCES)
+    private var sources = arrayOfNulls<ReadBuffer>(INITIAL_SOURCES)
 
     @Volatile
     private var parked = Parked.No
@@ -107,9 +105,9 @@ internal class SeatGathers(
             val written =
                 try {
                     channel.write(sources, count)
-                } catch (e: IOException) {
+                } catch (e: PlatformIOException) {
                     clear(count)
-                    writer.gatherFailed(wrapJvmException(e))
+                    writer.gatherFailed(e)
                     return
                 }
             if (timed) cost.record(cost.clock.nanos() - began)
@@ -138,7 +136,7 @@ internal class SeatGathers(
         var w = first
         var asked = 0L
         for (i in 0 until count) {
-            val bytes = (w.buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
+            val bytes = w.buffer
             sources[i] = bytes
             asked += bytes.remaining()
             if (i + 1 < count) w = w.nextInBatch!!
@@ -154,6 +152,14 @@ internal class SeatGathers(
     /** A caller whose bytes wait in a gather stopped waiting: only closing the link stops them being written. */
     override fun takenCancelled() = loopSide.closeLink()
 
+    /**
+     * A write's memory is read by whichever thread owns the gather, in a `writev` of the channel. Closing the channel does
+     * not end that read on every platform: JDK 11+ waits for a write in progress, but Android's `SocketChannelImpl` (every
+     * release) closes without taking its write lock, so the caller would return, and free or reuse its buffer, under the
+     * kernel's copy. The close fails the gather (a parked or handed-off one on the loop's detach), which ends the wait.
+     */
+    override val cancelledCaller: CancelledCaller get() = CancelledCaller.WaitsForTheGather
+
     internal companion object {
         /** Gathers a caller writes before the loop takes over (the prototype's measured knee). */
         const val CALLER_GATHERS = 16
@@ -165,22 +171,16 @@ internal class SeatGathers(
     }
 }
 
-/** A non-blocking gathering write: the first [count] of [sources], as many bytes as the socket takes now. */
+/**
+ * A non-blocking gathering write: the first [count] of [sources], as many bytes as the socket takes now. A failure of the
+ * socket is thrown as a [PlatformIOException].
+ */
 internal fun interface Writev {
+    @Throws(PlatformIOException::class)
     fun write(
-        sources: Array<ByteBuffer?>,
+        sources: Array<ReadBuffer?>,
         count: Int,
     ): Long
-}
-
-/** [Writev] on a non-blocking [SocketChannel]: one `write` for a lone buffer, `writev` for several. */
-internal class ChannelWritev(
-    private val channel: SocketChannel,
-) : Writev {
-    override fun write(
-        sources: Array<ByteBuffer?>,
-        count: Int,
-    ): Long = if (count == 1) channel.write(sources[0]).toLong() else channel.write(sources, 0, count)
 }
 
 /** The seat's side of writing: where it is, and what it asks of the loop. */

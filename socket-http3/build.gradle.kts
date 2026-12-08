@@ -139,6 +139,8 @@ kotlin {
             // browserInterop pattern in :socket-webtransport. The other commonTest files that use
             // HandwrittenHttp3FrameCodec still see it here (same compilation).
             kotlin.srcDir("src/loopbackShared/kotlin")
+            // The fake streams the send rig needs, shared the same way.
+            kotlin.srcDir("src/seamFakes/kotlin")
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.core)
@@ -176,6 +178,7 @@ kotlin {
         // AndroidJUnit runner are explicit because androidInstrumentedTest does NOT dependsOn commonTest.
         val androidInstrumentedTest by getting {
             kotlin.srcDir("src/loopbackShared/kotlin")
+            kotlin.srcDir("src/seamFakes/kotlin")
             // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
             kotlin.srcDir("src/allocationGateTest/kotlin")
             kotlin.srcDir("src/http3SendRig/kotlin")

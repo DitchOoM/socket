@@ -13,6 +13,7 @@ import java.lang.management.ManagementFactory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.fail
 
 /**
@@ -42,6 +43,7 @@ class StreamValueAllocationTests {
             }) { server ->
                 val client = connectCore(server.port, loops = loops).connection.public()
                 val (send, _) = client.openStream().getOrElse { fail("no stream was opened: $it") }
+                assertSame(send.seam, send.seam, "the seam is made once, not per send, whatever the JIT removes")
                 val value = "v".repeat(SMALL)
                 val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
                 val self = Thread.currentThread().id

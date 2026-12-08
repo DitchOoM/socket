@@ -95,6 +95,7 @@ abstract interface com.ditchoom.sansio/Transport { // com.ditchoom.sansio/Transp
         abstract fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.sansio/Transport.clock.<get-clock>|<get-clock>(){}[0]
 
     abstract suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.sansio/Transport.run|run(com.ditchoom.sansio.Driven){}[0]
+    open suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio/Transport.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
 }
 
 sealed interface com.ditchoom.sansio/LinkAttempt { // com.ditchoom.sansio/LinkAttempt|null[0]
@@ -232,6 +233,7 @@ final class com.ditchoom.sansio/Fallback : com.ditchoom.sansio/Transport { // co
         final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.sansio/Fallback.clock.<get-clock>|<get-clock>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.sansio/Fallback.toString|toString(){}[0]
+    final suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio/Fallback.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
     final suspend fun run(com.ditchoom.sansio/Driven): com.ditchoom.outcome/Failure // com.ditchoom.sansio/Fallback.run|run(com.ditchoom.sansio.Driven){}[0]
 
     final object Companion { // com.ditchoom.sansio/Fallback.Companion|null[0]
@@ -353,6 +355,10 @@ final class com.ditchoom.sansio/PlaceNotRun : kotlin/IllegalStateException { // 
 final class com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|null[0]
     final val dials // com.ditchoom.sansio/Reconnect.dials|{}dials[0]
         final fun <get-dials>(): kotlin/Int // com.ditchoom.sansio/Reconnect.dials.<get-dials>|<get-dials>(){}[0]
+    final val hintPace // com.ditchoom.sansio/Reconnect.hintPace|{}hintPace[0]
+        final fun <get-hintPace>(): kotlin.time/Duration // com.ditchoom.sansio/Reconnect.hintPace.<get-hintPace>|<get-hintPace>(){}[0]
+    final val offlineEvery // com.ditchoom.sansio/Reconnect.offlineEvery|{}offlineEvery[0]
+        final fun <get-offlineEvery>(): kotlin.time/Duration // com.ditchoom.sansio/Reconnect.offlineEvery.<get-offlineEvery>|<get-offlineEvery>(){}[0]
     final val per // com.ditchoom.sansio/Reconnect.per|{}per[0]
         final fun <get-per>(): kotlin.time/Duration // com.ditchoom.sansio/Reconnect.per.<get-per>|<get-per>(){}[0]
     final val stableAfter // com.ditchoom.sansio/Reconnect.stableAfter|{}stableAfter[0]
@@ -360,6 +366,8 @@ final class com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|nul
 
     final fun toString(): kotlin/String // com.ditchoom.sansio/Reconnect.toString|toString(){}[0]
     final fun withBudget(kotlin/Int, kotlin.time/Duration): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.withBudget|withBudget(kotlin.Int;kotlin.time.Duration){}[0]
+    final fun withHintPace(kotlin.time/Duration): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.withHintPace|withHintPace(kotlin.time.Duration){}[0]
+    final fun withOfflineEvery(kotlin.time/Duration): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.withOfflineEvery|withOfflineEvery(kotlin.time.Duration){}[0]
     final fun withStableAfter(kotlin.time/Duration): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.withStableAfter|withStableAfter(kotlin.time.Duration){}[0]
 
     final object Companion { // com.ditchoom.sansio/Reconnect.Companion|null[0]
@@ -372,6 +380,17 @@ final class com.ditchoom.sansio/Reconnect { // com.ditchoom.sansio/Reconnect|nul
 
         final fun with(com.ditchoom.sansio/ReconnectDecide): com.ditchoom.sansio/Reconnect // com.ditchoom.sansio/Reconnect.Companion.with|with(com.ditchoom.sansio.ReconnectDecide){}[0]
     }
+}
+
+final class com.ditchoom.sansio/Redial { // com.ditchoom.sansio/Redial|null[0]
+    final var note // com.ditchoom.sansio/Redial.note|{}note[0]
+        final fun <get-note>(): kotlin/Any // com.ditchoom.sansio/Redial.note.<get-note>|<get-note>(){}[0]
+        final fun <set-note>(kotlin/Any) // com.ditchoom.sansio/Redial.note.<set-note>|<set-note>(kotlin.Any){}[0]
+
+    final fun arm(com.ditchoom.sansio/LaneWake): kotlin/Boolean // com.ditchoom.sansio/Redial.arm|arm(com.ditchoom.sansio.LaneWake){}[0]
+    final fun dialNow() // com.ditchoom.sansio/Redial.dialNow|dialNow(){}[0]
+    final fun disarm() // com.ditchoom.sansio/Redial.disarm|disarm(){}[0]
+    final fun offline() // com.ditchoom.sansio/Redial.offline|offline(){}[0]
 }
 
 final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]

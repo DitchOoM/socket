@@ -64,7 +64,8 @@ internal class CoreSendStream(
 
     override val scopedSends: QuicSends get() = this
 
-    override val seam: QuicSendSeam get() = CoreSendSeam(this)
+    /** Made once with the stream, so a write through it allocates nothing. */
+    override val seam: QuicSendSeam = CoreSendSeam(this)
 
     /** Queues [bytes] from their position, as [write] does, and moves them past what it took; one that must wait goes on holding the [gate]. */
     override fun sendNow(

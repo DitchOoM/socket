@@ -117,7 +117,7 @@ class ScopedSocketTests {
     @Test
     fun concurrentSendsOverTlsDoToo() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            if (isRunningInSimulator()) return@runTestNoTimeSkipping
+            if (isRunningInSimulator() || TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 // It echoes, so the client reads its own messages back.

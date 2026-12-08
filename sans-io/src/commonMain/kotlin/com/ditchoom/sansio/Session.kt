@@ -23,6 +23,19 @@ public interface Transport {
      * transport's clock; a chain of transports refuses rungs with different clocks when it is built.
      */
     public val clock: Clock
+
+    /**
+     * Waits for the session's next dial, due at [until] on [clock]: returns then, or earlier when [redial] was told something
+     * (arm it, and disarm when this returns) or may return early for no reason; the session looks again. A transport that
+     * knows its network overrides this to feed [redial]. The default sleeps until [until], so the session redials on its
+     * plan alone.
+     */
+    public suspend fun idle(
+        until: Nanos,
+        redial: Redial,
+    ) {
+        clock.sleepUntil(until)
+    }
 }
 
 /**

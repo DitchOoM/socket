@@ -35,6 +35,7 @@ RING_CAP_BYTES="${CAPTURE_RING_CAP_BYTES:-20971520}"          # 20 MB of ring pe
 if [ -n "${CORE_CAPTURE_HEAVY:-}" ]; then ring_default_interval=1 ring_default_keep=40; else ring_default_interval=5 ring_default_keep=10; fi
 RING_SAMPLE_INTERVAL="${CAPTURE_RING_SAMPLE_INTERVAL:-$ring_default_interval}" # seconds between `sample <pid> 1` snapshots
 RING_SAMPLE_KEEP="${CAPTURE_RING_SAMPLE_KEEP:-$ring_default_keep}"             # the last ~50 s of snapshots
+RING_SAMPLE_HOLD="${CAPTURE_RING_SAMPLE_HOLD:-4}"             # longest one snapshot may hold its process
 RING_FREEZE_KEEP="${CAPTURE_RING_FREEZE_KEEP:-4}"             # failures whose pre-failure window is kept
 FLIGHT_ROOT="${CAPTURE_FLIGHT_ROOT:-${GITHUB_WORKSPACE:-$PWD}}" # where modules' build/core-flight directories are
 RING_XCTRACE_WINDOW="${CAPTURE_RING_XCTRACE_WINDOW:-30}"      # seconds per Time Profiler recording
@@ -228,6 +229,9 @@ watch() { # <dir> <budget-minutes> <kill>
 # The sample ring also keeps, per snapshot, every thread's state and CPU time (`ps -M`) and the process's memory
 # (`ps -o rss,vsz`; Kotlin/Native's GC runs on the process's own threads, so a collection shows as its GC thread
 # running), and in ticks.log each snapshot's start and end time: a gap there is a stretch the whole process was held.
+# `sample` suspends its target while it looks, and on a busy runner it once held one for 20 s, which failed the test it
+# was watching. So a snapshot may hold its process for RING_SAMPLE_HOLD seconds, and one that takes that long is the
+# last of that process: its threads' states go on.
 # A failed test's failure file appearing under a build/core-flight freezes the ring as it stands into
 # frozen-<n>-<test>/: the window BEFORE the failure, which the rolling ring would otherwise overwrite while later
 # tests run. At most RING_FREEZE_KEEP failures are frozen.
@@ -252,7 +256,7 @@ freeze_on_failures() { # <pid dir>
 }
 
 ring_pid_loop() { # <ringdir> <pid> <mode>
-  local d="$1/pid-$2" pid="$2" mode="$3" seq=0 f began
+  local d="$1/pid-$2" pid="$2" mode="$3" seq=0 f began began_s stacks=on note
   mkdir -p "$d"
   while kill -0 "$pid" 2>/dev/null; do
     [ -e "$1/stop" ] && return 0
@@ -266,8 +270,17 @@ ring_pid_loop() { # <ringdir> <pid> <mode>
           ps -o pid,rss,vsz,state,%cpu,time -p "$pid" 2>&1
           ps -M -p "$pid" 2>&1
         } >"$d/threads-$(printf '%06d' "$seq").txt"
-        bounded 20 sample "$pid" 1 -file "$f.txt" >/dev/null 2>&1 || rm -f "$f.txt"
-        echo "$seq $began $(date -u '+%H:%M:%S')" >>"$d/ticks.log"
+        note=""
+        if [ "$stacks" = on ]; then
+          began_s=$(date +%s)
+          bounded "$RING_SAMPLE_HOLD" sample "$pid" 1 -file "$f.txt" >/dev/null 2>&1 || rm -f "$f.txt"
+          # It held the process as long as it may: one that slow here would be slow again, so no more stacks of it.
+          if [ $(($(date +%s) - began_s)) -ge "$RING_SAMPLE_HOLD" ]; then
+            stacks=off
+            note=" slow: no more stacks of this process"
+          fi
+        fi
+        echo "$seq $began $(date -u '+%H:%M:%S')$note" >>"$d/ticks.log"
         ls -t "$d"/sample-*.txt 2>/dev/null | tail -n +$((RING_SAMPLE_KEEP + 1)) | while IFS= read -r old; do rm -f "$old"; done
         ls -t "$d"/threads-*.txt 2>/dev/null | tail -n +$((RING_SAMPLE_KEEP + 1)) | while IFS= read -r old; do rm -f "$old"; done
         freeze_on_failures "$d"

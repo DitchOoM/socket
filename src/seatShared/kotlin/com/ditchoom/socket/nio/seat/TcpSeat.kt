@@ -1,8 +1,9 @@
-@file:OptIn(InternalSocketLoopApi::class)
+@file:OptIn(InternalSocketLoopApi::class, ExperimentalAtomicApi::class)
 
 package com.ditchoom.socket.nio.seat
 
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.PlatformIOException
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.WriterResume
@@ -12,16 +13,13 @@ import com.ditchoom.socket.loop.ChannelSeat
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
+import com.ditchoom.socket.loop.Ops
+import com.ditchoom.socket.loop.SeatKey
 import com.ditchoom.socket.loop.resumeOffThisThread
-import com.ditchoom.socket.nio.util.blockingClose
-import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.io.IOException
-import java.net.SocketAddress
-import java.nio.channels.SelectionKey
-import java.nio.channels.SocketChannel
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 
 /** A seat's key on its loop. Loop thread only. */
@@ -29,7 +27,7 @@ private sealed interface Key {
     data object Unregistered : Key
 
     class Registered(
-        val key: SelectionKey,
+        val key: SeatKey,
     ) : Key
 
     data object Detached : Key
@@ -57,13 +55,13 @@ private sealed interface Life {
 private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach }
 
 /**
- * One non-blocking TCP channel seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
+ * One non-blocking TCP socket seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
  * thread while the channel can take them, and wait on the loop when it cannot. The loop owns the key and its
  * interest; a seat asks for interest with a task, and each task is in the loop's inbox at most once, because only
  * the owner of that side (the one reader, the writer's queue owner, the one connect, the one close) submits it.
  */
 internal class TcpSeat(
-    val channel: SocketChannel,
+    val channel: SeatChannel,
     val loop: ChannelLoop,
     /** Where the seat's reads take their buffers, and where a buffer the seat is done with goes back. */
     val chunks: ChunkSource,
@@ -87,11 +85,11 @@ internal class TcpSeat(
 
     private val readDeadline = SeatReadDeadline(loop) { due, stall -> reader.expire(due, stall) }
 
-    val reader: SeatReader = SeatReader({ channel.read(it) }, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline)
+    val reader: SeatReader = SeatReader(channel, chunks, { submit(Job.ArmRead) }, deadlines = readDeadline)
 
     private val gathers =
         SeatGathers(
-            ChannelWritev(channel),
+            channel,
             Sides(),
             coalescing = WriteCoalescing.platformDefault,
             clock = loop.clock,
@@ -105,9 +103,9 @@ internal class TcpSeat(
 
     private fun submit(job: Job) = loop.submit(tasks[job.ordinal])
 
-    /** Connects to [address]; a connect the kernel cannot finish at once waits for the loop. */
-    suspend fun connect(address: SocketAddress) {
-        if (channel.connect(address)) return
+    /** Starts a connect with [start]; one the kernel cannot finish at once waits for the loop. */
+    suspend fun connect(start: ConnectStart) {
+        if (start.start()) return
         suspendCancellableCoroutine { cont ->
             connecting = Connecting.Waiting(cont)
             submit(Job.ArmConnect)
@@ -130,10 +128,10 @@ internal class TcpSeat(
 
     override fun ready(ops: Int) {
         try {
-            if (ops and SelectionKey.OP_CONNECT != 0) finishConnect()
-            if (ops and SelectionKey.OP_READ != 0 && !reader.readable()) drop(SelectionKey.OP_READ)
-            if (ops and SelectionKey.OP_WRITE != 0) {
-                drop(SelectionKey.OP_WRITE)
+            if (ops and Ops.CONNECT != 0) finishConnect()
+            if (ops and Ops.READ != 0 && !reader.readable()) drop(Ops.READ)
+            if (ops and Ops.WRITE != 0) {
+                drop(Ops.WRITE)
                 gathers.resume()
             }
         } catch (e: Exception) {
@@ -148,16 +146,16 @@ internal class TcpSeat(
         val done =
             try {
                 channel.finishConnect()
-            } catch (e: IOException) {
+            } catch (e: PlatformIOException) {
                 // A failed connect closed the channel, and with it the key: nothing is left to drop interest on.
                 connecting = Connecting.None
-                waiting.caller.resumeOffThisThread(Result.failure(wrapJvmException(e)))
+                waiting.caller.resumeOffThisThread(Result.failure(e))
                 detach()
                 return
             }
         if (!done) return
         connecting = Connecting.None
-        drop(SelectionKey.OP_CONNECT)
+        drop(Ops.CONNECT)
         waiting.caller.resumeOffThisThread(Result.success(Unit))
     }
 
@@ -171,7 +169,7 @@ internal class TcpSeat(
         }
         connecting = Connecting.None
         detach()
-        channel.blockingClose()
+        channel.closeNow()
     }
 
     private fun want(op: Int) {
@@ -186,12 +184,12 @@ internal class TcpSeat(
 
     private fun apply() {
         when (val k = key) {
-            Key.Unregistered -> key = Key.Registered(loop.attach(channel, interest, this))
+            Key.Unregistered -> key = Key.Registered(loop.attach(channel.socket, interest, this))
             is Key.Registered ->
                 when {
                     // The channel closed under the loop (its key with it): nothing will be ready again.
                     !k.key.isValid -> failAll(closedCause())
-                    k.key.interestOps() != interest -> k.key.interestOps(interest)
+                    k.key.interest != interest -> k.key.interest = interest
                 }
             Key.Detached -> Unit
         }
@@ -208,9 +206,9 @@ internal class TcpSeat(
     private fun run(job: Job) {
         try {
             when (job) {
-                Job.ArmRead -> want(SelectionKey.OP_READ)
-                Job.ArmWrite -> if (key is Key.Detached) gathers.abandon(closedCause()) else want(SelectionKey.OP_WRITE)
-                Job.ArmConnect -> want(SelectionKey.OP_CONNECT)
+                Job.ArmRead -> want(Ops.READ)
+                Job.ArmWrite -> if (key is Key.Detached) gathers.abandon(closedCause()) else want(Ops.WRITE)
+                Job.ArmConnect -> want(Ops.CONNECT)
                 Job.Gather -> gathers.resume()
                 Job.Detach -> {
                     gathers.abandon(closedCause())
@@ -223,13 +221,12 @@ internal class TcpSeat(
     }
 
     private fun closedCause(): Throwable =
-        when (val now = life.get()) {
+        when (val now = life.load()) {
             is Life.Closed -> now.cause
             Life.Open -> SocketClosedException.General("Socket is closed.")
         }
 
-    private fun wrapIo(e: Exception): Throwable =
-        if (e is IOException) wrapJvmException(e) else SocketClosedException.General("Socket failed on its loop", e)
+    private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)
 
     private inner class SeatTask(
         private val job: Job,
@@ -249,7 +246,7 @@ internal class TcpSeat(
         /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
         override fun closeLink() {
             close(SocketClosedException.General("A write was cancelled with its bytes in flight: the socket closed"))
-            channel.blockingClose()
+            channel.closeNow()
         }
     }
 

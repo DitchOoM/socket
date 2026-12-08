@@ -16,7 +16,9 @@ import com.ditchoom.socket.loop.Wanted
 import com.ditchoom.socket.observedStall
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
 /**
@@ -60,9 +62,7 @@ internal class SeatReadDeadline(
 /** How a write that waited for the loop ended when its deadline passed first; [stall] is what the loop showed. */
 internal class WriteDeadlineExpired(
     val stall: LocalStall,
-) : RuntimeException() {
-    override fun fillInStackTrace(): Throwable = this
-}
+) : StacklessFailure()
 
 /** Whether a timed write's deadline fired. */
 private sealed interface WriteExpiry {

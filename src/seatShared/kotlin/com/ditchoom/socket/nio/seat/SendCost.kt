@@ -2,8 +2,10 @@
 
 package com.ditchoom.socket.nio.seat
 
+import com.ditchoom.socket.loop.HostSetting
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopClock
+import com.ditchoom.socket.loop.hostSetting
 
 /** What a link's gather write costs: [Cheap] (write at once) or [Dear] (batch the writers in a turn). */
 internal enum class SendCostLevel { Cheap, Dear }
@@ -99,7 +101,10 @@ internal sealed interface SendCost {
             }
 
         val platformStart: SendCostLevel by lazy(LazyThreadSafetyMode.PUBLICATION) {
-            startFor(System.getProperty("os.name").orEmpty())
+            when (val os = hostSetting("os.name")) {
+                is HostSetting.Set -> startFor(os.value)
+                HostSetting.Unset -> SendCostLevel.Cheap
+            }
         }
 
         const val SAMPLE_EVERY = 64

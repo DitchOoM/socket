@@ -17,9 +17,7 @@ internal sealed interface Expiry {
 internal class ReadDeadlineExpired(
     val due: Long,
     val stall: LocalStall,
-) : RuntimeException() {
-    override fun fillInStackTrace(): Throwable = this
-}
+) : StacklessFailure()
 
 /** The seat's one read deadline: made once, armed only while a read waits. */
 internal interface ReadDeadlines {

@@ -2,16 +2,19 @@
 
 package com.ditchoom.socket.nio.seat
 
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.socket.PlatformIOException
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.resumeOffThisThread
 import kotlinx.coroutines.CancellableContinuation
-import java.io.IOException
-import java.nio.ByteBuffer
 
-/** A non-blocking read of the seat's channel: bytes read, 0 when none are there, -1 at the end of the stream. */
+/**
+ * A non-blocking read of the seat's socket into [into]'s write window: bytes read, 0 when none are there, -1 at the end of
+ * the stream. A failure of the socket is thrown as a [PlatformIOException]; the OS's own exception stops at the actual.
+ */
 internal fun interface ChannelRead {
-    @Throws(IOException::class)
-    fun read(into: ByteBuffer): Int
+    @Throws(PlatformIOException::class)
+    fun read(into: PlatformBuffer): Int
 }
 
 /** Whether a read that does not wait has just found the channel empty. */

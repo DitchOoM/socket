@@ -74,9 +74,18 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
         }
+        // The owned channel loop (ChannelLoop, ChannelLoopGroup) written once for the targets that run one: JVM, Android and
+        // Linux. Not commonMain: Apple and the JS targets have no such loop. Its OS seam (SeatPoller, SeatKey, LoopThread, the
+        // clock and the host's cores) is expect/actual: NIO's selector below, epoll on Linux.
+        val loopShared by creating {
+            dependsOn(commonMain.get())
+        }
         // The JDK's selector poller, shared by the JVM and Android.
         val commonJvmMain by creating {
-            dependsOn(commonMain.get())
+            dependsOn(loopShared)
+        }
+        if (linuxTargets) {
+            named("linuxMain") { dependsOn(loopShared) }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)

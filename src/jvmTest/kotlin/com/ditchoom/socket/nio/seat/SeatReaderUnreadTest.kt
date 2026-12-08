@@ -195,7 +195,7 @@ class SeatReaderUnreadTest {
         val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()
-        val seatReader = SeatReader({ client.read(it) }, chunks, { error("a blocking channel never leaves the reader waiting") })
+        val seatReader = SeatReader({ client.read(it.nioBytes()) }, chunks, { error("a blocking channel never leaves the reader waiting") })
         val payload = ByteBuffer.allocateDirect(2)
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().threadId()

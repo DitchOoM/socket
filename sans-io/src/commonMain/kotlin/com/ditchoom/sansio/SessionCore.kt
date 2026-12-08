@@ -97,6 +97,9 @@ public class Session internal constructor(
     private val runs = AtomicInt(0)
     private val wakeNow = AtomicReference<LaneWake>(Quiet)
 
+    /** What the transport tells this session while it waits to dial again. */
+    private val redial = Redial()
+
     /** Runs the pump's next turn on the current link; between links it does nothing (the next link drains the inbox). */
     public val laneWake: LaneWake = LaneWake { wakeNow.load().wake() }
 
@@ -171,7 +174,7 @@ public class Session internal constructor(
     /**
      * Asks the session to end: no reconnect after the current link. The protocol first submits its own orderly close
      * (DISCONNECT, a close frame); if the link is still up [within] after the lane first sees this, the session aborts
-     * it with [code]. A session waiting to reconnect ends at its retry time (cancel [runOn] to end it at once).
+     * it with [code]. A session waiting to reconnect ends at once, when its transport's [Transport.idle] heeds the [Redial] (the default one sleeps to the retry time; cancel [runOn] to end it at once).
      */
     public fun close(
         within: Duration,
@@ -182,6 +185,7 @@ public class Session internal constructor(
             if (l !is Life.Running) return
             if (life.compareAndSet(l, Life.Closing(within, code))) {
                 laneWake.wake()
+                redial.ring()
                 return
             }
         }
@@ -258,6 +262,8 @@ public class Session internal constructor(
         var dialed = 0L
         var number = 1
         var inRow = 0
+        var kind: Dial = Dial.Planned
+        var lastHinted = Long.MIN_VALUE / 2
         while (true) {
             when (val l = life.load()) {
                 is Life.Ended -> return SessionClosed(l.end)
@@ -265,8 +271,19 @@ public class Session internal constructor(
                 Life.Running -> Unit
             }
             watch.changed(SessionState.Connecting(number))
-            dials[(dialed % dials.size).toInt()] = clock.now().raw
-            dialed++
+            redial.spent()
+            when (kind) {
+                Dial.Planned -> {
+                    dials[(dialed % dials.size).toInt()] = clock.now().raw
+                    dialed++
+                }
+                // A hinted dial is bounded by its pace, an offline one by its own: neither spends the budget.
+                Dial.Hinted -> {
+                    lastHinted = clock.now().raw
+                    inRow = 0
+                }
+                Dial.Offline -> Unit
+            }
             phase = Phase.Down
             val linkEnd = transport.run(driven)
             wakeNow.store(Quiet)
@@ -283,10 +300,54 @@ public class Session internal constructor(
                 return finish(BudgetSpent(end, reconnect.dials, reconnect.per))
             }
             watch.changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
-            clock.sleepUntil(Nanos(retryAt))
+            kind = awaitDial(transport, clock, retryAt, lastHinted)
             number++
             attempt = LinkAttempt.After(number, end)
         }
+    }
+
+    /**
+     * Waits for the next dial, planned at [retryAt]: the plan's time, or sooner on a [Redial.dialNow] (paced from
+     * [lastHinted]), or later while [Redial.offline] (the offline pace). Answers which of the three it was. Returns early,
+     * as the plan's, when the session is closing: the loop's top ends it.
+     */
+    private suspend fun awaitDial(
+        transport: Transport,
+        clock: Clock,
+        retryAt: Long,
+        lastHinted: Long,
+    ): Dial {
+        var kind: Dial = Dial.Planned
+        var due = retryAt
+        while (true) {
+            if (life.load() !is Life.Running) return kind
+            redial.rest()
+            val t = clock.now().raw
+            when (redial.listen()) {
+                Redial.Heard.DialNow -> {
+                    redial.takeNow()
+                    kind = Dial.Hinted
+                    due = maxOf(t, lastHinted + reconnect.hintPace.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE / 4))
+                }
+                Redial.Heard.Offline ->
+                    if (kind != Dial.Offline) {
+                        kind = Dial.Offline
+                        due = maxOf(retryAt, t + reconnect.offlineEvery.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE / 4))
+                    }
+                Redial.Heard.Nothing -> Unit
+            }
+            if (t >= due) return kind
+            transport.idle(Nanos(due), redial)
+        }
+    }
+
+    /** Why a dial happens now: as planned and counted, as a transport's hint said, or because the offline pace came round. */
+    private sealed interface Dial {
+        object Planned : Dial
+
+        object Hinted : Dial
+
+        object Offline : Dial
     }
 
     /** Ends the protocol machine if the pump did not, and answers the end it saw (or the link's, if never reached). */

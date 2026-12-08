@@ -251,6 +251,22 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   out="$(CAPTURE_RING_CAP_BYTES=1 "$script" collect "$work/cap10" "$work/out10" 2>&1)"
   expect "ring/cap: dropped files are named in the log" "TRUNCATED" "$out"
   kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
+  # A `sample` that takes too long is cut short and is the last: it holds its target, which fails the test it watches.
+  mkdir -p "$work/slowbin"
+  printf '#!/bin/sh\necho x >>"%s"\nexec sleep 30\n' "$work/slow-samples" >"$work/slowbin/sample"
+  chmod +x "$work/slowbin/sample"
+  "$work/bin/$uniq" & HANG_PID=$!
+  PATH="$work/slowbin:$PATH" CAPTURE_RING_SAMPLE_HOLD=2 CAPTURE_RING_SAMPLE_INTERVAL=1 "$script" start "$work/cap9s" 0 0 sample >/dev/null
+  sleep 12
+  out="$("$script" collect "$work/cap9s" "$work/out9s" 2>&1)"
+  kill "$HANG_PID" 2>/dev/null; HANG_PID=""
+  n=$(wc -l <"$work/slow-samples" 2>/dev/null | tr -d " ")
+  [ "$n" = 1 ] && ok "ring/slow: a process whose snapshot ran over is not sampled again" || bad "ring/slow: ${n:-0} samples of a slow process"
+  expect "ring/slow: the ticks say why the stacks stop" "no more stacks" "$(gunzip -c "$work"/out9s/ring/pid-*-ticks.log.gz 2>/dev/null)"
+  n=$(ls "$work"/out9s/ring/pid-*-threads-*.txt.gz 2>/dev/null | wc -l | tr -d " ")
+  [ "$n" -gt 2 ] && ok "ring/slow: threads' states go on ($n)" || bad "ring/slow: $n threads files"
+
+
   # no ring requested: nothing recorded, nothing uploaded
   "$script" start "$work/cap11" 0 0 >/dev/null
   out="$("$script" collect "$work/cap11" "$work/out11" 2>&1)"

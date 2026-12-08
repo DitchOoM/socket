@@ -8,6 +8,8 @@ import com.ditchoom.socket.loop.LoopStopped
 import com.ditchoom.socket.loop.LoopTask
 import com.ditchoom.socket.loop.Readiness
 import com.ditchoom.socket.loop.ReadinessWait
+import com.ditchoom.socket.loop.SeatKey
+import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.loop.StopNotice
 import com.ditchoom.socket.loop.WaitState
 import com.ditchoom.socket.loop.resumeOffThisThread
@@ -26,7 +28,7 @@ private sealed interface Key {
     data object Unregistered : Key
 
     class Registered(
-        val key: SelectionKey,
+        val key: SeatKey,
     ) : Key
 
     data object Detached : Key
@@ -49,6 +51,7 @@ class ReadinessSeat(
 ) : ChannelSeat {
     private val incomingOp = channel.validOps() and (SelectionKey.OP_ACCEPT or SelectionKey.OP_READ)
 
+    private val socket = SocketRef(channel)
     private var key: Key = Key.Unregistered
     private var interest = 0
     private val reads = ReadinessWait(::wake)
@@ -123,11 +126,11 @@ class ReadinessSeat(
     private fun apply() {
         try {
             when (val k = key) {
-                Key.Unregistered -> key = Key.Registered(loop.attach(channel, interest, this))
+                Key.Unregistered -> key = Key.Registered(loop.attach(socket, interest, this))
                 is Key.Registered ->
                     when {
                         !k.key.isValid -> closedUnderTheLoop()
-                        k.key.interestOps() != interest -> k.key.interestOps(interest)
+                        k.key.interest != interest -> k.key.interest = interest
                     }
                 Key.Detached -> Unit
             }

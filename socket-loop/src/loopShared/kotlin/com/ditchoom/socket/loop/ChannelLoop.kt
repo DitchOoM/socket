@@ -1,11 +1,9 @@
 package com.ditchoom.socket.loop
 
-import java.nio.channels.SelectableChannel
-import java.nio.channels.SelectionKey
-import java.nio.channels.Selector
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
-import java.util.function.Consumer
+import kotlinx.coroutines.Runnable
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /** Work handed to a [ChannelLoop]: runs once on the loop, or is told the loop stopped. A reused task allocates nothing. */
 @InternalSocketLoopApi
@@ -22,7 +20,7 @@ abstract class LoopTask : InboxItem<LoopTask>() {
 /** A channel a [ChannelLoop] watches. Both calls are on the loop thread and must not throw. */
 @InternalSocketLoopApi
 interface ChannelSeat {
-    /** The channel is ready for [ops] (a [SelectionKey]'s ready ops). */
+    /** The channel is ready for [ops] ([Ops] bits). */
     fun ready(ops: Int)
 
     /** The loop stopped under the channel with [end]; nothing will be ready again. */
@@ -66,28 +64,27 @@ private sealed interface Run {
 @InternalSocketLoopApi
 class ChannelLoop internal constructor(
     val name: String,
-    readyOps: ReadyOps,
+    private val poller: SeatPoller,
     /** The loop's clock; a seat times its own work with it. */
     val clock: LoopClock,
 ) : Runnable {
-    constructor(name: String) : this(name, ReadyOps.OfKey, LoopClock.System)
+    constructor(name: String) : this(name, newSeatPoller(), LoopClock.System)
 
-    internal constructor(name: String, readyOps: ReadyOps) : this(name, readyOps, LoopClock.System)
+    internal constructor(name: String, poller: SeatPoller) : this(name, poller, LoopClock.System)
 
-    internal constructor(name: String, clock: LoopClock) : this(name, ReadyOps.OfKey, clock)
+    internal constructor(name: String, clock: LoopClock) : this(name, newSeatPoller(), clock)
 
-    private val poller = SelectorPoller(selectedKeysOfThisRuntime(), readyOps)
-    private val wakeCount = AtomicLong()
+    private val wakeCount = AtomicLong(0L)
 
     /** Any thread: work, deadlines, pokes. */
-    val port: LoopPort<LoopTask, LoopStopped> = LoopPort(poller, { wakeCount.incrementAndGet() }, Tasks(this))
+    val port: LoopPort<LoopTask, LoopStopped> = LoopPort(poller, { wakeCount.incrementAndFetch() }, Tasks(this))
 
     private val ready = ReadyTokens(READY_TOKENS)
     private var seats = Array<Slot>(INITIAL_SEATS) { Slot.Vacant }
     private var free = IntArray(INITIAL_SEATS) { INITIAL_SEATS - 1 - it }
     private var freeCount = INITIAL_SEATS
     private val run = AtomicReference<Run>(Run.Running)
-    private val thread = Thread(this, name).apply { isDaemon = true }
+    private val thread = LoopThread(name, this)
 
     /** Any thread: the loop's clock now. */
     fun now(): Nanos = Nanos(clock.nanos())
@@ -96,12 +93,12 @@ class ChannelLoop internal constructor(
     fun lateness(): LoopLateness = port.lateness(Nanos(clock.nanos()))
 
     /** Times a thread other than the loop ended its wait. */
-    val wakes: Long get() = wakeCount.get()
+    val wakes: Long get() = wakeCount.load()
 
     /** False once the loop has stopped. */
-    val isRunning: Boolean get() = run.get() === Run.Running
+    val isRunning: Boolean get() = run.load() === Run.Running
 
-    val onLoop: Boolean get() = Thread.currentThread() === thread
+    val onLoop: Boolean get() = thread.isCurrent
 
     /** Starts the thread; called once, by the group that made the loop. */
     fun start() = thread.start()
@@ -109,27 +106,24 @@ class ChannelLoop internal constructor(
     /** Any thread. Runs [task] on the loop, or tells it the loop stopped. */
     fun submit(task: LoopTask) = port.submit(task)
 
-    /** Loop thread. Seats [channel] (non-blocking) with interest [ops]; its readiness goes to [seat]. */
+    /** Loop thread. Seats [socket] (non-blocking) with interest [ops] ([Ops] bits); its readiness goes to [seat]. */
     fun attach(
-        channel: SelectableChannel,
+        socket: SocketRef,
         ops: Int,
         seat: ChannelSeat,
-    ): SelectionKey {
+    ): SeatKey {
         if (freeCount == 0) grow()
         val token = free[freeCount - 1]
         // Registered first: a channel the selector refuses (closed) takes no token. Nothing is selected before the
         // seat is in place, because only this thread selects.
-        val key = poller.register(channel, ops, token)
+        val key = poller.seat(socket, ops, token)
         freeCount--
         seats[token] = Slot.Held(seat)
         return key
     }
 
-    /** Loop thread. Unseats the channel of [key]; its key is cancelled and its token free for the next. */
-    fun detach(key: SelectionKey) {
-        key.cancel()
-        vacate(poller.tokenOf(key))
-    }
+    /** Loop thread. Unseats the socket of [key]; its key is cancelled and its token free for the next. */
+    fun detach(key: SeatKey) = vacate(poller.unseat(key))
 
     private fun vacate(token: Int) {
         seats[token] = Slot.Vacant
@@ -179,7 +173,7 @@ class ChannelLoop internal constructor(
 
     /** Every seat is told, every task still queued is handed back, and the selector closes, whatever throws on the way. */
     private fun stop(end: LoopStopped) {
-        run.set(Run.Stopped(end))
+        run.store(Run.Stopped(end))
         try {
             for (slot in seats) {
                 when (slot) {
@@ -237,15 +231,6 @@ fun interface LoopClock {
     fun nanos(): Long
 
     object System : LoopClock {
-        override fun nanos(): Long = java.lang.System.nanoTime()
+        override fun nanos(): Long = monotonicNanos()
     }
 }
-
-/** The key scan this runtime has: `Selector.select(Consumer)` where it exists (Android from API 33), else the key set. */
-@InternalSocketLoopApi
-fun selectedKeysOfThisRuntime(): SelectedKeys =
-    if (Selector::class.java.methods.any { it.name == "select" && it.parameterTypes.contentEquals(arrayOf(Consumer::class.java)) }) {
-        SelectedKeys.ByConsumer
-    } else {
-        SelectedKeys.BySet
-    }

@@ -3,6 +3,7 @@ package com.ditchoom.socket.nio.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.ReadBufferSource
+import kotlin.concurrent.Volatile
 
 /** Where a seat's reads get their buffers: pooled, sized once for the connection. */
 internal fun interface ChunkSource {

@@ -15,7 +15,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
  * sees it: the pool never holds a buffer twice, in release builds too.
  */
 internal class LoopBuffers(
-    private val owner: Thread,
+    private val owner: ThreadMark,
     factory: BufferFactory,
     chunk: Int,
     maxOut: Int = DEFAULT_MAX_OUT,
@@ -61,7 +61,7 @@ internal class LoopBuffers(
     }
 
     private fun onOwner() {
-        if (Thread.currentThread() !== owner) throw LoopBufferMisuse.WrongThread(owner.name)
+        if (!owner.isCurrent) throw LoopBufferMisuse.WrongThread(owner.name)
     }
 
     companion object {

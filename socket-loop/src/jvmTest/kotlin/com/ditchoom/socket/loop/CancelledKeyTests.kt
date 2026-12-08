@@ -50,7 +50,7 @@ class CancelledKeyTests {
         val p = pipe()
         val readOps = ClosesFirst(p.source())
         val poller = SelectorPoller(SelectedKeys.BySet, readOps)
-        poller.register(p.source(), SelectionKey.OP_READ, 7)
+        poller.seat(SocketRef(p.source()), SelectionKey.OP_READ, 7)
         p.sink().write(ByteBuffer.wrap(byteArrayOf(1)))
         val ready = ReadyTokens(4)
         poller.await(NextDue.None, ready, Nanos(System.nanoTime()))
@@ -64,7 +64,7 @@ class CancelledKeyTests {
         val doomed = pipe()
         val other = pipe()
         val readOps = ClosesFirst(doomed.source())
-        val loop = ChannelLoop("cancelled-key-loop", readOps).also { it.start() }
+        val loop = ChannelLoop("cancelled-key-loop", SelectorPoller(selectedKeysOfThisRuntime(), readOps)).also { it.start() }
         val heard = ArrayBlockingQueue<String>(16)
         val attached = ArrayBlockingQueue<Unit>(1)
         loop.submit(

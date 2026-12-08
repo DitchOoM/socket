@@ -4,6 +4,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Transport
@@ -58,6 +60,27 @@ public class VirtualTransport(
                 Opened.Never -> throw NoLinkOpened()
                 is Opened.Link -> o.harness
             }
+
+    private lateinit var heard: Redial
+
+    /** Runs at the start of every wait for a redial, before the session sleeps: where a test makes a change land just before it. */
+    public var atIdle: (Redial) -> Unit = {}
+
+    /**
+     * The session's [Redial], as the last wait showed it.
+     *
+     * @throws NoLinkOpened when the session never waited to dial again.
+     */
+    public val redial: Redial get() = if (::heard.isInitialized) heard else throw NoLinkOpened()
+
+    override suspend fun idle(
+        until: Nanos,
+        redial: Redial,
+    ) {
+        heard = redial
+        atIdle(redial)
+        clock.sleepUntil(until, redial)
+    }
 
     override suspend fun run(session: Driven): Failure =
         suspendCoroutine { continuation ->

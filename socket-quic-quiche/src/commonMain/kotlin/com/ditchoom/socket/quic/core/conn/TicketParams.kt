@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.PeerTransportParams
 import com.ditchoom.socket.quic.core.observe.Confined
@@ -63,6 +64,52 @@ internal fun ticketParamsOf(serialized: ReadBuffer): TicketRead {
     return when (reader.read) {
         Read.Whole -> TicketRead.Read(TicketParams(values[0], values[1], values[2]))
         Read.PastTheEnd -> TicketRead.Unreadable
+    }
+}
+
+/** Where a serialized session's remembered transport parameters start, or bytes that are not quiche's session encoding. */
+internal sealed interface ParamsAt {
+    /** Their 8-byte length is at [start], their bytes after it. */
+    class Found(
+        val start: Int,
+    ) : ParamsAt {
+        /** The length of the session with no parameters after their length. */
+        val lengthWithout: Int get() = start + LENGTH_BYTES
+    }
+
+    data object Unreadable : ParamsAt
+
+    companion object {
+        const val LENGTH_BYTES = 8
+    }
+}
+
+/** Where [serialized], quiche's session encoding from its first byte, holds the parameters it remembers. */
+internal fun rememberedParamsAt(serialized: ReadBuffer): ParamsAt {
+    val reader = ParamReader(serialized)
+    reader.skip(reader.fixed())
+    val start = reader.at
+    reader.fixed()
+    return when (reader.read) {
+        Read.Whole -> ParamsAt.Found(start.toInt())
+        Read.PastTheEnd -> ParamsAt.Unreadable
+    }
+}
+
+/**
+ * Leaves [session], quiche's session encoding from index 0, remembering no transport parameters, and returns its new
+ * length: what a resumption without 0-RTT offers, since remembered parameters are 0-RTT's (RFC 9000 §7.4.1). quiche
+ * applies those it is given until the handshake's replace them, the server's idle timeout among them. Bytes that are
+ * not that encoding stay as they are, for quiche to refuse.
+ */
+internal fun forgetParams(session: PlatformBuffer): Int {
+    session.resetForRead()
+    return when (val params = rememberedParamsAt(session)) {
+        is ParamsAt.Unreadable -> session.remaining()
+        is ParamsAt.Found -> {
+            for (at in params.start until params.lengthWithout) session[at] = 0.toByte()
+            params.lengthWithout
+        }
     }
 }
 
