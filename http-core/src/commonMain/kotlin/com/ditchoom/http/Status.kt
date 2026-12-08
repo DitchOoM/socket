@@ -1,11 +1,12 @@
 package com.ditchoom.http
 
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.WireCode
 import kotlin.jvm.JvmInline
 
 /**
  * A response status code (RFC 9110 §15): three digits, 100 to 599. An open set: any code in range is a status, the
- * registered ones are constants, and an unknown code is understood by its [statusClass].
+ * registered ones are constants, and an unknown code is understood by its [statusClass]. A [WireCode]: what HTTP/1.1
+ * answers a violation with.
  *
  * @throws StatusOutOfRange when [code] is outside `100..599`.
  */
@@ -13,7 +14,7 @@ import kotlin.jvm.JvmInline
 @JvmInline
 public value class Status(
     public val code: Int,
-) {
+) : WireCode {
     init {
         if (code !in 100..599) throw StatusOutOfRange(code)
     }
@@ -29,19 +30,18 @@ public value class Status(
 
     /**
      * A status that asks the client to try later rather than refusing the request: 408, 425, 429, 502, 503, 504. A call
-     * answered with one fails `HttpFailure.Unavailable.Later`; any other non-success fails `HttpFailure.Rejected.Refused`.
+     * answered with one fails [Later]; any other non-success fails [Refused].
      */
     public val asksLater: Boolean get() = code == 408 || code == 425 || code == 429 || code in 502..504
 
-    /** This status as a [FailureKind]: HTTP's prefix in the upper half, the code in the lower. */
-    public val kind: FailureKind get() = FailureKind(KIND_PREFIX or code)
+    override val wire: Long get() = code.toLong()
+
+    /** [reasonPhrase]. */
+    override val name: String get() = reasonPhrase
 
     override fun toString(): String = code.toString()
 
     public companion object {
-        // 'H' 'T' in the upper half, as FailureKind asks of a protocol's own kinds.
-        private const val KIND_PREFIX = 0x4854_0000
-
         public val Continue: Status = Status(100)
         public val SwitchingProtocols: Status = Status(101)
         public val EarlyHints: Status = Status(103)

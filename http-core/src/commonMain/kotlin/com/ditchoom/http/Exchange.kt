@@ -1,8 +1,8 @@
 package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ChainedBytes
-import com.ditchoom.sansio.End
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.Put
@@ -43,11 +43,15 @@ public interface ResponseEvents<in H : ReceivedHead> {
     public fun piece(content: Kept)
 
     /**
-     * The exchange is over, with how: `End.ByPeer.Finished` when the response was read whole (its trailers valid only
-     * inside this call), `End.ByPeer.Reset` when the peer reset it, `End.ByUs.Reset` when this side cancelled it,
-     * `End.Failed` when the bytes or the link broke it. Each version documents its codes.
+     * The exchange is over, with how: [End.PeerFinished] when the response was read whole, with its [trailers]
+     * ([Fields.Empty] for none, or for any other end; valid only inside this call), [End.PeerReset] when the peer reset
+     * it, [End.WeReset] when this side cancelled it, [End.Broke] when the bytes or the link broke it. Each version
+     * documents its codes.
      */
-    public fun ended(end: End<*>)
+    public fun ended(
+        end: End,
+        trailers: Fields,
+    )
 }
 
 /**

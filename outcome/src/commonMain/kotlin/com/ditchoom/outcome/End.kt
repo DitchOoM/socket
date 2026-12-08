@@ -72,7 +72,9 @@ public sealed interface End : Failure {
      * singletons. Implement [path] as the constant `Protocol/Category/Leaf` and print [render] from `toString()`, so a
      * log line always names the whole path.
      */
-    public interface Violated : Broke {
+    public interface Violated :
+        Broke,
+        Evidenced {
         /** What the link was closed with: H2 PROTOCOL_ERROR, WebSocket 1002, MQTT 0x81. */
         public val code: WireCode
 
@@ -86,7 +88,7 @@ public sealed interface End : Failure {
         public val path: String
 
         /** The offending bytes, bounded and owned; [Evidence.None] where there are none. */
-        public val evidence: Evidence
+        override val evidence: Evidence
     }
 
     /** The stream ended inside a frame of kind [at]: [receivedBytes] of [expectedBytes] arrived. */

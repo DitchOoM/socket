@@ -274,8 +274,14 @@ public class EvidenceBudget(
     }
 }
 
+/** A failure that keeps [evidence]: lent to the block that handles it and returned when the block ends. */
+public interface Evidenced {
+    /** What was kept, or [Evidence.None]. */
+    public val evidence: Evidence
+}
+
 /** Returns what a failure kept to its budget; called by the handling blocks when they end. */
 @PublishedApi
 internal fun Failure.releaseEvidence() {
-    if (this is End.Violated) evidence.release()
+    if (this is Evidenced) evidence.release()
 }

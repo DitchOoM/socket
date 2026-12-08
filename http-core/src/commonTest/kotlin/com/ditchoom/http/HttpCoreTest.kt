@@ -3,9 +3,18 @@ package com.ditchoom.http
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.FailureKind
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.EvidenceBudget
+import com.ditchoom.outcome.EvidenceReleased
+import com.ditchoom.outcome.Evidenced
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.describe
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.FieldIndexOutOfRange
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Limits
@@ -15,6 +24,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class HttpCoreTest {
     private val factory = BufferFactory.managed()
@@ -174,14 +184,62 @@ class HttpCoreTest {
         assertSame(HeadLimits.Default, HeadLimits.Default.within(Limits.Default))
     }
 
+    /** Compile tests: each `when` is an expression with no `else`. */
+    private fun later(why: HttpUnavailable): String =
+        when (why) {
+            is NotProcessed -> "not processed ${why.code.describe()}"
+            is Later -> "${why.status} ${why.hint}"
+        }
+
+    private fun never(why: HttpRejected): String =
+        when (why) {
+            is Refused -> "refused ${why.status}"
+            is HeadTooLarge -> "head ${why.asked} > ${why.allowed}"
+            is ContentTooLarge -> "content > ${why.allowed}"
+            is Undecodable -> why.detail
+            is Unsupported -> "${why.version}"
+        }
+
     @Test
-    fun failuresLandInSansIosThreeGroups() {
-        val ended = HttpFailure.Closed.Ended(End.Failed.Link.Lost(EndDetail.None))
-        assertIs<com.ditchoom.sansio.Failure.Closed>(ended)
-        assertIs<com.ditchoom.sansio.Failure.Unavailable>(HttpFailure.Unavailable.NotProcessed)
-        assertIs<com.ditchoom.sansio.Failure.Rejected>(HttpFailure.Rejected.Unsupported(HttpVersion.Http10))
-        assertEquals(FailureKind.Ended, ended.kind)
-        assertEquals(FailureKind.NotProcessed, HttpFailure.Unavailable.NotProcessed.kind)
+    fun failuresLandInOutcomesGroupsAndBranchExhaustively() {
+        fun text(f: Failure): String =
+            when (f) {
+                is Unavailable -> "later: ${if (f is HttpUnavailable) later(f) else "another's"}"
+                is Rejected -> "never: ${if (f is HttpRejected) never(f) else "another's"}"
+                is End -> "ended: $f"
+            }
+        assertEquals("later: not processed NONE", text(NotProcessed(EndCode.None)))
+        assertEquals("later: 503 After(2s)", text(Later(Status.ServiceUnavailable, RetryHint.After(2.seconds), Evidence.None)))
+        assertEquals("never: refused 404", text(Refused(Status.NotFound, Evidence.None)))
+        assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
+        assertEquals("never: content > 8", text(ContentTooLarge(8)))
+        assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
+        assertEquals(256, Undecodable("x".repeat(1_000), Evidence.None).detail.length)
+        assertEquals("ended: ${End.WeFinished}", text(End.WeFinished))
+        assertEquals("Not Found(0x194)", Status.NotFound.describe())
+    }
+
+    /** An error body is lent to the block that handles the failure, like any evidence; a copy outlives it. */
+    @Test
+    fun anErrorBodyIsLentToTheHandlingBlock() {
+        val budget = EvidenceBudget()
+        for (make in listOf<(Evidence) -> Failure>(
+            { Refused(Status.NotFound, it) },
+            { Later(Status.ServiceUnavailable, RetryHint.Unstated, it) },
+            { Undecodable("bad", it) },
+        )) {
+            val failed: Outcome<Unit> = Outcome.failed(make(budget.capture(4, 4) { 'a'.code.toByte() }))
+            assertEquals(budget.limits.totalBytes - 4, budget.remaining())
+            var lent = Evidence.None
+            val kept =
+                failed.getOrElse {
+                    lent = (it as Evidenced).evidence
+                    lent.copy()
+                } as Evidence
+            assertEquals("aaaa", kept.decodeToString())
+            assertFailsWith<EvidenceReleased> { lent.decodeToString() }
+            assertEquals(budget.limits.totalBytes, budget.remaining())
+        }
     }
 
     @Test

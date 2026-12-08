@@ -1,6 +1,6 @@
 package com.ditchoom.http
 
-import com.ditchoom.sansio.Limit
+import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Limits
 
 /**
