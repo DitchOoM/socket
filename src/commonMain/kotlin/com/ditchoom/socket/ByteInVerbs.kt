@@ -53,15 +53,20 @@ suspend inline fun <R> ByteIn.read(
 }
 
 /**
- * [read] again and again until the link ends, and answers how it did. A wait longer than [ByteIn.readPolicy] allows ends
- * the loop too, as [End.Lost] with [com.ditchoom.outcome.LossKind.IdleTimeout]; the link is still open then.
+ * [read] again and again until the link ends, and answers how it did.
  *
  * ```
  * val end = socket.readEach { bytes -> bytes.readInto(file) }
  * ```
+ *
+ * It waits as long as the link is open. With a bounded [policy], a wait longer than that ends the loop too, as [End.Lost]
+ * with [com.ditchoom.outcome.LossKind.IdleTimeout]; the link is still open then.
  */
-suspend inline fun ByteIn.readEach(block: (Lent) -> Unit): End {
-    while (true) read(block = block).fold({ }, { return it.asLoopEnd() })
+suspend inline fun ByteIn.readEach(
+    policy: ReadPolicy = ReadPolicy.UntilClosed,
+    block: (Lent) -> Unit,
+): End {
+    while (true) read(policy, block = block).fold({ }, { return it.asLoopEnd() })
 }
 
 /**
@@ -101,9 +106,10 @@ suspend inline fun <T, D, R> ByteIn.receive(
 suspend inline fun <T, D> ByteIn.receiveEach(
     decoder: D,
     maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    policy: ReadPolicy = ReadPolicy.UntilClosed,
     block: (T) -> Unit,
 ): End where D : Decoder<T>, D : FrameDetector {
-    while (true) receive(decoder, maxFrameBytes, block = block).fold({ }, { return it.asLoopEnd() })
+    while (true) receive(decoder, maxFrameBytes, policy, block).fold({ }, { return it.asLoopEnd() })
 }
 
 /** How a read loop that met this failure ended: its [End], or the idle bound it passed. */

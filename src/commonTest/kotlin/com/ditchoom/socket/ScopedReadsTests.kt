@@ -286,10 +286,34 @@ class ScopedReadsTests {
     @Test
     fun theLoopsIdleBoundEndsItAndTheLinkStaysOpen() =
         runTest {
-            val idle = ScriptedIn(chunks, ReadPolicy.Bounded(1.seconds))
-            assertSame<Any>(LinkFailures.idle, idle.readEach { })
+            val idle = ReadPolicy.Bounded(1.seconds)
+            assertSame<Any>(LinkFailures.idle, link.readEach(idle) { })
+            assertSame<Any>(LinkFailures.idle, link.receiveEach(TextCodec, policy = idle) { _: String -> })
             chunks.send("abc")
-            assertEquals("abc", idle.read { it.readString() }.value())
+            assertEquals("abc", link.read { it.readString() }.value())
+        }
+
+    @Test
+    fun aLoopGivenNoBoundOutwaitsTheLinksReadPolicyAndAOneOffReadDoesNot() =
+        runTest {
+            val bounded = ScriptedIn(chunks, ReadPolicy.Bounded(1.seconds))
+            assertIs<DeadlinePassed>(bounded.read { }.failure())
+            assertIs<DeadlinePassed>(bounded.receive(TextCodec) { _: String -> }.failure())
+            val got = mutableListOf<String>()
+            val loop = async { bounded.readEach { got += it.readString() } }
+            delay(60.seconds)
+            chunks.send("abc")
+            delay(60.seconds)
+            chunks.end(ReadResult.End)
+            assertEquals(End.PeerFinished, loop.await())
+            assertEquals(listOf("abc"), got)
+            val messages = ScriptedIn(readPolicy = ReadPolicy.Bounded(1.seconds))
+            val receiving = async { messages.receiveEach(TextCodec) { text: String -> got += text } }
+            delay(60.seconds)
+            messages.chunks.send(framed("late"))
+            messages.chunks.end(ReadResult.End)
+            assertEquals<Any>(End.PeerFinished, receiving.await())
+            assertEquals(listOf("abc", "late"), got)
         }
 
     @Test
