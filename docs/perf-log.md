@@ -13,6 +13,23 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: the final alpha06 against alpha05, JVM TCP, TLS, HTTP/1.1 and HTTP/3
+
+Base v5.0.0-alpha05, new 066b676bc. A Linux machine, JDK 25, loopback, client and peer in separate processes, 8 rounds (16 for the TCP/TLS round trip and the HTTP/1.1 TLS bulk), interleaved, the same build run twice as a control.
+
+| Case | Speed | CPU | Allocation |
+|---|---|---|---|
+| TCP round trip 64 B, plain | p50 -0.4% (noise) | -0.5% (noise) | 1312 -> 1400 B (+6.7%, clear) |
+| TCP round trip 64 B, TLS | p50 +0.6% (noise) | +2.3% (noise) | -1.0% (clear) |
+| TCP 64 connections, plain | -2.9% (noise) | +2.9% (noise) | +6.7% (clear) |
+| TCP bulk down, plain / TLS | +2.1% / +0.3% (noise) | noise | -0.3% (noise) / -0.9% (clear) |
+| TCP bulk up, plain / TLS | +2.0% / +0.7% (noise) | +3.8% / +3.6% (noise) | +14.3% / +3.2% (clear) |
+| HTTP/1.1 TLS, 1 KiB, 1 and 64 callers | same (noise) | +0.9% / +2.2% (noise) | same |
+| HTTP/1.1 TLS bulk 32 MiB | -2.6% (noise) | +2.8% (noise) | same |
+| HTTP/3 single / 64 streams / bulk | same (noise) | +0.9% / +1.7% / -0.3% (noise) | +3.9% / +4.2% / +4.5% (clear) |
+
+Nothing measured is slower. The two leanings seen on the older build (HTTP/1.1 TLS bulk -6% rate, TLS round trip +7% p50) are gone. Allocation of the deprecated read() path is higher; the new read{} allocates 45% less per plain round trip (722 B) and 99% less on bulk up. Not measured: macOS, Android, QUIC streams, native Linux, connect-heavy cases; the last 32 B a round trip came with the native Linux fixes (e3960fda1).
+
 ## 2026-12-08: an encoder's skipped bytes are zeroed on TCP/TLS (security fix)
 
 Base 4784b3259. Nanoseconds to encode one message into a pooled buffer, no network.
