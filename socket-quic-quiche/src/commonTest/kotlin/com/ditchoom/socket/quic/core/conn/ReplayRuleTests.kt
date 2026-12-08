@@ -69,6 +69,19 @@ class ReplayRuleTests {
         assertEquals(TicketRead.Unreadable, ticketParamsOf(session(byteArrayOf(0x04, 0x05, 0x01))), "a value past the end")
     }
 
+    @Test
+    fun aSessionForgetsItsParametersAndKeepsItsTlsSession() {
+        val offered = session(byteArrayOf(0x01, 0x02, 0x44, 0x00)).apply { position(limit()) }
+        val length = forgetParams(offered)
+        val bytes = List(length) { offered[it].toInt() }
+        assertEquals(List(7) { 0 } + listOf(3, 1, 2, 3) + List(8) { 0 }, bytes, "the TLS session, then no parameters")
+        val bare = session(byteArrayOf()).apply { position(limit()) }
+        assertEquals(19, forgetParams(bare), "a session with no parameters is as it was")
+        val cut = BufferFactory.managed().allocate(8).apply { writeLong(3L) }
+        assertEquals(8, forgetParams(cut), "bytes that are no session are left for quiche to refuse")
+        assertEquals(3, cut[7].toInt())
+    }
+
     /** quiche's encoding: a TLS session of three bytes, then [params]. */
     private fun session(params: ByteArray) =
         BufferFactory.managed().allocate(16 + 3 + params.size).apply {

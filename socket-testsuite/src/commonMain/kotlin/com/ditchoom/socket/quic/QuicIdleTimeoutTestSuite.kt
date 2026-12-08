@@ -4,6 +4,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.udp.UdpSocket
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -316,7 +317,37 @@ abstract class QuicIdleTimeoutTestSuite {
         }
 
     /**
-     * The control for the test above: a **parent's** deadline that fires during establishment stays the parent's
+     * A resumed handshake stalls at the caller's bound too, whatever idle timeout the ticket's server had: the parameters
+     * a ticket remembers are 0-RTT's (RFC 9000 §7.4.1), and this connect sends none. [REMEMBERED_IDLE] would end it at
+     * quiche's floor of three probe timeouts, 3 s before any round trip is measured, and the bound is past that.
+     */
+    @OptIn(ExperimentalDatagramApi::class)
+    @Test
+    fun aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout() =
+        runQuicTest {
+            wrapTestBody {
+                val ticket = ticketOf(options(REMEMBERED_IDLE))
+                val silent = UdpSocket.bind("127.0.0.1", 0)
+                try {
+                    val resuming = options(STALLED_HANDSHAKE_IDLE).copy(resumption = QuicResumption.Resume(ticket))
+                    val connect =
+                        connectQuic("127.0.0.1", silent.localAddress.port, resuming, timeout = RESUMED_BOUND) {
+                            throw AssertionError("unreachable: the peer never answers, so this block can never run")
+                        }
+                    val failed = assertIs<QuicConnect.Failed>(connect, "a stalled handshake is a connect that answers Failed")
+                    assertIs<QuicConnectionEnd.TimedOut.Handshake>(
+                        failed.end,
+                        "only the establishment deadline may end it: its idle timer is $STALLED_HANDSHAKE_IDLE away, and the " +
+                            "$REMEMBERED_IDLE of the ticket's server was for 0-RTT, which it does not send",
+                    )
+                } finally {
+                    silent.close()
+                }
+            }
+        }
+
+    /**
+     * The control for [aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation]: a **parent's** deadline that fires during establishment stays the parent's
      * cancellation, not this library's typed failure. Converting it would swallow a cancellation into a failure and
      * report a bound that never fired.
      */
@@ -346,6 +377,39 @@ abstract class QuicIdleTimeoutTestSuite {
         }
 
     // ---- helpers -----------------------------------------------------------------------------------
+
+    /** A session ticket of a server that ran with [opts] and is gone. */
+    private suspend fun ticketOf(opts: QuicOptions): QuicSessionTicket {
+        val kept = CompletableDeferred<QuicSessionTicket>()
+        val keeping = opts.copy(sessionStore = QuicSessionStore.Supplied(FirstTicket(kept)))
+        return withListener(testTlsConfig(), opts) { listener ->
+            val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+            try {
+                withConnection("127.0.0.1", listener.port, keeping, timeout = 10.seconds.scaled) { kept.await() }
+            } finally {
+                serving.cancel()
+            }
+        }
+    }
+
+    /** Completes [kept] with the first ticket a server issues, and offers none. */
+    private class FirstTicket(
+        private val kept: CompletableDeferred<QuicSessionTicket>,
+    ) : QuicSessionCache {
+        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+
+        override fun keep(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) {
+            kept.complete(ticket)
+        }
+
+        override fun restore(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) = Unit
+    }
 
     /** Writes "hi", then stays open but silent on the stream: the client's read must observe its own deadline. */
     private suspend fun writeOnceThenGoSilent(incoming: QuicIncomingStream) {
@@ -386,6 +450,10 @@ abstract class QuicIdleTimeoutTestSuite {
         // The production default, and the timer that must NOT be the one ending the stalled handshake:
         // far longer than that test's 2s bound, so only the bound can fire inside runQuicTest's budget.
         private val STALLED_HANDSHAKE_IDLE = 30.seconds.scaled
+
+        // Not `.scaled`: measured against quiche's fixed 3 s floor on an idle timeout before the first round trip.
+        private val REMEMBERED_IDLE = 1.seconds
+        private val RESUMED_BOUND = 5.seconds
 
         // Keepalive: the PING interval is kept a full 6× under the idle window. The previous 4s/1s (4×)
         // was two-sided — a scheduler-starved runner could delay the 1s PING past the 4s window and the

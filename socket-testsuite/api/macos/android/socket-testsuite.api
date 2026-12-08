@@ -136,6 +136,7 @@ public abstract class com/ditchoom/socket/quic/QuicIdleTimeoutTestSuite {
 	public fun <init> ()V
 	public final fun aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation ()V
 	public final fun aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation ()V
+	public final fun aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout ()V
 	public final fun activityKeepsConnectionAlivePastIdleTimeout ()V
 	public final fun idleTimeoutFailsAPendingReadWithTheTypedClose ()V
 	public final fun keepAliveSurvivesManyIdleTimeoutWindows ()V
