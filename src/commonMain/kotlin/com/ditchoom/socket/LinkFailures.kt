@@ -15,6 +15,9 @@ internal object LinkFailures {
     val lost = End.Lost(LossKind.Other)
     val networkGone = End.Lost(LossKind.NetworkGone)
 
+    /** Where a message ends cannot be found, and so not where the next starts. */
+    val endless = End.Lost(LossKind.MessageBoundary)
+
     /** A read loop's idle bound passed. */
     val idle = End.Lost(LossKind.IdleTimeout)
 }

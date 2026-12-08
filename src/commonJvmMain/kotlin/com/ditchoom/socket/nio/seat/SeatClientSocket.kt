@@ -22,6 +22,7 @@ import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.NotNow
 import com.ditchoom.socket.io.OrderedWrites
 import com.ditchoom.socket.io.WriteRoute
+import com.ditchoom.socket.io.stalled
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.moveInto
 import com.ditchoom.socket.nio.util.remoteAddressOrNull
@@ -109,24 +110,23 @@ internal abstract class SeatClientSocket(
             }
         }
 
+        /** Bytes read off the Android main thread for a read cancelled before it got them. */
+        private var late: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
         override suspend fun next(deadline: Duration): ReadResult =
-            if (tlsHandler != null) {
-                readOwned(deadline)
-            } else {
-                offTheAndroidMainThread(onAbandoned = ::abandoned) { translateRead { lendable(deadline) } }
+            offTheAndroidMainThread(onAbandoned = { if (it is ReadResult.Data) late = it.buffer }) {
+                if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+                // TLS's own read, with no call between that would need a frame of its own.
+                translateRead { tlsHandler?.unwrap(deadline) ?: lendable(deadline) }
             }
 
-        private suspend fun lendable(deadline: Duration): ReadBuffer {
-            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-            return readMutex.withLock {
+        override fun late(): ReadBuffer = late.also { late = ReadBuffer.EMPTY_BUFFER }
+
+        private suspend fun lendable(deadline: Duration): ReadBuffer =
+            readMutex.withLock {
                 seat.chunks.readFor(Whose.Librarys)
                 awaitBytes(deadline)
             }
-        }
-
-        private fun abandoned(read: ReadResult) {
-            if (read is ReadResult.Data) giveBack(read.buffer)
-        }
 
         override fun giveBack(bytes: ReadBuffer) =
             if (tlsHandler == null && bytes is PlatformBuffer) seat.chunks.giveBack(bytes) else bytes.freeIfNeeded()
@@ -145,7 +145,15 @@ internal abstract class SeatClientSocket(
         override suspend fun write(
             bytes: ReadBuffer,
             deadline: Duration,
-        ) = inOrder.write(bytes, deadline)
+        ) {
+            val tls = tlsHandler
+            val jvm = bytes.unwrapFully()
+            if (tls == null || jvm !is BaseJvmBuffer || onAndroidMainThread()) return inOrder.write(bytes, deadline)
+            // What write does with these, with none of the frames it needs for other links and buffers.
+            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            tls.wrap(jvm, deadline)
+            if (bytes.hasRemaining()) throw stalled(bytes)
+        }
     }
 
     /** A deadline abandons only the wait: what the loop reads meanwhile is the next read's. */

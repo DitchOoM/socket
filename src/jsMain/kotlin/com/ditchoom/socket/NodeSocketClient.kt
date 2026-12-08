@@ -95,7 +95,11 @@ open class NodeSocket(
 ) : ClientSocket {
     internal var isClosed = true
     internal var netSocket: Socket? = null
-    internal val incomingMessageChannel = Channel<SocketDataRead<ReadBuffer>>(Channel.UNLIMITED)
+
+    /** What a read took just as it was cancelled or its deadline passed: the next read's, before [incomingMessageChannel]. */
+    private val undelivered = ArrayDeque<SocketDataRead<ReadBuffer>>()
+    internal val incomingMessageChannel =
+        Channel<SocketDataRead<ReadBuffer>>(Channel.UNLIMITED, onUndeliveredElement = { undelivered.addLast(it) })
 
     /**
      * One data event's bytes, queued for the next read; the socket then pauses until a read wants more. Without the
@@ -142,6 +146,7 @@ open class NodeSocket(
         // "data" events that fired before a "close" event set isClosed=true.
         // Draining the channel first prevents a race where fast-closing servers
         // (like Autobahn) send a response and close before read() is called.
+        undelivered.removeFirstOrNull()?.let { return bytesOf(it) }
         // Each data event pauses the socket (see [received]): reading takes what is buffered, else lets one more in.
         if (incomingMessageChannel.isEmpty) socket.resume()
         // This read's own deadline surfaces as the uniform timeout type (RFC_READ_TIMEOUT_CONTRACT §4.1,
@@ -161,8 +166,14 @@ open class NodeSocket(
         val message =
             when (waited) {
                 is WithinDeadline.Completed -> waited.value
-                WithinDeadline.Expired -> throw SocketTimeoutException(TimeoutContext.Read(timeout), LocalStall.Unsupported)
+                WithinDeadline.Expired ->
+                    undelivered.removeFirstOrNull()
+                        ?: throw SocketTimeoutException(TimeoutContext.Read(timeout), LocalStall.Unsupported)
             }
+        return bytesOf(message)
+    }
+
+    private fun bytesOf(message: SocketDataRead<ReadBuffer>): ReadBuffer {
         if (message.bytesRead < 0) {
             throw SocketClosedException.General(
                 "Received ${message.bytesRead} from server indicating a socket close. transmissionError=$hadTransmissionError",

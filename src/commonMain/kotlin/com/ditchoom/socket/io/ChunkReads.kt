@@ -16,7 +16,10 @@ internal interface ChunkReads {
     /** The next bytes, waiting at most [deadline]; throws as the link's reads do. */
     suspend fun next(deadline: Duration): ReadResult
 
-    /** A buffer [now] or [next] answered is done with. Called once for each. */
+    /** After [next] was cancelled: the bytes it had got by then, once; empty when none. */
+    fun late(): ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
+    /** A buffer [now], [next] or [late] answered is done with. Called once for each. */
     fun giveBack(bytes: ReadBuffer) = bytes.freeIfNeeded()
 }
 

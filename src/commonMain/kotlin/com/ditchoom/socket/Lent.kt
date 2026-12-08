@@ -10,8 +10,8 @@ import com.ditchoom.socket.io.Leases
 import kotlin.jvm.JvmInline
 
 /**
- * Bytes a link lends to a block ([read], [readKeeping], [readEach]): the link's own buffer, valid only while the block
- * runs. Reading moves forward; [copy] what must outlive the block. A use after the block, during a later read included,
+ * Bytes a link lends to a block ([read], [readEach]): the link's own buffer, valid only while the block
+ * runs. Reading moves forward, and what is not read is the next read's; [copy] what must outlive the block. A use after the block, during a later read included,
  * throws [LentAfterScope]. One number, so a read allocates nothing to lend it.
  */
 @JvmInline
@@ -53,20 +53,18 @@ value class Lent
             return count
         }
 
-        /** Moves past the next [count] bytes. */
-        fun skip(count: Int) {
+        /** Drops the next [count] bytes: all of them unless told otherwise. */
+        fun skip(count: Int = remaining) {
             val bytes = bytes()
             if (count !in 0..bytes.remaining()) throw IndexOutOfBoundsException()
             bytes.position(bytes.position() + count)
         }
 
-        /** The unread bytes in a buffer of the caller's own, ready to read, which the caller frees; moves nothing here. */
+        /** Reads all the bytes into a buffer of the caller's own, ready to read, which the caller frees. */
         fun copy(factory: BufferFactory = BufferFactory.Default): PlatformBuffer {
             val bytes = bytes()
-            val at = bytes.position()
             val own = factory.allocate(bytes.remaining())
             own.write(bytes)
-            bytes.position(at)
             own.resetForRead()
             return own
         }

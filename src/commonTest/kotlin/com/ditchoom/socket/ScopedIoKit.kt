@@ -27,7 +27,8 @@ internal fun bytesOf(text: String): PlatformBuffer =
 
 /** Chunks a test sends by hand; counts each one's give-backs. */
 internal class ScriptedChunks : ChunkReads {
-    private val arrivals = Channel<ReadBuffer>(Channel.UNLIMITED)
+    private var undelivered: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+    private val arrivals = Channel<ReadBuffer>(Channel.UNLIMITED) { undelivered = it }
     private val end = Channel<ReadResult>(Channel.UNLIMITED)
     val given = mutableListOf<ReadBuffer>()
     val back = mutableListOf<ReadBuffer>()
@@ -41,15 +42,30 @@ internal class ScriptedChunks : ChunkReads {
         arrivals.close()
     }
 
+    /** The link's reads end with [thrown], a wait included. */
+    fun fail(thrown: SocketException) {
+        arrivals.close(thrown)
+    }
+
     override fun now(): Any = arrivals.tryReceive().getOrNull()?.also { given += it } ?: NotNow
 
     override suspend fun next(deadline: Duration): ReadResult {
         val got = withTimeoutOrNull(deadline) { arrivals.receiveCatching() }
+        val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
         return when {
+            late.hasRemaining() -> ReadResult.Data(late)
             got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
+            got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
             got.isClosed -> end.receive().also { end.trySend(it) }
             else -> ReadResult.Data(got.getOrThrow().also { given += it })
         }
+    }
+
+    override fun late(): ReadBuffer {
+        val late = undelivered
+        undelivered = ReadBuffer.EMPTY_BUFFER
+        if (late.hasRemaining()) given += late
+        return late
     }
 
     override fun giveBack(bytes: ReadBuffer) {
