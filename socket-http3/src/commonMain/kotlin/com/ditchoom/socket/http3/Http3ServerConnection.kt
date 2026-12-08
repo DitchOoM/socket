@@ -12,6 +12,7 @@ import com.ditchoom.socket.http3.codec.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.socket.http3.codec.DecoderStreamWrite
 import com.ditchoom.socket.http3.codec.FieldSectionOverrun
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Fault
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameContext
 import com.ditchoom.socket.http3.codec.Http3Setting
@@ -212,7 +213,7 @@ class Http3ServerConnection internal constructor(
                         readClientDecoderInstructions(stream)
                     }
                 // Only a server opens a push stream (RFC 9114 §6.2.2).
-                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Violation.PushStreamFromClient))
+                Http3StreamType.PUSH -> abortConnection(Http3StreamException(Http3Fault.PushStreamFromClient))
                 WebTransportWire.WT_UNI_STREAM_TYPE ->
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> drain(stream)
@@ -457,18 +458,18 @@ class Http3ServerConnection internal constructor(
                 // MAX_PUSH_ID is client→server (§7.2.7); it is non-decreasing, so take the latest.
                 is Http3Frame.MaxPushId -> {
                     val previous = clientMaxPushId
-                    if (frame.pushId < previous) throw Http3StreamException(Http3Violation.MaxPushIdDecreased(previous, frame.pushId))
+                    if (frame.pushId < previous) throw Http3StreamException(Http3Fault.MaxPushIdDecreased(previous, frame.pushId))
                     clientMaxPushId = frame.pushId
                 }
                 // A client's GOAWAY (§5.2) names a push id and never raises it.
                 is Http3Frame.GoAway -> {
-                    if (frame.id > clientGoawayId) throw Http3StreamException(Http3Violation.GoawayIncreased(clientGoawayId, frame.id))
+                    if (frame.id > clientGoawayId) throw Http3StreamException(Http3Fault.GoawayIncreased(clientGoawayId, frame.id))
                     clientGoawayId = frame.id
                 }
                 // CANCEL_PUSH (§7.2.3) withdraws a push this server has promised: one it never mentioned is the client's error.
                 is Http3Frame.CancelPush -> {
                     val promised = pushIdMutex.withLock { nextPushId }
-                    if (frame.pushId >= promised) throw Http3StreamException(Http3Violation.CancelPushNotPromised(frame.pushId))
+                    if (frame.pushId >= promised) throw Http3StreamException(Http3Fault.CancelPushNotPromised(frame.pushId))
                 }
                 // GREASE/unknown frames are ignored (§9); a reserved HTTP/2 type is FRAME_UNEXPECTED (§7.1).
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
@@ -734,7 +735,7 @@ class Http3ServerConnection internal constructor(
                     DEFAULT_MAX_FIELD_SECTION_SIZE,
                 )
             } catch (e: FieldSectionOverrun) {
-                throw Http3StreamException(Http3Violation.FieldSectionTooLarge(DEFAULT_MAX_FIELD_SECTION_SIZE))
+                throw Http3StreamException(Http3Fault.FieldSectionTooLarge(DEFAULT_MAX_FIELD_SECTION_SIZE))
             } catch (e: DecodeException) {
                 throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
             }

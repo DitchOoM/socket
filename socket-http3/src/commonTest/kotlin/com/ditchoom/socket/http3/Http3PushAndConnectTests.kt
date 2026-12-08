@@ -2,6 +2,7 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Fault
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.Http3Setting
@@ -63,32 +64,32 @@ class Http3PushAndConnectTests {
             Row(
                 "a pushed GET response short of its content-length",
                 response(":status" to "200", "content-length" to "5") + H3Wire.data("he"),
-                Http3Violation.ContentLengthMismatch::class,
+                Http3Fault.ContentLengthMismatch::class,
             ),
             Row(
                 "a pushed response longer than its content-length",
                 response(":status" to "200", "content-length" to "1") + H3Wire.data("he"),
-                Http3Violation.ContentLengthMismatch::class,
+                Http3Fault.ContentLengthMismatch::class,
             ),
             Row(
                 "a pushed response with an upper-case name",
                 response(":status" to "200", "X-A" to "1"),
-                Http3Violation.FieldNameNotLowercase::class,
+                Http3Fault.FieldNameNotLowercase::class,
             ),
             Row(
                 "a pushed response with a CRLF in a value",
                 response(":status" to "200", "x-a" to "1\r\nx-b: 2"),
-                Http3Violation.InvalidFieldValue::class,
+                Http3Fault.InvalidFieldValue::class,
             ),
             Row(
                 "a pushed response with a connection-specific field",
                 response(":status" to "200", "connection" to "close"),
-                Http3Violation.ConnectionSpecificField::class,
+                Http3Fault.ConnectionSpecificField::class,
             ),
             Row(
                 "a pushed response with a pseudo-header in its trailers",
                 response(":status" to "200") + H3Wire.data("hi") + response(":status" to "200"),
-                Http3Violation.UnexpectedPseudoHeader::class,
+                Http3Fault.UnexpectedPseudoHeader::class,
             ),
         )
 
@@ -188,9 +189,9 @@ class Http3PushAndConnectTests {
         recordedTest {
             val bad =
                 listOf(
-                    promiseFor("GET", "X-A" to "1") to Http3Violation.FieldNameNotLowercase::class,
-                    promiseFor("GET", "x-a" to "a\u0000") to Http3Violation.InvalidFieldValue::class,
-                    promiseFor("GET", "connection" to "close") to Http3Violation.ConnectionSpecificField::class,
+                    promiseFor("GET", "X-A" to "1") to Http3Fault.FieldNameNotLowercase::class,
+                    promiseFor("GET", "x-a" to "a\u0000") to Http3Fault.InvalidFieldValue::class,
+                    promiseFor("GET", "connection" to "close") to Http3Fault.ConnectionSpecificField::class,
                 )
             for ((promise, expected) in bad) {
                 val request = ScriptedPeer(listOf(promise + response(":status" to "200")))

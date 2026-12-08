@@ -6,12 +6,12 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
 import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.socket.http3.codec.Http3Fault
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.Http3Setting
 import com.ditchoom.socket.http3.codec.Http3SettingId
 import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.http3.codec.qpackEntrySize
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -175,7 +175,7 @@ class Http3FieldSectionSizeTests {
                     assertNull(c.connectionError, "the section is refused, the connection is not")
                     e
                 })
-            assertEquals(Http3Violation.FieldSectionTooLarge(limit), error.violation)
+            assertEquals(Http3Fault.FieldSectionTooLarge(limit), error.violation)
         }
 
     @Test
@@ -187,7 +187,7 @@ class Http3FieldSectionSizeTests {
                 val response = c.request(get)
                 assertEquals(2, response.nextBodyChunk()!!.remaining())
                 val first = assertFailsWith<Http3StreamException> { response.nextBodyChunk() }
-                assertEquals(Http3Violation.FieldSectionTooLarge(limit), first.violation)
+                assertEquals(Http3Fault.FieldSectionTooLarge(limit), first.violation)
                 assertFailsWith<Http3StreamException> { response.readFullBody() }
                 response.close()
             })
@@ -204,7 +204,7 @@ class Http3FieldSectionSizeTests {
                 c.peerSettings()
                 val tooBig = get.copy(headers = listOf(QpackHeaderField("x-big", "b".repeat(300))))
                 val e = assertFailsWith<Http3StreamException> { c.request(tooBig) }
-                assertIs<Http3Violation.FieldSectionExceedsPeerLimit>(e.violation)
+                assertIs<Http3Fault.FieldSectionExceedsPeerLimit>(e.violation)
                 assertTrue(peer.written.isEmpty(), "nothing of it reached the stream")
                 // A request that fits is sent on the same connection.
                 c.request(get).close()
@@ -231,7 +231,7 @@ class Http3FieldSectionSizeTests {
                 )
             assertTrue(failure.isCompleted, "the oversized response was refused before it was sent")
             val e = failure.await()
-            assertIs<Http3Violation.FieldSectionExceedsPeerLimit>(e.violation)
+            assertIs<Http3Fault.FieldSectionExceedsPeerLimit>(e.violation)
             assertTrue(peer.written.isNotEmpty(), "the smaller response that followed was sent")
         }
 }
