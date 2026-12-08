@@ -293,8 +293,8 @@ class CoreReceiverTests {
                 val collected = Collected()
                 receive.receive(collected)
                 send.seam.write(bytes(ByteArray(MESSAGE)))
-                val end = assertIs<ScopedRead.End.ConnectionEnded>(withTimeout(WAIT) { collected.end.await() })
-                assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(end.end)
+                val end = assertIs<End.PeerClosed>(withTimeout(WAIT) { collected.end.await() })
+                assertIs<com.ditchoom.socket.quic.QuicAppErrorCode>(end.code)
                 assertIs<Gone.ConnectionEnded>(send.seam.tryWriteValue(bytes(ByteArray(MESSAGE))))
             }
         }

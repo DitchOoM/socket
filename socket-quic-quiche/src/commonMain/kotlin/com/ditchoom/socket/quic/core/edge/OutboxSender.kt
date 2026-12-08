@@ -272,10 +272,10 @@ internal fun Queued.Ended.why(): Gone.Over =
         is OutboxState.Over -> why
     }
 
-/** What a send answers for [this], with [full] the stream's one answer for want of room. */
-internal fun Queued.answer(full: NotNow.WindowFull): StreamSend =
+/** What a send answers for [this], with [full] the answer for want of room. */
+internal inline fun Queued.answer(full: () -> NotNow.WindowFull): StreamSend =
     when (this) {
         is Queued.All -> StreamSend.Sent
-        is Queued.Part -> full
+        is Queued.Part -> full()
         is Queued.Ended -> why()
     }

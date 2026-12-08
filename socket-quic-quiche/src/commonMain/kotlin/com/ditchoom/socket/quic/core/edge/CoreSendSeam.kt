@@ -26,16 +26,15 @@ internal class CoreSendSeam(
     override val writePolicy: WritePolicy get() = stream.writePolicy
 
     /** The answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
-    private val full: NotNow.WindowFull
-        get() = NotNow.WindowFull(StreamRoomWait { policy -> stream.gate.held({ StreamRoom.Room }) { stream.outbox.awaitRoom(policy) } })
+    private fun full() = NotNow.WindowFull(StreamRoomWait { policy -> stream.gate.held({ StreamRoom.Room }) { stream.outbox.awaitRoom(policy) } })
 
-    override fun tryWriteEnd(): StreamSend = stream.gate.held({ SENDER_BUSY }) { stream.outbox.finishAsked().answer(full) }
+    override fun tryWriteEnd(): StreamSend = stream.gate.held({ SENDER_BUSY }) { stream.outbox.finishAsked().answer { full() } }
 
     override fun <T> tryWriteValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-    ): StreamSend = stream.gate.held({ SENDER_BUSY }) { stream.outbox.place(value, encoder, end.writeEnd()).answer(full) }
+    ): StreamSend = stream.gate.held({ SENDER_BUSY }) { stream.outbox.place(value, encoder, end.writeEnd()).answer { full() } }
 
     override suspend fun <T> writeValue(
         value: T,

@@ -275,7 +275,7 @@ class CoreEarlyEdgeTests {
                             withTimeout(STEP) { ended.await() }
                             val taken = receive.receive(NothingReceived)
                             val notTaken = assertIs<StreamReceive.NotReceiving.Ended>(taken, "a receiver of it is told the end")
-                            assertIs<ScopedRead.End.ConnectionEnded>(notTaken.end)
+                            assertIs<com.ditchoom.outcome.End.Lost>(notTaken.end)
                             val read =
                                 receive.seam.read(ReadPolicy.Bounded(STEP)) { it.remaining() }.fold(
                                     { throw AssertionError("an early stream of a failed handshake was read") },
