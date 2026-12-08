@@ -141,6 +141,7 @@ jobs:
           cp -R /tmp/tshark-debs "$LAST_GOOD"
           echo "version=$(tr -c 'A-Za-z0-9.\n' '-' </tmp/tshark-debs/VERSION)" >>"$GITHUB_OUTPUT"
       - uses: actions/cache/save@v6
+        if: ${{ !startsWith(github.ref, 'refs/heads/ci/') }}
         with:
           path: /tmp/tshark-last-good
           key: ppa-tshark-noble-${{ steps.tshark.outputs.version }}
