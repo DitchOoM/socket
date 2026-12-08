@@ -19,6 +19,7 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -91,7 +92,16 @@ class CoreObservationTests {
                     assertEquals(1, view.liveStreams)
                     assertEquals(0, view.opensWaiting)
                     assertIs<QuicheWait.Due>(view.quiche, "an established connection always has quiche's idle timer")
-                    assertIs<ArmedDeadline.Due>(view.deadline, "the loop must hold a deadline for quiche's timer")
+                    // A report that runs in the turn its own deadline started sees it spent: that turn re-arms it as it ends.
+                    val armed =
+                        withTimeoutOrNull(10.seconds) {
+                            var seen = view.deadline
+                            while (seen !is ArmedDeadline.Due) {
+                                seen = assertIs<InsideAnswer.Answered>(client.connection.stallReport(10.seconds).inside).view.deadline
+                            }
+                            seen
+                        }
+                    assertIs<ArmedDeadline.Due>(armed, "the loop must hold a deadline for quiche's timer")
                     val tail = assertIs<FlightTail.Last>(view.flight)
                     assertTrue(tail.held > 0 && tail.ago >= Duration.ZERO, "flight tail $tail")
                     assertIs<QuicStatsRead.Read>(view.stats)
