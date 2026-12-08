@@ -45,8 +45,8 @@ public final class com/ditchoom/socket/quic/Bytes : com/ditchoom/socket/quic/Siz
 }
 
 public final class com/ditchoom/socket/quic/BytesKt {
-	public static final fun trySend (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;)Lcom/ditchoom/socket/quic/StreamSend;
-	public static synthetic fun trySend$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
+	public static final fun trySend (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;)Ljava/lang/Object;
+	public static synthetic fun trySend$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/quic/CertificateHash {
@@ -276,15 +276,6 @@ public final class com/ditchoom/socket/quic/FlowControl {
 public final class com/ditchoom/socket/quic/FlowControl$Companion {
 }
 
-public final class com/ditchoom/socket/quic/FrameReceiveKt {
-	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/ViewCodec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/codec/ViewCodec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
 public class com/ditchoom/socket/quic/FrameSlot : com/ditchoom/socket/quic/ReceivedFrame {
 	public fun <init> ()V
 	public final fun getValue ()Ljava/lang/Object;
@@ -301,6 +292,7 @@ public final class com/ditchoom/socket/quic/Gone$ConnectionEnded : com/ditchoom/
 	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/Gone$ConnectionEnded;Lcom/ditchoom/socket/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/Gone$ConnectionEnded;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnd ()Lcom/ditchoom/socket/quic/QuicConnectionEnd;
+	public final fun getFailure ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -340,6 +332,7 @@ public final class com/ditchoom/socket/quic/Gone$PeerStopped : com/ditchoom/sock
 	public static synthetic fun copy-yOLykP8$default (Lcom/ditchoom/socket/quic/Gone$PeerStopped;JILjava/lang/Object;)Lcom/ditchoom/socket/quic/Gone$PeerStopped;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCode-sdY0TRY ()J
+	public final fun getFailure ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1131,7 +1124,7 @@ public final class com/ditchoom/socket/quic/QuicActivePathStats$Measured : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/socket/quic/QuicAppErrorCode {
+public final class com/ditchoom/socket/quic/QuicAppErrorCode : com/ditchoom/outcome/WireCode {
 	public static final field Companion Lcom/ditchoom/socket/quic/QuicAppErrorCode$Companion;
 	public static final field MAX_VARINT J
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/socket/quic/QuicAppErrorCode;
@@ -1139,7 +1132,11 @@ public final class com/ditchoom/socket/quic/QuicAppErrorCode {
 	public fun equals (Ljava/lang/Object;)Z
 	public static fun equals-impl (JLjava/lang/Object;)Z
 	public static final fun equals-impl0 (JJ)Z
+	public fun getName ()Ljava/lang/String;
+	public static fun getName-impl (J)Ljava/lang/String;
 	public final fun getValue ()J
+	public fun getWire ()J
+	public static fun getWire-impl (J)J
 	public fun hashCode ()I
 	public static fun hashCode-impl (J)I
 	public fun toString ()Ljava/lang/String;
@@ -1987,6 +1984,11 @@ public final class com/ditchoom/socket/quic/QuicEndpoint {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicEndsKt {
+	public static final fun asEnd (Lcom/ditchoom/socket/quic/QuicConnectionEnd;)Lcom/ditchoom/outcome/End;
+	public static final fun asEnd (Lcom/ditchoom/socket/quic/ScopedRead$End;)Lcom/ditchoom/outcome/End;
+}
+
 public final class com/ditchoom/socket/quic/QuicEntryKt {
 	public static final fun fold (Lcom/ditchoom/socket/quic/QuicConnect;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static final fun fold (Lcom/ditchoom/socket/quic/QuicServe;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
@@ -2296,6 +2298,15 @@ public final class com/ditchoom/socket/quic/QuicError$UnknownTransport : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/quic/QuicErrorCode : com/ditchoom/outcome/WireCode {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lcom/ditchoom/socket/quic/QuicError;
+	public fun getName ()Ljava/lang/String;
+	public fun getWire ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/quic/QuicFrameFailure {
 }
 
@@ -2445,6 +2456,26 @@ public abstract interface class com/ditchoom/socket/quic/QuicListener {
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPort ()I
 	public abstract fun handleConnections (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/quic/QuicLoss {
+	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicLoss;
+	public final fun getAccessDenied-0OPBoro ()I
+	public final fun getCallerFailed-0OPBoro ()I
+	public final fun getEarlyDataRefused-0OPBoro ()I
+	public final fun getHandshakeSendRefused-0OPBoro ()I
+	public final fun getHandshakeTimeout-0OPBoro ()I
+	public final fun getLocalAddressGone-0OPBoro ()I
+	public final fun getLoopFailed-0OPBoro ()I
+	public final fun getLoopStopped-0OPBoro ()I
+	public final fun getNeverSent-0OPBoro ()I
+	public final fun getNoErrorRecorded-0OPBoro ()I
+	public final fun getNoUsablePath-0OPBoro ()I
+	public final fun getProcessingFailed-0OPBoro ()I
+	public final fun getReadRefused-0OPBoro ()I
+	public final fun getServerCertificateRefused-0OPBoro ()I
+	public final fun getServerClosedUnsettled-0OPBoro ()I
+	public final fun getSocketFailed-0OPBoro ()I
 }
 
 public final class com/ditchoom/socket/quic/QuicNativeMemoryRequiredException : java/lang/IllegalArgumentException {
@@ -2641,24 +2672,30 @@ public final class com/ditchoom/socket/quic/QuicRacedConnect {
 	public final fun getConnection ()Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/socket/quic/QuicReceiveStream : com/ditchoom/socket/quic/QuicIncomingStream {
-	public static final field Companion Lcom/ditchoom/socket/quic/QuicReceiveStream$Companion;
+public abstract interface class com/ditchoom/socket/quic/QuicReadSeam {
+	public static final field Companion Lcom/ditchoom/socket/quic/QuicReadSeam$Companion;
 	public static final field MAX_FRAME_BYTES I
-	public abstract fun getOrigin ()Lcom/ditchoom/socket/quic/QuicStreamOrigin;
+	public abstract fun getId-2h5TKLY ()J
 	public abstract fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
-	public abstract fun markReplaySafe ()V
 	public abstract fun readDone (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun readKept (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public abstract fun readNext (Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun readNextKeeping-GdTISRI (Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun receive (Lcom/ditchoom/socket/quic/QuicStreamReceiver;)Lcom/ditchoom/socket/quic/StreamReceive;
 	public abstract fun receiveDone ()V
 	public abstract fun receiveNext (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop-yOLykP8 (J)V
 }
 
-public final class com/ditchoom/socket/quic/QuicReceiveStream$Companion {
+public final class com/ditchoom/socket/quic/QuicReadSeam$Companion {
 	public static final field MAX_FRAME_BYTES I
+}
+
+public abstract interface class com/ditchoom/socket/quic/QuicReceiveStream : com/ditchoom/socket/ByteIn, com/ditchoom/socket/quic/QuicIncomingStream {
+	public abstract fun getOrigin ()Lcom/ditchoom/socket/quic/QuicStreamOrigin;
+	public abstract fun getSeam ()Lcom/ditchoom/socket/quic/QuicReadSeam;
+	public abstract fun markReplaySafe ()V
+	public abstract fun receive (Lcom/ditchoom/socket/quic/QuicStreamReceiver;)Lcom/ditchoom/socket/quic/StreamReceive;
+	public abstract fun stop-yOLykP8 (J)V
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicRefusal {
@@ -2927,24 +2964,67 @@ public final class com/ditchoom/socket/quic/QuicSendRefusal$Unnamed : com/ditcho
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/socket/quic/QuicSendStream {
-	public abstract fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+public abstract interface class com/ditchoom/socket/quic/QuicSendSeam {
 	public abstract fun getId-2h5TKLY ()J
 	public abstract fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
 	public abstract fun reset-yOLykP8 (J)V
-	public abstract fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun tryFinish ()Lcom/ditchoom/socket/quic/StreamSend;
-	public abstract fun trySend (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;)Lcom/ditchoom/socket/quic/StreamSend;
-	public static synthetic fun trySend$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
+	public abstract fun tryWriteEnd ()Lcom/ditchoom/socket/quic/StreamSend;
+	public fun tryWriteValue (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;)Lcom/ditchoom/socket/quic/StreamSend;
+	public abstract fun tryWriteValue (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;)Lcom/ditchoom/socket/quic/StreamSend;
+	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
+	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
 	public abstract fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun write$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun writeEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun writeValue (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun writeValue$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/quic/QuicSendSeam$DefaultImpls {
+	public static fun tryWriteValue (Lcom/ditchoom/socket/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;)Lcom/ditchoom/socket/quic/StreamSend;
+	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
+	public static synthetic fun tryWriteValue$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
+	public static synthetic fun write$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun writeValue$default (Lcom/ditchoom/socket/quic/QuicSendSeam;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/socket/quic/QuicSendStream : com/ditchoom/socket/ByteOut {
+	public abstract fun awaitRoom-ogkYw7w (Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitRoom-ogkYw7w$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun finish-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getId-2h5TKLY ()J
+	public synthetic fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;
+	public abstract fun getScopedSends ()Lcom/ditchoom/socket/quic/QuicSends;
+	public abstract fun getSeam ()Lcom/ditchoom/socket/quic/QuicSendSeam;
+	public abstract fun reset-yOLykP8 (J)V
+	public abstract fun tryFinish-XNpLhso ()Ljava/lang/Object;
+	public abstract fun trySend-lPfEYJk (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;)Ljava/lang/Object;
+	public static synthetic fun trySend-lPfEYJk$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/quic/QuicSendStream$DefaultImpls {
+	public static synthetic fun awaitRoom-ogkYw7w$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun trySend-lPfEYJk$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract class com/ditchoom/socket/quic/QuicSends : com/ditchoom/socket/ScopedSends {
+	public fun <init> ()V
+	public final fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public final fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;)Ljava/lang/Object;
+	public abstract fun sendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;)Ljava/lang/Object;
+	public final fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun sendWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
+	public abstract fun valueNow (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;)Ljava/lang/Object;
+	public final fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/quic/QuicSendsKt {
+	public static final fun send (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun send (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun send$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun trySend$default (Lcom/ditchoom/socket/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/socket/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamSend;
-	public static synthetic fun write$default (Lcom/ditchoom/socket/quic/QuicSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/socket/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicServe {
@@ -3345,14 +3425,6 @@ public final class com/ditchoom/socket/quic/QuicStreamId : java/lang/Comparable 
 	public final synthetic fun unbox-impl ()J
 }
 
-public final class com/ditchoom/socket/quic/QuicStreamKt {
-	public static final fun read (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun read$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun readEach (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun readKeeping-_cY0aeY (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun readKeeping-_cY0aeY$default (Lcom/ditchoom/socket/quic/QuicReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/socket/quic/QuicStreamLimit {
 	public static final field Companion Lcom/ditchoom/socket/quic/QuicStreamLimit$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/quic/QuicStreamLimit;
@@ -3429,7 +3501,19 @@ public final class com/ditchoom/socket/quic/QuicStreamReadException : java/lang/
 
 public abstract interface class com/ditchoom/socket/quic/QuicStreamReceiver {
 	public abstract fun onBytes (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public abstract fun onEnd (Lcom/ditchoom/socket/quic/ScopedRead$End;)V
+	public abstract fun onEnd (Lcom/ditchoom/outcome/End;)V
+}
+
+public final class com/ditchoom/socket/quic/QuicStreamSeamKt {
+	public static final fun read (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read$default (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun readEach (Lcom/ditchoom/socket/quic/QuicReadSeam;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun readKeeping-_cY0aeY (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readKeeping-_cY0aeY$default (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/socket/quic/QuicReadSeam;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/socket/quic/QuicStreamSide {
@@ -3999,12 +4083,12 @@ public final class com/ditchoom/socket/quic/StreamReceive$NotReceiving$AlreadyRe
 }
 
 public final class com/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended : com/ditchoom/socket/quic/StreamReceive$NotReceiving {
-	public fun <init> (Lcom/ditchoom/socket/quic/ScopedRead$End;)V
-	public final fun component1 ()Lcom/ditchoom/socket/quic/ScopedRead$End;
-	public final fun copy (Lcom/ditchoom/socket/quic/ScopedRead$End;)Lcom/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended;
-	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended;Lcom/ditchoom/socket/quic/ScopedRead$End;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended;
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun component1 ()Lcom/ditchoom/outcome/End;
+	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/socket/quic/StreamReceive$NotReceiving$Ended;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/socket/quic/ScopedRead$End;
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
