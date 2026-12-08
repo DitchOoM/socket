@@ -141,8 +141,13 @@ internal suspend fun serveHttp3(
     replaySafety: Http3ReplaySafety,
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): QuicConnectionEnd =
-    coroutineScope {
-        Http3ServerConnection(this, link, connectionOptions, qpackCapacity, onRequest, replaySafety).serve()
+    try {
+        coroutineScope {
+            Http3ServerConnection(this, link, connectionOptions, qpackCapacity, onRequest, replaySafety).serve()
+        }
+    } finally {
+        // After the scope: every stream handler of the connection has returned its buffers by now.
+        link.releasePool()
     }
 
 private const val ANY_ADDRESS = "::"
