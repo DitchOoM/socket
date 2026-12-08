@@ -200,7 +200,13 @@ class ScopedUnreadTests {
             val chunk = "x".repeat(CHUNK)
             var most = 0
             repeat(DEFAULT_MAX_FRAME_BYTES / CHUNK + 4) { chunks.send(chunk) }
-            val end = assertIs<End.Overrun>(link.readEach { most = maxOf(most, it.remaining) })
+            val end =
+                assertIs<End.Overrun>(
+                    link.readEach {
+                        check(it.remaining > most) { "spinning" }
+                        most = it.remaining
+                    },
+                )
             assertEquals(Limit.HeldBytes, end.which)
             assertTrue(most in end.bound until end.bound + CHUNK, "held $most of ${end.bound}")
             assertEquals(chunks.given.size, chunks.back.size)
