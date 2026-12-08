@@ -32,7 +32,7 @@ fun replay(
     // Content arrives in as many pieces as the reads cut it into: compared as the whole body.
     val log = rig.log.filter { !it.startsWith("s piece ") }
     return "$log body=${events.body} verdict=${rig.client.verdict(
-        com.ditchoom.sansio.End.Failed.Link
-            .Lost(com.ditchoom.sansio.EndDetail.None),
+        com.ditchoom.outcome.End
+            .Lost(com.ditchoom.outcome.LossKind.Other),
     )} refused=${rig.h.hasRefused}"
 }

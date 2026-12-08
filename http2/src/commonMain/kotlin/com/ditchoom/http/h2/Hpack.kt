@@ -418,7 +418,7 @@ internal class HpackDecoder(
     /**
      * Decodes the block at `[from, to)` of [block] (read by index). [kind] is [RESPONSE] or [TRAILERS]: which
      * pseudo-fields are allowed. Answers [OK], [OVERRUN] (the section passed the list-size or field-count bound), or an
-     * [H2Rule] ordinal of a COMPRESSION_ERROR.
+     * [R] number of a COMPRESSION_ERROR.
      */
     fun decode(
         block: ReadBuffer,
@@ -440,12 +440,12 @@ internal class HpackDecoder(
             when {
                 b and 0x80 != 0 -> {
                     val r = PrefixedInteger.read(block, at, to, 7)
-                    if (r < 0) return H2Rule.HpackTruncated.ordinal
+                    if (r < 0) return R.HPACK_TRUNCATED
                     at += PrefixedInteger.octets(r)
                     val index = PrefixedInteger.value(r)
-                    if (index == 0) return H2Rule.HpackIndex.ordinal
+                    if (index == 0) return R.HPACK_INDEX
                     val ns = arena.position()
-                    if (!copyName(index)) return if (index > HpackStatic.SIZE + table.count) H2Rule.HpackIndex.ordinal else OVERRUN
+                    if (!copyName(index)) return if (index > HpackStatic.SIZE + table.count) R.HPACK_INDEX else OVERRUN
                     val ne = arena.position()
                     if (!copyValue(index)) return OVERRUN
                     val step = emit(ns, ne, ne, arena.position(), kind, regular, idOfIndex(index))
@@ -454,12 +454,12 @@ internal class HpackDecoder(
                 }
                 b and 0xE0 == 0x20 -> {
                     // Dynamic table size update: only at the start of a block (RFC 7541 §4.2).
-                    if (!first) return H2Rule.HpackTableSize.ordinal
+                    if (!first) return R.HPACK_TABLE_SIZE
                     val r = PrefixedInteger.read(block, at, to, 5)
-                    if (r < 0) return H2Rule.HpackTruncated.ordinal
+                    if (r < 0) return R.HPACK_TRUNCATED
                     at += PrefixedInteger.octets(r)
                     val size = PrefixedInteger.value(r)
-                    if (size > sizeLimit) return H2Rule.HpackTableSize.ordinal
+                    if (size > sizeLimit) return R.HPACK_TABLE_SIZE
                     table.resize(size)
                     continue
                 }
@@ -468,7 +468,7 @@ internal class HpackDecoder(
                     val indexing = b and 0xC0 == 0x40
                     val prefix = if (indexing) 6 else 4
                     val r = PrefixedInteger.read(block, at, to, prefix)
-                    if (r < 0) return H2Rule.HpackTruncated.ordinal
+                    if (r < 0) return R.HPACK_TRUNCATED
                     at += PrefixedInteger.octets(r)
                     val nameIndex = PrefixedInteger.value(r)
                     val ns = arena.position()
@@ -477,7 +477,7 @@ internal class HpackDecoder(
                         if (read < 0) return read.toInt().let { if (it == STRING_NO_ROOM) OVERRUN else -it - 1 }
                         at = read.toInt()
                     } else {
-                        if (nameIndex > HpackStatic.SIZE + table.count) return H2Rule.HpackIndex.ordinal
+                        if (nameIndex > HpackStatic.SIZE + table.count) return R.HPACK_INDEX
                         if (!copyName(nameIndex)) return OVERRUN
                     }
                     val ne = arena.position()
@@ -494,7 +494,7 @@ internal class HpackDecoder(
             }
             first = false
         }
-        if (kind == RESPONSE && status == NO_STATUS && malformed == NO_RULE) malformed = H2Rule.MalformedStatus.ordinal
+        if (kind == RESPONSE && status == NO_STATUS && malformed == NO_RULE) malformed = R.MALFORMED_STATUS
         return OK
     }
 
@@ -505,17 +505,17 @@ internal class HpackDecoder(
         at: Int,
         to: Int,
     ): Long {
-        if (at >= to) return -(H2Rule.HpackTruncated.ordinal + 1L)
+        if (at >= to) return -(R.HPACK_TRUNCATED + 1L)
         val huffman = block[at].toInt() and 0x80 != 0
         val r = PrefixedInteger.read(block, at, to, 7)
-        if (r < 0) return -(H2Rule.HpackTruncated.ordinal + 1L)
+        if (r < 0) return -(R.HPACK_TRUNCATED + 1L)
         val start = at + PrefixedInteger.octets(r)
         val length = PrefixedInteger.value(r)
-        if (length > to - start) return -(H2Rule.HpackTruncated.ordinal + 1L)
+        if (length > to - start) return -(R.HPACK_TRUNCATED + 1L)
         if (huffman) {
             val n = Huffman.decode(block, start, start + length, arena)
             if (n == Huffman.NO_ROOM) return STRING_NO_ROOM.toLong()
-            if (n < 0) return -(H2Rule.HpackHuffman.ordinal + 1L)
+            if (n < 0) return -(R.HPACK_HUFFMAN + 1L)
         } else {
             if (arena.remaining() < length) return STRING_NO_ROOM.toLong()
             val p = arena.position()
@@ -586,25 +586,25 @@ internal class HpackDecoder(
         }
         if (ne > ns && arena[ns].toInt() == ':'.code) {
             when {
-                kind != RESPONSE || regularSeen -> markMalformed(H2Rule.MalformedFields)
+                kind != RESPONSE || regularSeen -> markMalformed(R.MALFORMED_FIELDS)
                 isStatusName(ns, ne) -> {
-                    if (status != NO_STATUS) markMalformed(H2Rule.MalformedStatus) else status = parseStatus(vs, ve)
+                    if (status != NO_STATUS) markMalformed(R.MALFORMED_STATUS) else status = parseStatus(vs, ve)
                 }
-                else -> markMalformed(H2Rule.MalformedFields)
+                else -> markMalformed(R.MALFORMED_FIELDS)
             }
             return STEP_PSEUDO
         }
-        if (!validName(ns, ne) || !validValue(vs, ve)) markMalformed(H2Rule.MalformedFields)
+        if (!validName(ns, ne) || !validValue(vs, ve)) markMalformed(R.MALFORMED_FIELDS)
         if (id == CONNECTION || id == KEEP_ALIVE || id == PROXY_CONNECTION || id == TRANSFER_ENCODING || id == UPGRADE) {
-            markMalformed(H2Rule.MalformedFields)
+            markMalformed(R.MALFORMED_FIELDS)
         }
         if (!fields.hasRoom()) return STEP_OVERRUN
         fields.add(id, ns, ne, vs, ve)
         return STEP_REGULAR
     }
 
-    private fun markMalformed(rule: H2Rule) {
-        if (malformed == NO_RULE) malformed = rule.ordinal
+    private fun markMalformed(rule: Int) {
+        if (malformed == NO_RULE) malformed = rule
     }
 
     private fun isStatusName(

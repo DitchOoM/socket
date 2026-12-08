@@ -5,7 +5,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.Method
 import com.ditchoom.http.Scheme
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -82,8 +82,7 @@ class ClientTest {
         rig.feed(data(1, "hello "))
         rig.feed(data(1, "world", END_STREAM))
         assertEquals("hello world", events.body.toString())
-        val end = assertIs<End.ByPeer.Finished<*>>(events.end)
-        assertEquals(H2Code.NoError, end.code)
+        assertIs<End.PeerFinished>(events.end)
         assertEquals(listOf("s head 200 [content-length=11, x-a=1]", "s piece hello ", "s piece world"), rig.log.take(3))
         rig.h.assertNothingKept()
     }
@@ -102,7 +101,7 @@ class ClientTest {
         rig.feed(headers(1, 0, status("103"), literal("link", "</a>")))
         rig.feed(headers(1, END_STREAM, bytes(0x89)))
         assertEquals(listOf("s head 103 [link=</a>]", "s head 204 []"), rig.log.take(2))
-        assertTrue(rig.log.last().startsWith("s ended End.ByPeer.Finished"), rig.log.toString())
+        assertTrue(rig.log.last().startsWith("s ended Failure/End/ByPeer/PeerFinished"), rig.log.toString())
     }
 
     @Test
@@ -113,7 +112,7 @@ class ClientTest {
         rig.feed(data(1, "x"))
         rig.feed(headers(1, END_STREAM, literal("grpc-status", "0")))
         assertTrue(rig.log.last().endsWith("trailers=[grpc-status=0]"), rig.log.toString())
-        assertIs<End.ByPeer.Finished<*>>(events.end)
+        assertIs<End.PeerFinished>(events.end)
     }
 
     @Test
@@ -269,9 +268,8 @@ class ClientTest {
         rig.h.probe()
         rig.h.advance(H2Settings.Default.pingWait.inWholeNanoseconds + 1)
         assertTrue(rig.h.isEnded)
-        val verdict = rig.client.verdict(End.ByUs.Finished)
-        assertIs<End.Failed.Bound.Deadline>(verdict)
-        assertEquals(H2Frame.Ping, verdict.which)
+        val verdict = rig.client.verdict(End.WeFinished)
+        assertEquals(com.ditchoom.outcome.LossKind.KeepAliveUnanswered, assertIs<End.Lost>(verdict).why)
     }
 
     @Test
@@ -281,7 +279,7 @@ class ClientTest {
         rig.frames()
         rig.h.advance(H2Settings.Default.settingsWait.inWholeNanoseconds + 1)
         assertTrue(rig.h.isEnded)
-        assertEquals(H2Frame.Settings, assertIs<End.Failed.Bound.Deadline>(rig.client.verdict(End.ByUs.Finished)).which)
+        assertEquals(H2Loss.Settings, assertIs<End.Lost>(rig.client.verdict(End.WeFinished)).why)
     }
 
     @Test
@@ -293,7 +291,7 @@ class ClientTest {
         rig.feed(frame(CONTINUATION, 0, 1, block.copyOfRange(5, 20)))
         rig.feed(frame(CONTINUATION, END_HEADERS, 1, block.copyOfRange(20, block.size)))
         assertTrue(rig.log[0].startsWith("s head 200 [x-long=vvvv"), rig.log.toString())
-        assertTrue(rig.log[1].startsWith("s ended End.ByPeer.Finished"), rig.log.toString())
+        assertTrue(rig.log[1].startsWith("s ended Failure/End/ByPeer/PeerFinished"), rig.log.toString())
     }
 
     // A raw value after a Huffman one, in a block the client gathered across CONTINUATION frames: Content-Length is
@@ -311,7 +309,7 @@ class ClientTest {
         rig.feed(data(1, "hello", END_STREAM))
         assertEquals("s head 200 [x-h=www, content-length=5]", rig.log[0], rig.log.toString())
         assertEquals("hello", events.body.toString())
-        assertIs<End.ByPeer.Finished<*>>(events.end)
+        assertIs<End.PeerFinished>(events.end)
     }
 
     @Test
@@ -323,7 +321,7 @@ class ClientTest {
         rig.feed(frame(DATA, PADDED or END_STREAM, 1, bytes(3) + ascii("abc") + bytes(0, 0, 0)))
         rig.feed(frame(PRIORITY, 0, 1, bytes(0, 0, 0, 0, 16)))
         assertEquals(listOf("s head 200 []", "s piece abc"), rig.log.take(2))
-        assertTrue(rig.log[2].startsWith("s ended End.ByPeer.Finished"))
+        assertTrue(rig.log[2].startsWith("s ended Failure/End/ByPeer/PeerFinished"))
     }
 
     @Test
@@ -331,7 +329,7 @@ class ClientTest {
         val rig = Rig()
         val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
         rig.feed(frame(RST_STREAM, 0, 1, int32(0x8)))
-        val end = assertIs<End.ByPeer.Reset<*>>(events.end)
+        val end = assertIs<End.PeerReset>(events.end)
         assertEquals(H2Code.Cancel, end.code)
     }
 
@@ -340,8 +338,8 @@ class ClientTest {
         val rig = Rig()
         val (_, events) = rig.open(request(Method.Get, "/", "host" to "h"))
         rig.feed(frame(RST_STREAM, 0, 1, int32(0x42)))
-        val code = assertIs<End.ByPeer.Reset<*>>(events.end).code
-        assertEquals(0x42L, assertIs<H2Code.Unrecognized>(code).raw)
+        val code = assertIs<End.PeerReset>(events.end).code
+        assertEquals(0x42L, assertIs<H2Code.Unknown>(code).wire)
     }
 
     @Test
@@ -350,7 +348,7 @@ class ClientTest {
         val (stream, events) = rig.open(request(Method.Get, "/", "host" to "h"))
         rig.frames()
         rig.client.cancel(stream)
-        val end = assertIs<End.ByUs.Reset<*>>(events.end)
+        val end = assertIs<End.WeReset>(events.end)
         assertEquals(H2Code.Cancel, end.code)
         val frames = rig.frames()
         assertEquals(0x8L, rig.resetCode(frames, 1))
@@ -376,7 +374,7 @@ class ClientTest {
         assertTrue(!rig.h.isEnded)
         rig.h.advance(1)
         assertTrue(rig.h.isEnded)
-        assertIs<End.ByUs.Finished>(rig.client.verdict(End.ByUs.Reset(com.ditchoom.sansio.ResetCode(0))), "closed in order")
+        assertIs<End.WeFinished>(rig.client.verdict(End.WeReset(com.ditchoom.outcome.EndCode.None)), "closed in order")
     }
 
     @Test
@@ -384,7 +382,7 @@ class ClientTest {
         val rig = Rig()
         rig.open(request(Method.Head, "/", "host" to "h"))
         rig.feed(headers(1, END_STREAM, status200, literal("content-length", "1000")))
-        assertTrue(rig.log.last().startsWith("s ended End.ByPeer.Finished"), rig.log.toString())
+        assertTrue(rig.log.last().startsWith("s ended Failure/End/ByPeer/PeerFinished"), rig.log.toString())
     }
 
     @Test

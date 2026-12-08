@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Mark
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,18 +28,18 @@ class LifecycleTest {
         val (_, c) = rig.open(get, name = "c")
         rig.frames()
         rig.feed(frame(GOAWAY, 0, 0, int32(3) + int32(0) + ascii("bye")))
-        assertEquals(H2Code.RefusedStream, assertIs<End.ByPeer.Reset<*>>(c.end).code)
+        assertEquals(H2Code.RefusedStream, assertIs<End.PeerReset>(c.end).code)
         assertEquals(0, a.ended + b.ended)
         assertEquals(H2Open.Closed, rig.client.send(get, RequestContent.None, Recorded(rig.log, "late")))
         rig.feed(headers(1, END_STREAM, status200))
         rig.feed(headers(3, END_STREAM, status200))
-        assertIs<End.ByPeer.Finished<*>>(a.end)
-        assertIs<End.ByPeer.Finished<*>>(b.end)
+        assertIs<End.PeerFinished>(a.end)
+        assertIs<End.PeerFinished>(b.end)
         rig.h.flush()
         assertTrue(rig.h.writtenHex().endsWith("|Finished|"), "the link finishes once the last stream ends")
-        val verdict = assertIs<End.ByPeer.Finished<*>>(rig.client.verdict(End.ByUs.Finished))
+        val verdict = assertIs<End.PeerClosed>(rig.client.verdict(End.WeFinished))
         assertEquals(H2Code.NoError, verdict.code)
-        assertEquals("bye", (verdict.reason as com.ditchoom.sansio.PeerReason.Text).text())
+        assertEquals("bye", (verdict.reason as com.ditchoom.outcome.PeerReason.Text).text)
     }
 
     @Test
@@ -50,8 +50,8 @@ class LifecycleTest {
         rig.frames()
         rig.feed(frame(GOAWAY, 0, 0, int32(1) + int32(0x2)))
         rig.h.lose()
-        assertIs<End.Failed.Link.Lost>(a.end)
-        assertEquals(H2Code.InternalError, assertIs<End.ByPeer.Reset<*>>(rig.client.verdict(End.Failed.Link.Lost(EndDetail.None))).code)
+        assertIs<End.Lost>(a.end)
+        assertEquals(H2Code.InternalError, assertIs<End.PeerClosed>(rig.client.verdict(End.Lost(LossKind.Other))).code)
     }
 
     @Test
@@ -69,7 +69,7 @@ class LifecycleTest {
         val (_, a) = rig.open(get, name = "a")
         // The head is owed but not yet written: GOAWAY(last 0) arrives in the same turn as the next bytes.
         rig.h.feed(buffer(frame(GOAWAY, 0, 0, int32(0) + int32(0))))
-        assertEquals(H2Code.RefusedStream, assertIs<End.ByPeer.Reset<*>>(a.end).code)
+        assertEquals(H2Code.RefusedStream, assertIs<End.PeerReset>(a.end).code)
         val frames = parseFrames(rig.h.writtenBytes())
         assertTrue(frames.none { it.type == HEADERS }, "no HEADERS for a refused stream: $frames")
     }
@@ -80,7 +80,7 @@ class LifecycleTest {
         rig.frames()
         val (stream, a) = rig.open(get)
         rig.client.cancel(stream)
-        assertIs<End.ByUs.Reset<*>>(a.end)
+        assertIs<End.WeReset>(a.end)
         assertEquals(emptyList(), rig.frames().map { it.type }, "nothing names a stream the server never saw")
     }
 
@@ -109,7 +109,7 @@ class LifecycleTest {
         val (_, a) = rig.open(request(Method.Post, "/", "host" to "h"), content)
         rig.frames()
         rig.feed(headers(1, END_STREAM, bytes(0x89)))
-        assertIs<End.ByPeer.Finished<*>>(a.end)
+        assertIs<End.PeerFinished>(a.end)
         rig.feed(frame(RST_STREAM, 0, 1, int32(0)))
         rig.feed(frame(WINDOW_UPDATE, 0, 0, int32(100)))
         assertTrue(rig.frames().none { it.type == DATA }, "no content after the reset")
@@ -125,7 +125,7 @@ class LifecycleTest {
         val (_, a) = rig.open(request(Method.Post, "/", "host" to "h"), content)
         rig.frames()
         rig.feed(headers(1, END_STREAM, bytes(0x89)))
-        assertIs<End.ByPeer.Finished<*>>(a.end)
+        assertIs<End.PeerFinished>(a.end)
         rig.feed(frame(WINDOW_UPDATE, 0, 1, int32(10)))
         assertEquals(listOf("def", ""), rig.frames().filter { it.type == DATA }.map { it.payload.decodeToString() })
         assertTrue(content.finished)
@@ -139,8 +139,8 @@ class LifecycleTest {
         rig.frames()
         rig.feed(headers(1, 0, status200))
         rig.h.lose()
-        assertIs<End.Failed.Link.Lost>(a.end)
-        assertIs<End.Failed.Link.Lost>(b.end)
+        assertIs<End.Lost>(a.end)
+        assertIs<End.Lost>(b.end)
         assertEquals(1, a.ended)
         assertEquals(1, b.ended)
     }
@@ -151,7 +151,7 @@ class LifecycleTest {
         val (_, a) = rig.open(get)
         rig.frames()
         rig.h.finish()
-        assertIs<End.Failed.Link.Lost>(a.end)
+        assertIs<End.Lost>(a.end)
     }
 
     @Test
@@ -161,8 +161,8 @@ class LifecycleTest {
         rig.frames()
         val f = headers(1, END_STREAM, status200, literal("x", "y"))
         rig.h.feed(buffer(f.copyOfRange(0, 12)), Mark.Finished)
-        val end = assertIs<End.Failed.Protocol.Truncated>(a.end)
-        assertEquals(H2Frame.Frame, end.frame)
+        val end = assertIs<End.Truncated>(a.end)
+        assertEquals(H2Frame.Frame, end.at)
         assertEquals(12L, end.receivedBytes)
         assertEquals(f.size.toLong(), end.expectedBytes)
     }
@@ -175,7 +175,7 @@ class LifecycleTest {
         val (_, a) = rig.open(request(Method.Post, "/", "host" to "h"), content)
         rig.frames()
         rig.feed(frame(RST_STREAM, 0, 1, int32(0x7)))
-        assertEquals(H2Code.RefusedStream, assertIs<End.ByPeer.Reset<*>>(a.end).code)
+        assertEquals(H2Code.RefusedStream, assertIs<End.PeerReset>(a.end).code)
         rig.feed(frame(WINDOW_UPDATE, 0, 0, int32(100)))
         assertTrue(rig.frames().none { it.type == DATA })
         assertEquals(1, a.ended)
@@ -192,7 +192,7 @@ class LifecycleTest {
         assertEquals(1, frames.count { it.type == GOAWAY })
         assertEquals(1, a.ended)
         assertEquals(1, b.ended)
-        assertEquals(H2Code.FrameSizeError, assertIs<End.Failed.Protocol.Violation<*>>(a.end).code)
+        assertEquals(H2Code.FrameSizeError, assertIs<End.Violated>(a.end).code)
         assertTrue(rig.h.hasRefused)
     }
 
@@ -233,6 +233,6 @@ class LifecycleTest {
         assertTrue(rig.h.writtenHex().endsWith("|Finished|"))
         rig.h.feed(buffer(frame(PING, 0, 0, ByteArray(8)).copyOfRange(0, 5)), Mark.Finished)
         assertTrue(rig.h.isEnded, "aborted, nothing written after Finished")
-        assertIs<End.Failed.Protocol.Truncated>(rig.client.verdict(End.Failed.Link.Lost(EndDetail.None)))
+        assertIs<End.Truncated>(rig.client.verdict(End.Lost(LossKind.Other)))
     }
 }

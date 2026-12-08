@@ -1,127 +1,164 @@
 package com.ditchoom.http.h2
 
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.sansio.EndDetail
-import com.ditchoom.sansio.FrameKind
+import com.ditchoom.outcome.CodeDecoder
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Evidence
+import com.ditchoom.outcome.FrameKind
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.SpecRef
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.describe
+import com.ditchoom.outcome.render
 
 /**
  * An HTTP/2 error code (RFC 9113 §7): the code of every HTTP/2 `End` (RST_STREAM, GOAWAY, a violation). Exhaustive:
- * the fourteen codes the RFC defines, and [Unrecognized] for any other value a peer sends, so a `when` needs no `else`.
+ * the fourteen codes the RFC defines, and [Unknown] for any other value a peer sends, so a `when` needs no `else`.
  */
 @ExperimentalHttpApi
-public sealed interface H2Code {
+public sealed interface H2Code : WireCode {
     /** The 32-bit value on the wire. */
-    public val raw: Long
+    override val wire: Long
 
     /** 0x0: not an error (a graceful GOAWAY, or a stream the server no longer needs the rest of). */
     public object NoError : H2Code {
-        override val raw: Long get() = 0x0
+        override val wire: Long get() = 0x0
 
-        override fun toString(): String = "NO_ERROR"
+        override val name: String get() = "NO_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x1: an unspecific protocol error. */
     public object ProtocolError : H2Code {
-        override val raw: Long get() = 0x1
+        override val wire: Long get() = 0x1
 
-        override fun toString(): String = "PROTOCOL_ERROR"
+        override val name: String get() = "PROTOCOL_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x2: the peer failed on its own. */
     public object InternalError : H2Code {
-        override val raw: Long get() = 0x2
+        override val wire: Long get() = 0x2
 
-        override fun toString(): String = "INTERNAL_ERROR"
+        override val name: String get() = "INTERNAL_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x3: flow control was broken. */
     public object FlowControlError : H2Code {
-        override val raw: Long get() = 0x3
+        override val wire: Long get() = 0x3
 
-        override fun toString(): String = "FLOW_CONTROL_ERROR"
+        override val name: String get() = "FLOW_CONTROL_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x4: SETTINGS were not acknowledged in time. */
     public object SettingsTimeout : H2Code {
-        override val raw: Long get() = 0x4
+        override val wire: Long get() = 0x4
 
-        override fun toString(): String = "SETTINGS_TIMEOUT"
+        override val name: String get() = "SETTINGS_TIMEOUT"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x5: a frame arrived for a stream that was already half-closed. */
     public object StreamClosed : H2Code {
-        override val raw: Long get() = 0x5
+        override val wire: Long get() = 0x5
 
-        override fun toString(): String = "STREAM_CLOSED"
+        override val name: String get() = "STREAM_CLOSED"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x6: a frame had the wrong size. */
     public object FrameSizeError : H2Code {
-        override val raw: Long get() = 0x6
+        override val wire: Long get() = 0x6
 
-        override fun toString(): String = "FRAME_SIZE_ERROR"
+        override val name: String get() = "FRAME_SIZE_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x7: the stream was refused before any processing: safe to send again, whatever the method (§8.7). */
     public object RefusedStream : H2Code {
-        override val raw: Long get() = 0x7
+        override val wire: Long get() = 0x7
 
-        override fun toString(): String = "REFUSED_STREAM"
+        override val name: String get() = "REFUSED_STREAM"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x8: the stream is no longer needed. */
     public object Cancel : H2Code {
-        override val raw: Long get() = 0x8
+        override val wire: Long get() = 0x8
 
-        override fun toString(): String = "CANCEL"
+        override val name: String get() = "CANCEL"
+
+        override fun toString(): String = describe()
     }
 
     /** 0x9: the field-compression context could not be kept. */
     public object CompressionError : H2Code {
-        override val raw: Long get() = 0x9
+        override val wire: Long get() = 0x9
 
-        override fun toString(): String = "COMPRESSION_ERROR"
+        override val name: String get() = "COMPRESSION_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0xa: the connection a CONNECT opened was reset or closed. */
     public object ConnectError : H2Code {
-        override val raw: Long get() = 0xa
+        override val wire: Long get() = 0xa
 
-        override fun toString(): String = "CONNECT_ERROR"
+        override val name: String get() = "CONNECT_ERROR"
+
+        override fun toString(): String = describe()
     }
 
     /** 0xb: the peer sees load it will not take. */
     public object EnhanceYourCalm : H2Code {
-        override val raw: Long get() = 0xb
+        override val wire: Long get() = 0xb
 
-        override fun toString(): String = "ENHANCE_YOUR_CALM"
+        override val name: String get() = "ENHANCE_YOUR_CALM"
+
+        override fun toString(): String = describe()
     }
 
     /** 0xc: the transport's security is below what the peer requires. */
     public object InadequateSecurity : H2Code {
-        override val raw: Long get() = 0xc
+        override val wire: Long get() = 0xc
 
-        override fun toString(): String = "INADEQUATE_SECURITY"
+        override val name: String get() = "INADEQUATE_SECURITY"
+
+        override fun toString(): String = describe()
     }
 
     /** 0xd: the peer wants HTTP/1.1 for this request. */
     public object Http11Required : H2Code {
-        override val raw: Long get() = 0xd
+        override val wire: Long get() = 0xd
 
-        override fun toString(): String = "HTTP_1_1_REQUIRED"
+        override val name: String get() = "HTTP_1_1_REQUIRED"
+
+        override fun toString(): String = describe()
     }
 
     /** A code this library does not know; RFC 9113 §7 says to treat it as [InternalError]. */
-    public class Unrecognized(
-        override val raw: Long,
+    public class Unknown(
+        override val wire: Long,
     ) : H2Code {
-        override fun toString(): String = "Unrecognized(0x${raw.toString(16)})"
+        override val name: String get() = "UNKNOWN"
+
+        override fun toString(): String = describe()
     }
 
-    public companion object {
-        /** The code for [raw]: a known one allocates nothing. */
-        public fun of(raw: Long): H2Code =
-            when (raw) {
+    public companion object : CodeDecoder {
+        /** The code for [wire]: a known one allocates nothing. */
+        override fun decode(wire: Long): H2Code =
+            when (wire) {
                 0x0L -> NoError
                 0x1L -> ProtocolError
                 0x2L -> InternalError
@@ -136,103 +173,165 @@ public sealed interface H2Code {
                 0xbL -> EnhanceYourCalm
                 0xcL -> InadequateSecurity
                 0xdL -> Http11Required
-                else -> Unrecognized(raw)
+                else -> Unknown(wire)
             }
     }
 }
 
 /**
- * The rule of RFC 9113 (or RFC 7541) the bytes broke: the detail of an HTTP/2 `End.Failed.Protocol.Violation`, whose
- * code is the [H2Code] the RFC names for it. Exhaustive within this version; for logs and tests, never for retries
- * (branch on the code).
+ * A rule of RFC 9113 (or RFC 7541) that the bytes broke: how an HTTP/2 connection or stream ended, with the [code] the
+ * RFC names for it. Layered by what was malformed and exhaustive: a `when` over the categories, or over every leaf,
+ * needs no `else`. For logs and tests, never for retries.
  */
 @ExperimentalHttpApi
-public enum class H2Rule : EndDetail {
-    /** The server's preface did not start with a SETTINGS frame (§3.4). */
-    PrefaceNotSettings,
+public sealed class H2Violation(
+    override val code: H2Code,
+    override val spec: SpecRef,
+    override val path: String,
+) : End.Violated {
+    override val at: FrameKind get() = H2Frame.Frame
+    override val evidence: Evidence get() = Evidence.None
 
-    /** A frame was longer than the SETTINGS_MAX_FRAME_SIZE this side advertised (§4.2). */
-    FrameTooLarge,
+    override fun toString(): String = render()
 
-    /** A frame's length is not the one its type fixes: SETTINGS, PING, WINDOW_UPDATE, RST_STREAM, PRIORITY, GOAWAY (§6). */
-    FrameSizeForType,
+    /** A frame by itself: its size, its stream, its place. */
+    public sealed class Frame(
+        code: H2Code,
+        section: String,
+        leaf: String,
+    ) : H2Violation(code, SpecRef(section), "Http2/Frame/$leaf") {
+        /** A frame was longer than the SETTINGS_MAX_FRAME_SIZE this side advertised (§4.2). */
+        public object FrameTooLarge : Frame(H2Code.FrameSizeError, "RFC 9113 section 4.2", "FrameTooLarge")
 
-    /** A frame that needs a stream came on stream 0, or one that needs stream 0 on a stream (§6). */
-    WrongStreamZero,
+        /** A frame's length is not the one its type fixes: SETTINGS, PING, WINDOW_UPDATE, RST_STREAM, PRIORITY, GOAWAY (§6). */
+        public object FrameSizeForType : Frame(H2Code.FrameSizeError, "RFC 9113 section 6", "FrameSizeForType")
 
-    /** The padding length was not less than the frame's payload (§6.1, §6.2). */
-    PaddingTooLong,
+        /** A frame that needs a stream came on stream 0, or one that needs stream 0 on a stream (§6). */
+        public object WrongStreamZero : Frame(H2Code.ProtocolError, "RFC 9113 section 6", "WrongStreamZero")
 
-    /** A frame other than CONTINUATION came inside a header block, or a CONTINUATION outside one (§6.10). */
-    ExpectedContinuation,
+        /** A padded frame too short to hold its padding length (§6.1, §6.2). */
+        public object PadLengthMissing : Frame(H2Code.FrameSizeError, "RFC 9113 section 6.1", "PadLengthMissing")
 
-    /** A header block passed this side's bound on one block's encoded size. */
-    HeaderBlockTooLarge,
+        /** The padding length was not less than the frame's payload (§6.1, §6.2). */
+        public object PaddingTooLong : Frame(H2Code.ProtocolError, "RFC 9113 section 6.1", "PaddingTooLong")
 
-    /** The server sent PUSH_PROMISE while push was disabled (§6.6, §8.4). */
-    PushDisabled,
+        /** A frame other than CONTINUATION came inside a header block, or a CONTINUATION outside one (§6.10). */
+        public object ExpectedContinuation : Frame(H2Code.ProtocolError, "RFC 9113 section 6.10", "ExpectedContinuation")
 
-    /** A SETTINGS value outside its range: ENABLE_PUSH not 0, MAX_FRAME_SIZE out of 2^14..2^24−1 (§6.5.2). */
-    SettingValue,
+        /** A frame on a stream this side never opened (an idle stream, or one the server would have had to start) (§5.1). */
+        public object IdleStream : Frame(H2Code.ProtocolError, "RFC 9113 section 5.1", "IdleStream")
 
-    /** A SETTINGS ACK carried a payload (§6.5). */
-    SettingsAckWithPayload,
+        /** The server sent PUSH_PROMISE while push was disabled (§6.6, §8.4). */
+        public object PushDisabled : Frame(H2Code.ProtocolError, "RFC 9113 section 6.6", "PushDisabled")
 
-    /** INITIAL_WINDOW_SIZE above 2^31−1, or a window update that would pass it (§6.9.1, §6.9.2). */
-    WindowOverflow,
+        /** A header block passed this side's bound on one block's encoded size. */
+        public object HeaderBlockTooLarge : Frame(H2Code.ProtocolError, "RFC 9113 section 4.3", "HeaderBlockTooLarge")
+    }
 
-    /** A WINDOW_UPDATE with an increment of zero (§6.9). */
-    ZeroWindowIncrement,
+    /** The connection preface and SETTINGS. */
+    public sealed class Settings(
+        code: H2Code,
+        section: String,
+        leaf: String,
+    ) : H2Violation(code, SpecRef(section), "Http2/Settings/$leaf") {
+        /** The server's preface did not start with a SETTINGS frame (§3.4). */
+        public object PrefaceNotSettings : Settings(H2Code.ProtocolError, "RFC 9113 section 3.4", "PrefaceNotSettings")
 
-    /** DATA beyond the window this side granted (§6.9.1). */
-    WindowExceeded,
+        /** A SETTINGS value outside its range: ENABLE_PUSH not 0, MAX_FRAME_SIZE out of 2^14..2^24−1 (§6.5.2). */
+        public object SettingValue : Settings(H2Code.ProtocolError, "RFC 9113 section 6.5.2", "SettingValue")
 
-    /** A frame on a stream this side never opened (an idle stream, or one the server would have had to start) (§5.1). */
-    IdleStream,
+        /** A SETTINGS ACK carried a payload (§6.5). */
+        public object SettingsAckWithPayload : Settings(H2Code.FrameSizeError, "RFC 9113 section 6.5", "SettingsAckWithPayload")
+    }
 
-    /** HPACK: an index outside the static and dynamic tables (RFC 7541 §2.3.3). */
-    HpackIndex,
+    /** Flow control. */
+    public sealed class Flow(
+        code: H2Code,
+        section: String,
+        leaf: String,
+    ) : H2Violation(code, SpecRef(section), "Http2/Flow/$leaf") {
+        /** INITIAL_WINDOW_SIZE above 2^31−1, or a window update that would pass it (§6.9.1, §6.9.2). */
+        public object WindowOverflow : Flow(H2Code.FlowControlError, "RFC 9113 section 6.9.1", "WindowOverflow")
 
-    /** HPACK: an integer or string that runs past the block, or an integer too large (RFC 7541 §5). */
-    HpackTruncated,
+        /** DATA beyond the window this side granted (§6.9.1). */
+        public object WindowExceeded : Flow(H2Code.FlowControlError, "RFC 9113 section 6.9.1", "WindowExceeded")
 
-    /** HPACK: an invalid Huffman string (RFC 7541 §5.2). */
-    HpackHuffman,
+        /** A WINDOW_UPDATE with an increment of zero (§6.9). */
+        public object ZeroWindowIncrement : Flow(H2Code.ProtocolError, "RFC 9113 section 6.9", "ZeroWindowIncrement")
+    }
 
-    /** HPACK: a dynamic table size update above the limit, or not at the start of a block (RFC 7541 §4.2, §6.3). */
-    HpackTableSize,
+    /** Field compression (RFC 7541). */
+    public sealed class Hpack(
+        code: H2Code,
+        section: String,
+        leaf: String,
+    ) : H2Violation(code, SpecRef(section), "Http2/Hpack/$leaf") {
+        /** HPACK: an index outside the static and dynamic tables (RFC 7541 §2.3.3). */
+        public object Index : Hpack(H2Code.CompressionError, "RFC 7541 section 2.3.3", "Index")
 
-    /** A response's fields broke a rule of §8.2–§8.3: pseudo-fields, upper-case names, connection-specific fields. */
-    MalformedFields,
+        /** HPACK: an integer or string that runs past the block, or an integer too large (RFC 7541 §5). */
+        public object Truncated : Hpack(H2Code.CompressionError, "RFC 7541 section 5", "Truncated")
 
-    /** A response without `:status`, or with a status out of range or 101 (§8.3.2, §8.6). */
-    MalformedStatus,
+        /** HPACK: an invalid Huffman string (RFC 7541 §5.2). */
+        public object Huffman : Hpack(H2Code.CompressionError, "RFC 7541 section 5.2", "Huffman")
 
-    /** Response content that disagrees with its Content-Length, or content where none may be (§8.1.1). */
-    ContentLength,
+        /** HPACK: a dynamic table size update above the limit, or not at the start of a block (RFC 7541 §4.2, §6.3). */
+        public object TableSize : Hpack(H2Code.CompressionError, "RFC 7541 section 4.2", "TableSize")
+    }
 
-    /** HEADERS after the final response that did not end the stream (trailers end it), or before DATA was due (§8.1). */
-    UnexpectedHeaders,
+    /** A response that is not well formed: its stream is reset, the connection runs on. */
+    public sealed class Message(
+        code: H2Code,
+        section: String,
+        leaf: String,
+    ) : H2Violation(code, SpecRef(section), "Http2/Message/$leaf") {
+        /** A response's fields broke a rule of §8.2–§8.3: pseudo-fields, upper-case names, connection-specific fields. */
+        public object MalformedFields : Message(H2Code.ProtocolError, "RFC 9113 section 8.2", "MalformedFields")
 
-    /** DATA before the final response head (§8.1). */
-    UnexpectedData,
+        /** A response without `:status`, or with a status out of range or 101 (§8.3.2, §8.6). */
+        public object MalformedStatus : Message(H2Code.ProtocolError, "RFC 9113 section 8.3.2", "MalformedStatus")
 
-    /** The field section passed this side's SETTINGS_MAX_HEADER_LIST_SIZE or field-count bound (§6.5.2). */
-    FieldSectionTooLarge,
+        /** Response content that disagrees with its Content-Length, or content where none may be (§8.1.1). */
+        public object ContentLength : Message(H2Code.ProtocolError, "RFC 9113 section 8.1.1", "ContentLength")
+
+        /** HEADERS after the final response that did not end the stream (trailers end it), or before DATA was due (§8.1). */
+        public object UnexpectedHeaders : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "UnexpectedHeaders")
+
+        /** DATA before the final response head (§8.1). */
+        public object UnexpectedData : Message(H2Code.ProtocolError, "RFC 9113 section 8.1", "UnexpectedData")
+    }
 }
 
-/** The parts of an HTTP/2 connection a truncation or a deadline names. */
+// Violations by number, for the field decoder, which records one as an Int.
+internal object R {
+    const val HPACK_INDEX = 0
+    const val HPACK_TRUNCATED = 1
+    const val HPACK_HUFFMAN = 2
+    const val HPACK_TABLE_SIZE = 3
+    const val MALFORMED_FIELDS = 4
+    const val MALFORMED_STATUS = 5
+
+    val violations: Array<H2Violation> =
+        arrayOf(
+            H2Violation.Hpack.Index,
+            H2Violation.Hpack.Truncated,
+            H2Violation.Hpack.Huffman,
+            H2Violation.Hpack.TableSize,
+            H2Violation.Message.MalformedFields,
+            H2Violation.Message.MalformedStatus,
+        )
+}
+
+/** HTTP/2's own [LossKind] ids, in the protocol half (`0x4832_xxxx`, "H2"). */
+@ExperimentalHttpApi
+public object H2Loss {
+    /** The server's preface (a SETTINGS frame), or the ACK of ours, did not come within [H2Settings.settingsWait]. */
+    public val Settings: LossKind = LossKind(0x4832_0001)
+}
+
+/** The parts of an HTTP/2 connection a truncation names. */
 @ExperimentalHttpApi
 public object H2Frame {
     /** A frame: `expectedBytes` is its header and payload. */
     public val Frame: FrameKind = FrameKind(0x4832_0001)
-
-    /** The server's preface (a SETTINGS frame), or the ACK of ours: their wait is [H2Settings.settingsWait]. */
-    public val Settings: FrameKind = FrameKind(0x4832_0002)
-
-    /** A PING this side sent for a probe: its wait is [H2Settings.pingWait]. */
-    public val Ping: FrameKind = FrameKind(0x4832_0003)
-
-    /** This side's GOAWAY: the link did not end within [H2Settings.closeWait] of it. */
-    public val GoAway: FrameKind = FrameKind(0x4832_0004)
 }

@@ -14,7 +14,7 @@ import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
@@ -205,7 +205,7 @@ class Recorded(
     private val log: MutableList<String>,
     private val name: String,
 ) : ResponseEvents<ReceivedHead> {
-    var end: End<*> = End.ByUs.Finished
+    var end: End = End.WeFinished
     var ended = 0
     val body = StringBuilder()
 
@@ -223,17 +223,19 @@ class Recorded(
         content.release()
     }
 
-    override fun ended(end: End<*>) {
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) {
         this.end = end
         ended++
-        val trailers =
-            if (end is End.ByPeer.Finished<*> && end.trailers.size > 0) {
-                val t = end.trailers
-                " trailers=" + List(t.size) { i -> t.name(i).text + "=" + latin1(t.value(i)) }
+        val shown =
+            if (trailers.size > 0) {
+                " trailers=" + List(trailers.size) { i -> trailers.name(i).text + "=" + latin1(trailers.value(i)) }
             } else {
                 ""
             }
-        log.add("$name ended $end$trailers")
+        log.add("$name ended $end$shown")
     }
 }
 

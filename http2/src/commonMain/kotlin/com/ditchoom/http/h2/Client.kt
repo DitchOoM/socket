@@ -24,10 +24,12 @@ import com.ditchoom.http.Status
 import com.ditchoom.http.TargetForm
 import com.ditchoom.http.nameIs
 import com.ditchoom.http.valueBytes
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PeerReason
 import com.ditchoom.sansio.ChainedBytes
 import com.ditchoom.sansio.Credit
-import com.ditchoom.sansio.End
-import com.ditchoom.sansio.EndDetail
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Kept
@@ -36,11 +38,11 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.PeerReason
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
-import com.ditchoom.sansio.ResetCode
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.asEnd
+import com.ditchoom.sansio.peerReasonOf
 
 /**
  * The client role of one HTTP/2 connection (RFC 9113), a sans-io [Machine] over one ordered byte stream: TLS with
@@ -50,18 +52,18 @@ import com.ditchoom.sansio.Want
  * - [send] opens a stream for a request: its head goes out as HEADERS (HPACK, RFC 7541), its content is pulled from
  *   [RequestContent] as the server's flow-control windows and the link's room allow, as DATA, and its trailers as a
  *   last HEADERS. The response goes to [ResponseEvents]: interim heads, the final head, content as kept pieces (no
- *   copy), then the end, trailers in `End.ByPeer.Finished`.
+ *   copy), then [End.PeerFinished] with its trailers.
  * - Flow control (§5.2, §6.9) follows the caller: a piece's octets are credited back to its stream and the connection
  *   when the caller releases it, on any thread, not when it is handed up. A caller holding one stream's pieces stops
  *   that stream at its window; the others run on. A stream reset or refused with pieces still held gives their
  *   connection credit back at once; a response read whole gives it back as its pieces are released.
  * - Streams run at once up to the server's SETTINGS_MAX_CONCURRENT_STREAMS and [H2Settings.maxConcurrentStreams];
  *   beyond that [send] answers [H2Open.Busy]. Server push is refused (SETTINGS_ENABLE_PUSH = 0).
- * - A GOAWAY ends every stream above its last-stream-id with `End.ByPeer.Reset(H2Code.RefusedStream)`: the server
+ * - A GOAWAY ends every stream above its last-stream-id with `End.PeerReset(H2Code.RefusedStream)`: the server
  *   never processed them, so any method may be sent again (§6.8, §8.7). The streams at or below it run to their end;
  *   one the link cuts ends with the link's end, and only the caller can know whether repeating it is safe.
- * - A connection error (§5.4.1) sends GOAWAY with its code, ends every stream with
- *   `End.Failed.Protocol.Violation(code, H2Rule)` and closes. A stream error (§5.4.2) resets that stream only.
+ * - A connection error (§5.4.1) sends GOAWAY with its code, ends every stream with the
+ *   [H2Violation] and closes. A stream error (§5.4.2) resets that stream only.
  * - Priority (§5.3) is deprecated by RFC 9113: PRIORITY frames and the HEADERS priority block are read and ignored.
  *
  * Steady state allocates nothing: heads written from a [FieldList] through HPACK into a buffer this connection owns,
@@ -79,10 +81,8 @@ public class H2Client(
     private val decoder = HpackDecoder(settings.headerTableSize, settings.headLimits, factory)
     private val encoder = HpackEncoder(ENCODER_TABLE, factory)
     private val head = Head(decoder)
-    private val endComplete = End.ByPeer.Finished(H2Code.NoError, PeerReason.None, Fields.Empty)
-    private val endTrailers = End.ByPeer.Finished(H2Code.NoError, PeerReason.None, decoder.fields)
-    private val endCancelled = End.ByUs.Reset(H2Code.Cancel)
-    private val endLost = End.Failed.Link.Lost(EndDetail.None)
+    private val endCancelled = End.WeReset(H2Code.Cancel)
+    private val endLost = End.Lost(LossKind.Other)
 
     private val slots = Array(settings.maxConcurrentStreams) { Slot() }
     private var active = 0
@@ -92,9 +92,9 @@ public class H2Client(
     // ── the connection ───────────────────────────────────────────────────────────────────────────────────────────
     private var conn = Conn.Preface
     private var prefaceSent = Owed.No
-    private var failure: End<*> = End.ByUs.Finished
+    private var failure: End = End.WeFinished
     private var failCode: H2Code = H2Code.NoError
-    private var goAway: End<*> = End.ByUs.Finished
+    private var goAway: End = End.WeFinished
     private var goAwayLast = Int.MAX_VALUE
     private var goAwayOwed = Owed.No
     private var closeAt = 0L
@@ -193,7 +193,7 @@ public class H2Client(
         return H2Open.opened(id)
     }
 
-    /** Cancels [stream]: RST_STREAM(CANCEL) goes out, its events end with `End.ByUs.Reset(H2Code.Cancel)`. */
+    /** Cancels [stream]: RST_STREAM(CANCEL) goes out, its events end with `End.WeReset(H2Code.Cancel)`. */
     public fun cancel(stream: H2Stream) {
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
@@ -217,14 +217,14 @@ public class H2Client(
 
     /**
      * How the connection ended, given [link], the end its link reported: a failure this side recorded (a violation, a
-     * bound passed, a deadline) when there was one; the server's GOAWAY when it sent one (`End.ByPeer.Finished` for
-     * NO_ERROR, `End.ByPeer.Reset` for an error code, the debug data as the reason); else [link] itself.
+     * bound passed, a deadline) when there was one; the server's GOAWAY when it sent one ([End.PeerClosed] with its
+     * code, the debug data as the reason); else [link] itself.
      */
-    public fun verdict(link: End<*>): End<*> =
+    public fun verdict(link: Failure): Failure =
         when {
             conn == Conn.Failed || conn == Conn.EndedFailed -> failure
             goAwayLast != Int.MAX_VALUE -> goAway
-            closedInOrder == Owed.Yes -> End.ByUs.Finished
+            closedInOrder == Owed.Yes -> End.WeFinished
             else -> link
         }
 
@@ -258,10 +258,10 @@ public class H2Client(
             val type = b[at + 3].toInt() and 0xFF
             val flags = b[at + 4].toInt() and 0xFF
             val stream = b.getInt(at + 5) and 0x7FFF_FFFF
-            if (length > settings.maxFrameSize) return failNow(H2Code.FrameSizeError, H2Rule.FrameTooLarge)
-            if (peerSettings == Owed.No && type != SETTINGS) return failNow(H2Code.ProtocolError, H2Rule.PrefaceNotSettings)
+            if (length > settings.maxFrameSize) return failNow(H2Violation.Frame.FrameTooLarge)
+            if (peerSettings == Owed.No && type != SETTINGS) return failNow(H2Violation.Settings.PrefaceNotSettings)
             if (inBlock != 0 && (type != CONTINUATION || stream != blockStream)) {
-                return failNow(H2Code.ProtocolError, H2Rule.ExpectedContinuation)
+                return failNow(H2Violation.Frame.ExpectedContinuation)
             }
             if (type == DATA) {
                 val step = beginData(b, at, length, flags, stream)
@@ -294,9 +294,9 @@ public class H2Client(
         when (conn) {
             Conn.Ended, Conn.EndedFailed -> return Next.Idle
             // Finished in order; a link that cannot half-close (or a peer that keeps it) is let go after closeWait.
-            Conn.Closed -> return if (now.raw >= closeAt) Next.abort(ResetCode(H2Code.NoError.raw)) else Next.wakeAt(Nanos(closeAt))
+            Conn.Closed -> return if (now.raw >= closeAt) Next.abort(H2Code.NoError) else Next.wakeAt(Nanos(closeAt))
             Conn.Failing -> return failFlush(out, now)
-            Conn.Failed -> return if (now.raw >= closeAt) Next.abort(ResetCode(failCode.raw)) else Next.wakeAt(Nanos(closeAt))
+            Conn.Failed -> return if (now.raw >= closeAt) Next.abort(failCode) else Next.wakeAt(Nanos(closeAt))
             else -> Unit
         }
         if (prefaceSent == Owed.No) {
@@ -323,16 +323,16 @@ public class H2Client(
     }
 
     override fun onEnd(
-        end: End<*>,
+        end: Failure,
         now: Nanos,
     ) {
         val failed = conn == Conn.Failed || conn == Conn.Failing || conn == Conn.EndedFailed
         conn = if (failed) Conn.EndedFailed else Conn.Ended
-        val streamEnd: End<*> =
+        val streamEnd: End =
             when {
                 failed -> failure
-                end is End.ByPeer.Finished<*> -> endLost
-                else -> end
+                end == End.PeerFinished -> endLost
+                else -> end.asEnd()
             }
         endAll(streamEnd)
     }
@@ -355,8 +355,8 @@ public class H2Client(
             CONTINUATION -> onContinuation(b, flags, stream, start, end)
             SETTINGS -> onSettings(b, flags, stream, start, length)
             PING -> {
-                if (length != 8) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
-                if (stream != 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
+                if (length != 8) return fail(H2Violation.Frame.FrameSizeForType)
+                if (stream != 0) return fail(H2Violation.Frame.WrongStreamZero)
                 val payload = b.getLong(start)
                 if (flags and ACK != 0) {
                     if (ping == PingState.Sent && payload == probePayload) ping = PingState.None
@@ -368,23 +368,23 @@ public class H2Client(
             }
             GOAWAY -> onGoAway(b, stream, start, length)
             RST_STREAM -> {
-                if (length != 4) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
-                if (stream == 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
-                if (isIdle(stream)) return fail(H2Code.ProtocolError, H2Rule.IdleStream)
+                if (length != 4) return fail(H2Violation.Frame.FrameSizeForType)
+                if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
+                if (isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
                 val slot = find(stream)
-                if (slot !== NoSlot) onReset(slot, H2Code.of(b.getInt(start).toLong() and 0xFFFF_FFFFL))
+                if (slot !== NoSlot) onReset(slot, H2Code.decode(b.getInt(start).toLong() and 0xFFFF_FFFFL))
                 STEP_ON
             }
             WINDOW_UPDATE -> onWindowUpdate(b, stream, start, length)
             PRIORITY -> {
-                if (stream == 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
+                if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
                 if (length != 5) {
                     val slot = find(stream)
-                    if (slot !== NoSlot) streamError(slot, H2Code.FrameSizeError, H2Rule.FrameSizeForType)
+                    if (slot !== NoSlot) streamError(slot, H2Violation.Frame.FrameSizeForType)
                 }
                 STEP_ON
             }
-            PUSH_PROMISE -> fail(H2Code.ProtocolError, H2Rule.PushDisabled)
+            PUSH_PROMISE -> fail(H2Violation.Frame.PushDisabled)
             else -> STEP_ON // §4.1, §5.5: unknown frame types are ignored.
         }
     }
@@ -396,23 +396,23 @@ public class H2Client(
         start: Int,
         end: Int,
     ): Int {
-        if (stream == 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
-        if (stream and 1 == 0 || isIdle(stream)) return fail(H2Code.ProtocolError, H2Rule.IdleStream)
+        if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
+        if (stream and 1 == 0 || isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
         var from = start
         var to = end
         if (flags and PADDED != 0) {
-            if (to - from < 1) return fail(H2Code.FrameSizeError, H2Rule.PaddingTooLong)
+            if (to - from < 1) return fail(H2Violation.Frame.PadLengthMissing)
             val pad = b[from].toInt() and 0xFF
             from++
-            if (pad > to - from) return fail(H2Code.ProtocolError, H2Rule.PaddingTooLong)
+            if (pad > to - from) return fail(H2Violation.Frame.PaddingTooLong)
             to -= pad
         }
         if (flags and PRIORITY_FLAG != 0) {
-            if (to - from < 5) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
+            if (to - from < 5) return fail(H2Violation.Frame.FrameSizeForType)
             from += 5
         }
         if (flags and END_HEADERS != 0) return onBlock(b, from, to, stream, flags)
-        if (to - from > block.capacity) return fail(H2Code.ProtocolError, H2Rule.HeaderBlockTooLarge)
+        if (to - from > block.capacity) return fail(H2Violation.Frame.HeaderBlockTooLarge)
         block.position(0)
         block.setLimit(block.capacity)
         for (i in from until to) block.writeByte(b[i])
@@ -429,8 +429,8 @@ public class H2Client(
         start: Int,
         end: Int,
     ): Int {
-        if (inBlock == 0) return fail(H2Code.ProtocolError, H2Rule.ExpectedContinuation)
-        if (end - start > block.remaining()) return fail(H2Code.ProtocolError, H2Rule.HeaderBlockTooLarge)
+        if (inBlock == 0) return fail(H2Violation.Frame.ExpectedContinuation)
+        if (end - start > block.remaining()) return fail(H2Violation.Frame.HeaderBlockTooLarge)
         for (i in start until end) block.writeByte(b[i])
         if (flags and END_HEADERS == 0) return STEP_ON
         inBlock = 0
@@ -449,34 +449,34 @@ public class H2Client(
         val kind = if (slot !== NoSlot && slot.receive == Receive.Body) HpackDecoder.TRAILERS else HpackDecoder.RESPONSE
         val decoded = decoder.decode(b, from, to, kind)
         if (decoded == HpackDecoder.OVERRUN) {
-            return failBound(End.Failed.Bound.Overrun(HttpLimit.HeadBytes, settings.headLimits.maxHeadBytes.toLong()))
+            return failBound(End.Overrun(HttpLimit.HeadBytes, settings.headLimits.maxHeadBytes.toLong()))
         }
-        if (decoded != HpackDecoder.OK) return fail(H2Code.CompressionError, H2Rule.entries[decoded])
+        if (decoded != HpackDecoder.OK) return fail(R.violations[decoded])
         if (slot === NoSlot || slot.receive == Receive.Done) return STEP_ON
         val endStream = flags and END_STREAM != 0
-        if (decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, H2Code.ProtocolError, H2Rule.entries[decoder.malformed])
+        if (decoder.malformed != HpackDecoder.NO_RULE) return streamError(slot, R.violations[decoder.malformed])
         if (slot.receive == Receive.Body) {
-            if (!endStream) return streamError(slot, H2Code.ProtocolError, H2Rule.UnexpectedHeaders)
-            if (slot.expected >= 0 && slot.expected != slot.received) return streamError(slot, H2Code.ProtocolError, H2Rule.ContentLength)
-            completeResponse(slot, endTrailers)
+            if (!endStream) return streamError(slot, H2Violation.Message.UnexpectedHeaders)
+            if (slot.expected >= 0 && slot.expected != slot.received) return streamError(slot, H2Violation.Message.ContentLength)
+            completeResponse(slot, decoder.fields)
             return STEP_ON
         }
         val code = decoder.status
-        if (code == HpackDecoder.INVALID_STATUS) return streamError(slot, H2Code.ProtocolError, H2Rule.MalformedStatus)
+        if (code == HpackDecoder.INVALID_STATUS) return streamError(slot, H2Violation.Message.MalformedStatus)
         if (code < 200) {
-            if (endStream) return streamError(slot, H2Code.ProtocolError, H2Rule.MalformedStatus)
+            if (endStream) return streamError(slot, H2Violation.Message.MalformedStatus)
             slot.events.head(head)
             return STEP_ON
         }
         val expected = expectedLength()
-        if (expected == BAD_LENGTH) return streamError(slot, H2Code.ProtocolError, H2Rule.ContentLength)
+        if (expected == BAD_LENGTH) return streamError(slot, H2Violation.Message.ContentLength)
         if (code == 204 || code == 304) slot.noContent = Owed.Yes
         slot.expected = if (slot.noContent == Owed.Yes) 0 else expected
         slot.events.head(head)
         if (slot.reset == Owed.Yes || slot.receive == Receive.Done) return STEP_ON
         if (endStream) {
-            if (slot.expected > 0) return streamError(slot, H2Code.ProtocolError, H2Rule.ContentLength)
-            completeResponse(slot, endComplete)
+            if (slot.expected > 0) return streamError(slot, H2Violation.Message.ContentLength)
+            completeResponse(slot, Fields.Empty)
         } else {
             slot.receive = Receive.Body
         }
@@ -505,16 +505,16 @@ public class H2Client(
     ): Int {
         val padded = flags and PADDED != 0
         if (padded && b.remaining() < FRAME_HEADER + 1) return STEP_MORE
-        if (stream == 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
-        if (isIdle(stream)) return fail(H2Code.ProtocolError, H2Rule.IdleStream)
+        if (stream == 0) return fail(H2Violation.Frame.WrongStreamZero)
+        if (isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
         var pad = 0
         if (padded) {
-            if (length < 1) return fail(H2Code.FrameSizeError, H2Rule.PaddingTooLong)
+            if (length < 1) return fail(H2Violation.Frame.PadLengthMissing)
             pad = b[at + FRAME_HEADER].toInt() and 0xFF
-            if (pad >= length) return fail(H2Code.ProtocolError, H2Rule.PaddingTooLong)
+            if (pad >= length) return fail(H2Violation.Frame.PaddingTooLong)
         }
         // §6.9.1: the whole payload, padding included, counts against both windows.
-        if (length > connReceive) return fail(H2Code.FlowControlError, H2Rule.WindowExceeded)
+        if (length > connReceive) return fail(H2Violation.Flow.WindowExceeded)
         connReceive -= length
         b.position(at + FRAME_HEADER + if (padded) 1 else 0)
         val slot = find(stream)
@@ -523,11 +523,11 @@ public class H2Client(
             when {
                 slot.receive == Receive.Head -> {
                     connConsumed += length
-                    streamError(slot, H2Code.ProtocolError, H2Rule.UnexpectedData)
+                    streamError(slot, H2Violation.Message.UnexpectedData)
                 }
                 length > slot.receiveWindow -> {
                     connConsumed += length
-                    streamError(slot, H2Code.FlowControlError, H2Rule.WindowExceeded)
+                    streamError(slot, H2Violation.Flow.WindowExceeded)
                 }
                 else -> {
                     slot.receiveWindow -= length
@@ -565,7 +565,7 @@ public class H2Client(
                     b.position(b.position() + n)
                     connConsumed += n
                     dataLeft -= n
-                    streamError(slot, H2Code.ProtocolError, H2Rule.ContentLength)
+                    streamError(slot, H2Violation.Message.ContentLength)
                     return STEP_ON
                 }
                 slot.flow.held += n
@@ -589,10 +589,10 @@ public class H2Client(
         dataSlot = NoSlot
         if (dataFlags and END_STREAM != 0 && slot !== NoSlot && slot.receive == Receive.Body && slot.reset == Owed.No) {
             if (slot.expected >= 0 && slot.expected != slot.received) {
-                streamError(slot, H2Code.ProtocolError, H2Rule.ContentLength)
+                streamError(slot, H2Violation.Message.ContentLength)
                 return STEP_ON
             }
-            completeResponse(slot, endComplete)
+            completeResponse(slot, Fields.Empty)
         }
         return STEP_ON
     }
@@ -604,16 +604,16 @@ public class H2Client(
         start: Int,
         length: Int,
     ): Int {
-        if (stream != 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
+        if (stream != 0) return fail(H2Violation.Frame.WrongStreamZero)
         if (flags and ACK != 0) {
-            if (length != 0) return fail(H2Code.FrameSizeError, H2Rule.SettingsAckWithPayload)
+            if (length != 0) return fail(H2Violation.Settings.SettingsAckWithPayload)
             if (ourAcked == Owed.No) {
                 ourAcked = Owed.Yes
                 decoder.sizeLimit = settings.headerTableSize
             }
             return STEP_ON
         }
-        if (length % 6 != 0) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
+        if (length % 6 != 0) return fail(H2Violation.Frame.FrameSizeForType)
         var i = start
         while (i < start + length) {
             val id = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
@@ -621,20 +621,20 @@ public class H2Client(
             i += 6
             when (id) {
                 SETTINGS_HEADER_TABLE_SIZE -> encoder.peerTableSize(value)
-                SETTINGS_ENABLE_PUSH -> if (value != 0L) return fail(H2Code.ProtocolError, H2Rule.SettingValue)
+                SETTINGS_ENABLE_PUSH -> if (value != 0L) return fail(H2Violation.Settings.SettingValue)
                 SETTINGS_MAX_CONCURRENT_STREAMS -> peerMaxStreams = value
                 SETTINGS_INITIAL_WINDOW_SIZE -> {
-                    if (value > MAX_WINDOW) return fail(H2Code.FlowControlError, H2Rule.WindowOverflow)
+                    if (value > MAX_WINDOW) return fail(H2Violation.Flow.WindowOverflow)
                     val delta = value - peerInitialWindow
                     peerInitialWindow = value
                     for (slot in slots) {
                         if (slot.id == 0) continue
                         slot.sendWindow += delta
-                        if (slot.sendWindow > MAX_WINDOW) return fail(H2Code.FlowControlError, H2Rule.WindowOverflow)
+                        if (slot.sendWindow > MAX_WINDOW) return fail(H2Violation.Flow.WindowOverflow)
                     }
                 }
                 SETTINGS_MAX_FRAME_SIZE -> {
-                    if (value !in H2Settings.MIN_FRAME..H2Settings.MAX_FRAME) return fail(H2Code.ProtocolError, H2Rule.SettingValue)
+                    if (value !in H2Settings.MIN_FRAME..H2Settings.MAX_FRAME) return fail(H2Violation.Settings.SettingValue)
                     peerMaxFrame = value.toInt()
                 }
                 else -> Unit // SETTINGS_MAX_HEADER_LIST_SIZE is advisory; unknown ids are ignored (§6.5.2).
@@ -651,18 +651,19 @@ public class H2Client(
         start: Int,
         length: Int,
     ): Int {
-        if (stream != 0) return fail(H2Code.ProtocolError, H2Rule.WrongStreamZero)
-        if (length < 8) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
+        if (stream != 0) return fail(H2Violation.Frame.WrongStreamZero)
+        if (length < 8) return fail(H2Violation.Frame.FrameSizeForType)
         val last = b.getInt(start) and 0x7FFF_FFFF
-        val code = H2Code.of(b.getInt(start + 4).toLong() and 0xFFFF_FFFFL)
-        val reason = reasonOf(b, start + 8, start + length, factory)
-        goAway = if (code == H2Code.NoError) End.ByPeer.Finished(code, reason, Fields.Empty) else End.ByPeer.Reset(code, reason)
+        val code = H2Code.decode(b.getInt(start + 4).toLong() and 0xFFFF_FFFFL)
+        val reason = reasonOf(b, start + 8, start + length)
+        goAway = End.PeerClosed(code, reason)
         if (last < goAwayLast) goAwayLast = last
         if (conn == Conn.Open || conn == Conn.Preface) conn = Conn.Draining
+        val refused = End.PeerReset(H2Code.RefusedStream)
         // §6.8: streams above the last id were not processed; any method may be sent again.
         for (slot in slots) {
             if (slot.id > goAwayLast) {
-                if (slot.receive != Receive.Done) endExchange(slot, End.ByPeer.Reset(H2Code.RefusedStream, reason))
+                if (slot.receive != Receive.Done) endExchange(slot, refused)
                 release(slot)
             }
         }
@@ -675,20 +676,20 @@ public class H2Client(
         start: Int,
         length: Int,
     ): Int {
-        if (length != 4) return fail(H2Code.FrameSizeError, H2Rule.FrameSizeForType)
+        if (length != 4) return fail(H2Violation.Frame.FrameSizeForType)
         val increment = b.getInt(start).toLong() and 0x7FFF_FFFFL
         if (stream == 0) {
-            if (increment == 0L) return fail(H2Code.ProtocolError, H2Rule.ZeroWindowIncrement)
+            if (increment == 0L) return fail(H2Violation.Flow.ZeroWindowIncrement)
             connSend += increment
-            if (connSend > MAX_WINDOW) return fail(H2Code.FlowControlError, H2Rule.WindowOverflow)
+            if (connSend > MAX_WINDOW) return fail(H2Violation.Flow.WindowOverflow)
             return STEP_ON
         }
-        if (isIdle(stream)) return fail(H2Code.ProtocolError, H2Rule.IdleStream)
+        if (isIdle(stream)) return fail(H2Violation.Frame.IdleStream)
         val slot = find(stream)
         if (slot === NoSlot || slot.reset == Owed.Yes) return STEP_ON
-        if (increment == 0L) return streamError(slot, H2Code.ProtocolError, H2Rule.ZeroWindowIncrement)
+        if (increment == 0L) return streamError(slot, H2Violation.Flow.ZeroWindowIncrement)
         slot.sendWindow += increment
-        if (slot.sendWindow > MAX_WINDOW) return streamError(slot, H2Code.FlowControlError, H2Rule.WindowOverflow)
+        if (slot.sendWindow > MAX_WINDOW) return streamError(slot, H2Violation.Flow.WindowOverflow)
         return STEP_ON
     }
 
@@ -696,7 +697,7 @@ public class H2Client(
         slot: Slot,
         code: H2Code,
     ) {
-        if (slot.receive != Receive.Done) endExchange(slot, End.ByPeer.Reset(code, PeerReason.None))
+        if (slot.receive != Receive.Done) endExchange(slot, End.PeerReset(code))
         // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content.
         slot.send = Send.Done
         slot.receive = Receive.Done
@@ -710,7 +711,7 @@ public class H2Client(
     ): Want {
         if (inData != 0 || inBlock != 0 || unread > 0) {
             val got = unread
-            return failBound(End.Failed.Protocol.Truncated(H2Frame.Frame, maxOf(expected, got + 1), got)).let { stopped() }
+            return failBound(End.Truncated(H2Frame.Frame, maxOf(expected, got + 1), got)).let { stopped() }
         }
         // The server finished between frames: no stream in flight can complete now.
         peerFinished = Owed.Yes
@@ -786,7 +787,7 @@ public class H2Client(
                 val w = out.buffer()
                 if (w.remaining() < FRAME_HEADER + 4) return false
                 frameHeader(w, 4, RST_STREAM, 0, slot.id)
-                w.writeInt(slot.resetCode.raw.toInt())
+                w.writeInt(slot.resetCode.wire.toInt())
                 slot.reset = Owed.No
                 release(slot)
                 continue
@@ -1033,7 +1034,7 @@ public class H2Client(
         if (w.remaining() < FRAME_HEADER + 8) return false
         frameHeader(w, 8, GOAWAY, 0, 0)
         w.writeInt(0) // no server-opened stream was ever accepted
-        w.writeInt(code.raw.toInt())
+        w.writeInt(code.wire.toInt())
         return true
     }
 
@@ -1044,7 +1045,7 @@ public class H2Client(
         // Our direction already finished in order (GOAWAY written, Finished cut): the outlet takes nothing more.
         if (closedInOrder == Owed.Yes) {
             conn = Conn.Failed
-            return Next.abort(ResetCode(failCode.raw))
+            return Next.abort(failCode)
         }
         if (!writeGoAway(out, failCode)) return Next.Idle
         out.cut(Mark.Finished)
@@ -1057,16 +1058,16 @@ public class H2Client(
         var at = Long.MAX_VALUE
         if (peerSettings == Owed.No || ourAcked == Owed.No) {
             if (now.raw >= settingsAt) {
-                failBound(End.Failed.Bound.Deadline(H2Frame.Settings)).discard()
+                failBound(End.Lost(H2Loss.Settings)).discard()
                 failCode = H2Code.SettingsTimeout
-                return Next.abort(ResetCode(failCode.raw))
+                return Next.abort(failCode)
             }
             at = settingsAt
         }
         if (ping == PingState.Sent) {
             if (now.raw >= probeAt) {
-                failBound(End.Failed.Bound.Deadline(H2Frame.Ping)).discard()
-                return Next.abort(ResetCode(failCode.raw))
+                failBound(End.Lost(LossKind.KeepAliveUnanswered)).discard()
+                return Next.abort(failCode)
             }
             if (probeAt < at) at = probeAt
         }
@@ -1077,27 +1078,26 @@ public class H2Client(
 
     private fun completeResponse(
         slot: Slot,
-        end: End<*>,
+        trailers: Fields,
     ) {
         slot.receive = Receive.Done
         // The response is whole: what the caller still holds of it is credited to the connection as it is released.
-        tellEnd(slot, end)
+        tellEnd(slot, End.PeerFinished, trailers)
         if (slot.send == Send.Done) release(slot)
     }
 
     private fun streamError(
         slot: Slot,
-        code: H2Code,
-        rule: H2Rule,
+        why: H2Violation,
     ): Int {
-        resetStream(slot, code, End.Failed.Protocol.Violation(code, rule))
+        resetStream(slot, why.code, why)
         return STEP_ON
     }
 
     private fun resetStream(
         slot: Slot,
         code: H2Code,
-        end: End<*>,
+        end: End,
     ) {
         if (slot.receive != Receive.Done) endExchange(slot, end)
         slot.send = Send.Done
@@ -1115,20 +1115,21 @@ public class H2Client(
     // a stream's close), so a reset stream's pieces never hold the connection's window; their releases credit nothing.
     private fun endExchange(
         slot: Slot,
-        end: End<*>,
+        end: End,
     ) {
         connConsumed += slot.flow.returnAll()
-        tellEnd(slot, end)
+        tellEnd(slot, end, Fields.Empty)
     }
 
     private fun tellEnd(
         slot: Slot,
-        end: End<*>,
+        end: End,
+        trailers: Fields,
     ) {
         val to = slot.events
         slot.receive = Receive.Done
         slot.events = NoEvents
-        to.ended(end)
+        to.ended(end, trailers)
     }
 
     // Takes the octets callers released since the last flush: to the stream still reading them and to the connection.
@@ -1158,7 +1159,7 @@ public class H2Client(
         }
     }
 
-    private fun endAll(end: End<*>) {
+    private fun endAll(end: End) {
         for (slot in slots) {
             if (slot.id == 0) continue
             if (slot.receive != Receive.Done) endExchange(slot, end)
@@ -1200,25 +1201,19 @@ public class H2Client(
 
     // ── failing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private fun failNow(
-        code: H2Code,
-        rule: H2Rule,
-    ): Want {
-        fail(code, rule).discard()
+    private fun failNow(why: H2Violation): Want {
+        fail(why).discard()
         return stopped()
     }
 
-    private fun fail(
-        code: H2Code,
-        rule: H2Rule,
-    ): Int {
-        failCode = code
-        return failBound(End.Failed.Protocol.Violation(code, rule))
+    private fun fail(why: H2Violation): Int {
+        failCode = why.code
+        return failBound(why)
     }
 
-    private fun failBound(end: End.Failed<*>): Int {
+    private fun failBound(end: End.Broke): Int {
         if (conn == Conn.Failing || conn == Conn.Failed) return STEP_FAILED
-        if (end !is End.Failed.Protocol.Violation<*>) failCode = if (end is End.Failed.Bound.Deadline) failCode else H2Code.ProtocolError
+        if (end is End.Truncated || end is End.Overrun) failCode = H2Code.ProtocolError
         failure = end
         conn = Conn.Failing
         inData = 0
@@ -1227,7 +1222,7 @@ public class H2Client(
         return STEP_FAILED
     }
 
-    private fun stopped(): Want = Want.stop(ResetCode(failCode.raw))
+    private fun stopped(): Want = Want.stop(failCode)
 
     private fun checkRequest(fields: Fields): Long {
         var length = -1L
@@ -1356,13 +1351,16 @@ public class H2Client(
             b: ReadBuffer,
             from: Int,
             to: Int,
-            factory: BufferFactory,
         ): PeerReason {
             if (to == from) return PeerReason.None
-            val copy = factory.allocate(to - from)
-            for (i in from until to) copy.writeByte(b[i])
-            copy.resetForRead()
-            return PeerReason.Text(copy)
+            val at = b.position()
+            val limit = b.limit()
+            b.position(from)
+            b.setLimit(to)
+            val reason = peerReasonOf(b)
+            b.setLimit(limit)
+            b.position(at)
+            return reason
         }
 
         fun Put.discard() = Unit
@@ -1461,7 +1459,10 @@ private object NoEvents : ResponseEvents<ReceivedHead> {
 
     override fun piece(content: Kept) = content.release()
 
-    override fun ended(end: End<*>) = Unit
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) = Unit
 }
 
 private object NoOutlet : Outlet {

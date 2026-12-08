@@ -3,7 +3,8 @@ package com.ditchoom.http.h2
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.ResponseEvents
-import com.ditchoom.sansio.End
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Kept
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,7 +23,7 @@ class FlowCreditTest {
     private class Holding : ResponseEvents<ReceivedHead> {
         val pieces = ArrayList<Kept>()
         var bytes = 0L
-        var end: End<*> = End.ByUs.Finished
+        var end: End = End.WeFinished
         var ended = 0
 
         override fun head(response: ReceivedHead) = Unit
@@ -32,7 +33,10 @@ class FlowCreditTest {
             pieces.add(content)
         }
 
-        override fun ended(end: End<*>) {
+        override fun ended(
+            end: End,
+            trailers: Fields,
+        ) {
             this.end = end
             ended++
         }
@@ -90,7 +94,7 @@ class FlowCreditTest {
         val second = rig.frames()
         assertEquals(listOf(40_000L), updates(second, 0), "the connection is credited with stream 3's octets only: $second")
         assertEquals(40_000, b.body.length)
-        assertIs<End.ByPeer.Finished<*>>(b.end)
+        assertIs<End.PeerFinished>(b.end)
         assertEquals(0, a.ended, "stream 1 is untouched")
         assertTrue((held + first + second).none { it.type == RST_STREAM || it.type == GOAWAY }, "no error anywhere")
         a.releaseAll()
@@ -106,8 +110,8 @@ class FlowCreditTest {
         // §6.9.1: a sender must not pass the window; the window was not reopened, so one more octet is a stream error.
         rig.feed(dataOf(1, 1))
         val frames = rig.frames()
-        assertEquals(H2Code.FlowControlError.raw, rig.resetCode(frames, 1), "$frames")
-        val end = assertIs<End.Failed.Protocol.Violation<*>>(a.end)
+        assertEquals(H2Code.FlowControlError.wire, rig.resetCode(frames, 1), "$frames")
+        val end = assertIs<End.Violated>(a.end)
         assertEquals(H2Code.FlowControlError, end.code)
         a.releaseAll()
     }
@@ -125,7 +129,7 @@ class FlowCreditTest {
         // Each release is its own wake: half the window released is enough for an update, so one goes out per piece.
         assertEquals(listOf(10_000L, 10_000L), updates(woken, 1), "$woken")
         rig.feed(dataOf(1, 10_000, END_STREAM))
-        assertIs<End.ByPeer.Finished<*>>(a.end)
+        assertIs<End.PeerFinished>(a.end)
         assertEquals(30_000L, a.bytes)
         a.releaseAll()
     }
@@ -140,7 +144,7 @@ class FlowCreditTest {
         assertTrue(rig.frames().none { it.type == WINDOW_UPDATE }, "nothing credited while held")
         rig.client.cancel(sa)
         val cancelled = rig.frames()
-        assertEquals(H2Code.Cancel.raw, rig.resetCode(cancelled, 1), "$cancelled")
+        assertEquals(H2Code.Cancel.wire, rig.resetCode(cancelled, 1), "$cancelled")
         assertEquals(listOf(40_000L), updates(cancelled, 0), "the reset stream's held octets go back to the connection: $cancelled")
         a.releaseAll()
         val released = rig.frames()
@@ -155,8 +159,8 @@ class FlowCreditTest {
         rig.feed(headers(1, 0, status200))
         repeat(4) { rig.feed(dataOf(1, 10_000)) }
         assertTrue(rig.frames().none { it.type == WINDOW_UPDATE })
-        rig.feed(frame(RST_STREAM, 0, 1, int32(H2Code.InternalError.raw)))
-        assertIs<End.ByPeer.Reset<*>>(a.end)
+        rig.feed(frame(RST_STREAM, 0, 1, int32(H2Code.InternalError.wire)))
+        assertIs<End.PeerReset>(a.end)
         assertEquals(listOf(40_000L), updates(rig.frames(), 0))
         a.releaseAll()
         assertTrue(rig.frames().none { it.type == WINDOW_UPDATE })
@@ -170,7 +174,7 @@ class FlowCreditTest {
         rig.feed(headers(1, 0, status200))
         repeat(3) { rig.feed(dataOf(1, 10_000)) }
         rig.feed(dataOf(1, 10_000, END_STREAM))
-        assertIs<End.ByPeer.Finished<*>>(a.end)
+        assertIs<End.PeerFinished>(a.end)
         assertTrue(rig.frames().none { it.type == WINDOW_UPDATE }, "the response is whole but still held")
 
         // The one stream place is free again: stream 3 takes it while stream 1's pieces are still out.
