@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * [Smoke.networkAwareness], whose compile/link halves the K/N gates cover.
  *
  * Since issue #269 all of this ships in `com.ditchoom:network-monitor`, re-exported over
- * `com.ditchoom:socket`'s `api` edge; this project declares only `socket` (see its build file), so
+ * `com.ditchoom:socket-quic`'s `api` edge; this project declares only `socket-quic` for it (see its build file), so
  * RESOLVING these symbols at runtime is itself the assertion that the published POM carries the
  * transitive dependency at the right scope.
  *

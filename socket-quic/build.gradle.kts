@@ -78,6 +78,8 @@ kotlin {
         all { languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi") }
         commonMain.dependencies {
             api(project(":"))
+            // api: MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId.
+            api(project(":network-monitor"))
             // TraceSink / TraceEvent live in the small :socket-trace module (NOT :socket-testkit, the
             // test/field-walk harness, which must never reach a production consumer's classpath).
             // QuicTraceCapture's public surface exposes TraceSink, so re-export it via api.

@@ -284,7 +284,7 @@ jobs:
             found="$found$mod "
             assert_v61 "$mod"
           done
-          for mod in socket socket-quic socket-quic-quiche socket-http3 socket-udp sans-io; do
+          for mod in socket socket-quic socket-quic-quiche socket-http3 socket-udp sans-io socket-network; do
             case "$found" in *" $mod "*) ;; *) echo "::error::${mod}-jvm ${version} was not published to $MERGED"; FAIL=1 ;; esac
           done
           [ "$FAIL" = 0 ] || { echo "=== BYTECODE GUARD FAILED ==="; exit 1; }

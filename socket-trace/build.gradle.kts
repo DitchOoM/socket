@@ -80,6 +80,8 @@ kotlin {
             // NetworkAvailability / Liveness) in their public surface, so consumers need them
             // transitively. No QUIC dependency — that is the whole point of the split.
             api(project(":"))
+            // api: TraceEvent carries NetworkState and NetworkId.
+            api(project(":network-monitor"))
         }
         commonTest {
             dependencies {

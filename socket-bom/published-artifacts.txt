@@ -12,6 +12,7 @@ sans-io-testkit
 socket
 socket-http3
 socket-loop
+socket-network
 socket-quic
 socket-quic-default
 socket-quic-quiche

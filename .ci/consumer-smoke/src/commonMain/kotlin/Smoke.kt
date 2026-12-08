@@ -51,15 +51,15 @@ object Smoke {
         }.getOrElse { -1 }
 
     /**
-     * Network awareness, reached through `com.ditchoom:socket` **alone** — note that no
+     * Network awareness, reached through `com.ditchoom:socket-quic` **alone** (the core `socket` no longer brings it) — note that no
      * `com.ditchoom:network-monitor` dependency is declared in this project's build file, deliberately.
      *
      * Since issue #269 every [NetworkMonitor], [NetworkMonitor.Companion.open] and
-     * [listNetworkInterfaces] lives in that separate published module, re-exported over socket's
+     * [listNetworkInterfaces] lives in that separate published module, re-exported over socket-quic's
      * `api` edge. Two things only an external consumer can prove, and neither is exercised by the
      * source-built lanes (where it is a *project* dependency):
      *
-     * 1. socket's published POM/module metadata carries `network-monitor` at **compile** scope, so this
+     * 1. socket-quic's published POM/module metadata carries `network-monitor` at **compile** scope, so this
      *    file compiles on every declared target without naming it.
      * 2. On Kotlin/Native the Apple `NWPathMonitor` + `getifaddrs` helpers and the Linux netlink
      *    helpers must actually be embedded in the published cinterop klibs. Reaching [open] and

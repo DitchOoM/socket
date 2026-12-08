@@ -56,6 +56,7 @@ dependencies {
         "socket-webtransport",
         "socket-udp",
         "network-monitor",
+        "socket-network",
     )) {
         implementation("com.ditchoom:$module:$socketVersion")
     }

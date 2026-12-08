@@ -1,0 +1,9 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:socket-network>
+final fun (com.ditchoom.sansio/Transport).com.ditchoom.socket.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.socket/NetworkMonitor> = ...): com.ditchoom.sansio/Transport // com.ditchoom.socket.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.sansio.Transport(kotlin.coroutines.SuspendFunction0<com.ditchoom.socket.NetworkMonitor>){}[0]

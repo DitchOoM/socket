@@ -27,7 +27,7 @@ class ApiLinkTest {
 
     /**
      * The same link gate for network awareness, which since issue #269 comes from the separate
-     * `com.ditchoom:network-monitor` artifact re-exported over socket's `api` edge (this project never
+     * `com.ditchoom:network-monitor` artifact re-exported over socket-quic's `api` edge (this project never
      * names it — see [Smoke.networkAwareness]).
      *
      * Reaching it here forces the linker to resolve that module's own cinterop symbols out of the

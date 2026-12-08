@@ -138,7 +138,16 @@ ktlint {
 // A rule belongs to the library whose AAR holds its class. Classes are matched against each library's
 // compiled release classes, so a package two modules share (com.ditchoom.socket.quic lives in both
 // :socket-quic and :socket-quic-quiche) still splits correctly.
-val libraryModules = listOf(":", ":network-monitor", ":socket-quic", ":socket-quic-default", ":socket-quic-quiche", ":socket-udp")
+val libraryModules =
+    listOf(
+        ":",
+        ":network-monitor",
+        ":socket-network",
+        ":socket-quic",
+        ":socket-quic-default",
+        ":socket-quic-quiche",
+        ":socket-udp",
+    )
 
 tasks.register("distributeBaselineProfile") {
     group = "baseline profile"

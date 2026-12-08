@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
@@ -100,6 +101,24 @@ class SocketTransportTests {
             val closed = session.runOn(ClientSocket.transport(REFUSED_PORT, "127.0.0.1", TransportConfig()))
             assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
+        }
+
+    @Test
+    fun withNoNetworkMonitorARefusedDialIsRetriedOnThePlainBackoff() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            val frames = Frames()
+            var ends = 0
+            val plan =
+                ReconnectDecide { _, _, now ->
+                    if (++ends < 3) ReconnectDecision.retryAt(Nanos(now.raw + 150_000_000L)) else ReconnectDecision.GiveUp
+                }
+            val session = Session(frames, Limits.Default, Reconnect.with(plan))
+            val started = TimeSource.Monotonic.markNow()
+            val closed = session.runOn(ClientSocket.transport(REFUSED_PORT, "127.0.0.1", TransportConfig()))
+            val took = started.elapsedNow()
+            assertEquals(3, ends, "dialled again after each wait until the plan gave up")
+            assertIs<Unreachable>(closed.last, "was ${closed.last}")
+            assertTrue(took >= 290.milliseconds, "two waits of the plan's 150 ms were slept in full, not cut short: $took")
         }
 
     @Test
