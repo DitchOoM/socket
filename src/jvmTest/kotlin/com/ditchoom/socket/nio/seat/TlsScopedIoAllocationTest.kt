@@ -61,9 +61,15 @@ class TlsScopedIoAllocationTest {
             owned += allocated(peer) { ownedRound(socket) }
             scoped += allocated(peer) { scopedRound(socket) }
         }
-        println("TlsScopedIoAllocationTest: bytes a round trip, owned ${owned.min()}, scoped ${scoped.min()}")
-        assertTrue(scoped.min() <= owned.min(), "bytes a round trip: scoped $scoped, owned $owned")
+        println("TlsScopedIoAllocationTest: bytes a round trip, owned ${median(owned)}, scoped ${median(scoped)}")
+        assertTrue(median(scoped) <= median(owned), "bytes a round trip: scoped $scoped, owned $owned")
     }
+
+    /**
+     * Not the least: a read that finds its bytes there allocates less than one that waits, so one round whose reads waited
+     * less often would set the bar for every round of the other verbs.
+     */
+    private fun median(rounds: List<Long>) = rounds.sorted()[rounds.size / 2]
 
     private suspend inline fun allocated(
         peer: Long,
