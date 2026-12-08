@@ -40,7 +40,7 @@ internal class ReadInbox(
 ) : ConnWork(),
     Waiter,
     Bounded,
-    Reading {
+    Reading.Opened {
     private val buffer = ReadLend(connection, stream, this)
 
     /** Whether this is queued to run inside already: a work is queued once at a time. */
@@ -50,8 +50,6 @@ internal class ReadInbox(
     private var lease: Lease = Lease.None
     private var leaseFor: ReadHold = ReadHold.Idle
     private var end: ReadEnd = ReadEnd.Open
-
-    // ---- the caller ----
 
     /**
      * Parks until the stream has what the read [want]s in one piece, its end, or [bound]; after the connection's end,
@@ -71,8 +69,7 @@ internal class ReadInbox(
         bound: Int,
     ) = buffer.done(bytes, unread, need, bound)
 
-    /** The caller's: what a read waiting for [bytes] asks for, at most all the buffer holds. */
-    fun wanting(bytes: Int): ReadWant = ReadWant.frame(minOf(bytes, buffer.bytes.room))
+    val room: Int get() = buffer.bytes.room
 
     /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
     fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from

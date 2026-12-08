@@ -86,7 +86,7 @@ internal class InPlaceSend(
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        trySend(value, encoder, end)
+        tryWriteValue(value, encoder, end)
         return StreamWrite.Written
     }
 

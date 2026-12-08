@@ -27,15 +27,15 @@ import kotlin.time.TimeSource
  * asked for, are they copied out, joined with what the end still held.
  */
 @InternalSocketApi
-abstract class InPlaceReads protected constructor() : ScopedReads() {
+abstract class InPlaceReads<A : Any> protected constructor() : ScopedReads() {
     /** Waits at most [wait] until the link has [atLeast] bytes in one piece, or as many as its buffer holds; [settle] reads what this answers. */
     protected abstract suspend fun ask(
         atLeast: Int,
         wait: Duration,
-    ): Any
+    ): A
 
     /** What [asked] is: the [ReadBuffer] lent, [Short], or the [Failure] why there is none. Throws [ReadInProgress]. */
-    protected abstract fun settle(asked: Any): Any
+    protected abstract fun settle(asked: A): Any
 
     /** The bytes [settle] answered are done with: the link keeps those after their position, with room for [need] in one piece. */
     protected abstract fun giveBack(
@@ -43,8 +43,15 @@ abstract class InPlaceReads protected constructor() : ScopedReads() {
         need: Int,
     )
 
-    /** What [settle] throws for a link that says another read has its bytes. */
-    protected fun readInProgress(): ReadInProgress = ReadInProgress()
+    /** The link says another read has its bytes. */
+    protected fun readInProgress(): Nothing = throw ReadInProgress()
+
+    /** The end this side made of the link's reads, or [otherwise]. */
+    protected fun endedByUs(otherwise: () -> Nothing): End =
+        when (val end = ending) {
+            is End.ByUs -> end
+            else -> otherwise()
+        }
 
     /** The link's bytes cannot be read on. */
     protected abstract fun unreadable()

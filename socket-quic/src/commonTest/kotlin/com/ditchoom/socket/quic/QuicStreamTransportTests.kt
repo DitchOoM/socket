@@ -75,7 +75,7 @@ class QuicStreamTransportTests {
             stream.arrive(ScopedRead.End.PeerReset(QuicAppErrorCode(0x33)))
             val end = run.end()
             assertIs<End.PeerReset>(end)
-            assertEquals(RawCode(0x33), end.code)
+            assertEquals(QuicAppErrorCode(0x33), end.code)
             assertEquals(listOf(0L), stream.resets.map { it.value }, "our open direction is reset when the link closes")
         }
 
@@ -112,7 +112,7 @@ class QuicStreamTransportTests {
             stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(5), "bye")))
             val end = run.end()
             assertIs<End.PeerClosed>(end)
-            assertEquals(RawCode(5), end.code)
+            assertEquals(QuicAppErrorCode(5), end.code)
             assertEquals("bye", (end.reason as PeerReason.Text).text)
             assertIs<End.Lost>(connectionEnd(QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
             assertIs<End.Lost>(
@@ -280,7 +280,7 @@ internal class ScriptedStream : QuicStream {
         }
 
     override val receive: QuicReceiveStream =
-        object : InPlaceReads(), QuicReceiveStream {
+        object : InPlaceReads<Any>(), QuicReceiveStream {
             override val id: QuicStreamId get() = this@ScriptedStream.id
             override val readPolicy: ReadPolicy get() = ReadPolicy.UntilClosed
             override val origin: QuicStreamOrigin get() = QuicStreamOrigin.Confirmed

@@ -12,7 +12,7 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class)
 internal class ScriptedInPlace(
     override val mostBytes: Int = 1 shl 16,
-) : InPlaceReads() {
+) : InPlaceReads<Any>() {
     private val arrived = MutableStateFlow(0)
     private val ended = MutableStateFlow<Any>(Short)
     private var wire = ""

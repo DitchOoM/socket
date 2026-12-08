@@ -5,6 +5,7 @@ import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
+import com.ditchoom.buffer.flow.WritePolicy
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -13,19 +14,9 @@ import kotlin.test.assertFailsWith
  * A call that stays suspended has no place in the specification, whose sends all return.
  */
 abstract class SenderLineModel(
-    looksAgain: Boolean,
+    private val takesItsTurn: Boolean,
 ) {
     private val gate = SenderGate()
-    private val turn: SenderTurn =
-        if (looksAgain) {
-            gate
-        } else {
-            object : SenderTurn {
-                override fun claim() = gate.claim()
-
-                override fun isFree() = false
-            }
-        }
     private var sending = 0
 
     @Operation
@@ -36,11 +27,11 @@ abstract class SenderLineModel(
 
     /** One call as it waits, then holds the sender: what it saw of any other, 0. */
     private suspend fun send(): Int {
-        if (gate.claimInLine() == SenderClaim.Busy) gate.waits().turn(turn)
+        if (takesItsTurn) gate.awaitTurn(WritePolicy.UntilClosed)
         val others = sending
         sending = 1
         sending = 0
-        gate.release()
+        if (takesItsTurn) gate.release()
         return others
     }
 
@@ -61,17 +52,17 @@ class SenderLineSpec {
     suspend fun sendTwo(): Int = 0
 }
 
-class SenderLineLincheckTest : SenderLineModel(looksAgain = true) {
+class SenderLineLincheckTest : SenderLineModel(takesItsTurn = true) {
     @Test
     fun everyCallGetsItsTurnAlone() {
         options().check(this::class)
     }
 }
 
-/** The control: a call that parks without looking again at the sender misses its release. The model must catch it. */
-class SenderLineMissedReleaseLincheckTest : SenderLineModel(looksAgain = false) {
+/** The control: calls that send without their turn. The model must catch it. */
+class SenderLineBypassedLincheckTest : SenderLineModel(takesItsTurn = false) {
     @Test
-    fun theModelCatchesAMissedRelease() {
+    fun theModelCatchesTwoSendersAtOnce() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
     }
 }

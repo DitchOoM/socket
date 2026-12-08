@@ -76,8 +76,6 @@ internal class StreamInbox(
     /** The read-again work, queued at most once: the lane hands it after each call and the loop when send room is made. */
     private val again = QueuedOnce<ConnWork>(Again(), connection::handToLoop)
 
-    // ---- the loop ----
-
     override fun run(inside: Inside) {
         takeOver(inside.streams)
         when (ending) {
