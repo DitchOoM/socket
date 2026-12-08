@@ -15,10 +15,10 @@ import com.ditchoom.outcome.EvidenceReleased
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
-import com.ditchoom.sansio.call.Around
 import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
@@ -533,8 +533,8 @@ class PoolTest {
         runTest {
             val o = Origin()
             val twice =
-                object : Around {
-                    override suspend fun <R> around(
+                object : Interceptor {
+                    override suspend fun <R> intercept(
                         call: CallInfo,
                         attempt: Attempt<R>,
                     ): CallResult<R> {
@@ -542,7 +542,7 @@ class PoolTest {
                         return attempt.run()
                     }
                 }
-            val http = o.http.around(twice)
+            val http = o.http.intercept(twice)
             val call =
                 async {
                     val ex = http.begin(Origin.GET)

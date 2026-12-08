@@ -154,7 +154,7 @@ public class RetryPolicyOutOfRange(
 ) : IllegalArgumentException()
 
 /**
- * An [Around] that repeats a call by [policy], waiting on [clock] (the session's transport clock, so a virtual clock
+ * An [Interceptor] that repeats a call by [policy], waiting on [clock] (the session's transport clock, so a virtual clock
  * moves the backoff with everything else). It repeats a failure the protocol says may be repeated
  * ([Attempt.repeat]): [Repeat.Always], or [Repeat.WhenSafe] and the call is [ReplaySafety.Safe]. Every call counts
  * toward the budget; a retry the budget does not allow fails the call [RetryBudgetSpent]. Past [RetryPolicy.attempts] the last failure is the answer. Build one per client:
@@ -164,17 +164,17 @@ public class RetryPolicyOutOfRange(
 public fun retry(
     policy: RetryPolicy,
     clock: Clock,
-): Around = Retrying(policy, clock)
+): Interceptor = Retrying(policy, clock)
 
 private class Retrying(
     private val policy: RetryPolicy,
     private val clock: Clock,
-) : Around {
+) : Interceptor {
     private val budget = BudgetCounter(policy.budget)
     private val firstNanos = policy.first.inWholeNanoseconds
     private val capNanos = policy.cap.inWholeNanoseconds
 
-    override suspend fun <R> around(
+    override suspend fun <R> intercept(
         call: CallInfo,
         attempt: Attempt<R>,
     ): CallResult<R> {

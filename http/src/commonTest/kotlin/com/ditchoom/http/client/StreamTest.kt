@@ -269,7 +269,7 @@ class StreamTest {
     fun aBodyCutMidStreamIsInterruptedAndNeverSentAgainEvenWhenReplaySafe() =
         runTest {
             val o = Origin()
-            val http = o.http.around(retry(RetryPolicy.Default, o.clock))
+            val http = o.http.intercept(retry(RetryPolicy.Default, o.clock))
             var got = 0
             val call =
                 async {

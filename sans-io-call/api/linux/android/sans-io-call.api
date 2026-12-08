@@ -1,20 +1,3 @@
-public abstract interface class com/ditchoom/sansio/call/Around {
-	public abstract fun around (Lcom/ditchoom/sansio/call/CallInfo;Lcom/ditchoom/sansio/call/Attempt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/sansio/call/Arounds {
-	public static final field Companion Lcom/ditchoom/sansio/call/Arounds$Companion;
-	public final fun getSize ()I
-	public final fun then (Lcom/ditchoom/sansio/call/Around;)Lcom/ditchoom/sansio/call/Arounds;
-	public fun toString ()Ljava/lang/String;
-	public final fun wrap (Lcom/ditchoom/sansio/call/CallInfo;Lcom/ditchoom/sansio/call/Attempt;)Lcom/ditchoom/sansio/call/Attempt;
-}
-
-public final class com/ditchoom/sansio/call/Arounds$Companion {
-	public final fun getNone ()Lcom/ditchoom/sansio/call/Arounds;
-	public final fun of (Lcom/ditchoom/sansio/call/Around;[Lcom/ditchoom/sansio/call/Around;)Lcom/ditchoom/sansio/call/Arounds;
-}
-
 public abstract interface class com/ditchoom/sansio/call/Attempt {
 	public abstract fun repeat-Qnvnw9c (Lcom/ditchoom/outcome/Failure;)I
 	public abstract fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -81,6 +64,23 @@ public final class com/ditchoom/sansio/call/HandlerFailed {
 	public fun <init> (Ljava/lang/Throwable;)V
 	public final fun getCause ()Ljava/lang/Throwable;
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/call/Interceptor {
+	public abstract fun intercept (Lcom/ditchoom/sansio/call/CallInfo;Lcom/ditchoom/sansio/call/Attempt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/sansio/call/Interceptors {
+	public static final field Companion Lcom/ditchoom/sansio/call/Interceptors$Companion;
+	public final fun getSize ()I
+	public final fun then (Lcom/ditchoom/sansio/call/Interceptor;)Lcom/ditchoom/sansio/call/Interceptors;
+	public fun toString ()Ljava/lang/String;
+	public final fun wrap (Lcom/ditchoom/sansio/call/CallInfo;Lcom/ditchoom/sansio/call/Attempt;)Lcom/ditchoom/sansio/call/Attempt;
+}
+
+public final class com/ditchoom/sansio/call/Interceptors$Companion {
+	public final fun getNone ()Lcom/ditchoom/sansio/call/Interceptors;
+	public final fun of (Lcom/ditchoom/sansio/call/Interceptor;[Lcom/ditchoom/sansio/call/Interceptor;)Lcom/ditchoom/sansio/call/Interceptors;
 }
 
 public abstract interface class com/ditchoom/sansio/call/ReceiveStream {
@@ -170,7 +170,7 @@ public final class com/ditchoom/sansio/call/RetryBudgetSpent : com/ditchoom/sans
 }
 
 public final class com/ditchoom/sansio/call/RetryKt {
-	public static final fun retry (Lcom/ditchoom/sansio/call/RetryPolicy;Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/call/Around;
+	public static final fun retry (Lcom/ditchoom/sansio/call/RetryPolicy;Lcom/ditchoom/sansio/Clock;)Lcom/ditchoom/sansio/call/Interceptor;
 }
 
 public final class com/ditchoom/sansio/call/RetryPolicy {

@@ -80,11 +80,11 @@ public final class com/ditchoom/http/client/FieldReserved : java/lang/IllegalArg
 }
 
 public final class com/ditchoom/http/client/Http {
-	public final fun around (Lcom/ditchoom/sansio/call/Around;)Lcom/ditchoom/http/client/Http;
 	public final fun begin (Lcom/ditchoom/http/client/Route;)Lcom/ditchoom/http/client/Exchange;
 	public final fun close ()V
 	public final fun getBuffers ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
+	public final fun intercept (Lcom/ditchoom/sansio/call/Interceptor;)Lcom/ditchoom/http/client/Http;
 	public final fun step (Lcom/ditchoom/sansio/call/Step;)Lcom/ditchoom/http/client/Http;
 	public fun toString ()Ljava/lang/String;
 }

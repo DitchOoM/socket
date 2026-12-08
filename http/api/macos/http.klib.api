@@ -117,9 +117,9 @@ final class com.ditchoom.http.client/Http { // com.ditchoom.http.client/Http|nul
     final val clock // com.ditchoom.http.client/Http.clock|{}clock[0]
         final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.http.client/Http.clock.<get-clock>|<get-clock>(){}[0]
 
-    final fun around(com.ditchoom.sansio.call/Around): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.around|around(com.ditchoom.sansio.call.Around){}[0]
     final fun begin(com.ditchoom.http.client/Route): com.ditchoom.http.client/Exchange // com.ditchoom.http.client/Http.begin|begin(com.ditchoom.http.client.Route){}[0]
     final fun close() // com.ditchoom.http.client/Http.close|close(){}[0]
+    final fun intercept(com.ditchoom.sansio.call/Interceptor): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.intercept|intercept(com.ditchoom.sansio.call.Interceptor){}[0]
     final fun step(com.ditchoom.sansio.call/Step<com.ditchoom.sansio/FieldsWriter>): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.step|step(com.ditchoom.sansio.call.Step<com.ditchoom.sansio.FieldsWriter>){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.client/Http.toString|toString(){}[0]
 }

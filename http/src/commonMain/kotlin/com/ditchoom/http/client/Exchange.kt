@@ -68,7 +68,7 @@ public class Exchange internal constructor(
     private val maxContent = settings.maxContentBytes
     private val authority = http.core.authority.text
     private val claimed = AtomicInt(0)
-    private val bound = http.arounds.wrap(this, this)
+    private val bound = http.interceptors.wrap(this, this)
 
     // ── the request, built by the caller ─────────────────────────────────────────────────────────────────────────
     private var route: Route = NoRoute

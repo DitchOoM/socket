@@ -6,29 +6,29 @@ import kotlin.jvm.JvmInline
 
 /**
  * The one interceptor, on client and server alike: it wraps a call and decides whether, when and how often the rest
- * of the chain ([attempt]) runs, and what the call answers. Interceptors are values; [Arounds] chains them.
+ * of the chain ([attempt]) runs, and what the call answers. Interceptors are values; [Interceptors] chains them.
  *
  * Cost (JVM, `CallAllocationTest`): a call allocates its one [CallResult]. An interceptor that ends in `attempt.run()`
  * is a tail call and adds nothing; one with work after it adds its own coroutine frame per call. [Step] is the
  * allocation-free way to edit a head.
  */
 @ExperimentalSansIoApi
-public interface Around {
+public interface Interceptor {
     /** Runs the call: `attempt.run()` any number of times, or answers without it. [attempt] is valid until this returns. */
-    public suspend fun <R> around(
+    public suspend fun <R> intercept(
         call: CallInfo,
         attempt: Attempt<R>,
     ): CallResult<R>
 }
 
-/** The rest of a call's chain, as one [Around] sees it. Implemented by the protocol binding and by [Arounds]. */
+/** The rest of a call's chain, as one [Interceptor] sees it. Implemented by the protocol binding and by [Interceptors]. */
 @ExperimentalSansIoApi
 public interface Attempt<out R> {
     /** Runs the rest of the chain once. */
     public suspend fun run(): CallResult<R>
 
     /**
-     * Whether a call that failed with [why] may be sent again: what the protocol knows and an [Around] that knows
+     * Whether a call that failed with [why] may be sent again: what the protocol knows and an [Interceptor] that knows
      * nothing of it does not.
      */
     public fun repeat(why: Failure): Repeat
@@ -122,7 +122,7 @@ public fun interface Tap<in M> {
     )
 }
 
-/** The server side of the same shape: a generated router ends in one, and [Around] values wrap it. */
+/** The server side of the same shape: a generated router ends in one, and [Interceptor] values wrap it. */
 @ExperimentalSansIoApi
 public fun interface Handler<in Q, out S> {
     public suspend fun handle(request: Q): S
@@ -131,17 +131,17 @@ public fun interface Handler<in Q, out S> {
 /**
  * Interceptors in order, outermost first: a value, shared by every call of a client. [wrap] binds a call's terminal
  * attempt through every layer once (build it with the pooled exchange); each call then runs the bound attempt, at the
- * cost [Around] states per layer.
+ * cost [Interceptor] states per layer.
  */
 @ExperimentalSansIoApi
-public class Arounds private constructor(
-    private val layers: Array<out Around>,
+public class Interceptors private constructor(
+    private val layers: Array<out Interceptor>,
 ) {
     /** How many interceptors. */
     public val size: Int get() = layers.size
 
     /** These interceptors, then [inner] closest to the call. */
-    public fun then(inner: Around): Arounds = Arounds(arrayOf(*layers, inner))
+    public fun then(inner: Interceptor): Interceptors = Interceptors(arrayOf(*layers, inner))
 
     /** [attempt] reached through every interceptor for [call]: [attempt] itself when there are none. */
     public fun <R> wrap(
@@ -153,28 +153,28 @@ public class Arounds private constructor(
         return inner
     }
 
-    override fun toString(): String = "Arounds(${layers.joinToString()})"
+    override fun toString(): String = "Interceptors(${layers.joinToString()})"
 
     /** One interceptor's view of the rest of the chain: running it calls the next interceptor in tail position. */
     private class Layer<R>(
-        private val around: Around,
+        private val interceptor: Interceptor,
         private val call: CallInfo,
         private val next: Attempt<R>,
         private val terminal: Attempt<R>,
     ) : Attempt<R> {
-        override suspend fun run(): CallResult<R> = around.around(call, next)
+        override suspend fun run(): CallResult<R> = interceptor.intercept(call, next)
 
         override fun repeat(why: Failure): Repeat = terminal.repeat(why)
     }
 
     public companion object {
         /** No interceptor. */
-        public val None: Arounds = Arounds(emptyArray())
+        public val None: Interceptors = Interceptors(emptyArray())
 
         /** [first], then each of [more], outermost first. */
         public fun of(
-            first: Around,
-            vararg more: Around,
-        ): Arounds = Arounds(arrayOf(first, *more))
+            first: Interceptor,
+            vararg more: Interceptor,
+        ): Interceptors = Interceptors(arrayOf(first, *more))
     }
 }
