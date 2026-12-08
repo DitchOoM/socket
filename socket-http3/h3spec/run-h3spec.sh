@@ -25,8 +25,13 @@ KEY="${H3SPEC_KEY:-$ROOT/socket-http3/testcerts/cert.key}"
 
 [ -f "$CERT" ] && [ -f "$KEY" ] || { echo "ERROR: server cert/key not found ($CERT, $KEY)" >&2; exit 1; }
 
-# 1. Build the h3spec client image (slow on a cold cache — Haskell from source).
-docker build -t "$IMAGE" "$DIR"
+# 1. The h3spec client: H3SPEC_BIN (a prebuilt upstream release binary, which CI downloads and checks against a pinned
+#    sha256: see build-linux.yaml) when set, else the image built from source (slow on a cold cache — Haskell).
+if [ -z "${H3SPEC_BIN:-}" ]; then
+  docker build -t "$IMAGE" "$DIR"
+elif [ ! -x "$H3SPEC_BIN" ]; then
+  echo "ERROR: H3SPEC_BIN=$H3SPEC_BIN is not an executable file" >&2; exit 1
+fi
 
 # 2. Start our server (gradle JavaExec) in its own process group so the whole gradle+JVM tree can be
 #    torn down on exit. setsid (util-linux) gives a fresh group whose leader PID == PGID; without it
@@ -78,7 +83,11 @@ echo "[h3spec] running: h3spec -n ${H3SPEC_ARGS:-} $HOST $PORT"
 OUT="$(mktemp "${TMPDIR:-/tmp}/h3spec-out.XXXXXX")"
 trap 'cleanup; rm -f "$OUT"' EXIT
 # shellcheck disable=SC2086
-docker run --rm --network host "$IMAGE" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT" 2>&1 | tee "$OUT" || true
+if [ -n "${H3SPEC_BIN:-}" ]; then
+  "$H3SPEC_BIN" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT" 2>&1 | tee "$OUT" || true
+else
+  docker run --rm --network host "$IMAGE" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT" 2>&1 | tee "$OUT" || true
+fi
 
 # 4. The lane holds the run to expected-failures.txt exactly (strict): a failing case not on it fails the lane, and a
 #    listed case that now passes fails it too, so the list can only shrink by being edited.
