@@ -3,6 +3,7 @@
 package fp.app
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
 // One HTTP/1.1 GET of "/" on a plain TCP transport: the HTTP client a consumer links (Http, Route, Bodies.Text).
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        val http = Http(ClientSocket.transport(n, s, TransportConfig()), Authority(s), BufferFactory.Default)
+        val http = Http(ClientSocket.transport(n, s, TransportConfig()), Authority(s), BufferFactory.managed())
         val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
         ex.path("/")
         ex.receive(Bodies.Text)
