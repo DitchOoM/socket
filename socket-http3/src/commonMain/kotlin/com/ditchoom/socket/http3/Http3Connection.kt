@@ -248,7 +248,13 @@ class Http3Connection private constructor(
         object : QpackDecoderStream() {
             override suspend fun write(instruction: QpackDecoderInstruction) = writeDecoderInstruction(instruction)
         }
-    private val decoder = QpackDecoder(QPACK_MAX_TABLE_CAPACITY, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE)
+    private val decoder =
+        QpackDecoder(
+            QPACK_MAX_TABLE_CAPACITY,
+            decoderAcks,
+            DEFAULT_MAX_FIELD_SECTION_SIZE,
+            QPACK_BLOCKED_STREAMS,
+        ) { Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) }
 
     // The peer's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
     // names none, what it will take is unbounded.
@@ -407,7 +413,7 @@ class Http3Connection private constructor(
     ): Http3Response {
         val reader = Http3StreamReader(stream)
         // PUSH_PROMISE on a request stream is decoded against this stream's id (RFC 9204 stream context).
-        val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId()) }
+        val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId(), reader) }
         try {
             return readResponseHead(stream, reader, onPushPromise, requestMethod)
         } catch (t: Throwable) {
@@ -438,7 +444,7 @@ class Http3Connection private constructor(
                     )
                 is Http3Frame.Headers -> {
                     val streamId = stream.streamId.toHttp3StreamId()
-                    val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool)
+                    val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool, reader)
                     val status = parseStatus(decoded)
                     // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
                     val bound = Http3MessageRules.response(decoded, status, requestMethod)
@@ -453,7 +459,7 @@ class Http3Connection private constructor(
                         pool,
                         config.readPolicy.toDeadline(),
                         onPushPromise,
-                        { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool) },
+                        { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, reader) },
                         bound,
                     )
                 }
@@ -1049,10 +1055,11 @@ class Http3Connection private constructor(
     private suspend fun onPushPromiseFrame(
         frame: Http3Frame.PushPromise,
         requestStreamId: Http3StreamId,
+        reader: Http3StreamReader,
     ) {
         validatePushId(frame.pushId)
         maybeExtendMaxPushId(frame.pushId)
-        val promised = decodePromisedRequest(frame.encodedFieldSection, requestStreamId)
+        val promised = decodePromisedRequest(frame.encodedFieldSection, requestStreamId, reader)
         pushMutex.withLock {
             val entry = pushEntries.getOrPut(frame.pushId) { PushEntry() }
             if (entry.promised) return // already emitted for this id
@@ -1067,8 +1074,9 @@ class Http3Connection private constructor(
     private suspend fun decodePromisedRequest(
         section: ReadBuffer,
         streamId: Http3StreamId,
+        reader: Http3StreamReader,
     ): Http3PromisedRequest {
-        val fields = decoder.decodeSection(section, streamId, pool)
+        val fields = decoder.decodeSection(section, streamId, pool, reader)
         Http3MessageRules.request(fields)
 
         fun pseudo(name: String): String =

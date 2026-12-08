@@ -20,6 +20,9 @@ internal const val QPACK_ENTRY_OVERHEAD: Long = 32
  */
 internal const val DEFAULT_MAX_FIELD_SECTION_SIZE: Long = 64 * 1024
 
+/** The `SETTINGS_QPACK_BLOCKED_STREAMS` both roles advertise, and the most streams they let wait on the encoder stream at once (RFC 9204 §2.1.2). */
+internal const val DEFAULT_MAX_BLOCKED_STREAMS: Long = 100
+
 /** A string literal or a field section reached the size limit while decoding; the decoder turns it into [Http3Violation.FieldSectionTooLarge]. */
 internal class FieldSectionOverrun : Exception("field section over the limit")
 

@@ -83,7 +83,13 @@ class Http3ServerConnection internal constructor(
         }
 
     private val serverDecoder: QpackDecoder? =
-        if (qpackCapacity > 0) QpackDecoder(qpackCapacity, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE) else null
+        if (qpackCapacity > 0) {
+            QpackDecoder(qpackCapacity, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS) {
+                Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
+            }
+        } else {
+            null
+        }
 
     // The client's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
     // names none, what it will take is unbounded.
@@ -536,7 +542,7 @@ class Http3ServerConnection internal constructor(
         try {
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
-            val fields = decodeSection(first.encodedFieldSection, streamId)
+            val fields = decodeSection(first.encodedFieldSection, streamId, reader)
             val bound = Http3MessageRules.request(fields)
             // Extended CONNECT (RFC 9220): this server advertises no SETTINGS_ENABLE_CONNECT_PROTOCOL, and
             // serves no protocol over CONNECT, WebTransport included: it answers 501 and ends the stream.
@@ -555,7 +561,7 @@ class Http3ServerConnection internal constructor(
                     reader = reader,
                     pool = pool,
                     readTimeout = config.readPolicy.toDeadline(),
-                    decodeFields = { decodeSection(it, streamId) },
+                    decodeFields = { decodeSection(it, streamId, reader) },
                     bound = bound,
                 )
             val response =
@@ -693,10 +699,11 @@ class Http3ServerConnection internal constructor(
     private suspend fun decodeSection(
         section: ReadBuffer,
         streamId: Http3StreamId,
+        reader: Http3StreamReader,
     ): List<QpackHeaderField> {
         val decoder = serverDecoder
         return if (decoder != null) {
-            decoder.decodeSection(section, streamId, pool)
+            decoder.decodeSection(section, streamId, pool, reader)
         } else {
             // The static codec throws a raw DecodeException; type it as QPACK_DECOMPRESSION_FAILED so a
             // malformed request HEADERS / trailer section is a typed connection error (RFC 9204 §2.2),

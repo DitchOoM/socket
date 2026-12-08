@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.testkit.flight.recordedTest
+import kotlinx.coroutines.awaitCancellation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -17,7 +18,8 @@ import kotlin.test.assertTrue
 class QpackFieldSectionLimitTests {
     private val emitted = mutableListOf<QpackDecoderInstruction>()
 
-    private fun decoder(limit: Long) = QpackDecoder(4096, RecordingQpackDecoderStream { emitted += it }, limit)
+    private fun decoder(limit: Long) =
+        QpackDecoder(4096, RecordingQpackDecoderStream { emitted += it }, limit, DEFAULT_MAX_BLOCKED_STREAMS) { awaitCancellation() }
 
     private val big = QpackEncoderInstruction.InsertWithLiteralName("x-big", "v".repeat(100)) // 5 + 100 + 32 = 137
 

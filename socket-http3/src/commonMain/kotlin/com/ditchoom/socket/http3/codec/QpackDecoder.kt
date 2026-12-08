@@ -2,10 +2,16 @@ package com.ditchoom.socket.http3.codec
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -26,9 +32,18 @@ class QpackDecoder internal constructor(
     private val decoderStream: QpackDecoderStream,
     // The most a field section may decode to (RFC 9114 §4.2.2), checked field by field while it decodes.
     private val maxFieldSectionSize: Long,
+    // The SETTINGS_QPACK_BLOCKED_STREAMS we advertised: the most streams that may wait on the encoder stream at once.
+    private val maxBlockedStreams: Long,
+    // Suspends until the connection ends and returns that failure, to end a section's wait with it.
+    private val connectionEnded: suspend () -> Throwable,
 ) {
     constructor(maxCapacity: Long, decoderStream: QpackDecoderStream) :
-        this(maxCapacity, decoderStream, DEFAULT_MAX_FIELD_SECTION_SIZE)
+        this(maxCapacity, decoderStream, DEFAULT_MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_BLOCKED_STREAMS, { awaitCancellation() })
+
+    private val blockedStreams = QpackBlockedStreams()
+
+    /** Streams waiting on the encoder stream now. */
+    internal val blockedStreamCount: Int get() = blockedStreams.count
 
     private val table = QpackDynamicTable(maxCapacity)
 
@@ -93,6 +108,14 @@ class QpackDecoder internal constructor(
         buffer: ReadBuffer,
         streamId: Http3StreamId,
         scratchPool: BufferPool?,
+    ): List<QpackHeaderField> = decodeSection(buffer, streamId, scratchPool, BlockedSection.Unwatched)
+
+    /** [decodeSection] for a section that arrived on [stream]: its wait for the encoder stream ends if [stream] is abandoned. */
+    internal suspend fun decodeSection(
+        buffer: ReadBuffer,
+        streamId: Http3StreamId,
+        scratchPool: BufferPool?,
+        stream: BlockedSection,
     ): List<QpackHeaderField> {
         // Any failure to decode a field section — a bad prefix, an out-of-range static/dynamic index,
         // a malformed prefixed integer, invalid Huffman, a string literal or varint that reads past the
@@ -104,26 +127,32 @@ class QpackDecoder internal constructor(
         // Only CancellationException (the blocking await) propagates unchanged. The Section
         // Acknowledgment (stream I/O) is emitted only after a successful decode, OUTSIDE this catch, so a
         // write failure is never mistyped.
-        val prefix: QpackPrefix
-        val fields: List<QpackHeaderField>
-        var referencesTable = false
-        try {
-            // Snapshot the insert count from the StateFlow (atomic) for the prefix reconstruction.
-            prefix = QpackFieldSectionPrefix.decode(buffer, table.maxEntries, insertCount.value)
-            referencesTable = prefix.requiredInsertCount > InsertCount.ZERO
-            // Block until enough entries have been inserted to resolve this section (§2.2.1) — OUTSIDE the
-            // mutex, so the encoder-stream router can keep inserting (and unblock us). The
-            // QPACK_BLOCKED_STREAMS limit (how many sections may block at once) is the peer encoder's
-            // responsibility; here we simply wait for the inserts it promised via the Required Insert Count.
-            if (prefix.requiredInsertCount > insertCount.value) {
-                insertCount.first { it >= prefix.requiredInsertCount }
+        val prefix: QpackPrefix =
+            try {
+                // Snapshot the insert count from the StateFlow (atomic) for the prefix reconstruction.
+                QpackFieldSectionPrefix.decode(buffer, table.maxEntries, insertCount.value)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
             }
+        val referencesTable = prefix.requiredInsertCount > InsertCount.ZERO
+        // Block until enough entries have been inserted to resolve this section (§2.2.1) — OUTSIDE the mutex, so the
+        // encoder-stream router can keep inserting (and unblock us). The wait is the section's own, not a failure of
+        // decoding it, so it is outside the decode's translation to QPACK_DECOMPRESSION_FAILED.
+        var section = buffer
+        if (prefix.requiredInsertCount > insertCount.value) {
+            section = stream.detach(buffer)
+            awaitInserts(prefix.requiredInsertCount, streamId, stream)
+        }
+        val fields: List<QpackHeaderField>
+        try {
             fields =
                 mutex.withLock {
                     buildList {
                         var left = maxFieldSectionSize
-                        while (buffer.hasRemaining()) {
-                            val field = decodeFieldLine(buffer, prefix.base, scratchPool, left)
+                        while (section.hasRemaining()) {
+                            val field = decodeFieldLine(section, prefix.base, scratchPool, left)
                             left -= qpackEntrySize(field.name, field.value)
                             if (left < 0) throw FieldSectionOverrun()
                             add(field)
@@ -142,11 +171,57 @@ class QpackDecoder internal constructor(
             throw Http3StreamException(Http3Violation.FieldSectionTooLarge(maxFieldSectionSize))
         } catch (e: Throwable) {
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+        } finally {
+            if (section !== buffer) section.freeIfNeeded()
         }
         if (prefix.requiredInsertCount > InsertCount.ZERO) {
             decoderStream.acknowledgeSection(streamId, prefix.requiredInsertCount)
         }
         return fields
+    }
+
+    /**
+     * Waits until [required] insertions have been applied. One more blocked stream than we advertised is a connection
+     * error (RFC 9204 §2.1.2); the wait also ends, with the reason, if [stream] is reset by the peer or the connection
+     * ends, and the section is then cancelled (§4.4.2) so the peer's encoder can release what it referenced. The place
+     * taken in the count is given back however the wait ends.
+     */
+    private suspend fun awaitInserts(
+        required: InsertCount,
+        streamId: Http3StreamId,
+        stream: BlockedSection,
+    ) {
+        if (!blockedStreams.tryEnter(maxBlockedStreams)) {
+            throw Http3StreamException(Http3Violation.QpackBlockedStreamsExceeded(maxBlockedStreams))
+        }
+        val abandoned: Throwable? =
+            try {
+                coroutineScope {
+                    val inserted = async { insertCount.first { it >= required } }
+                    val streamGone = async { stream.awaitAbandoned() }
+                    val connectionGone = async { connectionEnded() }
+                    val reason: Throwable? =
+                        select {
+                            inserted.onAwait { null }
+                            streamGone.onAwait { it }
+                            connectionGone.onAwait { it }
+                        }
+                    coroutineContext.cancelChildren()
+                    reason
+                }
+            } finally {
+                blockedStreams.leave()
+            }
+        if (abandoned != null) {
+            try {
+                decoderStream.cancelStream(streamId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // The decoder stream is gone with the connection: there is no encoder left to tell.
+            }
+            throw abandoned
+        }
     }
 
     /** Notify the peer's encoder that [streamId]'s outstanding section references are abandoned (§4.4.2). */
