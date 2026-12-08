@@ -7,6 +7,7 @@ linkerOpts = -framework Network -framework Foundation -framework Security
 #include <Network/Network.h>
 #include <Foundation/Foundation.h>
 #include <Security/Security.h>
+#include <TargetConditionals.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -106,7 +107,8 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
                     // non-app processes spawned via `xcrun simctl spawn`.
                     //
                     // Workaround: when we get -26276, verify that a non-empty peer
-                    // certificate chain was received and accept the connection.
+                    // certificate chain was received and accept the connection. Built
+                    // for the simulator only: elsewhere the error refuses it.
                     sec_protocol_options_set_verify_block(sec_options,
                         ^(sec_protocol_metadata_t _Nonnull metadata,
                           sec_trust_t _Nonnull trust,
@@ -119,6 +121,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
                                 completion(true);
                                 return;
                             }
+#if TARGET_OS_SIMULATOR
                             // Check for errSecInternal (-26276) — iOS Simulator limitation
                             if (cfError != NULL && CFErrorGetCode(cfError) == -26276) {
                                 __block bool has_peer_certs = false;
@@ -130,6 +133,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
                                 completion(has_peer_certs);
                                 return;
                             }
+#endif
                             if (cfError) CFRelease(cfError);
                             completion(false);
                         },
