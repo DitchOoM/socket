@@ -1321,6 +1321,35 @@ void quiche_conn_reset_streams_on_early_data_reject(quiche_conn *conn);
 // patch in socket-quic-quiche/build.gradle.kts (patchQuicheStreamDataUnacknowledgedFfi).
 bool quiche_conn_stream_data_unacknowledged(const quiche_conn *conn);
 
+// The first contiguous readable range of a stream, where quiche holds it, without copying: returns its length (0 for a
+// FIN alone) and sets `*out_ptr` and `*fin` (the range ends the stream), or a negative error (QUICHE_ERR_DONE when nothing
+// is readable, QUICHE_ERR_STREAM_RESET with `*out_error_code`). Changes nothing. The range is valid until the next call on
+// the connection that can touch the stream (recv, send, close, consume), and is never written through.
+ssize_t quiche_conn_stream_peek(const quiche_conn *conn, uint64_t stream_id,
+                                const uint8_t **out_ptr, bool *fin,
+                                uint64_t *out_error_code);
+
+// Takes a stream's first contiguous readable range BY REFERENCE: returns its length, sets `*out_ptr`, `*fin` and `*out_handle`.
+// The bytes live until quiche_stream_range_release(*out_handle), which is called exactly once and from any thread, whatever
+// becomes of the stream or the connection meanwhile (reset, close, free). The read offset moves now; the peer's flow-control
+// credit does not, until quiche_conn_stream_credit. Errors as quiche_conn_stream_recv.
+ssize_t quiche_conn_stream_take(quiche_conn *conn, uint64_t stream_id,
+                                const uint8_t **out_ptr, void **out_handle,
+                                bool *fin, uint64_t *out_error_code);
+
+// Drops the reference of a quiche_conn_stream_take.
+void quiche_stream_range_release(void *handle);
+
+// Credits the peer for `consumed` bytes of a take that were released.
+void quiche_conn_stream_credit(quiche_conn *conn, uint64_t stream_id,
+                               uint64_t consumed);
+
+// Releases up to `len` bytes of a stream without copying: the effects of quiche_conn_stream_recv (read offset, flow
+// control, FIN, stream collection, reset answered) without the copy. Returns the bytes released and sets `*fin`.
+ssize_t quiche_conn_stream_consume(quiche_conn *conn, uint64_t stream_id,
+                                   size_t len, bool *fin,
+                                   uint64_t *out_error_code);
+
 // socket-recv-gaps: ack-eliciting packets received after a gap of at least two packet numbers (a loss or
 // a reorder), a monotonic count over all packet-number spaces. Added by the marker-guarded source patch in
 // socket-quic-quiche/build.gradle.kts (patchQuicheRecvGapCounter).

@@ -79,6 +79,37 @@ internal object HotCalls {
         )
 
     @JvmField
+    val hStreamPeek: MethodHandle =
+        // ssize_t quiche_conn_stream_peek(conn, stream_id, const uint8_t **out_ptr, bool *fin, uint64_t *out_error_code) — patched-in export
+        FfmLibrary.downcall(
+            "quiche_conn_stream_peek",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
+    val hStreamTake: MethodHandle =
+        FfmLibrary.downcall(
+            "quiche_conn_stream_take",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
+    val hRangeRelease: MethodHandle =
+        FfmLibrary.downcall("quiche_stream_range_release", FunctionDescriptor.ofVoid(JAVA_LONG))
+
+    @JvmField
+    val hStreamCredit: MethodHandle =
+        FfmLibrary.downcall("quiche_conn_stream_credit", FunctionDescriptor.ofVoid(JAVA_LONG, JAVA_LONG, JAVA_LONG))
+
+    @JvmField
+    val hStreamConsume: MethodHandle =
+        // ssize_t quiche_conn_stream_consume(conn, stream_id, size_t len, bool *fin, uint64_t *out_error_code) — patched-in export
+        FfmLibrary.downcall(
+            "quiche_conn_stream_consume",
+            FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_LONG),
+        )
+
+    @JvmField
     val hStreamSend: MethodHandle =
         FfmLibrary.downcall(
             "quiche_conn_stream_send",

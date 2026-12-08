@@ -310,12 +310,141 @@ class FfmQuicheApi private constructor(
         }
     }
 
+    /**
+     * EXPERIMENT (a6/in-place-reads): what a read costs when the bytes are not copied. `ideal` releases up to [bufLen] bytes
+     * with one call and no copy; `peek` peeks the first range and releases it, as a decoder reading in place would, once per range.
+     * The bytes are NOT in [buf] then: only a harness that counts bytes may run it.
+     */
+    private val experiment: String = System.getProperty("socket.inplace.experiment", "")
+
+    /** EXPERIMENT: per size class, how many ranges and the ns of the take, the copy it saves, and the credit with release. */
+    private object RangeCost {
+        val edges = intArrayOf(128, 512, 1024, 1500, 2048, 4096, 8192, Int.MAX_VALUE)
+        val n =
+            java.util.concurrent.atomic
+                .AtomicLongArray(edges.size)
+        val bytes =
+            java.util.concurrent.atomic
+                .AtomicLongArray(edges.size)
+        val take =
+            java.util.concurrent.atomic
+                .AtomicLongArray(edges.size)
+        val copy =
+            java.util.concurrent.atomic
+                .AtomicLongArray(edges.size)
+        val release =
+            java.util.concurrent.atomic
+                .AtomicLongArray(edges.size)
+
+        init {
+            Runtime.getRuntime().addShutdownHook(
+                Thread {
+                    for (i in edges.indices) {
+                        val c = n.get(i).coerceAtLeast(1)
+                        System.err.println(
+                            "RANGES <=${edges[i]} n=${n.get(i)} avgBytes=${bytes.get(i) / c} take=${take.get(i) / c}ns " +
+                                "copy=${copy.get(i) / c}ns creditRelease=${release.get(i) / c}ns",
+                        )
+                    }
+                },
+            )
+        }
+
+        fun bucket(len: Int): Int = edges.indexOfFirst { len <= it }
+    }
+
+    /** EXPERIMENT `cost`: takes the range, copies it as a read does (timed), credits and releases it (timed). */
+    private fun tookAndCopied(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        buf: Long,
+        bufLen: Int,
+    ): StreamRecvStep {
+        val out = outParams.get()
+        val t0 = System.nanoTime()
+        val raw =
+            HotCalls.hStreamTake.invokeExact(
+                conn.handle,
+                streamId.id,
+                out.bytePtr.address(),
+                out.byteLen.address(),
+                out.fin.address(),
+                out.errorCode.address(),
+            ) as Long
+        val t1 = System.nanoTime()
+        if (raw < 0) {
+            return if (raw.toInt() == QUICHE_ERR_STREAM_RESET) {
+                StreamRecvStep.reset(QuicAppErrorCode(out.errorCode.get(JAVA_LONG, 0)))
+            } else {
+                StreamRecvStep.error(raw.toInt())
+            }
+        }
+        val len = raw.toInt()
+        val fin = out.fin.get(JAVA_BOOLEAN, 0)
+        val ptr = out.bytePtr.get(JAVA_LONG, 0)
+        val handle = out.byteLen.get(JAVA_LONG, 0)
+        val n = minOf(len, bufLen)
+        if (n > 0) {
+            MemorySegment.ofAddress(buf).reinterpret(n.toLong()).copyFrom(MemorySegment.ofAddress(ptr).reinterpret(n.toLong()))
+        }
+        val t2 = System.nanoTime()
+        HotCalls.hStreamCredit.invokeExact(conn.handle, streamId.id, len.toLong())
+        HotCalls.hRangeRelease.invokeExact(handle)
+        val t3 = System.nanoTime()
+        val b = RangeCost.bucket(len)
+        RangeCost.n.incrementAndGet(b)
+        RangeCost.bytes.addAndGet(b, len.toLong())
+        RangeCost.take.addAndGet(b, t1 - t0)
+        RangeCost.copy.addAndGet(b, t2 - t1)
+        RangeCost.release.addAndGet(b, t3 - t2)
+        // The take moved the whole range, so a read gives it all; `bufLen` is at least a range in the harness (64 KiB).
+        return StreamRecvStep.data(len, fin)
+    }
+
+    private fun releasedInPlace(
+        conn: QuicheConn,
+        streamId: QuicStreamId,
+        bufLen: Int,
+    ): StreamRecvStep {
+        val out = outParams.get()
+        var want = bufLen.toLong()
+        if (experiment == "peek") {
+            val seen =
+                HotCalls.hStreamPeek.invokeExact(
+                    conn.handle,
+                    streamId.id,
+                    out.bytePtr.address(),
+                    out.fin.address(),
+                    out.errorCode.address(),
+                ) as Long
+            if (seen < 0) {
+                return if (seen.toInt() == QUICHE_ERR_STREAM_RESET) {
+                    StreamRecvStep.reset(QuicAppErrorCode(out.errorCode.get(JAVA_LONG, 0)))
+                } else {
+                    StreamRecvStep.error(seen.toInt())
+                }
+            }
+            want = minOf(want, seen)
+        }
+        val raw =
+            HotCalls.hStreamConsume.invokeExact(conn.handle, streamId.id, want, out.fin.address(), out.errorCode.address()) as Long
+        return if (raw >= 0) {
+            StreamRecvStep.data(raw.toInt(), out.fin.get(JAVA_BOOLEAN, 0))
+        } else if (raw.toInt() == QUICHE_ERR_STREAM_RESET) {
+            StreamRecvStep.reset(QuicAppErrorCode(out.errorCode.get(JAVA_LONG, 0)))
+        } else {
+            StreamRecvStep.error(raw.toInt())
+        }
+    }
+
     override fun connStreamRecvStep(
         conn: QuicheConn,
         streamId: QuicStreamId,
         buf: Long,
         bufLen: Int,
     ): StreamRecvStep {
+        if (experiment == "cost") return tookAndCopied(conn, streamId, buf, bufLen)
+        if (experiment.isNotEmpty()) return releasedInPlace(conn, streamId, bufLen)
         val out = outParams.get()
         val raw =
             HotCalls.hStreamRecv.invokeExact(

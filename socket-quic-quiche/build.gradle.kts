@@ -439,6 +439,10 @@ fun downloadQuicheSource(
     // Export whether any stream still has data (or a FIN) the peer has not acknowledged, the fact a
     // graceful close waits for. Idempotent, fails loudly on drift OR on an upstream export. See the KDoc.
     patchQuicheStreamDataUnacknowledgedFfi(sourceDir)
+    // Export a read-only peek at a stream's first contiguous readable range and `consume` of its bytes (`stream_discard`), so a
+    // decoder can read received stream bytes where quiche holds them. Idempotent, fails loudly on drift OR on an upstream
+    // export. See the KDoc.
+    patchQuicheStreamPeekFfi(sourceDir)
     // Count the ack-eliciting packets that arrive after a gap of at least two packet numbers (a loss or a
     // reorder: RFC 9000 §13.2.1's immediate-ACK trigger) and export the count, so a receiver that never has packets of
     // its own lost can still see loss. Idempotent, fails loudly on drift OR on an upstream export. See the KDoc.
@@ -1211,6 +1215,308 @@ fun patchQuicheStreamDataUnacknowledgedFfi(sourceDir: File) {
             """.trimMargin() + "\n",
     )
     logger.lifecycle("Patched quiche source: quiche_conn_stream_data_unacknowledged FFI export")
+}
+
+/**
+ * Export `quiche_conn_stream_peek` and `quiche_conn_stream_consume`: a stream's first contiguous readable range, where
+ * quiche holds it, and the release of bytes of it.
+ *
+ * `stream_recv` copies every byte out of the `RangeBuf` that held a STREAM frame's data into the caller's buffer. A peek
+ * gives that range's pointer, length and whether it ends the stream, and changes nothing. `consume` is `stream_discard`,
+ * which has exactly the effects of `stream_recv`: the read offset and the connection's flow-control credit move, a
+ * finished stream is collected, a reset one answers its error code. A peek of a reset stream answers the reset without
+ * clearing the data: the `consume` that follows does.
+ *
+ * The range is valid until the next call on the connection that can touch the stream (recv, send, close, consume): the
+ * caller holds it only inside one synchronous block on the connection's thread. Only the first `RangeBuf` is given,
+ * never the join of several, so a read of more than that is a copy.
+ *
+ * Three edits: `RecvBuf::socket_peek`, `Connection::socket_stream_peek`, and the two exports. Marker-guarded and loud
+ * in both directions: a re-run returns, a moved anchor throws, and an upstream that exports an equivalent throws,
+ * telling you to delete this patch.
+ */
+fun patchQuicheStreamPeekFfi(sourceDir: File) {
+    val marker = "socket-stream-peek"
+    val recvBufRs = sourceDir.resolve("quiche/src/stream/recv_buf.rs")
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!recvBufRs.exists() || !libRs.exists() || !ffiRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("fn quiche_conn_stream_peek")) {
+        throw GradleException(
+            "$marker: quiche's ffi.rs already exports quiche_conn_stream_peek — DELETE patchQuicheStreamPeekFfi and " +
+                "check the upstream signature against libs/quiche/include/quiche.h.",
+        )
+    }
+
+    fun insertBefore(
+        file: File,
+        anchor: String,
+        addition: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `$anchor` not found exactly once in ${file.name} — a quiche bump moved it. Re-fit " +
+                    "patchQuicheStreamPeekFfi, or delete it if quiche now exports a peek.",
+            )
+        }
+        file.writeText(text.replace(anchor, addition + anchor))
+    }
+
+    insertBefore(
+        recvBufRs,
+        "    /// Returns the number of bytes that can be read contiguously from the\n",
+        """
+        |    // $marker: the first contiguous range, where it is held, and whether it ends the stream. Changes nothing.
+        |    pub fn socket_peek(&self) -> Result<(*const u8, usize, bool)> {
+        |        if !self.ready() {
+        |            return Err(Error::Done);
+        |        }
+        |        if let Some(e) = self.error {
+        |            return Err(Error::StreamReset(e));
+        |        }
+        |        let buf = match self.data.first_key_value() {
+        |            Some((_, buf)) => buf,
+        |            None => return Err(Error::Done),
+        |        };
+        |        let bytes: &[u8] = &buf[..];
+        |        Ok((bytes.as_ptr(), bytes.len(), self.fin_off == Some(self.off + bytes.len() as u64)))
+        |    }
+        |
+        |    // $marker: removes the first contiguous range from the buffer WITHOUT crediting flow control, and gives the
+        |    // caller a reference to the bytes: they live until it is dropped, whatever becomes of the stream or the
+        |    // connection. A reset stream is cleared and answers its error code, as a read does.
+        |    pub fn socket_take(&mut self) -> Result<(crate::buffers::DefaultBuf, *const u8, usize, bool)> {
+        |        if !self.ready() {
+        |            return Err(Error::Done);
+        |        }
+        |        if let Some(e) = self.error {
+        |            self.data.clear();
+        |            return Err(Error::StreamReset(e));
+        |        }
+        |        let entry = match self.data.first_entry() {
+        |            Some(entry) => entry,
+        |            None => return Err(Error::Done),
+        |        };
+        |        let (data, ptr, len) = {
+        |            let range = entry.get();
+        |            let bytes: &[u8] = &range[..];
+        |            (range.data.clone(), bytes.as_ptr(), bytes.len())
+        |        };
+        |        entry.remove();
+        |        self.off += len as u64;
+        |        Ok((data, ptr, len, self.is_fin()))
+        |    }
+        |
+        |    // $marker: the credit a take left owed, once its bytes are released.
+        |    pub fn socket_credit(&mut self, consumed: u64) {
+        |        self.flow_control.add_consumed(consumed);
+        |    }
+        |
+        |
+        """.trimMargin(),
+    )
+    insertBefore(
+        libRs,
+        "    /// Discard contiguous data from a stream without copying.\n",
+        """
+        |    // $marker: `stream_recv`'s checks, then the first contiguous range of the stream, not read.
+        |    pub fn socket_stream_peek(
+        |        &self, stream_id: u64,
+        |    ) -> Result<(*const u8, usize, bool)> {
+        |        if !stream::is_bidi(stream_id) &&
+        |            stream::is_local(stream_id, self.is_server)
+        |        {
+        |            return Err(Error::InvalidStreamState(stream_id));
+        |        }
+        |
+        |        let stream = self
+        |            .streams
+        |            .get(stream_id)
+        |            .ok_or(Error::InvalidStreamState(stream_id))?;
+        |
+        |        if !stream.is_readable() {
+        |            return Err(Error::Done);
+        |        }
+        |
+        |        stream.recv.socket_peek()
+        |    }
+        |
+        |    // $marker: a read that gives the caller a reference to the first contiguous range instead of a copy of
+        |    // it, and credits the peer's flow control later, in `socket_stream_credit`, once the bytes are released.
+        |    pub fn socket_stream_take(
+        |        &mut self, stream_id: u64,
+        |    ) -> Result<(crate::buffers::DefaultBuf, *const u8, usize, bool)> {
+        |        if !stream::is_bidi(stream_id) &&
+        |            stream::is_local(stream_id, self.is_server)
+        |        {
+        |            return Err(Error::InvalidStreamState(stream_id));
+        |        }
+        |
+        |        let stream = self
+        |            .streams
+        |            .get_mut(stream_id)
+        |            .ok_or(Error::InvalidStreamState(stream_id))?;
+        |
+        |        if !stream.is_readable() {
+        |            return Err(Error::Done);
+        |        }
+        |
+        |        let local = stream.local;
+        |        let priority_key = Arc::clone(&stream.priority_key);
+        |
+        |        let taken = match stream.recv.socket_take() {
+        |            Ok(v) => v,
+        |
+        |            Err(e) => {
+        |                if stream.is_complete() {
+        |                    self.streams.collect(stream_id, local);
+        |                }
+        |
+        |                self.streams.remove_readable(&priority_key);
+        |                return Err(e);
+        |            },
+        |        };
+        |
+        |        let readable = stream.is_readable();
+        |        let complete = stream.is_complete();
+        |
+        |        if !readable {
+        |            self.streams.remove_readable(&priority_key);
+        |        }
+        |
+        |        if complete {
+        |            self.streams.collect(stream_id, local);
+        |        }
+        |
+        |        if priority_key.incremental && readable {
+        |            self.streams.remove_readable(&priority_key);
+        |            self.streams.insert_readable(&priority_key);
+        |        }
+        |
+        |        Ok(taken)
+        |    }
+        |
+        |    // $marker: credits the peer for `consumed` bytes a take gave away, now released: the connection's window,
+        |    // and the stream's while the stream still exists.
+        |    pub fn socket_stream_credit(&mut self, stream_id: u64, consumed: u64) {
+        |        self.flow_control.add_consumed(consumed);
+        |
+        |        let almost_full = match self.streams.get_mut(stream_id) {
+        |            Some(stream) => {
+        |                stream.recv.socket_credit(consumed);
+        |                stream.recv.almost_full()
+        |            },
+        |            None => false,
+        |        };
+        |
+        |        if almost_full {
+        |            self.streams.insert_almost_full(stream_id);
+        |        }
+        |    }
+        |
+        |
+        """.trimMargin(),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: the first contiguous readable range of a stream, where quiche holds it (read-only; valid until
+            |// the next call on the connection that can touch the stream), and whether it ends the stream.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_stream_peek(
+            |    conn: &Connection, stream_id: u64, out_ptr: &mut *const u8,
+            |    fin: &mut bool, out_error_code: &mut u64,
+            |) -> ssize_t {
+            |    match conn.socket_stream_peek(stream_id) {
+            |        Ok((ptr, len, out_fin)) => {
+            |            *out_ptr = ptr;
+            |            *fin = out_fin;
+            |            len as ssize_t
+            |        },
+            |
+            |        Err(e) => {
+            |            if let Error::StreamReset(error) = e {
+            |                *out_error_code = error;
+            |            }
+            |            e.to_c()
+            |        },
+            |    }
+            |}
+            |
+            |// $marker: takes the first contiguous range of a stream by reference: its bytes at `*out_ptr`, length returned, FIN in
+            |// `*fin`, and `*out_handle` to pass to `quiche_stream_range_release` exactly once, from any thread. The bytes outlive a
+            |// reset, a close and the connection's free. The peer is credited only by `quiche_conn_stream_credit`.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_stream_take(
+            |    conn: &mut Connection, stream_id: u64, out_ptr: &mut *const u8,
+            |    out_handle: &mut *mut c_void, fin: &mut bool, out_error_code: &mut u64,
+            |) -> ssize_t {
+            |    match conn.socket_stream_take(stream_id) {
+            |        Ok((data, ptr, len, out_fin)) => {
+            |            *out_ptr = ptr;
+            |            *out_handle = Box::into_raw(Box::new(data)) as *mut c_void;
+            |            *fin = out_fin;
+            |            len as ssize_t
+            |        },
+            |
+            |        Err(e) => {
+            |            match e {
+            |                Error::StreamReset(error) => *out_error_code = error,
+            |                Error::StreamStopped(error) => *out_error_code = error,
+            |                _ => {},
+            |            }
+            |            e.to_c()
+            |        },
+            |    }
+            |}
+            |
+            |// $marker: drops the reference a take gave; the caller passes each handle once.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_stream_range_release(handle: *mut c_void) {
+            |    if !handle.is_null() {
+            |        drop(unsafe { Box::from_raw(handle as *mut crate::buffers::DefaultBuf) });
+            |    }
+            |}
+            |
+            |// $marker: credits the peer's flow control for bytes a take gave away and the caller released.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_stream_credit(
+            |    conn: &mut Connection, stream_id: u64, consumed: u64,
+            |) {
+            |    conn.socket_stream_credit(stream_id, consumed);
+            |}
+            |
+            |// $marker: releases up to `len` bytes of a stream without copying: `quiche_conn_stream_recv`'s effects.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_stream_consume(
+            |    conn: &mut Connection, stream_id: u64, len: size_t, fin: &mut bool,
+            |    out_error_code: &mut u64,
+            |) -> ssize_t {
+            |    if len > <ssize_t>::MAX as usize {
+            |        panic!("The provided length is too large");
+            |    }
+            |
+            |    match conn.stream_discard(stream_id, len) {
+            |        Ok((read, out_fin)) => {
+            |            *fin = out_fin;
+            |            read as ssize_t
+            |        },
+            |
+            |        Err(e) => {
+            |            match e {
+            |                Error::StreamReset(error) => *out_error_code = error,
+            |                Error::StreamStopped(error) => *out_error_code = error,
+            |                _ => {},
+            |            }
+            |            e.to_c()
+            |        },
+            |    }
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: quiche_conn_stream_peek / quiche_conn_stream_consume FFI exports")
 }
 
 /**
