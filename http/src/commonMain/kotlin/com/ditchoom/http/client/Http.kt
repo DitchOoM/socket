@@ -72,7 +72,7 @@ public class Http internal constructor(
     /** The transport's clock, the one `retry` should wait on. */
     public val clock: com.ditchoom.sansio.Clock get() = core.pool.clock
 
-    /** This client with [intercept] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
+    /** This client with [interceptor] outside every interceptor it has: `http.intercept(a).intercept(b)` runs `b` first. */
     public fun intercept(interceptor: Interceptor): Http = Http(core, listOf(interceptor) + layers, steps)
 
     /** This client with [step] editing every request's fields after the method's own, with no coroutine and no allocation. */
