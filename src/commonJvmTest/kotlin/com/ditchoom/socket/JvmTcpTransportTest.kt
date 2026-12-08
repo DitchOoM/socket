@@ -1,7 +1,7 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
-import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertIs

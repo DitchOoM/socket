@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicConcurrencySoakTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /**
  * JVM concurrency + soak test — the JVM member of the shared [QuicConcurrencySoakTestSuite]. Provides
  * JVM cert resolution (classpath `certs/`) and the shared `skipOnMissingNativeLib` hook. The test

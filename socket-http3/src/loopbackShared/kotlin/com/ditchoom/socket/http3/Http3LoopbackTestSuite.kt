@@ -12,7 +12,6 @@ import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
@@ -27,6 +26,7 @@ import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
+import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.scaled
 import kotlinx.coroutines.CompletableDeferred

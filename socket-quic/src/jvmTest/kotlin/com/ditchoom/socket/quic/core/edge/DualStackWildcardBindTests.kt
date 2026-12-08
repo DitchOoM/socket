@@ -7,8 +7,8 @@ import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicSocketFault
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
 import java.nio.channels.DatagramChannel

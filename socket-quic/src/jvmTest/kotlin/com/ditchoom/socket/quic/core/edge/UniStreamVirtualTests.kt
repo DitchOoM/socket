@@ -12,13 +12,7 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
-import com.ditchoom.socket.quic.QuicEarlyDataChange
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicResumption
-import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.quic.QuicSessionTicket
-import com.ditchoom.socket.quic.QuicSessionTicketKeys
-import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.StreamOpenPolicy
@@ -27,6 +21,12 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.stream.StreamKind
 import com.ditchoom.socket.quic.core.stream.kindOf
+import com.ditchoom.socket.quic.session.QuicEarlyDataChange
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionStore
+import com.ditchoom.socket.quic.session.QuicSessionTicket
+import com.ditchoom.socket.quic.session.QuicSessionTicketKeys
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

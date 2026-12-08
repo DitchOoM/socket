@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.replay.conditions
 
-import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.tuning.HandshakePacing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

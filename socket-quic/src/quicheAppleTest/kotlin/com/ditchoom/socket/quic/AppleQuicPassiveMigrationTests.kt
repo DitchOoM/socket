@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicPassiveMigrationTestSuite
+import com.ditchoom.socket.testsuite.quic.RebindingProxy
+
 /**
  * Apple K/Native member of [QuicPassiveMigrationTestSuite] — the Apple counterpart of
  * [QuicPassiveMigrationTests] (JVM), [LinuxQuicPassiveMigrationTests] and

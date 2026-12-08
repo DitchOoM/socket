@@ -10,7 +10,6 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.conn.MoveWantedWork
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.path.MoveWanted
@@ -20,9 +19,10 @@ import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.delay

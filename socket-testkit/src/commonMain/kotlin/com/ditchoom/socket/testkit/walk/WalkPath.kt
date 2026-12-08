@@ -1,6 +1,6 @@
 package com.ditchoom.socket.testkit.walk
 
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 
 /**
  * A change of a connection's path as a walk's log names it (`PATH Probing(...)`, `PATH Migrated(...)`,

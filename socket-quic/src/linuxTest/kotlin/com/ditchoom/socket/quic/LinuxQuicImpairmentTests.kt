@@ -6,6 +6,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.testsuite.quic.ImpairAction
+import com.ditchoom.socket.testsuite.quic.ImpairDirection
+import com.ditchoom.socket.testsuite.quic.ImpairingProxy
+import com.ditchoom.socket.testsuite.quic.ImpairmentPolicy
+import com.ditchoom.socket.testsuite.quic.QuicImpairmentTestSuite
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert

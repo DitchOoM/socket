@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.path
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.PeerMigrationPermission
@@ -10,7 +11,6 @@ import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.time.WakeSink
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.transport.NetworkId
 
 /**
  * Where a client's socket is wanted: [bind]'s address, on a network assumed to have a round trip of [prior], which the

@@ -6,7 +6,6 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.OpenHandleMeter
-import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.QuicCandidateLoss
 import com.ditchoom.socket.quic.QuicCandidateRace
 import com.ditchoom.socket.quic.QuicCloseChoice
@@ -16,6 +15,7 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.connectQuicOnCore
+import com.ditchoom.socket.quic.trust.PeerCertificate
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay

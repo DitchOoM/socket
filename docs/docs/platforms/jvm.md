@@ -11,7 +11,7 @@ On JVM and Android, socket uses Java NIO's non-blocking `SocketChannel`, driven 
 
 The JVM and Android targets share code via a custom `commonJvmMain` source set:
 
-- **Transport**: `SocketChannel` (NIO), non-blocking, seated on shared selector loops (`nio/seat`)
+- **Transport**: `SocketChannel` (NIO), non-blocking, seated on shared selector loops (`internal/seat`)
 - **Buffer allocation**: Uses `BufferFactory.deterministic()` by default for I/O buffers, providing direct `ByteBuffer` with explicit cleanup. This is required because the TLS handler (`SSLEngine`) and NIO channels need native memory access via `nativeAddress`.
 
 ## TLS
@@ -75,7 +75,7 @@ tiers flattened, the complete set is **38 warnings across exactly two classes**:
 | Class | Artifact | Warnings |
 |---|---|---|
 | `com.ditchoom.socket.quic.FfmQuicheApi` | `socket-quic-jvm` | 34 |
-| `com.ditchoom.socket.Libc` | `network-monitor-jvm` | 4 |
+| `com.ditchoom.network.Libc` | `network-monitor-jvm` | 4 |
 
 Every one is of the form `can't find referenced method '… invokeExact(…)' in library
 class java.lang.invoke.MethodHandle`.
@@ -91,7 +91,7 @@ So the complete rule set is two lines, and **this is the most you need**:
 
 ```proguard
 -dontwarn com.ditchoom.socket.quic.FfmQuicheApi
--dontwarn com.ditchoom.socket.Libc
+-dontwarn com.ditchoom.network.Libc
 ```
 
 ### Why these rules are narrow, and why that matters

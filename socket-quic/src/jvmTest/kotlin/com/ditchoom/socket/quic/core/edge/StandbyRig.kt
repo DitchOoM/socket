@@ -6,11 +6,13 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.HalfCloseable
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.LinkAddresses
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.LinkAddresses
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
@@ -22,8 +24,6 @@ import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -189,8 +189,8 @@ internal class StandbyRun(
                 kotlinx.coroutines.coroutineScope {
                     launch {
                         pair.client.connection.dumpFlight(
-                            com.ditchoom.socket.testkit.trace.TraceSink {
-                                if (it is com.ditchoom.socket.testkit.trace.TraceEvent.PathState) {
+                            com.ditchoom.socket.trace.TraceSink {
+                                if (it is com.ditchoom.socket.trace.TraceEvent.PathState) {
                                     marks += "${it.phase}@${it.at.inWholeMilliseconds}:${it.localPort}"
                                 }
                             },

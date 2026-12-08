@@ -1,7 +1,11 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.NetworkMonitor
+import com.ditchoom.socket.quic.tuning.CongestionControl
+import com.ditchoom.socket.quic.tuning.FlowControl
+import com.ditchoom.socket.quic.tuning.InitialCongestionWindow
+import com.ditchoom.socket.quic.tuning.Pacing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

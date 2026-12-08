@@ -4,6 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
@@ -13,8 +15,6 @@ import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.Pinning
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout

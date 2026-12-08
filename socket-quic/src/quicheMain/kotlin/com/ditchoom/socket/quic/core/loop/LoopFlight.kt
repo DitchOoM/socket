@@ -7,7 +7,7 @@ import com.ditchoom.socket.quic.core.observe.FlightRing
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.handOffAt
 import com.ditchoom.socket.quic.core.observe.sendGateAt
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 

@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.NetworkKind
 import kotlinx.coroutines.Job
 import kotlin.time.Duration
 

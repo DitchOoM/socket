@@ -5,8 +5,8 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
-import com.ditchoom.socket.nio.seat.sharedSeatReads
+import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
+import com.ditchoom.socket.internal.seat.sharedSeatReads
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
 import java.net.ServerSocket

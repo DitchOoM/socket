@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.flow.emptyFlow
 
 /**

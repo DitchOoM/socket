@@ -2,19 +2,19 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PinnedRadioRefusal
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRefusal
-import com.ditchoom.socket.quic.QuicResumption
-import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionTicket
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds

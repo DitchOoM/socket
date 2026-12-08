@@ -8,7 +8,6 @@ import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.ALLOCATION_SAMPLE
 import com.ditchoom.socket.quic.core.testing.DatagramEchoes
@@ -19,8 +18,9 @@ import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.CoroutineScope

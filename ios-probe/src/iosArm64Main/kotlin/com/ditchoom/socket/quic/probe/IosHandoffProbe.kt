@@ -9,8 +9,9 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.shared
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
@@ -38,7 +39,6 @@ import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
-import com.ditchoom.socket.shared
 import com.ditchoom.socket.testkit.echo.DeviceSignals
 import com.ditchoom.socket.testkit.echo.EchoFailure
 import com.ditchoom.socket.testkit.echo.EchoLivenessTotals
@@ -57,8 +57,6 @@ import com.ditchoom.socket.testkit.migration.forConnection
 import com.ditchoom.socket.testkit.migration.forRun
 import com.ditchoom.socket.testkit.osnet.OsNetWatch
 import com.ditchoom.socket.testkit.trace.TraceBudget
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.testkit.walk.AttemptOutcome
 import com.ditchoom.socket.testkit.walk.AttemptTotals
 import com.ditchoom.socket.testkit.walk.BuildRevision
@@ -74,16 +72,8 @@ import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
-import kotlin.concurrent.AtomicArray
-import kotlin.concurrent.AtomicInt
-import kotlin.concurrent.AtomicLong
-import kotlin.concurrent.AtomicReference
-import kotlin.concurrent.Volatile
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -121,6 +111,16 @@ import platform.darwin.task_info
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fputs
+import kotlin.concurrent.AtomicArray
+import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.

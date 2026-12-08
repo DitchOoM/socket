@@ -3,9 +3,9 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds

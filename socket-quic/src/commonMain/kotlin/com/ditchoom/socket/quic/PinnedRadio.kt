@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.NetworkKind
 import kotlin.time.Duration
 
 /** Why a [MigrationPolicy.Pinned] connect was refused before any socket opened; [QuicRefusal.Platform.RadioNotPinnable] carries it. */

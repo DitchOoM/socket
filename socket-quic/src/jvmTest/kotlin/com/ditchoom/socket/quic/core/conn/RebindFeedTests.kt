@@ -1,10 +1,12 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.LinkAddresses
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.NumericAddress
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.LinkAddresses
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.NumericAddress
 import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicPathStats
@@ -27,8 +29,6 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -168,7 +168,7 @@ class RebindFeedTests {
             }
 
         fun marks(): List<String> {
-            val recorded = ArrayList<com.ditchoom.socket.testkit.trace.TraceEvent>()
+            val recorded = ArrayList<com.ditchoom.socket.trace.TraceEvent>()
             rig.conn.submit(
                 object : ConnWork() {
                     override fun run(inside: Inside) = inside.dump { recorded += it }
@@ -177,7 +177,7 @@ class RebindFeedTests {
                 },
             )
             rig.pass(now)
-            return recorded.filterIsInstance<com.ditchoom.socket.testkit.trace.TraceEvent.PathState>().map { it.phase }
+            return recorded.filterIsInstance<com.ditchoom.socket.trace.TraceEvent.PathState>().map { it.phase }
         }
     }
 

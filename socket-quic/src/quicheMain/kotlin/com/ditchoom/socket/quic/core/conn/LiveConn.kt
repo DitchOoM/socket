@@ -6,15 +6,15 @@ import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.observe.Published
-import com.ditchoom.socket.testkit.trace.FlightSide
-import com.ditchoom.socket.testkit.trace.LiveAnswer
-import com.ditchoom.socket.testkit.trace.LiveFlight
-import com.ditchoom.socket.testkit.trace.LiveFlights
-import com.ditchoom.socket.testkit.trace.LiveRead
-import com.ditchoom.socket.testkit.trace.LiveTicket
-import com.ditchoom.socket.testkit.trace.LiveWatch
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.FlightSide
+import com.ditchoom.socket.trace.LiveAnswer
+import com.ditchoom.socket.trace.LiveFlight
+import com.ditchoom.socket.trace.LiveFlights
+import com.ditchoom.socket.trace.LiveRead
+import com.ditchoom.socket.trace.LiveTicket
+import com.ditchoom.socket.trace.LiveWatch
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

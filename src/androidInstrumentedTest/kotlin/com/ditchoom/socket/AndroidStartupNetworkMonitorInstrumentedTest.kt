@@ -8,7 +8,16 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.network.AndroidNetworkMonitor
+import com.ditchoom.network.LinkQualityResolution
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.open
+import com.ditchoom.network.permits
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame

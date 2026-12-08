@@ -6,7 +6,6 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.InternalSocketApi
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.InternalQuicApi
@@ -23,6 +22,7 @@ import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadedQuicheBinding
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
 import com.ditchoom.socket.send

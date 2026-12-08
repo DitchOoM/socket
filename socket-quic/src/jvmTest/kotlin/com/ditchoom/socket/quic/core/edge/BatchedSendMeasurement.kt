@@ -4,7 +4,6 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.PathKey
@@ -13,13 +12,14 @@ import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamSend
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.ready.NetStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.tuning.FlowControl
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import jdk.jfr.Configuration
 import jdk.jfr.Recording

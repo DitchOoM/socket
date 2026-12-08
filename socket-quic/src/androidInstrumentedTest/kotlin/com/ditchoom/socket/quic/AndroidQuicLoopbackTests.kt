@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeout

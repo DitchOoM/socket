@@ -10,8 +10,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.writeString
-import com.ditchoom.socket.io.PackingWriter
-import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.internal.io.PackingWriter
+import com.ditchoom.socket.internal.io.PendingWrite
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned

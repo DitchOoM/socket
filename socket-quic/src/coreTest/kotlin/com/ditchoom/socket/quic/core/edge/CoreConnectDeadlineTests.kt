@@ -13,10 +13,10 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch

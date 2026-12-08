@@ -1,10 +1,10 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
 import com.ditchoom.socket.nio.ByteBufferClientSocket
 import com.ditchoom.socket.nio.SelectorServerSocket
-import com.ditchoom.socket.nio.seat.SeatClientToServerSocket
 
-// The JVM and Android transport is the owned selector loops (`nio/seat`) on every OS: clients and servers.
+// The JVM and Android transport is the owned selector loops (`internal/seat`) on every OS: clients and servers.
 actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket = SeatClientToServerSocket(config)
 
 actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = SelectorServerSocket(config)

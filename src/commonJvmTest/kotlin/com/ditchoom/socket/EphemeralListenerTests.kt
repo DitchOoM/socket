@@ -1,9 +1,9 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.internal.nio.util.LoopbackReach
+import com.ditchoom.socket.internal.nio.util.bindEphemeralServerChannel
+import com.ditchoom.socket.internal.nio.util.loopbackReach
 import com.ditchoom.socket.nio.SelectorServerSocket
-import com.ditchoom.socket.nio.util.LoopbackReach
-import com.ditchoom.socket.nio.util.bindEphemeralServerChannel
-import com.ditchoom.socket.nio.util.loopbackReach
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout

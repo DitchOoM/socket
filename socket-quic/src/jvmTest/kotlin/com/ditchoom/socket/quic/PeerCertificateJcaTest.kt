@@ -3,6 +3,8 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.quic.trust.PeerCertificate
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.flight.recordedTest
 import java.io.File

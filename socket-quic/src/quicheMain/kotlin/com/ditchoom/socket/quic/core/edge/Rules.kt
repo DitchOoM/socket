@@ -1,11 +1,12 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.DatagramMaxAge
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
 import com.ditchoom.socket.quic.DatagramSupport
-import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.KeepAlivePolicy
@@ -14,7 +15,6 @@ import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.RttPrior
 import com.ditchoom.socket.quic.core.conn.AgeBound
 import com.ditchoom.socket.quic.core.conn.DatagramRule
 import com.ditchoom.socket.quic.core.conn.EarlyDataRule
@@ -27,8 +27,8 @@ import com.ditchoom.socket.quic.core.conn.nearer
 import com.ditchoom.socket.quic.core.conn.quicheHandOff
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.socket.quic.tuning.HandshakePacing
+import com.ditchoom.socket.quic.tuning.RttPrior
 import kotlin.time.Duration
 
 /**

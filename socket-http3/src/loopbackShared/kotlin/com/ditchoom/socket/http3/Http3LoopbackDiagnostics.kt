@@ -2,8 +2,8 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.quic.describe
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

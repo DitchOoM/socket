@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -8,7 +9,6 @@ import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.path.PathNews
 import com.ditchoom.socket.quic.core.path.Told
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

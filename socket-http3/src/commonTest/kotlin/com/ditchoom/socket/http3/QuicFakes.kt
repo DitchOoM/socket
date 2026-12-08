@@ -41,7 +41,6 @@ import com.ditchoom.socket.quic.QuicPeerLeaf
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSendStream
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamClosedException
@@ -57,6 +56,7 @@ import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamReceive
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
+import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException

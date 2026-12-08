@@ -3,8 +3,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.socket.quic.trace.OffLoopTraceSink
 import com.ditchoom.socket.quic.trace.TraceDeliveryQueue
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import java.util.Collections
 import java.util.concurrent.CountDownLatch

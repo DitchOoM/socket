@@ -2,13 +2,13 @@
 
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.path.FeedWake
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import com.ditchoom.socket.transport.NetworkId
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

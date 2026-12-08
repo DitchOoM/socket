@@ -497,16 +497,16 @@ kotlin {
                     "RefusedPortTests.noEphemeralListenerIsHandedTheRefusedPort",
                     "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
                     // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
-                    "sansio.SocketTransportTests",
+                    "SocketTransportTests",
                     // Serves HTTP/1.1 over accepted TCP connections and dials them.
-                    "sansio.H1ServerOverTcpTests",
+                    "internal.sansio.H1ServerOverTcpTests",
                     "NodeServerCloseEndsReadsTests",
                     // Serves TLS over a Node `tls` server and connects to it.
                     "TlsAlpnTests",
                     // Ends one direction of loopback TCP and TLS connections and reads on.
                     "HalfCloseTests",
                     // Pumps a session over loopback TCP.
-                    "sansio.ReofferPumpTests",
+                    "internal.sansio.ReofferPumpTests",
                 ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
             }
         }
@@ -887,13 +887,13 @@ afterEvaluate {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
         filter {
-            includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
-            includeTestsMatching("com.ditchoom.socket.nio.seat.*AllocationTest")
-            includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.internal.io.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.internal.seat.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.internal.sansio.*AllocationTest")
             includeTestsMatching("com.ditchoom.socket.TlsRecordsAllocationTest")
-            includeTestsMatching("com.ditchoom.socket.nio.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
+            includeTestsMatching("com.ditchoom.socket.internal.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
             includeTestsMatching(
-                "com.ditchoom.socket.nio.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames",
+                "com.ditchoom.socket.internal.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames",
             )
         }
     }

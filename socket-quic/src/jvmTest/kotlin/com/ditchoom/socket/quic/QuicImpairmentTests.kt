@@ -1,5 +1,10 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.ImpairingProxy
+import com.ditchoom.socket.testsuite.quic.ImpairmentPolicy
+import com.ditchoom.socket.testsuite.quic.QuicImpairmentTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /**
  * JVM network-impairment test — the JVM member of the shared [QuicImpairmentTestSuite].
  *

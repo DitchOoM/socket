@@ -4,7 +4,6 @@ import com.ditchoom.socket.loop.SocketRef
 import com.ditchoom.socket.quic.ReplySource
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.StubQuicheApi
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.loop.Endpoint
 import com.ditchoom.socket.quic.core.loop.Loop
@@ -31,6 +30,7 @@ import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.toInetSocketAddress
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import kotlinx.coroutines.Runnable
 import java.net.InetSocketAddress
 import java.util.function.IntSupplier

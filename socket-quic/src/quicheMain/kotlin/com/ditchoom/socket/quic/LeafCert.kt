@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.trust.CertificateHash
 
 /**
  * The leaf certificate a completed handshake copied out of quiche, in memory the garbage collector frees, since it

@@ -2,6 +2,12 @@
 
 package com.ditchoom.socket.network
 
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.networkMonitorScript
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -22,12 +28,6 @@ import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ScriptedNetworkMonitor
-import com.ditchoom.socket.networkMonitorScript
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

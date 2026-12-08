@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicLargePayloadTestSuite
+
 /**
  * Apple K/Native member of [QuicLargePayloadTestSuite] — the Apple counterpart of
  * [QuicLargePayloadTests] (JVM), [LinuxQuicLargePayloadTests] and `AndroidQuicLargePayloadTests`

@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.sched.Entered
 import com.ditchoom.socket.quic.core.sched.HandlerLane
@@ -10,6 +9,7 @@ import com.ditchoom.socket.quic.core.sched.HandlerObservation
 import com.ditchoom.socket.quic.core.sched.HandlerOutbox
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerSite
+import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

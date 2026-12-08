@@ -2,9 +2,10 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.LinkAddresses
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.LinkAddresses
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.CarriedCell
@@ -16,7 +17,6 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.toPathKey
-import com.ditchoom.socket.transport.NetworkId
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope

@@ -1,24 +1,24 @@
 package com.ditchoom.socket.quic.trace
 
-import com.ditchoom.socket.BlockReason
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.MonitorMechanism
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ReachResolution
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceMigrationOutcome
-import com.ditchoom.socket.testkit.trace.TraceMigrationTrigger
-import com.ditchoom.socket.testkit.trace.TracePath
-import com.ditchoom.socket.testkit.trace.TraceSilencePhase
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.BlockReason
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceMigrationOutcome
+import com.ditchoom.socket.trace.TraceMigrationTrigger
+import com.ditchoom.socket.trace.TracePath
+import com.ditchoom.socket.trace.TraceSilencePhase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.socket.transport.Liveness as TransportLiveness
+import com.ditchoom.socket.Liveness as TransportLiveness
 
 /**
  * The trace line grammar round trip (RFC_DETERMINISTIC_SIMULATION.md §5): every input and observation event survives

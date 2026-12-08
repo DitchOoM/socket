@@ -4,11 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.tuning.CongestionControl
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

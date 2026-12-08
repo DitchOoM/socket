@@ -1,0 +1,57 @@
+# What moves in step R5, read by move-packages.py. `package`: every file of the module in `old`; `file`: one file of it;
+# `decl`: one declaration (File.kt:Name), cut into `target` first.
+# step	kind	module	old	what	new	target
+network-monitor	package	network-monitor	com.ditchoom.socket	*	com.ditchoom.network
+network-monitor	package	network-monitor	com.ditchoom.socket.transport	*	com.ditchoom.network
+network-monitor	file	network-monitor	com.ditchoom.socket	BlockingWork.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	BlockingWork.jvm.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	BlockingWork.js.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	BlockingWork.linux.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	BlockingWork.wasmJs.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	BlockingWork.apple.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	JvmNetworkId.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	InterfaceFlags.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	JsRuntime.kt	com.ditchoom.network.internal
+network-monitor	file	network-monitor	com.ditchoom.socket	AppleWifiRssi.kt	com.ditchoom.network.internal
+trace	package	socket-trace	com.ditchoom.socket.testkit.trace	*	com.ditchoom.socket.trace
+trace	package	socket-trace	com.ditchoom.socket.testkit.osnet	*	com.ditchoom.socket.trace.osnet
+testsuite	package	socket-testsuite	com.ditchoom.socket.quic	*	com.ditchoom.socket.testsuite.quic
+testsuite	package	socket-testsuite	com.ditchoom.socket.mainthread	*	com.ditchoom.socket.testsuite.mainthread
+root	package	.	com.ditchoom.socket.io	*	com.ditchoom.socket.internal.io
+root	package	.	com.ditchoom.socket.nio.seat	*	com.ditchoom.socket.internal.seat
+root	package	.	com.ditchoom.socket.nio.util	*	com.ditchoom.socket.internal.nio.util
+root	file	.	com.ditchoom.socket.nio	ReadCarry.kt	com.ditchoom.socket.internal.nio
+root	file	.	com.ditchoom.socket.sansio	LaneSignal.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	PumpLane.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	FrameMachine.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	H1ServerOverTcpTests.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	LaneSignalTests.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	PumpLaneCreditTests.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	PumpLaneSpinTests.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	ReofferPumpTests.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	LaneSignalLincheckTest.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	PumpLaneAllocationTest.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	StarveLatchLincheckTest.kt	com.ditchoom.socket.internal.sansio
+root	file	.	com.ditchoom.socket.sansio	AcceptedTransport.kt	com.ditchoom.socket
+root	file	.	com.ditchoom.socket.sansio	SocketTransport.kt	com.ditchoom.socket
+root	file	.	com.ditchoom.socket.sansio	SocketTransportTests.kt	com.ditchoom.socket
+root	file	.	com.ditchoom.socket.transport	Liveness.kt	com.ditchoom.socket
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicOptions.kt:CongestionControl	com.ditchoom.socket.quic.tuning	CongestionControl.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicOptions.kt:Pacing	com.ditchoom.socket.quic.tuning	Pacing.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicOptions.kt:FlowControl	com.ditchoom.socket.quic.tuning	FlowControl.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicOptions.kt:InitialCongestionWindow	com.ditchoom.socket.quic.tuning	InitialCongestionWindow.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	HandshakeOptions.kt:HandshakePacing	com.ditchoom.socket.quic.tuning	HandshakePacing.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	HandshakeOptions.kt:RttPrior	com.ditchoom.socket.quic.tuning	RttPrior.kt
+quic	file	socket-quic	com.ditchoom.socket.quic	UdpBatching.kt	com.ditchoom.socket.quic.tuning
+quic	file	socket-quic	com.ditchoom.socket.quic	QuicResumption.kt	com.ditchoom.socket.quic.session
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicResumption.kt:QuicResumptionOutcome	com.ditchoom.socket.quic	QuicResumptionOutcome.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicResumption.kt:QuicFullHandshakeReason	com.ditchoom.socket.quic	QuicResumptionOutcome.kt
+quic	file	socket-quic	com.ditchoom.socket.quic	QuicSessionStore.kt	com.ditchoom.socket.quic.session
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicTlsConfig.kt:QuicSessionTicketKeys	com.ditchoom.socket.quic.session	QuicSessionTicketKeys.kt
+quic	decl	socket-quic	com.ditchoom.socket.quic	QuicConnectionIdentity.kt:QuicSessionId	com.ditchoom.socket.quic.session	QuicSessionId.kt
+quic	file	socket-quic	com.ditchoom.socket.quic	CertificateHash.kt	com.ditchoom.socket.quic.trust
+quic	decl	socket-quic	com.ditchoom.socket.quic	CertificateHash.kt:CertificateHashVerification	com.ditchoom.socket.quic	CertificateHashVerification.kt
+quic	file	socket-quic	com.ditchoom.socket.quic	ServerCertVerifier.kt	com.ditchoom.socket.quic.trust
+quic	file	socket-quic	com.ditchoom.socket.quic	PeerCertificate.kt	com.ditchoom.socket.quic.trust
+quic	file	socket-quic	com.ditchoom.socket.quic	PeerCertificateException.kt	com.ditchoom.socket.quic.trust
+quic	decl	socket-quic	com.ditchoom.socket.quic	PeerCertificateException.kt:KeyMaterialPart	com.ditchoom.socket.quic	KeyMaterialPart.kt

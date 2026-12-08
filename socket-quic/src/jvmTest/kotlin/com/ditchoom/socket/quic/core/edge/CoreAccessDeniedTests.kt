@@ -25,8 +25,8 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.UdpError
 import com.ditchoom.socket.quic.loadQuicheApi
-import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.socket.udp.UdpConnectError
 import com.ditchoom.socket.udp.UdpConnectException

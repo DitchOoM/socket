@@ -2,7 +2,6 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicListener
@@ -10,6 +9,7 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.quic.trust.PeerCertificate
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

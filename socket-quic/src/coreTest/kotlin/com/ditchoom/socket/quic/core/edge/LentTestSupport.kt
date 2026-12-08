@@ -9,7 +9,6 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
@@ -17,6 +16,7 @@ import com.ditchoom.socket.quic.core.udp.IoDrops
 import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.assertIs

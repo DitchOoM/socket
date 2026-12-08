@@ -1,0 +1,69 @@
+package com.ditchoom.socket.internal.io
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.stream.StreamProcessor
+
+/** The bytes a receive holds, as the [StreamProcessor] a [com.ditchoom.buffer.codec.FrameDetector] peeks; reads move [bytes]. */
+internal class HeldBytes(
+    private val bytes: ReadBuffer,
+) : StreamProcessor {
+    // Frame detection only peeks: a receive's held bytes take no more through the detector.
+    override fun append(chunk: ReadBuffer) = Unit
+
+    override fun available(): Int = bytes.remaining()
+
+    override fun peekByte(offset: Int): Byte = bytes[bytes.position() + offset]
+
+    override fun peekShort(offset: Int): Short = bytes.getShort(bytes.position() + offset)
+
+    override fun peekInt(offset: Int): Int = bytes.getInt(bytes.position() + offset)
+
+    override fun peekLong(offset: Int): Long = bytes.getLong(bytes.position() + offset)
+
+    override fun peekBuffer(
+        offset: Int,
+        maxBytes: Int,
+    ): ReadBuffer {
+        val at = offset.coerceIn(0, bytes.remaining())
+        val view = bytes.slice()
+        view.setLimit(at + minOf(maxBytes, bytes.remaining() - at))
+        view.position(at)
+        return view.slice()
+    }
+
+    override fun peekMismatch(pattern: ReadBuffer): Int {
+        val size = pattern.remaining()
+        val common = minOf(size, available())
+        for (i in 0 until common) if (peekByte(i) != pattern[pattern.position() + i]) return i
+        return if (available() < size) available() else MATCHED
+    }
+
+    override fun peekMatches(pattern: ReadBuffer): Boolean = peekMismatch(pattern) == MATCHED
+
+    override fun readByte(): Byte = bytes.readByte()
+
+    override fun readUnsignedByte(): Int = bytes.readByte().toInt() and BYTE_MASK
+
+    override fun readShort(): Short = bytes.readShort()
+
+    override fun readInt(): Int = bytes.readInt()
+
+    override fun readLong(): Long = bytes.readLong()
+
+    override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
+
+    override fun <T> readBufferScoped(
+        size: Int,
+        block: ReadBuffer.() -> T,
+    ): T = bytes.readBytes(size).block()
+
+    override fun skip(count: Int) = bytes.position(bytes.position() + count)
+
+    override fun release() = Unit
+
+    private companion object {
+        /** What the framework's [StreamProcessor.peekMismatch] answers when the pattern matches: no index. */
+        const val MATCHED = -(1)
+        const val BYTE_MASK = 0xFF
+    }
+}

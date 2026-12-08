@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.trace
 
-import com.ditchoom.socket.testkit.trace.TraceSink as NeutralTraceSink
+import com.ditchoom.socket.trace.TraceSink as NeutralTraceSink
 
 /**
  * Where one connection's qlog goes — the frame-level record quiche writes itself

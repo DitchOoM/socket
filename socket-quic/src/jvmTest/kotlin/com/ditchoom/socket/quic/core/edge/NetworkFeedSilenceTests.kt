@@ -1,8 +1,10 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -16,8 +18,6 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel

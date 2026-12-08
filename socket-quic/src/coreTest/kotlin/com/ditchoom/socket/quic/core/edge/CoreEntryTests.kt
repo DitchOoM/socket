@@ -10,7 +10,6 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -49,6 +48,7 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.quicError
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel

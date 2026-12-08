@@ -6,7 +6,6 @@ import com.ditchoom.socket.loop.notPolledRef
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseCircumstance
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.SocketOwnership
@@ -28,6 +27,7 @@ import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.SocketReport
 import com.ditchoom.socket.quic.core.udp.listenerTable
 import com.ditchoom.socket.quic.isWildcard
+import com.ditchoom.socket.quic.tuning.UdpBatching
 
 /**
  * A socket opened for a loop, on that loop's stack: a JDK channel beside the loop's receive views, or a `qnet` socket

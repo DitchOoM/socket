@@ -1,6 +1,6 @@
 package com.ditchoom.socket.testkit.walk
 
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue

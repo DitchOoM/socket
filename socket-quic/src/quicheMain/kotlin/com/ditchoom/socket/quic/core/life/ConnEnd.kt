@@ -4,8 +4,6 @@ import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseFrameType
-import com.ditchoom.socket.quic.QuicEarlyDataChange
-import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicTransportError
@@ -14,6 +12,8 @@ import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.session.QuicEarlyDataChange
+import com.ditchoom.socket.quic.session.QuicEarlyDataRejection
 import kotlin.time.Duration
 
 /**

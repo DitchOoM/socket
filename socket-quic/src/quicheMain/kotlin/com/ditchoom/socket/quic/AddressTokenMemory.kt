@@ -5,6 +5,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.quic.session.QuicSessionKey
+import com.ditchoom.socket.quic.session.QuicSessionMemory
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark

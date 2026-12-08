@@ -11,7 +11,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.transport
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.delay

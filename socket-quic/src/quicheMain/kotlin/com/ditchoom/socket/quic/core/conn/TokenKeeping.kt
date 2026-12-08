@@ -5,10 +5,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.AddressTokenMemory
 import com.ditchoom.socket.quic.QUICHE_ERR_INVALID_STATE
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionKey
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.session.QuicSessionKey
 
 /**
  * Whether a client keeps the NEW_TOKEN tokens its servers issue and offers each on its next connection to that server.

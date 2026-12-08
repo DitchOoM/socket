@@ -9,7 +9,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.managed
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicSendStream
@@ -18,6 +17,7 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
+import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout

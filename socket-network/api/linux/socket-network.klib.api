@@ -6,4 +6,4 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:socket-network>
-final fun (com.ditchoom.sansio/Transport).com.ditchoom.socket.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.socket/NetworkMonitor> = ...): com.ditchoom.sansio/Transport // com.ditchoom.socket.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.sansio.Transport(kotlin.coroutines.SuspendFunction0<com.ditchoom.socket.NetworkMonitor>){}[0]
+final fun (com.ditchoom.sansio/Transport).com.ditchoom.socket.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.network/NetworkMonitor> = ...): com.ditchoom.sansio/Transport // com.ditchoom.socket.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.sansio.Transport(kotlin.coroutines.SuspendFunction0<com.ditchoom.network.NetworkMonitor>){}[0]

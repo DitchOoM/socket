@@ -1,16 +1,16 @@
 package com.ditchoom.socket.quic.core.edge
 
 import android.net.Network
-import com.ditchoom.socket.CellularStandby
-import com.ditchoom.socket.CellularStandbyHold
-import com.ditchoom.socket.CellularStandbyState
-import com.ditchoom.socket.canRouteOffLink
-import com.ditchoom.socket.networkId
+import com.ditchoom.network.CellularStandby
+import com.ditchoom.network.CellularStandbyHold
+import com.ditchoom.network.CellularStandbyState
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.canRouteOffLink
+import com.ditchoom.network.networkId
 import com.ditchoom.socket.quic.QuicRefusal
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.handleOf
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 

@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.InitialCongestionWindow
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.loop.STANDARD_DATAGRAM
+import com.ditchoom.socket.quic.tuning.InitialCongestionWindow
 
 /**
  * How a core endpoint sizes its datagrams. The core's sockets set DF, so [Probed] starts at the 1200 bytes every path

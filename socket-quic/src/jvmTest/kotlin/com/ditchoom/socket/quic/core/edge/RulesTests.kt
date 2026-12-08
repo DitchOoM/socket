@@ -1,7 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.LinkClass
@@ -9,15 +10,14 @@ import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheConfig
-import com.ditchoom.socket.quic.RttPrior
 import com.ditchoom.socket.quic.StubQuicheApi
 import com.ditchoom.socket.quic.core.conn.HandshakeBound
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.PtoRule
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.socket.quic.tuning.HandshakePacing
+import com.ditchoom.socket.quic.tuning.RttPrior
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.replay
 
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
@@ -14,6 +13,7 @@ import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.migrationSimOptions
+import com.ditchoom.socket.quic.tuning.FlowControl
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 

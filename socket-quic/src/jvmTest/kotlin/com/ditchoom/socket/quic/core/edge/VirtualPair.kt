@@ -4,12 +4,12 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionMemory
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
@@ -44,10 +44,10 @@ import com.ditchoom.socket.quic.replay.conditions.LOCALHOST
 import com.ditchoom.socket.quic.replay.conditions.ReplayClient
 import com.ditchoom.socket.quic.replay.conditions.replayClient
 import com.ditchoom.socket.quic.replay.conditions.replayServer
+import com.ditchoom.socket.quic.session.QuicSessionMemory
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.quic.setThreadVirtualTimeNanos
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable

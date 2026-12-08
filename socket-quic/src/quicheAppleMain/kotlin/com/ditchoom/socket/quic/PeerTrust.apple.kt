@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.quic.trust.AppleTrustSource
 import kotlin.native.OsFamily
 import kotlin.native.Platform
 

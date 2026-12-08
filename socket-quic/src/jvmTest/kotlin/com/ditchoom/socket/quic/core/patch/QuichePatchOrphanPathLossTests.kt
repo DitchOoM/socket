@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.patch
 
-import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.DEFAULT_PATH_LATENCY
 import com.ditchoom.socket.quic.MigrateOutcome
 import com.ditchoom.socket.quic.ProbeOutcome
@@ -8,6 +7,7 @@ import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
+import com.ditchoom.socket.quic.tuning.CongestionControl
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

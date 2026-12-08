@@ -17,7 +17,7 @@ import com.ditchoom.socket.quic.core.udp.SocketReport
 import com.ditchoom.socket.quic.core.udp.applyTo
 import com.ditchoom.socket.quic.core.udp.listForFailures
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.trace.LoopTally
+import com.ditchoom.socket.trace.LoopTally
 import java.lang.management.ManagementFactory
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel

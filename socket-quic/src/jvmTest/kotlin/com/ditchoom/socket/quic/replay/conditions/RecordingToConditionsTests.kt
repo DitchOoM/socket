@@ -1,16 +1,16 @@
 package com.ditchoom.socket.quic.replay.conditions
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import com.ditchoom.socket.testkit.osnet.CellularStatus
-import com.ditchoom.socket.testkit.osnet.OsLink
-import com.ditchoom.socket.testkit.osnet.OsNetworkFacts
-import com.ditchoom.socket.testkit.trace.TraceDirection
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TracePath
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.socket.trace.TraceDirection
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TracePath
+import com.ditchoom.socket.trace.osnet.CellularStatus
+import com.ditchoom.socket.trace.osnet.OsLink
+import com.ditchoom.socket.trace.osnet.OsNetworkFacts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

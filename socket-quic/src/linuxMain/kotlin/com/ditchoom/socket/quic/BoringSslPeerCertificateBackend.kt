@@ -10,6 +10,8 @@ import com.ditchoom.buffer.crypto.secure
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.quic.boringssl.ditchoom_p256_generate
 import com.ditchoom.socket.quic.boringssl.ditchoom_p256_sign
+import com.ditchoom.socket.quic.trust.PeerCertificateException
+import com.ditchoom.socket.quic.trust.PeerCertificateFailure
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.convert

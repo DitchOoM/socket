@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.session.QuicSessionTicketKeys
 
 /** A server's certificate chain and private key as PEM held in memory, and the keys it encrypts session tickets with. */
 internal class PemIdentity(

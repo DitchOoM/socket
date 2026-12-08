@@ -14,14 +14,14 @@ import com.ditchoom.socket.quic.core.observe.sendAt
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.trace.TraceCapture
-import com.ditchoom.socket.testkit.trace.EndedFlight
-import com.ditchoom.socket.testkit.trace.Evidence
-import com.ditchoom.socket.testkit.trace.FlightEvidence
-import com.ditchoom.socket.testkit.trace.FlightSide
-import com.ditchoom.socket.testkit.trace.TraceDirection
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TracePath
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.EndedFlight
+import com.ditchoom.socket.trace.Evidence
+import com.ditchoom.socket.trace.FlightEvidence
+import com.ditchoom.socket.trace.FlightSide
+import com.ditchoom.socket.trace.TraceDirection
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TracePath
+import com.ditchoom.socket.trace.TraceSink
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**

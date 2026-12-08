@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toHexString
 import com.ditchoom.socket.CertificateHashPinningException
 import com.ditchoom.socket.CertificateHashPinningFailure
+import com.ditchoom.socket.quic.trust.CertificateHash
 import kotlin.time.Clock
 import kotlin.time.Instant
 

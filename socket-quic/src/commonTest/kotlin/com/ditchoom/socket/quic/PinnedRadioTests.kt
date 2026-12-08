@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.AttemptVerdict
-import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds

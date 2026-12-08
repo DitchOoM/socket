@@ -1,9 +1,17 @@
 package com.ditchoom.socket.testkit.osnet
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
+import com.ditchoom.socket.trace.osnet.CellularBearer
+import com.ditchoom.socket.trace.osnet.CellularData
+import com.ditchoom.socket.trace.osnet.CellularRegistration
+import com.ditchoom.socket.trace.osnet.CellularRoaming
+import com.ditchoom.socket.trace.osnet.CellularStatus
+import com.ditchoom.socket.trace.osnet.OsLink
+import com.ditchoom.socket.trace.osnet.OsNetworkFacts
+import com.ditchoom.socket.trace.osnet.SimState
 
 /**
  * States a device really was in, as [OsNetworkFacts], so an analysis of them needs no device.

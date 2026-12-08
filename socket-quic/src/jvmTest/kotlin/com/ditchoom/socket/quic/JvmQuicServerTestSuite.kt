@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicServerTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /**
  * JVM subclass of [QuicServerTestSuite].
  *

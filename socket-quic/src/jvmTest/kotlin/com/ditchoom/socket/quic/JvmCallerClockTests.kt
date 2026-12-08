@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.testsuite.quic.recordMissingNativeLib
 import java.net.InetSocketAddress
 import kotlin.random.Random
 import kotlin.test.Test

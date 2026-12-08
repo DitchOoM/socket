@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -52,7 +53,6 @@ import com.ditchoom.socket.quic.core.udp.SockAddr
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.trace.TraceCapture
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 

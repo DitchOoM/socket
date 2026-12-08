@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicConcurrencySoakTestSuite
+
 /**
  * Apple K/Native member of [QuicConcurrencySoakTestSuite] — the Apple counterpart of
  * [QuicConcurrencySoakTests] (JVM), [LinuxQuicConcurrencySoakTests] and

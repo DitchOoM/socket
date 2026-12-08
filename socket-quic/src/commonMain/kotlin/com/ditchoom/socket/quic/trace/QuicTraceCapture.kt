@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.trace
 
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceSink
 
 /**
  * Consumer opt-in for capturing a QUIC connection's deterministic-replay trace — the public door to
@@ -20,7 +20,7 @@ import com.ditchoom.socket.testkit.trace.TraceSink
  * connection's [QlogTarget] in the same call, so a consumer that also wants quiche's own frame-level
  * record names the two records together — `conn-0007.trace` beside `conn-0007.sqlog` — from one
  * sequence number it owns. The convenience factory that takes a single
- * [com.ditchoom.socket.testkit.trace.TraceSink] is the opposite choice on purpose — it hands the
+ * [com.ditchoom.socket.trace.TraceSink] is the opposite choice on purpose — it hands the
  * *same* sink to every connection (log-sink semantics), fine for one connection or for aggregate
  * diagnostics but not for per-connection replay.
  *
@@ -28,7 +28,7 @@ import com.ditchoom.socket.testkit.trace.TraceSink
  * connection**, so each accepted connection records onto its own sink — per-connection, independently
  * replayable server traces (this is what makes deterministic *server* replay possible). Return a
  * fresh capture per call, exactly as for the client; a factory that hands back one shared sink (the
- * single-[com.ditchoom.socket.testkit.trace.TraceSink] convenience) instead interleaves every
+ * single-[com.ditchoom.socket.trace.TraceSink] convenience) instead interleaves every
  * accepted connection onto it — aggregate diagnostics, not per-connection replay. On the core server the factory runs
  * off the server's loop while the accepted connection is already being served, so a factory that blocks or throws delays
  * no connection. The sink it returns receives that connection's events from the first: up to 1,024 are held until the
@@ -60,7 +60,7 @@ import com.ditchoom.socket.testkit.trace.TraceSink
  *   down. Ignored on a server bind — a server has no local
  *   client network path to observe. Liveness (LIVENESS) is captured separately via
  *   `QuicTraceRecorder.wrap`, wired at the transport seam that drives probes
- *   ([com.ditchoom.socket.transport.Liveness]) — that seam lives above the engine.
+ *   ([com.ditchoom.socket.Liveness]) — that seam lives above the engine.
  * @property qlog whether [captureFor] names a [QlogTarget.Budgeted] target, declared up front so a connect or serve that
  *   cannot write one is refused before the factory is asked for anything; see [QlogDeclaration].
  */

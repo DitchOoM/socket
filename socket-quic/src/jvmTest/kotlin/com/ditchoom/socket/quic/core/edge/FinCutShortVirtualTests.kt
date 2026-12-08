@@ -229,7 +229,7 @@ class FinCutShortVirtualTests {
         }
 
     private companion object {
-        /** The stream's flow window: [com.ditchoom.socket.quic.FlowControl]'s initial bidirectional stream data. */
+        /** The stream's flow window: [com.ditchoom.socket.quic.tuning.FlowControl]'s initial bidirectional stream data. */
         const val WINDOW = 1_048_576
         const val REQUEST = 512
 

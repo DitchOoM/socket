@@ -2,6 +2,9 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.socket.quic.trust.CertificateHash
+import com.ditchoom.socket.testsuite.quic.QuicCertificateHashPinningTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import java.io.File
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory

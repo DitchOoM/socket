@@ -6,6 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.socket.quic.trust.PeerCertificateException
+import com.ditchoom.socket.quic.trust.PeerCertificateFailure
 import kotlin.time.Instant
 
 private const val TAG_INTEGER = 0x02

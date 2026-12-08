@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.AndroidLocalNetworkAccess
+import com.ditchoom.network.AndroidLocalNetworkAccess
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.socket.NetworkAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.androidLocalNetworkAccess
 import com.ditchoom.socket.udp.DatagramSendError
 
 /**

@@ -1,15 +1,15 @@
 package com.ditchoom.socket.quic.core.edge
 
 import android.net.Network
-import com.ditchoom.socket.RadioNetworkRequest
-import com.ditchoom.socket.RadioNetworkState
-import com.ditchoom.socket.RadioRequestRefusal
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.RadioNetworkRequest
+import com.ditchoom.network.RadioNetworkState
+import com.ditchoom.network.RadioRequestRefusal
 import com.ditchoom.socket.quic.PinnedRadioUnavailable
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.handleOf
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay

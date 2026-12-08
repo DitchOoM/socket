@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
 
 /**
  * Whether — and by whom — this connection's local path may move (RFC 9000 §9 active migration).

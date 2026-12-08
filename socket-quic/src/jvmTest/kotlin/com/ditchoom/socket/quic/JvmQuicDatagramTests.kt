@@ -1,5 +1,8 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicDatagramTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+
 /** JVM member of [QuicDatagramTestSuite] — classpath cert resolution + UnsatisfiedLinkError skip. */
 class JvmQuicDatagramTests : QuicDatagramTestSuite() {
     private fun certPath(name: String): String {

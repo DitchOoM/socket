@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicIdleTimeoutTestSuite
+
 /**
  * Apple K/Native member of [QuicIdleTimeoutTestSuite] — the Apple counterpart of [QuicIdleTimeoutTests]
  * (JVM), [LinuxQuicIdleTimeoutTests] and `AndroidQuicIdleTimeoutTests` (issue #296).

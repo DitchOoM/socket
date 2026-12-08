@@ -2,16 +2,16 @@
 
 package com.ditchoom.socket.network
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.canRouteOffLink
+import com.ditchoom.network.networkId
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.canRouteOffLink
-import com.ditchoom.socket.networkId
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel

@@ -16,12 +16,12 @@ import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ScopedReadResult
-import com.ditchoom.socket.quic.ServerCertVerdict
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
 import com.ditchoom.socket.quic.core.life.CloseOutcome
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.test.Test

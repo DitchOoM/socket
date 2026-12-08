@@ -5,6 +5,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
+import com.ditchoom.socket.quic.trust.CertificateHash
+import com.ditchoom.socket.testsuite.quic.QuicCertificateHashPinningTestSuite
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert

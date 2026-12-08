@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.loop.LoopIo
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.CallerSend
@@ -10,6 +9,7 @@ import com.ditchoom.socket.quic.core.sched.callerLanesOf
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.toPathKey
+import com.ditchoom.socket.quic.tuning.UdpBatching
 
 /** Where a server's datagrams come from: a socket it binds and owns, or a channel the caller lent and keeps. */
 internal sealed interface ServerPort {

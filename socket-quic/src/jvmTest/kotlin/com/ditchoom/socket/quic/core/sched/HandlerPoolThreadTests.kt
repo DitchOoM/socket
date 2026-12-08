@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.QuicSessionId
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers

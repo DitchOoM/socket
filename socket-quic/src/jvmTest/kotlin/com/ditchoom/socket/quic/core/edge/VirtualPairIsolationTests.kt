@@ -5,9 +5,9 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumptionOutcome
-import com.ditchoom.socket.quic.QuicSessionKey
-import com.ditchoom.socket.quic.QuicSessionMemory
-import com.ditchoom.socket.quic.QuicSessionTicketState
+import com.ditchoom.socket.quic.session.QuicSessionKey
+import com.ditchoom.socket.quic.session.QuicSessionMemory
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

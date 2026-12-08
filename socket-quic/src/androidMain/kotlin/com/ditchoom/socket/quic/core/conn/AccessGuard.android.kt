@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.conn
 
 import android.os.Build
-import com.ditchoom.socket.AndroidLocalNetworkAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.androidLocalNetworkAccess
+import com.ditchoom.network.AndroidLocalNetworkAccess
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.socket.quic.core.udp.attachedPrefixes
 
 /** `ACCESS_LOCAL_NETWORK` is enforced from API 37; older systems let every app reach the local network. */

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.loop.DeadlineNode
 import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
@@ -10,7 +11,6 @@ import com.ditchoom.socket.quic.core.observe.SingleOwner
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import com.ditchoom.socket.transport.NetworkId
 
 /** The socket a [Carriage] carries on now, if any: a [Held] one, or none. */
 internal sealed interface Carrying {

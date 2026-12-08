@@ -6,7 +6,6 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.ApiQuicConfigCalls
 import com.ditchoom.socket.quic.QuicConfigCalls
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConfig
@@ -14,6 +13,7 @@ import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.loadTrustAnchors
+import com.ditchoom.socket.quic.session.QuicResumption
 
 /** A quiche config call a client config is built with, by its name. */
 internal enum class ConfigCallName {

@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkObservation
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkObservation
+import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.quic.core.time.LoopClock
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope

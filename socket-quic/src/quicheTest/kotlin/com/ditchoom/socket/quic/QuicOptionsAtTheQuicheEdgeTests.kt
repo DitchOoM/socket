@@ -8,7 +8,8 @@ import com.ditchoom.socket.quic.core.edge.datagramRuleOf
 import com.ditchoom.socket.quic.core.edge.keepAliveRuleOf
 import com.ditchoom.socket.quic.core.edge.probeCapOf
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.quic.tuning.InitialCongestionWindow
+import com.ditchoom.socket.trace.TraceSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
@@ -16,8 +18,6 @@ import com.ditchoom.socket.quic.core.path.Want
 import com.ditchoom.socket.quic.core.testing.ConnRig
 import com.ditchoom.socket.quic.core.testing.stubClientPaths
 import com.ditchoom.socket.quic.core.time.RttPrior
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame

@@ -18,8 +18,8 @@ import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.replay.conditions.LOCALHOST
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.net.InetSocketAddress

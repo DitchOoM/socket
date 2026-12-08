@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.replay.conditions
 
-import com.ditchoom.socket.quic.HandshakePacing
+import com.ditchoom.socket.quic.tuning.HandshakePacing
 import kotlin.time.Duration
 
 /**

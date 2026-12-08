@@ -9161,7 +9161,7 @@ val generateQuicHarnessConfig =
                     append("// Generated from test-harness/harness.env — DO NOT EDIT.\n")
                     append("@file:Suppress(\"ktlint:standard:property-naming\")\n\n")
                     append("package com.ditchoom.socket.quic.harness\n\n")
-                    append("import com.ditchoom.socket.quic.readHarnessCaCertPem\n\n")
+                    append("import com.ditchoom.socket.testsuite.quic.readHarnessCaCertPem\n\n")
                     append("/**\n")
                     append(" * QUIC echo endpoint exposed by the local docker-compose harness.\n")
                     append(" * Single source of truth: edit test-harness/harness.env and re-run\n")

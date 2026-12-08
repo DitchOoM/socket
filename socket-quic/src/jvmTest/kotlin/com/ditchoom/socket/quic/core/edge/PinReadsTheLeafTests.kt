@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CertificateHashPinningFailure
-import com.ditchoom.socket.quic.CertificateHash
 import com.ditchoom.socket.quic.CheckClose
 import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.MAX_CERT_CAPACITY
@@ -15,6 +14,7 @@ import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.ChainGap
 import com.ditchoom.socket.quic.core.conn.LeafPart
 import com.ditchoom.socket.quic.core.conn.PeerChain
+import com.ditchoom.socket.quic.trust.CertificateHash
 import com.ditchoom.socket.quic.verifyServerAfterHandshake
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.security.MessageDigest

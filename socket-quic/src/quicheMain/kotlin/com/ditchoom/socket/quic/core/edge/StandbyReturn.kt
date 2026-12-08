@@ -2,9 +2,9 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.NetworkState
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.networkId
 import com.ditchoom.socket.loop.Nanos
-import com.ditchoom.socket.networkId
 import com.ditchoom.socket.quic.core.conn.Carried
 import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.observe.SingleOwner

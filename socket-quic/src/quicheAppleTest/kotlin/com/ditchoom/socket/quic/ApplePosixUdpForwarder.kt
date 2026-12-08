@@ -2,6 +2,8 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.QuicImpairmentTestSuite
+import com.ditchoom.socket.testsuite.quic.QuicPassiveMigrationTestSuite
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.free
 import kotlinx.cinterop.nativeHeap

@@ -1,29 +1,29 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.AppleTrustSource
-import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.DatagramMaxAge
 import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramOverflow
 import com.ditchoom.socket.quic.DatagramSupport
-import com.ditchoom.socket.quic.HandshakePacing
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NetworkMonitorSource
-import com.ditchoom.socket.quic.Pacing
 import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRefusal
-import com.ditchoom.socket.quic.QuicResumption
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.conn.MIN_SEND_DEPTH
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.quic.trace.QlogDeclaration
+import com.ditchoom.socket.quic.trust.AppleTrustSource
+import com.ditchoom.socket.quic.tuning.CongestionControl
+import com.ditchoom.socket.quic.tuning.HandshakePacing
+import com.ditchoom.socket.quic.tuning.Pacing
+import com.ditchoom.socket.quic.tuning.UdpBatching
 
 /** What the core does with a connect's or serve's options: honours all of them, or refuses the first it cannot honour. */
 internal sealed interface OptionVerdict {

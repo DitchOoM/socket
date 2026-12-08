@@ -3,12 +3,12 @@ package com.ditchoom.socket.http3
 import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ServerCertVerdict
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope

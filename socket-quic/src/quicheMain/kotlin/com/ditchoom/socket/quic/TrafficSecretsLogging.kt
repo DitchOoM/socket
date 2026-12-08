@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.trace.TraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
 import com.ditchoom.socket.quic.trace.record

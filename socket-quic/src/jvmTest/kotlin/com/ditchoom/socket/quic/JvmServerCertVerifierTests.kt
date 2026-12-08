@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.testsuite.quic.ServerCertVerifierTestSuite
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import java.io.File
 
 /** JVM member of [ServerCertVerifierTestSuite]; runs on whichever backend (JNI or FFM) the build selected. */

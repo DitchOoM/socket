@@ -206,7 +206,7 @@ internal class ServerRig(
                         .build(
                             sink,
                             com.ditchoom.socket.quic.trace.TraceCapture.Off,
-                            com.ditchoom.socket.quic
+                            com.ditchoom.socket.quic.session
                                 .QuicSessionId("rig"),
                         ).also {
                             conns +=

@@ -3,6 +3,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.fromHexString
+import com.ditchoom.socket.quic.trust.CertificateHash
+import com.ditchoom.socket.testsuite.quic.QuicCertificateHashPinningTestSuite
 
 /**
  * Apple K/Native member of [QuicCertificateHashPinningTestSuite] — the Apple counterpart of

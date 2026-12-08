@@ -2,6 +2,8 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NativeSocketRefusal
 import com.ditchoom.socket.quic.PinnedRadioRefusal
@@ -15,8 +17,6 @@ import com.ditchoom.socket.quic.core.udp.NativeNetwork
 import com.ditchoom.socket.quic.core.udp.NativePin
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.nativePin
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.flow.Flow
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

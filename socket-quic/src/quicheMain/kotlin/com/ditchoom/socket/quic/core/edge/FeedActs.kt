@@ -1,7 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.networkId
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.networkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.Carried
@@ -12,7 +13,6 @@ import com.ditchoom.socket.quic.core.path.Need
 import com.ditchoom.socket.quic.core.path.NextRung
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.transport.NetworkId
 
 // What the network feed asks of its connection for each step it judges: a move, a rehome, a rebind, or the way back.
 

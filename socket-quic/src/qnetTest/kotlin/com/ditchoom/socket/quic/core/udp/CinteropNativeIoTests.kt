@@ -5,9 +5,9 @@ import com.ditchoom.socket.quic.CinteropNetShim
 import com.ditchoom.socket.quic.NetBinding
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

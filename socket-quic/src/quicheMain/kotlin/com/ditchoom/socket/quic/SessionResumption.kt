@@ -2,6 +2,10 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.crypto.secure
+import com.ditchoom.socket.quic.session.QuicEarlyDataOutcome
+import com.ditchoom.socket.quic.session.QuicEarlyDataRejection
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionTicketKeys
 
 /**
  * BoringSSL's `ssl_early_data_reason_t` values, as `quiche_conn_early_data_reason` reports them, and

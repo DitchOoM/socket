@@ -3,8 +3,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
+import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.udp.SocketAddressCodec
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds

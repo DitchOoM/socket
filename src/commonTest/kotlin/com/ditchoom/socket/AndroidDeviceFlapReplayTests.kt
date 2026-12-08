@@ -1,10 +1,18 @@
 package com.ditchoom.socket
 
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.canRouteOffLink
+import com.ditchoom.network.networkId
+import com.ditchoom.network.pathChanges
 import com.ditchoom.socket.testkit.networkMonitorScriptFromTrace
-import com.ditchoom.socket.testkit.trace.TraceEvent
 import com.ditchoom.socket.testkit.weakestCapabilityFor
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
+import com.ditchoom.socket.trace.TraceEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent

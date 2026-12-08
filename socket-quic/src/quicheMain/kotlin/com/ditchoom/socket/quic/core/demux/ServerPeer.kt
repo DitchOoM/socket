@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.EnvironmentSetting
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicheConfig
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnAddress
@@ -33,6 +32,7 @@ import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.nameTrafficSecretsLog
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.trace.TraceCapture
 import kotlinx.coroutines.Runnable
 

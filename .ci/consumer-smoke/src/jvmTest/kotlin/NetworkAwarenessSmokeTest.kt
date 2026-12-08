@@ -1,11 +1,11 @@
 package consumer.smoke
 
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.listNetworkInterfaces
-import com.ditchoom.socket.networkId
-import com.ditchoom.socket.open
-import com.ditchoom.socket.permits
-import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.listNetworkInterfaces
+import com.ditchoom.network.networkId
+import com.ditchoom.network.open
+import com.ditchoom.network.permits
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertTrue

@@ -1,8 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.QuicEarlyDataRejection
-import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
@@ -15,6 +13,8 @@ import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Streams
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.session.QuicEarlyDataRejection
+import com.ditchoom.socket.quic.session.QuicResumption
 import kotlinx.coroutines.Runnable
 
 /** Whether a client's server settled its 0-RTT, as TLS reports it. */

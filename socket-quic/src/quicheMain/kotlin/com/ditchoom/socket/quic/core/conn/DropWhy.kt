@@ -1,6 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceEvent
 
 /** Why a connection dropped a datagram, as its flight recording names it: a trace line `DROP <type> <detail>`. */
 internal enum class DropWhy {

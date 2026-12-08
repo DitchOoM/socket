@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.socket.quic.JcaPeerCertificateBackend
-import com.ditchoom.socket.quic.PeerCertificateSupport
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.core.edge.coreTlsConfig
 import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 
 // The platform calls the shared core suites (src/coreTest) make, on the JVM and on Android.
 

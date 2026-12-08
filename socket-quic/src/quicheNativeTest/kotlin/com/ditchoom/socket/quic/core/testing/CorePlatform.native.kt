@@ -4,9 +4,9 @@ package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.socket.quic.CinteropQuicheApi
 import com.ditchoom.socket.quic.NativeTestFiles
-import com.ditchoom.socket.quic.PeerCertificateSupport
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheApi
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.TransferMode

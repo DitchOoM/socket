@@ -3,8 +3,8 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.socket.io.ChunkReads
-import com.ditchoom.socket.io.NotNow
+import com.ditchoom.socket.internal.io.ChunkReads
+import com.ditchoom.socket.internal.io.NotNow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertEquals

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.assertOwnerOnly
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
@@ -14,6 +13,7 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.session.QuicSessionTicketKeys
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import java.io.File
 import kotlin.test.Test

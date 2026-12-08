@@ -58,8 +58,8 @@ import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.quic.session.QuicSessionStore
+import com.ditchoom.socket.transport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

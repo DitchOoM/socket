@@ -1,17 +1,17 @@
 package com.ditchoom.socket.testkit
 
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.MonitorMechanism
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkMonitorScript
-import com.ditchoom.socket.NetworkObservation
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ObservationSequence
-import com.ditchoom.socket.ReachResolution
-import com.ditchoom.socket.ScriptedNetworkMonitor
-import com.ditchoom.socket.permits
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkMonitorScript
+import com.ditchoom.network.NetworkObservation
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ObservationSequence
+import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.ScriptedNetworkMonitor
+import com.ditchoom.network.permits
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -90,7 +90,7 @@ class NetworkMonitorRecorder(
      * reaches exactly one `collect` in one order.
      *
      * **Gaps are recorded, and they mean one thing.** This collector sits downstream of the relay's own
-     * `DROP_OLDEST`/[64-slot][com.ditchoom.socket.ObservationRelay.OBSERVATION_BUFFER] buffer — the
+     * `DROP_OLDEST`/[64-slot][com.ditchoom.network.ObservationRelay.OBSERVATION_BUFFER] buffer — the
      * buffer whose losses these gap lines exist to make visible. An unbounded downstream buffer keeps
      * the recorder from being a *second*, uninstrumented source of loss on top of it: a
      * [TraceEvent.NetGap] in a recorded trace then always means the platform burst outran the relay,
@@ -111,7 +111,7 @@ class NetworkMonitorRecorder(
      * invisible to it, so a recorder driven by `state` writes nothing for a link flapping hard while
      * always resolving back to the same rung — the burst that most deserves recording. Collecting
      * `observations` preserves those repeats, [networkMonitorScriptFromTrace] turns each into its own
-     * transition, and [com.ditchoom.socket.ScriptedNetworkMonitor] replays them as the platform chatter
+     * transition, and [com.ditchoom.network.ScriptedNetworkMonitor] replays them as the platform chatter
      * they were, bumping [NetworkMonitor.observationCount] once each. A monitor that does not report
      * density defaults `observations` to `state`, so the two collapse there.
      */

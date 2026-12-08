@@ -2,6 +2,8 @@
 
 package com.ditchoom.socket.network
 
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.shared
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
@@ -9,8 +11,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.shared
 
 /**
  * This transport, hearing the network while its session waits to dial again: the network worth trying or another network

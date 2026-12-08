@@ -11,8 +11,6 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicEarlyDataChange
-import com.ditchoom.socket.quic.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicPreSendHold
@@ -29,6 +27,8 @@ import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
 import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.quicError
+import com.ditchoom.socket.quic.session.QuicEarlyDataChange
+import com.ditchoom.socket.quic.session.QuicEarlyDataRejection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

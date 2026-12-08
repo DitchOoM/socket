@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PinnedRadioUnavailable
 import com.ditchoom.socket.quic.core.udp.SocketPin
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 

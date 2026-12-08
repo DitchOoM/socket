@@ -1,13 +1,13 @@
 package com.ditchoom.socket.testkit.flight
 
-import com.ditchoom.socket.testkit.trace.EndedFlight
-import com.ditchoom.socket.testkit.trace.FlightEvidence
-import com.ditchoom.socket.testkit.trace.FlightSide
-import com.ditchoom.socket.testkit.trace.LiveAnswer
-import com.ditchoom.socket.testkit.trace.LiveFlight
-import com.ditchoom.socket.testkit.trace.LiveFlights
-import com.ditchoom.socket.testkit.trace.LiveRead
-import com.ditchoom.socket.testkit.trace.TraceEvent
+import com.ditchoom.socket.trace.EndedFlight
+import com.ditchoom.socket.trace.FlightEvidence
+import com.ditchoom.socket.trace.FlightSide
+import com.ditchoom.socket.trace.LiveAnswer
+import com.ditchoom.socket.trace.LiveFlight
+import com.ditchoom.socket.trace.LiveFlights
+import com.ditchoom.socket.trace.LiveRead
+import com.ditchoom.socket.trace.TraceEvent
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay

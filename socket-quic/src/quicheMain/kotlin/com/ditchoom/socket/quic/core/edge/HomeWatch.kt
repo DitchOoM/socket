@@ -1,12 +1,13 @@
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.AddressOwner
-import com.ditchoom.socket.LinkAddresses
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NumericAddress
-import com.ditchoom.socket.ParsedAddress
+import com.ditchoom.network.AddressOwner
+import com.ditchoom.network.LinkAddresses
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NumericAddress
+import com.ditchoom.network.ParsedAddress
+import com.ditchoom.network.ownerOf
 import com.ditchoom.socket.loop.Span
-import com.ditchoom.socket.ownerOf
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicOptions
@@ -16,7 +17,6 @@ import com.ditchoom.socket.quic.core.observe.CallerSide
 import com.ditchoom.socket.quic.core.path.Silence
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.hostLiteral
-import com.ditchoom.socket.transport.NetworkId
 
 /** What the network feed does about one reading of the monitor and the route. */
 internal enum class HomeStep {

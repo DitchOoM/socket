@@ -7,7 +7,6 @@ import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.KeptToken
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuicSessionKey
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheSendInfo
@@ -20,6 +19,7 @@ import com.ditchoom.socket.quic.core.edge.openStream
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.session.QuicSessionKey
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlin.random.Random
 import kotlin.test.AfterTest

@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic.core.testing
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.loop.NextDue
 import com.ditchoom.socket.loop.Poller
@@ -79,8 +81,6 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SockAddr
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.trace.TraceCapture
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.Runnable
 import java.nio.channels.DatagramChannel
 

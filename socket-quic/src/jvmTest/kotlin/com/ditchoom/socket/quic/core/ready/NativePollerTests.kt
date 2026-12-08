@@ -8,7 +8,6 @@ import com.ditchoom.socket.loop.WakeCause
 import com.ditchoom.socket.loop.WriteInterest
 import com.ditchoom.socket.quic.NetBinding
 import com.ditchoom.socket.quic.SendTarget
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.core.time.MonotonicClock
@@ -22,6 +21,7 @@ import com.ditchoom.socket.quic.core.udp.SendBatch
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import java.net.InetSocketAddress
 import java.util.function.IntSupplier
 import kotlin.test.Test

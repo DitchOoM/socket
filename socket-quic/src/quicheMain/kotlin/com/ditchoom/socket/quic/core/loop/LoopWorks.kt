@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.quic.PathKey
@@ -8,7 +9,6 @@ import com.ditchoom.socket.quic.core.sched.LoopWork
 import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
-import com.ditchoom.socket.transport.NetworkId
 import kotlinx.coroutines.Runnable
 
 /** Wakes the loop when a socket died on another thread: the next pass sees the socket's health. One per socket. */

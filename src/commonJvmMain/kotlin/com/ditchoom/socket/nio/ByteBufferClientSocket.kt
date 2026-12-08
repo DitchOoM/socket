@@ -15,9 +15,9 @@ import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WriteShutdown
-import com.ditchoom.socket.nio.util.aClose
-import com.ditchoom.socket.nio.util.localAddressOrNull
-import com.ditchoom.socket.nio.util.shutdownOutputNow
+import com.ditchoom.socket.internal.nio.util.aClose
+import com.ditchoom.socket.internal.nio.util.localAddressOrNull
+import com.ditchoom.socket.internal.nio.util.shutdownOutputNow
 import com.ditchoom.socket.offTheAndroidMainThread
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions

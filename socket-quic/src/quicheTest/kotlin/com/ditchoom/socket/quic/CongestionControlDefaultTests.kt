@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.tuning.CongestionControl
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

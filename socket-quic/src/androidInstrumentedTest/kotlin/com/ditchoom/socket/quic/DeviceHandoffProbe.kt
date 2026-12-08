@@ -26,12 +26,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.network.CellularStandby
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.installAndroidApplicationContext
+import com.ditchoom.network.shared
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.CellularStandby
-import com.ditchoom.socket.NetworkMonitor
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.installAndroidApplicationContext
-import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.trace.QlogBudget
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogDirectory
@@ -39,7 +39,6 @@ import com.ditchoom.socket.quic.trace.QlogTarget
 import com.ditchoom.socket.quic.trace.QuicConnectionCapture
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trace.TrafficSecretsLog
-import com.ditchoom.socket.shared
 import com.ditchoom.socket.testkit.echo.DeviceSignals
 import com.ditchoom.socket.testkit.echo.EchoFailure
 import com.ditchoom.socket.testkit.echo.EchoLivenessTotals
@@ -62,8 +61,6 @@ import com.ditchoom.socket.testkit.migration.forConnection
 import com.ditchoom.socket.testkit.migration.forRun
 import com.ditchoom.socket.testkit.osnet.OsNetWatch
 import com.ditchoom.socket.testkit.trace.TraceBudget
-import com.ditchoom.socket.testkit.trace.TraceEvent
-import com.ditchoom.socket.testkit.trace.TraceSink
 import com.ditchoom.socket.testkit.walk.AttemptOutcome
 import com.ditchoom.socket.testkit.walk.AttemptTotals
 import com.ditchoom.socket.testkit.walk.BuildRevision
@@ -79,6 +76,8 @@ import com.ditchoom.socket.testkit.walk.WalkLane
 import com.ditchoom.socket.testkit.walk.WalkPath
 import com.ditchoom.socket.testkit.walk.WalkTargets
 import com.ditchoom.socket.testkit.walk.WalkTargetsParse
+import com.ditchoom.socket.trace.TraceEvent
+import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

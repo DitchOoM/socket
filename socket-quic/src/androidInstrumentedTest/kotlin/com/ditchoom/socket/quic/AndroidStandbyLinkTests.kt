@@ -9,6 +9,8 @@ import android.net.NetworkRequest
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.core.edge.OptionVerdict
 import com.ditchoom.socket.quic.core.edge.StandbySource
@@ -29,12 +31,11 @@ import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.core.udp.SocketTicket
 import com.ditchoom.socket.quic.core.udp.handleOf
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import org.junit.Assume.assumeTrue
 import java.net.Inet4Address
 import java.net.InetAddress

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.trust.CertificateHash
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

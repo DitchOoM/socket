@@ -1,15 +1,15 @@
 package com.ditchoom.socket.quic.sim
 
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.LinkAddresses
-import com.ditchoom.socket.MonitorCapability
-import com.ditchoom.socket.MonitorMechanism
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.NumericAddress
-import com.ditchoom.socket.ParsedAddress
-import com.ditchoom.socket.ReachResolution
-import com.ditchoom.socket.transport.NetworkId
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.LinkAddresses
+import com.ditchoom.network.MonitorCapability
+import com.ditchoom.network.MonitorMechanism
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.NumericAddress
+import com.ditchoom.network.ParsedAddress
+import com.ditchoom.network.ReachResolution
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

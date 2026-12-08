@@ -1,11 +1,13 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.network.InternetAccess
+import com.ditchoom.network.NetworkId
+import com.ditchoom.network.NetworkKind
+import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.network.NetworkObservation
+import com.ditchoom.network.NetworkState
+import com.ditchoom.network.ObservationSequence
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.InternetAccess
-import com.ditchoom.socket.NetworkMonitor
-import com.ditchoom.socket.NetworkObservation
-import com.ditchoom.socket.NetworkState
-import com.ditchoom.socket.ObservationSequence
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NetworkAtClose
 import com.ditchoom.socket.quic.QuicCloseChoice
@@ -18,8 +20,6 @@ import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.PinHandle
 import com.ditchoom.socket.quic.core.udp.SocketPin
 import com.ditchoom.socket.quic.sim.SimNetworkMonitor
-import com.ditchoom.socket.transport.NetworkId
-import com.ditchoom.socket.transport.NetworkKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow

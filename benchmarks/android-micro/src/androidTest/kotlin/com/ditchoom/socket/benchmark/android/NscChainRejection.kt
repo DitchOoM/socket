@@ -22,7 +22,7 @@ import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.transport
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue

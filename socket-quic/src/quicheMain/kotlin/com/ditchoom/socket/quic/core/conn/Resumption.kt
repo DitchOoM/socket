@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.conn
 
-import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicEarlyDataReason
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumptionOutcome
@@ -13,6 +12,7 @@ import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.pool.Pooled
 import com.ditchoom.socket.quic.core.stream.ReplayStart
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.session.QuicEarlyDataOutcome
 import kotlinx.coroutines.Runnable
 
 /** When a client's first flight may leave. */
