@@ -8,12 +8,6 @@ import kotlin.concurrent.atomics.AtomicLongArray
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-/** What [SendChunks.enter] found: the side is inside, or the queue is closed and the side must not touch it. */
-internal enum class GateEntry { In, Closed }
-
-/** What a side leaving, or the close, owes: nothing, or freeing the queue's chunks, which falls to exactly one of them. */
-internal enum class GateExit { Stay, FreeNow }
-
 /** Whether bytes may still join a chunk: the queue's own chunk, or one value's own chunk. */
 internal enum class ChunkKind { Copies, Own }
 
@@ -21,7 +15,8 @@ internal enum class ChunkKind { Copies, Own }
  * A stream's send queue as chunks of memory in order: chunks sealed whole, and the queue's own chunk that copied
  * bytes join while it is the last. One sender and the loop: the sender owns the tail, the loop the head, and each
  * [enter]s before it touches a chunk. The chunks go back once, by whichever of the [close] and the last side to leave
- * after it comes last; before that, the loop frees each chunk once quiche took all of it and nothing more can join it.
+ * after it comes last; before that, the loop frees each chunk once quiche took all of it: the open one too, retired
+ * from the sender while it is not inside, so a queue with nothing to send holds no chunk.
  * Lock-free: every shared word is one slot of an atomic array, changed by store or compare-and-set.
  *
  * Counts are of bytes since the stream began. A chunk's bytes are its own [position, limit) once sealed or handed
@@ -31,6 +26,7 @@ internal enum class ChunkKind { Copies, Own }
 @Queue
 internal abstract class SendChunks {
     private val words = AtomicLongArray(WORDS)
+    private val gate = SendGate(words)
 
     /** The slots, from none: a stream that never sends takes none, and one that does grows them by doubling from one. */
     private val slots = AtomicReference(NO_SLOTS)
@@ -44,65 +40,42 @@ internal abstract class SendChunks {
     /** The address of the chunk's memory, at index zero. */
     protected abstract fun addressOf(chunk: PlatformBuffer): Long
 
-    // ---- the gate ----
+    // ---- the gate and the feed ----
 
-    fun enter(side: Long): GateEntry {
-        while (true) {
-            val now = words.loadAt(GATE)
-            if ((now and CLOSED) != 0L) return GateEntry.Closed
-            if (words.compareAndSetAt(GATE, now, now or side)) return GateEntry.In
+    fun enter(side: Long): GateEntry =
+        when (gate.enter(side)) {
+            GateOpening.In -> GateEntry.In
+            GateOpening.Closed -> GateEntry.Closed
+            // Only the sender writes the word.
+            GateOpening.InAfterRetired -> GateEntry.In.also { words.storeAt(OPEN, NONE_OPEN) }
         }
-    }
 
-    fun leave(side: Long): GateExit {
-        while (true) {
-            val now = words.loadAt(GATE)
-            val left = now and side.inv()
-            val owes = (left and CLOSED) != 0L && (left and INSIDE) == 0L
-            if (words.compareAndSetAt(GATE, now, if (owes) left or FREED else left)) return if (owes) GateExit.FreeNow else GateExit.Stay
-        }
-    }
+    fun leave(side: Long): GateExit = gate.leave(side)
 
-    fun close(): GateExit {
-        while (true) {
-            val now = words.loadAt(GATE)
-            if ((now and CLOSED) != 0L) return GateExit.Stay
-            val owes = (now and INSIDE) == 0L
-            if (words.compareAndSetAt(GATE, now, if (owes) now or CLOSED or FREED else now or CLOSED)) {
-                return if (owes) GateExit.FreeNow else GateExit.Stay
-            }
-        }
-    }
+    fun close(): GateExit = gate.close()
 
-    // ---- the feed ----
+    fun scheduleFeed(): StateMove = gate.scheduleFeed()
 
-    /** Moves the stream's feed from idle to scheduled: [StateMove.Moved] when this call did, so it hands the feed to the loop. */
-    fun scheduleFeed(): StateMove {
-        while (true) {
-            val now = words.loadAt(GATE)
-            if ((now and FEED) != 0L) return StateMove.Stayed
-            if (words.compareAndSetAt(GATE, now, now or FEED)) return StateMove.Moved
-        }
-    }
+    fun feedIdle() = gate.feedIdle()
 
-    /** The loop picked the feed up: a later send schedules it again. */
-    fun feedIdle() {
-        while (true) {
-            val now = words.loadAt(GATE)
-            if (words.compareAndSetAt(GATE, now, now and FEED.inv())) return
-        }
-    }
-
-    /** Whether the feed is scheduled now, read for a failure's report only. */
-    fun feedNow(): String = if ((words.loadAt(GATE) and FEED) != 0L) "scheduled" else "idle"
+    fun feedNow(): String = gate.feedNow()
 
     // ---- the sender ----
 
     /** The bytes queued and not yet taken by quiche. */
     fun queued(): Int = (words.loadAt(TAIL) - words.loadAt(HEAD)).toInt()
 
+    /** The bytes the queue takes now; none when it is not more than zero. */
+    fun room(): Int = OUTBOX_CAPACITY - queued()
+
+    /** Whether a sender that waits for room is worth waking. */
+    fun roomy(): Boolean = room() >= OUTBOX_LOW_WATER && slotsFree() >= SEND_SLOTS_LOW_WATER
+
     /** The chunks the queue has room for. */
     fun slotsFree(): Int = SEND_SLOTS - (words.loadAt(SLOT_TAIL) - words.loadAt(SLOT_HEAD)).toInt()
+
+    /** Whether the queue may hold a chunk with nothing to send: one the loop could not retire under the sender. */
+    fun holdsEmpty(): Boolean = queued() == 0 && slotsFree() < SEND_SLOTS
 
     /** The count the next queued byte gets. */
     fun tailCount(): Long = words.loadAt(TAIL)
@@ -138,11 +111,13 @@ internal abstract class SendChunks {
             },
         )
         words.storeAt(SLOT_TAIL, slot + 1)
-        words.storeAt(TAIL, words.loadAt(TAIL) + length)
+        extend(length)
     }
 
-    /** Publishes [length] more bytes copied into the open chunk. */
-    fun extend(length: Int) = words.storeAt(TAIL, words.loadAt(TAIL) + length)
+    /** Publishes [length] more bytes of the last chunk. */
+    fun extend(length: Int) {
+        words.storeAt(TAIL, words.loadAt(TAIL) + length)
+    }
 
     /**
      * The array that holds [slot]: the one in use, or one twice its size with the queued chunks at their new places. Only
@@ -168,10 +143,11 @@ internal abstract class SendChunks {
     /** The queue's counts now, read for a failure's report only. */
     internal fun counts(): String =
         "bytes queued ${words.loadAt(TAIL)}, taken ${words.loadAt(HEAD)}, head chunk from $headStart; chunks " +
-            "queued ${words.loadAt(SLOT_TAIL)}, freed ${words.loadAt(SLOT_HEAD)}, open+1 ${words.loadAt(OPEN)}, gate ${words.loadAt(GATE)}"
+            "queued ${words.loadAt(SLOT_TAIL)}, freed ${words.loadAt(SLOT_HEAD)}, open+1 ${words.loadAt(OPEN)}, gate ${gate.word()}"
 
     /**
-     * Frees the chunks quiche took all of that nothing more can join, then answers the head chunk's bytes from the head.
+     * Frees the chunks quiche took all of, then answers the head chunk's bytes from the head. An open chunk the sender
+     * is inside for, or added to, stays: the sender hands the loop its feed as it leaves ([holdsEmpty]).
      * Only the open chunk ends at the tail, which may not count a new slot yet; any other ends at its own length. Native
      * code reads the answer from the chunk's memory, so an answer that would pass the chunk's end raises
      * [SendPastChunkEnd] instead.
@@ -193,7 +169,11 @@ internal abstract class SendChunks {
                 if (from + (end - sent) > bound) sendPastChunkEnd(SendPastChunkEnd(first, from, end - sent, bound, queued, sent, headStart))
                 return (end - sent).toInt()
             }
-            if (open) return 0
+            if (open &&
+                gate.retire(isStill = { words.loadAt(OPEN) == first + 1 && words.loadAt(TAIL) == sent }) == OpenChunk.Senders
+            ) {
+                return 0
+            }
             free(drop(first))
             headStart = end
             first++
@@ -211,7 +191,9 @@ internal abstract class SendChunks {
     }
 
     /** quiche took [length] bytes from the head. */
-    fun took(length: Int) = words.storeAt(HEAD, words.loadAt(HEAD) + length)
+    fun took(length: Int) {
+        words.storeAt(HEAD, words.loadAt(HEAD) + length)
+    }
 
     /** [side] leaves; the last to leave after the close returns the queue's chunks to the pool. */
     fun leaveFreeing(side: Long) =
@@ -249,25 +231,18 @@ internal abstract class SendChunks {
     private fun drop(slot: Long): PlatformBuffer = chunkAt(slot)
 
     companion object {
-        const val SENDER = 1L
-        const val LOOP = 2L
-        private const val INSIDE = SENDER or LOOP
-        private const val CLOSED = 4L
+        const val SENDER = SendGate.SENDER
+        const val LOOP = SendGate.LOOP
 
         /** The OPEN word holds the open chunk's slot plus one, so its initial zero is "none open". */
         private const val NONE_OPEN = 0L
-        private const val FREED = 8L
-
-        /** The gate word's bit for the stream's feed: handed to the loop and not yet picked up. */
-        private const val FEED = 16L
 
         private const val TAIL = 0
         private const val HEAD = 1
         private const val SLOT_TAIL = 2
         private const val SLOT_HEAD = 3
         private const val OPEN = 4
-        private const val GATE = 5
-        private const val WORDS = 6
+        private const val WORDS = SendGate.WORD + 1
     }
 }
 

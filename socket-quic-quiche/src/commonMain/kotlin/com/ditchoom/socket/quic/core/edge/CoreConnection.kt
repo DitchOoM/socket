@@ -56,7 +56,7 @@ import kotlin.time.Duration
 internal class CoreConnection(
     private val conn: Conn,
     internal val edge: EdgeState,
-    override val bufferFactory: BufferFactory,
+    val bufferFactory: BufferFactory,
     val remoteAddress: SocketAddress,
     val identity: QuicConnectionIdentity,
     internal val readPolicy: ReadPolicy,
@@ -85,6 +85,8 @@ internal class CoreConnection(
                 is HandshakeRecord.Settled -> settled.resumption
                 HandshakeRecord.Pending -> QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered)
             }
+
+    override val pool = EdgePool(bufferFactory, edge.idle)
 
     /** The deadlines of this connection's operations that park with a bound, lent from inside. */
     internal val deadlines = OpDeadlines(conn)

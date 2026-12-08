@@ -5,7 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 
 /**
  * Inside the sender's gate: copies all [length] bytes of [bytes] from their position, or none, never moving them, taken
- * whole while the queue is under [OUTBOX_CAPACITY] as a value is. They fill the open chunk and go on in one [fresh]
+ * whole while the queue has room as a value is. They fill the open chunk and go on in one [fresh]
  * chunk, or, past [OUTBOX_CAPACITY], in a chunk of their own. [finishAt] is told the count the bytes end at before any
  * of them is published, so our FIN, when asked for, goes with them.
  */
@@ -15,7 +15,7 @@ internal inline fun SendChunks.copyWhole(
     fresh: (Int) -> PlatformBuffer,
     finishAt: (Long) -> Unit,
 ): Queued {
-    if (queued() >= OUTBOX_CAPACITY) return Queued.Part
+    if (room() <= 0) return Queued.Part
     val joining = if (length > OUTBOX_CAPACITY) 0 else minOf(openRoom(), length)
     val rest = length - joining
     if (rest > 0 && slotsFree() == 0) return Queued.Part

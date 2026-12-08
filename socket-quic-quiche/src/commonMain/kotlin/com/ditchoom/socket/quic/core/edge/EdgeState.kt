@@ -119,6 +119,9 @@ internal class EdgeState(
     /** The connection's idle read buffer; freed once the connection ends. */
     val reads = IdleRead()
 
+    /** The buffers the connection keeps between its streams' takes; freed once the connection ends. */
+    val idle = IdleBuffers()
+
     /** The read buffers that kept bytes when the connection ended. */
     val kept = KeptAtEnd()
 
@@ -204,6 +207,7 @@ internal class EdgeState(
         }
         endCell.store(ended)
         reads.close()
+        idle.close()
         val inHand = handed.atEnd()
         val owing = held.owing() + inHand.streams()
         unread.value = if (owing.isEmpty()) QuicUnreadAtClose.AllRead else QuicUnreadAtClose.Unread(owing)

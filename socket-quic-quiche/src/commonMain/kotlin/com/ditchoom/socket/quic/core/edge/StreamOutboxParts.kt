@@ -4,7 +4,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NotNow
@@ -15,7 +14,6 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.stream.SendRefusal
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.udp.NativeBytes
-import com.ditchoom.socket.quic.core.udp.ReadAddress
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** Where a stream's send direction stands for its outbox. */
@@ -140,7 +138,10 @@ internal fun RoomSource.listen(room: RoomListener) =
 /** The bytes one stream queues at most: past them a send is told [NotNow.WindowFull]. */
 internal const val OUTBOX_CAPACITY = 65_536
 
-/** The smallest chunk the queue takes from the pool for copied bytes or a value: later small sends join it. */
+/** The chunk a queue with nothing queued takes for a small send: later small sends join it. */
+internal const val OUTBOX_LEAST_CHUNK = 2_048
+
+/** The chunk a busy queue takes for a small send at most: it takes as much as it has queued, up to this. */
 internal const val OUTBOX_COPY_CHUNK = 16_384
 
 /** The chunks one stream queues at most. */
@@ -157,13 +158,3 @@ internal fun checkedAddress(
     stream: QuicStreamId,
     buffer: ReadBuffer,
 ): Long = (buffer.nativeMemoryAccess ?: raise(Raised.NotNative(stream, buffer), QuicCloseCircumstance.Ended)).nativeAddress.toLong()
-
-/** A chunk the queue took from the pool has an address; memory without one goes back and raises. */
-internal fun nativeOrFreed(chunk: PlatformBuffer) =
-    when (NativeBytes.addressOf(chunk)) {
-        is ReadAddress.At -> Unit
-        is ReadAddress.NotAddressable -> {
-            chunk.freeIfNeeded()
-            raise(Raised.FactoryNotNative(chunk), QuicCloseCircumstance.Ended)
-        }
-    }

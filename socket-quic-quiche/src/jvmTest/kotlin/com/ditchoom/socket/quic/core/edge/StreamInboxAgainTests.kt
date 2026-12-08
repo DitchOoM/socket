@@ -75,7 +75,7 @@ class StreamInboxAgainTests {
     private class LoopInboxHost :
         OutboxHost,
         InboxHost {
-        override val bufferFactory: BufferFactory = BufferFactory.network()
+        override val pool = EdgePool(BufferFactory.network(), IdleBuffers())
         val loop = WorkInbox<ConnWork, ConnEnd>()
         val handed = ArrayList<ConnWork>()
 

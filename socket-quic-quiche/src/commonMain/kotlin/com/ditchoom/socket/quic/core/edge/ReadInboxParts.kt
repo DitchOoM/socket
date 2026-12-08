@@ -20,8 +20,11 @@ import kotlin.time.Duration
 internal sealed interface ReadNext {
     /** The stream's buffer, lent until the read's block returns; one per stream, made once. */
     class Lent(
-        val bytes: ReadBuffer,
-    ) : ReadNext
+        private val from: LentBytes,
+    ) : ReadNext {
+        /** The read's own, from its answer until its block returns. */
+        val bytes: ReadBuffer get() = from.lent()
+    }
 
     /** After the connection's end: bytes it held for the stream, the caller's to free once its block returns. */
     class Held(
@@ -201,15 +204,17 @@ internal fun readEndOf(why: ScopedRead.End): ReadEnd.Ended =
 
 /**
  * Inside: reads what quiche holds for [stream] into [bytes], after the bytes it keeps, until its room is full or
- * quiche has no more; the end the stream gave, [met] when it gave none.
+ * quiche has no more; the end the stream gave, [met] when it gave none. Nothing read and nothing kept holds no buffer.
  */
 internal fun StreamTable.fill(
     stream: QuicStreamId,
     bytes: LentBytes,
     met: ReadEnd,
 ): ReadEnd {
+    if (met is ReadEnd.Ended) return met
     var end = met
     var until = bytes.until
+    bytes.ready()
     while (until < bytes.room && end is ReadEnd.Open) {
         val read =
             io.recv(stream, bytes.address + until, bytes.room - until).fold(
@@ -238,5 +243,6 @@ internal fun StreamTable.fill(
         if (read == 0) break
     }
     bytes.holds(bytes.from, until)
+    bytes.restIfEmpty()
     return end
 }

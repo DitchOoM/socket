@@ -26,8 +26,8 @@ import kotlin.time.Duration
 /**
  * The suspend reads of a stream, on the receiver's mechanism: a parked read takes a receiver's place. The loop reads what
  * quiche holds into the stream's one buffer ([ReadLend]) and lends it to the read, whose block runs on it; the loop
- * reads nothing while no read is parked, so the stream's flow-control window stays shut until the next read. A read
- * allocates no buffer, and the loop allocates nothing to answer it.
+ * reads nothing while no read is parked, so the stream's flow-control window stays shut until the next read. The
+ * buffer is the connection's pool's while nothing is kept and no block has it.
  *
  * What a keeping read's block left stays in the buffer, and the loop reads after it: the next read is lent the kept
  * bytes and what arrived since as one piece, once it has as many as it needs. The stream's end is answered once
