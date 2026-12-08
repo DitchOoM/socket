@@ -20,14 +20,18 @@ suspend fun connect(
     tls: Boolean,
     tcpOptions: Options,
     timeout: Duration? = null,
-): Socket = connect(tls, tcpOptions, timeout, emptyList())
+): Socket = connect(tls, tcpOptions, timeout, emptyList()) {}
 
-/** [connect], where a TLS server's `no_application_protocol` alert fails it with [NoApplicationProtocolException] naming [offered]. */
+/**
+ * [connect], where a TLS server's `no_application_protocol` alert fails it with [NoApplicationProtocolException] naming
+ * [offered]. [onCreated] has the socket before it connects.
+ */
 internal suspend fun connect(
     tls: Boolean,
     tcpOptions: Options,
     timeout: Duration?,
     offered: List<ApplicationProtocol>,
+    onCreated: (Socket) -> Unit,
 ): Socket {
     var netSocket: Socket? = null
     var throwable: Throwable? = null
@@ -51,6 +55,8 @@ internal suspend fun connect(
                         }
                     }
                 }
+
+            onCreated(socket)
 
             // Set connection timeout if specified
             if (timeout != null) {

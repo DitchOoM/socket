@@ -36,10 +36,13 @@ import kotlin.time.TimeSource
  * Uses IoUringManager for proper completion dispatch.
  */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
-class LinuxClientSocket(
+class LinuxClientSocket internal constructor(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig,
+    private val tlsContexts: LinuxTlsContexts,
 ) : ClientToServerSocket {
+    constructor(config: TransportConfig = TransportConfig()) : this(config, LinuxTlsContexts.Process)
+
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: TlsHandshake? = null
         private set
@@ -54,7 +57,7 @@ class LinuxClientSocket(
      * hold their own, which [SocketDescriptor.close] cannot reach; [open] watches this to end them.
      */
     private val closeRequested = CompletableDeferred<Unit>()
-    private var sslCtx: CPointer<SSL_CTX>? = null
+    private var tlsSession: LinuxTlsSession? = null
     private var ssl: CPointer<SSL>? = null
     private var currentTlsConfig: TlsConfig = TlsConfig.Default
 
@@ -64,9 +67,6 @@ class LinuxClientSocket(
      * The descriptor's last-out release frees the connection only when no read or write is inside, so it never meets a call.
      */
     private val turn = Mutex()
-
-    /** The CA certificates the context trusts, as [loadTrust] found them; reported when a chain is refused. */
-    private var trustStore: TrustStoreUsed = TrustStoreUsed.NotReported
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
@@ -90,7 +90,7 @@ class LinuxClientSocket(
         try {
             descriptor.adopt(connectUnlessClosed(host, port, timeout))
             if (tlsConfig != null) {
-                descriptor.withOpen { fd -> initTls(fd, host, timeout) }
+                descriptor.withOpen { fd -> initTls(fd, host, port, timeout) }
             }
         } catch (e: Exception) {
             closeInternal()
@@ -191,24 +191,19 @@ class LinuxClientSocket(
     private suspend fun initTls(
         fd: Int,
         hostname: String,
+        port: Int,
         timeout: Duration,
     ) {
         // Initialize OpenSSL (1.1.0+ auto-initializes, but explicit init is safe)
         OPENSSL_init_ssl(0u, null)
 
-        // Create SSL context
-        val method = TLS_client_method() ?: throw SSLProtocolException("Failed to get TLS method")
-        sslCtx = SSL_CTX_new(method) ?: throw SSLProtocolException("Failed to create SSL context")
-
-        trustStore = loadTrust(sslCtx)
-
-        // Configure certificate verification based on TlsConfig
-        // Enable peer verification by default, disable only if TlsConfig specifies insecure mode
-        val verifyCertificates = currentTlsConfig.verifyCertificates && !currentTlsConfig.allowSelfSigned
-        ssl_ctx_set_verify_peer(sslCtx, if (verifyCertificates) 1 else 0)
+        val session = LinuxTlsSession(tlsContexts.of(currentTlsConfig), TlsPeer.of(hostname, port, currentTlsConfig))
+        tlsSession = session
 
         // Create SSL connection
-        ssl = SSL_new(sslCtx) ?: throw SSLProtocolException("Failed to create SSL object")
+        val ssl = SSL_new(session.context.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
+        this.ssl = ssl
+        session.resumeOn(ssl)
 
         // Set hostname for SNI
         ssl_set_hostname(ssl, hostname)
@@ -236,23 +231,9 @@ class LinuxClientSocket(
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
 
         // Perform non-blocking handshake using io_uring for polling
-        performTlsHandshake(fd, hostname, timeout)
+        performTlsHandshake(fd, hostname, session.context.trustStore, timeout)
+        session.handshakeDone(ssl)
         handshake = TlsHandshake(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
-    }
-
-    /**
-     * Loads the system's CA certificates into [context] from the first location this distribution has, and answers which
-     * it was and how many roots it holds: Debian/Ubuntu, RHEL/Fedora/CentOS, OpenSUSE, Alpine/Arch, then the TLS
-     * library's default paths.
-     */
-    private fun loadTrust(context: CPointer<SSL_CTX>?): TrustStoreUsed {
-        for (location in CA_LOCATIONS) {
-            if (SSL_CTX_load_verify_locations(context, location.file, location.directory) == 1) {
-                return TrustStoreUsed.CaFile(location.file, location.directory, ssl_ctx_root_count(context))
-            }
-        }
-        if (SSL_CTX_set_default_verify_paths(context) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(context))
-        throw SSLProtocolException("Failed to load CA certificates. Tried: ${CA_LOCATIONS.joinToString { it.file }}, and default paths")
     }
 
     /** Why X509 verification refused the chain: [code] is `SSL_get_verify_result`'s `X509_V_ERR_*`. */
@@ -326,6 +307,7 @@ class LinuxClientSocket(
     private suspend fun performTlsHandshake(
         fd: Int,
         hostname: String,
+        trustStore: TrustStoreUsed,
         timeout: Duration,
     ) {
         val mark = TimeSource.Monotonic.markNow()
@@ -798,9 +780,9 @@ class LinuxClientSocket(
             SSL_free(it)
             ssl = null
         }
-        sslCtx?.let {
-            SSL_CTX_free(it)
-            sslCtx = null
+        tlsSession?.let {
+            it.release()
+            tlsSession = null
         }
     }
 
@@ -820,20 +802,6 @@ class LinuxClientSocket(
     /** Test hook: user_data of the send parked in io_uring, or 0 once the kernel is done with every send's buffer. */
     internal fun parkedWriteUserDataForTest(): Long = descriptor.inFlight(SocketDescriptor.Lane.Write)
 }
-
-/** One CA file and the hashed directory beside it, as a distribution lays them out. */
-private class CaLocation(
-    val file: String,
-    val directory: String,
-)
-
-private val CA_LOCATIONS =
-    listOf(
-        CaLocation("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/certs"),
-        CaLocation("/etc/pki/tls/certs/ca-bundle.crt", "/etc/pki/tls/certs"),
-        CaLocation("/etc/ssl/ca-bundle.pem", "/etc/ssl/certs"),
-        CaLocation("/etc/ssl/cert.pem", "/etc/ssl/certs"),
-    )
 
 /** Room for one certificate name, as `X509_NAME_oneline` writes it. */
 private const val NAME_LENGTH = 512

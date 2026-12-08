@@ -158,7 +158,7 @@ private class OpenSslAlpnServer(
     }
 }
 
-private fun writeFile(
+internal fun writeFile(
     path: String,
     text: String,
 ) {
@@ -168,7 +168,7 @@ private fun writeFile(
 }
 
 /** [protocols] as an ALPN list (each name's octets after one length octet), after its own length in two octets. */
-private fun wireList(protocols: List<String>): CPointer<UByteVar> {
+internal fun wireList(protocols: List<String>): CPointer<UByteVar> {
     val octets = protocols.sumOf { 1 + ApplicationProtocol(it).octets }
     val wire = nativeHeap.allocArray<UByteVar>(2 + octets)
     wire[0] = (octets shr 8).toUByte()
@@ -186,7 +186,7 @@ private fun wireList(protocols: List<String>): CPointer<UByteVar> {
 }
 
 /** Picks the first of the server's protocols the client offered; none in common is the fatal alert. */
-private fun selectAlpn(
+internal fun selectAlpn(
     @Suppress("UNUSED_PARAMETER") ssl: CPointer<SSL>?,
     out: CPointer<CPointerVar<UByteVar>>?,
     outLength: CPointer<UByteVar>?,

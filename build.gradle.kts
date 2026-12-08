@@ -503,6 +503,8 @@ kotlin {
                     "NodeServerCloseEndsReadsTests",
                     // Serves TLS over a Node `tls` server and connects to it.
                     "TlsAlpnTests",
+                    "TlsReconnectTests",
+                    "NodeTlsReconnectTests",
                     // Ends one direction of loopback TCP and TLS connections and reads on.
                     "HalfCloseTests",
                     // Pumps a session over loopback TCP.
