@@ -399,7 +399,8 @@ class Http3Connection private constructor(
                 add(QpackHeaderField(":path", path))
                 addAll(headers)
             }
-        // A request the peer would refuse for its size is not sent, and no stream is opened for it.
+        // A request the peer would refuse, for what it holds or for its size, is not sent, and no stream is opened for it.
+        Http3MessageRules.checkSendable(fields, request = true)
         checkFieldSectionSendable(fields, peerFieldSectionLimit)
         val stream = link.openStream()
         writeHeadersFrame(stream, fields, end)

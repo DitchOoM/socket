@@ -162,6 +162,43 @@ sealed interface Http3Violation {
         override fun describe() = "field name \"$name\" is not lower case"
     }
 
+    /** A field name [name] that is not an HTTP token (empty, or with a character outside RFC 9110 §5.6.2's `tchar`): an intermediary cannot translate it to HTTP/1.1 (§10.3). */
+    data class InvalidFieldName(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "field name \"$name\" is not a valid HTTP field name"
+    }
+
+    /** What is wrong with a field value (RFC 9114 §10.3, RFC 9110 §5.5). */
+    enum class FieldValueFault {
+        /** A character outside `field-content`: NUL, CR, LF or another control character. */
+        ForbiddenCharacter,
+
+        /** A space or tab at the start or end of the value. */
+        EdgeWhitespace,
+    }
+
+    /** The value of field [name] holds a [fault]: sent on, it could split a request or response behind an HTTP/1.1 hop (§10.3). */
+    data class InvalidFieldValue(
+        val name: String,
+        val fault: FieldValueFault,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "value of field \"$name\" has a $fault"
+    }
+
+    /** The pseudo-header [name] is empty where §4.3.1 forbids it (`:path` of an http or https request). */
+    data class EmptyPseudoHeader(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "pseudo-header $name is empty"
+    }
+
     /** A connection-specific field [name] (§4.2: connection, keep-alive, proxy-connection, transfer-encoding, upgrade, a te other than trailers). */
     data class ConnectionSpecificField(
         val name: String,

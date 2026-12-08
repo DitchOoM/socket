@@ -681,7 +681,8 @@ class Http3ServerConnection internal constructor(
         fields: List<QpackHeaderField>,
         streamId: Http3StreamId,
     ): ReadBuffer {
-        // A section the client would refuse for its size is not sent (RFC 9114 §4.2.2).
+        // A section the client would refuse, for what it holds (§10.3) or for its size (§4.2.2), is not sent.
+        Http3MessageRules.checkSendable(fields, request = false)
         checkFieldSectionSendable(fields, clientFieldSectionLimit)
         val encoder = serverEncoder
         return if (encoder != null) {
@@ -743,11 +744,6 @@ class Http3ServerConnection internal constructor(
         spec: PushPromiseSpec,
         respond: suspend Http3ServerResponse.() -> Unit,
     ): Boolean {
-        val pushId =
-            pushIdMutex.withLock {
-                if (clientMaxPushId < 0 || nextPushId > clientMaxPushId) return false
-                nextPushId++
-            }
         val promiseFields =
             buildList {
                 add(QpackHeaderField(":method", spec.method))
@@ -755,6 +751,13 @@ class Http3ServerConnection internal constructor(
                 add(QpackHeaderField(":authority", spec.authority))
                 add(QpackHeaderField(":path", spec.path))
                 addAll(spec.promisedHeaders)
+            }
+        // A promise the client would refuse for its path or fields is not made, and takes no push id.
+        Http3MessageRules.checkSendable(promiseFields, request = true)
+        val pushId =
+            pushIdMutex.withLock {
+                if (clientMaxPushId < 0 || nextPushId > clientMaxPushId) return false
+                nextPushId++
             }
         // PUSH_PROMISE rides the request stream; its field section uses that stream's QPACK context.
         val section = encodeSection(promiseFields, requestStream.streamId.toHttp3StreamId())
