@@ -37,8 +37,10 @@ internal object Staging {
             encoder.wireSize(value, EncodeContext.Empty).fold(exact = { it }, unknown = { encoder.sizeHint(value, EncodeContext.Empty) })
         while (true) {
             val buffer = take(size)
+            val writer = GapZeroingWriter.over(buffer)
             try {
-                encoder.encode(buffer, value, EncodeContext.Empty)
+                // The pool's memory holds another value's bytes: the writer zeroes any gap the encoder leaves.
+                encoder.encode(writer, value, EncodeContext.Empty)
             } catch (overflow: BufferOverflowException) {
                 val had = buffer.capacity
                 giveBack(buffer)
@@ -48,6 +50,8 @@ internal object Staging {
             } catch (thrown: Throwable) {
                 giveBack(buffer)
                 throw thrown
+            } finally {
+                GapZeroingWriter.release(writer)
             }
             buffer.resetForRead()
             return buffer
