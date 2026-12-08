@@ -212,12 +212,18 @@ class HandlerAllocationTests {
                 recording.enable("jdk.ObjectAllocationSample").with("throttle", "off").withStackTrace()
                 recording.start()
                 val poolBefore = poolBytes()
-                val loopBefore = threads.getThreadAllocatedBytes(loop)
-                repeat(MEASURED) { oneStream() }
+                // A cost of every stream is in every round; a class the JVM loads once on the loop (about 40 kB) is in one.
+                val loopRounds =
+                    List(LOOP_ROUNDS) {
+                        val before = threads.getThreadAllocatedBytes(loop)
+                        repeat(MEASURED / LOOP_ROUNDS) { oneStream() }
+                        (threads.getThreadAllocatedBytes(loop) - before).toDouble() / (MEASURED / LOOP_ROUNDS)
+                    }
                 val perStream = (poolBytes() - poolBefore).toDouble() / MEASURED
-                val loopPerStream = (threads.getThreadAllocatedBytes(loop) - loopBefore).toDouble() / MEASURED
+                val loopPerStream = loopRounds.min()
                 recording.stop()
                 println("[handler allocation] $what: pool %.0f B/stream, loop %.0f B/stream".format(perStream, loopPerStream))
+                println("loop rounds: " + loopRounds.joinToString { "%.0f".format(it) })
                 println("pool:\n" + sites(recording) { it.startsWith(SERVER_HANDLER_THREAD) })
                 println("loop:\n" + sites(recording) { it == SERVER_LOOP_THREAD })
                 client.connection.close(QuicError.NoError)
@@ -269,6 +275,7 @@ class HandlerAllocationTests {
         val LINKAGE_PACKAGES = listOf("jdk.internal.", "java.lang.invoke.", "sun.invoke.", "java.lang.Class")
         const val WARM_UP = 2_000
         const val MEASURED = 5_000
+        const val LOOP_ROUNDS = 5
         const val POOL_GATE_CLOSES = 1_080
         const val POOL_GATE_READS = 1_530
         const val CONNECTIONS = 10_000
