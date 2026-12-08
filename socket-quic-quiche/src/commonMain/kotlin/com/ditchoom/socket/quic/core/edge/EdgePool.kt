@@ -70,6 +70,7 @@ internal class EdgePool(
                     })
                 is PoolSource.Made -> idle.take(size, from.factory)
             }
+        StreamWatching.taken(taken)
         NativeBytes.addressing(taken, at = {}, notAddressable = {
             giveBack(taken)
             raise(Raised.FactoryNotNative(taken), QuicCloseCircumstance.Ended)
@@ -85,7 +86,12 @@ internal class EdgePool(
         buffer.resetForWrite()
     }
 
-    override fun giveBack(buffer: PlatformBuffer) =
+    override fun giveBack(buffer: PlatformBuffer) {
+        StreamWatching.returned(buffer)
+        keepOrIdle(buffer)
+    }
+
+    private fun keepOrIdle(buffer: PlatformBuffer) =
         when (val to = source) {
             is PoolSource.Raw -> to.keepOrRelease(buffer, stash)
             is PoolSource.Made -> idle.keep(buffer)

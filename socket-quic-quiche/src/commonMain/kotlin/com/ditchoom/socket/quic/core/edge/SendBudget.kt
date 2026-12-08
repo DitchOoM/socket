@@ -189,8 +189,8 @@ internal const val SEND_MOST = 16 * OUTBOX_CAPACITY
 internal const val SEND_TOTAL = 256L * 1024 * 1024
 
 /**
- * What every stream may queue whatever the others have, one copy chunk ([OUTBOX_COPY_CHUNK]): past the limit a stream is
- * refilled in pieces of at least half of it, so a thousand streams that share a small limit are woken for 8 KiB and
- * more, not for the 2 KiB a smaller reserve would give.
+ * What every stream may queue whatever the others have, half of [OUTBOX_CAPACITY]: past the limit a stream is refilled in
+ * pieces of at least half of it, so many streams that share a small limit are woken for 16 KiB and more, not for the 2
+ * KiB a small reserve gives. 64 streams of bulk sends park 3764 times for 64 MiB at 16 KiB and 2146 at 32 KiB.
  */
-internal const val SEND_RESERVE = 16 * 1024
+internal const val SEND_RESERVE = 32 * 1024

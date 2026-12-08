@@ -211,6 +211,7 @@ private suspend fun SendOutbox.parkFor(wants: OutboxWants): StreamRoom {
         return suspendCancellableCoroutine { caller ->
             val waiting = OutboxSender.Waiting(caller, wants)
             mine = waiting
+            StreamWatching.parked()
             gate.park(waiting)
             // The loop may have made room between the first look and the park: look again, and take the wake back if so.
             when (val now = ready(wants)) {

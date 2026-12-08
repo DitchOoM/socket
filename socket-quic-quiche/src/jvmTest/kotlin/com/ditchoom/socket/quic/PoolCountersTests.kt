@@ -9,6 +9,8 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.core.edge.StreamWatch
+import com.ditchoom.socket.quic.core.edge.StreamWatching
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -24,6 +26,39 @@ import kotlin.time.Duration.Companion.seconds
  * takes it served from its idle buffers (hits), how many allocated new native memory (misses), and the most it held idle.
  * Printed, not gated: counters, not timing.
  */
+
+/** Counts, by capacity, the buffers out at once and the most that were, and the sends that parked for room. */
+private class Counting {
+    val watch = StreamWatch(::taken, ::returned, ::parked)
+
+    private val out = java.util.TreeMap<Int, Int>()
+    val peak = java.util.TreeMap<Int, Int>()
+    private val total = java.util.TreeMap<Int, Int>()
+    var parks = 0L
+        private set
+
+    @Synchronized
+    fun taken(capacity: Int) {
+        val now = out.merge(capacity, 1, Int::plus)!!
+        if (now > (peak[capacity] ?: 0)) peak[capacity] = now
+        val all = out.values.sum()
+        if (all > (total[0] ?: 0)) total[0] = all
+    }
+
+    @Synchronized
+    fun returned(capacity: Int) {
+        out.merge(capacity, -1, Int::plus)
+    }
+
+    @Synchronized
+    fun parked() {
+        parks++
+    }
+
+    @Synchronized
+    fun peakAll() = total[0] ?: 0
+}
+
 class PoolCountersTests {
     private val read = ReadPolicy.Bounded(1.minutes)
     private val write = WritePolicy.Bounded(1.minutes)
@@ -103,6 +138,8 @@ class PoolCountersTests {
     ) = recordedBlocking(Dispatchers.Default) {
         skipOnMissingNativeLib(PoolCountersTests::class) {
             val pool = BufferFactory.network() as BufferPool
+            val counting = Counting()
+            StreamWatching.install(counting.watch)
             val before = pool.stats()
             var warm = before
             serveQuic(
@@ -118,7 +155,11 @@ class PoolCountersTests {
                     coroutineContext[kotlinx.coroutines.Job]!!.children.forEach { it.cancel() }
                 }
             }
+            StreamWatching.install(StreamWatch.Off)
             val after = pool.stats()
+            println(
+                "[pool counters] $name: most buffers out at once ${counting.peakAll()}, by capacity ${counting.peak}; sends parked for room ${counting.parks}",
+            )
             println(
                 "[pool counters] $name: hits ${after.poolHits - before.poolHits}, misses ${after.poolMisses - before.poolMisses}, " +
                     "idle now ${after.currentPoolSize}, peak idle ${after.peakPoolSize}; after the warm-up: " +
