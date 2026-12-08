@@ -11,6 +11,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
@@ -32,7 +33,7 @@ import kotlin.time.TimeSource
  * io_uring provides async I/O on Linux 5.1+.
  * Uses IoUringManager for proper completion dispatch.
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
 class LinuxClientSocket(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig = TransportConfig(),
@@ -393,7 +394,16 @@ class LinuxClientSocket(
         }
     }
 
-    override suspend fun read(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    @InternalSocketApi
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+
+    @InternalSocketApi
+    override val scopedSends = ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, scopedReads)
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 
@@ -819,6 +829,7 @@ class LinuxClientSocket(
     }
 
     override suspend fun close() {
+        scopedReads.close()
         closeInternal()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }

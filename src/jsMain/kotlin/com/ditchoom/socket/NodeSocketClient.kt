@@ -6,6 +6,8 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import com.ditchoom.socket.io.PackingWriter
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -86,6 +88,7 @@ private fun String.substringFrom(marker: String): String {
     return if (idx >= 0) substring(idx) else this
 }
 
+@OptIn(InternalSocketApi::class)
 open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig(),
@@ -120,7 +123,16 @@ open class NodeSocket(
 
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
-    override suspend fun read(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    @InternalSocketApi
+    override val scopedReads = ScopedReads(OwnedChunks(::readOwned))
+
+    @InternalSocketApi
+    override val scopedSends = ScopedSends(OrderedWrites(::write), scopedReads)
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
+
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(timeout: Duration): ReadBuffer {
         val socket =
@@ -243,6 +255,7 @@ open class NodeSocket(
     }
 
     override suspend fun close() {
+        scopedReads.close()
         val socket = netSocket ?: return
         cleanSocket(socket)
         packer?.close(SocketClosedException.General("Socket is closed"))

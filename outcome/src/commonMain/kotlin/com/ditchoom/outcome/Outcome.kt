@@ -1,7 +1,11 @@
 @file:MustUseReturnValues
+@file:OptIn(ExperimentalContracts::class)
 
 package com.ditchoom.outcome
 
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
 import kotlin.jvm.JvmInline
 
 /**
@@ -27,8 +31,12 @@ public value class Outcome<out R>
         public inline fun <T> fold(
             ok: (R) -> T,
             no: (Failure) -> T,
-        ): T =
-            when (val now = held) {
+        ): T {
+            contract {
+                callsInPlace(ok, InvocationKind.AT_MOST_ONCE)
+                callsInPlace(no, InvocationKind.AT_MOST_ONCE)
+            }
+            return when (val now = held) {
                 is Kept -> {
                     @Suppress("UNCHECKED_CAST")
                     ok(now.value as R)
@@ -44,6 +52,7 @@ public value class Outcome<out R>
                     ok(now as R)
                 }
             }
+        }
 
         override fun toString(): String =
             when (val now = held) {
@@ -71,7 +80,15 @@ public value class Outcome<out R>
     }
 
 /** The value, or what [onFailure] makes of why there is none; [onFailure] may leave instead. */
-public inline fun <R, T : R> Outcome<T>.getOrElse(onFailure: (Failure) -> R): R = fold({ it }, onFailure)
+@Suppress("WRONG_INVOCATION_KIND") // the compiler does not read fold's own contract here
+public inline fun <R, T : R> Outcome<T>.getOrElse(onFailure: (Failure) -> R): R {
+    contract { callsInPlace(onFailure, InvocationKind.AT_MOST_ONCE) }
+    return fold({ it }, onFailure)
+}
 
 /** The value, or [onFailure] runs and must leave (`return`, `throw`, `continue`). */
-public inline fun <R> Outcome<R>.orReturn(onFailure: (Failure) -> Nothing): R = fold({ it }, onFailure)
+@Suppress("WRONG_INVOCATION_KIND") // the compiler does not read fold's own contract here
+public inline fun <R> Outcome<R>.orReturn(onFailure: (Failure) -> Nothing): R {
+    contract { callsInPlace(onFailure, InvocationKind.AT_MOST_ONCE) }
+    return fold({ it }, onFailure)
+}
