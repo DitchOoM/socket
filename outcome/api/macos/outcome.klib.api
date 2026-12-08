@@ -426,6 +426,8 @@ final value class com.ditchoom.outcome/LossKind { // com.ditchoom.outcome/LossKi
             final fun <get-IdleTimeout>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.IdleTimeout.<get-IdleTimeout>|<get-IdleTimeout>(){}[0]
         final val KeepAliveUnanswered // com.ditchoom.outcome/LossKind.Companion.KeepAliveUnanswered|{}KeepAliveUnanswered[0]
             final fun <get-KeepAliveUnanswered>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.KeepAliveUnanswered.<get-KeepAliveUnanswered>|<get-KeepAliveUnanswered>(){}[0]
+        final val MessageBoundary // com.ditchoom.outcome/LossKind.Companion.MessageBoundary|{}MessageBoundary[0]
+            final fun <get-MessageBoundary>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.MessageBoundary.<get-MessageBoundary>|<get-MessageBoundary>(){}[0]
         final val NetworkGone // com.ditchoom.outcome/LossKind.Companion.NetworkGone|{}NetworkGone[0]
             final fun <get-NetworkGone>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.NetworkGone.<get-NetworkGone>|<get-NetworkGone>(){}[0]
         final val Other // com.ditchoom.outcome/LossKind.Companion.Other|{}Other[0]
