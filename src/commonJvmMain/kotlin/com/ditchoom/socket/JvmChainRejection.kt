@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import java.io.File
 import java.net.Socket
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.cert.CertPathBuilderException
 import java.security.cert.CertPathValidatorException
@@ -10,53 +11,43 @@ import java.security.cert.CertificateExpiredException
 import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLEngine
-import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509ExtendedTrustManager
 import javax.security.auth.x500.X500Principal
 
 /**
- * The platform's own trust manager, remembering the chain the server presented: JSSE throws the verdict but not the
- * chain, and a refused handshake has no session to read it from. Every check is the delegate's, hostname checks
- * included.
+ * The platform's own trust manager, reporting the chain it refused: JSSE throws the verdict but not the chain, and a
+ * refused handshake has no session to read it from. The refusal itself carries it ([RefusedChain]), because the manager
+ * is every connection's. Every check is the delegate's, hostname checks included.
  */
-internal class RecordingTrustManager private constructor(
+internal class ChainReportingTrustManager(
     private val delegate: X509ExtendedTrustManager,
 ) : X509ExtendedTrustManager() {
-    @Volatile
-    var presented: PresentedChain = PresentedChain.NotReported
-        private set
-
-    private fun record(chain: Array<out X509Certificate>?) {
-        if (chain == null) return
-        presented =
-            PresentedChain.Certificates(chain.map { PresentedCertificate(it.subjectX500Principal.name(), it.issuerX500Principal.name()) })
+    private inline fun reporting(
+        chain: Array<out X509Certificate>?,
+        check: () -> Unit,
+    ) = try {
+        check()
+    } catch (e: GeneralSecurityException) {
+        if (chain != null) e.addSuppressed(RefusedChain(chain))
+        throw e
     }
 
     override fun checkServerTrusted(
         chain: Array<out X509Certificate>?,
         authType: String?,
         socket: Socket?,
-    ) {
-        record(chain)
-        delegate.checkServerTrusted(chain, authType, socket)
-    }
+    ) = reporting(chain) { delegate.checkServerTrusted(chain, authType, socket) }
 
     override fun checkServerTrusted(
         chain: Array<out X509Certificate>?,
         authType: String?,
         engine: SSLEngine?,
-    ) {
-        record(chain)
-        delegate.checkServerTrusted(chain, authType, engine)
-    }
+    ) = reporting(chain) { delegate.checkServerTrusted(chain, authType, engine) }
 
     override fun checkServerTrusted(
         chain: Array<out X509Certificate>?,
         authType: String?,
-    ) {
-        record(chain)
-        delegate.checkServerTrusted(chain, authType)
-    }
+    ) = reporting(chain) { delegate.checkServerTrusted(chain, authType) }
 
     override fun checkClientTrusted(
         chain: Array<out X509Certificate>?,
@@ -76,16 +67,14 @@ internal class RecordingTrustManager private constructor(
     ) = delegate.checkClientTrusted(chain, authType)
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
+}
 
-    companion object {
-        /** The default trust manager wrapped, or null when the platform's is not an [X509ExtendedTrustManager] (then JSSE keeps its own). */
-        fun systemDefault(): RecordingTrustManager? {
-            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            factory.init(null as KeyStore?)
-            val extended = factory.trustManagers.firstOrNull { it is X509ExtendedTrustManager } as X509ExtendedTrustManager?
-            return extended?.let(::RecordingTrustManager)
-        }
-    }
+/** The chain a trust manager refused, suppressed in its refusal. */
+private class RefusedChain(
+    val chain: Array<out X509Certificate>,
+) : Exception("the refused chain", null, false, false) {
+    fun presented() =
+        PresentedChain.Certificates(chain.map { PresentedCertificate(it.subjectX500Principal.name(), it.issuerX500Principal.name()) })
 }
 
 private fun X500Principal.name(): String = getName(X500Principal.RFC2253)
@@ -95,10 +84,12 @@ internal object JvmChainRejection {
     fun of(
         failure: Throwable,
         serverName: String,
-        presented: PresentedChain,
     ): ServerCertificateRejection.ChainNotVerified? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES).toList()
         if (causes.none { it is CertPathValidatorException || it is CertPathBuilderException || it is CertificateException }) return null
+        val presented =
+            causes.firstNotNullOfOrNull { it.suppressed.firstNotNullOfOrNull { refused -> (refused as? RefusedChain)?.presented() } }
+                ?: PresentedChain.NotReported
         return ServerCertificateRejection.ChainNotVerified(serverName, verdictOf(causes), trustStore(), presented)
     }
 

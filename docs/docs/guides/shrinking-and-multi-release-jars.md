@@ -52,11 +52,16 @@ quiche over JNI. The fix below works for R8 too; with it the shrunk app runs qui
 Up to 5.0.0-alpha05 a QUIC app shrunk by R8 in class-file mode dies at its first connection with
 `NoClassDefFoundError: com/ditchoom/socket/InternetAccess`. R8 removes an interface that only a string
 concatenation's `invokedynamic` still names. Later versions compile their string templates without `invokedynamic`.
-On those older versions, keep the interfaces:
+On those older versions, keep the types a QUIC connection needs (about 1 KB):
 
 ```proguard
--keep interface com.ditchoom.**
+-keep class com.ditchoom.socket.InternetAccess
+-keep class com.ditchoom.socket.transport.NetworkKind
+-keep class com.ditchoom.socket.quic.ReplySource
 ```
+
+If your app reaches another one, add the class its `NoClassDefFoundError` names. Don't keep all of `com.ditchoom`: that
+adds about 590 KB.
 
 and, if you flatten the jars, the one method that they look up by name:
 

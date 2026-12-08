@@ -28,6 +28,26 @@ Jar sizes, not speed. A JVM app's download for QUIC was `socket-quic-jvm` with a
 
 macos-arm64 built from this tree; the other hosts' libraries are alpha05's.
 
+## 2026-12-08: a TLS reconnect on Android and the JVM resumes its session
+
+Every TCP TLS connect made its own `SSLContext`, and JSSE and Conscrypt keep a client's sessions in the context, so no connect ever
+resumed. Connections that trust the same now share one. By the server's own log, reconnects resumed went from 0 of 10 to 10 of 10 over
+HTTP/1.1 and HTTP/2; HTTP/3, which has its own ticket store, resumed 10 of 10 before and after.
+
+| A connect and its first 1 KiB, p50 / CPU per connect | Before | After |
+|---|---|---|
+| HTTP/2, reconnect (5 rounds) | 12.1 ms [11.2-13.2] / 10.2 ms [9.3-11.6] | **10.0 ms [9.0-10.9] / 8.0 ms [7.1-8.5]** (-17% / -21%, clear) |
+| HTTP/1.1, reconnect (2 rounds) | 10.9 ms [10.7-11.0] / 8.6 ms [8.4-8.8] | **8.6 ms [8.3-8.9] / 7.1 ms [7.0-7.2]** (-21% / -18%, clear) |
+| HTTP/2, first connect (5 rounds) | 12.0 ms / 9.6 ms | 12.1 ms / 9.7 ms (noise) |
+| HTTP/3, reconnect (2 rounds) | 13.9 ms / 12.8 ms | 13.7 ms / 12.8 ms (noise) |
+
+Beside them, reconnecting over HTTP/2: OkHttp 10.5 ms / 8.4 ms, Cronet 11.3 ms / 5.2 ms. HTTP/3 gains nothing from resuming here: full
+handshakes to the same port are 13.3-14.6 ms. A resumed TLS 1.3 handshake without 0-RTT takes as many round trips as a full one, so it
+saves the certificate's work only.
+
+Rig: realme RMX3933, Android 16, release build, Caddy on the same phone, 20 connects a run, first connects and reconnects in processes of
+their own, rounds interleaved; base 949c4a3bd, new = base plus the change. Not measured: the JVM's speed, and a network.
+
 ## 2026-12-08: a stream per request, the read that kept nothing no longer wakes the loop
 
 Base v5.0.0-alpha05 and 066b676bc, new = 066b676bc plus the fix. A Linux machine, JDK 25 (FFM both ends), loopback, client and peer in separate processes, 2 to 3 interleaved rounds of 4 windows; the build before the unified QUIC verbs (9f216cb3b) measured beside them.
