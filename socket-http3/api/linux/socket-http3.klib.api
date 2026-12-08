@@ -27,6 +27,7 @@ final enum class com.ditchoom.socket.http3.codec/Http3FrameContext : kotlin/Enum
     enum entry BEFORE_REQUEST_HEADERS // com.ditchoom.socket.http3.codec/Http3FrameContext.BEFORE_REQUEST_HEADERS|null[0]
     enum entry BEFORE_RESPONSE_HEADERS // com.ditchoom.socket.http3.codec/Http3FrameContext.BEFORE_RESPONSE_HEADERS|null[0]
     enum entry CONTROL_STREAM // com.ditchoom.socket.http3.codec/Http3FrameContext.CONTROL_STREAM|null[0]
+    enum entry MESSAGE_STREAM // com.ditchoom.socket.http3.codec/Http3FrameContext.MESSAGE_STREAM|null[0]
     enum entry PUSH_STREAM // com.ditchoom.socket.http3.codec/Http3FrameContext.PUSH_STREAM|null[0]
     enum entry REQUEST_BODY // com.ditchoom.socket.http3.codec/Http3FrameContext.REQUEST_BODY|null[0]
     enum entry REQUEST_HEAD // com.ditchoom.socket.http3.codec/Http3FrameContext.REQUEST_HEAD|null[0]
@@ -278,6 +279,33 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
 
     abstract fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.describe|describe(){}[0]
 
+    final enum class FieldValueFault : kotlin/Enum<com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault> { // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault|null[0]
+        enum entry EdgeWhitespace // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault.EdgeWhitespace|null[0]
+        enum entry ForbiddenCharacter // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault.ForbiddenCharacter|null[0]
+
+        final val entries // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault> // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault> // com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault.values|values#static(){}[0]
+    }
+
+    final class CancelPushNotPromised : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.<init>|<init>(kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val pushId // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.pushId|{}pushId[0]
+            final fun <get-pushId>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.pushId.<get-pushId>|<get-pushId>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.copy|copy(kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.CancelPushNotPromised.toString|toString(){}[0]
+    }
+
     final class ClosedCriticalStream : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.ClosedCriticalStream|null[0]
         constructor <init>(com.ditchoom.socket.http3.codec/CriticalStreamType) // com.ditchoom.socket.http3.codec/Http3Violation.ClosedCriticalStream.<init>|<init>(com.ditchoom.socket.http3.codec.CriticalStreamType){}[0]
 
@@ -393,6 +421,22 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.DuplicateSetting.toString|toString(){}[0]
     }
 
+    final class EmptyPseudoHeader : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.<init>|<init>(kotlin.String){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val name // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.copy|copy(kotlin.String){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.EmptyPseudoHeader.toString|toString(){}[0]
+    }
+
     final class FieldNameNotLowercase : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.FieldNameNotLowercase|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/Http3Violation.FieldNameNotLowercase.<init>|<init>(kotlin.String){}[0]
 
@@ -495,6 +539,25 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.FrameTruncatedAtEnd.toString|toString(){}[0]
     }
 
+    final class GoawayIncreased : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val previous // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.previous|{}previous[0]
+            final fun <get-previous>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.previous.<get-previous>|<get-previous>(){}[0]
+        final val requested // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.requested|{}requested[0]
+            final fun <get-requested>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.requested.<get-requested>|<get-requested>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.GoawayIncreased.toString|toString(){}[0]
+    }
+
     final class InvalidContentLength : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.InvalidContentLength|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/Http3Violation.InvalidContentLength.<init>|<init>(kotlin.String){}[0]
 
@@ -509,6 +572,41 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.InvalidContentLength.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.InvalidContentLength.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidContentLength.toString|toString(){}[0]
+    }
+
+    final class InvalidFieldName : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.<init>|<init>(kotlin.String){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val name // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.copy|copy(kotlin.String){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldName.toString|toString(){}[0]
+    }
+
+    final class InvalidFieldValue : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue|null[0]
+        constructor <init>(kotlin/String, com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault) // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.<init>|<init>(kotlin.String;com.ditchoom.socket.http3.codec.Http3Violation.FieldValueFault){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val fault // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.fault|{}fault[0]
+            final fun <get-fault>(): com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.fault.<get-fault>|<get-fault>(){}[0]
+        final val name // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.name.<get-name>|<get-name>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., com.ditchoom.socket.http3.codec/Http3Violation.FieldValueFault = ...): com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.copy|copy(kotlin.String;com.ditchoom.socket.http3.codec.Http3Violation.FieldValueFault){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.InvalidFieldValue.toString|toString(){}[0]
     }
 
     final class MalformedFrame : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.MalformedFrame|null[0]
@@ -544,6 +642,25 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.MalformedQpackInstruction.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.MalformedQpackInstruction.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.MalformedQpackInstruction.toString|toString(){}[0]
+    }
+
+    final class MaxPushIdDecreased : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased|null[0]
+        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val previous // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.previous|{}previous[0]
+            final fun <get-previous>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.previous.<get-previous>|<get-previous>(){}[0]
+        final val requested // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.requested|{}requested[0]
+            final fun <get-requested>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.requested.<get-requested>|<get-requested>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.component2|component2(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.copy|copy(kotlin.Long;kotlin.Long){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.MaxPushIdDecreased.toString|toString(){}[0]
     }
 
     final class MissingPseudoHeader : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.MissingPseudoHeader|null[0]
@@ -1089,6 +1206,16 @@ sealed interface com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.PushPromiseOnControlStream.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.PushPromiseOnControlStream.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.PushPromiseOnControlStream.toString|toString(){}[0]
+    }
+
+    final object PushStreamFromClient : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient|null[0]
+        final val errorCode // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun describe(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket.http3.codec/Http3Violation.PushStreamFromClient.toString|toString(){}[0]
     }
 
     final object SecondSettingsFrame : com.ditchoom.socket.http3.codec/Http3Violation { // com.ditchoom.socket.http3.codec/Http3Violation.SecondSettingsFrame|null[0]
