@@ -13,7 +13,9 @@ import com.ditchoom.socket.io.openLeaseCount
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
+import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.network
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -62,13 +64,13 @@ internal class OpenLiveFactory : BufferFactory {
             when (size) {
                 LentBytes.ROOM -> OpenBufferKind.Read
                 OUTBOX_COPY_CHUNK -> OpenBufferKind.Chunk
-                else -> OpenBufferKind.Other
+                else -> if (DatagramClass.entries.any { it.bytes == size }) OpenBufferKind.Datagram else OpenBufferKind.Other
             }
     }
 }
 
 /** What a buffer of a [OpenLiveFactory] is for, told by its size. */
-internal enum class OpenBufferKind { Read, Chunk, Other }
+internal enum class OpenBufferKind { Read, Chunk, Datagram, Other }
 
 /** A buffer that reports its first free to [onFree] and hands its memory address on, so quiche can use it in place. */
 private class OpenKindCountedBuffer(
@@ -99,6 +101,11 @@ internal class OpenHeld(
     val handed: Int,
     val reads: Int,
     val chunks: Int,
+    /**
+     * Buffers of a datagram's size: the loop's own, with a slot more each time every earlier one held a datagram that came while
+     * a caller was inside, which the loop keeps ([LoopMemory.COPY_CAP] at most). A slow host makes hundreds.
+     */
+    val datagrams: Int,
     val other: Int,
     /** The plain-form streams the public connection lists, or -1 for an end that has none. */
     val plain: Int,
@@ -106,7 +113,8 @@ internal class OpenHeld(
     val entries: List<String>,
 ) {
     override fun toString(): String =
-        "streams=$streams parked=$parked handed=$handed readBuffers=$reads sendChunks=$chunks otherBuffers=$other plain=$plain" +
+        "streams=$streams parked=$parked handed=$handed readBuffers=$reads sendChunks=$chunks " +
+            "datagramBuffers=$datagrams otherBuffers=$other plain=$plain" +
             if (entries.isEmpty()) "" else "\n      " + entries.joinToString("\n      ")
 }
 
@@ -146,6 +154,7 @@ private class OpenHeldProbe(
                 handed = core.edge.handed.held(),
                 reads = factory.live(OpenBufferKind.Read),
                 chunks = factory.live(OpenBufferKind.Chunk),
+                datagrams = factory.live(OpenBufferKind.Datagram),
                 other = factory.live(OpenBufferKind.Other),
                 plain = plain,
                 entries = entries,

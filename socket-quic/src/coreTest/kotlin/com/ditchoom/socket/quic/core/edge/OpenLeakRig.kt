@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.quic.core.conn.LoopMemory
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -213,6 +214,7 @@ internal fun OpenHeld.within(
         handed <= base.handed + level.handed &&
         reads <= base.reads + level.reads &&
         chunks <= base.chunks + level.chunks &&
+        datagrams <= base.datagrams + LoopMemory.COPY_CAP &&
         other <= base.other + level.other &&
         (plain < 0 || plain <= base.plain + level.plain)
 
