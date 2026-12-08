@@ -2,6 +2,9 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.socket.quic.trust.PeerCertificate
+import com.ditchoom.socket.quic.trust.PeerCertificateException
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 
 /**
  * The platform half of [PeerCertificate] generation, supplied by a QUIC stack through

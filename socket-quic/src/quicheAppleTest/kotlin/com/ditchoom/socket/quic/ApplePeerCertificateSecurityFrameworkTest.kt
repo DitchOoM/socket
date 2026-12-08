@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert

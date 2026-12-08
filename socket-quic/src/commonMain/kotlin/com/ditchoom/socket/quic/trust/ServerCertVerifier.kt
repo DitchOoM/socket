@@ -1,9 +1,10 @@
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.quic.trust
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.ServerCertificateRejectedException
+import com.ditchoom.socket.quic.QuicOptions
 import kotlin.time.Instant
 
 /**

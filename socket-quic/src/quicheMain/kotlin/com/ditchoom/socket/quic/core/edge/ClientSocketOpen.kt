@@ -9,7 +9,6 @@ import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.RouteSource
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.FlightSize
@@ -18,6 +17,7 @@ import com.ditchoom.socket.quic.core.loop.RunningLoop
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.SocketPeer
 import com.ditchoom.socket.quic.toPathKey
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration

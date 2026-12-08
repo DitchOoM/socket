@@ -16,7 +16,6 @@ import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
@@ -87,6 +86,7 @@ import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.core.udp.nativeBytes
 import com.ditchoom.socket.quic.core.udp.toPathKey
 import com.ditchoom.socket.quic.encodeAlpnList
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.testScid
 import com.ditchoom.socket.quic.toNativeSockAddr
 import kotlinx.coroutines.CoroutineScope

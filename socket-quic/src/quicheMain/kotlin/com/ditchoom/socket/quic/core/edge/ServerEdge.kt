@@ -12,7 +12,6 @@ import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.core.demux.AcceptedPeer
 import com.ditchoom.socket.quic.core.demux.ConnBuild
@@ -22,6 +21,7 @@ import com.ditchoom.socket.quic.core.demux.ServerHooks
 import com.ditchoom.socket.quic.core.observe.ServerCounts
 import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.keyLogDirectory
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.toSocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

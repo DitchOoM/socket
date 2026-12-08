@@ -6,12 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CertificateHashPinningFailure
-import com.ditchoom.socket.quic.CertificateHash
 import com.ditchoom.socket.quic.CertificateHashVerification
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.PeerCertificate
-import com.ditchoom.socket.quic.PeerCertificateSupport
-import com.ditchoom.socket.quic.PeerCertificateValidity
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -23,6 +19,10 @@ import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.peerCertificates
 import com.ditchoom.socket.quic.quicError
 import com.ditchoom.socket.quic.serverCertificateConstraintSupport
+import com.ditchoom.socket.quic.trust.CertificateHash
+import com.ditchoom.socket.quic.trust.PeerCertificate
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
+import com.ditchoom.socket.quic.trust.PeerCertificateValidity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test

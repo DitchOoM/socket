@@ -8,6 +8,9 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.SystemTrustFailure
+import com.ditchoom.socket.quic.trust.PeerCertificateChain
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Instant

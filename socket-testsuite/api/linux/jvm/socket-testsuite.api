@@ -274,7 +274,7 @@ public abstract class com/ditchoom/socket/testsuite/quic/QuicCertificateHashPinn
 	public final fun acceptsGeneratedPeerCertificate ()V
 	public final fun acceptsMatchingLeafHash ()V
 	protected fun enforcesW3cConstraints ()Z
-	public abstract fun fixtureLeafHash (Ljava/lang/String;)Lcom/ditchoom/socket/quic/CertificateHash;
+	public abstract fun fixtureLeafHash (Ljava/lang/String;)Lcom/ditchoom/socket/quic/trust/CertificateHash;
 	public abstract fun fixtureTlsConfig (Ljava/lang/String;)Lcom/ditchoom/socket/quic/QuicTlsConfig;
 	public final fun rejectsExpiredGeneratedPeerCertificate ()V
 	public final fun rejectsExpiredLeaf ()V

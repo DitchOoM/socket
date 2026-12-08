@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.ServerCertificateRejection
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 
 /** Why a client refused its server's certificate once the handshake completed. */
 sealed interface ServerCertificateRefusal {

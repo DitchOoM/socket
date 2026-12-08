@@ -1,5 +1,7 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.quic.tuning.CongestionControl
+
 /** Maps the public sealed [CongestionControl] to quiche's C enum value (quiche backend only). */
 internal val CongestionControl.quicheValue: Int
     get() =

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -26,6 +25,7 @@ import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.quic.trySend
+import com.ditchoom.socket.quic.tuning.FlowControl
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel

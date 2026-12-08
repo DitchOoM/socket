@@ -6,6 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toHexString
+import com.ditchoom.socket.quic.trust.PeerCertificate
+import com.ditchoom.socket.quic.trust.PeerCertificateException
+import com.ditchoom.socket.quic.trust.PeerCertificateFailure
+import com.ditchoom.socket.quic.trust.PeerCertificateValidity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

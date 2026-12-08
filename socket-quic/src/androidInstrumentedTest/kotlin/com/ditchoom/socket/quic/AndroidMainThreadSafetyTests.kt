@@ -33,6 +33,7 @@ import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.http3.codec.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope

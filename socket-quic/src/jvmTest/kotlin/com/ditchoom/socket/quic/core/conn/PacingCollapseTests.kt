@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.loop.NextDue
-import com.ditchoom.socket.quic.CongestionControl
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuichePairByHand
@@ -19,6 +18,7 @@ import com.ditchoom.socket.quic.core.time.WakeState
 import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.jvmMigrationSimEnv
 import com.ditchoom.socket.quic.migrationSimOptions
+import com.ditchoom.socket.quic.tuning.CongestionControl
 import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import kotlin.test.Test

@@ -1,14 +1,14 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.HandshakeBudget
-import com.ditchoom.socket.quic.PeerCertificateChain
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ServerCertVerdict
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.quic.replay.conditions.ReplayClient
+import com.ditchoom.socket.quic.trust.PeerCertificateChain
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds

@@ -4,12 +4,12 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionKey
-import com.ditchoom.socket.quic.QuicSessionMemory
-import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.StreamOpenPolicy
+import com.ditchoom.socket.quic.session.QuicSessionKey
+import com.ditchoom.socket.quic.session.QuicSessionMemory
+import com.ditchoom.socket.quic.session.QuicSessionStore
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

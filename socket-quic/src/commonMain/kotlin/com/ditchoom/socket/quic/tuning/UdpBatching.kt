@@ -1,4 +1,4 @@
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.quic.tuning
 
 /**
  * How many datagrams one system call of the run-to-completion core may carry. Each socket probes what its kernel

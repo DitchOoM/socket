@@ -1,10 +1,10 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.PeerCertificateChain
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.Tracing
+import com.ditchoom.socket.quic.trust.PeerCertificateChain
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.trace.TraceEvent
 import kotlinx.coroutines.CoroutineDispatcher

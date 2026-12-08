@@ -18,11 +18,11 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.ServerCertVerdict
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.forEach
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull

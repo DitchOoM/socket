@@ -12,13 +12,7 @@ import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
-import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicSendStream
-import com.ditchoom.socket.quic.QuicSessionCache
-import com.ditchoom.socket.quic.QuicSessionKey
-import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.quic.QuicSessionTicket
-import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.ScopedRead
@@ -28,6 +22,12 @@ import com.ditchoom.socket.quic.fold
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.send
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionCache
+import com.ditchoom.socket.quic.session.QuicSessionKey
+import com.ditchoom.socket.quic.session.QuicSessionStore
+import com.ditchoom.socket.quic.session.QuicSessionTicket
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException

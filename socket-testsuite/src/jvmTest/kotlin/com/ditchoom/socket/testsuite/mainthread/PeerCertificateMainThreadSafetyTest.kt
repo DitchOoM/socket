@@ -1,11 +1,11 @@
 package com.ditchoom.socket.testsuite.mainthread
 
-import com.ditchoom.socket.quic.PeerCertificateSupport
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.peerCertificates
 import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import com.ditchoom.socket.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.socket.testsuite.mainthread.QuicFixtures.serveEcho
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The WebTransport peer role from the main-like thread: bind a QUIC server that presents a generated
- * certificate, through the PEM files [com.ditchoom.socket.quic.PeerCertificate.withPemFiles] writes for the TLS stack.
+ * certificate, through the PEM files [com.ditchoom.socket.quic.trust.PeerCertificate.withPemFiles] writes for the TLS stack.
  *
  * The certificate is minted on the main-like thread too: [PeerCertificateSupport.Available.mint] moves
  * its key generation (which reads the OS entropy device) to an IO dispatcher itself.

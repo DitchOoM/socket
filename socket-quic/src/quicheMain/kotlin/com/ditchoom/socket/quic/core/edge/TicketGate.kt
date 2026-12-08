@@ -2,9 +2,9 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.core.conn.ChainSource
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.session.QuicSessionTicket
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

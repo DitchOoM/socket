@@ -5,8 +5,8 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SocketRefusal
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

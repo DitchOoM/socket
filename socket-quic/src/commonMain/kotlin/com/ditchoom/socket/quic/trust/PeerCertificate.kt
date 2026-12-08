@@ -1,12 +1,22 @@
 @file:OptIn(kotlin.time.ExperimentalTime::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.quic.trust
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.crypto.secure
+import com.ditchoom.socket.quic.Der
+import com.ditchoom.socket.quic.KeyMaterialPart
+import com.ditchoom.socket.quic.MAX_PINNED_CERTIFICATE_VALIDITY
+import com.ditchoom.socket.quic.P256KeyPair
+import com.ditchoom.socket.quic.P256_MAX_SIGNATURE_BYTES
+import com.ditchoom.socket.quic.PeerCertificateBackend
+import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.buildOffTheCallersThread
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.pem
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Clock
 import kotlin.time.Duration

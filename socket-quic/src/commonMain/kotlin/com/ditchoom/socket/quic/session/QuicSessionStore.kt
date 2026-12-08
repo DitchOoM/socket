@@ -1,8 +1,13 @@
 @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
-package com.ditchoom.socket.quic
+package com.ditchoom.socket.quic.session
 
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.CertificateHashVerification
+import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.trust.AppleTrustSource
+import com.ditchoom.socket.quic.trust.CertificateHash
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.time.Duration.Companion.days
 import kotlin.time.TimeMark

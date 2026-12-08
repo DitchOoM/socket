@@ -14,7 +14,6 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -29,6 +28,7 @@ import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TraceSink

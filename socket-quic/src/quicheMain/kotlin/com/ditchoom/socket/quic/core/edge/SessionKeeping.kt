@@ -3,13 +3,6 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.KeptToken
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicResumption
-import com.ditchoom.socket.quic.QuicSessionCache
-import com.ditchoom.socket.quic.QuicSessionKey
-import com.ditchoom.socket.quic.QuicSessionMemory
-import com.ditchoom.socket.quic.QuicSessionStore
-import com.ditchoom.socket.quic.QuicSessionTicket
-import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.KeptTicket
 import com.ditchoom.socket.quic.core.conn.Offer
@@ -17,6 +10,13 @@ import com.ditchoom.socket.quic.core.conn.TokenHome
 import com.ditchoom.socket.quic.core.conn.TokenOffer
 import com.ditchoom.socket.quic.core.conn.setToken
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionCache
+import com.ditchoom.socket.quic.session.QuicSessionKey
+import com.ditchoom.socket.quic.session.QuicSessionMemory
+import com.ditchoom.socket.quic.session.QuicSessionStore
+import com.ditchoom.socket.quic.session.QuicSessionTicket
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable

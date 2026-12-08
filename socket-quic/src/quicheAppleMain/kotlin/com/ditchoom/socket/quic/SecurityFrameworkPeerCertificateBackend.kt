@@ -5,6 +5,8 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.quic.trust.PeerCertificateException
+import com.ditchoom.socket.quic.trust.PeerCertificateFailure
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc

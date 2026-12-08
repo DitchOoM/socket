@@ -3,12 +3,12 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.assumeNativeStack
 import com.ditchoom.socket.quic.core.testing.jdk
 import com.ditchoom.socket.quic.core.testing.nativeShim
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel

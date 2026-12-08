@@ -4,9 +4,9 @@ package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.loop.InboxItem
 import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
+import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt

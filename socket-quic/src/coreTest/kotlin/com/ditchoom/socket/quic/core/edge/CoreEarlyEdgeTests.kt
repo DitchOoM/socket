@@ -15,15 +15,11 @@ import com.ditchoom.socket.quic.HandshakeHold
 import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
-import com.ditchoom.socket.quic.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeerLeaf
-import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicResumptionOutcome
-import com.ditchoom.socket.quic.QuicSessionTicket
-import com.ditchoom.socket.quic.QuicSessionTicketState
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -44,6 +40,10 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.session.QuicEarlyDataOutcome
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionTicket
+import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -372,7 +372,7 @@ class CoreEarlyEdgeTests {
         port: Int,
         ticket: QuicSessionTicket,
         api: QuicheApi,
-        early: suspend com.ditchoom.socket.quic.QuicEarlyDataScope.() -> Unit,
+        early: suspend com.ditchoom.socket.quic.session.QuicEarlyDataScope.() -> Unit,
     ): CoreClient =
         connectCore(
             port,
@@ -381,7 +381,7 @@ class CoreEarlyEdgeTests {
             options = clientOptions.copy(resumption = QuicResumption.ResumeWithEarlyData(ticket, early)),
         )
 
-    private suspend fun com.ditchoom.socket.quic.QuicEarlyDataScope.openEarlyStream() {
+    private suspend fun com.ditchoom.socket.quic.session.QuicEarlyDataScope.openEarlyStream() {
         val (send, _) = openStream().orFail()
         send.sendAndFinish(text(EARLY_PAYLOAD), STEP)
     }

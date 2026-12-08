@@ -10,7 +10,6 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPreSendHold.TraceFactory
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.core.conn.AccessGuard
 import com.ditchoom.socket.quic.core.conn.ClientTokens
@@ -21,6 +20,7 @@ import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.resolveNetworkMonitor
+import com.ditchoom.socket.quic.tuning.UdpBatching
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake

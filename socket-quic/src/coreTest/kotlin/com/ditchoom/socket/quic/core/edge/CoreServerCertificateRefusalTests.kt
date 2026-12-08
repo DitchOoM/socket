@@ -7,7 +7,6 @@ import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.quic.CertificateHash
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
@@ -15,12 +14,13 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.ServerCertVerdict
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.trust.CertificateHash
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.launch
 import kotlin.test.Test

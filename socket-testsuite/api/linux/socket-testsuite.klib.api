@@ -154,7 +154,7 @@ abstract class com.ditchoom.socket.testsuite.harness/NetworkHarnessTestSuite { /
 abstract class com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite { // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite|null[0]
     constructor <init>() // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite.<init>|<init>(){}[0]
 
-    abstract fun fixtureLeafHash(kotlin/String): com.ditchoom.socket.quic/CertificateHash // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureLeafHash|fixtureLeafHash(kotlin.String){}[0]
+    abstract fun fixtureLeafHash(kotlin/String): com.ditchoom.socket.quic.trust/CertificateHash // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureLeafHash|fixtureLeafHash(kotlin.String){}[0]
     abstract fun fixtureTlsConfig(kotlin/String): com.ditchoom.socket.quic/QuicTlsConfig // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureTlsConfig|fixtureTlsConfig(kotlin.String){}[0]
     final fun acceptsGeneratedPeerCertificate() // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite.acceptsGeneratedPeerCertificate|acceptsGeneratedPeerCertificate(){}[0]
     final fun acceptsMatchingLeafHash() // com.ditchoom.socket.testsuite.quic/QuicCertificateHashPinningTestSuite.acceptsMatchingLeafHash|acceptsMatchingLeafHash(){}[0]

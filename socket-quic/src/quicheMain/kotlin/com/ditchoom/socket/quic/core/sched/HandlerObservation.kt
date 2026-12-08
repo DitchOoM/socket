@@ -1,8 +1,8 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.udp.Thrown
+import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 

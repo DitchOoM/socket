@@ -4,13 +4,13 @@ import com.ditchoom.socket.quic.EnvironmentSetting
 import com.ditchoom.socket.quic.QlogDeletion
 import com.ditchoom.socket.quic.QlogEnvironment
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.core.observe.Confined
 import com.ditchoom.socket.quic.deleteQlogFile
 import com.ditchoom.socket.quic.environmentSetting
 import com.ditchoom.socket.quic.qlogFileBytes
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.trace.QlogFile
 import com.ditchoom.socket.quic.trace.QlogOpening
 import com.ditchoom.socket.quic.trace.QlogRecord

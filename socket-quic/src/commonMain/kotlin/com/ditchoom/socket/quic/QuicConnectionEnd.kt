@@ -2,6 +2,9 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.DescriptorExhaustion
 import com.ditchoom.socket.LocalStall
+import com.ditchoom.socket.quic.session.QuicEarlyDataChange
+import com.ditchoom.socket.quic.session.QuicEarlyDataRejection
+import com.ditchoom.socket.quic.session.QuicResumption
 import kotlin.time.Duration
 
 /**

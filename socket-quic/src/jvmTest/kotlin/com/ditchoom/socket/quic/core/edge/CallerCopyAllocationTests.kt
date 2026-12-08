@@ -4,9 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.socket.quic.CongestionControl
-import com.ditchoom.socket.quic.FlowControl
-import com.ditchoom.socket.quic.InitialCongestionWindow
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.CallerPlace
@@ -20,6 +17,9 @@ import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.quic.tuning.CongestionControl
+import com.ditchoom.socket.quic.tuning.FlowControl
+import com.ditchoom.socket.quic.tuning.InitialCongestionWindow
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.channels.Channel

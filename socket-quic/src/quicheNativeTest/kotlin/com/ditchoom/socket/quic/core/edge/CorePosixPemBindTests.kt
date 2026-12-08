@@ -6,9 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.QuicSessionTicketKeys
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.session.QuicSessionTicketKeys
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc

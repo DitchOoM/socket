@@ -2,10 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.quic.QuicCloseCircumstance
-import com.ditchoom.socket.quic.QuicEarlyDataScope
-import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.QuicSendStream
-import com.ditchoom.socket.quic.QuicSessionTicket
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.core.conn.FirstFlight
@@ -15,6 +12,9 @@ import com.ditchoom.socket.quic.core.conn.offerSession
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.udp.Addressed
 import com.ditchoom.socket.quic.core.udp.NativeBytes
+import com.ditchoom.socket.quic.session.QuicEarlyDataScope
+import com.ditchoom.socket.quic.session.QuicResumption
+import com.ditchoom.socket.quic.session.QuicSessionTicket
 
 /**
  * Offers [resumption]'s ticket on a client connection quiche created and has not sent on. With early data the first

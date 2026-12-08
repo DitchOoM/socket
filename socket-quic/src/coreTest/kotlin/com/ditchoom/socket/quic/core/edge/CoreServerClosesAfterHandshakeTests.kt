@@ -5,7 +5,6 @@ import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.PeerCertificate
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -19,10 +18,11 @@ import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicPeerLeaf
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.ServerCertVerdict
-import com.ditchoom.socket.quic.ServerCertVerifier
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.serveQuicOnCore
+import com.ditchoom.socket.quic.trust.PeerCertificate
+import com.ditchoom.socket.quic.trust.ServerCertVerdict
+import com.ditchoom.socket.quic.trust.ServerCertVerifier
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

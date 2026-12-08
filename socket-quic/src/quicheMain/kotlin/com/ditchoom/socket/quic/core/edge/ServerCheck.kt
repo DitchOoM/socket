@@ -5,7 +5,6 @@ import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicResumption
 import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
@@ -13,6 +12,7 @@ import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.core.life.ConnEnd
+import com.ditchoom.socket.quic.session.QuicResumption
 import com.ditchoom.socket.quic.verifyServerAfterHandshake
 
 /**

@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.QuicSessionId
+import com.ditchoom.socket.quic.session.QuicSessionId
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import kotlin.test.Test

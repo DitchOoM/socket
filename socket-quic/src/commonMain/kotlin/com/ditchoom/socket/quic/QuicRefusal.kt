@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.session.QuicResumption
 import kotlin.time.Duration
 
 /**

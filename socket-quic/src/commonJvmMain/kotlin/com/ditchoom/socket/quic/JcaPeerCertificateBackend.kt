@@ -5,6 +5,8 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toNativeData
 import com.ditchoom.socket.quic.core.edge.OnSetupLane
 import com.ditchoom.socket.quic.core.ready.SetupLaneProof
+import com.ditchoom.socket.quic.trust.PeerCertificateException
+import com.ditchoom.socket.quic.trust.PeerCertificateFailure
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File

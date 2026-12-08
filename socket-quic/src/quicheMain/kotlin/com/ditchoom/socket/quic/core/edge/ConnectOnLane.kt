@@ -14,11 +14,9 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
-import com.ditchoom.socket.quic.QuicSessionId
 import com.ditchoom.socket.quic.QuicWireConnectionId
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.SystemEntropy
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.connectionId
 import com.ditchoom.socket.quic.core.conn.AccessGuard
@@ -37,8 +35,10 @@ import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.hostSockAddrLayout
 import com.ditchoom.socket.quic.keyLogDirectory
 import com.ditchoom.socket.quic.nameTrafficSecretsLog
+import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.quic.trace.TraceCapture
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import com.ditchoom.socket.quic.wireClientConnectivityTap
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket

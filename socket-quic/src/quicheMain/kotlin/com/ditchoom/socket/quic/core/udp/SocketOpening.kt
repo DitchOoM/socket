@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic.core.udp
 import com.ditchoom.socket.quic.NetShim
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SocketRefusal
-import com.ditchoom.socket.quic.UdpBatching
+import com.ditchoom.socket.quic.tuning.UdpBatching
 
 /** Opening a [NativeSocket]: the spec block, the options, the batching probe. */
 internal object SocketOpening {

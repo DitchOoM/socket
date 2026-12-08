@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic.core.udp
 
 import com.ditchoom.socket.quic.PathKey
-import com.ditchoom.socket.quic.UdpBatching
 import com.ditchoom.socket.quic.core.pool.FixedPool
 import com.ditchoom.socket.quic.core.testing.nativeBytes
 import com.ditchoom.socket.quic.core.testing.nativeShim
+import com.ditchoom.socket.quic.tuning.UdpBatching
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip

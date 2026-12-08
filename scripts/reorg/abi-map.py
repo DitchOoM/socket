@@ -48,7 +48,7 @@ def blocks(lines):
             i += 1
             continue
         if line.lstrip().startswith("//"):
-            lead.append(line)
+            lead += [line] if line.lstrip().startswith("// Targets") else []
             i += 1
             continue
         if line.rstrip().endswith("{") or re.search(r"\{ *//", line):

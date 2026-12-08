@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.QuicEarlyDataChange
+import com.ditchoom.socket.quic.session.QuicEarlyDataChange
 
 /**
  * What a replay of a rejected 0-RTT's bytes relies on the server keeping as its ticket remembered: changed, the bytes

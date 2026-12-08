@@ -11,7 +11,6 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NetworkMonitorSource
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicSessionStore
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.core.conn.FlightSize
@@ -19,6 +18,7 @@ import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TraceSink
 import kotlinx.coroutines.delay

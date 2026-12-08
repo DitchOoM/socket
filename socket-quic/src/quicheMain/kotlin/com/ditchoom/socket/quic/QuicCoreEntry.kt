@@ -12,6 +12,8 @@ import com.ditchoom.socket.quic.core.edge.connectOverLent
 import com.ditchoom.socket.quic.core.edge.serveOnTheCore
 import com.ditchoom.socket.quic.core.edge.serveOverLent
 import com.ditchoom.socket.quic.core.edge.setupLane
+import com.ditchoom.socket.quic.trust.PeerCertificate
+import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
