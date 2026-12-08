@@ -1,6 +1,6 @@
 /*
  * qnet's own red tests, below any binding: build and run on each kernel with
- *   cc -O1 -Wall -o /tmp/qnet_selftest socket-quic-quiche/src/jni/test/qnet_selftest.c && /tmp/qnet_selftest
+ *   cc -O1 -Wall -o /tmp/qnet_selftest socket-quic/src/jni/test/qnet_selftest.c && /tmp/qnet_selftest
  * Every mode the kernel offers is driven: a batch refused part way reports exactly how many datagrams went, a
  * segmented batch arrives as its datagrams with their own lengths and bytes, and the poller wakes and reports.
  */

@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 /**
  * Negative guard for the W3C `serverCertificateHashes` constraint fixtures the pinning tests use
- * (`:socket-quic-quiche:generatePinnedW3cCerts`). The constraint verifier accepts only an EC P-256 leaf
+ * (`:socket-quic:generatePinnedW3cCerts`). The constraint verifier accepts only an EC P-256 leaf
  * with ≤ 14-day, currently-valid validity, so the fixtures must keep their *intended* shapes or the
  * accept/reject e2e tests would silently test the wrong thing. A failure here means the keytool args in
  * `generatePinnedW3cCerts` drifted — fix them there.
@@ -22,11 +22,11 @@ class PinnedCertFixtureGuardTest {
     private fun load(name: String): X509Certificate {
         val stream =
             this::class.java.classLoader.getResourceAsStream("certs/$name")
-                ?: error("certs/$name not on the test classpath — did :socket-quic-quiche:generatePinnedW3cCerts run?")
+                ?: error("certs/$name not on the test classpath — did :socket-quic:generatePinnedW3cCerts run?")
         return stream.use { CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate }
     }
 
-    private val hint = "Fix the keytool args in the generatePinnedW3cCerts task (socket-quic-quiche/build.gradle.kts)."
+    private val hint = "Fix the keytool args in the generatePinnedW3cCerts task (socket-quic/build.gradle.kts)."
 
     private fun validityDays(cert: X509Certificate) = (cert.notAfter.time - cert.notBefore.time) / (24L * 60 * 60 * 1000)
 

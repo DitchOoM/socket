@@ -9,8 +9,8 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/../check-jni-signatures.py"
 root="$(cd "$here/../../.." && pwd)"
-kt="$root/socket-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/socket/quic/JniQuicheApi.kt"
-c="$root/socket-quic-quiche/src/jni/quiche_jni.c"
+kt="$root/socket-quic/src/commonJvmMain/kotlin/com/ditchoom/socket/quic/JniQuicheApi.kt"
+c="$root/socket-quic/src/jni/quiche_jni.c"
 pass=0
 fail=0
 

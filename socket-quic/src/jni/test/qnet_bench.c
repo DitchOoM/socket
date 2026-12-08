@@ -1,6 +1,6 @@
 /*
  * qnet bulk send/receive between two hosts, to compare CPU per MiB across batching modes.
- *   cc -O2 -o qnet_bench socket-quic-quiche/src/jni/test/qnet_bench.c
+ *   cc -O2 -o qnet_bench socket-quic/src/jni/test/qnet_bench.c
  *   receiver: qnet_bench recv <port> <mode> [gro]      (mode 0 one-by-one, 1 recvmmsg)
  *   sender:   qnet_bench send <ipv4> <port> <mode> <MiB> (mode 0 one-by-one, 1 sendmmsg, 2 UDP_SEGMENT)
  * Each side prints datagrams, MiB, seconds, and user+system CPU microseconds per MiB. With `gro`, the receiver turns

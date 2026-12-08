@@ -28,7 +28,7 @@ configured" and does not connect.
 ## Before a run (phone plugged in and UNLOCKED)
 
 ```bash
-./gradlew :socket-quic-quiche:assembleDebugAndroidTest     # from the repo root; needs rustup's cargo + JDK 21
+./gradlew :socket-quic:assembleDebugAndroidTest     # from the repo root; needs rustup's cargo + JDK 21
 device-probe/pull.sh previous-run          # collects the log, traces, qlog and any previous/ runs
 device-probe/install.sh                    # proves the APK on the phone by sha256
 device-probe/doze.sh                       # Doze / App Standby exemption
@@ -295,7 +295,7 @@ the server's budget's decision.
 
 `TraceToFixture.window(events, from)` (jvmTest) takes the input events from `from` on, re-based so
 `from` is the fixture's t0, and `generateKotlin` writes the `simFixture` source. The two walk fixtures
-in `socket-quic-quiche/src/commonTest/.../sim/fixtures/` were made this way, from the last inbound
+in `socket-quic/src/quicheTest/.../sim/fixtures/` were made this way, from the last inbound
 datagram of each connection to its close:
 
 | fixture | trace | `from` (ns) |
@@ -304,7 +304,7 @@ datagram of each connection to its close:
 | `Walk20260910Conn1DeadLinkHandoff` | `ios-probe/device/logs/20260911T155035Z-walk-2026-09-10-traces/conn-0001.trace` | `1572876724625` |
 
 The windows themselves (`awk '$2>=<from>'` over the trace, ~30 KB each) are committed under
-`socket-quic-quiche/src/jvmTest/resources/walk-traces/`, and `WalkFixtureRegenerationTests` proves
+`socket-quic/src/jvmTest/resources/walk-traces/`, and `WalkFixtureRegenerationTests` proves
 the committed fixture source is byte-identical to `TraceToFixture`'s output over them — so the pulled
 traces are not needed to check or regenerate a fixture, only to cut a new window.
 

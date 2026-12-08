@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
  * Touches the published API surface a real consumer uses, on EVERY declared target. Compiling this
  * in commonMain is already stronger than dependency resolution — it catches an API that resolves but
  * does not compile. [connectAndGet] additionally references [withHttp3Connection], which on Kotlin/Native
- * pulls the whole QUIC backend (socket-http3 → socket-quic → socket-quic-quiche cinterop → libquiche.a):
+ * pulls the whole QUIC backend (socket-http3 → socket-quic → its cinterop → libquiche.a):
  * linking a K/N test binary that reaches it is what turns a missing/undistributed static lib into the
  * link-time undefined-symbol failure it really is, rather than letting it slip past resolution.
  */

@@ -42,7 +42,7 @@ class VendoredQuicheHeaderSyncTest {
     }
 
     private fun repoFile(relative: String): File =
-        listOf(File(relative), File("socket-quic-quiche/$relative"))
+        listOf(File(relative), File("socket-quic/$relative"))
             .firstOrNull { it.isFile }
             ?: error("Cannot find $relative from ${File(".").absolutePath} — has the file moved?")
 
@@ -75,7 +75,7 @@ class VendoredQuicheHeaderSyncTest {
      */
     private fun pinnedHeader(): File? {
         val version = pinnedVersion()
-        return listOf(File("build/quiche"), File("socket-quic-quiche/build/quiche"))
+        return listOf(File("build/quiche"), File("socket-quic/build/quiche"))
             .firstOrNull { it.isDirectory }
             ?.let { File(it, "quiche-$version/quiche/include/quiche.h") }
             ?.takeIf { it.isFile }
@@ -85,8 +85,9 @@ class VendoredQuicheHeaderSyncTest {
     fun everyQuicheSymbolTheBindingsCallIsDeclaredInTheVendoredHeader() {
         val vendored = declarations(repoFile(VENDORED))
         val sources =
-            listOf("src/commonMain", "src/commonJvmMain", "src/jvm21Main", "src/appleMain", "src/linuxMain", "src/jni")
-                .mapNotNull { runCatching { repoFile(it) }.getOrNull() ?: File("socket-quic-quiche/$it").takeIf { d -> d.isDirectory } }
+            listOf("quicheMain", "commonJvmMain", "jvm21Main", "quicheNativeMain", "quicheAppleMain", "linuxMain", "jni")
+                .map { "src/$it" }
+                .mapNotNull { runCatching { repoFile(it) }.getOrNull() ?: File("socket-quic/$it").takeIf { d -> d.isDirectory } }
                 .flatMap { it.walkTopDown().filter { f -> f.isFile && (f.extension == "kt" || f.extension == "c") }.toList() }
 
         // Names our bindings actually reference, minus the ones that are ours rather than quiche's:

@@ -8,7 +8,7 @@
 The library ships three transport stacks — **TCP** (`:socket`), **UDP** (`:socket-udp`), **QUIC** (`:socket-quic*`) — and a **`NetworkMonitor`** that all three can react to. Today their test tooling has grown lopsided:
 
 - the **container harness** (toxiproxy / netem / docker) is **TCP-first** — `echo`, `http`, `tls`, `rst`, `blackhole`, `impaired`, `peerReset` are all TCP;
-- the **deterministic sim** (`SimTimeline`/`SimClock`/`ImpairedPipe`, recorder→fixture→replay, fuzzer+ddmin) is **QUIC-only**, living inside `:socket-quic-quiche`;
+- the **deterministic sim** (`SimTimeline`/`SimClock`/`ImpairedPipe`, recorder→fixture→replay, fuzzer+ddmin) is **QUIC-only**, living inside `:socket-quic`;
 - **UDP has neither** — only per-platform conformance tests;
 - **QUIC has no wire-level fault injection at all** (toxiproxy cannot proxy UDP);
 - **`TraceSink`/`TraceEvent` are QUIC-namespaced** (`:socket-quic`), so nothing outside QUIC can reuse the recorder/replay machinery;
@@ -63,19 +63,19 @@ The reusable core is factored into a **new published, transport-neutral module**
 ```
 :socket-testkit                         (NEW · published · transport-neutral · no QUIC dep)
  ├─ FaultSchedule + FaultScheduleDsl    the one fault vocabulary
- ├─ ImpairedPipe                        (lifted out of :socket-quic-quiche)
+ ├─ ImpairedPipe                        (lifted out of :socket-quic)
  ├─ TraceSink / TraceEvent              (MOVED from :socket-quic, de-namespaced)
  ├─ TimelineInterpreter / SimClock      the neutral replay engine
  ├─ FixtureCodec (record ↔ replay)      neutral v2 grammar (QUIC v1 line is a projection)
  └─ Fuzzer core (generator + ddmin)     invariants are injected per stack
 
 :socket-testsuite     → depends on :socket-testkit; hosts withNetworkHarness + the per-stack suites
-:socket-quic-quiche   → QuicTraceEvent projects over the neutral TraceEvent; ImpairedPipe re-homed
+:socket-quic   → QuicTraceEvent projects over the neutral TraceEvent; ImpairedPipe re-homed
 :socket-udp           → gains a Tier-A sim + conformance-under-fault suite built on testkit
 :socket   (TCP)       → gains a Tier-A sim built on testkit (it already has the container tier)
 ```
 
-**Split-package is fine** — the QUIC modules already share `com.ditchoom.socket.quic` across `:socket-quic` and `:socket-quic-quiche`; the same technique moves `TraceSink` out. The neutral core lands under `com.ditchoom.socket.testkit`.
+**Split-package is fine** — `com.ditchoom.socket.quic` is already shared by `:socket-quic` and `:socket-testsuite`; the same technique moves `TraceSink` out. The neutral core lands under `com.ditchoom.socket.testkit`.
 
 **Publishing note:** `:socket-testkit` needs full multiplatform metadata like the library modules; validate via the buffer-project technique (CI `maven-local-merged` artifact — a local Mac publish cannot produce complete Apple metadata; see `[[buffer-6.0-reconciliation]]`).
 
@@ -134,7 +134,7 @@ Until §6.1 lands this asymmetry is a **feature, not a defect**: TCP and UDP Tie
 
 ### 6.1 Closing the QUIC gap — caller-clock + deterministic-RNG patch (P7)
 
-Earlier framing called the quiche clock issue an out-of-scope upstream problem. That was too pessimistic, because **we build quiche from source and already patch it.** `socket-quic-quiche/build.gradle.kts` shallow-clones `cloudflare/quiche.git` pinned at `0.29.2` and applies two idempotent, marker-guarded source patches (`build.rs` BoringSSL-dedup + unversioned-soname). A caller-clock patch **rides the same mechanism** — a source patch we maintain, not a fork, not a binary swap.
+Earlier framing called the quiche clock issue an out-of-scope upstream problem. That was too pessimistic, because **we build quiche from source and already patch it.** `socket-quic/build.gradle.kts` shallow-clones `cloudflare/quiche.git` pinned at `0.29.2` and applies two idempotent, marker-guarded source patches (`build.rs` BoringSSL-dedup + unversioned-soname). A caller-clock patch **rides the same mechanism** — a source patch we maintain, not a fork, not a binary swap.
 
 **Shape of the patch (measured, not guessed).** An earlier draft claimed the clock was localized to a `connection/mod.rs` boundary (≈a dozen sites). That was wrong — the spike has been run against the actual `0.29.2` tree:
 
@@ -169,9 +169,9 @@ Bump checklist: re-verify cinterop/JNI against the changed `quiche.h` + `ffi.rs`
 
 **✅ P7 SPIKE BUILT + VALIDATED on linuxX64 (2026-07-21, branch `feat/quiche-caller-clock`).** The clock half is implemented end-to-end and green against the current self-built BoringSSL:
 
-- **Source patch** — `patchQuicheForCallerClock(sourceDir)` in `socket-quic-quiche/build.gradle.kts` (rides the existing `downloadQuicheSource` patch chain, alongside the two `build.rs` patches). It is **marker-guarded** (`socket-caller-clock` in `lib.rs`, written **last** so the marker means all steps completed) and **fails loudly on drift** (after the rewrite it asserts no `Instant::now()`/`.elapsed()` remains — a bump that adds a clock site throws instead of silently leaving a real-time read). Four edits: (1) rewrite all 72 `Instant::now()` **plus the one `pkt_space.largest_rx_pkt_time.elapsed()`** → `crate::now()` across `quiche/src`; (2) append the `crate::now()` machinery to `lib.rs` (thread-local `Option<Instant>` + a fixed per-process `OnceLock` anchor + `set_virtual_time_nanos`/`clear_virtual_time`); (3) export `quiche_set_virtual_time_nanos(u64)` / `quiche_clear_virtual_time()` from `ffi.rs`; (4) declare them in the source `quiche.h`. **`nm libquiche.a` confirms both symbols exported (`T`).**
+- **Source patch** — `patchQuicheForCallerClock(sourceDir)` in `socket-quic/build.gradle.kts` (rides the existing `downloadQuicheSource` patch chain, alongside the two `build.rs` patches). It is **marker-guarded** (`socket-caller-clock` in `lib.rs`, written **last** so the marker means all steps completed) and **fails loudly on drift** (after the rewrite it asserts no `Instant::now()`/`.elapsed()` remains — a bump that adds a clock site throws instead of silently leaving a real-time read). Four edits: (1) rewrite all 72 `Instant::now()` **plus the one `pkt_space.largest_rx_pkt_time.elapsed()`** → `crate::now()` across `quiche/src`; (2) append the `crate::now()` machinery to `lib.rs` (thread-local `Option<Instant>` + a fixed per-process `OnceLock` anchor + `set_virtual_time_nanos`/`clear_virtual_time`); (3) export `quiche_set_virtual_time_nanos(u64)` / `quiche_clear_virtual_time()` from `ffi.rs`; (4) declare them in the source `quiche.h`. **`nm libquiche.a` confirms both symbols exported (`T`).**
 - **Kotlin seam** — `DriverClock.quicheTime(): DriverTime` (sealed `Real | Virtual(nanos)`, not a nullable — no impossible states). `CallerClockQuicheApi` decorates `QuicheApi`, pinning the clock **in the same synchronous frame** as each connection call (same OS thread, no suspension between push and read); installed only under a virtual clock, so production keeps the bare api at zero cost. `QuicheApi.setThreadVirtualTimeNanos`/`clearThreadVirtualTime` are bound on all four real backends (JNI c+kt, FFM, apple+linux cinterop), no-op default for test doubles.
-- **Header gotcha (load-bearing):** the K/N cinterop **and** the JNI shim read the *committed, vendored* `socket-quic-quiche/libs/quiche/include/quiche.h` (via `-I`), which the build does **not** overwrite (`copyTo` is guarded `!headerDest.exists()`). So the two FFI decls must be **committed into that vendored header** — patching only the build-time source `quiche.h` is invisible to the binding. This is why the base 0.29.3 build ships a deliberately ABI-subset-compatible 0.29.2-era vendored header.
+- **Header gotcha (load-bearing):** the K/N cinterop **and** the JNI shim read the *committed, vendored* `socket-quic/libs/quiche/include/quiche.h` (via `-I`), which the build does **not** overwrite (`copyTo` is guarded `!headerDest.exists()`). So the two FFI decls must be **committed into that vendored header** — patching only the build-time source `quiche.h` is invisible to the binding. This is why the base 0.29.3 build ships a deliberately ABI-subset-compatible 0.29.2-era vendored header.
 - **Validation (linuxX64, alien1, self-built BoringSSL):** `LinuxCallerClockTests.virtualTimeDrivesQuicheInternalClock` — a real quiche client `Connection`, timers armed by one `send()`, clock advanced only via the FFI: `connTimeout` **shrinks** as virtual time advances (the discriminator — on an unpatched lib it would not move) and the connection **idle-times-out on the virtual clock with no real sleep (2 ms)**. Production regression green: `LinuxQuicSmokeTest` + `LinuxQuicIdleTimeoutTests` (real 2 s idle) + `LinuxQuicImpairmentTests` (loss/reorder/jitter/blackhole recovery) all pass with intact real-clock timings — **nothing sets the thread-local, so `now()` == `Instant::now()`, zero behaviour change**.
 
 **Remaining for full P7 (this spike deliberately scoped to the clock, on linux):** (a) **deterministic BoringSSL RNG** — the other ±1-drift half (packet-number/CID/nonce), a test-only seeded `RAND_METHOD`; clock alone is *near*-bit-exact, clock+RNG is bit-exact. (b) **Wire the seam into the Tier-A sim** — a `SimClock`-backed `DriverClock.quicheTime()` so `withNetworkHarness` QUIC Tier-A actually drives it (the plumbing exists; the sim just returns `Real` today). (c) **Validate JVM (JNI+FFM) and Apple backends** — Kotlin compiles on all; the JVM `.so` / Apple `.a` need a patched rebuild + a per-backend behavioural test (linux cinterop is the only one exercised so far). (d) **Upstream-first** — contribute the pluggable clock to Cloudflare; carry the patch until it lands. (e) **BoringSSL provisioning is orthogonal:** this was validated on socket's *self-built* pin (`f1c75347`, ships 0.29.3); the pending `boringssl-kmp` canonical-plugin flip (buffer #298, pin `44b3df6f`, 0.29.2 anchor) is a **separate later merge point** — re-confirm/bump ABI compat when quiche flips onto the canonical BoringSSL.
@@ -192,7 +192,7 @@ Bump checklist: re-verify cinterop/JNI against the changed `quiche.h` + `ffi.rs`
 - **`NetworkMonitorRecorder`** writes to the **same neutral `TraceSink`**. The sim's `Observed` vocabulary already contains `NetworkChanged`/`AvailabilityChanged` (see `SimTrace`), so the fixture grammar is already half-specified.
 - **`ScriptedNetworkMonitor`** is the missing piece for **deterministic migration tests**: PR #245's `AutoMigrationWiring` reacts to `NetworkMonitor.networkId`, but with no scripted/fake monitor today, "phone walks off Wi-Fi onto LTE" cannot be triggered hermetically. The fake makes it a plain `commonTest` on every platform — and directly de-risks the auto-migration feature.
 - **Reuse target:** `../webrtc` (stated in PR #245) and the fallback layer both consume `:network-monitor` + its recorder for free.
-- **Dependency direction:** `:socket-quic-quiche` → `:network-monitor` (its auto-migration reactor already depends on the monitor), and both → `:socket-testkit` for the shared `TraceSink`. No cycles (mirrors RFC_TRANSPORT_FALLBACK §9 discipline).
+- **Dependency direction:** `:socket-quic` → `:network-monitor` (its auto-migration reactor already depends on the monitor), and both → `:socket-testkit` for the shared `TraceSink`. No cycles (mirrors RFC_TRANSPORT_FALLBACK §9 discipline).
 
 ## 8. Phasing (each phase = one mergeable PR)
 

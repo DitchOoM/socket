@@ -12,7 +12,7 @@ package com.ditchoom.socket.testkit.trace
  * Lives in the transport-neutral `:socket-testkit` (no QUIC dependency) so every stack — TCP, UDP,
  * QUIC — and any external KMP consumer can record and replay through the same type. The QUIC
  * capture opt-in (`QuicOptions.trace` / `QuicTraceCapture`, in `:socket-quic`) and the quiche-backed
- * `QuicTraceRecorder` (in `:socket-quic-quiche`) both record through this sink, downstream of here.
+ * `QuicTraceRecorder` (in `:socket-quic`) both record through this sink, downstream of here.
  */
 fun interface TraceSink {
     fun emit(event: TraceEvent)

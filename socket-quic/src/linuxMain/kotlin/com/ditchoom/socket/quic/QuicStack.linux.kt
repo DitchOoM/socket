@@ -5,7 +5,7 @@ import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.TransportConfig
 import kotlin.time.Duration
 
-// This platform's QUIC stack: the core of :socket-quic-quiche.
+// This platform's QUIC stack: the core of :socket-quic.
 
 internal actual suspend fun coreConnect(
     peer: QuicPeer,

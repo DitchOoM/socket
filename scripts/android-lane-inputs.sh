@@ -40,7 +40,7 @@ lane_inputs_fetch() {
   # The Gradle build checks the Android natives are there and skips compiling them; the host markers
   # are touched so the JNI shim's mtime guard reads "current" (build-linux's trap #2).
   export ORG_GRADLE_PROJECT_quicheAndroidNativesPrebuilt=true
-  find socket-quic-quiche/libs/quiche/linux-x64 \( -name '.built-*' -o -name '.jni-built-*' \) -print0 | xargs -0 -r touch
+  find socket-quic/libs/quiche/linux-x64 \( -name '.built-*' -o -name '.jni-built-*' \) -print0 | xargs -0 -r touch
 
   if [ "$with_cache" = "with-build-cache" ]; then
     lane_inputs_download android-jvm-build-cache lane-build-cache/jvm

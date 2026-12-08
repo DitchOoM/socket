@@ -6,7 +6,7 @@
 #
 # Probes (one tiny app each, src/<probe> in app/ and kmp/): base (empty), coro (kotlinx-coroutines only), tcp
 # (ClientSocket connect + write + read), http (an HTTP/1.1 GET through com.ditchoom:http on a socket transport),
-# quic (socket-quic-default), h3 (socket-http3 request). Each is measured as:
+# quic (socket-quic), h3 (socket-http3 request). Each is measured as:
 #   android  R8 + resource-shrunk release APK (arm64-v8a, minSdk 28): dex bytes, class count, method refs, .so, APK bytes
 #   ios      iosArm64 release framework: framework bytes, stripped bytes, __TEXT bytes     (macOS host only)
 #   js       Kotlin/JS production bundle (Node): bytes and gzip -9

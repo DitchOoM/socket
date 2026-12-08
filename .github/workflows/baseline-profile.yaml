@@ -1,7 +1,7 @@
 name: Baseline profile
 
 # Regenerates the baseline profiles the Android AARs ship (src/androidMain/baselineProfiles/ in :socket,
-# :socket-quic, :socket-quic-default and :socket-quic-quiche), on a Gradle-managed emulator, and measures
+# and :socket-quic), on a Gradle-managed emulator, and measures
 # what the profile buys on first requests (FirstRequestBenchmark: CompilationMode.None vs the profile).
 # Manual: run it after a change that moves the connect/read/write hot paths, then commit the profiles
 # from the artifact. The numbers are an emulator's, a signal and not a result.
@@ -60,7 +60,5 @@ jobs:
             benchmarks/android-app/src/release/generated/baselineProfiles/**
             src/androidMain/baselineProfiles/**
             socket-quic/src/androidMain/baselineProfiles/**
-            socket-quic-default/src/androidMain/baselineProfiles/**
-            socket-quic-quiche/src/androidMain/baselineProfiles/**
             benchmarks/baselineprofile/build/outputs/**
           retention-days: 30

@@ -37,7 +37,7 @@ import kotlin.time.Instant
  * on either side fails a test instead of surfacing as a field mismatch on some future corpus entry.
  *
  * Runs on the JVM only (that is where the reference parser lives); the corpus is platform-independent,
- * so the same bytes exercised here are what every other target runs through the identical commonMain
+ * so the same bytes exercised here are what every other target runs through the identical quicheMain
  * code. `AppleMozillaCaDerParseTest` re-walks the same 121 roots on macOS **and** the iOS simulator to
  * prove the K/N compilation of it behaves, and `PinnedLeafFieldsDerTests` pins frozen vectors everywhere.
  */
@@ -171,7 +171,7 @@ class PinnedLeafFieldsDerDifferentialTest {
 
     /** The bundle is vendored in the module, so resolve it relative to the module dir (the test cwd). */
     private fun mozillaCaPem(): File {
-        val candidates = listOf(File("mozilla-ca/cacert.pem"), File("socket-quic-quiche/mozilla-ca/cacert.pem"))
+        val candidates = listOf(File("mozilla-ca/cacert.pem"), File("socket-quic/mozilla-ca/cacert.pem"))
         return candidates.firstOrNull { it.isFile }
             ?: error("mozilla-ca/cacert.pem not found from ${File(".").absolutePath} — tried ${candidates.map { it.path }}")
     }
@@ -180,7 +180,7 @@ class PinnedLeafFieldsDerDifferentialTest {
         this::class.java.classLoader
             .getResourceAsStream("certs/$name")
             ?.use { it.readBytes().decodeToString() }
-            ?: error("certs/$name not on the test classpath — did :socket-quic-quiche:generatePinnedW3cCerts run?")
+            ?: error("certs/$name not on the test classpath — did :socket-quic:generatePinnedW3cCerts run?")
 
     private fun pemToDer(pem: String): ByteArray {
         val body =

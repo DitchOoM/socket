@@ -113,7 +113,7 @@ OUT="$(python3 -I "$script" --report-root "$tmp/absent" --source-dir "$tmp/empty
 check "a source tree with no harness class fails rather than passing vacuously" 1 "$RC" "$OUT" "nothing to check"
 
 # The real tree: the classes this lane depends on must still be found.
-OUT="$(python3 -I "$script" --list-classes --source-dir "$root/socket-quic-quiche/src/androidInstrumentedTest" 2>&1)"; RC=$?
+OUT="$(python3 -I "$script" --list-classes --source-dir "$root/socket-quic/src/androidInstrumentedTest" 2>&1)"; RC=$?
 check "the repository's own harness classes are discovered" 0 "$RC" "$OUT" \
   "com.ditchoom.socket.quic.AndroidQuicConnectivityTests" "com.ditchoom.socket.quic.AndroidQuicMigrationTests"
 

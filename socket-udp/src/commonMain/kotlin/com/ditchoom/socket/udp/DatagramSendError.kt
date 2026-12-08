@@ -53,7 +53,7 @@ package com.ditchoom.socket.udp
  * - [PortUnreachable] — `ECONNREFUSED` everywhere; `PortUnreachableException` on JVM/Android.
  * - [NotPermitted] — `EACCES`; `"Permission denied"` on JVM/Android.
  * - [SourceAddressUnavailable] — the backends that read `DatagramSendOptions.fromLocal`: **Linux
- *   io_uring** and **Apple POSIX**, and in `:socket-quic-quiche` the JVM server's one-socket-per-address
+ *   io_uring** and **Apple POSIX**, and in `:socket-quic` the JVM server's one-socket-per-address
  *   composite ([SourceAddressRejection.NotBound]). Some reasons are decided before any syscall (a source
  *   in the wrong address family, an unscoped IPv6 link-local on Linux, an IPv4 source Darwin's kernel
  *   would not check) and the rest after one failed. Unconstructible on JVM/Android NIO, Node and

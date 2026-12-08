@@ -11,7 +11,7 @@ discipline. It lives in a separate dependency so TCP-only consumers don't pay fo
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-quic-default:<latest-version>")
+    implementation("com.ditchoom:socket-quic:<latest-version>")
 }
 ```
 

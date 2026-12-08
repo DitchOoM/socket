@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Install the test APK built by `./gradlew :socket-quic-quiche:assembleDebugAndroidTest` and PROVE it
+# Install the test APK built by `./gradlew :socket-quic:assembleDebugAndroidTest` and PROVE it
 # is the one on the device by sha256 — a stale APK validates the old code and reports it fixed.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
-APK="${1:-$(dirname "$0")/../build/outputs/apk/androidTest/debug/socket-quic-quiche-debug-androidTest.apk}"
+APK="${1:-$(dirname "$0")/../build/outputs/apk/androidTest/debug/socket-quic-debug-androidTest.apk}"
 [ -f "$APK" ] || { echo "no APK at $APK"; exit 1; }
 local_sha=$(shasum -a 256 "$APK" | cut -d' ' -f1)
 adbs install -r -t "$APK"

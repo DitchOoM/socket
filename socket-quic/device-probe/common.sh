@@ -2,7 +2,7 @@
 # Shared by every script in this directory. Source it.
 ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 SERIAL="${SERIAL:-RFCX70ZEM6N}"
-PKG="com.ditchoom.socket.quic.quiche.test"
+PKG="com.ditchoom.socket.quic.test"
 RUNNER="$PKG/com.ditchoom.socket.quic.HeapCheckedTestRunner"
 PROBE_CLASS="com.ditchoom.socket.quic.DeviceHandoffProbe"
 DEVICE_LOG="/sdcard/Android/data/$PKG/files/quic-handoff-probe.log"

@@ -23,7 +23,7 @@ dependencies {
         "flow" -> { implementation("com.ditchoom:buffer-flow:$bufV"); implementation(coro) }
         "tcp" -> { implementation("com.ditchoom:socket:$sockV"); implementation(coro) }
         "udp" -> { implementation("com.ditchoom:socket-udp:$sockV"); implementation(coro) }
-        "quic" -> { implementation("com.ditchoom:socket-quic-default:$sockV"); implementation(coro) }
+        "quic" -> { implementation("com.ditchoom:socket-quic:$sockV"); implementation(coro) }
         "http" -> { implementation("com.ditchoom:http:$sockV"); implementation("com.ditchoom:socket:$sockV"); implementation(coro) }
         "h3" -> { implementation("com.ditchoom:socket-http3:$sockV"); implementation(coro) }
     }

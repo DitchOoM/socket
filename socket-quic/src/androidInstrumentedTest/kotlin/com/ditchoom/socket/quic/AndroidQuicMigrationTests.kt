@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.seconds
  * Network migration tests using a host-side [NetworkControl] server.
  *
  * The host server executes `adb shell su 0 <iptables/tc/settings>` commands.
- * Run via `./gradlew :socket-quic-quiche:androidQuicIntegrationTest`, which starts
+ * Run via `./gradlew :socket-quic:androidQuicIntegrationTest`, which starts
  * both the QUIC echo server and the network control server on the host and carries
  * each one's device-reachable address down as instrumentation arguments — the two
  * addresses differ, because the control channel rides an `adb reverse tcp:` mapping

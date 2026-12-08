@@ -1,6 +1,6 @@
 """Tests for analyze.py: lane demultiplexing, the OS timeline, stalls by phase.
 
-    python3 -m unittest discover -s socket-quic-quiche/device-probe -p 'test_*.py'
+    python3 -m unittest discover -s socket-quic/device-probe -p 'test_*.py'
 """
 import os
 import re

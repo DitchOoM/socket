@@ -228,9 +228,9 @@ The `harness-root` CA cert must be injectable into each platform's trust store (
 netem is applied **inside the toxiproxy container** (it already has `cap_add: NET_ADMIN`) against its egress interface, or inside a dedicated `netem` sidecar. Two ways a test triggers it:
 
 1. **Static, compose-time:** a separate compose profile / a second proxy port pre-configured with a fixed `tc` rule baked into the container entrypoint — e.g. port `15001` is "echo with 100% packet loss" for deterministic connect-timeout.
-2. **Dynamic, test-time:** the toxiproxy container also runs a tiny HTTP `netem-control` shim (10 lines of shell behind `socat`, or reuse the *exact pattern* already in `socket-quic-quiche/src/jvmTest/.../netctrl/NetworkControlServer.kt` — that file is a TCP command server that runs network commands; generalize it). A test POSTs `{ "dev": "eth0", "rule": "delay 200ms" }` and the shim runs `tc qdisc replace …`.
+2. **Dynamic, test-time:** the toxiproxy container also runs a tiny HTTP `netem-control` shim (10 lines of shell behind `socat`, or reuse the *exact pattern* already in `socket-quic/src/jvmTest/.../netctrl/NetworkControlServer.kt` — that file is a TCP command server that runs network commands; generalize it). A test POSTs `{ "dev": "eth0", "rule": "delay 200ms" }` and the shim runs `tc qdisc replace …`.
 
-Recommendation: **start with static** (profiles + fixed ports). Only build the dynamic control shim when a test genuinely needs to *change* conditions mid-connection. The `netctrl` protocol in `socket-quic-quiche/src/sharedJvmTestProtocol/` is the proven blueprint — it already has typed `AddLatency` / `BlockUdp` commands and a codec; lift it to a shared harness module rather than reinventing.
+Recommendation: **start with static** (profiles + fixed ports). Only build the dynamic control shim when a test genuinely needs to *change* conditions mid-connection. The `netctrl` protocol in `socket-quic/src/sharedJvmTestProtocol/` is the proven blueprint — it already has typed `AddLatency` / `BlockUdp` commands and a codec; lift it to a shared harness module rather than reinventing.
 
 ### 2d. L4 — toxiproxy usage
 
@@ -365,7 +365,7 @@ Consequence: the Gradle `dependsOn(harnessUp)` / `finalizedBy(harnessDown)` wiri
 - name: Run ARM64 tests (base module)
   run: ./build/bin/linuxArm64/debugTest/test.kexe
 - name: Run ARM64 tests (socket-quic)
-  run: ./socket-quic-quiche/build/bin/linuxArm64/debugTest/test.kexe
+  run: ./socket-quic/build/bin/linuxArm64/debugTest/test.kexe
 - name: Stop harness
   if: always()
   working-directory: test-harness
@@ -549,7 +549,7 @@ no randomness (no `Math.random`, unavailable on K/N).
 
 `HeaderInfoFuzzer` (jvmTest) drives the same `quiche_header_info` entry point under Jazzer/libFuzzer via
 the `quicHeaderFuzz` Gradle task (`-PquicFuzzSeconds=<n>`, default 60). The committed seed corpus lives
-in `socket-quic-quiche/fuzz/corpus/header-info/` (the §8a vectors as binary files); libFuzzer writes discovered
+in `socket-quic/fuzz/corpus/header-info/` (the §8a vectors as binary files); libFuzzer writes discovered
 inputs and `crash-*` repros under `build/fuzz/` (gitignored).
 
 - **Why it's worth it despite native parsing.** JVM Jazzer cannot instrument the native quiche parser, so
@@ -560,7 +560,7 @@ inputs and `crash-*` repros under `build/fuzz/` (gitignored).
   against Jazzer; the driver is pulled into a dedicated, runtime-only `jazzer` configuration.
 ### 8b′. Native ASAN + coverage-guided fuzzing (cargo-fuzz)
 
-The depth the JVM lane can't reach. `socket-quic-quiche/fuzz/native/` is a cargo-fuzz crate that builds **quiche
+The depth the JVM lane can't reach. `socket-quic/fuzz/native/` is a cargo-fuzz crate that builds **quiche
 itself** with SanitizerCoverage + AddressSanitizer. Two targets, both from the **same** committed seed
 corpus, both calling only quiche's *public Rust API*:
 
@@ -612,9 +612,9 @@ reports its time per operation, ungated.
 
 | Platform | Task | Counter | Counts | Cannot see |
 |---|---|---|---|---|
-| JVM | `:socket-quic-quiche:coreAllocationTest` | HotSpot `ThreadMXBean.getThreadAllocatedBytes` | exact bytes, per thread (caller, loop) | malloc |
-| Android | `:socket-quic-quiche:androidAllocationGate -PandroidSerial=<serial>` | ART `Debug.startAllocCounting` | exact bytes, the caller's thread and the whole process | malloc; timings run with the counter off, in a debuggable APK |
-| Kotlin/Native | `:socket-quic-quiche:nativeAllocationGate` (macOS arm64, `-opt` test binary) | the collector's account of two collections with none between (`GC.lastGCInfo`) | exact object count, the whole process; bytes only by 256 KiB page | malloc; a thread's share; object sizes |
+| JVM | `:socket-quic:coreAllocationTest` | HotSpot `ThreadMXBean.getThreadAllocatedBytes` | exact bytes, per thread (caller, loop) | malloc |
+| Android | `:socket-quic:androidAllocationGate -PandroidSerial=<serial>` | ART `Debug.startAllocCounting` | exact bytes, the caller's thread and the whole process | malloc; timings run with the counter off, in a debuggable APK |
+| Kotlin/Native | `:socket-quic:nativeAllocationGate` (macOS arm64, `-opt` test binary) | the collector's account of two collections with none between (`GC.lastGCInfo`) | exact object count, the whole process; bytes only by 256 KiB page | malloc; a thread's share; object sizes |
 
 The JVM gates live in `src/jvmTest` (`*AllocationTests`). The Android and Kotlin/Native gates share one
 source, `src/allocationGateTest` (`CoreAllocationGates`); each platform's test source set supplies

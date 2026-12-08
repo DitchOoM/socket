@@ -2,7 +2,7 @@
 
 `cacert.pem` is the Mozilla NSS root-certificate bundle maintained and republished by the curl
 project (<https://curl.se/docs/caextract.html>). It is embedded into the Apple Kotlin/Native klib by
-the `:socket-quic-quiche:generateMozillaCaRoots` Gradle task (which emits `MOZILLA_CA_ROOTS_PEM` into
+the `:socket-quic:generateMozillaCaRoots` Gradle task (which emits `MOZILLA_CA_ROOTS_PEM` into
 `build/generated/mozilla-ca/`) and loaded as the TLS trust anchor set on the **iOS family** when
 `verifyPeer = true` and the caller pins no anchors.
 

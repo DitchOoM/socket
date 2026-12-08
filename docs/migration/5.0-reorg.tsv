@@ -1,0 +1,4 @@
+# socket 5.0 module reorganisation: what an old name became. Every row is a clean break; nothing forwards.
+kind	old	new
+artifact	com.ditchoom:socket-quic-default	com.ditchoom:socket-quic
+artifact	com.ditchoom:socket-quic-quiche	com.ditchoom:socket-quic

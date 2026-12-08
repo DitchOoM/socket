@@ -216,7 +216,7 @@ private fun valName(name: String): String =
 
 /**
  * Capture to replay test: writes the schedule of one captured connection as a Kotlin fixture and prints
- * the test that replays it. `./gradlew :socket-quic-quiche:captureToReplay -Pcapture="--name … --cell …"`.
+ * the test that replays it. `./gradlew :socket-quic:captureToReplay -Pcapture="--name … --cell …"`.
  */
 fun main(args: Array<String>) {
     val cli =

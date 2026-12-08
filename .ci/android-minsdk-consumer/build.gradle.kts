@@ -51,7 +51,6 @@ dependencies {
     for (module in listOf(
         "socket",
         "socket-quic",
-        "socket-quic-quiche",
         "socket-http3",
         "socket-webtransport",
         "socket-udp",

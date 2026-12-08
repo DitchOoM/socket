@@ -121,11 +121,8 @@ lane_command() {
         ":network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck" \
         ":network-monitor:netnsJvmProbeClasspath" \
         ":socket-network:jvmTest :socket-network:testDebugUnitTest :socket-network:jsNodeTest :socket-network:wasmJsNodeTest :socket-network:linuxX64Test :socket-network:ktlintCheck" \
-        ":socket-quic:jvmTest :socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest :socket-quic:linuxX64Test" \
-        ":socket-quic-quiche:jvmProcessResources :socket-quic-quiche:lincheckTest" \
-        ":socket-quic-quiche:testDebugUnitTest --tests com.ditchoom.socket.quic.core.edge.StubAndroidJarTests" \
-        ":socket-quic-default:jsNodeTest :socket-quic-default:wasmJsNodeTest" \
-        ":socket-quic:ktlintCheck :socket-quic-quiche:ktlintCheck :socket-quic-default:ktlintCheck" \
+        ":socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest" \
+        ":socket-quic:jvmProcessResources :socket-quic:lincheckTest :socket-quic:ktlintCheck" \
         ":socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck" \
         ":socket-testkit:jvmTest :socket-testkit:lincheckTest :socket-testkit:testDebugUnitTest :socket-testkit:jsNodeTest :socket-testkit:wasmJsNodeTest :socket-testkit:linuxX64Test :socket-testkit:ktlintCheck" \
         ":socket-testsuite:jvmTest :socket-testsuite:mainThreadSafetyTest :socket-testsuite:testDebugUnitTest :socket-testsuite:linuxX64Test :socket-testsuite:ktlintCheck" \
@@ -134,22 +131,22 @@ lane_command() {
         ":socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck" \
         ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
-    jni) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jni) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
     # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
-    ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    ffm) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # jdk17 runs JDK17_ONLY alone: jvmTest's finalizers (allocation gates, timing-sensitive, sim) are left out too.
-    jdk17) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest" \
-        "-x :socket-quic-quiche:coreAllocationTest -x :socket-quic-quiche:timingSensitiveTest -x :socket-quic-quiche:jvmSimTest" \
+    jdk17) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest" \
+        "-x :socket-quic:coreAllocationTest -x :socket-quic:timingSensitiveTest -x :socket-quic:jvmSimTest" \
         "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :socket-quic-quiche:jvmTest -x :socket-quic-quiche:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
-      echo "./gradlew :jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-quic:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
+      echo "./gradlew :jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
         ":socket-testsuite:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest" \
         "-PjvmTestLauncher=21 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     android) echo "bash \"\$PREPUSH_SELF\" android-lane" ;;
-    mac-jni) echo "./gradlew :socket-quic-quiche:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
-    mac-ffm) echo "./gradlew :socket-quic-quiche:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-jni) echo "./gradlew :socket-quic:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-ffm) echo "./gradlew :socket-quic:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
     mac-kn) echo "bash \"\$PREPUSH_SELF\" mac-kn-lane" ;;
     ios-sim) echo "bash \"\$PREPUSH_SELF\" ios-sim-lane" ;;
   esac
@@ -484,7 +481,7 @@ GRADLE
   cat > "$R/subset.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':socket-quic-quiche:jvmTest') {
+    if (t.path == ':socket-quic:jvmTest') {
       (System.getenv('PREPUSH_SUBSET_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
       def only = (System.getenv('PREPUSH_SUBSET_ONLY') ?: '').split(',').findAll { it }
       if (only) {
@@ -596,7 +593,7 @@ android_lane() {
   bash scripts/android-sdk-emulator.sh verify "$api"
   [ -d "$ANDROID_AVD_HOME/$avd.avd" ] ||
     echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "system-images;android-$api;default;x86_64" -d pixel_6 -c 4096M
-  ./gradlew :socket-quic-quiche:buildAndroidJniX86_64 "$@"
+  ./gradlew :socket-quic:buildAndroidJniX86_64 "$@"
   local adb="$sdk/platform-tools/adb" own_server=0
   if ss -ltn 2>/dev/null | grep -qE "127\.0\.0\.1:($port|$((port + 1))) "; then
     echo "emulator ports $port/$((port + 1)) are taken on this box; not starting a second emulator there"; return 1
@@ -665,7 +662,7 @@ mac_side() { # <root> <out> <sha> <lanes...>
     cat > "$root/alias-skip.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':socket-quic-quiche:jvmTest') {
+    if (t.path == ':socket-quic:jvmTest') {
       (System.getenv('PREPUSH_ALIAS_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
     }
   }
@@ -690,7 +687,7 @@ mac_cleanup() {
 
 # build-apple.yaml link (linkDebugTestMacosArm64) + integration-macos-arm64: every test.kexe in turn.
 mac_kn_lane() {
-  ./gradlew linkDebugTestMacosArm64 :socket-quic-quiche:verifyGeneratedTestCerts --no-configuration-cache "$@"
+  ./gradlew linkDebugTestMacosArm64 :socket-quic:verifyGeneratedTestCerts --no-configuration-cache "$@"
   local found bin rc=0 status
   found=$(find . -path '*/macosArm64/debugTest/test.kexe' -type f)
   [ -n "$found" ] || { echo "no macosArm64 test.kexe was linked"; return 1; }
@@ -704,7 +701,7 @@ mac_kn_lane() {
 
 # kn-tests "iOS simulator (quiche)": link, boot an available iPhone simulator, run with one worker.
 ios_sim_lane() {
-  ./gradlew :socket-quic-quiche:linkDebugTestIosSimulatorArm64 "$@"
+  ./gradlew :socket-quic:linkDebugTestIosSimulatorArm64 "$@"
   local udid
   udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -718,7 +715,7 @@ print(devs[-1]["udid"] if devs else "")')
     trap 'xcrun simctl shutdown '"$udid"' 2>/dev/null || true' EXIT
   fi
   xcrun simctl bootstatus "$udid" -b > /dev/null
-  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :socket-quic-quiche:iosSimulatorArm64Test "$@" --continue
+  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :socket-quic:iosSimulatorArm64Test "$@" --continue
 }
 
 # ── entry point (this Mac) ───────────────────────────────────────────────────────────────────────

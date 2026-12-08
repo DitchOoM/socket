@@ -26,7 +26,7 @@ class MacosKeptRecordingReplayTests : KeptRecordingReplayTestSuite() {
         )
 
     override fun keptRecording(name: String): String {
-        val places = listOf(RECORDINGS, "socket-quic-quiche/$RECORDINGS").map { "$it/$name" }
+        val places = listOf(RECORDINGS, "socket-quic/$RECORDINGS").map { "$it/$name" }
         val found = places.firstOrNull { access(it, F_OK) == 0 } ?: throw AssertionError("no kept recording $name at $places")
         return NativeTestFiles.readText(found)
     }

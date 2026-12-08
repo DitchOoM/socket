@@ -37,7 +37,7 @@ commonJvmMain (shared JVM code)
 Several JVM artifacts are **multi-release JARs**: they carry a `META-INF/versions/21`
 tier holding the FFM (Project Panama) implementations, which the JVM selects
 automatically on JDK 21+. At 4.2.0 that is 11 versioned entries in
-`socket-quic-quiche-jvm` and 16 in `network-monitor-jvm`.
+`socket-quic-jvm` and 16 in `network-monitor-jvm`.
 
 That tier interacts badly with shrinkers, in two stages. **This section applies to
 JVM consumers only** — the Android artifacts contain no versioned tier, so an
@@ -72,7 +72,7 @@ tiers flattened, the complete set is **38 warnings across exactly two classes**:
 
 | Class | Artifact | Warnings |
 |---|---|---|
-| `com.ditchoom.socket.quic.FfmQuicheApi` | `socket-quic-quiche-jvm` | 34 |
+| `com.ditchoom.socket.quic.FfmQuicheApi` | `socket-quic-jvm` | 34 |
 | `com.ditchoom.socket.Libc` | `network-monitor-jvm` | 4 |
 
 Every one is of the form `can't find referenced method '… invokeExact(…)' in library

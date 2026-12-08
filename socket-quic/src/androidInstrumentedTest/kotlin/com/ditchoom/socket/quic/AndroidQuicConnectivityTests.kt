@@ -29,10 +29,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * For local dev:
  *   docker compose -f test-harness/docker-compose.yml up -d --wait quic-echo
- *   ./gradlew :socket-quic-quiche:connectedDebugAndroidTest
+ *   ./gradlew :socket-quic:connectedDebugAndroidTest
  *   docker compose -f test-harness/docker-compose.yml down -v
  *
- * `:socket-quic-quiche:androidQuicIntegrationTest` is the other path
+ * `:socket-quic:androidQuicIntegrationTest` is the other path
  * (it starts a host-side `QuicEchoTestServer` JVM process, works out
  * which host address this device can reach it on, probes that address,
  * and passes it down) and is the only one that works on real hardware.

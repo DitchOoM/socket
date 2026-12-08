@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails unless the socket-quic-quiche JVM jar carries every native a published platform needs, each
+# Fails unless the socket-quic JVM jar carries every native a published platform needs, each
 # built for that platform's CPU.
 #
 # Per platform the jar must hold libquiche (the FFM backend on JDK 21+) AND libquiche_jni (the JNI
@@ -9,13 +9,13 @@
 # The architecture is checked too, because a shim built on an arm64 host without `-arch x86_64` is an
 # arm64 binary under a macos-x64 name.
 #
-# The expected set mirrors nativeLibsByPlatform in socket-quic-quiche/build.gradle.kts. Windows ships one
+# The expected set mirrors nativeLibsByPlatform in socket-quic/build.gradle.kts. Windows ships one
 # self-contained quiche_jni.dll that serves both backends.
 #
-# Usage: verify-quiche-jvm-natives.sh <socket-quic-quiche-jvm-VERSION.jar>
+# Usage: verify-quiche-jvm-natives.sh <socket-quic-jvm-VERSION.jar>
 set -euo pipefail
 
-jar="${1:?usage: $0 <socket-quic-quiche-jvm jar>}"
+jar="${1:?usage: $0 <socket-quic-jvm jar>}"
 [ -f "$jar" ] || { echo "::error::$jar does not exist"; exit 1; }
 
 # platform  file  `file(1)` must report this architecture

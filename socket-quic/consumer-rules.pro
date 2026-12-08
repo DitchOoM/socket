@@ -1,4 +1,4 @@
-# Consumer R8/ProGuard rules for com.ditchoom:socket-quic-quiche, applied to every Android app that
+# Consumer R8/ProGuard rules for com.ditchoom:socket-quic, applied to every Android app that
 # minifies with this library (packaged into the AAR as proguard.txt).
 #
 # JniQuicheApi's and JniNetShim's natives are bound BY NAME: libquiche_jni.so exports

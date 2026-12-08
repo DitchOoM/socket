@@ -17,7 +17,7 @@ import platform.posix.fread
 /** Linux K/N member of [ServerCertVerifierTestSuite]. */
 class LinuxServerCertVerifierTests : ServerCertVerifierTestSuite() {
     private fun certPath(name: String): String {
-        val candidates = listOf("testcerts/$name", "socket-quic-quiche/testcerts/$name")
+        val candidates = listOf("testcerts/$name", "socket-quic/testcerts/$name")
         return candidates.firstOrNull { access(it, F_OK) == 0 }
             ?: error("Test cert not found: $name (tried $candidates)")
     }

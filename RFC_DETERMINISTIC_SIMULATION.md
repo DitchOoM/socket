@@ -104,15 +104,15 @@ Tier A cannot replay a capture whose failure is quiche's own behaviour (when a P
 **Capture → replay test, one command.** From a quic-interop-runner cell (`<logs>/<peer>_ditchoom/<test>`), or from any trace with `--trace/--qlog/--pcap-ours/--pcap-peer`:
 
 ```
-./gradlew :socket-quic-quiche:captureToReplay -Pcapture="--name interop-peer-what-failed --cell <cell dir>"
+./gradlew :socket-quic:captureToReplay -Pcapture="--name interop-peer-what-failed --cell <cell dir>"
 ```
 
 writes `replay/fixtures/<Name>.kt` and prints the test to paste into `CaptureReplayTestSuite`. The test is red while the failure reproduces.
 
 **Red before, green after, for a quiche patch.** A replay test of a failure a quiche source patch fixes is shown red by building quiche without the patch:
 
-1. Comment out the patch's `patchQuicheXxx(sourceDir)` call in `socket-quic-quiche/build.gradle.kts`. The build's marker is named for a digest of that file, so the next build unpacks quiche afresh and applies the patches that are left. Editing the unpacked source under `build/quiche/` instead does nothing: it is unpacked again on every native build.
-2. Run the replay test together with the patch's own test (`./gradlew :socket-quic-quiche:jvmTest --rerun --tests …`). The patch's own test going red is what shows the unpatched binary is the one loaded.
+1. Comment out the patch's `patchQuicheXxx(sourceDir)` call in `socket-quic/build.gradle.kts`. The build's marker is named for a digest of that file, so the next build unpacks quiche afresh and applies the patches that are left. Editing the unpacked source under `build/quiche/` instead does nothing: it is unpacked again on every native build.
+2. Run the replay test together with the patch's own test (`./gradlew :socket-quic:jvmTest --rerun --tests …`). The patch's own test going red is what shows the unpatched binary is the one loaded.
 3. Restore `build.gradle.kts` and run both again: green, and `libs/quiche/<target>/lib/libquiche.*` has the checksum it had before step 1.
 
 **What it cannot replay.** The modelled peer is quiche: it reproduces when the peer transmitted and in which packet number space, not which frames the peer chose. A peer that withholds an ACK quiche would bundle, splits its handshake flight across datagrams, or retires connection IDs makes the replay leave the capture at the first datagram of ours that depends on it, and the report says which. Failures above quiche (the driver, the reader loop, platform sockets) are Tier A's. Without captures from both sides of the link, a peer datagram that never arrived is unknown and our datagrams' fates are inferred from acknowledgements.
@@ -152,7 +152,7 @@ One clock: the recorder reads the driver's injected `DriverClock` for QUIC-side 
    - liveness: the connection eventually reconnects or surfaces a typed terminal error — it never hangs.
 3. **Shrinker**: on failure, minimize to the smallest failing timeline prefix/subset and commit it as a fixture — the same discipline as Jazzer crashers becoming `Http3RoundTripCorpusReplayTests` cases. Fuzz findings and field captures feed the *same* corpus.
 
-*W5 implementation note (Tier scoping per the §4 correction):* the seeded generator/invariants/shrinker run over **Tier A** (`StubQuicheApi` + virtual time — Tier A owns timer-dependent orderings; quiche's C FFI is internally real-time-clocked), in `socket-quic-quiche` commonTest `sim/fuzz/`: `SimTimelineGenerator` (datagram bursts, ENETDOWN-class send/recv faults, `NetworkState` transitions — rung flaps and identity changes — liveness outcomes, timer-deadline ±1 ms probes), `checkFuzzInvariants` (leaks / state legality / typed errors / termination / replay determinism), `shrinkFuzzCase` (ddmin-lite; failures print a paste-ready `simFixture` block + seed). CI lanes: `SimFuzzSmokeTests` (25 pinned seeds, all platforms, <1 s) and the env-sized JVM deep run — `SIM_FUZZ_ITERATIONS=5000 ./gradlew :socket-quic-quiche:jvmTest --tests '*SimFuzzDeepRunTests*'`. Tier B gets a bounded real-time seed×impairment sweep (`SemanticSimSeedSweepTests`). First fuzz run found (and W5 fixed at the root) two reader-loop buffer leaks — see `ReaderLoopCloseRaceRegressionTests`.
+*W5 implementation note (Tier scoping per the §4 correction):* the seeded generator/invariants/shrinker run over **Tier A** (`StubQuicheApi` + virtual time — Tier A owns timer-dependent orderings; quiche's C FFI is internally real-time-clocked), in `socket-quic` quicheTest `sim/fuzz/`: `SimTimelineGenerator` (datagram bursts, ENETDOWN-class send/recv faults, `NetworkState` transitions — rung flaps and identity changes — liveness outcomes, timer-deadline ±1 ms probes), `checkFuzzInvariants` (leaks / state legality / typed errors / termination / replay determinism), `shrinkFuzzCase` (ddmin-lite; failures print a paste-ready `simFixture` block + seed). CI lanes: `SimFuzzSmokeTests` (25 pinned seeds, all platforms, <1 s) and the env-sized JVM deep run — `SIM_FUZZ_ITERATIONS=5000 ./gradlew :socket-quic:jvmTest --tests '*SimFuzzDeepRunTests*'`. Tier B gets a bounded real-time seed×impairment sweep (`SemanticSimSeedSweepTests`). First fuzz run found (and W5 fixed at the root) two reader-loop buffer leaks — see `ReaderLoopCloseRaceRegressionTests`.
 
 ## 7. The container harness control plane (integration tier)
 

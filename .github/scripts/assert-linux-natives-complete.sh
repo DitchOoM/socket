@@ -14,14 +14,14 @@
 # mystery into a one-line failure in the job that caused it.
 #
 # The required set (keep in step with .github/actions/linux-quiche-env's consumer-side checks):
-#   linux-x64, linux-arm64   socket-quic-quiche/libs/quiche/<t>/lib/{libquiche.a,libquiche.so,libquiche_jni.so}
+#   linux-x64, linux-arm64   socket-quic/libs/quiche/<t>/lib/{libquiche.a,libquiche.so,libquiche_jni.so}
 #                            + the cargo skip marker  .built-<quiche>-qlog-jvm-<patchDigest>   (dotfile!)
 #                            + the JNI-shim skip marker .jni-built-<quiche>                     (dotfile!)
-#   android arm64-v8a        socket-quic-quiche/src/androidMain/jniLibs/arm64-v8a/{libquiche.so,libquiche_jni.so}
-#   windows-x64              socket-quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll — REQUIRED as of #515.
+#   android arm64-v8a        socket-quic/src/androidMain/jniLibs/arm64-v8a/{libquiche.so,libquiche_jni.so}
+#   windows-x64              socket-quic/libs/quiche/windows-x64/lib/quiche_jni.dll — REQUIRED as of #515.
 #                            It was optional here because the MinGW cross-compile had never once succeeded (an
 #                            unguarded <sys/socket.h>, then a missing `qlog` cargo feature behind it), and
-#                            review.yaml's build-windows skipped :socket-quic-quiche:jvmTest whenever it was absent
+#                            review.yaml's build-windows skipped :socket-quic:jvmTest whenever it was absent
 #                            — which was every run. The cross-build works now, so an absent DLL is a defect and
 #                            fails this job like every other file in the set.
 #
@@ -96,7 +96,7 @@ require_marker_glob() {
 }
 
 for t in linux-x64 linux-arm64; do
-  d="socket-quic-quiche/libs/quiche/$t/lib"
+  d="socket-quic/libs/quiche/$t/lib"
   require_file "$d/libquiche.a"
   require_file "$d/libquiche.so"
   require_file "$d/libquiche_jni.so"
@@ -104,14 +104,14 @@ for t in linux-x64 linux-arm64; do
   require_file "$d/.jni-built-$quiche_ver"
 done
 
-d="socket-quic-quiche/src/androidMain/jniLibs/arm64-v8a"
+d="socket-quic/src/androidMain/jniLibs/arm64-v8a"
 require_file "$d/libquiche.so"
 require_file "$d/libquiche_jni.so"
 
 # The MinGW cross-build is the producer (build-linux.yaml's natives job); review.yaml's build-windows
-# is the only consumer and cannot run :socket-quic-quiche:jvmTest without it — the JNI backend is the
+# is the only consumer and cannot run :socket-quic:jvmTest without it — the JNI backend is the
 # default one that task resolves, so a missing DLL is not a degraded Windows run, it is no Windows run.
-require_file "socket-quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll"
+require_file "socket-quic/libs/quiche/windows-x64/lib/quiche_jni.dll"
 
 if [ "$missing_count" -eq 0 ]; then
   echo "natives artifact complete: $ok_count required file(s)/marker(s) present for quiche $quiche_ver"
@@ -125,6 +125,6 @@ done
 echo "--- what IS there (dotfiles included): ---"
 # A listing that finds nothing is still a listing; `|| true` keeps a missing tree from masking the
 # real exit status below with find's own.
-( cd "$root" && find socket-quic-quiche/libs/quiche socket-quic-quiche/src/androidMain/jniLibs -type f 2>/dev/null | LC_ALL=C sort ) || true
+( cd "$root" && find socket-quic/libs/quiche socket-quic/src/androidMain/jniLibs -type f 2>/dev/null | LC_ALL=C sort ) || true
 echo "--- a missing libquiche.so/.a/marker means the shared build or the JNI-shim Gradle step above FAILED — read its own ::error:: annotation, not a consumer's. ---"
 exit 1

@@ -16,7 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
-// The core's entry for :socket-quic-default, whose connectQuic and serveQuic applications call. Each connection and
+// The core's entry for connectQuic and serveQuic, which applications call. Each connection and
 // listener takes its memory from BufferFactory.network(), whose buffers quiche reads and writes in place. A connection
 // outcome is answered as a value here; only a cancellation and a programming error raise.
 

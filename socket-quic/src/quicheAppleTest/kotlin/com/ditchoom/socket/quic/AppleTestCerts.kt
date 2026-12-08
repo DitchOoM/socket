@@ -53,7 +53,7 @@ internal object AppleTestCerts {
         buildList {
             getenv(TESTCERTS_DIR_ENV)?.toKString()?.takeIf { it.isNotEmpty() }?.let { add("$it/$name") }
             add("testcerts/$name")
-            add("socket-quic-quiche/testcerts/$name")
+            add("socket-quic/testcerts/$name")
         }
 
     private fun findInTestCerts(name: String): String? = candidates(name).firstOrNull { access(it, F_OK) == 0 }
@@ -189,7 +189,7 @@ internal object AppleTestCerts {
             }
         }
 
-    // The committed socket-quic-quiche/testcerts/cert.{crt,key} (public test fixtures), embedded so
+    // The committed socket-quic/testcerts/cert.{crt,key} (public test fixtures), embedded so
     // the suite is self-contained on an iOS simulator whose cwd lacks the repo testcerts/ dir.
     private const val TEST_CERT_PEM =
         "-----BEGIN CERTIFICATE-----\n" +

@@ -20,7 +20,7 @@ import kotlin.time.TimeSource
 // same internal name cannot link into one binary. What differs per module is declared next to its
 // copy: `IoUringFailure` (the typed exception a caller sees when no ring can be set up),
 // `IO_URING_MODULE` and `IO_URING_POLLER_THREAD`. Root :socket's build also makes [IoUringManager]
-// public, because :socket-quic-quiche submits through it.
+// public, because :socket-quic submits through it.
 
 /**
  * An operation the kernel holds, and when it expires.

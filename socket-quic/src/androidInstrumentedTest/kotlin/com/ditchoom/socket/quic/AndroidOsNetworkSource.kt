@@ -29,7 +29,7 @@ import com.ditchoom.socket.testkit.osnet.osLinksFrom
  * permission; `getServiceState` and `getDataNetworkType` need `READ_PHONE_STATE`, which is declared
  * in the instrumented-test manifest but is a **runtime** grant on API 23+:
  * ```
- * adb shell pm grant com.ditchoom.socket.quic.quiche.test android.permission.READ_PHONE_STATE
+ * adb shell pm grant com.ditchoom.socket.quic.test android.permission.READ_PHONE_STATE
  * ```
  * Without the grant those two report their typed absence and the rest still reports, which is the
  * whole reason each field carries its own — a walk that recorded four facts and a blank would be

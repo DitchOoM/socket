@@ -35,7 +35,7 @@ repositories {
 // Deliberately liburing-ONLY on Linux and Network.framework-ONLY on Apple: UDP has no TLS, so unlike
 // root :socket's LinuxSockets.def (which bundles BoringSSL for K/N TLS) the UDP datapath needs neither
 // OpenSSL nor BoringSSL. We reuse root :socket's already-built liburing static lib (the `.a` is
-// TLS-free — exactly how :socket-quic-quiche gets io_uring transitively) instead of duplicating the
+// TLS-free — exactly how :socket-quic gets io_uring transitively) instead of duplicating the
 // download/build machinery.
 
 // Configure the Linux io_uring cinterop (liburing static lib + POSIX socket/cmsg C shims, NO OpenSSL).

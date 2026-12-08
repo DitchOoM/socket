@@ -1,6 +1,6 @@
 package com.ditchoom.socket.allocation
 
-// Shared by the allocation gates of every module that has them (socket-quic-quiche, socket-http3): each compiles this
+// Shared by the allocation gates of every module that has them (socket-quic, socket-http3): each compiles this
 // directory, and its platform's counter beside it, into its own Kotlin/Native and Android instrumented tests.
 
 /**

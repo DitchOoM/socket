@@ -11,7 +11,7 @@
       POST_NOTIFICATIONS carries DeviceHandoffProbe's live status notification, which is how a walk is
       driven by what the connection did rather than by a stopwatch. Declared here, but on API 33+ it is
       also a RUNTIME grant the instrumentation cannot request for itself:
-        adb shell pm grant com.ditchoom.socket.quic.quiche.test android.permission.POST_NOTIFICATIONS
+        adb shell pm grant com.ditchoom.socket.quic.test android.permission.POST_NOTIFICATIONS
       Without it the probe logs one line and carries on notification-less — the recording is the
       deliverable, and it must not depend on the shade.
     -->
@@ -29,7 +29,7 @@
       carrier with no data bearer looks, to everything else the walk records, exactly like airplane
       mode. Like POST_NOTIFICATIONS this is a RUNTIME grant the instrumentation cannot request for
       itself:
-        adb shell pm grant com.ditchoom.socket.quic.quiche.test android.permission.READ_PHONE_STATE
+        adb shell pm grant com.ditchoom.socket.quic.test android.permission.READ_PHONE_STATE
       Without it those two fields report NotReported and every other fact still lands.
     -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />

@@ -63,7 +63,7 @@ connection is cancelled only on genuine EOF, error, or `close()`.
 ## QUIC
 
 `socket-quic` on macOS and iOS is quiche, exactly as on JVM, Android, and Linux. The Kotlin ↔ quiche
-binding is `CinteropQuicheApi` (`socket-quic-quiche/src/appleMain/`), and the Apple targets link the
+binding is `CinteropQuicheApi` (`socket-quic/src/quicheAppleMain/`), and the Apple targets link the
 real `libquiche.a` — the shared `Quic*TestSuite` conformance suites run against it, not against a stub.
 
 ### Datagram path

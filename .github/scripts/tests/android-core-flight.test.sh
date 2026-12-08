@@ -16,7 +16,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # Two modules' pulled output, as the Android Gradle plugin lays it out.
-a="$tmp/repo/socket-quic-quiche/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554 - 15/core-flight"
+a="$tmp/repo/socket-quic/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554 - 15/core-flight"
 b="$tmp/repo/socket-http3/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554 - 15/core-flight"
 mkdir -p "$a/SharedClientLoopTests" "$b/H3Tests"
 echo 'v1 1 TIMER_FIRED' >"$a/SharedClientLoopTests/echo.client-0.trace"
@@ -55,7 +55,7 @@ fi
 
 # A heap dump: its suspended coroutines listed by the analyzer, given the test APKs, then gzipped for the upload.
 repo="$tmp/heap"
-apk="$repo/socket-quic-quiche/build/outputs/apk/androidTest/debug/socket-quic-quiche-debug-androidTest.apk"
+apk="$repo/socket-quic/build/outputs/apk/androidTest/debug/socket-quic-debug-androidTest.apk"
 mkdir -p "$repo/core-flight/EchoTests" "$(dirname "$apk")"
 : >"$apk"
 head -c 100000 /dev/zero >"$repo/core-flight/EchoTests/stalls.hprof"
@@ -158,7 +158,7 @@ fi
 # A run the lane stopped mid-pull: the plugin's pull holds recordings but not manifest.jsonl (pulled last), which the device
 # still has. The gather says so, and the lane's re-pull of the device's directory brings the manifest where it looks.
 cut="$tmp/cut"
-cutdir="$cut/socket-quic-quiche/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554/core-flight"
+cutdir="$cut/socket-quic/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554/core-flight"
 mkdir -p "$cutdir/BigTests"
 echo 'v1 1 TIMER_FIRED' >"$cutdir/BigTests/many.server-1.trace"
 out=$(cd "$cut" && core_flight_gather . core-flight)

@@ -246,7 +246,7 @@ internal object HarnessEndpoints {
                                 "docker fallback ($EMULATOR_HOST_LOOPBACK_ALIAS:$DOCKER_QUIC_ECHO_PORT) is an " +
                                 "emulator-only alias for the host's loopback, and adb reverse forwards TCP " +
                                 "only, so a physical device has no derivable address for a UDP harness. Run " +
-                                "`:socket-quic-quiche:androidQuicIntegrationTest`, which computes a host " +
+                                "`:socket-quic:androidQuicIntegrationTest`, which computes a host " +
                                 "address this device can reach and carries it down",
                         gate = SkipGate.HostCannotProvideIt("host-udp-reachable-from-device"),
                     )
@@ -274,7 +274,7 @@ internal object HarnessEndpoints {
                     "no netCtrlHost/netCtrlPort instrumentation arguments were supplied. The control " +
                         "server binds an OS-assigned port and adb-reverses it, and no compose service " +
                         "publishes a fixed one, so there is nothing to fall back to. Start it with " +
-                        "`:socket-quic-quiche:startNetworkControlServer` and pass the port it reports " +
+                        "`:socket-quic:startNetworkControlServer` and pass the port it reports " +
                         "(`androidQuicIntegrationTest` and scripts/android-emulator-tests.sh both do)",
                 gate = SkipGate.LaneMustRunEveryTest,
             )

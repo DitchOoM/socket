@@ -158,7 +158,7 @@ class RouteProbeConcurrencyTests {
      * Every draw must resolve; a `ProbeRefused` is the collision. Raise the count to hunt:
      *
      * ```
-     * HUNT547_PROBES=32000 ./gradlew :socket-quic-quiche:jvmTest \
+     * HUNT547_PROBES=32000 ./gradlew :socket-quic:jvmTest \
      *   --tests 'com.ditchoom.socket.quic.RouteProbeConcurrencyTests' --rerun
      * ```
      */

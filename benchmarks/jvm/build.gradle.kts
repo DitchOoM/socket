@@ -12,7 +12,7 @@ import org.gradle.process.ExecOperations
 //
 // Results land in build/reports/benchmarks/<config>/<timestamp>/<target>.json (JMH JSON).
 //
-// Backend selection. :socket-quic-quiche ships a multi-release jar: the JDK 21 FFM loader lives under
+// Backend selection. :socket-quic ships a multi-release jar: the JDK 21 FFM loader lives under
 // META-INF/versions/21 and shadows the base JNI loader.
 //
 //   -PquicheJvmBackend=ffm (default)  the jar as published: FFM on this JDK 25 run.
@@ -60,20 +60,18 @@ val multiRelease = providers.gradleProperty("benchMultiRelease").map(String::toB
 val benchLauncherVersion = providers.gradleProperty("benchLauncher").map(String::toInt).getOrElse(21)
 val expectedBackend = if (multiRelease) quicheBackend else "jni"
 
-// The host's quiche natives (libquiche + the JNI shim), staged by :socket-quic-quiche under
+// The host's quiche natives (libquiche + the JNI shim), staged by :socket-quic under
 // META-INF/native/<os>-<arch>/ — the layout its NativeLibLoader and FFM loader read from the classpath.
 // The published jvm jar carries no natives (they ship in classifier jars), so the benchmark puts the
-// staged directory on its runtime classpath, the same way :socket-quic-quiche:jvmTest does.
-val quicheProject = project(":socket-quic-quiche")
+// staged directory on its runtime classpath, the same way :socket-quic:jvmTest does.
+val quicheProject = project(":socket-quic")
 val stagedQuicheNatives =
     files(quicheProject.layout.buildDirectory.dir("generated-native-resources/jvmMain"))
-        .builtBy(":socket-quic-quiche:stageQuicheNativeResources")
+        .builtBy(":socket-quic:stageQuicheNativeResources")
 
 dependencies {
     implementation(project(":"))
     implementation(project(":socket-quic"))
-    implementation(project(":socket-quic-default"))
-    implementation(project(":socket-quic-quiche"))
     implementation(project(":socket-http3"))
     implementation(project(":sans-io"))
     implementation(project(":sans-io-call"))
@@ -218,14 +216,14 @@ val certDir = quicheProject.layout.projectDirectory.dir("testcerts")
 
 // The quiche jvm jar minus its META-INF/versions/** (the FFM loader and bindings): the JNI arm of the A/B.
 // Picked off the resolved runtime classpath by name, so this project need not configure after
-// :socket-quic-quiche to reach its jvmJar task.
-fun File.isQuicheJvmJar() = name.startsWith("socket-quic-quiche-jvm") && name.endsWith(".jar")
+// :socket-quic to reach its jvmJar task.
+fun File.isQuicheJvmJar() = name.startsWith("socket-quic-jvm") && name.endsWith(".jar")
 
 val quicheJvmJar = configurations.runtimeClasspath.map { cp -> cp.filter { it.isQuicheJvmJar() } }
 val quicheJniOnlyJar =
     tasks.register<Jar>("quicheJniOnlyJar") {
-        description = "The :socket-quic-quiche jvm jar without its JDK 21 (FFM) classes, for -PquicheJvmBackend=jni."
-        archiveFileName.set("socket-quic-quiche-jni-only.jar")
+        description = "The :socket-quic jvm jar without its JDK 21 (FFM) classes, for -PquicheJvmBackend=jni."
+        archiveFileName.set("socket-quic-jni-only.jar")
         destinationDirectory.set(layout.buildDirectory.dir("quiche-jni-only"))
         from(quicheJvmJar.map { jars -> jars.map { zipTree(it) } }) { exclude("META-INF/versions/**") }
         manifest { attributes("Multi-Release" to "false") }

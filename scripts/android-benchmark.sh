@@ -6,7 +6,7 @@
 #   R8          the release test APK minified by R8 (full mode) with AGP's default rules + the libraries'
 #               consumer rules: what an app that ships with R8 runs.
 #   R8-consumer the same, WITHOUT AGP's proguard-android-optimize.txt: only the libraries' consumer rules
-#               keep quiche's JNI natives, so a pass proves socket-quic-quiche's consumer-rules.pro is
+#               keep quiche's JNI natives, so a pass proves socket-quic's consumer-rules.pro is
 #               enough on its own.
 #   no-R8       minification off, for the with/without comparison.
 #

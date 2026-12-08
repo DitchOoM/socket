@@ -252,14 +252,14 @@ jobs:
             fi
           done
 
-      - name: Inject native libs into socket-quic-quiche JVM JAR
+      - name: Inject native libs into socket-quic JVM JAR
         run: |
           version="${RESOLVED_VERSION}"
           MERGED="/tmp/maven-local/com/ditchoom"
-          QUIC_JAR="$MERGED/socket-quic-quiche-jvm/$version/socket-quic-quiche-jvm-$version.jar"
+          QUIC_JAR="$MERGED/socket-quic-jvm/$version/socket-quic-jvm-$version.jar"
 
           if [ ! -f "$QUIC_JAR" ]; then
-            echo "Skipping native injection: socket-quic-quiche-jvm JAR not found"
+            echo "Skipping native injection: socket-quic-jvm JAR not found"
             exit 0
           fi
 
@@ -292,7 +292,7 @@ jobs:
 
           if [ -d "$INJECT_DIR/META-INF/native" ] && [ -n "$(find "$INJECT_DIR/META-INF/native" -type f)" ]; then
             (cd "$INJECT_DIR" && zip -ur "$QUIC_JAR" META-INF/native/)
-            echo "socket-quic-quiche JVM JAR native libs:"
+            echo "socket-quic JVM JAR native libs:"
             unzip -l "$QUIC_JAR" | grep "META-INF/native" || true
           else
             echo "No platform natives found to inject"
@@ -332,7 +332,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/release-entropy-guard.py /tmp/maven-local
-          QUIC_JAR="/tmp/maven-local/com/ditchoom/socket-quic-quiche-jvm/${RESOLVED_VERSION}/socket-quic-quiche-jvm-${RESOLVED_VERSION}.jar"
+          QUIC_JAR="/tmp/maven-local/com/ditchoom/socket-quic-jvm/${RESOLVED_VERSION}/socket-quic-jvm-${RESOLVED_VERSION}.jar"
           mkdir -p /tmp/entropy-lookup
           unzip -q -o "$QUIC_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
           python3 .github/scripts/release-entropy-lookup.py /tmp/entropy-lookup/META-INF/native/linux-x64/libquiche.so
@@ -465,14 +465,14 @@ jobs:
             fi
           fi
 
-          # ── 5. socket-quic-quiche JVM JAR native libs ──
+          # ── 5. socket-quic JVM JAR native libs ──
           # Every published platform's libquiche AND JNI shim, each built for its CPU. A per-platform
           # directory check passed 4.19.0-4.21.0 while macos-x64 lacked libquiche_jni.dylib.
-          QUIC_JAR="$MERGED/socket-quic-quiche-jvm/${version}/socket-quic-quiche-jvm-${version}.jar"
+          QUIC_JAR="$MERGED/socket-quic-jvm/${version}/socket-quic-jvm-${version}.jar"
           if [ -f "$QUIC_JAR" ]; then
             .github/scripts/verify-quiche-jvm-natives.sh "$QUIC_JAR" || FAILED=true
           else
-            echo "FAIL: socket-quic-quiche JVM JAR not found at $QUIC_JAR"
+            echo "FAIL: socket-quic JVM JAR not found at $QUIC_JAR"
             FAILED=true
           fi
           # No staged quiche_jni.dll, in any jar, carries the CI-only abort reporter (-DQJ_ABORT_REPORTER).

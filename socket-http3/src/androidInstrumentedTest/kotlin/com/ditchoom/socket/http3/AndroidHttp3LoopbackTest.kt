@@ -12,14 +12,14 @@ import java.io.File
  * JVM/Linux/Apple ran this comprehensive 27-test suite.
  *
  * Android runs the same quiche backing as the JVM (the in-process [serveQuic]/[withHttp3Connection]
- * resolve to :socket-quic-quiche), and the quiche JNI `.so` (`libquiche_jni.so`) merges into this test
- * APK transitively from :socket-quic-quiche's `androidMain/jniLibs` — so the loopback links and runs
+ * resolve to :socket-quic), and the quiche JNI `.so` (`libquiche_jni.so`) merges into this test
+ * APK transitively from :socket-quic's `androidMain/jniLibs` — so the loopback links and runs
  * on-device, and the default pass-through [wrapTestBody] is kept (no `UnsatisfiedLinkError` to skip).
  *
  * The only platform glue is cert resolution: quiche loads the TLS chain + key from a **filesystem path**,
  * but on Android the bundled resources live inside the test APK, so we extract `certs/cert.{crt,key}`
  * (from `src/androidInstrumentedTest/resources/certs/`) into the instrumentation cache dir and hand
- * quiche the real paths — mirroring `AndroidWebTransportTest` / :socket-quic-quiche's `AndroidTestCerts`.
+ * quiche the real paths — mirroring `AndroidWebTransportTest` / :socket-quic's `AndroidTestCerts`.
  *
  * Runs on a connected device/emulator (`./gradlew :socket-http3:connectedAndroidTest`).
  */
