@@ -166,4 +166,12 @@ class PoolCountersTests {
                 }.awaitAll()
             }
         }
+
+    @Test
+    fun whatASmallTakeGetsFromTheProcessPool() {
+        val pool = BufferFactory.network() as BufferPool
+        val taken = pool.acquireRaw(100)
+        println("[pool counters] a take of 100 bytes gets ${taken.capacity} bytes")
+        pool.releaseRaw(taken)
+    }
 }

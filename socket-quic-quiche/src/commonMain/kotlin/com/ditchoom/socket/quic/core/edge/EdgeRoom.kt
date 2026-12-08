@@ -33,8 +33,8 @@ internal class EdgeRoom(
 
     fun holds(buffer: Any): Boolean = memory === buffer
 
-    /** Holds [size] bytes, [LentBytes.ROOM] unless told, or what is held already. */
-    fun ready(size: Int = LentBytes.ROOM) {
+    /** Holds [size] bytes, the next take's unless told, or what is held already. */
+    fun ready(size: Int = room) {
         if (memory === NoMemory) keep(pool.takeReadable(size), size)
     }
 
@@ -51,12 +51,17 @@ internal class EdgeRoom(
         pool.giveBack(was)
     }
 
-    /** Nothing is kept: the buffer goes back, if one is held, and [room] is the next one's again. */
-    fun giveBack() {
+    /** The buffer the next take holds is [size] bytes, while none is held. */
+    fun nextTake(size: Int) {
+        if (memory === NoMemory) room = size
+    }
+
+    /** Nothing is kept: the buffer goes back, if one is held, and [next] is the size of the next one. */
+    fun giveBack(next: Int = LentBytes.ROOM) {
         val was = memory
         if (was is PlatformBuffer) {
             memory = NoMemory
-            room = LentBytes.ROOM
+            room = next
             pool.giveBack(was)
         }
     }

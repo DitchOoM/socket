@@ -86,11 +86,11 @@ internal class SendBudget(
     /** Whether a stream with [queued] of its own is worth waking for room: its reserve, or a share worth the wake. */
     fun roomy(queued: Int): Boolean = queued < reserve / 2 || minOf(OUTBOX_CAPACITY - queued, spare()) >= OUTBOX_LOW_WATER
 
-    /** What the limit leaves, asking the total for what the limit needs above the floor once the queue nears it. */
+    /** What the limit leaves, asking the total for what the limit needs above the floor once the queue is half the floor: small messages never ask. */
     private fun spare(): Int {
         val lim = limit.load()
         val held = limits.floor + claimed()
-        if (lim > held && used.load() + OUTBOX_LOW_WATER > held) claimMore(lim - held)
+        if (lim > held && used.load() * 2 >= held) claimMore(lim - held)
         return minOf(lim, limits.floor + claimed()) - used.load()
     }
 

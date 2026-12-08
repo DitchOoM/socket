@@ -17,7 +17,13 @@ import com.ditchoom.socket.quic.core.udp.NativeBytes
 internal class LentBytes(
     pool: StreamMemory,
 ) {
-    private val storage = EdgeRoom(pool)
+    private val storage = EdgeRoom(pool).also { it.nextTake(START) }
+
+    /** The furthest the kept bytes reached in the buffer held now: what the next one's size is learned from. */
+    private var peak = 0
+
+    /** The size of the next buffer taken: a stream that fills what it has is given more, one that does not, less. */
+    private var next = START
 
     /** The answer that lends the buffer, made once per stream. */
     val answer = ReadNext.Lent(this)
@@ -44,7 +50,19 @@ internal class LentBytes(
     ) {
         this.from = from
         this.until = until
+        if (until > peak) peak = until
     }
+
+    /**
+     * The loop read until the buffer was full with more perhaps to come: it holds four times as much, to [ROOM], and
+     * the kept bytes are moved to its start. A stream reading in bulk is at [ROOM] after two moves of what it kept.
+     */
+    fun grow() {
+        moveTo(minOf(ROOM, room * 4), until - from)
+    }
+
+    /** Whether the buffer is as large as a stream is given without a frame that needs more. */
+    fun isFull(): Boolean = room >= ROOM
 
     /** The buffer shows a block the bytes [from] until [until]. */
     fun shows(
@@ -92,12 +110,19 @@ internal class LentBytes(
 
     /** The loop read nothing for a read that waits: a buffer with nothing kept goes back, but one grown for a frame. */
     fun restIfEmpty() {
-        if (from == until && room == ROOM) rest()
+        if (from == until && room <= ROOM) rest()
     }
 
     private fun rest() {
         holds(0, 0)
-        storage.giveBack()
+        giveBackLearning()
+    }
+
+    /** The buffer goes back, and the next is the size this one proved: as large if it was used past a quarter, else a quarter of it. */
+    private fun giveBackLearning() {
+        next = if (peak * 4 > room) minOf(room, ROOM) else maxOf(START, room / 4)
+        peak = 0
+        storage.giveBack(next)
     }
 
     private fun moveTo(
@@ -132,9 +157,12 @@ internal class LentBytes(
     }
 
     /** Nobody has the buffer any more: it goes back, if there is one. */
-    fun giveBack() = storage.giveBack()
+    fun giveBack() = giveBackLearning()
 
     companion object {
+        /** What a stream's first read buffer holds: the pool's smallest class, enough for a small message. */
+        const val START = 4_096
+
         /** What a stream reads into until a frame needs more in one piece. */
         const val ROOM = 65_536
     }

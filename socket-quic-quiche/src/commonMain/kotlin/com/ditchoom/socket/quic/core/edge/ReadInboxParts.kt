@@ -215,7 +215,14 @@ internal fun StreamTable.fill(
     var end = met
     var until = bytes.until
     bytes.ready()
-    while (until < bytes.room && end is ReadEnd.Open) {
+    while (end is ReadEnd.Open) {
+        // A full buffer with more to come is grown, never more than [LentBytes.ROOM] here.
+        if (until == bytes.room && !bytes.isFull()) {
+            bytes.holds(bytes.from, until)
+            bytes.grow()
+            until = bytes.until
+        }
+        if (until >= bytes.room) break
         val read =
             io.recv(stream, bytes.address + until, bytes.room - until).fold(
                 more = { it },
