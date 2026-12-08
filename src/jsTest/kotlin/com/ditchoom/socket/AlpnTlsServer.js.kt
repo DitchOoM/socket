@@ -5,7 +5,10 @@ import kotlinx.coroutines.CompletableDeferred
 private val tls: dynamic = js("require('tls')")
 
 /** Node's `tls.createServer`: an offer it shares nothing with gets `no_application_protocol`. */
-internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer {
+internal actual suspend fun startAlpnTlsServer(
+    alpn: ServerAlpn,
+    ends: ServerEnds,
+): AlpnTlsServer {
     val options: dynamic = js("({})")
     options.key = AlpnTestCertificate.KEY_PEM
     options.cert = AlpnTestCertificate.CERT_PEM
@@ -14,8 +17,13 @@ internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer 
     val server: dynamic =
         tls.createServer(options) { peer: dynamic ->
             peer.on("error") { _: dynamic -> }
-            peer.on("data") { chunk: dynamic -> peer.write(chunk) }
-            peer.on("end") { peer.end(TLS_SERVER_TRAILER) }
+            when (ends) {
+                ServerEnds.AfterTheClient -> {
+                    peer.on("data") { chunk: dynamic -> peer.write(chunk) }
+                    peer.on("end") { peer.end(TLS_SERVER_TRAILER) }
+                }
+                ServerEnds.AfterTheFirstEcho -> peer.once("data") { chunk: dynamic -> peer.end(chunk) }
+            }
         }
     // A refused or failed handshake is the client's to assert on.
     server.on("tlsClientError") { _: dynamic -> }
@@ -36,3 +44,5 @@ internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer 
 }
 
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+
+internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd

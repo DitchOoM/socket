@@ -24,11 +24,14 @@ import kotlin.random.Random
  * certificate without the keychain). Node answers an offer it shares nothing with by `no_application_protocol`.
  * It serves one connection, then exits; it exits after 30 s if none comes.
  */
-internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer =
+internal actual suspend fun startAlpnTlsServer(
+    alpn: ServerAlpn,
+    ends: ServerEnds,
+): AlpnTlsServer =
     withContext(Dispatchers.IO) {
         val script = "${NSTemporaryDirectory()}alpn-tls-server-${Random.nextLong().toULong()}.js"
         val file = fopen(script, "w") ?: error("cannot write $script")
-        fputs(nodeServer(alpn), file)
+        fputs(nodeServer(alpn, ends), file)
         fclose(file)
         val child = popen("node '$script' 2>&1", "r") ?: error("popen(node) failed")
         val line =
@@ -56,7 +59,16 @@ internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer 
 
 private const val LINE = 512
 
-private fun nodeServer(alpn: ServerAlpn): String {
+private fun nodeServer(
+    alpn: ServerAlpn,
+    ends: ServerEnds,
+): String {
+    val answer =
+        when (ends) {
+            ServerEnds.AfterTheClient ->
+                "peer.on('data', (chunk) => peer.write(chunk)); peer.on('end', () => peer.end('$TLS_SERVER_TRAILER'));"
+            ServerEnds.AfterTheFirstEcho -> "peer.once('data', (chunk) => peer.end(chunk));"
+        }
     val protocols =
         when (alpn) {
             is ServerAlpn.Supports -> ", ALPNProtocols: [" + alpn.protocols.joinToString { "'$it'" } + "]"
@@ -68,8 +80,7 @@ private fun nodeServer(alpn: ServerAlpn): String {
             { key: `${AlpnTestCertificate.KEY_PEM}`, cert: `${AlpnTestCertificate.CERT_PEM}`, allowHalfOpen: true$protocols },
             (peer) => {
                 peer.on('error', () => {});
-                peer.on('data', (chunk) => peer.write(chunk));
-                peer.on('end', () => peer.end('$TLS_SERVER_TRAILER'));
+                $answer
             });
         server.on('tlsClientError', () => {});
         server.once('connection', () => server.close());
@@ -79,3 +90,5 @@ private fun nodeServer(alpn: ServerAlpn): String {
 }
 
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Unsupported
+
+internal actual val tlsTruncation: TlsTruncation = TlsTruncation.LooksLikeAnEnd

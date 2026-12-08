@@ -70,10 +70,14 @@ import platform.posix.socklen_tVar
 import kotlin.random.Random
 
 /** An OpenSSL server in this process; its ALPN callback answers an offer it shares nothing with by `no_application_protocol`. */
-internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer = OpenSslAlpnServer(alpn)
+internal actual suspend fun startAlpnTlsServer(
+    alpn: ServerAlpn,
+    ends: ServerEnds,
+): AlpnTlsServer = OpenSslAlpnServer(alpn, ends)
 
 private class OpenSslAlpnServer(
     alpn: ServerAlpn,
+    private val ends: ServerEnds,
 ) : AlpnTlsServer {
     private val stem = "/tmp/alpn-tls-server-${getpid()}-${Random.nextLong().toULong()}"
     private val context: CPointer<SSL_CTX> = SSL_CTX_new(TLS_server_method()) ?: error("SSL_CTX_new failed")
@@ -133,6 +137,7 @@ private class OpenSslAlpnServer(
                         break
                     }
                     if (SSL_write(ssl, chunk, read) <= 0) break
+                    if (ends == ServerEnds.AfterTheFirstEcho) break
                 }
             }
             SSL_shutdown(ssl)
@@ -196,3 +201,5 @@ private fun selectAlpn(
 }
 
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+
+internal actual val tlsTruncation: TlsTruncation = TlsTruncation.Reported

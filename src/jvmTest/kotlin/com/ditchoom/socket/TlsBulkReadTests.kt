@@ -165,8 +165,12 @@ class TlsBulkReadTests {
         var received = 0
         var reads = 0
         while (true) {
-            val data = records.unwrap(Duration.INFINITE)
-            if (data.remaining() == 0) return ReadToEnd(received, reads, factory.allocated)
+            val data =
+                try {
+                    records.unwrap(Duration.INFINITE)
+                } catch (_: SocketClosedException.TlsTruncated) {
+                    return ReadToEnd(received, reads, factory.allocated)
+                }
             received += data.remaining()
             reads++
         }

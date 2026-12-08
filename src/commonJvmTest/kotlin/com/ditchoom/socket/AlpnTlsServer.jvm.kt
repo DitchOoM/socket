@@ -14,10 +14,14 @@ import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 
 /** A JSSE [SSLServerSocket]: JSSE answers an offer it shares nothing with by `no_application_protocol`. */
-internal actual suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer = JvmAlpnTlsServer(alpn)
+internal actual suspend fun startAlpnTlsServer(
+    alpn: ServerAlpn,
+    ends: ServerEnds,
+): AlpnTlsServer = JvmAlpnTlsServer(alpn, ends)
 
 private class JvmAlpnTlsServer(
     private val alpn: ServerAlpn,
+    private val ends: ServerEnds,
 ) : AlpnTlsServer {
     private val server =
         testServerTlsContext().serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
@@ -55,6 +59,7 @@ private class JvmAlpnTlsServer(
                     if (read < 0) break
                     output.write(chunk, 0, read)
                     output.flush()
+                    if (ends == ServerEnds.AfterTheFirstEcho) return
                 }
                 output.write(TLS_SERVER_TRAILER.encodeToByteArray())
                 output.flush()
@@ -88,3 +93,5 @@ internal fun testServerTlsContext(): SSLContext {
 }
 
 internal actual val tlsWriteShutdown: WriteShutdown = WriteShutdown.Sent
+
+internal actual val tlsTruncation: TlsTruncation = TlsTruncation.Reported

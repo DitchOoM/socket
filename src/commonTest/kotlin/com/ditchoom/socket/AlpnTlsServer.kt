@@ -24,8 +24,19 @@ internal interface AlpnTlsServer {
 /** What an [AlpnTlsServer] writes after the client's end. */
 internal const val TLS_SERVER_TRAILER = "|end"
 
+/** When an [AlpnTlsServer] ends its connection: close_notify, then a FIN. */
+internal enum class ServerEnds { AfterTheClient, AfterTheFirstEcho }
+
 /** Starts an [AlpnTlsServer] on `127.0.0.1`; throws [UnsupportedOperationException] where no TCP server can run. */
-internal expect suspend fun startAlpnTlsServer(alpn: ServerAlpn): AlpnTlsServer
+internal expect suspend fun startAlpnTlsServer(
+    alpn: ServerAlpn,
+    ends: ServerEnds = ServerEnds.AfterTheClient,
+): AlpnTlsServer
+
+/** What this platform's TLS says of a connection that ended without close_notify. */
+internal enum class TlsTruncation { Reported, LooksLikeAnEnd }
+
+internal expect val tlsTruncation: TlsTruncation
 
 /** A self-signed P-256 certificate for `localhost` / `127.0.0.1` / `::1`, valid until 2126, and its PKCS#8 key. */
 internal object AlpnTestCertificate {
