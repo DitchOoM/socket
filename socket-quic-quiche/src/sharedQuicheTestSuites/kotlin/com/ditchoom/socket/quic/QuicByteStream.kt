@@ -9,7 +9,6 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.Resettable
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.socket.transport.MuxIdentified
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -36,12 +35,9 @@ class QuicByteStream(
     val origin: QuicStreamOrigin,
 ) : ByteStream,
     HalfCloseable,
-    Resettable,
-    MuxIdentified {
+    Resettable {
     /** A stream nothing can replay: opened locally, or by the peer on a confirmed handshake. */
     constructor(streamId: QuicStreamId, delegate: ByteStream) : this(streamId, delegate, QuicStreamOrigin.Confirmed)
-
-    override val muxStreamId: Long get() = streamId.id
 
     private val earlyReads: EarlyReads =
         when (origin) {

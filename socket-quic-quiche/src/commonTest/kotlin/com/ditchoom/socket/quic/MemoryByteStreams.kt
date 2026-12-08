@@ -1,4 +1,4 @@
-package com.ditchoom.socket.transport
+package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -16,25 +16,16 @@ import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
-class MemoryTransport : Transport {
-    override suspend fun connect(
-        hostname: String,
-        port: Int,
-        config: TransportConfig,
-    ): ByteStream = createPair(config).first
-
-    companion object {
-        fun createPair(config: TransportConfig = TransportConfig()): Pair<ByteStream, ByteStream> {
-            val aToB = Channel<ReadBuffer>(Channel.UNLIMITED)
-            val bToA = Channel<ReadBuffer>(Channel.UNLIMITED)
-            val a = MemoryByteStream(readChannel = bToA, writeChannel = aToB, config = config)
-            val b = MemoryByteStream(readChannel = aToB, writeChannel = bToA, config = config)
-            return a to b
-        }
+/** A connected in-memory pair of byte streams: what one writes the other reads. */
+internal object MemoryByteStreams {
+    fun createPair(config: TransportConfig = TransportConfig()): Pair<ByteStream, ByteStream> {
+        val aToB = Channel<ReadBuffer>(Channel.UNLIMITED)
+        val bToA = Channel<ReadBuffer>(Channel.UNLIMITED)
+        return MemoryByteStream(bToA, aToB, config) to MemoryByteStream(aToB, bToA, config)
     }
 }
 
-class MemoryByteStream(
+private class MemoryByteStream(
     private val readChannel: Channel<ReadBuffer>,
     private val writeChannel: Channel<ReadBuffer>,
     private val config: TransportConfig = TransportConfig(),

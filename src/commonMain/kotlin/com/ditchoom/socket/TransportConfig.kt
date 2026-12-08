@@ -7,7 +7,6 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limit
 import com.ditchoom.sansio.LimitOutOfRange
-import com.ditchoom.socket.transport.NetworkId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -42,16 +41,6 @@ import kotlin.time.Duration.Companion.seconds
  *   platform because it races the handshake itself.
  * - [tls] — deprecated: open TLS with `ClientSocket.connectTls`, which takes the [TlsConfig].
  * - [io] — platform I/O + TCP knobs ([IoTuning]), injected rather than read from a process-global.
- * - [networkId] — typed identity of the network path this connect happens over
- *   ([com.ditchoom.socket.transport.NetworkId], sealed/exhaustive — never a bare string or null).
- *   Consumed by the transport-selection layer's per-network
- *   [com.ditchoom.socket.transport.CapabilityCache] scope: a demotion learned on one network
- *   (e.g. "this path blocks UDP") is invalidated when [networkId] changes. Defaults to
- *   [com.ditchoom.socket.transport.NetworkId.Unidentified] — the explicit "no cheap network identity"
- *   state, in which the per-network scope is simply disabled (RFC_TRANSPORT_FALLBACK §12). Populated
- *   from the platform `NetworkMonitor.state` via the total `NetworkState.networkId` projection —
- *   either stamped per connect by `FallbackTransport(networkId = { monitor.state.value.networkId })`,
- *   or set here explicitly (an explicit value always wins over the producer).
  * - [heldBytes] — the most bytes a sans-io session's connection ([com.ditchoom.socket.sansio.transport]) holds read
  *   and not yet released by its machine or caller ([withHeldBytes]): past it the connection stops reading, so a slow
  *   consumer (an HTTP streaming handler) holds the peer back at this bound. 64 MiB by default.
@@ -70,7 +59,6 @@ data class TransportConfig(
     @Deprecated("Open TLS with ClientSocket.connectTls, which takes the TlsConfig and returns a TlsClientSocket")
     val tls: TlsConfig? = null,
     val io: IoTuning = IoTuning(),
-    val networkId: NetworkId = NetworkId.Unidentified,
     val nameResolution: NameResolution = NameResolution.Platform,
     val connectPacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
     val heldBytes: Long = DEFAULT_HELD_BYTES,
@@ -150,17 +138,4 @@ data class IoTuning(
      * codec send path when [com.ditchoom.buffer.codec.WireSize.BackPatch] is reported (variable-length).
      */
     val defaultBufferSize: Int = 8192,
-    /**
-     * How long `CodecConnection.close()` lets its writer flush already-queued messages before closing
-     * the stream underneath it.
-     *
-     * Exists because `send` is a hand-off: without a drain, `close()` races ahead of a just-queued
-     * goodbye frame and the common send-DISCONNECT-then-close shape silently loses it. Bounded rather
-     * than unlimited because a peer that has stopped reading must not make `close()` hang — that would
-     * move the stall from `send` to `close`, which is what the hand-off exists to prevent.
-     *
-     * Two seconds is generous for draining a bounded queue onto a healthy peer and short enough that a
-     * dead one does not visibly delay teardown. Set it to `Duration.ZERO` to close without draining.
-     */
-    val outboundDrainOnClose: Duration = 2.seconds,
 )

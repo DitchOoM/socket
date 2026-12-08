@@ -143,17 +143,6 @@ sealed interface com.ditchoom.socket.webtransport/WebTransportFailure { // com.d
     }
 }
 
-final class <#A: kotlin/Any?> com.ditchoom.socket.webtransport/WebTransportStreamMux : com.ditchoom.buffer.flow/StreamMux<#A> { // com.ditchoom.socket.webtransport/WebTransportStreamMux|null[0]
-    constructor <init>(com.ditchoom.socket.webtransport/WebTransportSession, com.ditchoom.buffer.codec/Codec<#A>, com.ditchoom.socket/TransportConfig, kotlinx.coroutines/CoroutineScope, com.ditchoom.buffer.codec/DecodeContext = ..., com.ditchoom.buffer.codec/EncodeContext = ...) // com.ditchoom.socket.webtransport/WebTransportStreamMux.<init>|<init>(com.ditchoom.socket.webtransport.WebTransportSession;com.ditchoom.buffer.codec.Codec<1:0>;com.ditchoom.socket.TransportConfig;kotlinx.coroutines.CoroutineScope;com.ditchoom.buffer.codec.DecodeContext;com.ditchoom.buffer.codec.EncodeContext){}[0]
-    constructor <init>(com.ditchoom.socket.webtransport/WebTransportSession, com.ditchoom.buffer.codec/Codec<#A>, com.ditchoom.socket/TransportConfig, kotlinx.coroutines/CoroutineScope, kotlin/Int, com.ditchoom.socket.transport/OverflowPolicy<#A>, com.ditchoom.buffer.codec/DecodeContext = ..., com.ditchoom.buffer.codec/EncodeContext = ...) // com.ditchoom.socket.webtransport/WebTransportStreamMux.<init>|<init>(com.ditchoom.socket.webtransport.WebTransportSession;com.ditchoom.buffer.codec.Codec<1:0>;com.ditchoom.socket.TransportConfig;kotlinx.coroutines.CoroutineScope;kotlin.Int;com.ditchoom.socket.transport.OverflowPolicy<1:0>;com.ditchoom.buffer.codec.DecodeContext;com.ditchoom.buffer.codec.EncodeContext){}[0]
-
-    final suspend fun acceptBidirectional(): com.ditchoom.buffer.flow/Connection<#A> // com.ditchoom.socket.webtransport/WebTransportStreamMux.acceptBidirectional|acceptBidirectional(){}[0]
-    final suspend fun acceptUnidirectional(): com.ditchoom.buffer.flow/Receiver<#A> // com.ditchoom.socket.webtransport/WebTransportStreamMux.acceptUnidirectional|acceptUnidirectional(){}[0]
-    final suspend fun closeMintedConnections() // com.ditchoom.socket.webtransport/WebTransportStreamMux.closeMintedConnections|closeMintedConnections(){}[0]
-    final suspend fun openBidirectional(): com.ditchoom.buffer.flow/Connection<#A> // com.ditchoom.socket.webtransport/WebTransportStreamMux.openBidirectional|openBidirectional(){}[0]
-    final suspend fun openUnidirectional(): com.ditchoom.buffer.flow/Sender<#A> // com.ditchoom.socket.webtransport/WebTransportStreamMux.openUnidirectional|openUnidirectional(){}[0]
-}
-
 final class com.ditchoom.socket.webtransport/NetworkCapabilities { // com.ditchoom.socket.webtransport/NetworkCapabilities|null[0]
     constructor <init>(kotlin.collections/Set<com.ditchoom.socket.webtransport/TransportKind>) // com.ditchoom.socket.webtransport/NetworkCapabilities.<init>|<init>(kotlin.collections.Set<com.ditchoom.socket.webtransport.TransportKind>){}[0]
 
@@ -222,13 +211,6 @@ final class com.ditchoom.socket.webtransport/WebTransportOptions { // com.ditcho
     final fun toString(): kotlin/String // com.ditchoom.socket.webtransport/WebTransportOptions.toString|toString(){}[0]
 }
 
-final class com.ditchoom.socket.webtransport/WebTransportSessionTransport : com.ditchoom.socket.transport/SessionTransport<com.ditchoom.socket.webtransport/WebTransportSession> { // com.ditchoom.socket.webtransport/WebTransportSessionTransport|null[0]
-    constructor <init>(kotlin/String = ..., com.ditchoom.socket.webtransport/WebTransportOptions = ..., com.ditchoom.socket.webtransport/WebTransportSupport = ...) // com.ditchoom.socket.webtransport/WebTransportSessionTransport.<init>|<init>(kotlin.String;com.ditchoom.socket.webtransport.WebTransportOptions;com.ditchoom.socket.webtransport.WebTransportSupport){}[0]
-
-    final suspend fun close(com.ditchoom.socket.webtransport/WebTransportSession) // com.ditchoom.socket.webtransport/WebTransportSessionTransport.close|close(com.ditchoom.socket.webtransport.WebTransportSession){}[0]
-    final suspend fun establish(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig): com.ditchoom.socket.webtransport/WebTransportSession // com.ditchoom.socket.webtransport/WebTransportSessionTransport.establish|establish(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig){}[0]
-}
-
 final class com.ditchoom.socket.webtransport/WebTransportStreamAbortedWithoutCodeException : com.ditchoom.socket.webtransport/WebTransportStreamAbortException { // com.ditchoom.socket.webtransport/WebTransportStreamAbortedWithoutCodeException|null[0]
     constructor <init>(kotlin/Throwable? = ...) // com.ditchoom.socket.webtransport/WebTransportStreamAbortedWithoutCodeException.<init>|<init>(kotlin.Throwable?){}[0]
 }
@@ -238,16 +220,6 @@ final class com.ditchoom.socket.webtransport/WebTransportStreamException : com.d
 
     final val errorCode // com.ditchoom.socket.webtransport/WebTransportStreamException.errorCode|{}errorCode[0]
         final fun <get-errorCode>(): kotlin/UInt // com.ditchoom.socket.webtransport/WebTransportStreamException.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
-}
-
-final class com.ditchoom.socket.webtransport/WebTransportTransport : com.ditchoom.socket.transport/MultiplexingTransport, com.ditchoom.socket.transport/Transport { // com.ditchoom.socket.webtransport/WebTransportTransport|null[0]
-    constructor <init>(kotlin/String = ..., com.ditchoom.socket.webtransport/WebTransportOptions = ..., com.ditchoom.socket.webtransport/WebTransportSupport = ...) // com.ditchoom.socket.webtransport/WebTransportTransport.<init>|<init>(kotlin.String;com.ditchoom.socket.webtransport.WebTransportOptions;com.ditchoom.socket.webtransport.WebTransportSupport){}[0]
-
-    final val family // com.ditchoom.socket.webtransport/WebTransportTransport.family|{}family[0]
-        final fun <get-family>(): com.ditchoom.socket.transport/TransportFamily // com.ditchoom.socket.webtransport/WebTransportTransport.family.<get-family>|<get-family>(){}[0]
-
-    final suspend fun <#A1: kotlin/Any?, #B1: kotlin/Any?> withMux(kotlin/String, kotlin/Int, com.ditchoom.buffer.codec/Codec<#A1>, kotlin/Int, com.ditchoom.socket.transport/OverflowPolicy<#A1>, com.ditchoom.socket/TransportConfig, kotlin.coroutines/SuspendFunction1<com.ditchoom.buffer.flow/StreamMux<#A1>, #B1>): #B1 // com.ditchoom.socket.webtransport/WebTransportTransport.withMux|withMux(kotlin.String;kotlin.Int;com.ditchoom.buffer.codec.Codec<0:0>;kotlin.Int;com.ditchoom.socket.transport.OverflowPolicy<0:0>;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.buffer.flow.StreamMux<0:0>,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
-    final suspend fun connect(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig): com.ditchoom.buffer.flow/ByteStream // com.ditchoom.socket.webtransport/WebTransportTransport.connect|connect(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig){}[0]
 }
 
 open class com.ditchoom.socket.webtransport/WebTransportException : kotlin/Exception { // com.ditchoom.socket.webtransport/WebTransportException|null[0]

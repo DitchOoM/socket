@@ -207,15 +207,6 @@ public final class com/ditchoom/socket/webtransport/WebTransportSession$DefaultI
 	public static synthetic fun close-OzbTU-A$default (Lcom/ditchoom/socket/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/socket/webtransport/WebTransportSessionTransport : com/ditchoom/socket/transport/SessionTransport {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/webtransport/WebTransportOptions;Lcom/ditchoom/socket/webtransport/WebTransportSupport;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/webtransport/WebTransportOptions;Lcom/ditchoom/socket/webtransport/WebTransportSupport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun close (Lcom/ditchoom/socket/webtransport/WebTransportSession;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public synthetic fun close (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun establish (Ljava/lang/String;ILcom/ditchoom/socket/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public abstract class com/ditchoom/socket/webtransport/WebTransportStreamAbortException : com/ditchoom/socket/webtransport/WebTransportException {
 	public synthetic fun <init> (Lcom/ditchoom/socket/webtransport/WebTransportFailure;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
@@ -230,18 +221,6 @@ public final class com/ditchoom/socket/webtransport/WebTransportStreamException 
 	public synthetic fun <init> (ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILjava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getErrorCode-pVg5ArA ()I
-}
-
-public final class com/ditchoom/socket/webtransport/WebTransportStreamMux : com/ditchoom/buffer/flow/StreamMux {
-	public fun <init> (Lcom/ditchoom/socket/webtransport/WebTransportSession;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/socket/TransportConfig;Lkotlinx/coroutines/CoroutineScope;ILcom/ditchoom/socket/transport/OverflowPolicy;Lcom/ditchoom/buffer/codec/DecodeContext;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/webtransport/WebTransportSession;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/socket/TransportConfig;Lkotlinx/coroutines/CoroutineScope;ILcom/ditchoom/socket/transport/OverflowPolicy;Lcom/ditchoom/buffer/codec/DecodeContext;Lcom/ditchoom/buffer/codec/EncodeContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lcom/ditchoom/socket/webtransport/WebTransportSession;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/socket/TransportConfig;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/buffer/codec/DecodeContext;Lcom/ditchoom/buffer/codec/EncodeContext;)V
-	public synthetic fun <init> (Lcom/ditchoom/socket/webtransport/WebTransportSession;Lcom/ditchoom/buffer/codec/Codec;Lcom/ditchoom/socket/TransportConfig;Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/buffer/codec/DecodeContext;Lcom/ditchoom/buffer/codec/EncodeContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun acceptBidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun acceptUnidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun closeMintedConnections (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openBidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun openUnidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/socket/webtransport/WebTransportSupport {
@@ -264,14 +243,5 @@ public final class com/ditchoom/socket/webtransport/WebTransportSupport$Multiple
 
 public final class com/ditchoom/socket/webtransport/WebTransportSupportHttp3Kt {
 	public static final fun webTransportSupport ()Lcom/ditchoom/socket/webtransport/WebTransportSupport;
-}
-
-public final class com/ditchoom/socket/webtransport/WebTransportTransport : com/ditchoom/socket/transport/MultiplexingTransport, com/ditchoom/socket/transport/Transport {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/webtransport/WebTransportOptions;Lcom/ditchoom/socket/webtransport/WebTransportSupport;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/socket/webtransport/WebTransportOptions;Lcom/ditchoom/socket/webtransport/WebTransportSupport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun connect (Ljava/lang/String;ILcom/ditchoom/socket/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun getFamily ()Lcom/ditchoom/socket/transport/TransportFamily;
-	public fun withMux (Ljava/lang/String;ILcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/socket/transport/OverflowPolicy;Lcom/ditchoom/socket/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
