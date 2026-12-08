@@ -98,7 +98,7 @@ class QuicRefusedException(
 ) : UnsupportedOperationException(refusal.toString())
 
 /** The refusal of a connect that cannot be pinned to [radio], for [reason]; the same at every candidate endpoint. */
-fun notPinnable(
+internal fun notPinnable(
     radio: NetworkKind.Radio,
     reason: PinnedRadioRefusal,
 ): QuicRefusedException = QuicRefusedException(QuicRefusal.Platform.RadioNotPinnable(radio, reason))

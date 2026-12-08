@@ -3,7 +3,7 @@ package com.ditchoom.socket.quic
 import kotlin.jvm.JvmInline
 
 /** Which of our ids Retire Prior To would ask the peer for next (RFC 9000 §5.1.2). */
-enum class LowestOwnId {
+internal enum class LowestOwnId {
     /** quiche names none: no id at or above Retire Prior To, or its sequence is past what the facts carry. */
     Unknown,
 
@@ -15,7 +15,7 @@ enum class LowestOwnId {
 }
 
 /** Whether quiche holds as many of our ids as it can track (`2 * limit - 1` while the peer owes retirements). */
-enum class OwnIdRoom { Open, Full }
+internal enum class OwnIdRoom { Open, Full }
 
 /**
  * Our source connection ids as quiche holds them, in one word read with [QuicheApi.connOwnIds]: the sequence the
@@ -23,7 +23,7 @@ enum class OwnIdRoom { Open, Full }
  * To covers, and whether quiche can take another. Packed by the patched-in `quiche_conn_socket_own_ids`.
  */
 @JvmInline
-value class OwnIdFacts(
+internal value class OwnIdFacts(
     val bits: Long,
 ) {
     /** Our ids no path uses and no Retire Prior To covers: what the peer can open a new path on. */

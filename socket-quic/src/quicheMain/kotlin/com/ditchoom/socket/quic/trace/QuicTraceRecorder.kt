@@ -78,7 +78,7 @@ import com.ditchoom.socket.transport.Liveness as TransportLiveness
  * `Other(...)` label is %-escaped so no `kind` ever contains a delimiter. [TraceEvent.parse]
  * decodes lines back into [TraceEvent]s; `parse(e.toString()) == e` holds for every event type.
  */
-class QuicTraceRecorder(
+internal class QuicTraceRecorder(
     private val sink: TraceSink,
     private val origin: TimeMark = TimeSource.Monotonic.markNow(),
 ) {

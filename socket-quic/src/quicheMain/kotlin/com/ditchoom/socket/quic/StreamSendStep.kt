@@ -8,7 +8,7 @@ import kotlin.jvm.JvmInline
  * code in the low 62 bits), or another quiche error code ([QUICHE_ERR_DONE_CODE] is "can take nothing now").
  */
 @JvmInline
-value class StreamSendStep private constructor(
+internal value class StreamSendStep private constructor(
     private val raw: Long,
 ) {
     /**

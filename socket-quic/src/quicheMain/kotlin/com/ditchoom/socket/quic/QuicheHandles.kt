@@ -9,7 +9,7 @@ import kotlin.jvm.JvmInline
 
 /** Opaque handle to a `quiche_config*`. */
 @JvmInline
-value class QuicheConfig(
+internal value class QuicheConfig(
     val handle: Long,
 ) {
     init {
@@ -19,7 +19,7 @@ value class QuicheConfig(
 
 /** Opaque handle to a `quiche_conn*`. */
 @JvmInline
-value class QuicheConn(
+internal value class QuicheConn(
     val handle: Long,
 ) {
     init {
@@ -29,7 +29,7 @@ value class QuicheConn(
 
 /** Opaque handle to a `quiche_recv_info*` struct. */
 @JvmInline
-value class QuicheRecvInfo(
+internal value class QuicheRecvInfo(
     val handle: Long,
 ) {
     init {
@@ -39,7 +39,7 @@ value class QuicheRecvInfo(
 
 /** Opaque handle to a `quiche_send_info*` struct. */
 @JvmInline
-value class QuicheSendInfo(
+internal value class QuicheSendInfo(
     val handle: Long,
 ) {
     init {
@@ -49,7 +49,7 @@ value class QuicheSendInfo(
 
 /** Opaque handle to a `quiche_stream_iter*`. 0 = no readable/writable streams. */
 @JvmInline
-value class QuicheStreamIter(
+internal value class QuicheStreamIter(
     val handle: Long,
 ) {
     val isExhausted: Boolean get() = handle == 0L

@@ -8,7 +8,7 @@ package com.ditchoom.socket.quic
  * source" does not type-check: a server that names the destination of a reply and says nothing about
  * its source gets a reply that leaves from whichever local address the kernel prefers.
  */
-sealed interface SendTarget {
+internal sealed interface SendTarget {
     /**
      * Send to the channel's own connected/fixed peer, from its own bound address.
      *
@@ -54,7 +54,7 @@ sealed interface SendTarget {
  * expected and permanent for that backend, whereas a [Recorded] key the receive loop cannot resolve is
  * a bug in this server's own bookkeeping.
  */
-sealed interface ReplySource {
+internal sealed interface ReplySource {
     /** quiche named a local address for this path; [key] is its decoded [PathKey]. */
     data class Recorded(
         val key: PathKey,

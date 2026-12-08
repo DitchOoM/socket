@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.nanoseconds
  * Pure zero-copy: every parameter is a native address. Value classes ([QuicheConfig],
  * [QuicheConn], etc.) are erased to [Long] by the compiler — no boxing overhead.
  */
-class FfmQuicheApi private constructor(
+internal class FfmQuicheApi private constructor(
     /** Witness that [FfmLibrary] is open, so a packaging failure surfaces at load and not at the first call. */
     private val library: FfmLibrary,
 ) : QuicheApi {

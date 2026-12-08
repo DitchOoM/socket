@@ -12,7 +12,7 @@ import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.quic.FlowControl
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
-import com.ditchoom.socket.quic.JniQuicheApi
+import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
@@ -22,10 +22,11 @@ import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
+import com.ditchoom.socket.quic.QuicheBinding
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.connectQuic
 import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.quic.loadQuicheApi
+import com.ditchoom.socket.quic.loadedQuicheBinding
 import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.read
@@ -119,9 +120,10 @@ internal class AndroidQuicLoopback : AutoCloseable {
 }
 
 /** Android always runs the JNI backend; this fails loudly if that ever stops being what loaded. */
+@OptIn(InternalQuicApi::class)
 internal fun assertJniBackend() {
-    val api = loadQuicheApi()
-    check(api === JniQuicheApi) { "expected the JNI quiche backend on Android, got ${api::class.java.name}" }
+    val binding = loadedQuicheBinding()
+    check(binding == QuicheBinding.Jni) { "expected the JNI quiche backend on Android, got $binding" }
 }
 
 /**

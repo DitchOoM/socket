@@ -64,8 +64,7 @@ internal sealed interface RouteSource {
  * because they mean opposite things about the route: in both of them the probe **connected**, so a
  * route to the peer exists — only the answer is unusable.
  */
-@InternalQuicApi
-sealed interface RouteProbeFailure {
+internal sealed interface RouteProbeFailure {
     /**
      * `UdpSocket.connect` refused the probe: no descriptor left, a sandbox that forbids the socket, a
      * refused bind or connect, or no route to the peer's address. [cause] is the platform's own
@@ -134,7 +133,6 @@ sealed interface RouteProbeFailure {
  * conclusion on the stronger ground that the unnamed bind does not buy a connection either — see
  * `UdpSocketChannelFactory.openPrimaryChannel`.
  */
-@InternalQuicApi
-class UnresolvedRouteSourceException(
+internal class UnresolvedRouteSourceException(
     val reason: RouteProbeFailure,
 ) : RuntimeException(reason.describe(), (reason as? RouteProbeFailure.ProbeRefused)?.cause)

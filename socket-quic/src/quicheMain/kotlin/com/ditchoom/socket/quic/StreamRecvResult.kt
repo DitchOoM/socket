@@ -9,7 +9,7 @@ package com.ditchoom.socket.quic
  * quiche code, -16, that carries an application error code) versus the driver's own "the connection
  * was already gone" sentinel (not a quiche code at all).
  */
-sealed interface StreamRecvResult {
+internal sealed interface StreamRecvResult {
     /** Data was received. [bytesRead] bytes are in the caller's buffer. [fin] indicates stream end. */
     data class Data(
         val bytesRead: Int,

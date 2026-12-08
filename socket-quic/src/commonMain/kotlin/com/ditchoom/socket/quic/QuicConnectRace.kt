@@ -8,7 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
 /** A raced connect's two answers: the [connection] that won, and what became of every candidate. */
-class QuicRacedConnect<out C>(
+internal class QuicRacedConnect<out C>(
     val connection: C,
     val candidateRace: QuicCandidateRace,
 )
@@ -21,7 +21,7 @@ class QuicRacedConnect<out C>(
  *
  * [attempt] connects to exactly one endpoint, and a failure or a cancellation of it must leave nothing behind.
  */
-suspend fun <C> QuicPeer.raceCandidates(
+internal suspend fun <C> QuicPeer.raceCandidates(
     transport: TransportConfig,
     close: suspend (C) -> Unit,
     attempt: suspend (QuicEndpoint) -> C,
@@ -63,7 +63,7 @@ suspend fun <C> QuicPeer.raceCandidates(
  * [PinnedRadioUnavailable.NoPath]) is the same radio at every endpoint, so it is fatal too; a path the
  * radio does not carry to one address may exist to another, so [PinnedRadioUnavailable.NoPath] is not.
  */
-fun quicConnectVerdict(error: Throwable): AttemptVerdict =
+internal fun quicConnectVerdict(error: Throwable): AttemptVerdict =
     when {
         error is QuicCloseException && error.quicError.isAboutThePeersIdentity() -> AttemptVerdict.Fatal
         error is QuicRefusedException -> AttemptVerdict.Fatal

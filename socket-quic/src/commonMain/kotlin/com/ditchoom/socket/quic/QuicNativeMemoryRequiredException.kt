@@ -35,7 +35,7 @@ class QuicNativeMemoryRequiredException(
     val target: QuicWriteTarget,
     message: String,
 ) : IllegalArgumentException(message) {
-    companion object {
+    internal companion object {
         /**
          * Build the rejection for [buffer], describing what kind of buffer it was so the message names
          * the factory situation: a managed heap buffer (`BufferFactory.Default` on Linux Kotlin/Native,

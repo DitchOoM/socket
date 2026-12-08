@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic.trace
 
 /** Whether a connection records a trace, and where quiche writes its qlog and TLS secrets beside it. */
-sealed interface TraceCapture {
+internal sealed interface TraceCapture {
     data object Off : TraceCapture
 
     data class On(
@@ -17,7 +17,7 @@ sealed interface TraceCapture {
  * `inline`, so [block] is only evaluated in the [TraceCapture.On] branch and costs neither a lambda
  * nor a call when off — the FFI reads some call sites make stay behind the branch.
  */
-inline fun TraceCapture.record(block: (QuicTraceRecorder) -> Unit) {
+internal inline fun TraceCapture.record(block: (QuicTraceRecorder) -> Unit) {
     when (this) {
         TraceCapture.Off -> Unit
         is TraceCapture.On -> block(recorder)
@@ -25,7 +25,7 @@ inline fun TraceCapture.record(block: (QuicTraceRecorder) -> Unit) {
 }
 
 /** [record], for a call site that produces a value: [ifOff] is returned when capture is off. */
-inline fun <T> TraceCapture.recordOr(
+internal inline fun <T> TraceCapture.recordOr(
     ifOff: T,
     block: (QuicTraceRecorder) -> T,
 ): T =

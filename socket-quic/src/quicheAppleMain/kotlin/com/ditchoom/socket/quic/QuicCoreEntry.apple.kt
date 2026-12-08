@@ -1,3 +1,3 @@
 package com.ditchoom.socket.quic
 
-actual val corePeerCertificates: PeerCertificateSupport = PeerCertificateSupport.Available(SecurityFrameworkPeerCertificateBackend)
+internal actual val corePeerCertificates: PeerCertificateSupport = PeerCertificateSupport.Available(SecurityFrameworkPeerCertificateBackend)

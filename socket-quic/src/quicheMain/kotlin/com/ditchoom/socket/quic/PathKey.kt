@@ -12,7 +12,7 @@ package com.ditchoom.socket.quic
  * production no-ByteArray rule); a value-based [data class] gives correct equality
  * for use as a `Map` key.
  */
-data class PathKey(
+internal data class PathKey(
     /** 4 (IPv4), 6 (IPv6), or 0 (unknown). */
     val family: Int,
     val port: Int,
@@ -25,7 +25,7 @@ data class PathKey(
  * Both sides of a routing comparison decode through the same [QuicheApi] backend,
  * so equality is consistent regardless of the unspecified byte order in [PathKey].
  */
-fun QuicheApi.decodePathKey(addr: Long): PathKey =
+internal fun QuicheApi.decodePathKey(addr: Long): PathKey =
     when (sockAddrFamily(addr)) {
         4 -> PathKey(family = 4, port = sockAddrPort(addr), hi = 0L, lo = sockAddrV4(addr))
         6 -> PathKey(family = 6, port = sockAddrPort(addr), hi = sockAddrV6Hi(addr), lo = sockAddrV6Lo(addr))

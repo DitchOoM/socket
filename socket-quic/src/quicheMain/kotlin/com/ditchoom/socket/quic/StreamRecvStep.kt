@@ -8,7 +8,7 @@ import kotlin.jvm.JvmInline
  * application error code in the low 62 bits) or a quiche error code ([QUICHE_ERR_DONE_CODE] is "nothing to read yet").
  */
 @JvmInline
-value class StreamRecvStep private constructor(
+internal value class StreamRecvStep private constructor(
     private val raw: Long,
 ) {
     /** Dispatches on the kind: [more] bytes were read and the stream goes on, [last] bytes were read with the peer's FIN. */
@@ -74,7 +74,7 @@ value class StreamRecvStep private constructor(
 
 /** What [QuicheApi.streamIterNextId] answers: the next stream id of an iterator, or [End]; a primitive, so a step allocates nothing. */
 @JvmInline
-value class NextStream private constructor(
+internal value class NextStream private constructor(
     private val raw: Long,
 ) {
     /** [stream] with the next stream's id, or [end] when the iterator is exhausted. */
