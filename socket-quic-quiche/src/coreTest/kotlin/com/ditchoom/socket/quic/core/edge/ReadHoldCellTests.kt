@@ -66,6 +66,30 @@ class ReadHoldCellTests {
             for (caller in parked) caller.cancel()
         }
 
+    /**
+     * A stream per request: the echo's bytes and FIN arrive together, so the read that takes them is lent them as the stream's
+     * last. Its block's return settles the stream (frees the buffer, lets its entry go) from where the read was made, whatever
+     * the block kept, and never by waking the loop thread: that was a wake-up a request, and skipping it leaked the buffer.
+     */
+    @Test
+    fun aLastReadsReturnSettlesTheStreamWhereTheReadWasMadeWhateverItKept() =
+        recordedBlocking {
+            for (take in intArrayOf(10, 1)) {
+                val hold = HoldModel()
+                hold.holds(10)
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    suspendCancellableCoroutine<ReadNext> { hold.waits(it, 10) }
+                }
+                val waiting = assertIs<ReadHold.Waiting>(hold.now())
+                assertSame(Landed.First, hold.lendsLastTo(waiting))
+                hold.blockReturns(take)
+                assertEquals(1, hold.settled.load(), "a last read that took $take of 10 bytes was not settled")
+                assertEquals(0, hold.handedToLoop.load(), "the loop was woken for a read made on a thread that may enter")
+                waiting.caller.cancel()
+            }
+            Unit
+        }
+
     @Test
     fun aReadThatTakesEveryKeptByteBeforeTheEndsNoticeLeavesTheStreamRead() {
         val hold = HoldModel()

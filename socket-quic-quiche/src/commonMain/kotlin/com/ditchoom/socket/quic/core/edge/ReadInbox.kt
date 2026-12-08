@@ -59,7 +59,7 @@ internal class ReadInbox(
         bound: Duration,
         place: CallerPlace,
         want: ReadWant,
-    ): ReadNext = connection.readNext(buffer, stream, bound, place, want)
+    ): ReadNext = connection.readNext(buffer.apply { readsAt(place) }, stream, bound, place, want)
 
     /** The read's block is done with [bytes], which [next] answered, and the next read needs [need]: see [ReadLend.done]. */
     fun done(
@@ -109,14 +109,14 @@ internal class ReadInbox(
 
     override fun inHand(): InHand = buffer.inHand()
 
+    fun holdNow(): ReadHold = buffer.now()
+
     fun schedule(place: CallerPlace) {
         scheduled(place)
     }
 
     /** [schedule], saying where this went: queued already when it was. */
     fun scheduled(place: CallerPlace): OpPlace = if (scheduled.compareAndSet(0, 1)) connection.placed(this, place) else OpPlace.Queued
-
-    // ---- inside ----
 
     override fun run(inside: Inside) {
         scheduled.store(0)

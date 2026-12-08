@@ -116,6 +116,15 @@ internal class ReadLend(
 
     override fun toLoop() = inbox.schedule(CallerPlace.HandToLoop)
 
+    /** Where the stream's last read was made, which is where its block returns. */
+    private var readAt = CallerPlace.HandToLoop
+
+    fun readsAt(place: CallerPlace) {
+        readAt = place
+    }
+
+    override fun settle() = inbox.schedule(readAt)
+
     override fun afterEnd(need: Int): ReadNext = connection.afterEnd(stream, need)
 
     override fun unmetAfterEnd(): ReadNext = connection.unmetAfterEnd()

@@ -44,6 +44,12 @@ internal abstract class ReadHoldCell {
     /** The loop has a move of the buffer to make. */
     protected abstract fun toLoop()
 
+    /**
+     * A keeping read's block returned at the stream's end: the loop settles the stream (frees the buffer, lets the entry go).
+     * From a thread that may enter the connection that runs here, without waking the loop thread; else it is handed to it.
+     */
+    protected abstract fun settle()
+
     /** What a read after the end that needs [need] bytes gets once the buffer keeps nothing. */
     protected abstract fun afterEnd(need: Int): ReadNext
 
@@ -81,7 +87,7 @@ internal abstract class ReadHoldCell {
                 is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.Idle)) break
                 is ReadHold.LentLast ->
                     if (hold.compareAndSet(now, ReadHold.Idle)) {
-                        toLoop()
+                        settle()
                         break
                     }
                 is ReadHold.LeavingLent ->

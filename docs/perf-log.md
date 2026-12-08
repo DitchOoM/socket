@@ -13,6 +13,25 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: a stream per request, the read that kept nothing no longer wakes the loop
+
+Base v5.0.0-alpha05 and 066b676bc, new = 066b676bc plus the fix. A Linux machine, JDK 25 (FFM both ends), loopback, client and peer in separate processes, 2 to 3 interleaved rounds of 4 windows; the build before the unified QUIC verbs (9f216cb3b) measured beside them.
+
+The cause: the unified read asks for its bytes "kept", and when the stream's data and FIN arrive together the read is lent them as the stream's last. A kept read's return handed the loop the buffer to settle, so the loop thread was woken (eventfd write and read) once a request, on the client and on the peer. The fix settles it from the thread the read was made on when that thread may enter the connection (a main thread still hands it to the loop). A first try that skipped the settle was rejected: it left the 64 KiB buffer and the stream-table entry until another read, a close or the connection's end. System calls on the client per request: writes and reads 1.0 -> 2.0 (alpha05 1.0), futex 14.6 -> 17.8.
+
+| Stream per request, 64 B echoed to FIN | alpha05 | 066b676bc | fixed |
+|---|---|---|---|
+| p50 | 194 us | 222 us (+14%, clear) | 179 us (-8% against alpha05, clear) |
+| rate | 4899 /s | 4290 /s | 5220 /s |
+| CPU client / peer | 112 / 92 us | 135 / 114 us | 121 / 98 us |
+| allocation client / peer | 3259 / 2998 B | 3552 / 3192 B | 3595 / 3192 B |
+
+1000 streams, the 64 B round trip on one stream, bulk 1 and bulk 64 against 066b676bc: same (noise).
+
+Left over: CPU is still about +7% and allocation +10% against alpha05 for a stream per request, spread over the per-stream scope of the new reads and sends (the read scope, its lease, the sender's frames); not chased here. Not measured: JNI, other hosts, JDK 17/21.
+
+Also seen, not fixed: the lease table gives each new link the next of 16 stripes, and a stripe with no free slot doubles the table, so a process that opens 16 links holds about 500k slots (about 28 MB allocated in the profile).
+
 ## 2026-12-08: the final alpha06 against alpha05, JVM TCP, TLS, HTTP/1.1 and HTTP/3
 
 Base v5.0.0-alpha05, new 066b676bc. A Linux machine, JDK 25, loopback, client and peer in separate processes, 8 rounds (16 for the TCP/TLS round trip and the HTTP/1.1 TLS bulk), interleaved, the same build run twice as a control.
