@@ -1347,6 +1347,28 @@ final class com.ditchoom.socket/LentAfterScope : kotlin/IllegalStateException { 
         final fun <get-message>(): kotlin/String // com.ditchoom.socket/LentAfterScope.message.<get-message>|<get-message>(){}[0]
 }
 
+final class com.ditchoom.socket/MemoryLink { // com.ditchoom.socket/MemoryLink|null[0]
+    constructor <init>() // com.ditchoom.socket/MemoryLink.<init>|<init>(){}[0]
+
+    final val scopedReads // com.ditchoom.socket/MemoryLink.scopedReads|{}scopedReads[0]
+        final fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket/MemoryLink.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    final val scopedSends // com.ditchoom.socket/MemoryLink.scopedSends|{}scopedSends[0]
+        final fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket/MemoryLink.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    final val sent // com.ditchoom.socket/MemoryLink.sent|{}sent[0]
+        final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket/MemoryLink.sent.<get-sent>|<get-sent>(){}[0]
+
+    final fun close() // com.ditchoom.socket/MemoryLink.close|close(){}[0]
+    final fun enqueue(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.socket/MemoryLink.enqueue|enqueue(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun enqueue(kotlin/String) // com.ditchoom.socket/MemoryLink.enqueue|enqueue(kotlin.String){}[0]
+    final fun finish() // com.ditchoom.socket/MemoryLink.finish|finish(){}[0]
+    final fun lose(com.ditchoom.outcome/LossKind) // com.ditchoom.socket/MemoryLink.lose|lose(com.ditchoom.outcome.LossKind){}[0]
+    final fun reset() // com.ditchoom.socket/MemoryLink.reset|reset(){}[0]
+    final fun resumeSends() // com.ditchoom.socket/MemoryLink.resumeSends|resumeSends(){}[0]
+    final fun stallSends() // com.ditchoom.socket/MemoryLink.stallSends|stallSends(){}[0]
+    final suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/MemoryLink.read|read(kotlin.time.Duration){}[0]
+    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/MemoryLink.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+}
+
 final class com.ditchoom.socket/NetworkCapabilities { // com.ditchoom.socket/NetworkCapabilities|null[0]
     constructor <init>(kotlin.collections/Set<com.ditchoom.socket/TransportKind>) // com.ditchoom.socket/NetworkCapabilities.<init>|<init>(kotlin.collections.Set<com.ditchoom.socket.TransportKind>){}[0]
 

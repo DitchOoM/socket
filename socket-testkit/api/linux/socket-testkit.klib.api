@@ -2517,6 +2517,37 @@ final class com.ditchoom.socket.testkit.walk/WalkTargets { // com.ditchoom.socke
     }
 }
 
+final class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/ClientSocket { // com.ditchoom.socket.testkit/FakeClientSocket|null[0]
+    constructor <init>(com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ...) // com.ditchoom.socket.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy){}[0]
+
+    final val isOpen // com.ditchoom.socket.testkit/FakeClientSocket.isOpen|{}isOpen[0]
+        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket.testkit/FakeClientSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    final val readPolicy // com.ditchoom.socket.testkit/FakeClientSocket.readPolicy|{}readPolicy[0]
+        final fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket.testkit/FakeClientSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    final val scopedReads // com.ditchoom.socket.testkit/FakeClientSocket.scopedReads|{}scopedReads[0]
+        final fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket.testkit/FakeClientSocket.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    final val scopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends|{}scopedSends[0]
+        final fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    final val sent // com.ditchoom.socket.testkit/FakeClientSocket.sent|{}sent[0]
+        final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket.testkit/FakeClientSocket.sent.<get-sent>|<get-sent>(){}[0]
+    final val writePolicy // com.ditchoom.socket.testkit/FakeClientSocket.writePolicy|{}writePolicy[0]
+        final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket.testkit/FakeClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+
+    final fun enqueue(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.socket.testkit/FakeClientSocket.enqueue|enqueue(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun enqueue(kotlin/String) // com.ditchoom.socket.testkit/FakeClientSocket.enqueue|enqueue(kotlin.String){}[0]
+    final fun finish() // com.ditchoom.socket.testkit/FakeClientSocket.finish|finish(){}[0]
+    final fun lose(com.ditchoom.outcome/LossKind) // com.ditchoom.socket.testkit/FakeClientSocket.lose|lose(com.ditchoom.outcome.LossKind){}[0]
+    final fun reset() // com.ditchoom.socket.testkit/FakeClientSocket.reset|reset(){}[0]
+    final fun resumeSends() // com.ditchoom.socket.testkit/FakeClientSocket.resumeSends|resumeSends(){}[0]
+    final fun sentText(): kotlin/String // com.ditchoom.socket.testkit/FakeClientSocket.sentText|sentText(){}[0]
+    final fun stallSends() // com.ditchoom.socket.testkit/FakeClientSocket.stallSends|stallSends(){}[0]
+    final suspend fun close() // com.ditchoom.socket.testkit/FakeClientSocket.close|close(){}[0]
+    final suspend fun localPort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.localPort|localPort(){}[0]
+    final suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket.testkit/FakeClientSocket.read|read(kotlin.time.Duration){}[0]
+    final suspend fun remotePort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
+    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+}
+
 final class com.ditchoom.socket.testkit/NetworkMonitorRecorder { // com.ditchoom.socket.testkit/NetworkMonitorRecorder|null[0]
     constructor <init>(com.ditchoom.socket.testkit.trace/TraceSink, kotlin/Function0<kotlin.time/Duration> = ...) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.<init>|<init>(com.ditchoom.socket.testkit.trace.TraceSink;kotlin.Function0<kotlin.time.Duration>){}[0]
 

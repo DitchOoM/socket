@@ -37,6 +37,7 @@ const sidebars: SidebarsConfig = {
       label: 'Guides',
       items: [
         'guides/building-a-protocol',
+        'guides/testing-with-a-fake-socket',
         'guides/shrinking-and-multi-release-jars',
       ],
     },

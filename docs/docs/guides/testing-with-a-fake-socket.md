@@ -1,0 +1,28 @@
+---
+id: testing-with-a-fake-socket
+title: Testing code that reads and sends on a socket
+sidebar_label: Testing with a fake socket
+---
+
+`FakeClientSocket` (in `com.ditchoom:socket-testkit`) is a `ClientSocket` whose peer is your test. Queue the bytes the
+code under test should receive, then check what it sent.
+
+```kotlin
+// commonTest: implementation("com.ditchoom:socket-testkit:<version>")
+@Test
+fun greetsAndReadsTheAnswer() = runTest {
+    val socket = FakeClientSocket()
+    socket.enqueue("hi!")          // one enqueue = one chunk the code reads
+    socket.finish()                // after it, the peer finishes (or reset(), or lose(LossKind.NetworkGone))
+
+    val answer = greet(socket, "ada")   // your code: send(...), read { }, receive(codec) { } ...
+
+    assertEquals("hi!", answer.fold({ it }, { error(it) }))
+    assertEquals("hello ada\n", socket.sentText())   // socket.sent is a new buffer each time: read it again if you like
+}
+```
+
+It is the real read and send code over bytes held in memory, so guards, unread bytes, closing and deadlines behave as on a
+socket. It has no clock or thread: a read deadline ends in `runTest`'s virtual time. `stallSends()` makes sends wait until
+`resumeSends()` or their deadline; without it sends succeed at once, unless the peer reset or was lost. There is no connect,
+TLS or server fake: for those, use a real loopback `ServerSocket`.

@@ -86,7 +86,9 @@ class MemoryLink {
                 LossKind.Other -> SocketClosedException.General("The link was lost.", RuntimeException("lost"))
                 LossKind.EndUnconfirmed -> SocketClosedException.EndUnconfirmed()
                 LossKind.NetworkGone -> SocketConnectionException.NetworkUnreachable("The network is gone.")
-                else -> throw IllegalArgumentException("$kind comes from a read loop or a protocol, not from a link: it cannot be made here.")
+                else -> throw IllegalArgumentException(
+                    "$kind comes from a read loop or a protocol, not from a link: it cannot be made here.",
+                )
             }
         peerGone.store(thrown)
         arrivals.close(thrown)

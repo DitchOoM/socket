@@ -13,14 +13,14 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.socket.io.ChunkReads
 import com.ditchoom.socket.io.NotNow
-import com.ditchoom.outcome.LossKind
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
 internal fun bytesOf(text: String): PlatformBuffer =
