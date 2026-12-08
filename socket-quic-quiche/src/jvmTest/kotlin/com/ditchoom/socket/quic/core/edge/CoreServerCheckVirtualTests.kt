@@ -231,7 +231,7 @@ class CoreServerCheckVirtualTests {
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        openStream().fold({ it.send.write(text(REQUEST), SendEnd.Finish, WritePolicy.Bounded(REPLAY_DEADLINE)) }, { })
+        openStream().fold({ it.send.seam.write(text(REQUEST), SendEnd.Finish, WritePolicy.Bounded(REPLAY_DEADLINE)) }, { })
     }
 
     /** What every connection the server offers received on its streams. */

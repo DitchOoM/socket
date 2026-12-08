@@ -363,7 +363,7 @@ private suspend fun InteropHost.zeroRtt(
                     val request = requestOf(url, bufferFactory)
                     val written =
                         try {
-                            send.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
+                            send.seam.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
                         } finally {
                             request.freeIfNeeded()
                         }
@@ -444,7 +444,7 @@ private suspend fun QuicConnection.download(
         val request = requestOf(url, bufferFactory)
         val written =
             try {
-                send.write(request, SendEnd.Finish, WritePolicy.UntilClosed)
+                send.seam.write(request, SendEnd.Finish, WritePolicy.UntilClosed)
             } finally {
                 request.freeIfNeeded()
             }
@@ -465,7 +465,7 @@ private suspend fun receive(
     val out = downloads.create(url)
     val end =
         try {
-            stream.readEach { bytes ->
+            stream.seam.readEach { bytes ->
                 val count = bytes.remaining()
                 out.write(bytes.readByteArray(count))
                 received.add(count)

@@ -245,7 +245,7 @@ class Http3InPlaceReadTests {
      */
     private class EndedConnection(
         pieces: List<List<Int>>,
-    ) : QuicReceiveStream {
+    ) : SeamReceiveStream() {
         private val held = ArrayDeque(pieces.map { bufferOf(it) })
         private var kept: List<ReadBuffer> = emptyList()
         private var framed: List<ReadBuffer> = emptyList()

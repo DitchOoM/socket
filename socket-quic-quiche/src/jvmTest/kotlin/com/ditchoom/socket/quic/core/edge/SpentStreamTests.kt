@@ -73,9 +73,9 @@ class SpentStreamTests {
                     repeat(STREAMS) {
                         val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                         payload.resetForRead()
-                        if (send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
+                        if (send.seam.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
                         while (true) {
-                            when (val read = receive.read { it.position(it.limit()) }.fold({ Unit }, { it })) {
+                            when (val read = receive.seam.read { it.position(it.limit()) }.fold({ Unit }, { it })) {
                                 is ScopedRead.End.PeerFinished -> break
                                 is Unit -> Unit
                                 else -> fail("the echo ended with $read")

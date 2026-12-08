@@ -190,7 +190,7 @@ class JvmHttp3EarlyDataTest {
             connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
                 connection
                     .openStream { (send, receive) ->
-                        send.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
+                        send.seam.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
                         readStatus(receive)
                     }.getOrElse { fail("no stream: $it") }
             }.getOrElse { fail("not connected: $it") }
@@ -219,7 +219,7 @@ class JvmHttp3EarlyDataTest {
                                 val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
                                 assertEquals<StreamWrite>(
                                     StreamWrite.Written,
-                                    send.write(requestBytes(request), SendEnd.Finish),
+                                    send.seam.write(requestBytes(request), SendEnd.Finish),
                                     "$request",
                                 )
                                 receive
@@ -278,7 +278,7 @@ class JvmHttp3EarlyDataTest {
     /** Read [stream] to its end and return the `:status` of the response HEADERS frame it starts with. */
     private suspend fun readStatus(stream: QuicReceiveStream): Int {
         val bytes = mutableListOf<Byte>()
-        stream.readEach { chunk -> while (chunk.remaining() > 0) bytes += chunk.readByte() }
+        stream.seam.readEach { chunk -> while (chunk.remaining() > 0) bytes += chunk.readByte() }
         return statusOf(bytes)
     }
 

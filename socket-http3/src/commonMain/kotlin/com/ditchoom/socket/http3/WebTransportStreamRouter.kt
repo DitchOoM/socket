@@ -228,9 +228,9 @@ internal class WebTransportStreamRouter(
         when (raw) {
             is RawStream.Both ->
                 streams.runIncoming(raw, {
-                    WebTransportStream(WebTransportSendStream(raw.send, it, HeaderDue.Clear), WebTransportReceiveStream(raw.receive, it))
+                    WebTransportStream(WebTransportSendStream(raw.send.seam, it, HeaderDue.Clear), WebTransportReceiveStream(raw.receive.seam, it))
                 }, route.handler)
-            is RawStream.ReceiveOnly -> streams.runIncoming(raw, { WebTransportReceiveStream(raw.receive, it) }, route.handler)
+            is RawStream.ReceiveOnly -> streams.runIncoming(raw, { WebTransportReceiveStream(raw.receive.seam, it) }, route.handler)
             // A stream the peer opened always has a receiving direction (H3Stream.incoming makes no other).
             is RawStream.SendOnly -> Unit
         }

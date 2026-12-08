@@ -116,7 +116,7 @@ class WriteCopyAllocationTests {
                         val mine = BufferFactory.network().allocate(size)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
-                            if (stream.send.write(mine) !== StreamWrite.Written) fail("not written")
+                            if (stream.send.seam.write(mine) !== StreamWrite.Written) fail("not written")
                         }
                         w
                     }
@@ -138,7 +138,7 @@ class WriteCopyAllocationTests {
                         val mine = BufferFactory.network().allocate(size)
                         val w: suspend () -> Unit = {
                             fill(mine, source)
-                            if (stream.send.send(mine, Remaining) !== StreamWrite.Written) fail("not sent")
+                            if (stream.send.seam.writeValue(mine, Remaining) !== StreamWrite.Written) fail("not sent")
                         }
                         w
                     }

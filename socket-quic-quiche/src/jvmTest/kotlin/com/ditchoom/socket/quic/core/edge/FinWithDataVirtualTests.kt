@@ -71,7 +71,7 @@ class FinWithDataVirtualTests {
                         .public()
                         .openStream()
                         .getOrElse { error("no stream was opened: $it") }
-                send.send(NOTE, NoteCodec, SendEnd.Finish)
+                send.seam.writeValue(NOTE, NoteCodec, SendEnd.Finish)
                 sent = true
             }
             pair.runUntil { got.endedAt >= 0 && sent }

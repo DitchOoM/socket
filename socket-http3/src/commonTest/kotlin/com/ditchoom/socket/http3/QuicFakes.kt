@@ -122,7 +122,7 @@ internal class FakeReceive(
     override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed,
     /** What a frame a receive refuses stops the stream with: the code HTTP/3 gives the connection. */
     private val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
-) : QuicReceiveStream {
+) : SeamReceiveStream() {
     override val id: QuicStreamId = QuicStreamId(id)
     override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
 
@@ -248,8 +248,8 @@ internal class FakeReceive(
         policy: ReadPolicy,
     ): NextFrame<T> {
         // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.
-        if (maxFrameBytes !in 1..QuicReceiveStream.MAX_FRAME_BYTES) {
-            return ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(maxFrameBytes.toLong(), QuicReceiveStream.MAX_FRAME_BYTES.toLong()))
+        if (maxFrameBytes !in 1..com.ditchoom.socket.quic.QuicReadSeam.MAX_FRAME_BYTES) {
+            return ScopedRead.Broken(QuicFrameFailure.BoundOutOfRange(maxFrameBytes.toLong(), com.ditchoom.socket.quic.QuicReadSeam.MAX_FRAME_BYTES.toLong()))
         }
         val bound = maxFrameBytes
         var need = 1
@@ -317,7 +317,7 @@ internal class FakeReceive(
 internal class FakeSend(
     id: Long,
     private val double: ByteStream,
-) : QuicSendStream {
+) : SeamSendStream() {
     override val id: QuicStreamId = QuicStreamId(id)
     override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
 
@@ -356,7 +356,7 @@ internal class FakeSend(
         return StreamWrite.Written
     }
 
-    override suspend fun finish(): StreamWrite {
+    override suspend fun writeEnd(): StreamWrite {
         finishes++
         finishRefusal?.let { return it }
         (double as? PeerSees)?.finished()
@@ -368,7 +368,7 @@ internal class FakeSend(
     }
 
     /** Takes [value] whole, as a send queue with room does: how a WebTransport stream's header is queued at its open. */
-    override fun <T> trySend(
+    override fun <T> tryWriteValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
@@ -388,7 +388,7 @@ internal class FakeSend(
     }
 
     /** Encodes [value] as the core does, all of it or none, and takes the bytes whole: the encoder must state its size. */
-    override suspend fun <T> send(
+    override suspend fun <T> writeValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
@@ -403,7 +403,7 @@ internal class FakeSend(
         return take(encoded, fin = end == SendEnd.Finish)
     }
 
-    override fun tryFinish(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
+    override fun tryWriteEnd(): StreamSend = throw UnsupportedOperationException("HTTP/3 writes")
 }
 
 /** Both directions of [double] as a 5.0 bidirectional [QuicStream]. */

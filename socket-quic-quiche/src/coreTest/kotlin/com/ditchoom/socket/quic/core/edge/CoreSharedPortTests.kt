@@ -182,9 +182,9 @@ internal suspend fun assertSharedPortEchoes(
     val echoed =
         connection
             .openStream { (send, receive) ->
-                assertIs<StreamWrite.Written>(send.write(bytes(sent), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(send.seam.write(bytes(sent), SendEnd.Finish))
                 val got = ReceivedBytes(SHARED_PAYLOAD)
-                assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(10.seconds) { receive.readEach { got.add(it) } })
+                assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, withTimeout(10.seconds) { receive.seam.readEach { got.add(it) } })
                 got.toByteArray()
             }.getOrElse { throw AssertionError("no stream was opened: $it") }
     assertContentEquals(sent, echoed, "round $round echoed")
@@ -193,8 +193,8 @@ internal suspend fun assertSharedPortEchoes(
 /** A server's handler: a bidirectional stream's bytes go back on it. */
 internal suspend fun sharedPortEcho(incoming: QuicIncomingStream) {
     when (incoming) {
-        is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
-        is QuicReceiveStream -> incoming.readEach { }
+        is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+        is QuicReceiveStream -> incoming.seam.readEach { }
     }
 }
 

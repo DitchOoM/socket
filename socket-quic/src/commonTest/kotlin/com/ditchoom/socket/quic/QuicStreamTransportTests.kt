@@ -1,16 +1,15 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, InternalSocketApi::class)
 
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.PeerReason
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.sansio.Clock
@@ -29,20 +28,23 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.socket.InPlaceReads
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.LocalStall
+import com.ditchoom.socket.ScopedReads
 import com.ditchoom.socket.sansio.MonotonicClock
 import com.ditchoom.socket.sansio.pumpSession
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The QUIC stream adapter under the pump, over a scripted stream: FIN both ways, the peer's RESET_STREAM and its code,
@@ -223,88 +225,104 @@ internal class ScriptedStream : QuicStream {
     override val id: QuicStreamId = QuicStreamId(0)
 
     override val send: QuicSendStream =
-        object : QuicSendStream {
+        object : QuicSends(), QuicSendStream {
             override val id: QuicStreamId get() = this@ScriptedStream.id
             override val writePolicy: WritePolicy get() = WritePolicy.UntilClosed
+            override val scopedSends: QuicSends get() = this
+            override val seam: QuicSendSeam get() = throw UnsupportedOperationException()
 
-            override suspend fun write(
+            override fun sendNow(
+                bytes: ReadBuffer,
+                end: SendEnd,
+            ): Any {
+                sent.append(bytes.readString(bytes.remaining()))
+                return Unit
+            }
+
+            override suspend fun sendWaiting(
+                now: Any,
                 bytes: ReadBuffer,
                 end: SendEnd,
                 policy: WritePolicy,
-            ): StreamWrite {
-                val view = bytes.slice()
-                sent.append(view.readString(view.remaining()))
-                return StreamWrite.Written
-            }
+            ): Any = throw UnsupportedOperationException()
+
+            override fun <T> valueNow(
+                value: T,
+                encoder: Encoder<T>,
+                end: SendEnd,
+            ): Any = throw UnsupportedOperationException()
+
+            override suspend fun <T> valueWaiting(
+                value: T,
+                encoder: Encoder<T>,
+                end: SendEnd,
+                policy: WritePolicy,
+            ): Any = throw UnsupportedOperationException()
 
             override fun <T> trySend(
                 value: T,
                 encoder: Encoder<T>,
                 end: SendEnd,
-            ): StreamSend = throw UnsupportedOperationException()
+            ): Outcome<Unit> = throw UnsupportedOperationException()
 
-            override suspend fun <T> send(
-                value: T,
-                encoder: Encoder<T>,
-                end: SendEnd,
-                policy: WritePolicy,
-            ): StreamWrite = throw UnsupportedOperationException()
+            override suspend fun awaitRoom(policy: WritePolicy): Outcome<Unit> = throw UnsupportedOperationException()
 
-            override suspend fun finish(): StreamWrite {
+            override suspend fun finish(): Outcome<Unit> {
                 finishes++
-                return StreamWrite.Written
+                return Outcome.Ok
             }
 
             override fun reset(code: QuicAppErrorCode) {
                 resets += code
             }
 
-            override fun tryFinish(): StreamSend = throw UnsupportedOperationException()
+            override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
         }
 
     override val receive: QuicReceiveStream =
-        object : QuicReceiveStream {
+        object : InPlaceReads(), QuicReceiveStream {
             override val id: QuicStreamId get() = this@ScriptedStream.id
             override val readPolicy: ReadPolicy get() = ReadPolicy.UntilClosed
             override val origin: QuicStreamOrigin get() = QuicStreamOrigin.Confirmed
+            override val scopedReads: ScopedReads get() = this
+            override val seam: QuicReadSeam get() = throw UnsupportedOperationException()
+            override val mostBytes: Int get() = 1 shl 16
 
             override fun markReplaySafe() = Unit
 
-            override suspend fun readNext(policy: ReadPolicy): Any = throw UnsupportedOperationException()
-
-            override fun readDone(bytes: ReadBuffer) = Unit
-
-            override suspend fun readNextKeeping(
-                policy: ReadPolicy,
-                atLeast: ReadAtLeast,
+            override suspend fun ask(
+                atLeast: Int,
+                wait: Duration,
             ): Any {
-                if (stopped.isCompleted) throw QuicStreamClosedException(0, QuicStreamSide.Read)
                 if (kept.hasRemaining()) return kept
                 val next =
                     kotlinx.coroutines.selects.select<Any> {
                         arrivals.onReceive { it }
                         stopped.onAwait { STOP }
                     }
-                if (next === STOP) throw QuicStreamClosedException(0, QuicStreamSide.Read)
                 if (next is ReadBuffer) kept = next
                 return next
             }
 
-            override fun readKept(bytes: ReadBuffer) {
+            override fun settle(asked: Any): Any =
+                when (asked) {
+                    is ScopedRead.End -> asked.asEnd()
+                    STOP -> End.WeReset(stops.last())
+                    else -> asked
+                }
+
+            override fun giveBack(
+                bytes: ReadBuffer,
+                need: Int,
+            ) {
                 kept = bytes
             }
 
-            override suspend fun <T> receiveNext(
-                decoder: Decoder<T>,
-                framing: FrameDetector,
-                maxFrameBytes: Int,
-                policy: ReadPolicy,
-            ): NextFrame<T> = throw UnsupportedOperationException()
-
-            override fun receiveDone() = Unit
+            override fun unreadable() = Unit
 
             override fun stop(code: QuicAppErrorCode) {
                 stops += code
+                weEnded(End.WeReset(code))
                 stopped.complete(Unit)
             }
 

@@ -145,7 +145,7 @@ class QuicHarnessIntegrationTests {
                 withHarness { connection ->
                     val written =
                         connection
-                            .openStream { (send, _) -> send.write(text(connection, "PING\n"), policy = WritePolicy.Bounded(opTimeout)) }
+                            .openStream { (send, _) -> send.seam.write(text(connection, "PING\n"), policy = WritePolicy.Bounded(opTimeout)) }
                             .getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals<StreamWrite>(StreamWrite.Written, written)
                 }
@@ -167,7 +167,7 @@ class QuicHarnessIntegrationTests {
                     val echoed =
                         connection
                             .openStream { (send, receive) ->
-                                assertEquals<StreamWrite>(StreamWrite.Written, send.write(text(connection, payload), SendEnd.Finish))
+                                assertEquals<StreamWrite>(StreamWrite.Written, send.seam.write(text(connection, payload), SendEnd.Finish))
                                 readAll(receive)
                             }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals(payload, echoed)
@@ -288,7 +288,7 @@ class QuicHarnessIntegrationTests {
     /** Every byte of [receive] to its end, as text; a stream that ended any other way than the peer's FIN fails. */
     private suspend fun readAll(receive: QuicReceiveStream): String {
         val text = StringBuilder()
-        val end = withTimeoutOrNull(opTimeout) { receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) } }
+        val end = withTimeoutOrNull(opTimeout) { receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) } }
         assertEquals<ScopedRead.NoData?>(ScopedRead.End.PeerFinished, end, "the stream ended so after '$text'")
         return text.toString()
     }

@@ -9,13 +9,16 @@ import com.ditchoom.socket.quic.StreamRoom
 import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.observe.Published
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.time.Duration
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A stream's one sender: no sending call, one under way, or that call waiting for what it [Waiting.wants]. A sending
@@ -42,14 +45,68 @@ internal enum class SenderClaim { Taken, Busy }
  * that wait. It holds no queue. Lock-free: one atomic state, changed by store or compare-and-set.
  */
 @Published
-internal class SenderGate {
+internal class SenderGate : SenderTurn {
     private val state = AtomicReference<OutboxSender>(OutboxSender.Free)
 
     /** Takes the sender for one sending call, which gives it back with [release]; never waits. */
-    fun claim(): SenderClaim = if (state.compareAndSet(OutboxSender.Free, OutboxSender.Sending)) SenderClaim.Taken else SenderClaim.Busy
+    override fun claim(): SenderClaim = if (state.compareAndSet(OutboxSender.Free, OutboxSender.Sending)) SenderClaim.Taken else SenderClaim.Busy
 
     /** The call that [claim]ed the sender returns: its wait, if any, was already withdrawn or answered. */
-    fun release() = state.store(OutboxSender.Free)
+    fun release() {
+        state.store(OutboxSender.Free)
+        when (val now = line.load()) {
+            is SenderLine.Waits -> now.freed()
+            is SenderLine.Empty -> Unit
+        }
+    }
+
+    /** The calls that wait for the sender, made by the first that had to. */
+    private val line = AtomicReference<SenderLine>(SenderLine.Empty)
+
+    /** [claim], not ahead of a call that already waits for its turn. */
+    fun claimInLine(): SenderClaim =
+        when (val now = line.load()) {
+            is SenderLine.Waits -> if (now.next.load() === SenderNext.Nobody) claim() else SenderClaim.Busy
+            is SenderLine.Empty -> claim()
+        }
+
+    /** Claims the sender after the calls that wait for it already; false when [policy]'s deadline passed first. Inline, so a free one costs no frame. */
+    suspend inline fun awaitTurn(policy: WritePolicy): Boolean = claimInLine() == SenderClaim.Taken || standInLine(policy)
+
+    /** [awaitTurn] of a sender that another call holds. */
+    suspend fun standInLine(policy: WritePolicy): Boolean {
+        val deadline = deadlineOf(policy)
+        val waits = waits()
+        if (deadline == Duration.INFINITE) {
+            waits.turn(this)
+            return true
+        }
+        // The claim is made inside the timeout, so it is known to be ours whichever of the two won.
+        var claimed = false
+        try {
+            withTimeoutOrNull(deadline) {
+                waits.turn(this@SenderGate)
+                claimed = true
+            }
+        } catch (cancelled: CancellationException) {
+            if (claimed) release()
+            throw cancelled
+        }
+        return claimed
+    }
+
+    /** The line of the calls that wait, made if it was not. */
+    fun waits(): SenderLine.Waits {
+        while (true) {
+            when (val now = line.load()) {
+                is SenderLine.Waits -> return now
+                is SenderLine.Empty -> line.compareAndSet(now, SenderLine.Waits())
+            }
+        }
+    }
+
+    /** Whether no call holds the sender. */
+    override fun isFree(): Boolean = state.load() is OutboxSender.Free
 
     /** [block] as one sending call holding the sender, given back on every way out; [busy] when another holds it. */
     inline fun <R> held(
@@ -80,6 +137,58 @@ internal class SenderGate {
         when (val answer = outbox.ready(now.wants)) {
             is OutboxReadiness.Now -> if (unpark(now)) now.caller.resume(answer.room)
             is OutboxReadiness.NotYet -> Unit
+        }
+    }
+}
+
+/** What the first in line asks of a sender's gate. */
+internal interface SenderTurn {
+    fun claim(): SenderClaim
+
+    fun isFree(): Boolean
+}
+
+/** The call first in line for a sender. */
+internal sealed interface SenderNext {
+    data object Nobody : SenderNext
+
+    /** It is about to claim: later calls stay behind it. */
+    data object Claiming : SenderNext
+
+    class Parked(
+        val caller: CancellableContinuation<Unit>,
+    ) : SenderNext
+}
+
+/** The calls waiting for a [SenderGate]: none so far, or in the order they came, the first of them parked on the gate. */
+internal sealed interface SenderLine {
+    data object Empty : SenderLine
+
+    class Waits : SenderLine {
+        private val order = Mutex()
+        val next = AtomicReference<SenderNext>(SenderNext.Nobody)
+
+        /** Suspends until it is first in line and [gate] is claimed. */
+        suspend fun turn(gate: SenderTurn) =
+            order.withLock {
+                try {
+                    next.store(SenderNext.Claiming)
+                    while (gate.claim() == SenderClaim.Busy) {
+                        suspendCancellableCoroutine { caller ->
+                            next.store(SenderNext.Parked(caller))
+                            // Released between the claim and the park, which the release did not see.
+                            if (gate.isFree()) freed()
+                        }
+                    }
+                } finally {
+                    next.store(SenderNext.Nobody)
+                }
+            }
+
+        /** The sender was given back: the first in line claims it. */
+        fun freed() {
+            val now = next.load()
+            if (now is SenderNext.Parked && next.compareAndSet(now, SenderNext.Claiming)) now.caller.resume(Unit)
         }
     }
 }

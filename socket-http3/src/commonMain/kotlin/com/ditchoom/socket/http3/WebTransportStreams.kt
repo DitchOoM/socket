@@ -17,8 +17,8 @@ import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
-import com.ditchoom.socket.quic.QuicReceiveStream
-import com.ditchoom.socket.quic.QuicSendStream
+import com.ditchoom.socket.quic.QuicReadSeam
+import com.ditchoom.socket.quic.QuicSendSeam
 import com.ditchoom.socket.quic.QuicStreamClosedException
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.ReceivedFrame
@@ -105,7 +105,7 @@ internal fun WebTransportAppErrorCode.toQuic(): QuicAppErrorCode = QuicAppErrorC
  * carries it in front of the value, in one send: no call sends the header alone but a finish with nothing before it.
  */
 internal class WebTransportSendStream(
-    internal val quic: QuicSendStream,
+    internal val quic: QuicSendSeam,
     internal val live: LiveStream,
     header: HeaderDue.Initial,
 ) {
@@ -118,7 +118,7 @@ internal class WebTransportSendStream(
     val writePolicy: WritePolicy get() = quic.writePolicy
 
     /**
-     * Encodes [value] with [encoder] and queues all of it or nothing, as [QuicSendStream.trySend]: never suspends, never
+     * Encodes [value] with [encoder] and queues all of it or nothing, as [QuicSendSeam.trySend]: never suspends, never
      * blocks; [value] is not moved. With [SendEnd.Finish] our FIN follows it.
      */
     fun <T> trySend(
@@ -127,8 +127,8 @@ internal class WebTransportSendStream(
         end: SendEnd = SendEnd.More,
     ): WebTransportSend =
         trying(end) {
-            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.trySend(value, encoder, end) }) {
-                quic.trySend(value, headerFirst(it, encoder), end)
+            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.tryWriteValue(value, encoder, end) }) {
+                quic.tryWriteValue(value, headerFirst(it, encoder), end)
             }
         }
 
@@ -140,8 +140,8 @@ internal class WebTransportSendStream(
         policy: WritePolicy = writePolicy,
     ): WebTransportWrite =
         answer(end) {
-            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.send(value, encoder, end, policy) }) {
-                quic.send(value, headerFirst(it, encoder), end, policy)
+            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.writeValue(value, encoder, end, policy) }) {
+                quic.writeValue(value, headerFirst(it, encoder), end, policy)
             }
         }
 
@@ -164,16 +164,16 @@ internal class WebTransportSendStream(
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): WebTransportSend =
         trying(SendEnd.Finish) {
-            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.tryFinish() }) {
-                quic.trySend(it, HeaderOnly, SendEnd.Finish)
+            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.tryWriteEnd() }) {
+                quic.tryWriteValue(it, HeaderOnly, SendEnd.Finish)
             }
         }
 
     /** Ends this direction: the peer reads everything sent, then the end. */
     suspend fun finish(): WebTransportWrite =
         answer(SendEnd.Finish) {
-            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.finish() }) {
-                quic.send(it, HeaderOnly, SendEnd.Finish, writePolicy)
+            headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.writeEnd() }) {
+                quic.writeValue(it, HeaderOnly, SendEnd.Finish, writePolicy)
             }
         }
 
@@ -219,10 +219,10 @@ internal class WebTransportSendStream(
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite {
-        val whole = quic.send(bytes, SizedHeaderFirst(owed, Bytes), end, policy)
+        val whole = quic.writeValue(bytes, SizedHeaderFirst(owed, Bytes), end, policy)
         if (whole !is NeverThis.TooLarge) return whole
         val piece = whole.maxBytes - owed.bytes
-        val first = quic.send(bytes, SizedHeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
+        val first = quic.writeValue(bytes, SizedHeaderFirst(owed, BytesPiece(piece)), SendEnd.More, policy)
         if (first !== StreamWrite.Written) return first
         header.store(HeaderDue.Clear)
         // A view of the rest, so [bytes] stay where the caller left them.
@@ -345,7 +345,7 @@ internal fun WebTransportSendStream.trySend(
 
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
 internal class WebTransportReceiveStream(
-    internal val quic: QuicReceiveStream,
+    internal val quic: QuicReadSeam,
     internal val live: LiveStream,
 ) : WebTransportIncomingStream {
     override val id: QuicStreamId get() = quic.id

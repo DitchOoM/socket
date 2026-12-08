@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSupport
@@ -44,16 +45,6 @@ import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.AfterTest
@@ -64,6 +55,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What a server's handler is given before its client's handshake completes. Each test resumes with 0-RTT while
@@ -276,7 +277,7 @@ class CoreEarlyEdgeTests {
                             val notTaken = assertIs<StreamReceive.NotReceiving.Ended>(taken, "a receiver of it is told the end")
                             assertIs<ScopedRead.End.ConnectionEnded>(notTaken.end)
                             val read =
-                                receive.read(ReadPolicy.Bounded(STEP)) { it.remaining() }.fold(
+                                receive.seam.read(ReadPolicy.Bounded(STEP)) { it.remaining() }.fold(
                                     { throw AssertionError("an early stream of a failed handshake was read") },
                                     { it },
                                 )
@@ -297,7 +298,7 @@ class CoreEarlyEdgeTests {
     private object NothingReceived : QuicStreamReceiver {
         override fun onBytes(bytes: ReadBuffer) = throw AssertionError("an early stream of a failed handshake was read")
 
-        override fun onEnd(end: ScopedRead.End) = Unit
+        override fun onEnd(end: End) = Unit
     }
 
     /** A core server whose quiche drops inbound Handshake datagrams while [HandshakeHold.holding]. */

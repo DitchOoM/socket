@@ -70,7 +70,7 @@ private fun perConnectionCapture(dir: File): QuicTraceCapture {
 
 private suspend fun serve(incoming: QuicIncomingStream) {
     if (incoming !is QuicStream) {
-        (incoming as QuicReceiveStream).readEach { }
+        (incoming as QuicReceiveStream).seam.readEach { }
         return
     }
     val (send, receive) = incoming
@@ -79,12 +79,12 @@ private suspend fun serve(incoming: QuicIncomingStream) {
     while (true) {
         val noData =
             receive
-                .read(policy) { chunk ->
+                .seam.read(policy) { chunk ->
                     if (mode == StreamMode.Undecided) {
                         val echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
                         mode = if (echo) StreamMode.Echo else StreamMode.Sink
                     }
-                    if (mode == StreamMode.Echo) send.write(chunk, policy = WritePolicy.Bounded(30.seconds))
+                    if (mode == StreamMode.Echo) send.seam.write(chunk, policy = WritePolicy.Bounded(30.seconds))
                 }.fold({ null }, { it })
         if (noData != null) break
     }

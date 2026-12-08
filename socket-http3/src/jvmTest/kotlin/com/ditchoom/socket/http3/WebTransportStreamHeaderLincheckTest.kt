@@ -88,8 +88,8 @@ class FlagAfterSendHeaderLincheckTest {
     private val owed = HeaderDue.Owed(WebTransportWire.WT_UNI_STREAM_TYPE, 0)
 
     private fun send(value: Int): StreamSend {
-        if (sent.load() == 1) return queue.trySend(value, OneByte, SendEnd.More)
-        val answer = queue.trySend(value, HeaderFirst(owed, OneByte), SendEnd.More)
+        if (sent.load() == 1) return queue.tryWriteValue(value, OneByte, SendEnd.More)
+        val answer = queue.tryWriteValue(value, HeaderFirst(owed, OneByte), SendEnd.More)
         if (answer === StreamSend.Sent) sent.store(1)
         return answer
     }
@@ -148,14 +148,14 @@ private object OneByte : Encoder<Int> {
 }
 
 /** A send queue with the core's one-sender gate, recording what each send queued. Only try-sends are made of it. */
-private class GatedQueue : QuicSendStream {
+private class GatedQueue : SeamSendStream() {
     private val gate = AtomicInt(0)
     private val queued = AtomicReference<List<List<Int>>>(emptyList())
 
     override val id = QuicStreamId(2)
     override val writePolicy: WritePolicy = WritePolicy.UntilClosed
 
-    override fun <T> trySend(
+    override fun <T> tryWriteValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
@@ -192,16 +192,16 @@ private class GatedQueue : QuicSendStream {
         policy: WritePolicy,
     ): StreamWrite = throw UnsupportedOperationException("try-sends only")
 
-    override suspend fun <T> send(
+    override suspend fun <T> writeValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
         policy: WritePolicy,
     ): StreamWrite = throw UnsupportedOperationException("try-sends only")
 
-    override suspend fun finish(): StreamWrite = throw UnsupportedOperationException("try-sends only")
+    override suspend fun writeEnd(): StreamWrite = throw UnsupportedOperationException("try-sends only")
 
     override fun reset(code: QuicAppErrorCode) = Unit
 
-    override fun tryFinish(): StreamSend = throw UnsupportedOperationException("try-sends only")
+    override fun tryWriteEnd(): StreamSend = throw UnsupportedOperationException("try-sends only")
 }

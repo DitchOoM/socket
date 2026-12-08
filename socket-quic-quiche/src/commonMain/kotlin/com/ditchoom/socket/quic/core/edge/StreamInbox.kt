@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamReceiver
 import com.ditchoom.socket.quic.ScopedRead
+import com.ditchoom.socket.quic.asEnd
 import com.ditchoom.socket.quic.core.conn.ConnWork
 import com.ditchoom.socket.quic.core.conn.Inside
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -20,11 +21,11 @@ import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.Waiter
 import com.ditchoom.socket.quic.core.udp.NativeBytes
 import com.ditchoom.socket.quic.core.udp.ReadAddress
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 
 /**
  * Hands a stream's bytes to its [receiver] on the connection's handler [lane]: the loop reads everything quiche holds
@@ -238,7 +239,7 @@ internal class StreamInbox(
         when (val now = ending) {
             is InboxEnding.With ->
                 if (held == 0) {
-                    receiver.onEnd(now.end)
+                    receiver.onEnd(now.end.asEnd())
                     return letGo()
                 }
             is InboxEnding.Not -> Unit
@@ -276,7 +277,7 @@ internal class StreamInbox(
 
         /** The connection ended with no delivery out: the receiver hears the end now, on the lane that handed this. */
         override fun gone(end: ConnEnd) {
-            receiver.onEnd(ScopedRead.End.ConnectionEnded(publicEndOf(end)))
+            receiver.onEnd(publicEndOf(end).asEnd())
             letGo()
         }
     }

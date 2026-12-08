@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamReceiver
@@ -24,8 +25,6 @@ import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
 import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeout
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -36,6 +35,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 
 /**
  * What the tier-2 shape costs: a [QuicStreamReceiver] registered once per stream, called on the connection's handler
@@ -75,7 +76,7 @@ class ReceiverAllocationTests {
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             val count = Counting(WARM_BYTES)
             assertSame(StreamReceive.Receiving, stream.receive.receive(count))
-            if (stream.send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
+            if (stream.send.seam.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
             withTimeout(WAIT_SECONDS.seconds) { count.end.await() }
             assertTrue(count.bytes == CHUNK.toLong() * CHUNKS, "every byte arrived: ${count.bytes}")
             val measuring = count.warmup as? Warmup.Measuring ?: fail("still warming after ${count.bytes} B")
@@ -131,7 +132,7 @@ class ReceiverAllocationTests {
         private fun ping() {
             payload.position(0)
             val sent = stream.send.trySend(payload)
-            if (sent === StreamSend.Sent) return
+            if (sent.fold({ true }, { false })) return
             val failed = AssertionError("ping ${echoes.get() + 1} was not sent: $sent")
             warm.completeExceptionally(failed)
             all.completeExceptionally(failed)
@@ -149,7 +150,7 @@ class ReceiverAllocationTests {
             }
         }
 
-        override fun onEnd(end: ScopedRead.End) = Unit
+        override fun onEnd(end: End) = Unit
     }
 
     /** Before [Measuring], reads only warm up; from it on, each is weighed against [Measuring.from]. */
@@ -172,7 +173,7 @@ class ReceiverAllocationTests {
         var calls = 0L
         var bytes = 0L
         var warmup: Warmup = Warmup.Warming
-        val end = CompletableDeferred<ScopedRead.End>()
+        val end = CompletableDeferred<End>()
 
         override fun onBytes(bytes: ReadBuffer) {
             calls++
@@ -181,20 +182,20 @@ class ReceiverAllocationTests {
             if (warmup === Warmup.Warming && this.bytes >= warm) warmup = Warmup.Measuring(Counters(callerThread = NO_THREAD), calls)
         }
 
-        override fun onEnd(end: ScopedRead.End) {
+        override fun onEnd(end: End) {
             this.end.complete(end)
         }
     }
 
     /** Waits for its stream's end. */
     private class Ended : QuicStreamReceiver {
-        val end = CompletableDeferred<ScopedRead.End>()
+        val end = CompletableDeferred<End>()
 
         override fun onBytes(bytes: ReadBuffer) {
             bytes.position(bytes.limit())
         }
 
-        override fun onEnd(end: ScopedRead.End) {
+        override fun onEnd(end: End) {
             this.end.complete(end)
         }
     }

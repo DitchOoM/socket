@@ -39,7 +39,8 @@ internal class ReadInbox(
     private val stream: QuicStreamId,
 ) : ConnWork(),
     Waiter,
-    Bounded {
+    Bounded,
+    Reading {
     private val buffer = ReadLend(connection, stream, this)
 
     /** Whether this is queued to run inside already: a work is queued once at a time. */
@@ -69,6 +70,9 @@ internal class ReadInbox(
         need: Int,
         bound: Int,
     ) = buffer.done(bytes, unread, need, bound)
+
+    /** The caller's: what a read waiting for [bytes] asks for, at most all the buffer holds. */
+    fun wanting(bytes: Int): ReadWant = ReadWant.frame(minOf(bytes, buffer.bytes.room))
 
     /** Inside, once a receiver took the stream ([passOn]): how many bytes the buffer keeps for it. */
     fun keptCount(): Int = buffer.bytes.until - buffer.bytes.from

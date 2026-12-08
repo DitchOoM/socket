@@ -9,11 +9,6 @@ internal sealed interface Reading {
 
     data object Open : Reading
 
-    /** Reads, one at a time, through the stream's [inbox]. */
-    class Reads(
-        val inbox: ReadInbox,
-    ) : Reading
-
     /** A read answered that the stream gives no more: [end], which every read after answers too. */
     class AtEnd(
         val end: ScopedRead.End,

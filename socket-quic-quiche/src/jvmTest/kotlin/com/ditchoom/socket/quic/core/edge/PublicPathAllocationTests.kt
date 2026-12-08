@@ -7,28 +7,29 @@ import com.ditchoom.buffer.flow.HalfCloseable
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
-import com.ditchoom.socket.quic.ReadAtLeast
-import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
-import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.JDK_BOXED_HANDLES_PER_OP
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
-import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
-import com.ditchoom.socket.quic.read
-import com.ditchoom.socket.quic.readKeeping
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.read
+import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -40,6 +41,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Job
 
 /**
  * What the public 5.0 path costs, by the client's loop and caller threads' exact allocation counters, over a core
@@ -99,7 +101,7 @@ class PublicPathAllocationTests {
 
             suspend fun one() {
                 payload.position(0)
-                if (send.write(payload) !== StreamWrite.Written) fail("the ping was not written")
+                if (!send.unmoved(payload)) fail("the ping was not written")
                 val until = take.bytes + ECHO
                 while (take.bytes < until) readOrFail(receive, take)
             }
@@ -122,10 +124,10 @@ class PublicPathAllocationTests {
             suspend fun one() {
                 val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
-                if (send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
+                if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
-                    when (val read = receive.read { take.all(it) }.fold({ Unit }, { it })) {
-                        is ScopedRead.End.PeerFinished -> return
+                    when (val read = receive.read { take.all(it.unguarded()) }.fold({ Unit }, { it })) {
+                        is End.PeerFinished -> return
                         is Unit -> Unit
                         else -> fail("the echo ended with $read")
                     }
@@ -149,10 +151,10 @@ class PublicPathAllocationTests {
 
             suspend fun one() {
                 payload.position(0)
-                if (send.write(payload) !== StreamWrite.Written) fail("the ping was not written")
+                if (!send.unmoved(payload)) fail("the ping was not written")
                 // The whole reply in one piece, half of it left: the second read is lent what the first kept.
-                receive.readKeeping(atLeast = ReadAtLeast.of(ECHO)) { take.some(it, ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
-                receive.readKeeping { take.some(it, ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
+                receive.read(atLeast = ECHO) { take.some(it.unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
+                receive.read { take.some(it.unguarded(), ECHO / 2) }.getOrElse { fail("the stream ended: $it") }
             }
             repeat(ECHO_WARM_UP) { one() }
             val from = Counters(Thread.currentThread().id)
@@ -175,10 +177,10 @@ class PublicPathAllocationTests {
             suspend fun one() {
                 val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
                 payload.position(0)
-                if (send.write(payload, SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
+                if (!send.unmoved(payload, SendEnd.Finish)) fail("the request was not written")
                 while (true) {
-                    when (val read = receive.readKeeping { take.all(it) }.fold({ Unit }, { it })) {
-                        is ScopedRead.End.PeerFinished -> return
+                    when (val read = receive.read { take.all(it.unguarded()) }.fold({ Unit }, { it })) {
+                        is End.PeerFinished -> return
                         is Unit -> Unit
                         else -> fail("the echo ended with $read")
                     }
@@ -197,7 +199,7 @@ class PublicPathAllocationTests {
         measured { port ->
             val connection = connect(port)
             val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
-            if (send.write(byteOf(DOWNLOAD), SendEnd.Finish) !== StreamWrite.Written) fail("the request was not written")
+            if (!send.unmoved(byteOf(DOWNLOAD), SendEnd.Finish)) fail("the request was not written")
             val take = Take()
             var reads = 0L
             while (take.bytes < WARM_BYTES) {
@@ -361,9 +363,9 @@ class PublicPathAllocationTests {
         override suspend fun echo(payload: PlatformBuffer) {
             val stream = connection.openStream().getOrElse { fail("not opened: $it") }
             publicRoundTrip(stream, payload)
-            if (stream.send.finish() !== StreamWrite.Written) fail("the finish was not written")
+            stream.send.finish().orReturn { fail("the finish was not written") }
             stream.receive.read { Unit }.fold({ fail("the server sent more than the echo") }, { end ->
-                if (end !== ScopedRead.End.PeerFinished) fail("the server must finish its side once ours is finished: $end")
+                if (end !== End.PeerFinished) fail("the server must finish its side once ours is finished: $end")
             })
         }
     }
@@ -476,7 +478,7 @@ class PublicPathAllocationTests {
         receive: QuicReceiveStream,
         take: Take,
     ) {
-        receive.read { take.all(it) }.getOrElse { fail("the stream ended after ${take.bytes} B: $it") }
+        receive.read { take.all(it.unguarded()) }.getOrElse { fail("the stream ended after ${take.bytes} B: $it") }
     }
 
     private fun measured(body: suspend (Int) -> Unit) =
@@ -649,12 +651,21 @@ private suspend fun publicRoundTrip(
     payload: PlatformBuffer,
 ) {
     payload.position(0)
-    if (stream.send.write(payload) !== StreamWrite.Written) fail("the echo's write was not written")
+    stream.send.send(payload).orReturn { fail("the echo's write was not written: $it") }
     var received = 0
     while (received < payload.limit()) {
-        received += stream.receive.read { it.remaining() }.getOrElse { fail("the echo ended early: $it") }
+        received += stream.receive.read { bytes -> bytes.remaining.also { bytes.skip() } }.getOrElse { fail("the echo ended early: $it") }
     }
 }
 
 /** [native] on the native stack; on the JDK stack (Windows) it also allows the selector's boxed handles. */
 private fun stackLoopGate(native: Double): Double = loopGateOfThisStack(native, native + JDK_BOXED_HANDLES_PER_OP)
+
+/** Sends [bytes] from their start, wherever the last send left them; whether they were all taken. */
+private suspend inline fun QuicSendStream.unmoved(
+    bytes: ReadBuffer,
+    end: SendEnd = SendEnd.More,
+): Boolean {
+    bytes.position(0)
+    return send(bytes, end).fold({ true }, { false })
+}

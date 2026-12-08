@@ -229,12 +229,12 @@ abstract class NetworkHarnessTestSuite {
                                     try {
                                         sendBuf.writeText(payload, Utf8.Strict)
                                         sendBuf.resetForRead()
-                                        assertIs<StreamWrite.Written>(send.write(sendBuf, policy = WritePolicy.Bounded(5.seconds.scaled)))
+                                        assertIs<StreamWrite.Written>(send.seam.write(sendBuf, policy = WritePolicy.Bounded(5.seconds.scaled)))
                                     } finally {
                                         sendBuf.freeIfNeeded()
                                     }
                                     receive
-                                        .read(ReadPolicy.Bounded(5.seconds.scaled)) { it.readString(it.remaining(), Charset.UTF8) }
+                                        .seam.read(ReadPolicy.Bounded(5.seconds.scaled)) { it.readString(it.remaining(), Charset.UTF8) }
                                         .getOrElse { throw AssertionError("quic-echo returned no data: $it") }
                                 }.getOrElse { throw AssertionError("no stream opened: $it") }
                         }

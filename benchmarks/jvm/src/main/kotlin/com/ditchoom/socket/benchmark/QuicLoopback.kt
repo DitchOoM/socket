@@ -183,7 +183,7 @@ internal suspend fun sinkOrEchoForLoad(stream: QuicIncomingStream) = sinkOrEcho(
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     val policy = ReadPolicy.Bounded(10.minutes)
     when (incoming) {
-        is QuicReceiveStream -> incoming.readEach { }
+        is QuicReceiveStream -> incoming.seam.readEach { }
         is QuicStream -> {
             val send = incoming.send
             var echo = false
@@ -191,7 +191,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
             var first = true
             while (true) {
                 val read =
-                    incoming.receive.read(policy) { chunk ->
+                    incoming.receive.seam.read(policy) { chunk ->
                         if (first) {
                             first = false
                             val marker = if (chunk.remaining() > 0) chunk[chunk.position()] else 0
@@ -200,7 +200,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo) send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) send.seam.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
                     }
                 if (read.fold({ false }, { true })) break
             }

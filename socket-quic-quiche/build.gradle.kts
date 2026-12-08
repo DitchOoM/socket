@@ -8307,6 +8307,7 @@ val allocationGateClass = "com.ditchoom.socket.quic.core.edge.CoreAllocationGate
 // build whose stamp did not move recompiles nothing. An empty stamp means git had no answer; the
 // binary reports that as `build=unknown(NotStamped)` rather than leaving the field out.
 val coreAndroidTestDir = layout.buildDirectory.dir("generated/coreAndroidTests")
+val scopedIoModel = rootProject.layout.projectDirectory.dir("src/scopedIoModel/kotlin")
 val stageCoreAndroidTests =
     tasks.register<Sync>("stageCoreAndroidTests") {
         group = "verification"
@@ -8368,6 +8369,7 @@ val stageCoreAndroidTests =
         }
         // The suites every platform runs, with the JVM's platform calls, which Android's are.
         from("src/coreTest/kotlin/com/ditchoom/socket/quic/core") { into("com/ditchoom/socket/quic/core") }
+        from(scopedIoModel)
         from("src/jvmTest/kotlin/com/ditchoom/socket/quic/core") {
             include("testing/CorePlatform.jvm.kt")
             into("com/ditchoom/socket/quic/core")
@@ -9571,6 +9573,8 @@ kotlin {
         // it is a compile ERROR for anyone outside this module, which is the audience it was added for.
         all {
             languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi")
+            // The read and send verbs every link shares, over this module's streams.
+            languageSettings.optIn("com.ditchoom.socket.InternalSocketApi")
             // The owned-loop parts this module shares with the other transports (:socket-loop).
             languageSettings.optIn("com.ditchoom.socket.loop.InternalSocketLoopApi")
             // The JVM and Android pieces :socket-udp shares with this module (hostOsSockAddrLayout, jvmSendErrorOf, DatagramSocketPin).
@@ -9684,6 +9688,9 @@ kotlin {
         // server certificate, thread names, a thread of their own); Android's instrumented tests get them staged.
         jvmTest.get().kotlin.srcDir("src/coreTest/kotlin")
         findByName("nativeTest")?.kotlin?.srcDir("src/coreTest/kotlin")
+        // The byte verbs' random model, which the root's tests run on TCP's reads.
+        jvmTest.get().kotlin.srcDir(scopedIoModel)
+        findByName("nativeTest")?.kotlin?.srcDir(scopedIoModel)
         // The core's allocation gates, counted by nativeTest's platformAllocationGate (the collector's heap account).
         findByName("nativeTest")?.kotlin?.srcDir("src/allocationGateTest/kotlin")
         // The counting itself, shared with socket-http3's gates: Rig and Spread, and each platform's counter.

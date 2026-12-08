@@ -81,7 +81,7 @@ class QuicImpairedHarnessTests {
                     try {
                         out.writeString(payload, Charset.UTF8)
                         out.resetForRead()
-                        send.write(out, SendEnd.Finish, WritePolicy.Bounded(60.seconds))
+                        send.seam.write(out, SendEnd.Finish, WritePolicy.Bounded(60.seconds))
                     } finally {
                         out.freeNativeMemory()
                     }
@@ -89,7 +89,7 @@ class QuicImpairedHarnessTests {
                 val text = StringBuilder()
                 // Every variant of the end is kept: collapsing them into one would lose which it was, on the failures
                 // where the variant is the whole diagnosis.
-                val end = receive.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                val end = receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
                 assertEquals<ScopedRead.NoData>(ScopedRead.End.PeerFinished, end, "the impaired stream ended so after '$text'")
                 text.toString()
             }.getOrElse { throw AssertionError("no stream over the relay: $it") }

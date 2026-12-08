@@ -27,13 +27,13 @@ internal suspend fun QuicSendStream.sendAndFinish(
     bytes: ReadBuffer,
     deadline: Duration,
 ) {
-    val written = write(bytes, SendEnd.Finish, WritePolicy.Bounded(deadline))
+    val written = seam.write(bytes, SendEnd.Finish, WritePolicy.Bounded(deadline))
     if (written != StreamWrite.Written) throw AssertionError("stream ${id.id} was not written: $written")
 }
 
 /** Finishes the stream with nothing more to send; the test fails unless the end was taken. */
 internal suspend fun QuicSendStream.finishOrFail() {
-    val finished = finish()
+    val finished = seam.writeEnd()
     if (finished != StreamWrite.Written) throw AssertionError("stream ${id.id} was not finished: $finished")
 }
 
@@ -41,7 +41,7 @@ internal suspend fun QuicSendStream.finishOrFail() {
 internal suspend fun QuicReceiveStream.readText(deadline: Duration): String {
     val text = StringBuilder()
     while (true) {
-        read(ReadPolicy.Bounded(deadline)) { text.append(it.readString(it.remaining(), Charset.UTF8)) }.fold(
+        seam.read(ReadPolicy.Bounded(deadline)) { text.append(it.readString(it.remaining(), Charset.UTF8)) }.fold(
             { },
             { why ->
                 if (why == ScopedRead.End.PeerFinished) return text.toString()

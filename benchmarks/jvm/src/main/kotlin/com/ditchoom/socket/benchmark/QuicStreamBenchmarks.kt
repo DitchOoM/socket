@@ -184,7 +184,7 @@ internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     var got = 0
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (got < expected) {
-        read(policy) { got += it.remaining() }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
+        seam.read(policy) { got += it.remaining() }.fold({ }, { error("the stream ended after $got of $expected bytes: $it") })
     }
     return got
 }
@@ -194,7 +194,7 @@ internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
     while (true) {
-        val read = read(policy) { got += it.remaining() }
+        val read = seam.read(policy) { got += it.remaining() }
         read.fold({ }, { end -> if (end == ScopedRead.End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })
     }
 }

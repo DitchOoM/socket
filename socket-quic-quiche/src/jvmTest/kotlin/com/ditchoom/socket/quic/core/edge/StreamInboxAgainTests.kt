@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicRole
@@ -21,13 +22,13 @@ import com.ditchoom.socket.quic.core.stream.StreamTable
 import com.ditchoom.socket.quic.core.stream.WriteEnd
 import com.ditchoom.socket.quic.core.testing.testLoopMemory
 import com.ditchoom.socket.quic.network
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Runnable
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 
 /**
  * A stream's receiver and its send queue share their connection's work inbox, whose items are their own links. The
@@ -111,6 +112,6 @@ class StreamInboxAgainTests {
             bytes.position(bytes.limit())
         }
 
-        override fun onEnd(end: ScopedRead.End) = Unit
+        override fun onEnd(end: End) = Unit
     }
 }

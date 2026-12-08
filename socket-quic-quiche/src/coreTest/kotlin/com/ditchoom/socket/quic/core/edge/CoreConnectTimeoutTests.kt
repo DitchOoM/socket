@@ -91,8 +91,8 @@ class CoreConnectTimeoutTests {
                         listener.handleConnections { server ->
                             server.handleStreams { incoming ->
                                 when (incoming) {
-                                    is QuicStream -> incoming.receive.readEach { incoming.send.write(it) }
-                                    is QuicReceiveStream -> incoming.readEach { }
+                                    is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+                                    is QuicReceiveStream -> incoming.seam.readEach { }
                                 }
                             }
                         }
@@ -104,10 +104,10 @@ class CoreConnectTimeoutTests {
                                 val out = client.bufferFactory.allocate(1)
                                 out.writeByte(7)
                                 out.resetForRead()
-                                send.write(out)
+                                send.seam.write(out)
                                 out.freeNativeMemory()
                                 receive
-                                    .read(
+                                    .seam.read(
                                         ReadPolicy.Bounded(Int.MAX_VALUE.days),
                                     ) { it.readByte() }
                                     .fold({ "byte $it" }, { "no byte: $it" })

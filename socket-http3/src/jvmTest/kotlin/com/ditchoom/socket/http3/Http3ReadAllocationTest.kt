@@ -81,7 +81,7 @@ class Http3ReadAllocationTest {
     /** A stream that lends [frame] again each read, as the core lends its one buffer, and never ends. */
     private class LendingStream(
         private val frame: PlatformBuffer,
-    ) : QuicReceiveStream {
+    ) : SeamReceiveStream() {
         override val id = QuicStreamId(2)
         override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed

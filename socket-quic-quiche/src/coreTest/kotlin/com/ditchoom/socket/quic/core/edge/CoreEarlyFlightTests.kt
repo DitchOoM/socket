@@ -81,9 +81,9 @@ class CoreEarlyFlightTests {
                                 is QuicStream -> {
                                     incoming.receive.markReplaySafe()
                                     origins.send(incoming.receive.origin)
-                                    incoming.receive.readEach { }
+                                    incoming.receive.seam.readEach { }
                                 }
-                                is QuicReceiveStream -> incoming.readEach { }
+                                is QuicReceiveStream -> incoming.seam.readEach { }
                             }
                         }
                     }

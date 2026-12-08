@@ -13,7 +13,7 @@ import com.ditchoom.socket.http3.codec.Http3Violation
 import com.ditchoom.socket.http3.codec.VarIntCodec
 import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.QuicFrameFailure
-import com.ditchoom.socket.quic.QuicReceiveStream
+import com.ditchoom.socket.quic.QuicReadSeam
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readKeeping
@@ -27,7 +27,7 @@ import com.ditchoom.socket.quic.receive
  * arrives. One coroutine reads; [release] returns what it holds.
  */
 internal class ConnectStreamReader(
-    private val receive: QuicReceiveStream,
+    private val receive: QuicReadSeam,
     private val pool: BufferPool,
 ) {
     private val capsules = StreamProcessor.create(pool)

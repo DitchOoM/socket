@@ -74,7 +74,7 @@ internal suspend fun WebTransportSessionCore.run(
     opened()
     try {
         return coroutineScope {
-            val reader = launch { readCapsules(ConnectStreamReader(connect.receive, pool)) }
+            val reader = launch { readCapsules(ConnectStreamReader(connect.receive.seam, pool)) }
             val app = launch { settle(blockEnd(block, WebTransportSessionControl(this@run))) }
             val end = writeUntilEnded(wire)
             reader.cancelAndJoin()

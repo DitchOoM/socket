@@ -245,7 +245,7 @@ class BatchedSendLanMeasurement {
             request.writeByte(what.tag)
             request.writeInt(argument)
             request.resetForRead()
-            send.write(request, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(request, policy = WritePolicy.Bounded(IO_TIMEOUT))
         } finally {
             request.freeIfNeeded()
         }
@@ -262,7 +262,7 @@ class BatchedSendLanMeasurement {
         try {
             buffer.writeLong(value)
             buffer.resetForRead()
-            send.write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
         } finally {
             buffer.freeIfNeeded()
         }
@@ -282,7 +282,7 @@ class BatchedSendLanMeasurement {
                 val n = minOf(left, CHUNK.toLong()).toInt()
                 chunk.position(0)
                 chunk.setLimit(n)
-                send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
+                send.seam.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
                 left -= n
             }
         } finally {
@@ -295,7 +295,7 @@ class BatchedSendLanMeasurement {
         onChunk: (com.ditchoom.buffer.ReadBuffer) -> Unit,
     ) {
         val policy = ReadPolicy.Bounded(IO_TIMEOUT)
-        while (receive.read(policy) { onChunk(it) }.fold({ true }, { false })) {
+        while (receive.seam.read(policy) { onChunk(it) }.fold({ true }, { false })) {
             // Each chunk is released when the block returns.
         }
     }

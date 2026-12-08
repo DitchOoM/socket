@@ -65,14 +65,14 @@ class PlainStreamsVirtualTests {
         }
 
     private suspend fun finish(stream: QuicStream) {
-        assertIs<StreamWrite.Written>(stream.send.write(bytes(REPLY), SendEnd.Finish))
-        assertEquals(ScopedRead.End.PeerFinished, stream.receive.readEach { })
+        assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(REPLY), SendEnd.Finish))
+        assertEquals(ScopedRead.End.PeerFinished, stream.receive.seam.readEach { })
     }
 
     private suspend fun echo(stream: QuicStream) {
         var got = 0
-        stream.receive.readEach { got += it.remaining() }
-        stream.send.write(bytes(got), SendEnd.Finish)
+        stream.receive.seam.readEach { got += it.remaining() }
+        stream.send.seam.write(bytes(got), SendEnd.Finish)
     }
 
     private fun bytes(size: Int) =

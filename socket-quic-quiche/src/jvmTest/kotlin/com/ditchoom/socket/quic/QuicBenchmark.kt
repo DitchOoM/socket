@@ -96,7 +96,7 @@ fun main(args: Array<String>) {
  */
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     if (incoming !is QuicStream) {
-        (incoming as QuicReceiveStream).readEach { }
+        (incoming as QuicReceiveStream).seam.readEach { }
         return
     }
     val (send, receive) = incoming
@@ -105,9 +105,9 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
     while (true) {
         val noData =
             receive
-                .read(policy) { chunk ->
+                .seam.read(policy) { chunk ->
                     if (echo == null) echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
-                    if (echo == true) send.write(chunk, policy = WritePolicy.Bounded(30.seconds))
+                    if (echo == true) send.seam.write(chunk, policy = WritePolicy.Bounded(30.seconds))
                 }.fold({ null }, { it })
         if (noData != null) break
     }
@@ -143,7 +143,7 @@ private suspend fun push(
             val n = minOf(left, CHUNK.toLong()).toInt()
             buf.position(0)
             buf.setLimit(n)
-            send.write(buf, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(buf, policy = WritePolicy.Bounded(IO_TIMEOUT))
             left -= n
         }
     } finally {
@@ -156,7 +156,7 @@ private suspend fun push(
 /** Reads until the peer's FIN or the stream ends otherwise, discarding the bytes. */
 private suspend fun QuicReceiveStream.drain() {
     val policy = ReadPolicy.Bounded(IO_TIMEOUT)
-    while (read(policy) { }.fold({ true }, { false })) {
+    while (seam.read(policy) { }.fold({ true }, { false })) {
         // Each chunk is released when the block returns.
     }
 }
@@ -206,11 +206,11 @@ private suspend fun requestResponse(
                 val (send, receive) = connection.openBenchStream()
                 request.position(0)
                 request.setLimit(64)
-                send.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
+                send.seam.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
                 var got = 0
                 val policy = ReadPolicy.Bounded(30.seconds)
                 while (got < 64) {
-                    if (receive.read(policy) { got += it.remaining() }.fold({ false }, { true })) break
+                    if (receive.seam.read(policy) { got += it.remaining() }.fold({ false }, { true })) break
                 }
                 receive.drain()
                 return start.elapsedNow().inWholeMicroseconds

@@ -685,7 +685,7 @@ class LeverMeasurement {
             request.writeByte(what.tag)
             request.writeLong(argument)
             request.resetForRead()
-            send.write(request, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(request, policy = WritePolicy.Bounded(IO_TIMEOUT))
         } finally {
             request.freeIfNeeded()
         }
@@ -711,7 +711,7 @@ class LeverMeasurement {
         try {
             values.forEach { buffer.writeLong(it) }
             buffer.resetForRead()
-            send.write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
         } finally {
             buffer.freeIfNeeded()
         }
@@ -729,7 +729,7 @@ class LeverMeasurement {
                 val n = minOf(left, CHUNK.toLong()).toInt()
                 chunk.position(0)
                 chunk.setLimit(n)
-                send.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
+                send.seam.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
                 left -= n
             }
         } finally {
@@ -751,7 +751,7 @@ class LeverMeasurement {
         onChunk: (ReadBuffer) -> Unit,
     ) {
         val policy = ReadPolicy.Bounded(IO_TIMEOUT)
-        while (receive.read(policy) { onChunk(it) }.fold({ true }, { false })) {
+        while (receive.seam.read(policy) { onChunk(it) }.fold({ true }, { false })) {
             // Each chunk is released when the block returns.
         }
     }
