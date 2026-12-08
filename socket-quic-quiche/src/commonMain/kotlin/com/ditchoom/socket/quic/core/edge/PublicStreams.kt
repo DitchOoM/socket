@@ -264,12 +264,15 @@ internal class CoreReceiveStream(
         }
     }
 
-    /** Whether a read has answered that the stream gives no more. */
-    fun readState(): PlainState =
-        when (reading.load()) {
+    /** Whether this direction gives no more: a read answered its end, all of it was read without asking again, or it was stopped. */
+    fun readState(): PlainState {
+        if (!half.isOpen()) return PlainState.Done
+        return when (val now = reading.load()) {
             is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> PlainState.Done
-            is Reading.Gated, is Reading.Open, is ReadInbox -> PlainState.Open
+            is Reading.Gated, is Reading.Open -> PlainState.Open
+            is ReadInbox -> now.holdNow().plainState()
         }
+    }
 
     /** How the connection stands once the handshake an early stream waits for completed, or the connection ended. */
     private suspend fun confirmed(): EdgeEnd {

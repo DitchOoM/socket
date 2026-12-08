@@ -138,6 +138,15 @@ internal sealed interface ReadHold {
     ) : ReadHold
 }
 
+/** [PlainState.Done] once the buffer went back for good: every read after is answered the end. */
+internal fun ReadHold.plainState(): PlainState =
+    when (this) {
+        is ReadHold.Spent, is ReadHold.Left -> PlainState.Done
+        is ReadHold.Idle, is ReadHold.Waiting, is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.SpentLent, is ReadHold.EndedLent,
+        is ReadHold.EndedKept, is ReadHold.Passing, is ReadHold.Leaving, is ReadHold.LeavingLent,
+        -> PlainState.Open
+    }
+
 /** What became of a buffer nobody has after the connection's end; [Moved] when another thread moved it first. */
 internal enum class AtEnd { Kept, Freed, Moved }
 

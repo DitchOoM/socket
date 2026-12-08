@@ -185,9 +185,6 @@ internal class OpenLevel(
     val other: Int,
     val plain: Int,
 ) {
-    /** These, with the plain-form list unbounded: for an ending whose streams the list is known to keep. */
-    fun withPlainUnchecked() = OpenLevel(streams, parked, handed, reads, chunks, other, plain = Int.MAX_VALUE / 2)
-
     override fun toString(): String = "streams+$streams parked+$parked handed+$handed reads+$reads chunks+$chunks other+$other plain+$plain"
 
     companion object {
@@ -199,7 +196,8 @@ internal class OpenLevel(
                 handed = HANDED_BOUND,
                 reads = 1,
                 chunks = 0,
-                other = 1,
+                // The connection's own pools warm up by a few; a buffer kept per stream is far past this after fifty.
+                other = 8,
                 plain = PLAIN_BOUND,
             )
     }

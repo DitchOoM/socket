@@ -2,7 +2,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.testkit.flight.recordedBlocking
-import kotlin.test.Ignore
 import kotlin.test.Test
 
 /**
@@ -14,17 +13,7 @@ import kotlin.test.Test
  */
 class OpenConnectionLeakTests {
     @Test
-    fun dataAndFinTakenByOneReadLeaveNothingHeld() = runOpen(OpenEndings.oneRead(OpenLevel.Settled.withPlainUnchecked()))
-
-    /**
-     * The same streams, with the client's plain-form list held to what a connection that lists its open streams may keep.
-     * A stream whose one read took the data and the FIN has nothing left to read, but no read answered its end, so the list
-     * counts its receiving direction as open and keeps the stream until the connection's block ends.
-     */
-    @Test
-    // Ignored: a real finding. PlainStreams keeps a stream whose receive never answered an End until the block ends.
-    @Ignore
-    fun aStreamTakenByOneReadIsNotKeptByTheConnectionsPlainList() = runOpen(OpenEndings.oneRead(), each = 100)
+    fun dataAndFinTakenByOneReadLeaveNothingHeld() = runOpen(OpenEndings.oneRead())
 
     @Test
     fun aFinInALaterPacketThanTheDataLeavesNothingHeld() = runOpen(OpenEndings.finLater)
@@ -54,14 +43,13 @@ class OpenConnectionLeakTests {
     fun ourResetLeavesNothingHeld() = runOpen(OpenEndings.ourReset)
 
     @Test
-    fun ourStopOfReadingLeavesNothingHeld() = runOpen(OpenEndings.ourStop(OpenLevel.Settled.withPlainUnchecked()))
+    fun ourStopOfReadingLeavesNothingHeld() = runOpen(OpenEndings.ourStop())
 
     @Test
     fun aCallerCancelledWhileParkedInReadLeavesNothingHeld() = runOpen(OpenEndings.cancelledInRead)
 
     @Test
-    fun aCallerCancelledWhileParkedInSendLeavesNothingHeld() =
-        runOpen(OpenEndings.cancelledInSend(OpenLevel.Settled.withPlainUnchecked()), each = 200)
+    fun aCallerCancelledWhileParkedInSendLeavesNothingHeld() = runOpen(OpenEndings.cancelledInSend(), each = 200)
 
     @Test
     fun aReadDeadlinePassedLeavesNothingHeld() = runOpen(OpenEndings.deadlinePassed)
@@ -70,23 +58,10 @@ class OpenConnectionLeakTests {
     fun unidirectionalStreamsBothWaysLeaveNothingHeld() = runOpen(OpenEndings.unidirectional)
 
     @Test
-    fun aStreamOpenedAndNeverUsedThenAbortedLeavesNothingHeld() =
-        runOpen(OpenEndings.neverUsedAborted(OpenLevel.Settled.withPlainUnchecked()))
+    fun aStreamOpenedAndNeverUsedThenAbortedLeavesNothingHeld() = runOpen(OpenEndings.neverUsedAborted())
 
     @Test
     fun aStreamOpenedAndNeverUsedThenClosedByTheBlockFormLeavesNothingHeld() = runOpen(OpenEndings.neverUsedInBlock)
-
-    /** A stream we stopped reading after finishing it is over both ways, but its receiving direction never answered an end. */
-    @Test
-    // Ignored: a real finding. PlainStreams keeps a stream whose receive never answered an End until the block ends.
-    @Ignore
-    fun aStreamWeStoppedReadingIsNotKeptByTheConnectionsPlainList() = runOpen(OpenEndings.ourStop(), each = 100)
-
-    /** A stream opened, finished and stopped without a byte of use is over both ways, and listed all the same. */
-    @Test
-    // Ignored: a real finding. PlainStreams keeps a stream whose receive never answered an End until the block ends.
-    @Ignore
-    fun aStreamOpenedAndNeverUsedIsNotKeptByTheConnectionsPlainList() = runOpen(OpenEndings.neverUsedAborted(), each = 100)
 
     /**
      * A stream the caller drops without a read or a close is the caller's to close: openStream says the connection resets
@@ -106,7 +81,7 @@ class OpenConnectionLeakTests {
                     it.send.finish()
                     it.receive.stop(QuicAppErrorCode(77))
                 }
-                val closed = run.settle("the dropped streams closed", idle, OpenLevel.Settled.withPlainUnchecked())
+                val closed = run.settle("the dropped streams closed", idle)
                 kotlin.test.assertEquals(0, closed.client?.streams, "client entries after the callers closed their streams")
             }
         }
