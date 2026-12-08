@@ -76,24 +76,39 @@ internal class EpollServerSocket(
             channel.closeNow()
             throw SocketClosedException.General("The server socket is bound or closed already")
         }
-        return flow { while (true) handOff(next(listening) ?: break) }
+        return flow {
+            while (true) {
+                when (val next = next(listening)) {
+                    is Next.Accepted -> handOff(next.socket)
+                    Next.Ended -> return@flow
+                }
+            }
+        }
     }
 
-    /** The next connection, or null once the listener closed. */
-    private suspend fun next(listening: State.Listening): ClientSocket? {
+    private sealed interface Next {
+        class Accepted(
+            val socket: ClientSocket,
+        ) : Next
+
+        /** The listener closed. */
+        data object Ended : Next
+    }
+
+    private suspend fun next(listening: State.Listening): Next {
         while (true) {
             currentCoroutineContext().ensureActive()
             when (val fd = listening.channel.useOr(-EBADF, ::acceptOn)) {
-                -EBADF, -EINVAL -> return null
+                -EBADF, -EINVAL -> return Next.Ended
                 -EAGAIN ->
                     when (listening.accepting.withLock { listening.seat.awaitIncoming() }) {
                         Readiness.Ready -> Unit
-                        Readiness.Closed -> return null
+                        Readiness.Closed -> return Next.Ended
                     }
                 // No descriptor for the connection: named, not tried again at once.
                 -EMFILE, -ENFILE -> throw mapErrnoToException(-fd, "accept")
                 // A connection that failed before it was accepted (accept(2)): the next one is asked for.
-                else -> if (fd >= 0) return accepted(fd)
+                else -> if (fd >= 0) return Next.Accepted(accepted(fd))
             }
         }
     }
