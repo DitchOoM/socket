@@ -32,7 +32,11 @@ internal fun loadQuicheApi(): QuicheApi = ffmQuicheApi
 private val ffmQuicheApi: QuicheApi by lazy { maybeGuardRecvInfo(ffmBackend) }
 
 /** The bare backend under [ffmQuicheApi]'s guard. */
-private val ffmBackend: FfmQuicheApi by lazy { loadFfmBackend() }
+private val ffmBackend: FfmQuicheApi by lazy {
+    // Before FfmLibrary's initialiser: a class that failed to initialise never answers the refusal again.
+    HostNatives.ofThisJvm().onClasspath()
+    loadFfmBackend()
+}
 
 private fun loadFfmBackend(): FfmQuicheApi =
     try {
@@ -42,47 +46,25 @@ private fun loadFfmBackend(): FfmQuicheApi =
         throw e.cause ?: e
     }
 
-/** The process-lifetime lookup over the first libquiche resource that loads; [FfmLibrary]'s one call. */
+/** The process-lifetime lookup over the host's libquiche; [FfmLibrary]'s one call. */
 internal fun openFfmQuicheLibrary(): SymbolLookup {
-    val classLoader =
-        QuicheApi::class.java.classLoader
-            ?: error("Cannot load quiche FFM backend: no class loader for QuicheApi")
-    // Load the self-contained libquiche.{so,dylib}: it bundles quiche + BoringSSL (Linux whole-archives
-    // the external BoringSSL into the cdylib; macOS/Android via boring-crate), so it dlopens cleanly on a
-    // clean box with zero ambient libs — the case that was broken. The JNI shim is NOT a candidate here:
-    // every non-Windows classifier ships this self-contained base lib, and the shim is now THIN
-    // (DT_NEEDED=libquiche), so it could never load standalone via FFM anyway — it exists only for the
-    // JDK < 21 JNI path. Windows is the sole exception: it ships a single self-contained quiche_jni.dll
-    // (no separate base lib) that exports quiche's C API beside the JNI entry points, so it is the FFM
-    // candidate too — see quicheFfmResourceCandidates.
-    val failures = mutableListOf<String>()
-    for (resourcePath in quicheFfmResourceCandidates()) {
-        val stream = classLoader.getResourceAsStream(resourcePath)
-        if (stream == null) {
-            failures += "$resourcePath (not on classpath)"
-            continue
-        }
-        stream.close()
-        try {
-            // Arena.global(), NEVER an unloadable arena: libquiche statically links BoringSSL, which registers
-            // pthread TLS destructors that glibc does not unregister on dlclose. An auto/confined arena lets the
-            // JVM dlclose the library once unreachable, and any thread that ever called into it then jumps to
-            // unmapped memory when it exits (CI SIGSEGV SEGV_ACCERR). The mapping must live for the process.
-            return SymbolLookup.libraryLookup(extractToTemp(resourcePath), Arena.global())
-        } catch (t: Throwable) {
-            failures += "$resourcePath (${t.message})"
-        }
+    // The self-contained libquiche.{so,dylib}: it bundles quiche + BoringSSL (Linux whole-archives the external
+    // BoringSSL into the cdylib; macOS/Android via boring-crate), so it dlopens on a clean box with zero ambient libs.
+    val resource = HostNatives.ofThisJvm().onClasspath().engine
+    val library = extractFfmNative(resource, "lib${QuicheNativeNames.engine()}.${resource.substringAfterLast('.')}")
+    try {
+        // Arena.global(), NEVER an unloadable arena: libquiche statically links BoringSSL, which registers
+        // pthread TLS destructors that glibc does not unregister on dlclose. An auto/confined arena lets the
+        // JVM dlclose the library once unreachable, and any thread that ever called into it then jumps to
+        // unmapped memory when it exits (CI SIGSEGV SEGV_ACCERR). The mapping must live for the process.
+        return SymbolLookup.libraryLookup(library, Arena.global())
+    } catch (e: IllegalArgumentException) {
+        throw IllegalStateException(
+            "FFM is the required quiche backend on JDK 21+ but $resource does not load. This is a packaging bug: fix the " +
+                "natives rather than expecting a JNI fallback.",
+            e,
+        )
     }
-    error(
-        "FFM is the required quiche backend on JDK 21+ but no native lib could be " +
-            "loaded. This is a packaging bug — fix the bundled natives rather than " +
-            "expecting a JNI fallback. Tried: ${failures.joinToString("; ")}",
-    )
-}
-
-private fun extractToTemp(resourcePath: String): String {
-    val ext = resourcePath.substringAfterLast('.')
-    return extractFfmNative(resourcePath, "lib${QuicheNativeNames.engine()}.$ext")
 }
 
 /**
@@ -109,45 +91,11 @@ internal fun extractFfmNative(
 }
 
 /**
- * The FFM native lib for this platform. Non-Windows: the self-contained libquiche.{so,dylib}. Windows:
- * the single self-contained quiche_jni.dll, which exports quiche's C API as well as the JNI entry points.
- * The JNI shim is not an FFM candidate on non-Windows: it's thin (DT_NEEDEDs the base lib) and serves only
- * the JDK < 21 JNI path.
- */
-private fun quicheFfmResourceCandidates(): List<String> {
-    val osName = System.getProperty("os.name").lowercase()
-    val archName = System.getProperty("os.arch").lowercase()
-    val os =
-        when {
-            osName.contains("linux") -> "linux"
-            osName.contains("mac") || osName.contains("darwin") -> "macos"
-            osName.contains("windows") -> "windows"
-            else -> error("Unsupported OS: $osName")
-        }
-    val arch =
-        when {
-            archName == "amd64" || archName == "x86_64" -> "x64"
-            archName == "aarch64" || archName == "arm64" -> "arm64"
-            else -> error("Unsupported architecture: $archName")
-        }
-    val dir = "META-INF/native/$os-$arch"
-    return if (os == "windows") {
-        // Windows ships only the self-contained quiche_jni.dll (no separate quiche.dll).
-        listOf("$dir/${QuicheNativeNames.shim()}.dll")
-    } else {
-        val ext = if (os == "macos") "dylib" else "so"
-        listOf("$dir/lib${QuicheNativeNames.engine()}.$ext")
-    }
-}
-
-/**
  * The JNI shim's path in [ffmNativeDir], extracted beside the libquiche the FFM backend loaded (loaded first here),
  * so the shim's link to libquiche resolves to that same image. Not on Windows: the native stack has no poller there.
  */
 internal fun extractedJniShim(): String {
     loadQuicheApi()
-    val base = quicheFfmResourceCandidates().first()
-    val ext = base.substringAfterLast('.')
-    val shim = "lib${QuicheNativeNames.shim()}.$ext"
-    return extractFfmNative(base.substringBeforeLast('/') + "/$shim", shim)
+    val shim = HostNatives.ofThisJvm().shim
+    return extractFfmNative(shim, shim.substringAfterLast('/'))
 }

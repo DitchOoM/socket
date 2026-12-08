@@ -733,7 +733,7 @@ jobs:
       # The Windows quiche JNI shim is cross-compiled on the Linux job and
       # handed over as the quiche-windows-test-natives artifact: the variant built with
       # -DQJ_ABORT_REPORTER, so an abort here prints its thread and native frames (the published
-      # DLL is quiche-windows-natives, without it). Drop it where
+      # DLL is built without it). Drop it where
       # stageQuicheNativeResources expects it (libs/quiche/windows-x64/lib/)
       # so NativeLibLoader can extract quiche_jni.dll from the test classpath.
       #

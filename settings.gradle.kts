@@ -79,6 +79,9 @@ rootProject.name = "socket"
 include(":network-monitor")
 include(":socket-network")
 include(":socket-quic")
+for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "windows-x64", "all")) {
+    include(":socket-quic-natives:$host")
+}
 include(":socket-trace")
 include(":outcome")
 include(":sans-io")

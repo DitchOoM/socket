@@ -364,12 +364,9 @@ runs:
     #   - libquiche.a  — the K/N link gates -force_load on it at CONFIGURATION time, so its absence
     #                    surfaces as a confusing unresolved-symbol link error many minutes later.
     #   - libquiche.so — NativeLibLoader extracts it beside the shim; DT_NEEDED resolves via $ORIGIN.
-    #   - libquiche_jni.so — build.gradle.kts attaches the linux-x86_64 / linux-aarch64 CLASSIFIER
-    #                    JARs to the jvm publication only `if (allPresent)`, evaluated at configure
-    #                    time against these very files. Miss one and `publish` quietly emits a
-    #                    maven-local-linux with no native classifier jars, and every downstream check
-    #                    stays green. That is the exact "an audit that matched nothing looks identical
-    #                    to a clean audit" shape, so it must be fatal here.
+    #   - libquiche_jni.so — :socket-quic-natives publishes a platform's artifact only where its libraries
+    #                    are. Miss one and `publish` emits a maven-local-linux without that artifact, and
+    #                    only validate-artifacts.yaml, much later, says so.
     - name: Verify Linux quiche libs are present
       shell: bash
       run: |

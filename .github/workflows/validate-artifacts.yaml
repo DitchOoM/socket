@@ -19,8 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.await-producers && 75 || 10 }}
     steps:
-      # The publish jobs upload these well before the test jobs finish; the natives they bundle are
-      # uploaded before publish starts, so they exist by the time both of these do.
+      # The publish jobs upload these well before the test jobs finish.
       - uses: actions/checkout@v7
       # Toolchain and Gradle caches first: none of it needs this run's artifacts, so with
       # await-producers it overlaps the wait instead of following it.
@@ -87,29 +86,6 @@ jobs:
           name: maven-local-apple
           path: /tmp/apple-repo/com/ditchoom
           github-token: ${{ github.token }}
-
-      - name: Download macOS quiche native libs
-        uses: actions/download-artifact@v8
-        with:
-          name: quiche-macos-natives
-          path: /tmp/quiche-macos-natives
-        continue-on-error: true  # may not exist if quiche build failed
-
-      - name: Download Linux quiche native libs
-        uses: actions/download-artifact@v8
-        with:
-          name: quiche-linux-natives
-          path: /tmp/quiche-linux-natives
-        continue-on-error: true  # may not exist if quiche build failed
-
-      # The one Windows DLL (both backends; build-linux's MinGW cross-build). Required: verify-quiche-jvm-natives.sh
-      # fails a jar without it, so a missing artifact is reported there by name.
-      - name: Download Windows quiche native lib
-        uses: actions/download-artifact@v8
-        with:
-          name: quiche-windows-natives
-          path: /tmp/quiche-windows-natives/windows-x64
-        continue-on-error: true
 
       # Validate the version that was ACTUALLY built into maven-local, not the
       # workflow input. build-linux's getNextVersion reads Maven Central, and if a
@@ -252,53 +228,6 @@ jobs:
             fi
           done
 
-      - name: Inject native libs into socket-quic JVM JAR
-        run: |
-          version="${RESOLVED_VERSION}"
-          MERGED="/tmp/maven-local/com/ditchoom"
-          QUIC_JAR="$MERGED/socket-quic-jvm/$version/socket-quic-jvm-$version.jar"
-
-          if [ ! -f "$QUIC_JAR" ]; then
-            echo "Skipping native injection: socket-quic-jvm JAR not found"
-            exit 0
-          fi
-
-          # Re-nest under META-INF/native/<platform>/ so paths match
-          # NativeLibLoader's resource lookup. Each artifact's per-platform dir
-          # contains a `lib/` subdirectory (libs/quiche/<platform>/lib/); older
-          # uploads put libs at the platform root, so detect-and-strip `lib/`
-          # when present.
-          INJECT_DIR="/tmp/inject-natives"
-          mkdir -p "$INJECT_DIR/META-INF/native"
-
-          inject_natives() {
-            local artifact_dir=$1
-            local platform_glob=$2
-            local extension=$3
-            for dir in "$artifact_dir"/${platform_glob}/; do
-              [ -d "$dir" ] || continue
-              platform=$(basename "${dir%/}")
-              src="${dir%/}"
-              [ -d "$src/lib" ] && src="$src/lib"
-              mkdir -p "$INJECT_DIR/META-INF/native/$platform"
-              cp "$src"/*.${extension} "$INJECT_DIR/META-INF/native/$platform/" 2>/dev/null || true
-              echo "  Staged META-INF/native/$platform/ from $src"
-            done
-          }
-
-          [ -d /tmp/quiche-macos-natives ] && inject_natives /tmp/quiche-macos-natives 'macos-*' dylib
-          [ -d /tmp/quiche-linux-natives ] && inject_natives /tmp/quiche-linux-natives 'linux-*'   so
-          [ -d /tmp/quiche-windows-natives ] && inject_natives /tmp/quiche-windows-natives 'windows-*' dll
-
-          if [ -d "$INJECT_DIR/META-INF/native" ] && [ -n "$(find "$INJECT_DIR/META-INF/native" -type f)" ]; then
-            (cd "$INJECT_DIR" && zip -ur "$QUIC_JAR" META-INF/native/)
-            echo "socket-quic JVM JAR native libs:"
-            unzip -l "$QUIC_JAR" | grep "META-INF/native" || true
-          else
-            echo "No platform natives found to inject"
-          fi
-          rm -rf "$INJECT_DIR"
-
       - name: Upload merged artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -326,15 +255,16 @@ jobs:
 
       # Nothing staged for publication can seed, pin or replace a QUIC endpoint's randomness: no native has
       # the simulation library's entropy pin (G1), no file has the seeding API's classes (G3), nothing staged
-      # belongs to the simulation module (G4), and the dynamic loader finds no pin in the library the jar
-      # ships for this runner (G2). Each fails closed, and the publish job needs this one.
+      # belongs to the simulation module (G4), and the dynamic loader finds no pin in the library
+      # published for this runner (G2). Each fails closed, and the publish job needs this one.
       - name: Release entropy guards
         run: |
           set -euo pipefail
           python3 .github/scripts/release-entropy-guard.py /tmp/maven-local
-          QUIC_JAR="/tmp/maven-local/com/ditchoom/socket-quic-jvm/${RESOLVED_VERSION}/socket-quic-jvm-${RESOLVED_VERSION}.jar"
+          NATIVES=socket-quic-natives-linux-x64
+          NATIVES_JAR="/tmp/maven-local/com/ditchoom/$NATIVES/${RESOLVED_VERSION}/$NATIVES-${RESOLVED_VERSION}.jar"
           mkdir -p /tmp/entropy-lookup
-          unzip -q -o "$QUIC_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
+          unzip -q -o "$NATIVES_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
           python3 .github/scripts/release-entropy-lookup.py /tmp/entropy-lookup/META-INF/native/linux-x64/libquiche.so
 
       # Under gradle-retry.sh: this resolves from Maven Central, whose edge sometimes answers 403 for
@@ -465,16 +395,10 @@ jobs:
             fi
           fi
 
-          # ── 5. socket-quic JVM JAR native libs ──
-          # Every published platform's libquiche AND JNI shim, each built for its CPU. A per-platform
-          # directory check passed 4.19.0-4.21.0 while macos-x64 lacked libquiche_jni.dylib.
-          QUIC_JAR="$MERGED/socket-quic-jvm/${version}/socket-quic-jvm-${version}.jar"
-          if [ -f "$QUIC_JAR" ]; then
-            .github/scripts/verify-quiche-jvm-natives.sh "$QUIC_JAR" || FAILED=true
-          else
-            echo "FAIL: socket-quic JVM JAR not found at $QUIC_JAR"
-            FAILED=true
-          fi
+          # ── 5. socket-quic-natives artifacts ──
+          # Every published platform's libquiche AND JNI shim, each built for its CPU, each in its platform's
+          # artifact: the macOS ones from the Apple publish job, the others from the Linux one.
+          .github/scripts/verify-quiche-jvm-natives.sh /tmp/maven-local "$version" || FAILED=true
           # No staged quiche_jni.dll, in any jar, carries the CI-only abort reporter (-DQJ_ABORT_REPORTER).
           DLL_DIR=$(mktemp -d)
           while IFS= read -r jar; do
@@ -507,8 +431,8 @@ jobs:
           echo ""
           echo "=== ALL VALIDATIONS PASSED ==="
 
-  # The published JVM jar as a Windows user resolves it, from the merged repo `validate` just checked: the
-  # HTTP/3 loopback smoke on JDK 21 (a consumer's JDK, not the build's) with the multi-release classes on (FFM, what every JDK 21+ consumer
+  # The published JVM jars, socket-quic-natives-windows-x64 among them, as a Windows user resolves them, from the
+  # merged repo `validate` just checked: the HTTP/3 loopback smoke on JDK 21 (a consumer's JDK, not the build's) with the multi-release classes on (FFM, what every JDK 21+ consumer
   # gets) and with them off (JNI, what a JDK < 21 consumer gets). On the release path this gates publish.
   windows-consumer:
     name: "Windows consumer (JVM ${{ matrix.backend }})"

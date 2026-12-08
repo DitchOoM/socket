@@ -11,9 +11,11 @@ fun Project.publishedArtifactName(): String = property("artifactName").toString(
 
 // The consumable elements of every target this host builds. Where a target has both, the runtime one is its graph.
 fun Project.runtimeGraphElements(): List<Configuration> {
-    val elements = configurations.filter { it.isCanBeConsumed && !it.name.startsWith("debug") && Regex("(RuntimeElements|ApiElements)$").containsMatchIn(it.name) }
-    val withRuntime = elements.filter { it.name.endsWith("RuntimeElements") }.map { it.name.removeSuffix("RuntimeElements") }.toSet()
-    return elements.filterNot { it.name.endsWith("ApiElements") && it.name.removeSuffix("ApiElements") in withRuntime }
+    val elements = configurations.filter { it.isCanBeConsumed && !it.name.startsWith("debug") && Regex("([rR]untimeElements|[aA]piElements)$").containsMatchIn(it.name) }
+    val runtime = Regex("[rR]untimeElements$")
+    val api = Regex("[aA]piElements$")
+    val withRuntime = elements.filter { runtime.containsMatchIn(it.name) }.map { it.name.replace(runtime, "") }.toSet()
+    return elements.filterNot { api.containsMatchIn(it.name) && it.name.replace(api, "") in withRuntime }
 }
 
 fun Project.runtimeGraphLines(elements: List<Configuration>): List<String> =

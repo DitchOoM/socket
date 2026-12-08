@@ -2,6 +2,7 @@
 kind	old	new
 artifact	com.ditchoom:socket-quic-default	com.ditchoom:socket-quic
 artifact	com.ditchoom:socket-quic-quiche	com.ditchoom:socket-quic
+artifact	natives inside com.ditchoom:socket-quic-quiche-jvm	com.ditchoom:socket-quic-natives-<host> or com.ditchoom:socket-quic-natives-all, runtimeOnly
 type	com.ditchoom.socket.quic.AlpnProtocol	com.ditchoom.socket.ApplicationProtocol
 type	com.ditchoom.socket.quic.FirstFlight	internal
 type	com.ditchoom.socket.quic.JniQuicheApi	internal

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Fails unless the socket-quic JVM jar carries every native a published platform needs, each
-# built for that platform's CPU.
+# Fails unless the socket-quic-natives artifacts carry every native a published platform needs, each built
+# for that platform's CPU, and socket-quic's own JVM jar carries none.
 #
-# Per platform the jar must hold libquiche (the FFM backend on JDK 21+) AND libquiche_jni (the JNI
-# backend on JDK 17-20, which NativeLibLoader extracts beside libquiche). Checking for the platform's
-# directory alone is not enough: 4.19.0-4.21.0 shipped META-INF/native/macos-x64/ holding only
-# libquiche.dylib, so an Intel Mac on JDK 17 failed to load quiche at all, and a directory check passed.
-# The architecture is checked too, because a shim built on an arm64 host without `-arch x86_64` is an
+# Each platform has its own artifact, socket-quic-natives-<platform>. It must hold libquiche (the FFM backend
+# on JDK 21+) AND libquiche_jni (the JNI backend on JDK 17-20, which NativeLibLoader extracts beside libquiche).
+# Checking for the platform's directory alone is not enough: 4.19.0-4.21.0 shipped META-INF/native/macos-x64/
+# holding only libquiche.dylib, so an Intel Mac on JDK 17 failed to load quiche at all, and a directory check
+# passed. The architecture is checked too, because a shim built on an arm64 host without `-arch x86_64` is an
 # arm64 binary under a macos-x64 name.
 #
-# The expected set mirrors nativeLibsByPlatform in socket-quic/build.gradle.kts. Windows ships one
+# The expected set mirrors `natives` in socket-quic-natives/<platform>/gradle.properties. Windows ships one
 # self-contained quiche_jni.dll that serves both backends.
 #
-# Usage: verify-quiche-jvm-natives.sh <socket-quic-jvm-VERSION.jar>
+# Usage: verify-quiche-jvm-natives.sh <Maven repository> <version>
 set -euo pipefail
 
-jar="${1:?usage: $0 <socket-quic-jvm jar>}"
-[ -f "$jar" ] || { echo "::error::$jar does not exist"; exit 1; }
+group="${1:?usage: $0 <Maven repository> <version>}/com/ditchoom"
+version="${2:?usage: $0 <Maven repository> <version>}"
 
 # platform  file  `file(1)` must report this architecture
 expected="
@@ -33,29 +33,39 @@ windows-x64  quiche_jni.dll       x86-64
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-unzip -q -o "$jar" 'META-INF/native/*' -d "$work" 2>/dev/null || true
-
 failed=0
+bad() { echo "::error::$1"; failed=1; }
+
+jar_of() { echo "$group/$1/$version/$1-$version.jar"; }
+
 while read -r platform lib arch; do
   [ -n "$platform" ] || continue
-  f="$work/META-INF/native/$platform/$lib"
-  if [ ! -s "$f" ]; then
-    echo "::error::missing META-INF/native/$platform/$lib"
-    failed=1
-    continue
-  fi
+  artifact="socket-quic-natives-$platform"
+  jar="$(jar_of "$artifact")"
+  [ -f "$jar" ] || { bad "missing $artifact: no $jar"; continue; }
+  f="$work/$platform-$lib"
+  unzip -p "$jar" "META-INF/native/$platform/$lib" > "$f" 2>/dev/null || true
+  [ -s "$f" ] || { bad "$artifact: missing META-INF/native/$platform/$lib"; continue; }
   desc="$(file -b "$f")"
   case "$desc" in
-    *"$arch"*) echo "ok: $platform/$lib ($arch)" ;;
-    *)
-      echo "::error::META-INF/native/$platform/$lib is not built for $arch: $desc"
-      failed=1
-      ;;
+    *"$arch"*) echo "ok: $artifact/$lib ($arch)" ;;
+    *) bad "$artifact: META-INF/native/$platform/$lib is not built for $arch: $desc" ;;
   esac
 done <<< "$expected"
 
-if [ "$failed" != 0 ]; then
-  echo "::error::$(basename "$jar") is missing natives a published platform needs (see above)"
-  exit 1
+# The one that brings every platform names each of them.
+all="$group/socket-quic-natives-all/$version/socket-quic-natives-all-$version.pom"
+for platform in $(awk 'NF {print $1}' <<< "$expected" | sort -u); do
+  grep -q "<artifactId>socket-quic-natives-$platform</artifactId>" "$all" 2>/dev/null ||
+    bad "socket-quic-natives-all does not bring socket-quic-natives-$platform"
+done
+
+quic="$(jar_of socket-quic-jvm)"
+if [ ! -f "$quic" ]; then
+  bad "no $quic"
+elif unzip -Z1 "$quic" | grep '^META-INF/native/'; then
+  bad "socket-quic-jvm carries natives; they belong to the socket-quic-natives artifacts"
 fi
-echo "all published quiche natives present, each for its platform's architecture"
+
+[ "$failed" = 0 ] || { echo "::error::the JVM natives of $version are not publishable (see above)"; exit 1; }
+echo "all published quiche natives present, each in its platform's artifact and for its architecture"

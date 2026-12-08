@@ -1,1 +1,3 @@
-
+runtimeElements com.android.tools:r8
+runtimeElements socket-quic
+runtimeElements socket-trace

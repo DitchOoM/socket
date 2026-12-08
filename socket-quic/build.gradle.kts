@@ -7687,8 +7687,7 @@ tasks.register("prepareQuicheSource") {
 // Stage built native libs into a directory added to the jvmTest runtime
 // classpath (not to main resources — we don't want them in the base jvmJar).
 // NativeLibLoader.getResourceAsStream("META-INF/native/...") picks them up
-// from the classpath at test time; at publish time, they ship as per-host
-// classifier JARs (see below).
+// from the classpath at test time; they publish as :socket-quic-natives' artifacts, one per host.
 val stagedNativeResourcesDir = layout.buildDirectory.dir("generated-native-resources/jvmMain")
 val nativeLibsByPlatform =
     mapOf(
@@ -9965,7 +9964,7 @@ kotlin
     }
 
 // Configure JVM JAR after evaluation (task created by KMP plugin).
-// Base jvmJar is code-only — native libs ship in classifier JARs below, so
+// The jvmJar is code only: native libs ship in :socket-quic-natives' artifacts, so
 // consumers pull only the natives matching their host. The exclude() below
 // strips natives that would otherwise get picked up from
 // src/jvmMain/resources/META-INF/native/ (where CI's build-linux.yaml writes
@@ -9986,70 +9985,6 @@ afterEvaluate {
                     .output
                     .allOutputs,
             )
-        }
-    }
-}
-
-// --- Per-host native classifier JARs ---
-// Consumers add the matching classifier as a runtime-only dep, e.g.:
-//   runtimeOnly("com.ditchoom:socket-quic:3.x:macos-aarch64@jar")
-// This is the same pattern netty-tcnative-boringssl-static uses.
-
-// Gradle classifier naming convention uses the "os-arch" strings that Maven
-// ecosystems expect (aarch64 not arm64, x86_64 not x64). Map our internal
-// $os-$arch keys to those.
-data class NativeClassifier(
-    val key: String, // internal — matches libs/quiche/<key>/lib
-    val classifier: String, // maven classifier — consumer-facing
-)
-
-val nativeClassifiers =
-    listOf(
-        NativeClassifier("macos-arm64", "macos-aarch64"),
-        NativeClassifier("macos-x64", "macos-x86_64"),
-        NativeClassifier("linux-x64", "linux-x86_64"),
-        NativeClassifier("linux-arm64", "linux-aarch64"),
-        NativeClassifier("windows-x64", "windows-x86_64"),
-    )
-
-val nativeClassifierJars =
-    nativeClassifiers.map { (key, classifier) ->
-        val libs = nativeLibsByPlatform.getValue(key)
-        val libDir = projectDir.resolve("libs/quiche/$key/lib")
-        val taskSuffix = classifier.split("-").joinToString("") { it.replaceFirstChar { c -> c.uppercase() } }
-        tasks.register<Jar>("jvmNativesJar$taskSuffix") {
-            group = "build"
-            description = "Package quiche natives for $classifier (consumed as runtime classifier JAR)"
-            archiveClassifier.set(classifier)
-            archiveBaseName.set(artifactName)
-            destinationDirectory.set(layout.buildDirectory.dir("libs"))
-            into("META-INF/native/$key") {
-                from(libDir) { include(*libs.toTypedArray()) }
-            }
-            // Only produce the jar if the native lib was built for this platform.
-            onlyIf { libs.all { libDir.resolve(it).exists() } }
-        } to classifier
-    }
-
-// Register each classifier JAR as an additional artifact on the jvm Maven
-// publication so publishToMavenLocal / publishToMavenCentral emit them
-// alongside the base socket-quic-jvm artifact. Only attach if the platform's
-// native libs exist on the host — a Mac build attaches macos-* classifiers;
-// Linux CI attaches linux-*. A release assembly step should merge platforms.
-afterEvaluate {
-    publishing {
-        publications.withType<MavenPublication>().matching { it.name == "jvm" }.configureEach {
-            nativeClassifiers.forEach { (key, classifier) ->
-                val libDir = projectDir.resolve("libs/quiche/$key/lib")
-                val libs = nativeLibsByPlatform.getValue(key)
-                val allPresent = libs.all { libDir.resolve(it).exists() }
-                if (allPresent) {
-                    val jarTask = nativeClassifierJars.first { it.second == classifier }.first
-                    artifact(jarTask) {
-                        this.classifier = classifier
-                    }
-                }
-            }
         }
     }
 }

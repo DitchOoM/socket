@@ -62,7 +62,7 @@ val expectedBackend = if (multiRelease) quicheBackend else "jni"
 
 // The host's quiche natives (libquiche + the JNI shim), staged by :socket-quic under
 // META-INF/native/<os>-<arch>/ — the layout its NativeLibLoader and FFM loader read from the classpath.
-// The published jvm jar carries no natives (they ship in classifier jars), so the benchmark puts the
+// The published jvm jar carries no natives (they ship as socket-quic-natives-<host>), so the benchmark puts the
 // staged directory on its runtime classpath, the same way :socket-quic:jvmTest does.
 val quicheProject = project(":socket-quic")
 val stagedQuicheNatives =

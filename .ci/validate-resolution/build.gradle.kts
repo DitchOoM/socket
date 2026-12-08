@@ -50,6 +50,10 @@ kotlin {
             implementation("com.ditchoom:socket-quic:$socketVersion")
             implementation("com.ditchoom:socket-http3:$socketVersion")
         }
+        jvmMain.dependencies {
+            // Every host's QUIC library, so each of their artifacts must be in the repository.
+            runtimeOnly("com.ditchoom:socket-quic-natives-all:$socketVersion")
+        }
     }
 }
 

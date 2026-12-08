@@ -10,4 +10,8 @@ package com.ditchoom.socket.quic
  */
 internal fun loadQuicheApi(): QuicheApi = jniQuicheApi
 
-private val jniQuicheApi: QuicheApi by lazy { maybeGuardRecvInfo(JniQuicheApi) }
+private val jniQuicheApi: QuicheApi by lazy {
+    // Before JniQuicheApi's initialiser, so a refusal is thrown as itself.
+    NativeLibLoader.load()
+    maybeGuardRecvInfo(JniQuicheApi)
+}

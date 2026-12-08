@@ -58,6 +58,8 @@ QUIC client and server live in a separate artifact so the core `socket` module s
 ```kotlin
 dependencies {
     implementation("com.ditchoom:socket-quic:<latest-version>")
+    // On a JVM (not Android): the QUIC library of each host the app runs on, or -all for every one.
+    runtimeOnly("com.ditchoom:socket-quic-natives-linux-x64:<latest-version>")
 }
 
 // Client — handshake completes before the block runs; connection closes on block exit.
@@ -80,7 +82,7 @@ serveQuic(QuicTlsConfig(certChainPath, privKeyPath), quicOptions, port = 4433) {
 }
 ```
 
-Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.Platform.NoQuic`.
+Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.Platform.NoQuic`. A JVM without its host's `socket-quic-natives` artifact is refused with `QuicRefusal.Platform.NativesMissing`, which names the artifact to add.
 
 Each `QuicStream` has independent send/receive sides: `send.send(…)` / `receive.read { … }` for bytes and `receive.receive(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 

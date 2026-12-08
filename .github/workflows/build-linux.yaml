@@ -393,7 +393,7 @@ jobs:
           JNI_SRC="$WS/socket-quic/src/jni/quiche_jni.c"
           QUICHE_H="$WS/socket-quic/libs/quiche/include"
           # JNI shims go next to libquiche.{so,a} under libs/quiche/<platform>/lib/
-          # so the Gradle classifier-JAR pipeline (jvmNativesJar*) and jvmTest
+          # so :socket-quic-natives' jars and the jvmTest
           # stager pick them up from the same place local dev writes them.
           QUICHE_LIBS="$WS/socket-quic/libs/quiche"
           ANDROID_JNI="$WS/socket-quic/src/androidMain/jniLibs"
@@ -486,8 +486,7 @@ jobs:
           #
           # TWO DLLs come out of the one cargo build, differing only in -DQJ_ABORT_REPORTER (quiche_jni.c's
           # SIGABRT reporter, a CI diagnostic). WIN_DLL is the published one: it sits in libs/quiche/, so it
-          # is what quiche-linux-natives-full hands `publish` (the windows-x86_64 classifier jar) and what
-          # quiche-windows-natives hands validate-artifacts (injected into the jvm jar) on review, alpha and
+          # is what quiche-linux-natives-full hands `publish` (socket-quic-natives-windows-x64) on review, alpha and
           # merged alike — no flag. WIN_TEST_DLL carries the reporter, lives outside libs/quiche/ so nothing
           # packages it, and rides quiche-windows-test-natives to the Windows test lanes only. Neither is
           # cached: both are relinked on every run, so a cached DLL is never the other variant.
@@ -673,10 +672,7 @@ jobs:
       # build — a green run that quietly costs more than the serial version it replaced.
       # .github/actions/linux-quiche-env fails loudly if the markers ever go missing.
       #
-      # This is a SEPARATE artifact from `quiche-linux-natives` below, which validate-artifacts.yaml
-      # consumes by name with a linux-only path. This one is the superset the fan-out needs
-      # (linux-x64 + linux-arm64 + windows-x64 lib dirs, markers included); that one keeps its exact
-      # existing name and path so nothing downstream has to change.
+      # It holds what the fan-out needs: the linux-x64, linux-arm64 and windows-x64 lib dirs, markers included.
       - name: Upload quiche natives for the fanned-out jobs
         id: upload_natives
         continue-on-error: true
@@ -751,35 +747,6 @@ jobs:
           name: android-native-libs
           path: |
             socket-quic/src/androidMain/jniLibs/
-          retention-days: 1
-          if-no-files-found: ignore
-
-      # Symmetric to build-apple.yaml's quiche-macos-natives. The publish step
-      # below uploads maven-local with the JAR but Gradle doesn't (currently)
-      # stage native libs into META-INF/native/<platform>/ at publish time —
-      # validate-artifacts.yaml injects them post-merge from this artifact.
-      - name: Upload quiche Linux native libs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: quiche-linux-natives
-          path: socket-quic/libs/quiche/linux-*/lib/
-          retention-days: 1
-          if-no-files-found: ignore
-
-      # The published Windows x64 JNI shim (MinGW, above; no abort reporter), which validate-artifacts.yaml
-      # injects into the socket-quic jvm jar. The Windows test lanes take the test variant below
-      # instead. `if-no-files-found: ignore` is NOT a tolerance
-      # for a missing DLL any more (#515 made the cross-build required and the assertion step above
-      # gates on it): this step is `if: always()`, so it also runs after a failure, and `ignore` is
-      # only what keeps a genuinely-failed run from adding a second, derivative red on top of the
-      # ::error:: that named the real cause.
-      - name: Upload quiche Windows native lib
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: quiche-windows-natives
-          path: socket-quic/libs/quiche/windows-x64/lib/quiche_jni.dll
           retention-days: 1
           if-no-files-found: ignore
 
@@ -2473,12 +2440,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      # ⚠️ The composite's artifact download is what makes the native CLASSIFIER jars publishable:
-      # build.gradle.kts attaches the linux-x86_64 / linux-aarch64 artifacts to the jvm publication
-      # only `if (allPresent)`, evaluated at CONFIGURE time against
-      # libs/quiche/linux-*/lib/{libquiche.so,libquiche_jni.so}. Without the natives in place before
-      # the Gradle call, this job would happily publish a maven-local-linux with those jars silently
-      # missing. The composite hard-fails on exactly that condition.
+      # ⚠️ The composite's artifact download is what makes the socket-quic-natives-{linux-*,windows-x64}
+      # artifacts publishable: each publishes only where its libraries are in libs/quiche/<platform>/lib. Without
+      # them this job would publish a maven-local-linux with those artifacts silently missing. The composite
+      # hard-fails on a missing Linux library, and validate-artifacts.yaml on any missing artifact.
       - uses: ./.github/actions/linux-quiche-env
 
       # accept-android-sdk-licenses is DISABLED here on purpose. The action's
