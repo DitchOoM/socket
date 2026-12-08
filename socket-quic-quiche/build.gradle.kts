@@ -9573,6 +9573,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi")
             // The owned-loop parts this module shares with the other transports (:socket-loop).
             languageSettings.optIn("com.ditchoom.socket.loop.InternalSocketLoopApi")
+            // The JVM and Android pieces :socket-udp shares with this module (hostOsSockAddrLayout, jvmSendErrorOf, DatagramSocketPin).
+            languageSettings.optIn("com.ditchoom.socket.udp.InternalDatagramLoopApi")
         }
 
         commonMain.dependencies {

@@ -390,11 +390,6 @@ public final class com/ditchoom/socket/udp/SocketAddressCodec : com/ditchoom/buf
 	public synthetic fun wireSize (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)Lcom/ditchoom/buffer/codec/WireSize;
 }
 
-public final class com/ditchoom/socket/udp/SocketAddressCodecKt {
-	public static final field SOCKADDR_IN6_SIZE I
-	public static final field SOCKADDR_IN_SIZE I
-}
-
 public abstract interface class com/ditchoom/socket/udp/SourceAddressRejection {
 	public fun describe ()Ljava/lang/String;
 }

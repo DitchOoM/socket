@@ -114,6 +114,7 @@ actual object UdpSocket {
      * a pin that throws `IOException` fails the connect with a typed [UdpConnectException], like any
      * other refused step. JVM/Android only.
      */
+    @InternalDatagramLoopApi
     suspend fun connect(
         remoteHost: String,
         remotePort: Int,
