@@ -81,7 +81,8 @@ class StreamMemoryGoesBackTests {
 
     @Test
     fun reset() =
-        ended(serves = { neverReads() }) { connection, before ->
+        // Nothing may arrive: a close right behind the reset can overtake it, and the server's end then keeps what arrived for its reader.
+        ended(window = 0L, serves = { neverReads() }) { connection, before ->
             val stream = open(connection)
             val stuck = launch { stream.send.seam.write(bytes(STUCK), policy = WritePolicy.Bounded(WAIT)) }
             before.holdsSome()
