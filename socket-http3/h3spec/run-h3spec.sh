@@ -91,6 +91,9 @@ fi
 
 # 4. The lane holds the run to expected-failures.txt exactly (strict): a failing case not on it fails the lane, and a
 #    listed case that now passes fails it too, so the list can only shrink by being edited.
+# h3spec colours its output under GitHub Actions even when piped, so the summary line starts with an escape code there.
+PLAIN="$(sed $'s/\x1b\\[[0-9;]*m//g' "$OUT")"
+printf '%s\n' "$PLAIN" >"$OUT"
 grep -qE '^[0-9]+ examples, ' "$OUT" || { echo "ERROR: h3spec did not finish (no summary line)" >&2; exit 1; }
 ACTUAL="$(sed -nE 's/^ +[0-9]+\) (.*)$/\1/p' "$OUT" | sort)"
 EXPECTED="$(grep -v '^#' "$DIR/expected-failures.txt" | cut -f1 | sort)"

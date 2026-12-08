@@ -15,7 +15,24 @@
 #
 # Only the PPA's own packages are fetched. Every other dependency (libc6, libglib2.0, libpcap, ...) comes
 # from Ubuntu's archive when the cell runs `apt-get install ./*.deb`.
+#
+# LAST_GOOD, when set, is a directory an earlier run's files were restored into. If its VERSION is the one
+# published now, nothing is downloaded; if Launchpad fails, or takes longer than BUDGET (run 48021559361: 502s and
+# 120 s stalls until the job's limit, which skipped every interop cell), its files are used as they are.
 set -euo pipefail
+
+if [ "${LAST_GOOD_TRIED:-}" != 1 ]; then
+  out=${1:?usage: fetch-ppa-tshark.sh <output dir>}
+  if LAST_GOOD_TRIED=1 timeout "${BUDGET:-8m}" "$0" "$@"; then exit 0; fi
+  if [ -s "${LAST_GOOD:-/nonexistent}/VERSION" ]; then
+    echo "::warning title=PPA tshark::Launchpad failed; using the cached $(cat "$LAST_GOOD/VERSION")"
+    rm -rf "$out"
+    cp -R "$LAST_GOOD" "$out"
+    exit 0
+  fi
+  echo "::error title=PPA tshark::Launchpad failed and no earlier run's files are cached"
+  exit 1
+fi
 
 out=${1:?usage: fetch-ppa-tshark.sh <output dir>}
 series=${SERIES:-noble}
@@ -40,6 +57,13 @@ fi
 version=$(jq -r '.entries[0].source_package_version' <<<"$sources")
 sourcepub=$(jq -r '.entries[0].self_link' <<<"$sources")
 echo "wireshark-dev PPA publishes wireshark $version for $series"
+
+if [ "$(cat "${LAST_GOOD:-/nonexistent}/VERSION" 2>/dev/null)" = "$version" ]; then
+  echo "the cached files are that version: nothing to download"
+  rm -rf "$out"
+  cp -R "$LAST_GOOD" "$out"
+  exit 0
+fi
 
 mapfile -t urls < <(fetch "$sourcepub?ws.op=binaryFileUrls" \
   | jq -r --arg arch "$arch" --arg re "$wanted" \

@@ -126,8 +126,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: /tmp/tshark-last-good
+          key: ppa-tshark-noble-none
+          restore-keys: ppa-tshark-noble-
       - name: Fetch the PPA's tshark packages
-        run: .github/scripts/fetch-ppa-tshark.sh /tmp/tshark-debs
+        id: tshark
+        env:
+          LAST_GOOD: /tmp/tshark-last-good
+        run: |
+          .github/scripts/fetch-ppa-tshark.sh /tmp/tshark-debs
+          rm -rf "$LAST_GOOD"
+          cp -R /tmp/tshark-debs "$LAST_GOOD"
+          echo "version=$(tr -c 'A-Za-z0-9.\n' '-' </tmp/tshark-debs/VERSION)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v6
+        with:
+          path: /tmp/tshark-last-good
+          key: ppa-tshark-noble-${{ steps.tshark.outputs.version }}
       - uses: actions/upload-artifact@v7
         with:
           name: quic-interop-tshark-debs
