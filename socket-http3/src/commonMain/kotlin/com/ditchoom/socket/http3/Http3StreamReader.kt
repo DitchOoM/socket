@@ -12,6 +12,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.socket.http3.codec.BlockedSection
 import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.http3.codec.Http3FrameCodec
+import com.ditchoom.socket.http3.codec.Http3FrameContext
 import com.ditchoom.socket.http3.codec.Http3FrameType
 import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.http3.codec.Http3Violation
@@ -42,6 +43,7 @@ import kotlin.time.Duration
  */
 internal class Http3StreamReader(
     private val stream: H3Stream,
+    private val frames: StreamFrames = StreamFrames.Any,
 ) : BlockedSection {
     private var framing: Framing = Framing.AwaitingHeader
     private var borrow: Borrow = Borrow.Nothing
@@ -85,6 +87,7 @@ internal class Http3StreamReader(
                         is FrameStart.Whole -> return start.frame
                         is Framing.InData -> if (start.left == 0L) return Http3Frame.Data(ReadBuffer.EMPTY_BUFFER) else framing = start
                         is FrameStart.Refused -> fail(start.failure)
+                        is FrameStart.Unreadable -> fail(frames.refusal(start))
                     }
                 }
                 is Framing.InData -> {
@@ -254,7 +257,7 @@ internal class Http3StreamReader(
                     is Http3Frame.Data, is Http3Frame.Headers, is Http3Frame.PushPromise, is Http3Frame.Unknown -> borrow = Borrow.Frame
                     is Http3Frame.Settings, is Http3Frame.GoAway, is Http3Frame.MaxPushId, is Http3Frame.CancelPush -> stream.receiveDone()
                 }
-            is Framing.InData, is FrameStart.Refused -> stream.receiveDone()
+            is Framing.InData, is FrameStart.Refused, is FrameStart.Unreadable -> stream.receiveDone()
         }
         return start
     }
@@ -406,11 +409,39 @@ internal sealed interface Framing {
         FrameStart
 }
 
+/** What a reader's stream may carry, which settles what a frame it cannot decode is. */
+internal enum class StreamFrames {
+    /** Any stream: a frame that does not decode is H3_FRAME_ERROR (RFC 9114 §7.1). */
+    Any,
+
+    /** A request or response stream: HEADERS, DATA and PUSH_PROMISE only, so a control frame there is H3_FRAME_UNEXPECTED however it reads (§7.2). */
+    Message,
+    ;
+
+    fun refusal(unreadable: FrameStart.Unreadable): Http3StreamException =
+        if (this == Message && unreadable.type in CONTROL_ONLY) {
+            Http3StreamException(Http3Violation.UnexpectedFrame(unreadable.type, Http3FrameContext.MESSAGE_STREAM))
+        } else {
+            unreadable.failure
+        }
+
+    private companion object {
+        // CANCEL_PUSH, SETTINGS, GOAWAY, MAX_PUSH_ID (§7.2.3, §7.2.4, §7.2.6, §7.2.7).
+        val CONTROL_ONLY = longArrayOf(0x03, 0x04, 0x07, 0x0d).toSet()
+    }
+}
+
 /** How a frame starts, as [FrameStarts] decodes it: a DATA frame's head as the [Framing.InData] its payload is read in. */
 internal sealed interface FrameStart {
     /** Any other frame, whole. */
     class Whole(
         val frame: Http3Frame,
+    ) : FrameStart
+
+    /** A frame of [type] whose payload does not decode, as [failure] says; what that is depends on the stream it is on. */
+    class Unreadable(
+        val type: Long,
+        val failure: Http3StreamException,
     ) : FrameStart
 
     /** A frame this reader never reads, as [failure] says. */
@@ -464,11 +495,11 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Http3StreamException) {
-            FrameStart.Refused(e)
+            if (e.violation is Http3Violation.MalformedFrame) FrameStart.Unreadable(type, e) else FrameStart.Refused(e)
         } catch (e: Throwable) {
             // Payload bytes past the framed length, or a structured frame that under-reads its own length, is
             // H3_FRAME_ERROR (RFC 9114 §7.1).
-            FrameStart.Refused(Http3StreamException(Http3Violation.MalformedFrame(e)))
+            FrameStart.Unreadable(type, Http3StreamException(Http3Violation.MalformedFrame(e)))
         }
     }
 

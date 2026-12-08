@@ -156,7 +156,7 @@ jobs:
       # link does not share the runner with a booting device.
       - name: Link the test binaries
         if: ${{ inputs.kn-test-binaries == 'link' }}
-        run: ./gradlew :socket-quic-quiche:linkDebugTestMacosArm64 :socket-quic-quiche:linkDebugTestIosSimulatorArm64 --no-configuration-cache
+        run: ./gradlew :socket-quic-quiche:linkDebugTestMacosArm64 :socket-quic-quiche:linkDebugTestIosSimulatorArm64 -Psocket.skipNativeMetadata=true --no-configuration-cache
       # kn-test-binaries: this-run. The macOS binary rides build-apple's macos-arm64-test-binaries (every
       # module's, rooted at the repository), the iOS simulator one its own artifact.
       - name: Wait for the macOS test binaries of this run

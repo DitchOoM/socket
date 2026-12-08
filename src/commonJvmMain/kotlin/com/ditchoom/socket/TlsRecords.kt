@@ -42,6 +42,9 @@ internal class TlsRecords(
     /** What [unwrap]'s next pass starts with; touched only under [readOrder]. */
     private var nextPass = NextPass.Read
 
+    /** Whether reading failed for good; touched only under [readOrder]. */
+    private var inbound: Inbound = Inbound.Open
+
     /**
      * Encrypts every remaining byte of [plainText] and sends the resulting TLS records, returning the
      * PLAINTEXT bytes consumed — the count the `ByteSink.write` contract reports, since callers resume
@@ -136,11 +139,19 @@ internal class TlsRecords(
         nextPass = NextPass.Open
     }
 
-    /** The next application data the peer sent, or [EMPTY_BUFFER] at the end of its stream. */
+    /**
+     * The next application data the peer sent, or [EMPTY_BUFFER] after its close_notify. A stream that ends without one
+     * fails with [SocketClosedException.EndUnconfirmed] once what came before was returned, and so does every read after.
+     */
     suspend fun unwrap(timeout: Duration): ReadBuffer {
         // One frame, locked by hand: a helper under withLock cost every read a second suspend frame (about 80 B).
         readOrder.lock()
         try {
+            // Before the engine is asked: one that failed calls its inbound done too.
+            when (val state = inbound) {
+                is Inbound.Failed -> throw state.why
+                Inbound.Open -> Unit
+            }
             // The peer's close_notify was opened: it sends nothing more, and may keep the connection open waiting for ours.
             if (engine.isInboundDone) return EMPTY_BUFFER
             val plainTextReadBuffer = allocateBuffer(engine.session.applicationBufferSize)
@@ -153,7 +164,7 @@ internal class TlsRecords(
                         // Empty unless the last read ended partway into a record: then the rest of it comes next.
                         if (!ciphertext.byteBuffer.hasRemaining()) {
                             ciphertext.byteBuffer.clear()
-                            if (readInto(ciphertext, timeout) < 1) return EMPTY_BUFFER
+                            readInto(ciphertext, timeout)
                         }
                     NextPass.Open -> nextPass = NextPass.Read
                 }
@@ -164,9 +175,9 @@ internal class TlsRecords(
                         try {
                             engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                         } catch (e: javax.net.ssl.SSLHandshakeException) {
-                            throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+                            throw failed(SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e))
                         } catch (e: javax.net.ssl.SSLException) {
-                            throw SSLProtocolException(e.message ?: "TLS unwrap error", e)
+                            throw failed(SSLProtocolException(e.message ?: "TLS unwrap error", e))
                         }
                     when (checkNotNull(result.status)) {
                         SSLEngineResult.Status.BUFFER_OVERFLOW -> {
@@ -176,11 +187,7 @@ internal class TlsRecords(
                         SSLEngineResult.Status.BUFFER_UNDERFLOW -> {
                             // The caller's now: the wait for the rest of the next record may throw, and would lose it.
                             if (plainTextReadBuffer.position() > 0) return slicePlainText(plainTextReadBuffer)
-                            if (readInto(roomForRecord(), timeout) < 1) {
-                                // The stream ended inside a record.
-                                ciphertext.byteBuffer.limit(0)
-                                return EMPTY_BUFFER
-                            }
+                            readInto(roomForRecord(), timeout)
                         }
                         SSLEngineResult.Status.OK -> Unit
                         SSLEngineResult.Status.CLOSED -> return slicePlainText(plainTextReadBuffer)
@@ -197,16 +204,27 @@ internal class TlsRecords(
         }
     }
 
-    /** Reads into [into] (write mode) and leaves it in read mode, whether or not the read failed. */
+    /**
+     * Reads into [into] (write mode) and leaves it in read mode, whether or not the read failed. Only while the peer's
+     * close_notify has not come, so the connection's end is a truncation.
+     */
     private suspend fun readInto(
         into: BaseJvmBuffer,
         timeout: Duration,
-    ): Int =
-        try {
-            rawRead(into, timeout)
-        } finally {
-            into.resetForRead()
-        }
+    ) {
+        val read =
+            try {
+                rawRead(into, timeout)
+            } catch (_: SocketClosedException.EndOfStream) {
+                throw failed(SocketClosedException.EndUnconfirmed())
+            } finally {
+                into.resetForRead()
+            }
+        if (read < 1) throw failed(SocketClosedException.EndUnconfirmed())
+    }
+
+    /** [why], which every later read fails with as well. */
+    private fun failed(why: SocketException): SocketException = why.also { inbound = Inbound.Failed(it) }
 
     /**
      * [ciphertext] in write mode after the incomplete record it holds, with room for the rest of that record: a larger
@@ -227,6 +245,15 @@ internal class TlsRecords(
 
     /** Where [unwrap] starts a pass: reading when every byte read was opened, opening when the engine may hold more. */
     private enum class NextPass { Read, Open }
+
+    /** The peer's direction: open (or ended by its close_notify, which the engine knows), or failed. */
+    private sealed interface Inbound {
+        data object Open : Inbound
+
+        class Failed(
+            val why: SocketException,
+        ) : Inbound
+    }
 
     /** One TLS record: the caller's bytes it sealed, and the encrypted bytes it put on the wire. */
     private class SentRecord(

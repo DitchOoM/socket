@@ -17,7 +17,7 @@ travel the real wire (quiche transport + our hand-rolled H3 codec). It is the in
 
 | File                | Role                                                                                  |
 |---------------------|---------------------------------------------------------------------------------------|
-| `Dockerfile`        | Builds the `h3spec` client binary from source (Haskell; slow on a cold cache).         |
+| `Dockerfile`        | Builds the `h3spec` client from source (Haskell; slow). CI sets `H3SPEC_BIN` to the pinned release binary instead. |
 | `run-h3spec.sh`     | Builds the image, starts our server, runs h3spec against it, tears it all down.        |
 | `H3SpecServerMain`  | The server entrypoint (`../src/jvmTest/.../h3spec/H3SpecServerMain.kt`), run by Gradle. |
 
@@ -32,20 +32,19 @@ native lib onto the classpath, exactly like `:socket-http3:jvmTest`). Env knobs:
 # Needs Docker + a built :socket-quic-quiche quiche native on this host.
 socket-http3/h3spec/run-h3spec.sh
 # custom port / extra h3spec flags:
-H3SPEC_PORT=4567 H3SPEC_ARGS='-v' socket-http3/h3spec/run-h3spec.sh
+H3SPEC_PORT=4567 H3SPEC_ARGS='-d' socket-http3/h3spec/run-h3spec.sh
 ```
 
 `run-h3spec.sh` exits with h3spec's exit code, so wired live it **gates** on conformance.
 
-## Status: staged-but-dormant
+## Status: live, held to a strict list
 
-This lane is wired but **not run by CI yet**:
+`run-h3spec.sh` runs h3spec with its own `-n` (no server-certificate validation: the server presents the self-signed
+`CN=localhost` test certificate; the library's own TLS checking is untouched) and then compares the failing cases with
+[`expected-failures.txt`](expected-failures.txt). The lane passes only when they are the same set: a new failure, or a
+listed case that now passes, fails it.
 
-- The build-linux workflow guards it behind a `run-h3spec` input that **defaults `false`** — flip it
-  (`run-h3spec: true`) to enable the lane once it's proven.
-- The whole redesign branch is **buffer-blocked**: `buffer 5.13.2` isn't on Maven Central, so the Linux
-  job can't resolve dependencies until it publishes (same blocker as the `http3CodecFuzz` Jazzer lane).
-
-Before flipping it on, expect first-run tuning: a self-signed `testcerts` cert (h3spec may want a trusted
-CA or a `-k`-style flag), and triage of any h3spec cases that probe transport behaviour owned by quiche
-rather than our H3 codec. Until then, the deterministic `Http3ServerConnectionTests` are the gating proof.
+Result at the last run (h3spec 0.1.15, Linux): 86 examples, 71 pass, 1 pending (0-RTT, which the server's default does
+not take), 14 fail. All 14 are QUIC transport behaviour (RFC 9000 §7.3, §7.4, §12.4, §17.2, §17.3.1, §18, §18.2) owned
+by quiche, each listed with its section; none is HTTP/3 or QPACK. `H3SPEC_HOST` picks the address h3spec connects to
+(default `127.0.0.1`; `::1` on a host whose loopback is IPv6 only).

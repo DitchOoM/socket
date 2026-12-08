@@ -162,6 +162,43 @@ sealed interface Http3Violation {
         override fun describe() = "field name \"$name\" is not lower case"
     }
 
+    /** A field name [name] that is not an HTTP token (empty, or with a character outside RFC 9110 §5.6.2's `tchar`): an intermediary cannot translate it to HTTP/1.1 (§10.3). */
+    data class InvalidFieldName(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "field name \"$name\" is not a valid HTTP field name"
+    }
+
+    /** What is wrong with a field value (RFC 9114 §10.3, RFC 9110 §5.5). */
+    enum class FieldValueFault {
+        /** A character outside `field-content`: NUL, CR, LF or another control character. */
+        ForbiddenCharacter,
+
+        /** A space or tab at the start or end of the value. */
+        EdgeWhitespace,
+    }
+
+    /** The value of field [name] holds a [fault]: sent on, it could split a request or response behind an HTTP/1.1 hop (§10.3). */
+    data class InvalidFieldValue(
+        val name: String,
+        val fault: FieldValueFault,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "value of field \"$name\" has a $fault"
+    }
+
+    /** The pseudo-header [name] is empty where §4.3.1 forbids it (`:path` of an http or https request). */
+    data class EmptyPseudoHeader(
+        val name: String,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.MESSAGE_ERROR
+
+        override fun describe() = "pseudo-header $name is empty"
+    }
+
     /** A connection-specific field [name] (§4.2: connection, keep-alive, proxy-connection, transfer-encoding, upgrade, a te other than trailers). */
     data class ConnectionSpecificField(
         val name: String,
@@ -339,6 +376,42 @@ sealed interface Http3Violation {
         override fun describe() = "received a push but MAX_PUSH_ID was never sent (push disabled)"
     }
 
+    /** A MAX_PUSH_ID of [requested] after one of [previous]: it cannot reduce the maximum (§7.2.7). */
+    data class MaxPushIdDecreased(
+        val previous: Long,
+        val requested: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "MAX_PUSH_ID $requested is below the $previous received before it"
+    }
+
+    /** A GOAWAY of [requested] after one of [previous]: the identifier never goes up (§5.2). */
+    data class GoawayIncreased(
+        val previous: Long,
+        val requested: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "GOAWAY $requested is above the $previous sent before it"
+    }
+
+    /** A CANCEL_PUSH for [pushId], which no PUSH_PROMISE of this server has mentioned (§7.2.3). */
+    data class CancelPushNotPromised(
+        val pushId: Long,
+    ) : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.ID_ERROR
+
+        override fun describe() = "CANCEL_PUSH for push id $pushId, which no PUSH_PROMISE has mentioned"
+    }
+
+    /** A client opened a push stream: only a server does (§6.2.2). */
+    data object PushStreamFromClient : Http3Violation {
+        override val errorCode get() = Http3ErrorCode.STREAM_CREATION_ERROR
+
+        override fun describe() = "a client opened a push stream"
+    }
+
     /** A push id exceeded the current maximum the client advertised. */
     data class PushIdExceedsMax(
         val pushId: Long,
@@ -510,11 +583,11 @@ sealed interface Http3Violation {
         override fun describe() = "QPACK ${stream.label} stream read hit its deadline while the pump was waiting for the peer"
     }
 
-    /** A QPACK [stream] ended in the middle of an instruction. */
+    /** A QPACK [stream] ended in the middle of an instruction: it is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM whatever it was saying. */
     data class QpackInstructionTruncated(
         val stream: QpackStream,
     ) : Http3Violation {
-        override val errorCode get() = stream.streamErrorCode
+        override val errorCode get() = Http3ErrorCode.CLOSED_CRITICAL_STREAM
 
         override fun describe() = "QPACK ${stream.label} stream ended mid-instruction"
     }
@@ -643,6 +716,7 @@ enum class Http3FrameContext(
     REQUEST_HEAD("as the request's first frame, expected HEADERS"),
     REQUEST_BODY("in the request body"),
     PUSH_STREAM("on a push stream"),
+    MESSAGE_STREAM("on a request or response stream"),
 }
 
 /** A QPACK unidirectional instruction stream (RFC 9204 §4.2) and its critical-stream error code. */

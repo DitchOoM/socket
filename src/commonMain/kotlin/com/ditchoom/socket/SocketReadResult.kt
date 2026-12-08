@@ -18,7 +18,7 @@ import com.ditchoom.buffer.freeIfNeeded
  * - a non-empty buffer  → [ReadResult.Data]
  * - an empty buffer / [SocketClosedException.EndOfStream] (the peer's graceful close) → [ReadResult.End]
  * - [SocketClosedException.ConnectionReset] → [ReadResult.Reset]
- * - any other [SocketClosedException] is thrown as it is.
+ * - any other [SocketClosedException] is thrown as it is ([SocketClosedException.EndUnconfirmed] for a TLS stream cut short).
  *
  * [ReadResult.End] promises the peer closed gracefully. A read cut short by this side's own close
  * ([SocketClosedException.General]), a broken pipe, or a transport's typed close are not that, and

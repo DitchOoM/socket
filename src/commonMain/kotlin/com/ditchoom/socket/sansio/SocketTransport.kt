@@ -180,5 +180,6 @@ internal fun dialEnd(e: Throwable): Failure =
 internal fun linkEnd(e: Throwable): End =
     when (e) {
         is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> End.PeerReset(EndCode.None)
+        is SocketClosedException.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
         else -> End.Lost(LossKind.Other)
     }

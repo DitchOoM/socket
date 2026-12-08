@@ -578,6 +578,7 @@ jobs:
         run: >-
           .github/scripts/gradle-retry.sh
           ${{ matrix.shard.linkFirst }}
+          -Psocket.skipNativeMetadata=true
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Uploaded as soon as it is linked, ahead of this shard's tests: quic-interop-native.yaml's
@@ -638,6 +639,7 @@ jobs:
         run: >-
           .github/scripts/gradle-retry.sh
           ${{ matrix.shard.tasks }}
+          -Psocket.skipNativeMetadata=true
           ${{ matrix.shard.testArgs }}
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -971,6 +973,7 @@ jobs:
         run: >-
           .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
           :socket-quic-quiche:verifyGeneratedTestCerts
+          -Psocket.skipNativeMetadata=true
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The artifact boundary is the other half of the guard. upload-artifact silently drops what it

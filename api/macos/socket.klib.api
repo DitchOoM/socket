@@ -1224,6 +1224,8 @@ abstract class com.ditchoom.socket/SocketClosedException : com.ditchoom.socket/S
         constructor <init>(kotlin/String = ..., kotlin/Throwable? = ...) // com.ditchoom.socket/SocketClosedException.EndOfStream.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
     }
 
+    final class EndUnconfirmed : com.ditchoom.socket/SocketClosedException // com.ditchoom.socket/SocketClosedException.EndUnconfirmed|null[0]
+
     final class General : com.ditchoom.socket/SocketClosedException { // com.ditchoom.socket/SocketClosedException.General|null[0]
         constructor <init>(kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.socket/SocketClosedException.General.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
     }

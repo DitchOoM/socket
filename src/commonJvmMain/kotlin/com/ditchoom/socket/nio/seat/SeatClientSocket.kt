@@ -9,7 +9,6 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.data.freeIfData
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.ScopedReads
@@ -86,7 +85,9 @@ internal abstract class SeatClientSocket(
     override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
 
     private suspend fun readOwned(deadline: Duration): ReadResult =
-        offTheAndroidMainThread(onAbandoned = { it.freeIfData() }) { translateRead { readRaw(deadline) } }
+        offTheAndroidMainThread(
+            onAbandoned = { if (it is ReadResult.Data) scopedReads.keep(it.buffer) },
+        ) { translateRead { readRaw(deadline) } }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (!isOpen) throw SocketClosedException.General("Socket is closed.")

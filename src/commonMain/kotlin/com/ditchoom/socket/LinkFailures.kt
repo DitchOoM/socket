@@ -13,6 +13,7 @@ internal object LinkFailures {
     val peerReset = End.PeerReset(EndCode.None)
     val weClosed = End.WeClosed(EndCode.None)
     val lost = End.Lost(LossKind.Other)
+    val unconfirmed = End.Lost(LossKind.EndUnconfirmed)
     val networkGone = End.Lost(LossKind.NetworkGone)
 
     /** Where a message ends cannot be found, and so not where the next starts. */
@@ -31,6 +32,7 @@ internal fun SocketException.asFailure(ourSide: OurSide): Failure =
         is SocketTimeoutException -> LinkFailures.deadline
         is SocketClosedException.EndOfStream -> End.PeerFinished
         is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> LinkFailures.peerReset
+        is SocketClosedException.EndUnconfirmed -> LinkFailures.unconfirmed
         is SocketConnectionException.NetworkUnreachable, is SocketConnectionException.HostUnreachable -> LinkFailures.networkGone
         else ->
             when (ourSide) {

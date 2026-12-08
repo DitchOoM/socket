@@ -15,7 +15,13 @@ plugins {
  * quiche static archive reaches the app through this framework's link step.
  */
 repositories {
-    google()
+    google {
+        content {
+            includeGroupAndSubgroups("androidx")
+            includeGroupAndSubgroups("com.android")
+            includeGroupAndSubgroups("com.google")
+        }
+    }
     mavenCentral()
 }
 

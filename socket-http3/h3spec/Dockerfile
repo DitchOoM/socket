@@ -7,7 +7,7 @@
 #
 # Two-stage: build the static-ish binary on the Haskell image, then ship it on a slim runtime. The
 # Haskell build pulls h3spec's deps (the `quic`/`http3` Haskell libs, also kazu-yamamoto's) from
-# Hackage and is SLOW (~10+ min cold) — acceptable for a dormant, opt-in conformance lane.
+# Hackage and is SLOW (~10+ min cold) — acceptable for a conformance lane.
 FROM haskell:9.6 AS build
 RUN git clone --depth 1 https://github.com/kazu-yamamoto/h3spec.git /src
 WORKDIR /src
@@ -20,5 +20,5 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends libgmp10 zlib1g ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/h3spec /usr/local/bin/h3spec
-# h3spec takes the target host + port as positional args; the runner appends `127.0.0.1 <port>`.
+# h3spec takes the target host + port as positional args; the runner passes `-n <host> <port>`.
 ENTRYPOINT ["h3spec"]

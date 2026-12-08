@@ -21,7 +21,13 @@ val linuxTargets =
         providers.gradleProperty("linuxTargets").map(String::toBooleanStrict).getOrElse(true)
 
 repositories {
-    google()
+    google {
+        content {
+            includeGroupAndSubgroups("androidx")
+            includeGroupAndSubgroups("com.android")
+            includeGroupAndSubgroups("com.google")
+        }
+    }
     mavenCentral()
 }
 

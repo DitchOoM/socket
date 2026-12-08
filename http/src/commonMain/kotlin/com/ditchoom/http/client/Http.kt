@@ -41,8 +41,9 @@ public annotation class HttpBindingApi
  *
  * A call succeeds only with its response whole: every byte of its `Content-Length`, or its last chunk. The exception is a
  * response with neither (HTTP/1.0, or `Connection: close` with no length), which ends when the server closes: cut short
- * by that close, it looks whole, and the call succeeds with what came. Over TLS too: the JVM and Android transports do
- * not yet tell a connection closed without `close_notify` from one closed with it. Check such content yourself.
+ * by that close over plain TCP, it looks whole, and the call succeeds with what came. Over TLS on the JVM, Android and
+ * Linux it succeeds only when the server ended it with `close_notify`, and fails [End.Lost] (`EndUnconfirmed`) otherwise; on Apple and Node,
+ * whose TLS does not tell, it looks whole there too. Check such content yourself.
  *
  * A value: [around] and [step] answer a new [Http] on the same connections. Main-thread safe: nothing blocks, and the
  * connections are pumped on [HttpSettings.dispatcher]. [close] ends every connection; a call after it fails
