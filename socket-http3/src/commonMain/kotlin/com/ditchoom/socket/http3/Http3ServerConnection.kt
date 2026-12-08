@@ -529,6 +529,7 @@ class Http3ServerConnection internal constructor(
             val first = readRequestHeaders(reader)
             val streamId = stream.streamId.toHttp3StreamId()
             val fields = decodeSection(first.encodedFieldSection, streamId)
+            val bound = Http3MessageRules.request(fields)
             // Extended CONNECT (RFC 9220): this server advertises no SETTINGS_ENABLE_CONNECT_PROTOCOL, and
             // serves no protocol over CONNECT, WebTransport included: it answers 501 and ends the stream.
             if (pseudoOrNull(fields, ":method") == "CONNECT" && pseudoOrNull(fields, ":protocol") != null) {
@@ -547,6 +548,7 @@ class Http3ServerConnection internal constructor(
                     pool = pool,
                     readTimeout = config.readPolicy.toDeadline(),
                     decodeFields = { decodeSection(it, streamId) },
+                    bound = bound,
                 )
             val response =
                 Http3ServerResponse(stream) { sectionFields -> encodeSection(sectionFields, streamId) }

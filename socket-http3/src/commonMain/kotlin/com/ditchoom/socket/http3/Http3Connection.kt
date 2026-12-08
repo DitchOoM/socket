@@ -198,6 +198,10 @@ class Http3Connection private constructor(
     private class PushEntry {
         val responseDeferred = CompletableDeferred<Http3Response>()
 
+        // The method the PUSH_PROMISE named, once it has arrived; a push stream may come first, and is then read as a GET's.
+        @Volatile
+        var promisedMethod: String = "GET"
+
         /** Whether the application took the pushed response, or the connection ended first and its buffers went back. */
         val taking = AtomicInt(UNTAKEN)
         var promised = false
@@ -292,7 +296,7 @@ class Http3Connection private constructor(
                 if (body == null) SendEnd.Finish else SendEnd.More,
             )
         if (body != null) Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish)
-        return readResponse(stream)
+        return readResponse(stream, request.method)
     }
 
     /**
@@ -313,7 +317,7 @@ class Http3Connection private constructor(
         val stream = openRequestStream(method, scheme, authority, path, headers, SendEnd.More)
         Http3RequestBody(stream).body()
         stream.finish()
-        return readResponse(stream)
+        return readResponse(stream, method)
     }
 
     /**
@@ -389,12 +393,15 @@ class Http3Connection private constructor(
     }
 
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
-    private suspend fun readResponse(stream: H3Stream): Http3Response {
+    private suspend fun readResponse(
+        stream: H3Stream,
+        requestMethod: String,
+    ): Http3Response {
         val reader = Http3StreamReader(stream)
         // PUSH_PROMISE on a request stream is decoded against this stream's id (RFC 9204 stream context).
         val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId()) }
         try {
-            return readResponseHead(stream, reader, onPushPromise)
+            return readResponseHead(stream, reader, onPushPromise, requestMethod)
         } catch (t: Throwable) {
             reader.release()
             if (t is Http3StreamException) reactToResponseError(stream, t)
@@ -412,6 +419,7 @@ class Http3Connection private constructor(
         stream: H3Stream,
         reader: Http3StreamReader,
         onPushPromise: (suspend (Http3Frame.PushPromise) -> Unit)?,
+        requestMethod: String,
     ): Http3Response {
         while (true) {
             when (val frame = reader.nextFrame(config.readPolicy.toDeadline())) {
@@ -424,6 +432,9 @@ class Http3Connection private constructor(
                     val streamId = stream.streamId.toHttp3StreamId()
                     val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool)
                     val status = parseStatus(decoded)
+                    // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
+                    val bound = Http3MessageRules.response(decoded, status, requestMethod)
+                    if (status in 100..199) continue
                     val headers = decoded.filterNot { it.name.startsWith(":") }
                     // Trailers (a later field section on this stream) decode through the same decoder.
                     return Http3Response(
@@ -434,9 +445,9 @@ class Http3Connection private constructor(
                         pool,
                         config.readPolicy.toDeadline(),
                         onPushPromise,
-                    ) { trailerSection ->
-                        decoder.decodeSection(trailerSection, streamId, pool)
-                    }
+                        { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool) },
+                        bound,
+                    )
                 }
                 // PUSH_PROMISE may appear on a request stream before/among the response frames
                 // (RFC 9114 §7.2.5): register the promise + emit the push, then keep reading. On a
@@ -531,7 +542,8 @@ class Http3Connection private constructor(
         val raw =
             fields.firstOrNull { it.name == ":status" }?.value
                 ?: throw Http3StreamException(Http3Violation.StatusPseudoHeaderMissing)
-        return raw.toIntOrNull()
+        // Three digits (§4.3.2): 100..599.
+        return raw.toIntOrNull()?.takeIf { it in 100..599 }
             ?: throw Http3StreamException(Http3Violation.StatusNotNumeric(raw))
     }
 
@@ -1034,6 +1046,7 @@ class Http3Connection private constructor(
             val entry = pushEntries.getOrPut(frame.pushId) { PushEntry() }
             if (entry.promised) return // already emitted for this id
             entry.promised = true
+            entry.promisedMethod = promised.method
             val push = Http3ServerPush(frame.pushId, promised, { takePush(entry) }, ::cancelPush)
             pushChannel.trySend(push) // UNLIMITED — only fails once the channel is closed at teardown
         }
@@ -1045,6 +1058,7 @@ class Http3Connection private constructor(
         streamId: Http3StreamId,
     ): Http3PromisedRequest {
         val fields = decoder.decodeSection(section, streamId, pool)
+        Http3MessageRules.request(fields)
 
         fun pseudo(name: String): String =
             fields.firstOrNull { it.name == name }?.value
@@ -1083,7 +1097,7 @@ class Http3Connection private constructor(
                 return
             }
             // A push stream carries a response message but never a PUSH_PROMISE (onPushPromise = null).
-            val response = readResponseHead(stream, frames, onPushPromise = null)
+            val response = readResponseHead(stream, frames, onPushPromise = null, requestMethod = entry.promisedMethod)
             responseOwnsReader = true
             entry.responseDeferred.complete(response)
             when (awaitClosedOrEnded(response)) {

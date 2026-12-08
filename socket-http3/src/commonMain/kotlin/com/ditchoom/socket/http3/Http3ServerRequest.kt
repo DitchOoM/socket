@@ -34,12 +34,17 @@ class Http3ServerRequest internal constructor(
     private val readTimeout: Duration,
     // Decodes a trailing field section through the server's QPACK decoder (dynamic-table refs resolve).
     private val decodeFields: suspend (ReadBuffer) -> List<QpackHeaderField>,
+    // What the request's content-length holds its content to (RFC 9114 §4.1.2).
+    private val bound: BodyBound,
 ) {
     /** Trailing header fields, populated once a trailing HEADERS frame is reached (else null). */
     var trailers: List<QpackHeaderField>? = null
         private set
 
     private var bodyDone = false
+
+    // The failure that ended the body, kept: every later read, [drain] included, fails with it, so the exchange resets the stream.
+    private var failure: Http3StreamException? = null
 
     /**
      * The next piece of the request body as it arrived, a DATA frame's payload or part of one, or null
@@ -48,33 +53,46 @@ class Http3ServerRequest internal constructor(
      * decoded into [trailers] and ends the body (returns null); unknown frames are skipped (RFC 9114 §9).
      */
     suspend fun nextBodyChunk(): ReadBuffer? {
+        failure?.let { throw it }
         if (bodyDone) return null
+        try {
+            return readChunk()
+        } catch (e: Http3StreamException) {
+            bodyDone = true
+            failure = e
+            throw e
+        }
+    }
+
+    private suspend fun readChunk(): ReadBuffer? {
         while (true) {
             when (val frame = reader.nextFrame(readTimeout)) {
                 null -> {
+                    bound.end()
                     bodyDone = true
                     return null
                 }
-                is Http3Frame.Data -> return frame.payload
+                is Http3Frame.Data -> {
+                    bound.accept(frame.payload.remaining())
+                    return frame.payload
+                }
                 is Http3Frame.Headers -> {
-                    trailers = decodeFields(frame.encodedFieldSection)
+                    val section = decodeFields(frame.encodedFieldSection)
+                    Http3MessageRules.trailers(section)
+                    bound.end()
+                    trailers = section
                     bodyDone = true
                     return null
                 }
                 // GREASE/unknown extension frames MUST be ignored (RFC 9114 §9); a reserved HTTP/2 frame
                 // type (PRIORITY/PING/WINDOW_UPDATE/CONTINUATION) is H3_FRAME_UNEXPECTED (§7.1).
-                is Http3Frame.Unknown -> {
-                    if (Http3FrameType.isReservedHttp2(frame.type)) bodyDone = true
-                    frame.rejectIfReservedHttp2Frame()
-                }
+                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
                 // Only DATA and a trailing HEADERS section are valid in a request body; anything else
                 // (SETTINGS, GOAWAY, a second leading HEADERS, …) on a request stream is H3_FRAME_UNEXPECTED.
-                else -> {
-                    bodyDone = true
+                else ->
                     throw Http3StreamException(
                         Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.REQUEST_BODY),
                     )
-                }
             }
         }
     }
@@ -87,14 +105,20 @@ class Http3ServerRequest internal constructor(
     suspend fun readFullBody(): ReadBuffer {
         val chunks = mutableListOf<ReadBuffer>()
         var total = 0
-        while (true) {
-            val chunk = nextBodyChunk() ?: break
-            val n = chunk.remaining()
-            val copy = pool.allocate(n.coerceAtLeast(1))
-            if (n > 0) copy.write(chunk)
-            copy.resetForRead()
-            chunks += copy
-            total += n
+        try {
+            while (true) {
+                val chunk = nextBodyChunk() ?: break
+                val n = chunk.remaining()
+                val copy = pool.allocate(n.coerceAtLeast(1))
+                if (n > 0) copy.write(chunk)
+                copy.resetForRead()
+                chunks += copy
+                total += n
+            }
+        } catch (t: Throwable) {
+            // A body that failed is not returned short: what was copied goes back.
+            for (chunk in chunks) chunk.freeIfNeeded()
+            throw t
         }
         val out = pool.allocate(total.coerceAtLeast(1))
         for (chunk in chunks) {
