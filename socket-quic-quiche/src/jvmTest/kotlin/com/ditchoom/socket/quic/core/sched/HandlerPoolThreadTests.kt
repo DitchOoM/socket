@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
@@ -191,15 +192,25 @@ class HandlerPoolThreadTests {
         )
     }
 
-    /** Holds the thread `delay` resumes from while [body] runs. */
+    /**
+     * Holds the thread `delay` resumes from while [body] runs. [pause] is what the held coroutine waits on before it
+     * holds: a `delay` that has already elapsed when it is armed resumes the coroutine on the thread that started it,
+     * which is the test's own thread (run 48051550910 held that one, and nothing was left to release it), so a pause
+     * that returns on the starting thread is repeated until one resumes elsewhere.
+     */
     @OptIn(DelicateCoroutinesApi::class)
-    private suspend fun <T> withTheTimerHeld(body: suspend () -> T): T {
+    private suspend fun <T> withTheTimerHeld(
+        pause: suspend () -> Unit = { delay(1) },
+        body: suspend () -> T,
+    ): T {
         val held = CountDownLatch(1)
         val letGo = CountDownLatch(1)
+        val starter = Thread.currentThread()
         GlobalScope.launch(Dispatchers.Unconfined) {
-            delay(1)
+            do pause() while (Thread.currentThread() === starter)
             held.countDown()
-            letGo.await()
+            // Bounded: a hold that is never let go ends the check, it does not park a thread for the CI step's limit.
+            letGo.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS)
         }
         assertTrue(held.await(10, TimeUnit.SECONDS), "the timer thread is held")
         try {
@@ -207,6 +218,31 @@ class HandlerPoolThreadTests {
         } finally {
             letGo.countDown()
         }
+    }
+
+    /**
+     * The forced interleaving of run 48051550910: the first pause returns at once on the starting thread, as a
+     * `delay(1)` does when 1 ms passes before it is armed. The hold must not take the starting thread, and must
+     * still hold another one.
+     */
+    @Test
+    fun aPauseThatReturnsOnTheStartingThreadDoesNotHoldTheStartingThread() {
+        val outcome = AtomicReference<Thread?>(null)
+        val first = AtomicInteger()
+        val runner =
+            Thread {
+                recordedBlocking {
+                    withTheTimerHeld(pause = { if (first.getAndIncrement() > 0) delay(1) }) {
+                        outcome.set(Thread.currentThread())
+                    }
+                }
+            }
+        runner.isDaemon = true
+        runner.start()
+        runner.join(TimeUnit.SECONDS.toMillis(30))
+        assertTrue(!runner.isAlive, "the starting thread was held by its own timer hold ")
+        assertEquals(runner, outcome.get(), "the body ran on the starting thread")
+        assertTrue(first.get() > 1, "the pause was repeated after it returned on the starting thread")
     }
 
     /**
@@ -309,6 +345,7 @@ class HandlerPoolThreadTests {
         const val LIVENESS_BOUND_MS = 30_000L
         const val CONTROL_WAIT_MS = 200L
         const val LOOP_LANES = 16
+        const val HOLD_LIMIT_SECONDS = 60L
         const val PASSES = 2_000
         const val PER_PASS = 3
     }
