@@ -91,7 +91,7 @@ internal abstract class SeatClientSocket(
     ): Int =
         readMutex.withLock {
             offTheAndroidMainThread {
-                val bytes = awaitBytes(timeout)
+                val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
                 val n = bytes.moveInto(buffer)
                 if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
                 n
@@ -134,21 +134,3 @@ internal abstract class SeatClientSocket(
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig()) }
-
-/** Read buffers with a pool handle: a read hands them to its caller, who frees them with `freeNativeMemory()`. */
-private class HandleChunks(
-    private val source: ReadBufferSource,
-    private val size: Int,
-) : ChunkSource {
-    override fun take(): PlatformBuffer = source.acquire(size)
-}
-
-/** Read buffers with no handle, for a seat whose reads never leave the library: each goes back to [source] exactly once. */
-private class RawChunks(
-    private val source: ReadBufferSource,
-    private val size: Int,
-) : ChunkSource {
-    override fun take(): PlatformBuffer = source.takeRaw(size)
-
-    override fun giveBack(buffer: PlatformBuffer) = source.giveBackRaw(buffer)
-}

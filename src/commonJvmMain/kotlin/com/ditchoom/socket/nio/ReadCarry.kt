@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.SocketClosedException
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -57,7 +58,7 @@ internal class ReadCarry {
 
 /** Moves as many bytes as fit from this buffer into [into], advancing both; returns how many. */
 internal fun PlatformBuffer.moveInto(into: BaseJvmBuffer): Int {
-    val from = (unwrapFully() as BaseJvmBuffer).byteBuffer
+    val from = jvmBytes
     val to = into.byteBuffer
     val n = minOf(to.remaining(), from.remaining())
     val limit = from.limit()
@@ -66,3 +67,6 @@ internal fun PlatformBuffer.moveInto(into: BaseJvmBuffer): Int {
     from.limit(limit)
     return n
 }
+
+/** The NIO view a buffer wraps, whatever handle it carries. */
+internal val PlatformBuffer.jvmBytes: ByteBuffer get() = (unwrapFully() as BaseJvmBuffer).byteBuffer

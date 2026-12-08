@@ -65,3 +65,12 @@ internal sealed interface ReadState {
         val cause: Throwable,
     ) : ReadState
 }
+
+/** A second read started while one waited: reads are one at a time. */
+internal class ConcurrentRead : IllegalStateException("a read is already waiting on this socket")
+
+/** The loop found the read state where only a reader puts it: the seat's hand-off is broken. */
+internal class ReadOutOfTurn : IllegalStateException("the loop delivered bytes while no read was owed them")
+
+/** Bytes were left unread with no read just returned: only the bytes of the last read can go back. */
+internal class UnreadOutOfTurn : IllegalStateException("bytes left unread that the last read did not return")

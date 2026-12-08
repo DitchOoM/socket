@@ -1,13 +1,8 @@
-@file:OptIn(InternalSocketLoopApi::class)
-
 package com.ditchoom.socket.nio.seat
 
-import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.LocalStall
-import com.ditchoom.socket.loop.InternalSocketLoopApi
-import com.ditchoom.socket.loop.resumeOffThisThread
+import com.ditchoom.socket.nio.jvmBytes
 import com.ditchoom.socket.wrapJvmException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -15,7 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.IOException
-import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
@@ -63,6 +57,15 @@ internal class SeatReader(
 
     suspend fun read(eof: () -> Throwable): PlatformBuffer = read(Duration.INFINITE, eof)
 
+    /** Reader only: the bytes already read ahead, taken with no suspension (so no frame), else what [read] gives. */
+    inline fun takeAheadOr(read: () -> PlatformBuffer): PlatformBuffer {
+        while (true) {
+            val now = state.get() as? ReadState.Ahead ?: return read()
+            val bytes = slot.buffer
+            if (state.compareAndSet(now, now.then)) return bytes
+        }
+    }
+
     /**
      * Bytes, never empty. Throws [eof] at the end of the stream and the failure once the channel failed. A caller
      * already cancelled takes nothing: what was read ahead stays for the next read.
@@ -90,7 +93,7 @@ internal class SeatReader(
         val buffer = buffers.take()
         val n =
             try {
-                channel.read(byteBufferOf(buffer))
+                channel.read(buffer.jvmBytes)
             } catch (e: IOException) {
                 buffers.giveBack(buffer)
                 end(ReadState.Failed(wrapJvmException(e)))
@@ -198,7 +201,7 @@ internal class SeatReader(
         val buffer = buffers.take()
         val n =
             try {
-                channel.read(byteBufferOf(buffer))
+                channel.read(buffer.jvmBytes)
             } catch (e: IOException) {
                 buffers.giveBack(buffer)
                 end(ReadState.Failed(wrapJvmException(e)))
@@ -293,44 +296,4 @@ internal class SeatReader(
             }
         }
     }
-
-    private fun byteBufferOf(buffer: PlatformBuffer) = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
 }
-
-/** A non-blocking read of the seat's channel: bytes read, 0 when none are there, -1 at the end of the stream. */
-internal fun interface ChannelRead {
-    @Throws(IOException::class)
-    fun read(into: ByteBuffer): Int
-}
-
-/** Where a seat's reads get their buffers: pooled, sized once for the connection. */
-internal fun interface ChunkSource {
-    fun take(): PlatformBuffer
-
-    /** A taken buffer the seat is done with (nothing read into it, or the socket closed): back to where it came from. */
-    fun giveBack(buffer: PlatformBuffer) = buffer.freeNativeMemory()
-}
-
-/** The seat's side of read interest: turns it on, on the loop. */
-internal fun interface ReadInterest {
-    fun armRead()
-}
-
-/** How the loop (or a close) wakes a waiting reader: [OffThisThread] everywhere but in a model checker. */
-internal fun interface Wake {
-    fun wake(reader: CancellableContinuation<Unit>)
-
-    /** The reader's code never runs on the waking thread (the loop's, or a closer's). */
-    object OffThisThread : Wake {
-        override fun wake(reader: CancellableContinuation<Unit>) = reader.resumeOffThisThread(Result.success(Unit))
-    }
-}
-
-/** A second read started while one waited: reads are one at a time. */
-internal class ConcurrentRead : IllegalStateException("a read is already waiting on this socket")
-
-/** The loop found the read state where only a reader puts it: the seat's hand-off is broken. */
-internal class ReadOutOfTurn : IllegalStateException("the loop delivered bytes while no read was owed them")
-
-/** Bytes were left unread with no read just returned: only the bytes of the last read can go back. */
-internal class UnreadOutOfTurn : IllegalStateException("bytes left unread that the last read did not return")
