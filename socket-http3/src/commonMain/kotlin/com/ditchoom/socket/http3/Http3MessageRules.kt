@@ -22,6 +22,17 @@ internal sealed interface BodyBound {
         override fun end() = Unit
     }
 
+    /** A bound settled on its first use, for a message whose method is learned after its head is read. */
+    class Late(
+        private val settle: () -> BodyBound,
+    ) : BodyBound {
+        private val settled by lazy(LazyThreadSafetyMode.NONE) { settle() }
+
+        override fun accept(bytes: Int) = settled.accept(bytes)
+
+        override fun end() = settled.end()
+    }
+
     class Exactly(
         private val declared: Long,
     ) : BodyBound {
@@ -130,8 +141,13 @@ internal object Http3MessageRules {
         fields: List<QpackHeaderField>,
         status: Int,
         requestMethod: String,
+    ): BodyBound = responseBound(scan(fields, RESPONSE_PSEUDO) {}, status, requestMethod)
+
+    private fun responseBound(
+        length: Length,
+        status: Int,
+        requestMethod: String,
     ): BodyBound {
-        val length = scan(fields, RESPONSE_PSEUDO) {}
         // HEAD, 204 and 304 answers, and a CONNECT's tunnel, have no content whatever `content-length` says (§4.1.2).
         val none =
             requestMethod == "HEAD" ||
@@ -140,6 +156,19 @@ internal object Http3MessageRules {
                 status == 304 ||
                 (requestMethod == "CONNECT" && status in 200..299)
         return if (none) BodyBound.Unbounded else length.bound()
+    }
+
+    /**
+     * A pushed response's field section (RFC 9114 §4.6): the rules of [response], with the method it answers asked
+     * of [promisedMethod] only when its content is read, since its push stream may arrive before the promise that names it.
+     */
+    fun pushedResponse(
+        fields: List<QpackHeaderField>,
+        status: Int,
+        promisedMethod: () -> String,
+    ): BodyBound {
+        val length = scan(fields, RESPONSE_PSEUDO) {}
+        return BodyBound.Late { responseBound(length, status, promisedMethod()) }
     }
 
     /** A trailer section: regular fields only, so no pseudo-header at all (§4.3). */

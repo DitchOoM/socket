@@ -438,6 +438,19 @@ class Http3MalformedMessageTests {
                 response(":status" to "200") + data("hi") + headers("x-t" to "a "),
                 violation = Http3Violation.InvalidFieldValue::class,
             ),
+            Row(
+                "CONNECT 404 is no tunnel: its content-length is held",
+                response(":status" to "404", "content-length" to "5") + data("he"),
+                violation = Http3Violation.ContentLengthMismatch::class,
+                method = "CONNECT",
+            ),
+            Row(
+                "CONNECT 200 tunnel carries more than its content-length without error",
+                response(":status" to "200", "content-length" to "3") + data("hello"),
+                violation = null,
+                method = "CONNECT",
+                content = 5,
+            ),
         )
 
     // --- client role -------------------------------------------------------------------------------------------------

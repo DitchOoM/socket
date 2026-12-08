@@ -199,9 +199,10 @@ class Http3Connection private constructor(
     private class PushEntry {
         val responseDeferred = CompletableDeferred<Http3Response>()
 
-        // The method the PUSH_PROMISE named, once it has arrived; a push stream may come first, and is then read as a GET's.
+        // The method the PUSH_PROMISE named. A push stream may arrive first, but the application only gets the response
+        // through the promise, so the method is set by the time anything asks for it (the response's content bound).
         @Volatile
-        var promisedMethod: String = "GET"
+        lateinit var promisedMethod: String
 
         /** Whether the application took the pushed response, or the connection ended first and its buffers went back. */
         val taking = AtomicInt(UNTAKEN)
@@ -416,7 +417,11 @@ class Http3Connection private constructor(
         // PUSH_PROMISE on a request stream is decoded against this stream's id (RFC 9204 stream context).
         val onPushPromise: suspend (Http3Frame.PushPromise) -> Unit = { onPushPromiseFrame(it, stream.streamId.toHttp3StreamId(), reader) }
         try {
-            return readResponseHead(stream, reader, onPushPromise, requestMethod)
+            return readResponseHead(
+                stream,
+                reader,
+                onPushPromise,
+            ) { fields, status -> Http3MessageRules.response(fields, status, requestMethod) }
         } catch (t: Throwable) {
             reader.release()
             if (t is Http3StreamException) reactToResponseError(stream, t)
@@ -434,7 +439,7 @@ class Http3Connection private constructor(
         stream: H3Stream,
         reader: Http3StreamReader,
         onPushPromise: (suspend (Http3Frame.PushPromise) -> Unit)?,
-        requestMethod: String,
+        boundOf: (List<QpackHeaderField>, Int) -> BodyBound,
     ): Http3Response {
         while (true) {
             when (val frame = reader.nextFrame(config.readPolicy.toDeadline())) {
@@ -448,7 +453,7 @@ class Http3Connection private constructor(
                     val decoded = decoder.decodeSection(frame.encodedFieldSection, streamId, pool, reader)
                     val status = parseStatus(decoded)
                     // An interim response (1xx, §4.1) precedes the final one on the stream: the final one is the response.
-                    val bound = Http3MessageRules.response(decoded, status, requestMethod)
+                    val bound = boundOf(decoded, status)
                     if (status in 100..199) continue
                     val headers = decoded.filterNot { it.name.startsWith(":") }
                     // Trailers (a later field section on this stream) decode through the same decoder.
@@ -1117,7 +1122,10 @@ class Http3Connection private constructor(
                 return
             }
             // A push stream carries a response message but never a PUSH_PROMISE (onPushPromise = null).
-            val response = readResponseHead(stream, frames, onPushPromise = null, requestMethod = entry.promisedMethod)
+            val response =
+                readResponseHead(stream, frames, onPushPromise = null) { fields, status ->
+                    Http3MessageRules.pushedResponse(fields, status) { entry.promisedMethod }
+                }
             responseOwnsReader = true
             entry.responseDeferred.complete(response)
             when (awaitClosedOrEnded(response)) {
@@ -1150,6 +1158,8 @@ class Http3Connection private constructor(
             throw e
         } catch (e: Throwable) {
             val ex = e as? Http3StreamException ?: Http3StreamException(Http3Violation.PushStreamError(e))
+            // The violation is the push stream's to answer as a request stream's is: a malformed message resets this stream (§4.1.2).
+            if (e is Http3StreamException && e.errorCode == Http3ErrorCode.MESSAGE_ERROR) stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR)
             entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(ex) }
         } finally {
             if (!responseOwnsReader) frames.release()

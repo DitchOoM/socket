@@ -544,11 +544,13 @@ class Http3ServerConnection internal constructor(
             val streamId = stream.streamId.toHttp3StreamId()
             val fields = decodeSection(first.encodedFieldSection, streamId, reader)
             val bound = Http3MessageRules.request(fields)
-            // Extended CONNECT (RFC 9220): this server advertises no SETTINGS_ENABLE_CONNECT_PROTOCOL, and
-            // serves no protocol over CONNECT, WebTransport included: it answers 501 and ends the stream.
-            if (pseudoOrNull(fields, ":method") == "CONNECT" && pseudoOrNull(fields, ":protocol") != null) {
+            // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
+            // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
+            // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
+            if (pseudoOrNull(fields, ":method") == "CONNECT") {
+                pseudo(fields, ":authority")
                 awaitHandshakeConfirmed(stream)
-                refuseExtendedConnect(stream)
+                refuseConnect(stream)
                 return
             }
             val request =
@@ -637,8 +639,8 @@ class Http3ServerConnection internal constructor(
         }
     }
 
-    /** Answers an Extended CONNECT with `501` and ends the stream's sending direction with the response. */
-    private suspend fun refuseExtendedConnect(stream: H3Stream) {
+    /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
+    private suspend fun refuseConnect(stream: H3Stream) {
         val section = encodeSection(listOf(QpackHeaderField(":status", "501")), stream.streamId.toHttp3StreamId())
         try {
             Http3StreamWriter.writeFrame(stream, Http3Frame.Headers(section), SendEnd.Finish)
