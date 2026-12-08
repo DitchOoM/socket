@@ -112,11 +112,16 @@ internal suspend fun <R> runHttp3Client(
     maxPushId: Long,
     block: suspend Http3Connection.() -> R,
 ): R =
-    coroutineScope {
-        var ending = BlockEnding.Threw
-        try {
-            Http3Connection.bootstrap(this, link, connectionOptions, maxPushId).block().also { ending = BlockEnding.Returned }
-        } finally {
-            withContext(NonCancellable) { link.close(ending) }
+    try {
+        coroutineScope {
+            var ending = BlockEnding.Threw
+            try {
+                Http3Connection.bootstrap(this, link, connectionOptions, maxPushId).block().also { ending = BlockEnding.Returned }
+            } finally {
+                withContext(NonCancellable) { link.close(ending) }
+            }
         }
+    } finally {
+        // After the scope: every reader of the connection has returned its buffers by now.
+        link.releasePool()
     }

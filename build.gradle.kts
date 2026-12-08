@@ -475,8 +475,7 @@ kotlin {
                     "ServerCancellationTests",
                     "SimpleSocketTests",
                     "WrapNodeErrorTests",
-                    // Spins up a TCP echo server and connects through the resolver seam; the JS
-                    // capability set claims TCP in a browser, so the gate inside cannot skip it.
+                    // Spins up a TCP echo server and connects through the resolver seam.
                     "HostResolverTests",
                     // Spins up a TCP echo server to prove a cancelled handler still closes its socket.
                     "AcceptedSocketScopeTests",

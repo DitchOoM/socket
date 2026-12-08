@@ -1,0 +1,151 @@
+package com.ditchoom.socket.http3
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.buffer.flow.BytesWritten
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.http3.codec.Http3Request
+import com.ditchoom.socket.http3.codec.Http3Setting
+import com.ditchoom.socket.http3.codec.Http3SettingId
+import com.ditchoom.socket.http3.codec.Http3StreamException
+import com.ditchoom.socket.testkit.flight.recordedTest
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Every buffer an HTTP/3 connection allocates is freed by the time its role has returned, however the connection's
+ * streams ended. A wasm linear buffer and a native allocation are never garbage collected, so a buffer the connection
+ * keeps is gone for good: the JVM and JS collectors hide the same leak.
+ */
+class Http3BufferReturnTests {
+    private val okResponse = H3Wire.headers(":status" to "200") + H3Wire.data("hello")
+    private val badResponse = H3Wire.headers(":status" to "200", "connection" to "close")
+    private val okRequest =
+        H3Wire.headers(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "/") + H3Wire.data("hello")
+    private val badRequest =
+        H3Wire.headers(":method" to "GET", ":scheme" to "https", ":authority" to "h.test", ":path" to "/", "connection" to "close")
+
+    private fun <T> List<T>.cutInTheMiddle(): List<List<T>> = listOf(take(size / 2), drop(size / 2))
+
+    /** A peer stream whose read never answers: the connection's side is waiting on it when the connection ends. */
+    private class SilentPeer : ByteStream {
+        override val isOpen: Boolean get() = true
+        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(Duration.INFINITE)
+        override val writePolicy: WritePolicy = WritePolicy.Bounded(Duration.INFINITE)
+
+        override suspend fun read(deadline: Duration): ReadResult = awaitCancellation()
+
+        override suspend fun write(
+            buffer: ReadBuffer,
+            deadline: Duration,
+        ): BytesWritten = BytesWritten(buffer.remaining())
+
+        override suspend fun close() = Unit
+    }
+
+    private fun assertAllFreed(
+        label: String,
+        tracker: TrackingBuffers,
+    ) {
+        assertTrue(tracker.allocations > 0, "$label: the connection allocated nothing, so the test measures nothing")
+        assertTrue(
+            tracker.live.isEmpty(),
+            "$label: ${tracker.live.size} of ${tracker.allocations} buffers never freed:\n${tracker.describeLive()}",
+        )
+    }
+
+    private suspend fun client(
+        label: String,
+        pendingRead: Boolean = false,
+        peer: (TrackingBuffers) -> ByteStream,
+    ) {
+        val tracker = TrackingBuffers()
+        val connection =
+            FakeQuicConnection(
+                uniSinks(*clientUniIds),
+                incoming = emptyList(),
+                bidi = ArrayDeque(listOf(FakeStream(0, peer(tracker)))),
+                bufferFactory = tracker,
+            )
+        val config = TransportConfig()
+        val role: suspend () -> Unit = {
+            runHttp3Client(QuicLink(connection, config), config, -1) {
+                try {
+                    val response = request(Http3Request(method = "GET", authority = "h.test", path = "/"))
+                    try {
+                        response.readFullBody().freeIfNeeded()
+                    } finally {
+                        response.close()
+                    }
+                } catch (_: Http3StreamException) {
+                }
+            }
+        }
+        if (pendingRead) withTimeoutOrNull(200.milliseconds) { role() } else role()
+        connection.dropKept()
+        assertAllFreed("client $label", tracker)
+    }
+
+    private suspend fun server(
+        label: String,
+        peer: (TrackingBuffers) -> ByteStream,
+    ) {
+        val tracker = TrackingBuffers()
+        val control = H3Wire.control(2, tracker, Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L))
+        val connection =
+            FakeQuicConnection(
+                uniSinks(*serverUniIds),
+                incoming = flow { listOf(control, peerStream(0, peer(tracker))).forEach { emit(it) } },
+                bufferFactory = tracker,
+            )
+        val config = TransportConfig()
+        withTimeoutOrNull(500.milliseconds) {
+            serveHttp3(QuicLink(connection, config), config, 0, Http3ReplaySafety.SafeMethods) {
+                try {
+                    request.readFullBody().freeIfNeeded()
+                    response.send(200)
+                } catch (_: Http3StreamException) {
+                }
+            }
+        }
+        connection.dropKept()
+        assertAllFreed("server $label", tracker)
+    }
+
+    @Test
+    fun anOrdinaryExchangeReturnsEveryBuffer() =
+        recordedTest {
+            client("ordinary") { ScriptedPeer(listOf(okResponse), chunks = it) }
+            server("ordinary") { ScriptedPeer(listOf(okRequest), chunks = it) }
+        }
+
+    @Test
+    fun aMessageRefusedInTheMiddleReturnsEveryBuffer() =
+        recordedTest {
+            client("malformed") { ScriptedPeer(badResponse.cutInTheMiddle(), chunks = it) }
+            server("malformed") { ScriptedPeer(badRequest.cutInTheMiddle(), chunks = it) }
+        }
+
+    @Test
+    fun aPeerResetReturnsEveryBuffer() =
+        recordedTest {
+            client("reset") { ScriptedPeer(listOf(okResponse.take(5)), PeerEnd.Reset(0x10c), chunks = it) }
+            server("reset") { ScriptedPeer(listOf(okRequest.take(5)), PeerEnd.Reset(0x10c), chunks = it) }
+        }
+
+    @Test
+    fun aCloseWhileAReadIsPendingReturnsEveryBuffer() =
+        recordedTest {
+            client("pending", pendingRead = true) { SilentPeer() }
+            server("pending") { SilentPeer() }
+        }
+}

@@ -463,9 +463,10 @@ class Http3MalformedMessageTests {
     ): Pair<Outcome, ScriptedPeer> {
         val peer = ScriptedPeer(pieces, row.ending)
         var outcome: Outcome = Outcome.NotReached
+        val quic = FakeQuicConnection(uniSinks(*clientUniIds), incoming = emptyList(), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
+        val link = QuicLink(quic, TransportConfig())
         coroutineScope {
-            val scope = FakeQuicConnection(uniSinks(*clientUniIds), incoming = emptyList(), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
-            val connection = bootstrapClient(this, scope, TransportConfig())
+            val connection = Http3Connection.bootstrap(this, link, TransportConfig(), -1)
             outcome =
                 try {
                     val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
@@ -484,6 +485,9 @@ class Http3MalformedMessageTests {
                 "a malformed message is the stream's error, not the connection's",
             )
         }
+        // Every one of the thousands of connections a sweep makes gives its memory back: wasm's linear memory is never collected.
+        quic.dropKept()
+        link.releasePool()
         return outcome to peer
     }
 
@@ -566,6 +570,7 @@ class Http3MalformedMessageTests {
         val peer = ScriptedPeer(pieces, row.ending)
         var outcome: Outcome = Outcome.NotReached
         val control = H3Wire.control(2, Http3Setting(Http3SettingId.QPACK_MAX_TABLE_CAPACITY, 0L))
+        lateinit var link: QuicLink
         coroutineScope {
             val connection =
                 FakeQuicConnection(
@@ -580,7 +585,8 @@ class Http3MalformedMessageTests {
                         },
                 )
             val config = TransportConfig()
-            Http3ServerConnection(this, QuicLink(connection, config), config, 0, onRequest = {
+            link = QuicLink(connection, config)
+            Http3ServerConnection(this, link, config, 0, onRequest = {
                 outcome =
                     try {
                         Outcome.Complete(readContent(read, { request.readFullBody() }, { request.nextBodyChunk() }))
@@ -594,6 +600,7 @@ class Http3MalformedMessageTests {
                 "${row.rule}: a malformed message must not close the connection",
             )
         }
+        link.releasePool()
         return outcome to peer
     }
 

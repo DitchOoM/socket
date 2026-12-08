@@ -56,6 +56,12 @@ internal class QuicLink(
     /** Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. */
     val pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = connection.bufferFactory)
 
+    /**
+     * Frees what the [pool] holds idle, once the connection's role has returned and no reader is left to release into it.
+     * Pooled memory is the platform's own (a wasm linear buffer, a native allocation), which no collector reclaims.
+     */
+    fun releasePool() = pool.clear()
+
     /** The connection's factory, handed to applications that write request and response bodies. */
     val bufferFactory: BufferFactory get() = connection.bufferFactory
 
