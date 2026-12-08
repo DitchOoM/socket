@@ -2102,7 +2102,7 @@ jobs:
           - name: "root"
             tasks: ":lincheckTest"
           - name: "modules"
-            tasks: ":socket-testkit:lincheckTest :socket-loop:lincheckTest :socket-udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest"
+            tasks: ":socket-testkit:lincheckTest :socket-loop:lincheckTest :socket-udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest :socket-http3:lincheckTest"
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/linux-quiche-env
