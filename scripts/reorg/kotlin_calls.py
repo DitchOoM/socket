@@ -340,6 +340,10 @@ def rewrite_copies(text, builders, path, manual):
             continue
         methods = builders[fits[0]]
         line = text.count("\n", 0, m.start()) + 1
+        if any(v == "null" for _, v, _ in noted):
+            # `copy(tls = null)` takes a setting away; its with… cannot (TransportConfig's is withoutTls()).
+            manual.append((path, line, f"{fits[0]}.copy(..= null): unset it with the type's without…/Default"))
+            continue
         for n, v, _ in noted:
             if type(methods[n]) is not str:
                 manual.append((path, line, f"{fits[0]}.copy({n} = {v}): moved, {methods[n]}"))
