@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
@@ -17,7 +18,6 @@ import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
-import com.ditchoom.data.readBuffer
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
@@ -253,7 +253,10 @@ class LinuxDirectTcpTests {
             try {
                 raw.reset()
                 val ended = assertFailsWith<SocketClosedException>("a reset peer ends the read") { side.readBuffer(5.seconds) }
-                assertTrue(ended is SocketClosedException.ConnectionReset || ended is SocketClosedException.EndOfStream, "a reset peer: $ended")
+                assertTrue(
+                    ended is SocketClosedException.ConnectionReset || ended is SocketClosedException.EndOfStream,
+                    "a reset peer: $ended",
+                )
             } finally {
                 collection.cancel()
                 side.close()

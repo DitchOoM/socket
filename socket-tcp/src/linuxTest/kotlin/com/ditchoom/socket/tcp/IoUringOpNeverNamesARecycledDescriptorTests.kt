@@ -87,7 +87,9 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withConnection { client, _ ->
                 val number = descriptorOf(local = client.localPort(), peer = client.remotePort())
-                assertAReadQueuedAtCloseEndsClosed(number, read = { client.read(ReadPolicy.Bounded(10.seconds)) { it.consume() } }, close = { client.close() })
+                assertAReadQueuedAtCloseEndsClosed(number, read = {
+                    client.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }
+                }, close = { client.close() })
             }
         }
 

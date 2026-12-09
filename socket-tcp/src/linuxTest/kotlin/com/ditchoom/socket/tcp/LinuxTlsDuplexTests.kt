@@ -9,16 +9,15 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** A TLS connection read and written at once: OpenSSL's connection is one state, which two threads must not share at once. */
 class LinuxTlsDuplexTests {
