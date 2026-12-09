@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.currentThreadId
 import kotlinx.coroutines.Runnable
@@ -210,7 +209,7 @@ internal class PoolWorker(
     fun onThisThread(): Boolean = turnThread.load() == currentThreadId()
 
     /** This worker's thread: every lane in the pool's any-thread queue moves to [ring]. */
-    fun adoptAnywhere(anywhere: WorkInbox<ReadyLink, ConnEnd>) = anywhere.drain(adopt)
+    fun adoptAnywhere(anywhere: WorkInbox<ReadyLink, Nothing>) = anywhere.drain(adopt)
 
     /** Any thread: wakes this worker if it is parked; answers whether it did. */
     fun wake(): Boolean {

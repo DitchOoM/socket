@@ -66,7 +66,7 @@ internal fun keepBlocked(loop: String): (HandlerObservation) -> Unit =
     { seen ->
         when (seen) {
             is HandlerObservation.Stalled ->
-                FlightEvidence.add(BlockedLoop(loop, seen.connection.hex, described(seen.site), seen.heldNanos.nanoseconds))
+                FlightEvidence.add(BlockedLoop(loop, seen.connection.value, described(seen.site), seen.heldNanos.nanoseconds))
             is HandlerObservation.Failed, is HandlerObservation.StepThrew, is HandlerObservation.AcceptFailed,
             is HandlerObservation.ThreadNotStarted,
             -> Unit

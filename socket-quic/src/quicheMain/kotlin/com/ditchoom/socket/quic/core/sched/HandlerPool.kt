@@ -3,11 +3,9 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
-import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Runnable
@@ -54,7 +52,7 @@ internal class HandlerPool(
     private val life = PoolLifeCell()
     private val started = AtomicReference<PoolThreads>(PoolThreads.NotStarted)
     private val workers = Array(workersOf(threads)) { PoolWorker(this) }
-    private val anywhere = WorkInbox<ReadyLink, ConnEnd>()
+    private val anywhere = WorkInbox<ReadyLink, Nothing>()
     private val feeds = AtomicReference(emptyArray<LoopFeed>())
     private val parkedCount = AtomicInt(0)
     private val liveThreads = AtomicInt(0)
@@ -102,7 +100,7 @@ internal class HandlerPool(
     /** A lane for the connection [connection] on the loop whose side is [outbox]. */
     fun lane(
         outbox: HandlerOutbox,
-        connection: QuicSessionId,
+        connection: LaneName,
     ): HandlerLane = HandlerLane(this, feedOf(outbox), connection)
 
     /** A worker, for a test that drives a [HandlerThreads.Driven] pool. */

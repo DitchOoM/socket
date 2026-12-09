@@ -104,7 +104,7 @@ private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> 
         val incoming = connection.shaped(connection.edge.incoming.receiveAny())
         val stream = shape(incoming)
         // Started at once, on this thread and this step: the handler's coroutine is made here, on the pool.
-        val site = HandlerSite.Stream(incoming.id)
+        val site = HandlerSite.Stream(incoming.id.id)
         lane.stepTurnsTo(site)
         handlers.launch(site, CoroutineStart.UNDISPATCHED) { serve(this, incoming, stream) }
         lane.stepTurnsTo(HandlerSite.Accepting)
@@ -133,7 +133,7 @@ private fun Acceptor<*>.handlerFailed(
     failure: Throwable,
 ) {
     if (failure is QuicCloseException || !scope.isActive) return
-    connection.handlers.report(HandlerObservation.Failed(lane.connection, HandlerSite.Stream(stream.id), Thrown(failure)))
+    connection.handlers.report(HandlerObservation.Failed(lane.connection, HandlerSite.Stream(stream.id.id), Thrown(failure)))
     failStream(stream, resetCode)
     processTier(failure)
 }

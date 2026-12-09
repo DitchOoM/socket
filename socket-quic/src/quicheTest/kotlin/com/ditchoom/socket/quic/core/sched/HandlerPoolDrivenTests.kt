@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.loop.Nanos
-import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.edge.HandlerClaim
 import com.ditchoom.socket.quic.core.edge.HandlerSeat
 import com.ditchoom.socket.quic.core.time.LoopClock
@@ -50,7 +49,7 @@ class HandlerPoolDrivenTests {
 
     private fun lane(name: String = "c"): HandlerLane {
         pool.enter()
-        return pool.lane(outbox, QuicSessionId(name))
+        return pool.lane(outbox, LaneName(name))
     }
 
     /** As the loop does: a pass in which [lane] is resumed with [steps]. */
@@ -169,12 +168,12 @@ class HandlerPoolDrivenTests {
         val seen = ArrayList<HandlerObservation>()
         pool.observe { seen.add(it) }
         val lane = lane("slow")
-        val site = HandlerSite.Stream(QuicStreamId(4))
+        val site = HandlerSite.Stream(4)
         lane.dispatch(site, Runnable { now += BOUND + 1 })
         lane.dispatch(EmptyCoroutineContext, Runnable { now += BOUND })
         worker.turn()
         val stalled = assertIs<HandlerObservation.Stalled>(seen.single())
-        assertEquals("slow", stalled.connection.hex)
+        assertEquals("slow", stalled.connection.value)
         assertSame(site, stalled.site)
         assertEquals(BOUND + 1, stalled.heldNanos)
     }
@@ -184,7 +183,7 @@ class HandlerPoolDrivenTests {
         val seen = ArrayList<HandlerObservation>()
         pool.observe { seen.add(it) }
         val lane = lane("blocked")
-        val site = HandlerSite.Stream(QuicStreamId(8))
+        val site = HandlerSite.Stream(8)
         lane.dispatch(
             site,
             Runnable {
@@ -200,7 +199,7 @@ class HandlerPoolDrivenTests {
         )
         worker.turn()
         val stalled = assertIs<HandlerObservation.Stalled>(seen.single(), "its return does not report it again")
-        assertEquals("blocked", stalled.connection.hex)
+        assertEquals("blocked", stalled.connection.value)
         assertSame(site, stalled.site)
     }
 

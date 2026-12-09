@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.EmptyCoroutineContext
@@ -13,7 +12,7 @@ class LoopLaneAllocationTests {
     @Test
     fun aStepDispatchedOnItsLoopsThreadAllocatesNothing() {
         val loop = LoopHandlers(Runnable { }, "allocation", 1.seconds)
-        val lanes = List(LANES) { loop.lane(QuicSessionId("c$it"), ::testContained) }
+        val lanes = List(LANES) { loop.lane(LaneName("c$it"), ::testContained) }
         var ran = 0L
         val second = Runnable { ran++ }
         val firsts =

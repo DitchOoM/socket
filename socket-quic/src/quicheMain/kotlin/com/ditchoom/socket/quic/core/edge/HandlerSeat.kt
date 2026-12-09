@@ -9,6 +9,7 @@ import com.ditchoom.socket.quic.core.sched.HandlerLane
 import com.ditchoom.socket.quic.core.sched.HandlerObservation
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerSite
+import com.ditchoom.socket.quic.core.sched.LaneName
 import com.ditchoom.socket.quic.core.sched.LoopHandlers
 import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
@@ -178,7 +179,7 @@ internal class HandlerSeat(
             is Seat.Handling -> make(now.lane, now.loop)
             is Seat.Empty ->
                 when (home) {
-                    is HandlerHome.Workers -> make(home.pool.lane(loop.outbox, connection), now.loop)
+                    is HandlerHome.Workers -> make(home.pool.lane(loop.outbox, LaneName(connection.hex)), now.loop)
                     is HandlerHome.ConnectionLoop -> now.loop.made().let { make(it.lane, it) }
                 }
         }
@@ -186,7 +187,7 @@ internal class HandlerSeat(
     private fun LoopLane.made(): LoopLane.Made =
         when (this) {
             is LoopLane.Made -> this
-            is LoopLane.Unmade -> LoopLane.Made(loop.lane(connection, ::poolContained))
+            is LoopLane.Unmade -> LoopLane.Made(loop.lane(LaneName(connection.hex), ::poolContained))
         }
 }
 

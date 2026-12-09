@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +45,7 @@ class HandlerPoolThreadTests {
         val name = "pool-life-${System.nanoTime()}"
         val pool = HandlerPool(HandlerThreads.Own(2), name, ::testContained)
         val outbox = HandlerOutbox()
-        pool.lane(outbox, QuicSessionId("unused"))
+        pool.lane(outbox, LaneName("unused"))
         assertEquals(0, threadsNamed(name).size, "a pool nobody entered starts no thread")
         assertEquals(Entered.Entered, pool.enter())
         waitFor("both threads start, off this thread") { threadsNamed(name).size == 2 && pool.liveThreads() == 2 }
@@ -67,7 +66,7 @@ class HandlerPoolThreadTests {
             val lanes =
                 List(CONNECTIONS) {
                     pool.enter()
-                    pool.lane(outbox, QuicSessionId("c$it"))
+                    pool.lane(outbox, LaneName("c$it"))
                 }
             val inside = List(CONNECTIONS) { AtomicInteger() }
             val work =
@@ -106,7 +105,7 @@ class HandlerPoolThreadTests {
         val lanes =
             List(LOOP_LANES) {
                 pool.enter()
-                pool.lane(outbox, QuicSessionId("c$it"))
+                pool.lane(outbox, LaneName("c$it"))
             }
         val inside = List(LOOP_LANES) { AtomicInteger() }
         val overlaps = AtomicInteger()
@@ -259,7 +258,7 @@ class HandlerPoolThreadTests {
             val lanes =
                 List(CONNECTIONS) {
                     pool.enter()
-                    pool.lane(outbox, QuicSessionId("c$it"))
+                    pool.lane(outbox, LaneName("c$it"))
                 }
             val holding = CountDownLatch(1)
             val release = CountDownLatch(1)
@@ -297,7 +296,7 @@ class HandlerPoolThreadTests {
             val outbox = HandlerOutbox()
             val release = CountDownLatch(1)
             val blocked = CountDownLatch(HandlerPool.SERVER_THREADS)
-            val lanes = List(CONNECTIONS) { pool.enter().let { _ -> pool.lane(outbox, QuicSessionId("c$it")) } }
+            val lanes = List(CONNECTIONS) { pool.enter().let { _ -> pool.lane(outbox, LaneName("c$it")) } }
             val ticks = List(CONNECTIONS) { AtomicLong() }
             val jobs = ArrayList<Job>()
             for (i in 0 until HandlerPool.SERVER_THREADS) {

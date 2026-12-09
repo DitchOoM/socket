@@ -1,6 +1,5 @@
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration
 
@@ -44,7 +43,7 @@ internal class LoopHandlers(
 
     /** Any thread: a lane for [connection] that this loop's thread runs. One connection has one: its steps run one at a time. */
     fun lane(
-        connection: QuicSessionId,
+        connection: LaneName,
         contain: (Runnable) -> Caught,
     ): HandlerLane = pool(contain).lane(outbox, connection)
 

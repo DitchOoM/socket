@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
@@ -37,7 +36,7 @@ abstract class LoopLaneStopModel(
             watchSteps = { },
         )
     private val outbox = HandlerOutbox()
-    private val lane = pool.lane(outbox, QuicSessionId("lane"))
+    private val lane = pool.lane(outbox, LaneName("lane"))
     private val queued = AtomicInteger()
     private val runs = AtomicIntegerArray(MAX_STEPS)
     private val inside = AtomicInteger()

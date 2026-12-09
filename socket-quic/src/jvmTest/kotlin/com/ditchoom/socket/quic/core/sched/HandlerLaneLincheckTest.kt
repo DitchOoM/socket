@@ -1,7 +1,6 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.LincheckBudget
-import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -20,7 +19,7 @@ import kotlin.test.Test
 class HandlerLaneLincheckTest {
     private val pool = HandlerPool(HandlerThreads.Driven(2), "lincheck", ::testContained)
     private val outbox = HandlerOutbox()
-    private val lane = pool.lane(outbox, QuicSessionId("lane")).also { pool.enter() }
+    private val lane = pool.lane(outbox, LaneName("lane")).also { pool.enter() }
     private val queued = AtomicInteger()
     private val runs = AtomicIntegerArray(MAX_STEPS)
     private val inside = AtomicInteger()

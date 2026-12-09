@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.sched
 
-import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.channels.Channel
@@ -30,7 +29,7 @@ class LoopHandlersTests {
             1.seconds,
         )
 
-    private fun LoopHandlers.lane(): HandlerLane = lane(QuicSessionId("c"), ::testContained)
+    private fun LoopHandlers.lane(): HandlerLane = lane(LaneName("c"), ::testContained)
 
     private fun HandlerLane.hand(name: String) = dispatch(EmptyCoroutineContext, Runnable { ran.trySend(name) })
 
