@@ -32,6 +32,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TimeSource
@@ -94,6 +95,8 @@ private class Pump(
             val writer = launch(start = CoroutineStart.UNDISPATCHED) { writeLoop() }
             // Not a child: a clock whose sleep ignores cancellation (a virtual one) must not hold the link's end.
             val timers = CoroutineScope(coroutineContext + Job())
+            // How the machine is ended if the lane stops while the link is open: a bug thrown on the lane is End.Threw.
+            var stopped: End = End.WeFinished
             try {
                 session.opened(link.info, wake, clock.now())
                 lane.start(clock.now())
@@ -108,10 +111,13 @@ private class Pump(
                     lane.turn(bits, clock.now())
                 }
                 lane.end
+            } catch (e: Throwable) {
+                if (e !is CancellationException) stopped = End.Threw(e)
+                throw e
             } finally {
                 timers.coroutineContext[Job]!!.cancel()
                 withContext(NonCancellable) {
-                    if (lane.phase == LanePhase.Open) lane.linkEnded(End.WeFinished, clock.now())
+                    if (lane.phase == LanePhase.Open) lane.linkEnded(stopped, clock.now())
                     if (lane.phase == LanePhase.Aborted) link.abort(lane.abortCode)
                     link.close()
                     reader.cancelAndJoin()

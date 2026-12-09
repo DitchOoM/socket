@@ -65,6 +65,9 @@ class FailureToStringTests {
             End.Truncated(FrameKind(2), 10, 4).toString(),
         )
         assertEquals("Failure/End/Broke/Overrun(which=MessageBytes, bound=100)", End.Overrun(Limit.MessageBytes, 100).toString())
+        val bug = IllegalStateException("bug")
+        assertEquals("Failure/End/Broke/Threw(cause=$bug)", End.Threw(bug).toString())
+        assertEquals("HandshakeUnanswered", LossKind.HandshakeUnanswered.toString())
         assertEquals(
             "Failure/End/Broke/Violated/H2Violation/Framing/BadSize(code=CANCEL(0x8), spec=RFC 9113 section 5.4.1, at=FrameKind(2), evidence=Evidence(size=0))",
             Sample().toString(),

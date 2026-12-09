@@ -89,7 +89,7 @@ public class Reconnect private constructor(
 
         /**
          * The generic default: gives up on a [Rejected] dial (an untrusted certificate fails the same way again), a protocol
-         * violation and our own orderly end (a frame cut short is retried: a dropped link does that); otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
+         * violation, our own code having thrown, and our own orderly end (a frame cut short is retried: a dropped link does that); otherwise dials again after 250 ms doubling to 30 s with each end in a row, jittered down to half, deterministically from the time.
          * Each protocol ships its own default over its spec codes.
          */
         public val Exponential: ReconnectDecide = ExponentialBackoff
@@ -131,7 +131,7 @@ private object ExponentialBackoff : ReconnectDecide {
         now: Nanos,
     ): ReconnectDecision =
         when (end) {
-            is Rejected, is End.Violated, End.WeFinished -> ReconnectDecision.GiveUp
+            is Rejected, is End.Violated, is End.Threw, End.WeFinished -> ReconnectDecision.GiveUp
             else -> {
                 val full = minOf(Cap, First shl (attempt - 1).coerceIn(0, MAX_DOUBLINGS))
                 val half = full / 2

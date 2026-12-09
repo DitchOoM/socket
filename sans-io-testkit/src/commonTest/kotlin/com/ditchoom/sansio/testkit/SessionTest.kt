@@ -254,6 +254,8 @@ class SessionTest {
 
         fun cancel() = done.resumeWithException(CancellationException("cancelled"))
 
+        /** The pump threw [bug] on the lane: a machine's or the pump's own, not a network outcome. */
+        fun threw(bug: Throwable) = done.resumeWithException(bug)
     }
 
     class Running(
@@ -679,6 +681,55 @@ class SessionTest {
         assertEquals("SessionState.Closed(${End.WeFinished})", states.seen.last())
     }
 
+    @Test
+    fun aThrowOnTheLaneEndsEveryWaiterWithThrewHoldingItAndIsRethrown() {
+        val session = session()
+        val run = Running(session, transport)
+        val link = transport.dial.open(clock)
+        link.room(0)
+        val held = Send(chats, "held")
+        session.send(held)
+        link.flush()
+        val bug = IllegalStateException("a machine's bug")
+        transport.dial.threw(bug)
+        assertSame(bug, run.result!!.exceptionOrNull(), "the runner gets the throwable")
+        val end = assertIs<End.Threw>(chats.current.ends.single(), "never a clean end")
+        assertSame(bug, end.cause)
+        assertEquals("run;ended $end;", held.log.toString())
+        assertEquals("SessionState.Closed($end)", states.seen.last())
+        assertEquals("ended $end", session.send(Send(chats, "late")), "a later call gets the same end")
+        assertEquals(1, transport.dials.size, "a bug is not redialled")
+    }
+
+    @Test
+    fun aMachineWhoseOnEndAlsoThrowsStillEndsEveryWaiter() {
+        val throwing =
+            object : MachineFactory {
+                override fun machine(
+                    session: Session,
+                    link: LinkAttempt,
+                ): Machine =
+                    object : Machine by Chat(session, link) {
+                        override fun onEnd(
+                            end: Failure,
+                            now: Nanos,
+                        ) = throw IllegalStateException("onEnd's own bug")
+                    }
+
+                override fun verdict(end: Failure): Failure = end
+            }
+        val session = Session(throwing, Limits.Default, everySecond, states)
+        val run = Running(session, transport)
+        transport.dial.open(clock).room(0)
+        val held = Send(chats, "held")
+        assertEquals("Submit.Queued", session.send(held))
+        val bug = IllegalStateException("a machine's bug")
+        transport.dial.threw(bug)
+        assertSame(bug, run.result!!.exceptionOrNull())
+        assertEquals("onEnd's own bug", bug.suppressedExceptions.single().message)
+        assertTrue(held.log.toString().startsWith("ended Failure/End/Broke/Threw"), held.log.toString())
+    }
+
     // ── carriers, capabilities, fallback ────────────────────────────────────────────────────────────────────────────
 
     /** A carrier whose handshake is the peer's "OK\n"; "NO\n" refuses with status 403. */
@@ -930,6 +981,7 @@ class SessionTest {
             "a cut frame is a dropped link: dial again",
         )
         assertEquals(ReconnectDecision.GiveUp, decide.decide(End.WeFinished, 1, Nanos(0)))
+        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.Threw(IllegalStateException("bug")), 1, Nanos(0)), "a bug repeats")
     }
 
     @Test

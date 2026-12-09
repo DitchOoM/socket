@@ -102,6 +102,7 @@ class EndFamilyShapeTest {
             is End.Violated -> "violation, ${code(end.code)}"
             is End.Truncated -> "truncated ${end.receivedBytes}/${end.expectedBytes}"
             is End.Overrun -> "overrun ${end.bound}"
+            is End.Threw -> "threw ${end.cause}"
         }
 
     /** An application's reconnect policy: refresh and redial on an expired token, stop when banned, back off otherwise. */
