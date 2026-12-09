@@ -10,6 +10,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -68,7 +69,17 @@ class SocketTransportTests {
         val handshake = assertIs<Unreachable>(dialEnd(SSLHandshakeFailedException("handshake_failure")))
         assertSame(ConnectionFailureReason.TlsHandshake, handshake.why)
         assertIs<Unavailable>(handshake, "retried as any dial that failed")
-        assertIs<Unreachable>(dialEnd(IllegalStateException("not a socket's")))
+        assertIs<Unreachable>(dialEnd(SocketIOException("an I/O failure while dialing")), "a socket's failure is retried")
+        val bug = IllegalStateException("not a socket's")
+        assertSame(bug, assertIs<End.Threw>(dialEnd(bug), "our own code throwing is never an unreachable peer").cause)
+    }
+
+    @Test
+    fun aLinkThatThrowsASocketFailureIsLostAndOneThatThrowsAnythingElseIsThrew() {
+        assertIs<End.PeerReset>(linkEnd(SocketClosedException.ConnectionReset("reset by peer")))
+        assertEquals(LossKind.Other, assertIs<End.Lost>(linkEnd(SocketIOException("an I/O failure"))).why)
+        val bug = IllegalStateException("a bug below the pump")
+        assertSame(bug, assertIs<End.Threw>(linkEnd(bug), "a bug is never a lost link").cause)
     }
 
     @Test
@@ -474,3 +485,4 @@ internal class BoundedTransport(
         return pumpSession(ByteStreamLink(socket), session, clock, limits, chunkBytes)
     }
 }
+
