@@ -9,7 +9,7 @@ is then 1: a name with no replacement, one that became something else (a type th
 that is now several), and a wildcard import of a package something left. Run ktlintFormat (or the IDE's) after it:
 import order changes.
 """
-import os, re, sys
+import difflib, os, re, sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -102,7 +102,9 @@ def main(root, dry):
             result = "\n".join(out)
             if result != original:
                 before = original.split("\n")
-                changed = sum(a != b for a, b in zip(out, before)) + abs(len(out) - len(before))
+                # A rewrite that joins or splits lines shifts the rest; count only the lines that differ.
+                diff = difflib.SequenceMatcher(None, before, out, autojunk=False).get_opcodes()
+                changed = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in diff if op != "equal")
                 edits += changed
                 print(f"{path}: {changed} lines")
                 if not dry:
