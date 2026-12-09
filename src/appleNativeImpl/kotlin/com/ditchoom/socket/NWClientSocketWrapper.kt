@@ -23,12 +23,14 @@ import kotlin.concurrent.AtomicInt
  */
 @OptIn(ExperimentalForeignApi::class)
 class NWClientSocketWrapper(
-    config: TransportConfig = TransportConfig(),
+    config: TransportConfig = TransportConfig.Default,
 ) : NWSocketWrapper(config),
     ClientToServerSocket {
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
-    internal var handshake: TlsHandshake? = null
+    internal var handshake: Tls = Tls.None
         private set
+
+    override val tls: Tls get() = handshake
 
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
@@ -90,10 +92,10 @@ class NWClientSocketWrapper(
     private fun nwHandshake(
         conn: nw_connection_t,
         tls: TlsConfig,
-    ): TlsHandshake {
+    ): Tls.Negotiated {
         val picked = nw_helper_tls_negotiated_protocol(conn)
         val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked)
-        return TlsHandshake(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)))
+        return Tls.Negotiated(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)))
     }
 
     /**

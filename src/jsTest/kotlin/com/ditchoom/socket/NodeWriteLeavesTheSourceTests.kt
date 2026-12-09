@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CompletableDeferred
 import org.khronos.webgl.Uint8Array
 import kotlin.test.Test
@@ -35,7 +36,15 @@ class NodeWriteLeavesTheSourceTests {
                     }
                 }
             server.listen(port = 0, host = "127.0.0.1") { portReady.complete(server.address()!!.port) }
-            val client = ClientSocket.connect(portReady.await(), config = TransportConfig(connectTimeout = 5.seconds))
+            val client =
+                ClientSocket
+                    .connect(
+                        "localhost",
+                        portReady.await(),
+                        TransportConfig.Default.withConnectTimeout(5.seconds),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             try {
                 val backing = BufferFactory.Default.allocate(SIZE)
                 repeat(SIZE) { backing.writeByte(it.toByte()) }

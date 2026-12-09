@@ -52,7 +52,7 @@ class Http3DockerInteropTests {
         )
 
     // Zero-copy stream I/O reads each buffer's native address ⇒ native-memory factory on K/N.
-    private val connectionOptions = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     @Test
     fun evictingEncoderRoundTripsAgainstAioquic_orSkips() =

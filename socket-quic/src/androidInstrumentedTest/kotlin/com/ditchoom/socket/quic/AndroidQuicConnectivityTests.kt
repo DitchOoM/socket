@@ -64,7 +64,7 @@ class AndroidQuicConnectivityTests {
             val probe =
                 recordedBlocking(
                     Dispatchers.IO,
-                ) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 5.seconds) { } }
+                ) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 5.seconds) { } }
         ) {
             is QuicConnect.Connected -> Unit
             is QuicConnect.NotConnected -> harness.skipUnanswered(AndroidQuicConnectivityTests::class, NotAnswered(probe))
@@ -76,7 +76,8 @@ class AndroidQuicConnectivityTests {
     @Test
     fun connectToLocalServer() =
         recordedBlocking(Dispatchers.IO) {
-            val connect = connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { it.handshake.applicationProtocol }
+            val connect =
+                connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { it.handshake.applicationProtocol }
             assertEquals(ApplicationProtocol("test"), assertIs<QuicConnect.Connected<ApplicationProtocol>>(connect, "$connect").value)
         }
 
@@ -84,7 +85,7 @@ class AndroidQuicConnectivityTests {
     fun echoOverQuic() =
         recordedBlocking(Dispatchers.IO) {
             val connect =
-                connectQuicOnCore(peer(), testQuicOptions, TransportConfig(), 10.seconds) { connection ->
+                connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { connection ->
                     connection
                         .openStream { (send, receive) ->
                             val out = connection.bufferFactory.allocate(5)

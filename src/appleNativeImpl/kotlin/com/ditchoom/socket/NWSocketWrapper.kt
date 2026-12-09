@@ -46,8 +46,9 @@ import kotlin.time.Duration
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
-    internal val config: TransportConfig = TransportConfig(),
+    internal val config: TransportConfig = TransportConfig.Default,
 ) : ClientSocket {
+    override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
         set(value) {
             field = value

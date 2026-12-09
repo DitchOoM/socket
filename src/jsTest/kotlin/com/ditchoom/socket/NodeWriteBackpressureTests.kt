@@ -1,6 +1,7 @@
 package com.ditchoom.socket
 
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.harness.NonDrainingPeer
 import com.ditchoom.socket.harness.WriteOutcome
 import com.ditchoom.socket.harness.writeOutcome
@@ -24,11 +25,11 @@ class NodeWriteBackpressureTests {
     private val suspendObservation = 3.seconds
 
     private fun clientConfig(policy: WritePolicy) =
-        TransportConfig(
-            writePolicy = policy,
-            connectTimeout = 5.seconds,
-            io = IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER),
-        )
+        TransportConfig.Default
+            .withWritePolicy(
+                policy,
+            ).withConnectTimeout(5.seconds)
+            .withIo(IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER))
 
     /** Starts a raw `net` server that never reads its accepted sockets; returns it with its bound port. */
     private suspend fun startPausedPeer(): Pair<Server, Int> {
@@ -49,7 +50,13 @@ class NodeWriteBackpressureTests {
     fun untilClosedWriteToPausedPeerSuspends() =
         runTestNoTimeSkipping {
             val (server, port) = startPausedPeer()
-            val client = ClientSocket.connect(port, config = clientConfig(WritePolicy.UntilClosed))
+            val client =
+                ClientSocket
+                    .connect(
+                        "localhost",
+                        port,
+                        clientConfig(WritePolicy.UntilClosed),
+                    ).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.writeOutcome(deadline = Duration.INFINITE, watchdog = suspendObservation)
                 assertTrue(
@@ -67,7 +74,13 @@ class NodeWriteBackpressureTests {
     fun boundedWriteToPausedPeerTimesOutAndCloses() =
         runTestNoTimeSkipping {
             val (server, port) = startPausedPeer()
-            val client = ClientSocket.connect(port, config = clientConfig(WritePolicy.Bounded(deadline)))
+            val client =
+                ClientSocket
+                    .connect(
+                        "localhost",
+                        port,
+                        clientConfig(WritePolicy.Bounded(deadline)),
+                    ).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.writeOutcome(deadline, watchdog)
                 assertTrue(

@@ -42,7 +42,7 @@ class WebTransportDatagramDemuxTests {
     )
 
     private fun rig(datagrams: FakeDatagrams = FakeDatagrams()): Rig {
-        val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig())
+        val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default)
         return Rig(datagrams, WebTransportDatagramDemux(link, BufferFactory.Default))
     }
 

@@ -52,7 +52,7 @@ class AppleTcpInFlightOwnershipTests {
             val flow = server.bind()
             val accepted = CompletableDeferred<ClientSocket>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
 
@@ -80,7 +80,7 @@ class AppleTcpInFlightOwnershipTests {
             val flow = server.bind()
             val accepted = CompletableDeferred<ClientSocket>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
 
@@ -131,7 +131,7 @@ class AppleTcpInFlightOwnershipTests {
                             }
                         }
                     }
-                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 val size = 16 * 1024 * 1024
                 val buf = BufferFactory.Default.allocate(size)

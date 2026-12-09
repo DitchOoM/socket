@@ -216,7 +216,7 @@ abstract class ServerCertVerifierTestSuite {
                                     QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port),
                                     "127.0.0.1",
                                     silent,
-                                    TransportConfig(),
+                                    TransportConfig.Default,
                                     budget,
                                 )
                             }

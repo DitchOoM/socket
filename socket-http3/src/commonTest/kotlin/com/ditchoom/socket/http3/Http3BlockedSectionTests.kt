@@ -91,7 +91,7 @@ class Http3BlockedSectionTests {
                     delay(liveFor)
                 }
             val scope = FakeQuicConnection(sinks, incoming = peers, bidi = ArrayDeque(listOf(FakeStream(0, response))))
-            block(bootstrapClient(this, scope, TransportConfig()))
+            block(bootstrapClient(this, scope, TransportConfig.Default))
         }
 
     @Test
@@ -136,7 +136,7 @@ class Http3BlockedSectionTests {
                         )
                     val peers = flow<QuicIncomingStream> { delay(2.seconds) }
                     val scope = FakeQuicConnection(sinks, incoming = peers, bidi = ArrayDeque(listOf(FakeStream(0, response))))
-                    val c = bootstrapClient(this, scope, TransportConfig())
+                    val c = bootstrapClient(this, scope, TransportConfig.Default)
                     assertFailsWith<Http3TransportException> { c.request(get) }
                 }
             assertIs<Http3TransportFailure.Gone.ConnectionEnded>(failure.failure)
@@ -166,7 +166,7 @@ class Http3BlockedSectionTests {
             var reached = false
             val request = ScriptedPeer(listOf(blockedHeaders()), PeerEnd.Reset(0x10c))
             coroutineScope {
-                val config = TransportConfig()
+                val config = TransportConfig.Default
                 val control =
                     H3Wire.control(
                         2,

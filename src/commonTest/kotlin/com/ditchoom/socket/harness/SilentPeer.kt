@@ -84,7 +84,7 @@ class SilentPeer private constructor(
          * accept loop. Returns as soon as the listener is bound; use
          * [awaitAccepted] to synchronize on the client's connection.
          */
-        suspend fun start(config: TransportConfig = TransportConfig()): SilentPeer {
+        suspend fun start(config: TransportConfig = TransportConfig.Default): SilentPeer {
             val server = ServerSocket.allocate(config)
             val flow = server.bind()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())

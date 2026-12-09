@@ -9,9 +9,6 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
 
 actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = SelectorServerSocket(config)
 
-internal actual fun ClientToServerSocket.completedTlsHandshake(): TlsHandshake =
-    checkNotNull((this as ByteBufferClientSocket<*>).tlsHandler) { "No TLS handshake on $this" }.settled
-
 internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
     when (this) {
         // Every JVM socket this library makes, the loop-seated ones (SeatClientSocket) included.

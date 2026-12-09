@@ -23,7 +23,7 @@ suspend fun connectQuic(
     host: String,
     port: Int,
     options: QuicOptions,
-    transport: TransportConfig = TransportConfig(),
+    transport: TransportConfig = TransportConfig.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
 ): QuicConnect<QuicConnection> = coreConnect(QuicPeer.Named(host, port), options, transport, timeout)
 
@@ -31,7 +31,7 @@ suspend fun connectQuic(
 suspend fun connectQuic(
     peer: QuicPeer,
     options: QuicOptions,
-    transport: TransportConfig = TransportConfig(),
+    transport: TransportConfig = TransportConfig.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
 ): QuicConnect<QuicConnection> = coreConnect(peer, options, transport, timeout)
 
@@ -44,7 +44,7 @@ suspend fun <R> connectQuic(
     host: String,
     port: Int,
     options: QuicOptions,
-    transport: TransportConfig = TransportConfig(),
+    transport: TransportConfig = TransportConfig.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     block: suspend (QuicConnection) -> R,
 ): QuicConnect<R> = coreConnect(QuicPeer.Named(host, port), options, transport, timeout, block)
@@ -53,7 +53,7 @@ suspend fun <R> connectQuic(
 suspend fun <R> connectQuic(
     peer: QuicPeer,
     options: QuicOptions,
-    transport: TransportConfig = TransportConfig(),
+    transport: TransportConfig = TransportConfig.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
     block: suspend (QuicConnection) -> R,
 ): QuicConnect<R> = coreConnect(peer, options, transport, timeout, block)

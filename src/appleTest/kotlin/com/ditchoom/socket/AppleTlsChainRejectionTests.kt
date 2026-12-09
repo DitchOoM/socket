@@ -4,7 +4,6 @@ import com.ditchoom.socket.nwhelpers.SocketErrorTypeTls
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
@@ -34,16 +33,14 @@ class AppleTlsChainRejectionTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val refused =
-                    assertFailsWith<ServerCertificateRejectedException> {
-                        ClientSocket.connectTls(
-                            server.port,
+                    assertIs<Untrusted>(
+                        dialFailure(
                             "localhost",
-                            TlsConfig.Default,
-                            TransportConfig(connectTimeout = 10.seconds),
-                        ) { }
-                    }
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
+                            server.port,
+                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                        ),
+                    )
+                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.why, "${refused.why}")
                 assertEquals("localhost", chain.serverName)
                 // Network.framework reports an untrusted self-signed root as errSSLBadCert, which names no finer fault.
                 val status = assertIs<PlatformVerifyError.SecTrust>(chain.verdict.platformError, chain.description)

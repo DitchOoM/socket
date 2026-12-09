@@ -154,7 +154,7 @@ class SeatReaderUnreadTest {
 
     @Test
     fun aRawBufferGivenBackTwiceFailsLoudly() {
-        val source = ReadBufferSource(TransportConfig())
+        val source = ReadBufferSource(TransportConfig.Default)
         val buffer = source.takeRaw(1024)
         source.giveBackRaw(buffer)
         assertFailsWith<RawReleaseException> { source.giveBackRaw(buffer) }
@@ -168,7 +168,7 @@ class SeatReaderUnreadTest {
      */
     @Test
     fun rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames() {
-        val source = ReadBufferSource(TransportConfig())
+        val source = ReadBufferSource(TransportConfig.Default)
         val raw =
             object : ChunkSource {
                 override fun take(): PlatformBuffer = source.takeRaw(CHUNK)

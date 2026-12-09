@@ -7,11 +7,11 @@ import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        ClientSocket.connect(n, s) { sock ->
+        ClientSocket.connect(s, n) {
             val b = BufferFactory.Default.allocate(64)
             b.writeInt(n); b.resetForRead()
-            sock.write(b)
-            sock.read()
+            write(b)
+            read()
         }
     }
     return s

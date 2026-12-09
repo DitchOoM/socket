@@ -108,13 +108,14 @@ internal class CompareTarget(
     fun config(alpn: ApplicationProtocol): TransportConfig {
         val base =
             if (tls) {
-                TransportConfig
-                    .tlsDefault()
-                    .copy(nameResolution = resolution(), tls = TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
+                TransportConfig.Default
+                    .withNoDelay()
+                    .withNameResolution(resolution())
+                    .withTls(TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
             } else {
-                TransportConfig(io = IoTuning(tcpNoDelay = true), nameResolution = resolution())
+                TransportConfig.Default.withIo(IoTuning(tcpNoDelay = true)).withNameResolution(resolution())
             }
-        return readBufferSize?.let { base.copy(io = base.io.copy(readBufferSize = it)) } ?: base
+        return readBufferSize?.let { base.withIo(base.io.copy(readBufferSize = it)) } ?: base
     }
 
     companion object {
@@ -169,7 +170,7 @@ internal class OursH3Client(
                                 trustedCaCertificatesPem = listOf(anchorPem),
                                 sessionStore = store,
                             ),
-                            TransportConfig(nameResolution = target.resolution()),
+                            TransportConfig.Default.withNameResolution(target.resolution()),
                             timeout = 24.hours,
                         ) {
                             ready.complete(this)
@@ -212,11 +213,7 @@ internal class OursH1Client(
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
         Http(
-            ClientSocket.transport(
-                target.port,
-                CompareTarget.NAME,
-                target.config(ApplicationProtocol.Http11),
-            ),
+            ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http11)),
             Authority(target.authority),
             BufferFactory.Default,
         )
@@ -313,11 +310,7 @@ internal class OursH2Client(
     private val closed =
         scope.async {
             session.runOn(
-                ClientSocket.transport(
-                    target.port,
-                    CompareTarget.NAME,
-                    target.config(ApplicationProtocol.H2),
-                ),
+                ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.H2)),
             )
         }
 

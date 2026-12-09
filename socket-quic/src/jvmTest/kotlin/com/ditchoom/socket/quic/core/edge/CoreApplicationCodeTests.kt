@@ -107,7 +107,7 @@ class CoreApplicationCodeTests {
                                 listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
                                 "localhost",
                             )
-                        val connected = connectQuicOnCore(peer, options, TransportConfig(), WAIT)
+                        val connected = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)
                         probe.note("after the connect")
                         val client = assertIs<QuicConnect.Connected<QuicConnection>>(connected).value
                         val echoed = CompletableDeferred<Int>()

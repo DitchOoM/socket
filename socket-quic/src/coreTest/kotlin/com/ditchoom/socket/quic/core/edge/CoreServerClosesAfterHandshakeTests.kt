@@ -115,7 +115,7 @@ class CoreServerClosesAfterHandshakeTests {
         connectQuicOnCore(
             QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost"),
             options,
-            TransportConfig(),
+            TransportConfig.Default,
             WAIT,
         )
 

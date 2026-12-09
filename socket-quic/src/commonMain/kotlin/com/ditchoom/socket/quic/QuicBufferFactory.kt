@@ -30,7 +30,7 @@ import com.ditchoom.socket.TransportConfig
  * ```kotlin
  * val pool = BufferPool(ThreadingMode.MultiThreaded, maxPoolSize = 512, defaultBufferSize = 4096)
  * val factory = pool.counting() // metrics: factory.allocationCount
- * connectQuic(host, port, quicOptions, TransportConfig(bufferFactory = factory)) { connection -> … }
+ * connectQuic(host, port, quicOptions, TransportConfig.Default.withBufferFactory(factory)) { connection -> … }
  * ```
  *
  * Allocate your own send buffers and datagrams from [QuicConnection.bufferFactory] (which is this, unless

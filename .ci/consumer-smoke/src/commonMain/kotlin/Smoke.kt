@@ -39,7 +39,7 @@ object Smoke {
             host,
             port,
             apiSurface(),
-            TransportConfig(bufferFactory = BufferFactory.deterministic()),
+            TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()),
             timeout = 5.seconds,
         ) {
             val r = request(Http3Request(method = "GET", authority = host, path = "/"))

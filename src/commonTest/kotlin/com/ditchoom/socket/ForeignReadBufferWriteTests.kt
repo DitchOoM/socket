@@ -52,7 +52,7 @@ class ForeignReadBufferWriteTests {
                         received.complete(got)
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
 
             // The window [7, 47) of 64 bytes; every byte outside it is a sentinel that must never reach the wire.

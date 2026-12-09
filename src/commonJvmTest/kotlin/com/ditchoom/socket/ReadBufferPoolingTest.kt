@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -72,7 +73,10 @@ class ReadBufferPoolingTest {
         var totalReads = 0
 
         runBlocking {
-            val socket = ClientSocket.connect(port, "127.0.0.1", TransportConfig(bufferFactory = counting))
+            val socket =
+                ClientSocket.connect("127.0.0.1", port, TransportConfig.Default.withBufferFactory(counting)).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 repeat(300) {
                     payload.resetForRead()
@@ -157,11 +161,11 @@ class ReadBufferPoolingTest {
 
         runBlocking {
             val config =
-                TransportConfig(
-                    bufferFactory = recorder,
-                    io = IoTuning(receiveBuffer = soRcvBuf, readBufferSize = overrideSize),
-                )
-            val socket = ClientSocket.connect(port, "127.0.0.1", config)
+                TransportConfig.Default
+                    .withBufferFactory(
+                        recorder,
+                    ).withIo(IoTuning(receiveBuffer = soRcvBuf, readBufferSize = overrideSize))
+            val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
             try {
                 repeat(5) {
                     payload.resetForRead()

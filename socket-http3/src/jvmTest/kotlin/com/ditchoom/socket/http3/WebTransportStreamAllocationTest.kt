@@ -137,7 +137,7 @@ class WebTransportStreamAllocationTest {
                     }
                 try {
                     connectQuic("127.0.0.1", listener.port, options) { connection ->
-                        val link = QuicLink(connection, TransportConfig())
+                        val link = QuicLink(connection, TransportConfig.Default)
                         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                         val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
                         block(core, connection)

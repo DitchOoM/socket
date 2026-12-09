@@ -86,10 +86,10 @@ class CoreCandidateRaceTests {
                         Resolution.Resolved(listOf(v4(BLACKHOLE), v4(LOOPBACK)))
                     }
                 val config =
-                    TransportConfig(
-                        nameResolution = NameResolution.Via(resolver),
-                        connectPacing = ConnectPacing.Staggered.RECOMMENDED,
-                    )
+                    TransportConfig.Default
+                        .withNameResolution(
+                            NameResolution.Via(resolver),
+                        ).withConnectPacing(ConnectPacing.Staggered.RECOMMENDED)
                 val started = TimeSource.Monotonic.markNow()
                 val connected =
                     assertIs<QuicConnect.Connected<QuicConnection>>(
@@ -125,7 +125,7 @@ class CoreCandidateRaceTests {
                     )
                 val connected =
                     assertIs<QuicConnect.Connected<QuicConnection>>(
-                        connectQuicOnCore(peer, options, TransportConfig(), 30.seconds),
+                        connectQuicOnCore(peer, options, TransportConfig.Default, 30.seconds),
                     )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
@@ -163,7 +163,7 @@ class CoreCandidateRaceTests {
                             connectQuicOnCore(
                                 QuicPeer.Candidates(candidates, "localhost"),
                                 options,
-                                TransportConfig(connectPacing = ConnectPacing.Simultaneous),
+                                TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous),
                                 30.seconds,
                             ),
                         )
@@ -214,7 +214,7 @@ class CoreCandidateRaceTests {
                         "localhost",
                     )
                 val connected =
-                    assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, resuming, TransportConfig(), 30.seconds))
+                    assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, resuming, TransportConfig.Default, 30.seconds))
                 assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertEquals(
                     2,

@@ -81,7 +81,7 @@ suspend fun <R> withHttp3Connection(
     hostname: String,
     port: Int = 443,
     quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
-    connectionOptions: TransportConfig = TransportConfig(),
+    connectionOptions: TransportConfig = TransportConfig.Default,
     timeout: Duration = 15.seconds,
     maxPushId: Long = -1,
     block: suspend Http3Connection.() -> R,
@@ -100,7 +100,7 @@ suspend fun <R> withHttp3Connection(
  *   connection's streams.
  */
 suspend fun <R> QuicConnection.withHttp3(
-    connectionOptions: TransportConfig = TransportConfig(),
+    connectionOptions: TransportConfig = TransportConfig.Default,
     maxPushId: Long = -1,
     block: suspend Http3Connection.() -> R,
 ): R = runHttp3Client(QuicLink(this, connectionOptions), connectionOptions, maxPushId, block)

@@ -310,7 +310,7 @@ class NettyInteropTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
-                session.runOn(ClientSocket.transport(port, "127.0.0.1", TransportConfig()))
+                session.runOn(ClientSocket.transport("127.0.0.1", port, TransportConfig.Default))
             }
 
         fun exchange(

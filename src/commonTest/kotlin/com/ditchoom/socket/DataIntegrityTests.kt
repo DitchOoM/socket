@@ -46,7 +46,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
@@ -123,7 +123,7 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = ClientSocket.allocate(TransportConfig(connectTimeout = 10.seconds))
+        val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(10.seconds))
         client.open(server.port(), hostname = "127.0.0.1")
         accepts.client(client)
 
@@ -183,7 +183,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Send to server
@@ -242,7 +242,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
@@ -305,7 +305,7 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+        val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
         client.open(server.port(), hostname = "127.0.0.1")
         clientConnected.lockWithTimeout()
 
@@ -377,7 +377,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 

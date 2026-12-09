@@ -443,6 +443,11 @@ kotlin {
     // Ensure consistent JDK version across all developer machines and CI
     jvmToolchain(25)
 
+    // connect and bind answer an Outcome a caller must read (Connect.kt, Bind.kt are @MustUseReturnValues).
+    compilerOptions {
+        freeCompilerArgs.add("-Xreturn-value-checker=check")
+    }
+
     androidTarget {
         publishLibraryVariants("release")
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
@@ -450,7 +455,7 @@ kotlin {
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
         // The network monitors (JDK 21 FFM, Linux netlink, Apple NWPathMonitor) live in com.ditchoom:network-monitor.
-        // :socket keeps none and does not depend on it; `withNetworkMonitor()` in socket-network is how a transport hears it.
+        // :socket keeps none and does not depend on it; socket-network's `TransportConfig.withNetworkMonitor()` is how a session hears it.
     }
     js {
         browser {

@@ -24,7 +24,7 @@ class WebTransportDatagramSendTests {
     private val datagrams = FakeDatagrams()
     private val demux =
         WebTransportDatagramDemux(
-            QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig()),
+            QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default),
             BufferFactory.Default,
         )
 
@@ -110,7 +110,7 @@ class WebTransportDatagramSendTests {
 
             val refused = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
             val refusedSend = demux.registerQueued(refused)
-            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), BufferFactory.Default, TransportConfig()))
+            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), BufferFactory.Default, TransportConfig.Default))
             assertSame(WebTransportGone.SessionNotEstablished, refusedSend.send(payload(1)))
             assertEquals(emptyList(), datagrams.sent)
         }

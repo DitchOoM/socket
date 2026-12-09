@@ -6,8 +6,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.ClientToServerSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
@@ -33,7 +33,7 @@ class AndroidTcpLoopback(
     val received = AtomicLong()
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val server: ServerSocket
-    val clients: List<ClientToServerSocket>
+    val clients: List<ClientSocket>
 
     init {
         server = ServerSocket.allocate()
@@ -43,7 +43,7 @@ class AndroidTcpLoopback(
                 serverScope.launch { accepted.collect { peer -> launch { serve(peer) } } }
                 server.port()
             }
-        this.clients = runBlocking { List(clients) { ClientSocket.connect(port, "127.0.0.1") } }
+        this.clients = runBlocking { List(clients) { ClientSocket.connect("127.0.0.1", port).orReturn { error("no connection: $it") } } }
     }
 
     private suspend fun serve(peer: ClientSocket) {

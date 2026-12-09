@@ -29,7 +29,7 @@ class Http3ClientProtocolRulesTests {
     ): Long? {
         var code: Long? = null
         coroutineScope {
-            val config = TransportConfig()
+            val config = TransportConfig.Default
             val control =
                 peerStream(
                     2,

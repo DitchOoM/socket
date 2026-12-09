@@ -3,12 +3,12 @@ package com.ditchoom.socket.bench
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.connectTls
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -80,16 +80,20 @@ private suspend fun download(
     chunk: Int?,
 ): Pair<Long, Long> {
     val io = chunk?.let { IoTuning(tcpNoDelay = true, readBufferSize = it) } ?: IoTuning(tcpNoDelay = true)
-    val config = TransportConfig(io = io)
+    val config = TransportConfig.Default.withIo(io)
     return if (engine == "plain") {
-        val socket = ClientSocket.connect(port, host, config)
+        val socket = ClientSocket.connect(host, port, config).orReturn { error("no connection: $it") }
         try {
             fetch(socket, path, total)
         } finally {
             socket.close()
         }
     } else {
-        ClientSocket.connectTls(port, host, TlsConfig.Insecure, config) { socket -> fetch(socket, path, total) }
+        ClientSocket
+            .connect(host, port, config.withTls(TlsConfig.Insecure)) {
+                val socket = this
+                fetch(socket, path, total)
+            }.orReturn { error("no connection: $it") }
     }
 }
 

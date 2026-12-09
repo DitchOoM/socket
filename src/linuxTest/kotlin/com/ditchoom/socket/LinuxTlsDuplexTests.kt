@@ -14,6 +14,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.orReturn
 
 /** A TLS connection read and written at once: OpenSSL's connection is one state, which two threads must not share at once. */
 class LinuxTlsDuplexTests {
@@ -22,12 +23,7 @@ class LinuxTlsDuplexTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                ClientSocket.connectTls(
-                    server.port,
-                    "127.0.0.1",
-                    TlsConfig.Insecure,
-                    TransportConfig(connectTimeout = 10.seconds),
-                ) { socket ->
+                ClientSocket.connect("127.0.0.1", server.port, (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure)) { val socket = this
                     coroutineScope {
                         val echoed =
                             async(Dispatchers.Default) {
@@ -50,7 +46,7 @@ class LinuxTlsDuplexTests {
                         }
                         assertEquals(MESSAGES * SIZE, echoed.await())
                     }
-                }
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }
@@ -62,14 +58,9 @@ class LinuxTlsDuplexTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                ClientSocket.connectTls(
-                    server.port,
-                    "127.0.0.1",
-                    TlsConfig.Insecure,
-                    TransportConfig(connectTimeout = 10.seconds),
-                ) { socket ->
+                ClientSocket.connect("127.0.0.1", server.port, (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure)) { val socket = this
                     assertFailsWith<SocketTimeoutException> { socket.read(300.milliseconds) }
-                }
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }

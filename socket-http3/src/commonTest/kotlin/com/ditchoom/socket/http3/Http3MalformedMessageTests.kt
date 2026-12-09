@@ -463,9 +463,9 @@ class Http3MalformedMessageTests {
         val peer = ScriptedPeer(pieces, row.ending)
         var outcome: Outcome = Outcome.NotReached
         val quic = FakeQuicConnection(uniSinks(*clientUniIds), incoming = emptyList(), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
-        val link = QuicLink(quic, TransportConfig())
+        val link = QuicLink(quic, TransportConfig.Default)
         coroutineScope {
-            val connection = Http3Connection.bootstrap(this, link, TransportConfig(), -1)
+            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default, -1)
             outcome =
                 try {
                     val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
@@ -583,7 +583,7 @@ class Http3MalformedMessageTests {
                             }
                         },
                 )
-            val config = TransportConfig()
+            val config = TransportConfig.Default
             link = QuicLink(connection, config)
             Http3ServerConnection(this, link, config, 0, onRequest = {
                 outcome =

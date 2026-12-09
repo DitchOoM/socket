@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import android.os.Looper
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -107,7 +108,14 @@ class MainThreadCancelledReadTests {
             for ((verb, read) in verbs) {
                 val server = startAlpnTlsServer(ServerAlpn.Absent)
                 val client =
-                    ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Insecure, TransportConfig(connectTimeout = 10.seconds))
+                    ClientSocket
+                        .connect(
+                            "127.0.0.1",
+                            server.port,
+                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                        ).orReturn {
+                            error("no connection: $it")
+                        }
                 try {
                     cancelledAsBytesArrive(client) { client.send(bytesOf("first")).fold({ }, { error("$it") }) }
                     client.send(bytesOf("second")).fold({ }, { error("$it") })
@@ -126,7 +134,14 @@ class MainThreadCancelledReadTests {
         runBlocking {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             val client =
-                ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Insecure, TransportConfig(connectTimeout = 10.seconds))
+                ClientSocket
+                    .connect(
+                        "127.0.0.1",
+                        server.port,
+                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             cancelledAsBytesArrive(client) { client.send(bytesOf("first")).fold({ }, { error("$it") }) }
             client.close()
             assertEquals<Any>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))

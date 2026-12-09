@@ -36,7 +36,7 @@ class SeatDeadlineAllocationTest {
         deadline: Duration,
     ): Long {
         ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
-            val client = SeatClientToServerSocket(TransportConfig())
+            val client = SeatClientToServerSocket(TransportConfig.Default)
             val me = Thread.currentThread().threadId()
             val out = ByteArray(1)
             val sink = ByteArray(1)

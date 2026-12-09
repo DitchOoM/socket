@@ -26,7 +26,7 @@ class LinuxExceptionSubtypeTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -52,7 +52,7 @@ class LinuxExceptionSubtypeTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -87,7 +87,7 @@ class LinuxExceptionSubtypeTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             clientConnected.lockWithTimeout()
             kotlinx.coroutines.delay(200)
@@ -123,7 +123,7 @@ class LinuxExceptionSubtypeTests {
         runTestNoTimeSkipping {
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                     socket.open(
                         port = 80,
                         hostname = "nonexistent.linux.test.invalid",

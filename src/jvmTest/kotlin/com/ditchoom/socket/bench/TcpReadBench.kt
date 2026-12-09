@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
@@ -62,7 +63,7 @@ private suspend fun bulk(
     mib: Int,
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val server = ServerSocket.allocate(TransportConfig())
+    val server = ServerSocket.allocate(TransportConfig.Default)
     val accepted = server.bind(0, host)
     val chunk = BufferFactory.Default.allocate(1 shl 20)
     repeat(1 shl 20) { chunk.writeByte(7) }
@@ -78,7 +79,7 @@ private suspend fun bulk(
             peer.close()
         }
     }
-    val client = ClientSocket.connect(server.port(), host, TransportConfig())
+    val client = ClientSocket.connect(host, server.port(), TransportConfig.Default).orReturn { error("no connection: $it") }
     val total = mib.toLong() shl 20
     var got = 0L
     var reads = 0L
@@ -116,7 +117,7 @@ private suspend fun rtt(
     trips: Int,
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val config = TransportConfig.LOW_LATENCY
+    val config = TransportConfig.Default.withNoDelay()
     val server = ServerSocket.allocate(config)
     val accepted = server.bind(0, host)
     serverScope.launch {
@@ -137,7 +138,7 @@ private suspend fun rtt(
             peer.close()
         }
     }
-    val client = ClientSocket.connect(server.port(), host, config)
+    val client = ClientSocket.connect(host, server.port(), config).orReturn { error("no connection: $it") }
     val request = BufferFactory.Default.allocate(SIZE)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }
     val lat = LongArray(trips)

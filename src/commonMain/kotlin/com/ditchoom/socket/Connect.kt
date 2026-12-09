@@ -1,0 +1,70 @@
+@file:MustUseReturnValues
+
+package com.ditchoom.socket
+
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+/**
+ * Connects to [host]:[port] with [config] (TLS when [TransportConfig.withTls] set it) and answers the socket, which is the
+ * caller's to [close][ClientSocket.close]; or why there is none: [Unreachable] (refused, no route, no such name, no answer
+ * within [TransportConfig.connectTimeout], a handshake that failed), [Untrusted] (the certificate), or [NoCommonProtocol]
+ * (the server took none of the offered ALPN protocols). Only a cancellation raises.
+ *
+ * ```
+ * val socket = ClientSocket.connect("example.com", 7000).orReturn { return it }
+ * ```
+ */
+suspend fun ClientSocket.Companion.connect(
+    host: String,
+    port: Int,
+    config: TransportConfig = TransportConfig.Default,
+): Outcome<ClientSocket> {
+    val socket = ClientSocket.allocate(config)
+    try {
+        socket.open(port, host)
+    } catch (e: Throwable) {
+        withContext(NonCancellable) { socket.close() }
+        // A connect timeout inside open ends as a cancellation of its own; only the caller's cancellation leaves as one.
+        if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+        return Outcome.failed(
+            when (e) {
+                is CancellationException -> Unreachable(ConnectionFailureReason.Timeout)
+                is NoApplicationProtocolException -> NoCommonProtocol(e.offered)
+                else -> dialEnd(e)
+            },
+        )
+    }
+    return Outcome.ok(socket)
+}
+
+/**
+ * [connect], then [block] with the socket as its receiver; the socket closes when [block] returns, throws or is
+ * cancelled. Answers [block]'s value, or why there was no connection: the failure is only ever the dial's, so a block
+ * that returns an `End` answers `Outcome<End>`. What [block] throws reaches the caller as it is.
+ *
+ * ```
+ * val end = ClientSocket.connect("example.com", 7000) {
+ *     send("HELLO\n", LineCodec).orReturn { return@connect it }
+ *     readEach { bytes -> file.write(bytes) }
+ * }.orReturn { why -> return log("no connection: $why") }
+ * ```
+ */
+suspend fun <R> ClientSocket.Companion.connect(
+    host: String,
+    port: Int,
+    config: TransportConfig = TransportConfig.Default,
+    block: @ConnectionDsl suspend ClientSocket.() -> R,
+): Outcome<R> {
+    val socket = connect(host, port, config).orReturn { return Outcome.failed(it) }
+    return try {
+        Outcome.ok(socket.block())
+    } finally {
+        withContext(NonCancellable) { socket.close() }
+    }
+}

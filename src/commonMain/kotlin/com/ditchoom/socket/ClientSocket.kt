@@ -25,32 +25,10 @@ interface ClientSocket :
         @Suppress("DEPRECATION")
         read(readPolicy.toDeadline())
 
+    /** The TLS this connection carries: [Tls.Negotiated] once a handshake completed, else [Tls.None]. */
+    val tls: Tls
+
     companion object
-}
-
-suspend fun ClientSocket.Companion.connect(
-    port: Int,
-    hostname: String? = null,
-    config: TransportConfig = TransportConfig(),
-): ClientToServerSocket {
-    val socket = ClientSocket.allocate(config)
-    socket.open(port, hostname)
-    return socket
-}
-
-suspend fun <T> ClientSocket.Companion.connect(
-    port: Int,
-    hostname: String? = null,
-    config: TransportConfig = TransportConfig(),
-    lambda: suspend (ClientSocket) -> T,
-): T {
-    val socket = ClientSocket.allocate(config)
-    return try {
-        socket.open(port, hostname)
-        lambda(socket)
-    } finally {
-        socket.close()
-    }
 }
 
 /**
@@ -60,4 +38,4 @@ suspend fun <T> ClientSocket.Companion.connect(
  * immutable vals rather than reassigned at [ClientToServerSocket.open]. Config is injected once, here;
  * [ClientToServerSocket.open] does not take it.
  */
-expect fun ClientSocket.Companion.allocate(config: TransportConfig = TransportConfig()): ClientToServerSocket
+expect fun ClientSocket.Companion.allocate(config: TransportConfig = TransportConfig.Default): ClientToServerSocket

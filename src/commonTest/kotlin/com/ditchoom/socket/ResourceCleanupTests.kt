@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -59,11 +60,13 @@ class ResourceCleanupTests {
 
             var socketRef: ClientSocket? = null
 
-            ClientSocket.connect(server.port(), hostname = "127.0.0.1", config = TransportConfig(connectTimeout = 5.seconds)) { socket ->
-                socketRef = socket
-                assertTrue(socket.isOpen, "Socket should be open inside use block")
-                socket.readString(deadline = 1.seconds)
-            }
+            ClientSocket
+                .connect("127.0.0.1", server.port(), TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socketRef = socket
+                    assertTrue(socket.isOpen, "Socket should be open inside use block")
+                    socket.readString(deadline = 1.seconds)
+                }.orReturn { error("no connection: $it") }
 
             // After the block, socket should be closed
             assertFalse(socketRef?.isOpen ?: true, "Socket should be closed after use block")
@@ -102,14 +105,12 @@ class ResourceCleanupTests {
             var socketWasOpen = false
 
             try {
-                ClientSocket.connect(
-                    server.port(),
-                    hostname = "127.0.0.1",
-                    config = TransportConfig(connectTimeout = 5.seconds),
-                ) { socket ->
-                    socketWasOpen = socket.isOpen
-                    throw RuntimeException("Test exception")
-                }
+                ClientSocket
+                    .connect("127.0.0.1", server.port(), TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                        val socket = this
+                        socketWasOpen = socket.isOpen
+                        throw RuntimeException("Test exception")
+                    }.orReturn { error("no connection: $it") }
                 fail("Should have thrown")
             } catch (e: RuntimeException) {
                 // Expected
@@ -167,7 +168,7 @@ class ResourceCleanupTests {
 
             // Repeatedly open and close connections
             repeat(10) { i ->
-                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(server.port(), hostname = "127.0.0.1")
                 assertTrue(client.isOpen, "Client $i should be open")
 
@@ -207,7 +208,7 @@ class ResourceCleanupTests {
             val clientReading = CompletableDeferred<ClientSocket>()
             val clientJob =
                 launch(Dispatchers.Default) {
-                    val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                    val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                     client.open(server.port(), hostname = "127.0.0.1")
                     serverAccepted.await()
                     clientReading.complete(client)
@@ -260,9 +261,11 @@ class ResourceCleanupTests {
 
             // Connect once
             // Not a timing test: a 1 s read deadline failed once locally on a loaded host.
-            ClientSocket.connect(server.port(), hostname = "127.0.0.1", config = TransportConfig(connectTimeout = 5.seconds)) { socket ->
-                socket.readString(deadline = 10.seconds)
-            }
+            ClientSocket
+                .connect("127.0.0.1", server.port(), TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socket.readString(deadline = 10.seconds)
+                }.orReturn { error("no connection: $it") }
 
             firstClientHandled.awaitOrFail("the server to finish with its one client, after which it cancels its own collect")
 
@@ -289,7 +292,7 @@ class ResourceCleanupTests {
                 }
 
             repeat(3) {
-                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(server.port(), hostname = "127.0.0.1")
 
                 try {
@@ -325,7 +328,7 @@ class ResourceCleanupTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             assertTrue(client.isOpen, "Socket should be open")
 
@@ -378,7 +381,7 @@ class ResourceCleanupTests {
                 }
 
             // First client - connect and immediately close (server will get error)
-            val client1 = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client1 = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client1.open(server.port(), hostname = "127.0.0.1")
             client1.close()
 
@@ -390,7 +393,7 @@ class ResourceCleanupTests {
 
             // Second client - send proper data. Opened only now, so the server reaching it at all
             // proves it kept accepting after the first client's error.
-            val client2 = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client2 = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client2.open(server.port(), hostname = "127.0.0.1")
             client2.writeString("hello")
             client2.close()
@@ -402,7 +405,7 @@ class ResourceCleanupTests {
             )
 
             // Third client - should also work
-            val client3 = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client3 = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client3.open(server.port(), hostname = "127.0.0.1")
             client3.writeString("world")
             client3.close()

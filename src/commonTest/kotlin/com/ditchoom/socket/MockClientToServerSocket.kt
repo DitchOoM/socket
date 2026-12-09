@@ -23,9 +23,11 @@ import kotlin.time.Duration
  */
 @OptIn(InternalSocketApi::class)
 class MockClientToServerSocket(
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig = TransportConfig.Default,
 ) : ClientToServerSocket {
     private var open = false
+
+    override val tls: Tls get() = Tls.None
     private val readQueue = Channel<Result<ReadBuffer>>(Channel.UNLIMITED)
     val writtenBuffers = mutableListOf<ReadBuffer>()
     var openCalled = false

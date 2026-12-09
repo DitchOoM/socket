@@ -124,7 +124,7 @@ class CorePinnedRadioLifeTests {
                     connectOnTheCore(
                         peer,
                         pinnedWifi,
-                        TransportConfig(),
+                        TransportConfig.Default,
                         ConnectDeadline.after(RIG_WAIT),
                         BufferFactory.network(),
                         radios.source,

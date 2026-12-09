@@ -3,6 +3,7 @@ package com.ditchoom.socket.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
@@ -77,11 +78,14 @@ internal object Toxiproxy {
      */
     suspend fun isToxiproxyAvailable(): Boolean =
         try {
-            ClientSocket.connect(
-                port = HarnessConfig.toxiproxyApiPort,
-                hostname = harnessHost(),
-                config = TransportConfig(connectTimeout = 500.milliseconds),
-            ) { /* immediate close — we just needed to know the API is alive */ }
+            ClientSocket
+                .connect(
+                    harnessHost(),
+                    HarnessConfig.toxiproxyApiPort,
+                    TransportConfig.Default.withConnectTimeout(500.milliseconds),
+                ) {
+                    // immediate close — we just needed to know the API is alive
+                }.orReturn { error("no connection: $it") }
             true
         } catch (_: Throwable) {
             false
@@ -273,30 +277,28 @@ internal object Toxiproxy {
                 if (requestBody != null) append(requestBody)
             }
         return try {
-            ClientSocket.connect(
-                port = HarnessConfig.toxiproxyApiPort,
-                hostname = host,
-                config = TransportConfig(connectTimeout = 5.seconds),
-            ) { socket ->
-                socket.writeString(request, Charset.UTF8, 5.seconds)
-                // Drain the response until the peer closes. `Connection: close`
-                // on the request guarantees toxiproxy FINs the socket after the
-                // body — so `read()` returns SocketClosedException.EndOfStream
-                // (or platform equivalent) which we treat as "done draining".
-                val full = StringBuilder()
-                try {
-                    while (true) {
-                        val chunk = socket.readBuffer(5.seconds)
-                        val remaining = chunk.remaining()
-                        repeat(remaining) {
-                            full.append(chunk.readByte().toInt().toChar())
+            ClientSocket
+                .connect(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socket.writeString(request, Charset.UTF8, 5.seconds)
+                    // Drain the response until the peer closes. `Connection: close`
+                    // on the request guarantees toxiproxy FINs the socket after the
+                    // body — so `read()` returns SocketClosedException.EndOfStream
+                    // (or platform equivalent) which we treat as "done draining".
+                    val full = StringBuilder()
+                    try {
+                        while (true) {
+                            val chunk = socket.readBuffer(5.seconds)
+                            val remaining = chunk.remaining()
+                            repeat(remaining) {
+                                full.append(chunk.readByte().toInt().toChar())
+                            }
                         }
+                    } catch (_: SocketClosedException) {
+                        // peer FIN — full response received
                     }
-                } catch (_: SocketClosedException) {
-                    // peer FIN — full response received
-                }
-                parseHttpResponse(full.toString(), method, path)
-            }
+                    parseHttpResponse(full.toString(), method, path)
+                }.orReturn { error("no connection: $it") }
         } catch (e: IllegalStateException) {
             throw e
         } catch (e: Throwable) {

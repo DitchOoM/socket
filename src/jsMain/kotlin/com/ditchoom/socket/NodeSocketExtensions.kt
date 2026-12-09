@@ -41,7 +41,7 @@ internal suspend fun connect(
 
             val socket =
                 if (tls) {
-                    Tls.connect(tcpOptions) {
+                    NodeTlsModule.connect(tcpOptions) {
                         if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                         if (!cont.isCompleted) {
                             cont.resume(Unit)

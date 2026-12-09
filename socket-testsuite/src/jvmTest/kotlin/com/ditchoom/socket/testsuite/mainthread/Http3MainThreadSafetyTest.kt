@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 class Http3MainThreadSafetyTest {
     private val options =
         QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
-    private val transport = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     @Test
     fun serverAndRequest() =

@@ -14,6 +14,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
@@ -86,7 +87,7 @@ class MainActivity : Activity() {
             val tcpServer = ServerSocket.allocate()
             val accepted = tcpServer.bind(0, "127.0.0.1")
             val tcpEcho = launch { accepted.collect { peer -> launch { echo(peer) } } }
-            val client = ClientSocket.connect(tcpServer.port(), "127.0.0.1")
+            val client = ClientSocket.connect("127.0.0.1", tcpServer.port()).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)

@@ -507,7 +507,7 @@ object IosHandoffProbe {
                 try {
                     // `timeout` bounds the handshake only: the connection's block runs for as long as the walk does.
                     val connected =
-                        connectQuic(target.host, target.port, options, TransportConfig(), IDLE_TIMEOUT) { connection ->
+                        connectQuic(target.host, target.port, options, TransportConfig.Default, IDLE_TIMEOUT) { connection ->
                             emit(
                                 "CONNECTED session=${connection.identity.session} wire=${connection.identity.wire} " +
                                     "alpn=${connection.handshake.applicationProtocol}",

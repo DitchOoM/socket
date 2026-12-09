@@ -6,6 +6,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.orReturn
 
 /**
  * A chain the system's trust store does not reach is refused with the reason, the trust store and the chain, not a bare
@@ -20,8 +21,8 @@ class LinuxTlsChainRejectionTests {
             try {
                 val refused =
                     assertFailsWith<ServerCertificateRejectedException> {
-                        val config = TransportConfig(connectTimeout = 10.seconds)
-                        ClientSocket.connectTls(server.port, "127.0.0.1", TlsConfig.Default, config) { }
+                        val config = TransportConfig.Default.withConnectTimeout(10.seconds)
+                        openOrThrow("127.0.0.1", server.port, config.withTls(TlsConfig.Default)).close()
                     }
                 val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)

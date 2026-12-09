@@ -21,7 +21,7 @@ class WebTransportStreamSignalTests {
     fun wtStreamAsAFrameTypeIsRefusedOnItsTypeAloneBeforeALengthArrives() =
         recordedTest {
             // The 2-byte 0x41 and nothing after it: a reader that wanted a length would wait out its deadline instead.
-            val stream = H3Stream.incoming(peerStream(0, StalledStream(listOf(0x40, 0x41))), BufferFactory.Default, TransportConfig())
+            val stream = H3Stream.incoming(peerStream(0, StalledStream(listOf(0x40, 0x41))), BufferFactory.Default, TransportConfig.Default)
             val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame(5.seconds) }
 
             assertEquals(Http3Violation.WebTransportStreamSignalOutOfPlace, refused.violation)
@@ -36,7 +36,7 @@ class WebTransportStreamSignalTests {
                 H3Stream.incoming(
                     peerStream(0, StalledStream(listOf(0x80, 0x00, 0x00, 0x41))),
                     BufferFactory.Default,
-                    TransportConfig(),
+                    TransportConfig.Default,
                 )
             val refused = assertFailsWith<Http3StreamException> { Http3StreamReader(stream).nextFrame(5.seconds) }
 

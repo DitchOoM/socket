@@ -42,7 +42,7 @@ suspend fun <R> withHttp3Server(
     tlsConfig: QuicTlsConfig,
     host: String = ANY_ADDRESS,
     quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
-    connectionOptions: TransportConfig = TransportConfig(),
+    connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     onRequest: suspend Http3ServerExchange.() -> Unit,
@@ -62,7 +62,7 @@ suspend fun <R> withHttp3Server(
     certificate: PeerCertificate,
     host: String = ANY_ADDRESS,
     quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
-    connectionOptions: TransportConfig = TransportConfig(),
+    connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     onRequest: suspend Http3ServerExchange.() -> Unit,
@@ -127,7 +127,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
  *   connection's streams.
  */
 suspend fun QuicConnection.serveHttp3(
-    connectionOptions: TransportConfig = TransportConfig(),
+    connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     onRequest: suspend Http3ServerExchange.() -> Unit,

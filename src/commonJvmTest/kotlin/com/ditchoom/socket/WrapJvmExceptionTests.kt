@@ -233,7 +233,7 @@ class WrapJvmExceptionTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             clientConnected.lockWithTimeout()
 

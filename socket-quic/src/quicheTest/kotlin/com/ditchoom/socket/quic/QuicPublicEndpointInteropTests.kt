@@ -51,7 +51,7 @@ class QuicPublicEndpointInteropTests {
             // handshake of one that does not with PROTOCOL_VIOLATION, blaming the CRYPTO frame.
             incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(0u), unidirectional = H3_UNIDIRECTIONAL),
         )
-    private val connOptions = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val connOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     @Test
     fun offersTheUnidirectionalStreamsAnHttp3ServerMustBeAllowed() =

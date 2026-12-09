@@ -12,6 +12,7 @@ import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.JvmTlsHandler
 import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
+import com.ditchoom.socket.Tls
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.WriteShutdown
@@ -28,10 +29,12 @@ import kotlin.time.Duration
 @OptIn(InternalSocketApi::class)
 abstract class ByteBufferClientSocket<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
-    protected val config: TransportConfig = TransportConfig(),
+    protected val config: TransportConfig = TransportConfig.Default,
 ) : ClientSocket {
     protected lateinit var socket: T
     internal var tlsHandler: JvmTlsHandler? = null
+
+    override val tls: Tls get() = tlsHandler?.settled ?: Tls.None
 
     /**
      * The single per-connection source of receive buffers — a pool over [config]'s buffer factory, so

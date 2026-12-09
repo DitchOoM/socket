@@ -33,7 +33,7 @@ class SeatTlsRawReadTests {
                             Thread.sleep(30_000)
                         }
                     }
-                val client = SeatClientToServerSocket(TransportConfig())
+                val client = SeatClientToServerSocket(TransportConfig.Default)
                 try {
                     client.open(server.localPort, InetAddress.getLoopbackAddress().hostAddress)
                     val record = BufferFactory.Default.allocate(RECORD).unwrapFully() as BaseJvmBuffer

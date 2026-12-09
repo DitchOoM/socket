@@ -16,7 +16,7 @@ class NodeCancelledReadTests {
             val port = CompletableDeferred<Int>()
             val server = Net.createServer { socket -> socket.on("error") { _ -> } }
             server.listen(port = 0, host = "127.0.0.1") { port.complete(server.address()!!.port) }
-            val client = ClientSocket.connect(port.await(), "127.0.0.1") as NodeSocket
+            val client = ClientSocket.connect("127.0.0.1", port.await()).orReturn { error("no connection: $it") } as NodeSocket
             try {
                 val reader = launch(start = CoroutineStart.UNDISPATCHED) { client.read { error("cancelled") } }
                 // What the data event does, and then, before the reader is dispatched, the cancel.

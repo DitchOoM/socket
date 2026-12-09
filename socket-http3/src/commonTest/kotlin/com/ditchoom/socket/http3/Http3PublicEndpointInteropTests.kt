@@ -39,7 +39,7 @@ class Http3PublicEndpointInteropTests {
             "www.google.com" to 443,
         )
 
-    private val connectionOptions = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     @Test
     fun getsFromPublicHttp3Endpoints_orSkips() =

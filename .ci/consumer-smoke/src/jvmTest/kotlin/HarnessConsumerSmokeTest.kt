@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.outcome.orReturn
 
 /**
  * W7 (RFC_DETERMINISTIC_SIMULATION §8): drive the container harness through the PUBLISHED
@@ -44,15 +45,11 @@ class HarnessConsumerSmokeTest {
                     withNetworkHarness {
                         val endpoint = echo()
                         val echoed =
-                            ClientSocket.connect(
-                                port = endpoint.port,
-                                hostname = endpoint.host,
-                                config = TransportConfig(connectTimeout = 5.seconds),
-                            ) { socket ->
+                            ClientSocket.connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
                                 socket.writeString(payload, Charset.UTF8, 5.seconds)
                                 val buf = socket.readBuffer(5.seconds)
                                 buf.readString(buf.remaining(), Charset.UTF8)
-                            }
+                            }.orReturn { error("no connection: $it") }
                         assertTrue(
                             echoed.startsWith(payload),
                             "expected harness echo to return '$payload', got '$echoed'",

@@ -48,7 +48,7 @@ class ExceptionIntegrationTests {
             val started = TimeSource.Monotonic.markNow()
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = DNS_FAILURE_RESOLVER_BUDGET))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
                     socket.open(
                         port = 80,
                         hostname = "this.host.does.not.exist.invalid",
@@ -84,7 +84,7 @@ class ExceptionIntegrationTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -113,7 +113,7 @@ class ExceptionIntegrationTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -153,7 +153,7 @@ class ExceptionIntegrationTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -222,19 +222,14 @@ class ExceptionIntegrationTests {
             phase("client connect started")
             val connectStarted = TimeSource.Monotonic.markNow()
             val ex =
-                try {
-                    val socket =
-                        ClientSocket.connectTls(
-                            port = server.port(),
-                            hostname = "127.0.0.1",
-                            tls = TlsConfig.Default,
-                            config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds.scaled),
-                        )
-                    socket.close()
-                    fail("TLS handshake should have failed on non-TLS server")
-                } catch (e: SocketException) {
-                    e
-                }
+                dialFailure(
+                    "127.0.0.1",
+                    server.port(),
+                    TransportConfig.Default
+                        .withNoDelay()
+                        .withConnectTimeout(5.seconds.scaled)
+                        .withTls(TlsConfig.Default),
+                )
             phase("client connect ended: ${ex::class.simpleName}")
             // The canonical surface is SSLSocketException — Linux JSSE, macOS
             // Network.framework, K/Native BoringSSL all go through that path.
@@ -250,19 +245,15 @@ class ExceptionIntegrationTests {
                 "phases:\n  ${phases.joinToString("\n  ")}\n" +
                     "${accepts.describe()}\n" +
                     "server: ${(server as? ServerSocketDiagnostics)?.diagnostics() ?: "no diagnostics on this platform"}\n" +
-                    "client: ${ex.suppressedExceptions.joinToString("\n") { it.message.orEmpty() }.ifEmpty { "no timeline" }}"
+                    "client: $ex"
             // A slow pass is the next failure's data: CI once took 12 s here against a 5 s bound.
             if (connectTook >
                 SLOW_TLS_FAILURE
             ) {
                 println("SLOW-TLS-TO-PLAIN-SERVER: ${ex::class.simpleName} after $connectTook\n${diagnostics()}")
             }
-            if (!(ex is SSLSocketException || ex is SocketClosedException)) {
-                fail(
-                    "Expected SSLSocketException or SocketClosedException, got ${ex::class.simpleName}: ${ex.message}\n${diagnostics()}",
-                    ex,
-                )
-            }
+            // A handshake that failed, or (Windows NIO2) the channel closed ahead of the alert: either is Unreachable.
+            if (ex !is Unreachable) fail("Expected Unreachable, got $ex\n${diagnostics()}")
 
             server.close()
             serverJob.cancel()
@@ -281,7 +272,7 @@ class ExceptionIntegrationTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown")
@@ -297,7 +288,7 @@ class ExceptionIntegrationTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                     socket.open(port = 80, hostname = "nonexistent.test.invalid")
                     socket.close()
                     fail("Should have thrown")

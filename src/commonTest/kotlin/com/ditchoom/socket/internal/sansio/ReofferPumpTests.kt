@@ -77,7 +77,7 @@ class ReofferPumpTests {
             val gates = Gates()
             val session = Session(gates, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
+                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
             assertEquals("asked", withTimeout(10.seconds) { gates.events.receive() })
             val op = Decide(gates)
             session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
@@ -142,7 +142,7 @@ class ReofferPumpTests {
                 }
             val session = Session(factory, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
+                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
             // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
             val last = withTimeout(10.seconds) { closed.await() }.last
             assertIs<End.Violated>(last, "a spin ends the session as a violation, was $last")

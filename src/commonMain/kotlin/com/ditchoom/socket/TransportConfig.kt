@@ -5,102 +5,216 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Limit
+import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LimitOutOfRange
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Redial
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The single, immutable, injected-once configuration tree for a transport connection.
+ * The single, immutable, injected-once configuration of a connection. Start from [Default] and change what differs with
+ * `with…`; every knob a connection reads lives here, never on a global or a per-call default:
  *
- * Every knob a connection reads lives here, never on a global singleton or a per-call default:
+ * ```
+ * val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
+ * ClientSocket.connect("example.com", 443, config) { … }
+ * ```
  *
- * - [bufferFactory] — how read buffers are allocated (platform-aware default).
- * - [readPolicy] / [writePolicy] — the deadline policy adopted by the connection's
- *   [com.ditchoom.buffer.flow.ByteSource] / [com.ditchoom.buffer.flow.ByteSink]. A request/response
- *   transport keeps [ReadPolicy.Bounded]; a persistent stream overrides to [ReadPolicy.UntilClosed].
- *   There is no defaulted `read(timeout)` parameter to silently inherit — the policy lives here.
- *   **Which reads it governs**, for a protocol that multiplexes many streams over one connection
- *   (HTTP/3 in `:socket-http3` is the worked case): [readPolicy] bounds a read that is waiting for
- *   something the *peer already owes* — the head of a peer-opened stream (its type prefix, its first
- *   frame), a response to a request in flight. It does **not** bound a read on a stream that is idle
- *   *by design* — a control or QPACK instruction stream, a stream drained only to keep its
- *   flow-control window open — because there ordinary silence is not failure, and a deadline turns it
- *   into one. Those reads pass [kotlin.time.Duration.INFINITE] explicitly and delegate liveness to the
- *   transport's idle timeout. The rule is the same for both roles of a protocol: a client and a
- *   server facing the same peer behaviour must not disagree about it.
- * - [connectTimeout] — bound on the connect handshake itself, per address attempted.
- * - [nameResolution] — how the connect turns a name into the addresses it tries
- *   ([NameResolution], sealed): the platform's own way by default, or a caller's [HostResolver]
- *   whose candidates are tried in order on every platform.
- * - [connectPacing] — how attempts across those addresses are paced ([ConnectPacing], sealed):
- *   RFC 8305 §5 staggered by default, sequential, or simultaneous. Apple's and Node's
- *   [NameResolution.Platform] TCP paths ignore it, each handing one endpoint to the platform's own
- *   family race; an injected resolver is paced on every platform, and a QUIC connect is paced on every
- *   platform because it races the handshake itself.
- * - [tls] — deprecated: open TLS with `ClientSocket.connectTls`, which takes the [TlsConfig].
- * - [io] — platform I/O + TCP knobs ([IoTuning]), injected rather than read from a process-global.
- * - [heldBytes] — the most bytes a sans-io session's connection ([com.ditchoom.socket.transport]) holds read
- *   and not yet released by its machine or caller ([withHeldBytes]): past it the connection stops reading, so a slow
- *   consumer (an HTTP streaming handler) holds the peer back at this bound. 64 MiB by default.
+ * - [bufferFactory]: how read buffers are allocated (platform-aware default).
+ * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. A request/response transport
+ *   keeps [ReadPolicy.Bounded]; a persistent stream overrides to [ReadPolicy.UntilClosed]. For a protocol that multiplexes
+ *   streams over one connection (HTTP/3), [readPolicy] bounds a read waiting for something the peer already owes, never
+ *   a stream idle by design (control, QPACK), whose reads pass [Duration.INFINITE] and leave liveness to the idle timeout.
+ *   Writes default to [WritePolicy.UntilClosed]: a stalled write is TCP flow control and suspends; only an opt-in
+ *   [WritePolicy.Bounded] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
+ * - [connectTimeout]: bound on the connect handshake itself, per address attempted.
+ * - TLS ([withTls]): the handshake a connect completes before it answers; plaintext by default.
+ * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
+ *   caller's [HostResolver] whose candidates are tried in order on every platform.
+ * - [connectPacing]: how attempts across those addresses are paced ([ConnectPacing]): RFC 8305 §5 staggered by default.
+ *   Apple's and Node's [NameResolution.Platform] TCP paths hand one endpoint to the platform's own race and ignore it.
+ * - [io]: platform I/O and TCP knobs ([IoTuning]).
+ * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
+ *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
+ * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `socket-network`'s
+ *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
  */
 @OptIn(ExperimentalSansIoApi::class)
-data class TransportConfig(
-    val bufferFactory: BufferFactory = BufferFactory.Default,
-    val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds),
-    // Writes default to UntilClosed (suspend / back-pressure), NOT a bounded deadline: a stalled write
-    // is connection-global TCP flow control, and the correct response is to suspend the writer until
-    // the peer drains, not to fail a usable connection. Only an opt-in WritePolicy.Bounded(d) enforces
-    // a deadline — and when that deadline elapses it is *destructive* (auto-close), the deliberate
-    // asymmetry with the non-destructive read-timeout contract. See RFC_WRITE_TIMEOUT_CONTRACT.md.
-    val writePolicy: WritePolicy = WritePolicy.UntilClosed,
-    val connectTimeout: Duration = 15.seconds,
-    @Deprecated("Open TLS with ClientSocket.connectTls, which takes the TlsConfig and returns a TlsClientSocket")
-    val tls: TlsConfig? = null,
-    val io: IoTuning = IoTuning(),
-    val nameResolution: NameResolution = NameResolution.Platform,
-    val connectPacing: ConnectPacing = ConnectPacing.Staggered.RECOMMENDED,
-    val heldBytes: Long = DEFAULT_HELD_BYTES,
+class TransportConfig private constructor(
+    val bufferFactory: BufferFactory,
+    val readPolicy: ReadPolicy,
+    val writePolicy: WritePolicy,
+    val connectTimeout: Duration,
+    private val security: Security,
+    val io: IoTuning,
+    val nameResolution: NameResolution,
+    val connectPacing: ConnectPacing,
+    val heldBytes: Long,
+    @property:ExperimentalSansIoApi
+    val redialHints: RedialHints,
 ) {
-    init {
-        if (heldBytes < 1) throw LimitOutOfRange(Limit.HeldBytes, heldBytes)
+    /** Plaintext, or the TLS a connect completes. */
+    private sealed interface Security {
+        object Plain : Security
+
+        class Tls(
+            val config: TlsConfig,
+        ) : Security
     }
+
+    private fun with(
+        bufferFactory: BufferFactory = this.bufferFactory,
+        readPolicy: ReadPolicy = this.readPolicy,
+        writePolicy: WritePolicy = this.writePolicy,
+        connectTimeout: Duration = this.connectTimeout,
+        security: Security = this.security,
+        io: IoTuning = this.io,
+        nameResolution: NameResolution = this.nameResolution,
+        connectPacing: ConnectPacing = this.connectPacing,
+        heldBytes: Long = this.heldBytes,
+        redialHints: RedialHints = this.redialHints,
+    ): TransportConfig =
+        TransportConfig(
+            bufferFactory,
+            readPolicy,
+            writePolicy,
+            connectTimeout,
+            security,
+            io,
+            nameResolution,
+            connectPacing,
+            heldBytes,
+            redialHints,
+        )
+
+    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
+
+    fun withReadPolicy(policy: ReadPolicy): TransportConfig = with(readPolicy = policy)
+
+    fun withWritePolicy(policy: WritePolicy): TransportConfig = with(writePolicy = policy)
+
+    fun withConnectTimeout(timeout: Duration): TransportConfig = with(connectTimeout = timeout)
+
+    /** This configuration completing a TLS handshake configured by [tls] before a connect answers. */
+    fun withTls(tls: TlsConfig): TransportConfig = with(security = Security.Tls(tls))
+
+    /** This configuration without TLS. */
+    fun withoutTls(): TransportConfig = with(security = Security.Plain)
+
+    fun withIo(io: IoTuning): TransportConfig = with(io = io)
+
+    /** This configuration with TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
+    fun withNoDelay(): TransportConfig = with(io = io.copy(tcpNoDelay = true))
+
+    fun withNameResolution(resolution: NameResolution): TransportConfig = with(nameResolution = resolution)
+
+    fun withConnectPacing(pacing: ConnectPacing): TransportConfig = with(connectPacing = pacing)
 
     /**
      * This configuration holding at most [bytes] read and not yet released per connection ([heldBytes]).
      *
      * @throws LimitOutOfRange when [bytes] is less than one.
      */
-    fun withHeldBytes(bytes: Long): TransportConfig = copy(heldBytes = bytes)
+    fun withHeldBytes(bytes: Long): TransportConfig {
+        if (bytes < 1) throw LimitOutOfRange(Limit.HeldBytes, bytes)
+        return with(heldBytes = bytes)
+    }
+
+    /** This configuration with [hints] heard while a session waits to dial again. */
+    @ExperimentalSansIoApi
+    fun withRedialHints(hints: RedialHints): TransportConfig = with(redialHints = hints)
+
+    /** The TLS a connect completes, or null for plaintext; platform sockets read this. */
+    internal val handshakeTls: TlsConfig?
+        get() =
+            when (val now = security) {
+                Security.Plain -> null
+                is Security.Tls -> now.config
+            }
+
+    override fun equals(other: Any?): Boolean =
+        other is TransportConfig &&
+            bufferFactory == other.bufferFactory &&
+            readPolicy == other.readPolicy &&
+            writePolicy == other.writePolicy &&
+            connectTimeout == other.connectTimeout &&
+            handshakeTls == other.handshakeTls &&
+            io == other.io &&
+            nameResolution == other.nameResolution &&
+            connectPacing == other.connectPacing &&
+            heldBytes == other.heldBytes &&
+            redialHints == other.redialHints
+
+    override fun hashCode(): Int {
+        var h = bufferFactory.hashCode()
+        h = 31 * h + readPolicy.hashCode()
+        h = 31 * h + writePolicy.hashCode()
+        h = 31 * h + connectTimeout.hashCode()
+        h = 31 * h + handshakeTls.hashCode()
+        h = 31 * h + io.hashCode()
+        h = 31 * h + nameResolution.hashCode()
+        h = 31 * h + connectPacing.hashCode()
+        h = 31 * h + heldBytes.hashCode()
+        return 31 * h + redialHints.hashCode()
+    }
+
+    override fun toString(): String =
+        "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
+            "tls=${handshakeTls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
+            "heldBytes=$heldBytes, redialHints=$redialHints)"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
         const val DEFAULT_HELD_BYTES: Long = 64L shl 20
 
-        /** Good defaults for interactive protocols (WebSocket, MQTT, HTTP): TCP_NODELAY on. */
-        val LOW_LATENCY = TransportConfig(io = IoTuning(tcpNoDelay = true))
-
-        @Deprecated(
-            "Open TLS with ClientSocket.connectTls(port, host, TlsConfig.Default, TransportConfig.LOW_LATENCY)",
-            ReplaceWith("TransportConfig.LOW_LATENCY"),
-        )
-        fun tlsDefault() = TransportConfig(tls = TlsConfig.Default, io = IoTuning(tcpNoDelay = true))
-
-        @Deprecated(
-            "Open TLS with ClientSocket.connectTls(port, host, TlsConfig.Insecure, TransportConfig.LOW_LATENCY)",
-            ReplaceWith("TransportConfig.LOW_LATENCY"),
-        )
-        fun tlsInsecure() = TransportConfig(tls = TlsConfig.Insecure, io = IoTuning(tcpNoDelay = true))
+        /** Plaintext; reads bounded at 15 s, writes back-pressured, 15 s per connect attempt, the platform's resolver. */
+        val Default: TransportConfig =
+            TransportConfig(
+                bufferFactory = BufferFactory.Default,
+                readPolicy = ReadPolicy.Bounded(15.seconds),
+                writePolicy = WritePolicy.UntilClosed,
+                connectTimeout = 15.seconds,
+                security = Security.Plain,
+                io = IoTuning(),
+                nameResolution = NameResolution.Platform,
+                connectPacing = ConnectPacing.Staggered.RECOMMENDED,
+                heldBytes = DEFAULT_HELD_BYTES,
+                redialHints = RedialHints.None,
+            )
     }
 }
 
 /**
- * The TLS the platform socket's `open` performs, or null for plaintext: set only by `ClientSocket.connectTls`
- * and by callers still on the deprecated [TransportConfig.tls].
+ * What a session's socket transport hears while it waits to dial again: [idle] returns at [until] on [clock], or earlier
+ * when it told [redial] something worth dialing for (the network came back, or changed). [None] hears nothing: the
+ * session redials on its plan alone. `socket-network`'s `TransportConfig.withNetworkMonitor()` is the one the library
+ * ships. A one-off connect never reads it: it always dials and answers by its own timeout.
  */
-@Suppress("DEPRECATION") // The one read of the deprecated property; platform sockets read this.
-internal val TransportConfig.handshakeTls: TlsConfig? get() = tls
+@ExperimentalSansIoApi
+fun interface RedialHints {
+    suspend fun idle(
+        clock: Clock,
+        until: Nanos,
+        redial: Redial,
+    )
+
+    companion object {
+        /** Nothing heard: sleeps until the plan's next dial. */
+        val None: RedialHints =
+            object : RedialHints {
+                override suspend fun idle(
+                    clock: Clock,
+                    until: Nanos,
+                    redial: Redial,
+                ) = clock.sleepUntil(until)
+
+                override fun toString(): String = "RedialHints.None"
+            }
+    }
+}
 
 /**
  * Platform I/O tuning + TCP socket options, injected rather than read from a process-global object.

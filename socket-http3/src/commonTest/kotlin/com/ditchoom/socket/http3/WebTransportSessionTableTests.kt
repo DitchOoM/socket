@@ -17,7 +17,7 @@ import kotlin.test.assertSame
 
 /** Layer 1: a connection's session table, its limit (draft-17 §5.1), and capsules a client sends before the 2xx (§3.2). */
 class WebTransportSessionTableTests {
-    private val config = TransportConfig()
+    private val config = TransportConfig.Default
 
     private fun connectStream(
         id: Long,

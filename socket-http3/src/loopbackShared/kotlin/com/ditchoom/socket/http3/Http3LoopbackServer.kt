@@ -59,7 +59,7 @@ import kotlin.concurrent.Volatile
  * asserts. Request/response bodies are modeled as UTF-8 strings for test ergonomics.
  */
 internal class Http3LoopbackServer(
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig = TransportConfig.Default,
     // When > 0 the server advertises that QPACK dynamic-table capacity, decodes requests through a
     // QpackDecoderDriver, and dynamically compresses responses through a QpackEncoderDriver — making the loopback
     // exercise dynamic QPACK in BOTH directions. 0 (default) keeps the original static-only behaviour.

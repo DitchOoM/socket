@@ -15,7 +15,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class QuicByteStreamTests {
     private fun createStream(): Pair<QuicByteStream, com.ditchoom.buffer.flow.ByteStream> {
-        val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = BufferFactory.Default))
+        val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(BufferFactory.Default))
         val stream = QuicByteStream(QuicStreamId(0), clientSide)
         return stream to serverSide
     }

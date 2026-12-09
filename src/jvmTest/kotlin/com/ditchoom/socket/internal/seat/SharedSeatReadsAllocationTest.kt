@@ -17,14 +17,14 @@ class SharedSeatReadsAllocationTest {
 
     @Test
     fun aSharedReadBufferCostsWhatAConnectionsOwnPoolDid() {
-        val own = ReadBufferSource(TransportConfig())
+        val own = ReadBufferSource(TransportConfig.Default)
         val shared = bytesPerRound(sharedSeatReads)
         val perConnection = bytesPerRound(own)
         assertEquals(perConnection, shared, "bytes per $TAKES takes, shared vs a connection's own pool")
     }
 
     private fun bytesPerRound(source: ReadBufferSource): Long {
-        val size = TransportConfig().io.readBufferSize
+        val size = TransportConfig.Default.io.readBufferSize
         val id = Thread.currentThread().threadId()
         repeat(WARM_UP) { round(source, size) }
         return List(ROUNDS) {

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
@@ -37,15 +38,13 @@ class HarnessConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val payload = "harness-echo-roundtrip"
             val echoed =
-                ClientSocket.connect(
-                    port = HarnessConfig.echoPort,
-                    hostname = harnessHost(),
-                    config = TransportConfig(connectTimeout = 5.seconds),
-                ) { socket ->
-                    socket.writeString(payload, Charset.UTF8, 2.seconds)
-                    val buf = socket.readBuffer(2.seconds)
-                    buf.readString(buf.remaining(), Charset.UTF8)
-                }
+                ClientSocket
+                    .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                        val socket = this
+                        socket.writeString(payload, Charset.UTF8, 2.seconds)
+                        val buf = socket.readBuffer(2.seconds)
+                        buf.readString(buf.remaining(), Charset.UTF8)
+                    }.orReturn { error("no connection: $it") }
             assertTrue(
                 echoed.startsWith(payload),
                 "expected echoed payload to start with '$payload', got '$echoed'",
@@ -64,22 +63,20 @@ class HarnessConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
-                ClientSocket.connect(
-                    port = HarnessConfig.httpPort,
-                    hostname = harnessHost(),
-                    config = TransportConfig(connectTimeout = 5.seconds),
-                ) { socket ->
-                    val request =
-                        "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
-                            .toReadBuffer(Charset.UTF8)
-                    socket.write(request, 2.seconds)
-                    val firstChunk = socket.readBuffer(5.seconds)
-                    buildString {
-                        repeat(minOf(5, firstChunk.remaining())) {
-                            append(firstChunk.readByte().toInt().toChar())
+                ClientSocket
+                    .connect(harnessHost(), HarnessConfig.httpPort, TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                        val socket = this
+                        val request =
+                            "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
+                                .toReadBuffer(Charset.UTF8)
+                        socket.write(request, 2.seconds)
+                        val firstChunk = socket.readBuffer(5.seconds)
+                        buildString {
+                            repeat(minOf(5, firstChunk.remaining())) {
+                                append(firstChunk.readByte().toInt().toChar())
+                            }
                         }
-                    }
-                }
+                    }.orReturn { error("no connection: $it") }
             assertEquals("HTTP/", prefix, "expected HTTP/ status-line prefix")
         }
 }

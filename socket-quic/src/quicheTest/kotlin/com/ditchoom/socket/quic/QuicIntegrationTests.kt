@@ -25,7 +25,11 @@ class QuicIntegrationTests {
                 // A documentation address (RFC 5737) routes nowhere: the connect answers why it did not connect, as a value,
                 // within its timeout, and the block never runs.
                 var ran = false
-                val connect = connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), quicOptions, TransportConfig(), 2.seconds) { ran = true }
+                val connect =
+                    connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), quicOptions, TransportConfig.Default, 2.seconds) {
+                        ran =
+                            true
+                    }
                 assertIs<QuicConnect.NotConnected>(connect, "a connect to an unreachable host connected: $connect")
                 assertFalse(ran, "the block ran for an unreachable host")
             }

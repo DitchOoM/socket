@@ -74,7 +74,7 @@ class CoreListenerHandlerIsolationTests {
                     // The listener still serves, and a second connection is answered.
                     val echoed =
                         withTimeout(BOUND) {
-                            connectQuicOnCore(peer(listener.port), options, TransportConfig(), WAIT) { connection ->
+                            connectQuicOnCore(peer(listener.port), options, TransportConfig.Default, WAIT) { connection ->
                                 connection
                                     .openStream { (send, receive) ->
                                         val out = BufferFactory.network().allocate(4)
@@ -96,7 +96,7 @@ class CoreListenerHandlerIsolationTests {
             }
         }
 
-    private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig(), WAIT)
+    private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
 
     private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 

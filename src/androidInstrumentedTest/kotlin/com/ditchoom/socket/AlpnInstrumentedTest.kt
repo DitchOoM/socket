@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
 import kotlinx.coroutines.runBlocking
@@ -34,12 +35,15 @@ class AlpnInstrumentedTest {
                 throw AssumptionViolatedException("SKIPPED: $detail")
             }
             val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.H2))
-            val socket = ClientSocket.connectTls(port, host, tls, TransportConfig(connectTimeout = 10.seconds))
+            val socket =
+                ClientSocket.connect(host, port, (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(tls)).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 assertEquals(
                     "API ${Build.VERSION.SDK_INT}",
                     ProtocolNegotiation.Agreed(ApplicationProtocol.H2),
-                    socket.handshake.applicationProtocol,
+                    (socket.tls as Tls.Negotiated).alpn,
                 )
             } finally {
                 socket.close()

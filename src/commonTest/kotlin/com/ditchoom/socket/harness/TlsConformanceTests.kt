@@ -3,17 +3,18 @@ package com.ditchoom.socket.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.data.readBuffer
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connectTls
+import com.ditchoom.socket.assertTlsRefused
+import com.ditchoom.socket.connect
+import com.ditchoom.socket.dialFailure
 import com.ditchoom.socket.harnessHost
 import com.ditchoom.socket.isHarnessAvailable
 import com.ditchoom.socket.runTestNoTimeSkipping
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -69,14 +70,15 @@ class TlsConformanceTests {
     fun tlsHarnessValidPassesWithDefault() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connectTls(
-                port = HarnessConfig.tlsValidPort,
-                hostname = harnessHost(),
-                tls = TlsConfig.Default,
-                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-            ) { socket ->
-                assertTrue(socket.isOpen, "TLS handshake against harness-valid should succeed")
-            }
+            ClientSocket
+                .connect(
+                    harnessHost(),
+                    HarnessConfig.tlsValidPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TLS handshake against harness-valid should succeed")
+                }.orReturn { error("no connection: $it") }
         }
 
     /**
@@ -91,23 +93,24 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
-                ClientSocket.connectTls(
-                    port = HarnessConfig.tlsValidPort,
-                    hostname = harnessHost(),
-                    tls = TlsConfig.Default,
-                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-                ) { socket ->
-                    val request =
-                        "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
-                            .toReadBuffer(Charset.UTF8)
-                    socket.write(request, 2.seconds)
-                    val firstChunk = socket.readBuffer(5.seconds)
-                    buildString {
-                        repeat(minOf(5, firstChunk.remaining())) {
-                            append(firstChunk.readByte().toInt().toChar())
+                ClientSocket
+                    .connect(
+                        harnessHost(),
+                        HarnessConfig.tlsValidPort,
+                        (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                    ) {
+                        val socket = this
+                        val request =
+                            "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
+                                .toReadBuffer(Charset.UTF8)
+                        socket.write(request, 2.seconds)
+                        val firstChunk = socket.readBuffer(5.seconds)
+                        buildString {
+                            repeat(minOf(5, firstChunk.remaining())) {
+                                append(firstChunk.readByte().toInt().toChar())
+                            }
                         }
-                    }
-                }
+                    }.orReturn { error("no connection: $it") }
             assertEquals("HTTP/", prefix, "valid-cert TLS GET must return an HTTP response")
         }
 
@@ -117,28 +120,28 @@ class TlsConformanceTests {
     fun tlsHarnessSelfSignedFailsWithDefault() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            assertFailsWith<SSLSocketException> {
-                ClientSocket.connectTls(
-                    port = HarnessConfig.tlsSelfSignedPort,
-                    hostname = harnessHost(),
-                    tls = TlsConfig.Default,
-                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-                ) { /* handshake must throw before lambda runs */ }
-            }
+            assertTlsRefused(
+                dialFailure(
+                    harnessHost(),
+                    HarnessConfig.tlsSelfSignedPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                ),
+            )
         }
 
     @Test
     fun tlsHarnessSelfSignedPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connectTls(
-                port = HarnessConfig.tlsSelfSignedPort,
-                hostname = harnessHost(),
-                tls = TlsConfig.Insecure,
-                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-            ) { socket ->
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the self-signed cert")
-            }
+            ClientSocket
+                .connect(
+                    harnessHost(),
+                    HarnessConfig.tlsSelfSignedPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the self-signed cert")
+                }.orReturn { error("no connection: $it") }
         }
 
     // ── expired ───────────────────────────────────────────────────────────────
@@ -147,28 +150,28 @@ class TlsConformanceTests {
     fun tlsHarnessExpiredFailsWithDefault() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            assertFailsWith<SSLSocketException> {
-                ClientSocket.connectTls(
-                    port = HarnessConfig.tlsExpiredPort,
-                    hostname = harnessHost(),
-                    tls = TlsConfig.Default,
-                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-                ) { /* handshake must throw before lambda runs */ }
-            }
+            assertTlsRefused(
+                dialFailure(
+                    harnessHost(),
+                    HarnessConfig.tlsExpiredPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                ),
+            )
         }
 
     @Test
     fun tlsHarnessExpiredPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connectTls(
-                port = HarnessConfig.tlsExpiredPort,
-                hostname = harnessHost(),
-                tls = TlsConfig.Insecure,
-                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-            ) { socket ->
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the expired cert")
-            }
+            ClientSocket
+                .connect(
+                    harnessHost(),
+                    HarnessConfig.tlsExpiredPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the expired cert")
+                }.orReturn { error("no connection: $it") }
         }
 
     // ── wrong-host ────────────────────────────────────────────────────────────
@@ -178,14 +181,13 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             // Cert SAN is `other.test`; we connect with `127.0.0.1` → hostname mismatch.
-            assertFailsWith<SSLSocketException> {
-                ClientSocket.connectTls(
-                    port = HarnessConfig.tlsWrongHostPort,
-                    hostname = harnessHost(),
-                    tls = TlsConfig.Default,
-                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-                ) { /* handshake must throw before lambda runs */ }
-            }
+            assertTlsRefused(
+                dialFailure(
+                    harnessHost(),
+                    HarnessConfig.tlsWrongHostPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                ),
+            )
         }
 
     @Test
@@ -196,14 +198,15 @@ class TlsConformanceTests {
             // trusted CA. Even after CI's CA-injection makes the harness root trusted, a
             // hostname-verify-only relaxation API isn't exposed on SocketOptions today;
             // the full TlsConfig.Insecure preset is the only available knob for this scenario.
-            ClientSocket.connectTls(
-                port = HarnessConfig.tlsWrongHostPort,
-                hostname = harnessHost(),
-                tls = TlsConfig.Insecure,
-                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-            ) { socket ->
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the wrong-host cert")
-            }
+            ClientSocket
+                .connect(
+                    harnessHost(),
+                    HarnessConfig.tlsWrongHostPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the wrong-host cert")
+                }.orReturn { error("no connection: $it") }
         }
 
     // ── untrusted-root ────────────────────────────────────────────────────────
@@ -212,27 +215,27 @@ class TlsConformanceTests {
     fun tlsHarnessUntrustedRootFailsWithDefault() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            assertFailsWith<SSLSocketException> {
-                ClientSocket.connectTls(
-                    port = HarnessConfig.tlsUntrustedPort,
-                    hostname = harnessHost(),
-                    tls = TlsConfig.Default,
-                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-                ) { /* handshake must throw before lambda runs */ }
-            }
+            assertTlsRefused(
+                dialFailure(
+                    harnessHost(),
+                    HarnessConfig.tlsUntrustedPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                ),
+            )
         }
 
     @Test
     fun tlsHarnessUntrustedRootPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket.connectTls(
-                port = HarnessConfig.tlsUntrustedPort,
-                hostname = harnessHost(),
-                tls = TlsConfig.Insecure,
-                config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds),
-            ) { socket ->
-                assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the untrusted-root cert")
-            }
+            ClientSocket
+                .connect(
+                    harnessHost(),
+                    HarnessConfig.tlsUntrustedPort,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TlsConfig.Insecure should accept the untrusted-root cert")
+                }.orReturn { error("no connection: $it") }
         }
 }

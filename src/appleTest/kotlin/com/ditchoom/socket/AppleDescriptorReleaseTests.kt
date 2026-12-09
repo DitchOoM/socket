@@ -269,7 +269,11 @@ class AppleDescriptorReleaseTests {
             withServer(holdThenClose) { port ->
                 assertReleased("tls connect timeout", cycles = 10) {
                     try {
-                        ClientSocket.connectTls(port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 1.seconds)).close()
+                        openOrThrow(
+                            "127.0.0.1",
+                            port,
+                            (TransportConfig.Default.withConnectTimeout(1.seconds)).withTls(TlsConfig.Default),
+                        ).close()
                     } catch (_: SocketException) {
                     }
                 }
@@ -282,7 +286,11 @@ class AppleDescriptorReleaseTests {
             withServer(readOnceThenClose) { port ->
                 assertReleased("tls against plain tcp listener", cycles = 50) {
                     try {
-                        ClientSocket.connectTls(port, "127.0.0.1", TlsConfig.Default, TransportConfig(connectTimeout = 5.seconds)).close()
+                        openOrThrow(
+                            "127.0.0.1",
+                            port,
+                            (TransportConfig.Default.withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                        ).close()
                     } catch (_: SocketException) {
                     }
                 }
@@ -401,10 +409,10 @@ class AppleDescriptorReleaseTests {
                     }
                 assertReleased("connect racer, staggered") {
                     val config =
-                        TransportConfig(
-                            nameResolution = NameResolution.Via(both),
-                            connectPacing = ConnectPacing.Staggered(1.milliseconds),
-                        )
+                        TransportConfig.Default
+                            .withNameResolution(
+                                NameResolution.Via(both),
+                            ).withConnectPacing(ConnectPacing.Staggered(1.milliseconds))
                     val socket = ClientSocket.allocate(config)
                     socket.open(port, "localhost")
                     socket.close()

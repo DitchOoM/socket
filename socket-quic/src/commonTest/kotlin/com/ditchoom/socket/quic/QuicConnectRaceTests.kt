@@ -168,7 +168,7 @@ class QuicConnectRaceTests {
         return engine.connectRacing(
             peer,
             options,
-            TransportConfig(connectPacing = pacing),
+            TransportConfig.Default.withConnectPacing(pacing),
             30.seconds,
         ) to engine
     }
@@ -320,7 +320,7 @@ class QuicConnectRaceTests {
                     engine.connectRacing(
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
-                        TransportConfig(connectPacing = ConnectPacing.Staggered(250.milliseconds)),
+                        TransportConfig.Default.withConnectPacing(ConnectPacing.Staggered(250.milliseconds)),
                         30.seconds,
                     )
                 }
@@ -347,7 +347,7 @@ class QuicConnectRaceTests {
                 engine.connectRacing(
                     QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                     options,
-                    TransportConfig(),
+                    TransportConfig.Default,
                     30.seconds,
                 )
             }
@@ -371,7 +371,7 @@ class QuicConnectRaceTests {
                 engine.connectRacing(
                     QuicPeer.Candidates(listOf(only), "peer.example"),
                     options,
-                    TransportConfig(),
+                    TransportConfig.Default,
                     30.seconds,
                 )
 
@@ -392,7 +392,7 @@ class QuicConnectRaceTests {
                     engine.connectRacing(
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
-                        TransportConfig(),
+                        TransportConfig.Default,
                         30.seconds,
                     )
                 }
@@ -420,7 +420,7 @@ class QuicConnectRaceTests {
 
             val aliceEngine = ScriptedEngine(this, scriptFor(bob))
             val bobEngine = ScriptedEngine(this, scriptFor(alice))
-            val config = TransportConfig(connectPacing = ConnectPacing.Simultaneous)
+            val config = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)
 
             val a =
                 async {

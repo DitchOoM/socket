@@ -28,7 +28,7 @@ class DescriptorExhaustionNativeTests {
             val port = closed.port()
             closed.close()
             // Warm: a first connect sets up what the platform opens once per process.
-            assertIs<SocketConnectionException.Refused>(runCatching { ClientSocket.connect(port, "127.0.0.1") }.exceptionOrNull())
+            assertIs<SocketConnectionException.Refused>(runCatching { openOrThrow("127.0.0.1", port) }.exceptionOrNull())
             val (limit, refused) =
                 atDescriptorLimit(spare = 0) { limit ->
                     val fillers = mutableListOf<Int>()
@@ -37,7 +37,7 @@ class DescriptorExhaustionNativeTests {
                         repeat(MAX_LATE_HOLES) {
                             fillFreeDescriptors(fillers)
                             try {
-                                ClientSocket.connect(port, "127.0.0.1").close()
+                                openOrThrow("127.0.0.1", port).close()
                                 fail("a connect to the closed port $port was accepted")
                             } catch (_: SocketConnectionException.Refused) {
                                 // The connect's socket took a number freed after the fill and reached the closed port.

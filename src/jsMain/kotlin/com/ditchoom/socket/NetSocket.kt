@@ -17,7 +17,7 @@ external class Net {
 
 @JsModule("tls")
 @JsNonModule
-external class Tls {
+internal external class NodeTlsModule {
     companion object {
         fun connect(
             tcpOptions: Options,

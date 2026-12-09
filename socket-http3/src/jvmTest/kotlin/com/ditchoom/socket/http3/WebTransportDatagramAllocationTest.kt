@@ -48,7 +48,7 @@ class WebTransportDatagramAllocationTest {
         repeat(32) { lent.writeByte(it.toByte()) }
         lent.resetForRead()
         val feed = RepeatingDatagrams(lent)
-        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
+        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
         val demux =
             WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
@@ -81,7 +81,7 @@ class WebTransportDatagramAllocationTest {
     @Test
     fun aDatagramQueuedAndReceivedAllocatesNothing() {
         val feed = RepeatingDatagrams(datagramOf(QUEUED_PAYLOAD))
-        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
+        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
         val demux =
             WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
@@ -119,7 +119,7 @@ class WebTransportDatagramAllocationTest {
     @Test
     fun aDatagramOverwritingTheOldestInAFullRingAllocatesNothing() {
         val feed = RepeatingDatagrams(datagramOf(QUEUED_PAYLOAD))
-        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig())
+        val link = QuicLink(FakeQuicConnection(datagrams = feed), TransportConfig.Default)
         val demux =
             WebTransportDatagramDemux(link, BufferFactory.Default)
         val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
@@ -161,7 +161,7 @@ class WebTransportDatagramAllocationTest {
                 try {
                     val perRound =
                         connectQuic("127.0.0.1", listener.port, options) { connection ->
-                            val link = QuicLink(connection, TransportConfig())
+                            val link = QuicLink(connection, TransportConfig.Default)
                             val demux = WebTransportDatagramDemux(link, link.bufferFactory)
                             val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                             val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }

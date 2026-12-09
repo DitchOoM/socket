@@ -29,7 +29,7 @@ class AndroidQuicTests {
             // A documentation address (RFC 5737) routes nowhere: the connect wires up the native lib, answers why it did
             // not connect as a value within its timeout, and never runs the block.
             var ran = false
-            val connect = connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), opts, TransportConfig(), 1.seconds) { ran = true }
+            val connect = connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), opts, TransportConfig.Default, 1.seconds) { ran = true }
             assertTrue("a connect to an unreachable host answered $connect", connect is QuicConnect.NotConnected)
             assertFalse("the block ran for an unreachable host", ran)
         }

@@ -116,7 +116,7 @@ class H1ServerOverTcpTests {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
-                            sessions.complete(session.runOn(socket.transport(TransportConfig())))
+                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default)))
                         }
                     }
                 }
@@ -153,7 +153,7 @@ class H1ServerOverTcpTests {
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
                         launch {
-                            val transport = socket.transport(TransportConfig())
+                            val transport = socket.transport(TransportConfig.Default)
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
                             session.runOn(transport)
                             second.complete(transport.run(Session(Echo(), Limits.Default, Reconnect.Never).driven))
@@ -180,7 +180,7 @@ class H1ServerOverTcpTests {
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
-                        launch { Session(Echo(), Limits.Default, Reconnect.Never).runOn(socket.transport(TransportConfig())) }
+                        launch { Session(Echo(), Limits.Default, Reconnect.Never).runOn(socket.transport(TransportConfig.Default)) }
                     }
                 }
             val client = ClientSocket.allocate()
@@ -205,7 +205,7 @@ class H1ServerOverTcpTests {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(UntilClose(), Limits.Default, Reconnect.Never)
-                            sessions.complete(session.runOn(socket.transport(TransportConfig())))
+                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default)))
                         }
                     }
                 }

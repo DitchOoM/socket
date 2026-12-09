@@ -22,21 +22,21 @@ class QuicBufferFactoryGuardTest {
     @Test
     fun defaultResolvesToNativeNetworkFactory() {
         // The untouched default must keep working — it resolves the Default sentinel to network().
-        val resolved = TransportConfig().quicBufferFactory()
+        val resolved = TransportConfig.Default.quicBufferFactory()
         assertSame(BufferFactory.network(), resolved, "Default must resolve to the native network() factory")
     }
 
     @Test
     fun explicitNativeFactoryIsHonored() {
         val native = BufferFactory.deterministic()
-        assertSame(native, TransportConfig(bufferFactory = native).quicBufferFactory())
+        assertSame(native, TransportConfig.Default.withBufferFactory(native).quicBufferFactory())
     }
 
     @Test
     fun managedHeapFactoryFailsFastWithExplanatoryMessage() {
         val ex =
             assertFailsWith<IllegalArgumentException> {
-                TransportConfig(bufferFactory = BufferFactory.managed()).quicBufferFactory()
+                TransportConfig.Default.withBufferFactory(BufferFactory.managed()).quicBufferFactory()
             }
         assertTrue(
             ex.message!!.contains("native-memory", ignoreCase = true) &&

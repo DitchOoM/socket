@@ -43,7 +43,7 @@ internal class SeatClientToServerSocket(
             ) { candidate ->
                 val channel = openSocketChannel()
                 channel.configureBlocking(false)
-                val attempt = TcpSeat(channel, TcpSeat.loops.next(), if (config.tls == null) plainChunks() else tlsChunks())
+                val attempt = TcpSeat(channel, TcpSeat.loops.next(), if (config.handshakeTls == null) plainChunks() else tlsChunks())
                 try {
                     withTimeout(timeout) { attempt.connect(InetSocketAddress(InetAddress.getByName(candidate.ip), port)) }
                     attempt
@@ -56,7 +56,7 @@ internal class SeatClientToServerSocket(
         seated(won)
         try {
             applySocketOptions(config.io)
-            config.tls?.let { initTls(hostname, port, it, timeout) }
+            config.handshakeTls?.let { initTls(hostname, port, it, timeout) }
         } catch (e: Throwable) {
             won.close()
             won.nio.close()

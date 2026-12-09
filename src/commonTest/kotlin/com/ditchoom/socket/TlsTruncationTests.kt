@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -19,7 +20,7 @@ import kotlin.time.Duration.Companion.seconds
 class TlsTruncationTests {
     private suspend fun cutAt(
         cutAfter: Int,
-        test: suspend (TlsClientSocket) -> Unit,
+        test: suspend (ClientSocket) -> Unit,
     ): TlsCutProxy {
         val server = startAlpnTlsServer(ServerAlpn.Absent, ServerEnds.AfterTheFirstEcho)
         val proxy = TlsCutProxy(server.port, REPLY.length, cutAfter)
@@ -28,12 +29,14 @@ class TlsTruncationTests {
             try {
                 withTimeout(20.seconds) {
                     val client =
-                        ClientSocket.connectTls(
-                            proxy.port(),
-                            "127.0.0.1",
-                            TlsConfig.Insecure,
-                            TransportConfig(connectTimeout = 10.seconds),
-                        )
+                        ClientSocket
+                            .connect(
+                                "127.0.0.1",
+                                proxy.port(),
+                                (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                            ).orReturn {
+                                error("no connection: $it")
+                            }
                     try {
                         proxy.arm()
                         client.send(bytesOf(REPLY)).fold({ }, { error("not sent: $it") })

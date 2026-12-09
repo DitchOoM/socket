@@ -30,7 +30,7 @@ import kotlinx.coroutines.test.TestScope
 internal fun testSessions(
     connection: QuicConnection = FakeQuicConnection(),
     limit: WebTransportSessionLimit = WebTransportSessionLimit.WithoutFlowControl,
-    config: TransportConfig = TransportConfig(),
+    config: TransportConfig = TransportConfig.Default,
 ): WebTransportSessions = WebTransportSessions(limit, QuicLink(connection, config))
 
 /** The wire bytes of [frame]. */
@@ -87,7 +87,7 @@ internal class WebTransportRig(
 
 /** A server with WebTransport routing over a fake connection; [WebTransportRig.end] ends it. */
 internal fun TestScope.serverRig(
-    config: TransportConfig = TransportConfig(),
+    config: TransportConfig = TransportConfig.Default,
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
     bidi: List<QuicStream> = emptyList(),
@@ -104,7 +104,7 @@ internal fun TestScope.serverRig(
 
 /** A client with WebTransport routing over a fake connection, whose bidirectional opens take [bidi]. */
 internal suspend fun TestScope.clientRig(
-    config: TransportConfig = TransportConfig(),
+    config: TransportConfig = TransportConfig.Default,
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     bidi: List<QuicStream> = emptyList(),
 ): Pair<WebTransportRig, Http3Connection> {
@@ -147,7 +147,7 @@ internal fun TestScope.open(
     val stream = FakeStream(session.id.id, peer)
     val end =
         async {
-            session.run(RawStream.Both(stream.send, stream.receive), session.table.link.pool, TransportConfig()) {
+            session.run(RawStream.Both(stream.send, stream.receive), session.table.link.pool, TransportConfig.Default) {
                 control.complete(it)
                 when (handler) {
                     NoHandler -> it.awaitEnd()

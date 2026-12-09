@@ -36,7 +36,7 @@ class ErrorHandlingTests {
             // A port nothing listens on and no test listener can be handed: see REFUSED_PORT.
             val port = REFUSED_PORT
             try {
-                val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
                 socket.open(port = port, hostname = "127.0.0.1")
                 // Nothing listens on REFUSED_PORT; a host where something does gets a vacuous pass
                 socket.close()
@@ -82,7 +82,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -119,7 +119,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             clientConnected.lockWithTimeout()
 
@@ -174,7 +174,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             clientConnected.lockWithTimeout()
 
@@ -214,7 +214,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 1.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(1.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             clientConnected.lockWithTimeout()
 
@@ -239,7 +239,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Multiple close calls should not throw
@@ -260,7 +260,7 @@ class ErrorHandlingTests {
             // 10.255.255.1 is typically non-routable and should timeout
             // Use 1 second timeout to complete before test framework timeout
             try {
-                val socket = ClientSocket.allocate(TransportConfig(connectTimeout = 1.seconds))
+                val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(1.seconds))
                 socket.open(port = 80, hostname = "10.255.255.1")
                 socket.close()
                 // If connection succeeded, the address was routable in this network
@@ -294,7 +294,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Write empty buffer - should succeed without error

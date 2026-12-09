@@ -171,13 +171,13 @@ class CoreConnectionEndContractTests {
     private suspend fun connect(
         port: Int,
         options: QuicOptions,
-    ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig(), WAIT)
+    ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
 
     private suspend fun <R> connectBlock(
         port: Int,
         options: QuicOptions,
         block: suspend (QuicConnection) -> R,
-    ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig(), WAIT, block)
+    ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT, block)
 
     private fun connected(connect: QuicConnect<QuicConnection>): QuicConnection =
         assertIs<QuicConnect.Connected<QuicConnection>>(connect, "$connect").value

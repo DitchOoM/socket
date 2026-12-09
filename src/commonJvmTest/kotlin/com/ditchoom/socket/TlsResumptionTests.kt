@@ -12,7 +12,7 @@ import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] under a system trust the test changes. */
@@ -33,7 +33,13 @@ class TlsResumptionTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             SessionServer("TLSv1.3").use { server ->
                 trusting(AlpnTestCertificate.CERT_PEM) { handshakeWith(server.port, TlsConfig.Default) }
-                assertFailsWith<ServerCertificateRejectedException> { handshakeWith(server.port, TlsConfig.Default) }
+                assertIs<Untrusted>(
+                    dialFailure(
+                        "127.0.0.1",
+                        server.port,
+                        TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default),
+                    ),
+                )
             }
         }
 

@@ -59,7 +59,7 @@ class CoreServerCertificateRefusalTests {
         val serving = launch { listener.handleConnections { it.awaitEnd() } }
         try {
             val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
-            val connect = connectQuicOnCore(peer, options, TransportConfig(), WAIT) { }
+            val connect = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
             return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal
         } finally {

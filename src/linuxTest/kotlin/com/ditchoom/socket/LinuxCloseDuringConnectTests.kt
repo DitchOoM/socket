@@ -43,7 +43,7 @@ class LinuxCloseDuringConnectTests {
     fun aCloseDuringAConnectThatNeverAnswersEndsItAtOnceAsClosed() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val listener = FullBacklogListener.open()
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = CONNECT_TIMEOUT))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(CONNECT_TIMEOUT))
             val connecting = async(Dispatchers.Default) { runCatching { client.open(listener.port, "127.0.0.1") } }
             try {
                 delay(PREMISE_WAIT)

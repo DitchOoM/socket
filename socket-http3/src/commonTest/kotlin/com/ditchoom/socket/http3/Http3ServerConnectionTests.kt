@@ -262,7 +262,7 @@ class Http3ServerConnectionTests {
     private fun runServer(
         incoming: List<QuicIncomingStream>,
         qpackCapacity: Long = 0,
-        config: TransportConfig = TransportConfig(),
+        config: TransportConfig = TransportConfig.Default,
         onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult = runServer(incoming.asFlow(), qpackCapacity, config, onRequest, assertions)
@@ -271,7 +271,7 @@ class Http3ServerConnectionTests {
     private fun runServer(
         incoming: Flow<QuicIncomingStream>,
         qpackCapacity: Long = 0,
-        config: TransportConfig = TransportConfig(),
+        config: TransportConfig = TransportConfig.Default,
         onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult =
@@ -428,7 +428,7 @@ class Http3ServerConnectionTests {
                     serverOver(
                         this,
                         scope,
-                        TransportConfig(),
+                        TransportConfig.Default,
                         qpackCapacity = 4096,
                         onRequest = { response.send(200) },
                     ).serve()
@@ -557,7 +557,8 @@ class Http3ServerConnectionTests {
         recordedTest {
             val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
             val connection = FakeQuicConnection(opens = FakeQuicConnection.Opens.Ended(end))
-            val served = coroutineScope { serverOver(this, connection, TransportConfig(), 0, onRequest = { response.send(200) }).serve() }
+            val served =
+                coroutineScope { serverOver(this, connection, TransportConfig.Default, 0, onRequest = { response.send(200) }).serve() }
             assertEquals<QuicConnectionEnd>(end, served)
         }
 
@@ -757,7 +758,7 @@ class Http3ServerConnectionTests {
                         serverOver(
                             this,
                             scope,
-                            TransportConfig(),
+                            TransportConfig.Default,
                             qpackCapacity = 4096,
                             onRequest = {
                                 decodedHeaders.complete(request.headers)
@@ -857,7 +858,7 @@ class Http3ServerConnectionTests {
                                 serverOutgoing(),
                                 listOf(clientControl(frameBytes(clientSettings())), peerStream(6, stalled)).asFlow(),
                             )
-                        serverOver(this, scope, TransportConfig(), qpackCapacity = 0, onRequest = { response.send(200) }).serve()
+                        serverOver(this, scope, TransportConfig.Default, qpackCapacity = 0, onRequest = { response.send(200) }).serve()
                     }
                 }
             try {
@@ -895,7 +896,7 @@ class Http3ServerConnectionTests {
                         serverOver(
                             this,
                             scope,
-                            TransportConfig(),
+                            TransportConfig.Default,
                             qpackCapacity = 0,
                             onRequest = { response.send(200) },
                         ).serve()
@@ -932,7 +933,7 @@ class Http3ServerConnectionTests {
                     serverOver(
                         this,
                         scope,
-                        TransportConfig(),
+                        TransportConfig.Default,
                         qpackCapacity = 0,
                         onRequest = { response.send(200) },
                     ).serve()
@@ -969,7 +970,7 @@ class Http3ServerConnectionTests {
             try {
                 withTimeout(1.seconds) {
                     scope = FakeQuicConnection(serverOutgoing(), listOf(peerStream(6, clientQpackEncoder)).asFlow())
-                    serverOver(this, scope, TransportConfig(), qpackCapacity = 4096, onRequest = { response.send(200) }).serve()
+                    serverOver(this, scope, TransportConfig.Default, qpackCapacity = 4096, onRequest = { response.send(200) }).serve()
                     // withTimeout's scope waits on its children: the pump, parked on the stalled stream.
                 }
                 fail("withTimeout(1s) around a server parked in a QPACK pump must expire, not return")
@@ -1135,7 +1136,7 @@ class Http3ServerConnectionTests {
                                     emit(peerStream(0, request))
                                 },
                             )
-                        serverOver(this, scope, TransportConfig(), qpackCapacity = 4096, onRequest = { response.send(200) }).serve()
+                        serverOver(this, scope, TransportConfig.Default, qpackCapacity = 4096, onRequest = { response.send(200) }).serve()
                     }
                 }
             try {

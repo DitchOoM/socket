@@ -145,7 +145,7 @@ abstract class Http3LoopbackTestSuite {
     // a native-memory-backed factory (deterministic()) — the same choice QuicServerTestSuite and the
     // live interop test make. Both the client (withHttp3Connection's bootstrap + request frames) and
     // the server (Http3LoopbackServer) allocate through this.
-    private val connectionOptions = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     /** A native-memory (zero-copy-safe) buffer holding [s] as UTF-8, positioned for reading. */
     private fun textBuffer(s: String): PlatformBuffer =

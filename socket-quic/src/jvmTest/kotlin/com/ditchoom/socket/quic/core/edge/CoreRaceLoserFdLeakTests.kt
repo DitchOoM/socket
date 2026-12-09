@@ -119,7 +119,7 @@ class CoreRaceLoserFdLeakTests {
                     gate.ports.map { QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
                     serverName = "localhost",
                 )
-            val transport = TransportConfig(connectPacing = ConnectPacing.Simultaneous)
+            val transport = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
             repeat(WARMUP_RACES) { race(gate, peer, options, transport) }
             delay(SETTLE)

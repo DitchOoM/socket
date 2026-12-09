@@ -47,8 +47,8 @@ internal class JvmTlsHandler(
     private var alpnPath: EngineAlpn = EngineAlpn.Absent
     val closeTimeout = 1.seconds
 
-    /** What [handshake] settled; read only after it returned. */
-    lateinit var settled: TlsHandshake
+    /** What [handshake] settled: [Tls.None] until it returned. */
+    var settled: Tls = Tls.None
         private set
 
     suspend fun handshake(timeout: Duration) {
@@ -75,7 +75,7 @@ internal class JvmTlsHandler(
         } catch (e: java.security.cert.CertPathValidatorException) {
             throw chainRejection(e) ?: e
         }
-        settled = TlsHandshake(negotiation(), jsseVersion(engine.session.protocol))
+        settled = Tls.Negotiated(negotiation(), jsseVersion(engine.session.protocol))
     }
 
     /**

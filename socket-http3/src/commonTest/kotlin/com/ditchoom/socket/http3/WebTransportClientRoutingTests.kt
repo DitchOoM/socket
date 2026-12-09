@@ -128,7 +128,7 @@ class WebTransportClientRoutingTests {
             rig.arrive(peerStream(3, early))
             runCurrent()
 
-            session.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), BufferFactory.Default, TransportConfig()))
+            session.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), BufferFactory.Default, TransportConfig.Default))
             runCurrent()
             assertEquals(Disposition.Reset(buffered), early.disposition)
             assertEquals(0, rig.sessions.size)

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.data.readBuffer
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
@@ -50,11 +51,7 @@ class ReadTimeoutContractTests {
 
     private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private fun boundedConfig() =
-        TransportConfig(
-            readPolicy = ReadPolicy.Bounded(deadline),
-            connectTimeout = 5.seconds,
-        )
+    private fun boundedConfig() = TransportConfig.Default.withReadPolicy(ReadPolicy.Bounded(deadline)).withConnectTimeout(5.seconds)
 
     /**
      * Axis 1 (enforcement): a `Bounded(d)` read of a peer that sends nothing terminates by throwing
@@ -65,7 +62,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.readOutcome(deadline, watchdog)
                 assertTrue(
@@ -92,7 +89,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.readOutcome(deadline, watchdog)
                 assertTrue(
@@ -119,7 +116,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 // First read times out (peer is silent).
                 val first = client.readOutcome(deadline, watchdog)
@@ -159,10 +156,14 @@ class ReadTimeoutContractTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
             val client =
-                ClientSocket.connect(
-                    peer.port,
-                    config = TransportConfig(readPolicy = ReadPolicy.UntilClosed, connectTimeout = 5.seconds),
-                )
+                ClientSocket
+                    .connect(
+                        "localhost",
+                        peer.port,
+                        TransportConfig.Default.withReadPolicy(ReadPolicy.UntilClosed).withConnectTimeout(5.seconds),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             try {
                 // Infinite deadline: over a bounded observation window it must remain parked.
                 val observationWindow = 2.seconds
@@ -188,7 +189,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val enclosing =
                     runCatching {
@@ -219,7 +220,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val first = client.readOutcome(deadline, watchdog)
                 assertTrue(first is ReadOutcome.Threw, "precondition: first read should time out; got $first")

@@ -57,7 +57,7 @@ class SeatCloseTests {
     private class Probe(
         channel: SocketChannel,
         chunks: ChunkSource,
-    ) : SeatClientSocket(TransportConfig()) {
+    ) : SeatClientSocket(TransportConfig.Default) {
         init {
             channel.configureBlocking(false)
             seated(TcpSeat(channel, TcpSeat.loops.next(), chunks))
@@ -126,7 +126,7 @@ class SeatCloseTests {
     @Test
     fun anAcceptedConnectionsReadsCarryAPoolHandleWhateverItsTlsConfig(): Unit =
         runBlocking(Dispatchers.Default) {
-            val socket = SeatServerToClientSocket(client, TransportConfig(tls = TlsConfig.Insecure))
+            val socket = SeatServerToClientSocket(client, TransportConfig.Default.withTls(TlsConfig.Insecure))
             peer.write(ByteBuffer.wrap(byteArrayOf(1)))
             val read = assertIs<ReadResult.Data>(socket.read(Duration.INFINITE)).buffer as PlatformBuffer
             assertNotSame(read, read.unwrapFully(), "a read handed its caller a raw pool buffer")

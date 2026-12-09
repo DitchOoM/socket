@@ -91,7 +91,7 @@ class AppleListenerHandleLifetimeTests {
             server.bind() // no collector: every arriving connection is queued and never taken
             val clients =
                 List(3) {
-                    ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds)).also {
+                    ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds)).also {
                         it.open(server.port(), "127.0.0.1")
                     }
                 }

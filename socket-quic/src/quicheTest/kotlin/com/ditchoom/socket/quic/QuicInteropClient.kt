@@ -296,7 +296,7 @@ private suspend fun <T> InteropHost.connection(
     val capture = connectionCapture()
     val connect =
         try {
-            connectQuicOnCore(peer, capture.options(options), TransportConfig(), CONNECT_TIMEOUT) { connection ->
+            connectQuicOnCore(peer, capture.options(options), TransportConfig.Default, CONNECT_TIMEOUT) { connection ->
                 try {
                     block(connection)
                 } catch (failure: Exception) {

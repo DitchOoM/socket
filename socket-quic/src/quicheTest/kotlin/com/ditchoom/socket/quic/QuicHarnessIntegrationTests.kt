@@ -73,7 +73,7 @@ class QuicHarnessIntegrationTests {
     // DNS:localhost) so the hostname check passes; other targets use the
     // configured harness host (127.0.0.1).
     private val harnessHost = if (applePinnedTrust) "localhost" else QuicHarnessConfig.host
-    private val connOptions = TransportConfig(bufferFactory = bufferFactory)
+    private val connOptions = TransportConfig.Default.withBufferFactory(bufferFactory)
 
     // CI macOS QUIC handshakes against the JVM quic-echo peer run ~3–5s (cold
     // peer + shared-runner load) vs ~30ms locally, so a tight 5s connect timeout

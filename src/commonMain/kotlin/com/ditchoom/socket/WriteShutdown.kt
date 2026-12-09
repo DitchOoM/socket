@@ -17,11 +17,7 @@ internal enum class WriteShutdown {
  * The one seam each platform's sockets implement: JVM and Android `shutdownOutput` (after `SSLEngine` close_notify),
  * Node `end()`, Network.framework's final send, Linux `shutdown(SHUT_WR)` (after OpenSSL's close_notify).
  */
-internal suspend fun ClientSocket.shutdownWrite(): WriteShutdown =
-    when (this) {
-        is HandshakenSocket -> socket.shutdownWrite()
-        else -> platformShutdownWrite()
-    }
+internal suspend fun ClientSocket.shutdownWrite(): WriteShutdown = platformShutdownWrite()
 
 /** [shutdownWrite] for this platform's own sockets; [WriteShutdown.Unsupported] for any other. */
 internal expect suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown

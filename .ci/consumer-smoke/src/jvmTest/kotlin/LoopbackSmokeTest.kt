@@ -37,7 +37,7 @@ class LoopbackSmokeTest {
         QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
     private val clientOpts =
         QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
-    private val connOpts = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private val tls = QuicTlsConfig(certChainPath = "testcerts/cert.crt", privKeyPath = "testcerts/cert.key")
 
     @Test

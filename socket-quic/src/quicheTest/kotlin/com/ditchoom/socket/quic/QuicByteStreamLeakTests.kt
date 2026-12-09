@@ -15,7 +15,7 @@ class QuicByteStreamLeakTests {
     fun stream_writeAndRead_usePattern_noLeaks() =
         recordedTest {
             val factory = TrackingBufferFactory()
-            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = factory))
+            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             // Write with use {} — buffer freed automatically after write
@@ -40,7 +40,7 @@ class QuicByteStreamLeakTests {
     fun stream_multipleWritesThenClose_noLeaks() =
         recordedTest {
             val factory = TrackingBufferFactory()
-            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = factory))
+            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             repeat(5) { i ->
@@ -68,7 +68,7 @@ class QuicByteStreamLeakTests {
     fun stream_closeWithoutReading_writeBufferFreed() =
         recordedTest {
             val factory = TrackingBufferFactory()
-            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = factory))
+            val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(factory))
             val stream = QuicByteStream(QuicStreamId(0), clientSide)
 
             factory.allocate(4).use { buf ->
