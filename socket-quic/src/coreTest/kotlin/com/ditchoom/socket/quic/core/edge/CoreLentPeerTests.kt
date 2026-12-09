@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
@@ -15,6 +14,7 @@ import com.ditchoom.socket.quic.core.time.RttPrior
 import com.ditchoom.socket.quic.core.udp.LentDrop
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlin.test.Test

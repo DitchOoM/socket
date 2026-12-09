@@ -2,8 +2,8 @@
 
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 
 /**
  * The undelivered-element hook of every coroutine channel that hands a received datagram from one

@@ -2,10 +2,6 @@
 
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
-import com.ditchoom.buffer.flow.SocketAddressResolver
 import com.ditchoom.socket.udp.linux.inet_ntop
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
@@ -43,7 +39,7 @@ import platform.posix.socklen_t
 /**
  * The Linux/K-N [SocketAddress] actual (RFC §4). Stores the resolved endpoint as **primitives** —
  * `family`, `port`, and the address packed into two longs (`hi`/`lo`, big-endian, IPv4 in the low 32
- * bits of [lo]) — mirroring buffer-flow's common `LiteralSocketAddress`. No pinned native `sockaddr`
+ * bits of [lo]) — mirroring the common `LiteralSocketAddress`. No pinned native `sockaddr`
  * is held, so there is nothing to free (GC-safe, no `Cleaner`): reuse as a send target is a
  * zero-alloc materialization of those primitives into a channel's reused scratch `sockaddr` via
  * [writeSockaddr]. That is what deletes the quiche `PathKey → sockaddr` 1-entry `lastDest` cache.
@@ -111,7 +107,7 @@ val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = false, afI
  * Materialize [this] address into [storage] as network-order `sockaddr` bytes and return its length —
  * the send-target fast path (zero-alloc; [storage] is a channel-reused scratch buffer). Byte layout
  * matches the proven quiche `PathKey.toSockAddrBuffer` encoding: family in host order (Linux is LE),
- * port and address in network order. A foreign [SocketAddress] (a buffer-flow literal reaching a real
+ * port and address in network order. A foreign [SocketAddress] (a common literal reaching a real
  * socket) is re-parsed from its numeric [SocketAddress.host].
  */
 @ExperimentalDatagramApi
@@ -147,7 +143,7 @@ internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
 
 /**
  * [this] as a [LinuxSocketAddress] — itself when it already is one, and otherwise re-parsed from its
- * numeric [SocketAddress.host] (a buffer-flow literal that reached a real socket).
+ * numeric [SocketAddress.host] (a common literal that reached a real socket).
  *
  * Lifted out of [writeSockaddr] because the send-side source pin needs the same normalization without
  * materializing a sockaddr at all: it reads the packed address bits straight into an `IP_PKTINFO`
@@ -264,7 +260,7 @@ internal fun resolveViaGetaddrinfo(
     }
 
 /**
- * The Linux hostname resolver installed into buffer-flow (RFC §10.1). Numeric literals resolve with no
+ * The Linux hostname resolver installed as [SocketAddress.resolve]'s (RFC §10.1). Numeric literals resolve with no
  * lookup; hostnames perform real DNS via `getaddrinfo`, off the caller's dispatcher. The result is a
  * [LinuxSocketAddress] owning its resolved primitives for zero-alloc reuse as a send target.
  */

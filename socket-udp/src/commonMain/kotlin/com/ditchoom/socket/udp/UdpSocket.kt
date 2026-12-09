@@ -1,11 +1,6 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 
 /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IPv4). The default per-datagram staging size. */
 const val MAX_UDP_DATAGRAM_SIZE: Int = 65507
@@ -25,17 +20,17 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  *
  * This is the substrate below `Transport` (RFC §5.1): raw UDP is *addressed, unreliable, pre-framed*
  * messages, not a reliable byte stream, so it deliberately does NOT implement the reliable-stream
- * establishment SPI. What it hands back is the buffer-flow datagram trichotomy on real sockets, with
+ * establishment SPI. What it hands back is the datagram trichotomy on real sockets, with
  * the addressing mode fixed in the return *type* — no nullable destination, no runtime mode checks.
  *
  * - [bind] opens an **addressed** channel (many peers) — an [AddressedDatagramChannel]: the
- *   SFU/TURN/ICE/DNS/STUN shape, where every received [com.ditchoom.buffer.flow.Datagram] carries its
+ *   SFU/TURN/ICE/DNS/STUN shape, where every received [com.ditchoom.socket.udp.Datagram] carries its
  *   per-packet source, every send names its destination, and `localAddress` is plainly non-null
  *   (bind fails fast if getsockname cannot report it).
  * - [connect] opens a **connected** channel (single fixed peer) — a [ConnectedDatagramChannel]: the
  *   QUIC-datagram / `connect()`ed-UDP shape, where `send(payload)` targets the fixed peer and
- *   `localAddress` is the typed maybe-known [com.ditchoom.buffer.flow.LocalAddress].
- * - [resolve] is the DNS entry point; it also installs a platform hostname resolver into buffer-flow so
+ *   `localAddress` is the typed maybe-known [com.ditchoom.socket.udp.LocalAddress].
+ * - [resolve] is the DNS entry point; it also installs a platform hostname resolver as [SocketAddress.resolve]'s so
  *   [SocketAddress.resolve] works process-wide (resolved-only model, RFC §10.1).
  *
  * Touching [UdpSocket] at all installs the platform resolver, so [SocketAddress.resolve] is live for
@@ -54,7 +49,7 @@ expect object UdpSocket {
      * its datagrams are small — e.g. the QUIC datapath, whose `max_recv_udp_payload_size` is ~1350 — passes
      * a smaller value to avoid a 64 KB allocation per received packet.
      *
-     * [bufferFactory] is where each received [com.ditchoom.buffer.flow.Datagram]'s payload is allocated from
+     * [bufferFactory] is where each received [com.ditchoom.socket.udp.Datagram]'s payload is allocated from
      * — the allocate-and-transfer hook (RFC §4, [feedback_zero_copy_buffers]). It defaults to the platform's
      * native-capable factory; a caller with its own pool injects it here (e.g. quiche passes its `recvBufPool`,
      * a `BufferPool` — which *is* a `BufferFactory`) so the kernel lands each datagram straight in a pooled
@@ -72,7 +67,7 @@ expect object UdpSocket {
      * Open a **connected** UDP channel to [remoteHost]:[remotePort] (resolved via [resolve]), bound to
      * [localHost]:[localPort]. `send(payload)` then targets the fixed peer — the connected refinement
      * has no destination parameter at all — and only datagrams from that peer are received. The
-     * channel's `localAddress` is the typed maybe-known [com.ditchoom.buffer.flow.LocalAddress].
+     * channel's `localAddress` is the typed maybe-known [com.ditchoom.socket.udp.LocalAddress].
      * [receiveBufferSize] and [bufferFactory] behave as in [bind].
      */
     suspend fun connect(

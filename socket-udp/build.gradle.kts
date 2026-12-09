@@ -109,7 +109,7 @@ fun KotlinNativeTarget.configureNwUdpCinterop() {
 //
 // Deliberately a SEPARATE published module, not folded into root :socket: a consumer (../webrtc,
 // or quiche's datapath in a later phase) can depend on UDP without dragging in TCP + TLS. It provides
-// the buffer-flow datagram trichotomy (DatagramChannel / DatagramSource / DatagramSink + SocketAddress)
+// the datagram trichotomy (DatagramChannel / DatagramSource / DatagramSink + SocketAddress) and opens it
 // on real sockets.
 //
 // Phase 2 shipped JVM + Android (NIO DatagramChannel). Phase 3 adds Linux io_uring + Apple
@@ -162,6 +162,22 @@ kotlin {
         }
     }
 
+    // No raw UDP here (UdpSocket throws, as in a JS browser): the target exists for the datagram types, which
+    // :socket-quic's common API names on every target it has.
+    wasmJs {
+        nodejs {
+            testTask {
+                // The suites that open a real socket.
+                filter.excludeTestsMatching("com.ditchoom.socket.udp.UdpConformanceTests")
+                filter.excludeTestsMatching("com.ditchoom.socket.udp.UdpSendBufferKindsTests")
+                filter.excludeTestsMatching("com.ditchoom.socket.udp.ReceiveCancellationTests")
+            }
+        }
+        browser {
+            testTask { enabled = false }
+        }
+    }
+
     // Linux io_uring UDP (K/N). ARM64 must be cross-compiled from x64 (no prebuilt K/N linux-aarch64
     // compiler); both targets are always registered on Linux x64 for source-set resolution.
     if (linuxTargets) {
@@ -170,10 +186,7 @@ kotlin {
     }
 
     // Apple Network.framework UDP (K/N) — all eleven Apple targets, matching root :socket and
-    // :network-monitor. The former five-target list carried a comment blaming buffer-flow's Apple klib
-    // coverage; that was true at buffer 6.11.0 and is stale (issue #280). buffer / buffer-flow /
-    // buffer-codec all publish tvos{Arm64,SimulatorArm64,X64} and watchos{Arm64,SimulatorArm64,X64}
-    // klibs, so the datagram trichotomy is the same API on every one.
+    // :network-monitor. The datagram trichotomy is the same API on every one.
     //
     // Nothing platform-specific is missing either: Network.framework is watchOS 6+ / tvOS 12+ (K/N's
     // floors are watchos 8.0 / tvos 15.0) and root :socket already ships NWConnection TCP on these same
@@ -191,11 +204,6 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
-            // The datagram trichotomy lives in buffer-flow under @ExperimentalDatagramApi (RFC Phase
-            // 0/1), first released on Maven Central in buffer 6.11.0 (buffer #291). Version comes
-            // from the single `buffer` version-catalog pin — every other module already uses it, and
-            // a second hardcoded pin here would let :socket-udp drift off the rest of the build.
-            api(libs.buffer.flow)
             api(libs.buffer)
             // buffer-codec: SocketAddressCodec (Codec<SocketAddress>) is the type-safe sockaddr SPI the
             // QUIC cutover consumes — encode a resolved SocketAddress into native C-sockaddr bytes for

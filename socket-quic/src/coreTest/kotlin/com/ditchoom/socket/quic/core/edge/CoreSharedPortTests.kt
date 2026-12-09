@@ -4,8 +4,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
@@ -30,6 +28,8 @@ import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.MultiplexedDatagram
 import com.ditchoom.socket.udp.MultiplexedProtocol
 import com.ditchoom.socket.udp.MultiplexedUdpSocket

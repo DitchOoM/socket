@@ -3,9 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
@@ -18,6 +15,9 @@ import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.udp.ConnectedDatagramChannel
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture

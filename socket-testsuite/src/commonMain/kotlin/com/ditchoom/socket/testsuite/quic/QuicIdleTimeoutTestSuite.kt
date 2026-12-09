@@ -1,6 +1,5 @@
 package com.ditchoom.socket.testsuite.quic
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
@@ -28,6 +27,7 @@ import com.ditchoom.socket.quic.session.QuicSessionKey
 import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.quic.session.QuicSessionTicket
 import com.ditchoom.socket.quic.session.QuicSessionTicketState
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException

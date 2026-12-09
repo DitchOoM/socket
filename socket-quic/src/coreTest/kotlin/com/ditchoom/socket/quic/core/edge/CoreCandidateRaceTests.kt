@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ConnectPacing
 import com.ditchoom.socket.HostResolver
@@ -40,6 +39,7 @@ import com.ditchoom.socket.trace.FlightEvidence
 import com.ditchoom.socket.trace.FlightSide
 import com.ditchoom.socket.trace.TraceEvent
 import com.ditchoom.socket.trace.TracePath
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation

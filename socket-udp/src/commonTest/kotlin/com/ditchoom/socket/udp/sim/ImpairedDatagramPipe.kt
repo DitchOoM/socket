@@ -6,22 +6,22 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.Ecn
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.HopLimit
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.testkit.fault.ByteEdit
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import com.ditchoom.socket.testkit.fault.ImpairmentEngine
 import com.ditchoom.socket.testkit.fault.Termination
 import com.ditchoom.socket.testkit.fault.UnitDecision
+import com.ditchoom.socket.udp.ConnectedDatagramChannel
+import com.ditchoom.socket.udp.Datagram
+import com.ditchoom.socket.udp.DatagramCapabilities
+import com.ditchoom.socket.udp.DatagramChannel
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.DatagramSendOptions
+import com.ditchoom.socket.udp.Ecn
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.HopLimit
+import com.ditchoom.socket.udp.LocalAddress
+import com.ditchoom.socket.udp.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -155,7 +155,7 @@ class ImpairedDatagramPipe(
             payload: ReadBuffer,
             options: DatagramSendOptions,
         ) {
-            // slice(): a non-consuming view (buffer-flow's send-does-not-consume contract), copied out so
+            // slice(): a non-consuming view (the send-does-not-consume contract), copied out so
             // the delivered datagram owns its bytes and any corruption edit mutates only the copy.
             val slice = payload.slice()
             val bytes = slice.readByteArray(slice.remaining())

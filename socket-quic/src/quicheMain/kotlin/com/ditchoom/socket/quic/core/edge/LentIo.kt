@@ -3,8 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.SendTarget
 import com.ditchoom.socket.quic.core.observe.Queue
@@ -22,6 +20,8 @@ import com.ditchoom.socket.quic.core.udp.SendBatchResult
 import com.ditchoom.socket.quic.core.udp.SocketClosed
 import com.ditchoom.socket.quic.core.udp.SocketProbe
 import com.ditchoom.socket.quic.core.udp.UdpError
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.SocketAddress
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

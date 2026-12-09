@@ -3,9 +3,9 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.socket.udp.ConnectedDatagramChannel
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.SocketAddress
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpConnectError
 import com.ditchoom.socket.udp.UdpConnectException

@@ -5,9 +5,6 @@ package com.ditchoom.socket.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped

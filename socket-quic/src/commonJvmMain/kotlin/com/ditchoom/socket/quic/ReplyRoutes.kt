@@ -1,7 +1,7 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.SocketAddress
 import java.util.concurrent.ConcurrentHashMap
 
 /**

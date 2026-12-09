@@ -5,10 +5,10 @@ package com.ditchoom.socket.udp.sim
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.testkit.fault.FaultSchedule
+import com.ditchoom.socket.udp.DatagramChannel
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest

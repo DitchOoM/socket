@@ -7,12 +7,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
@@ -26,6 +20,12 @@ import com.ditchoom.socket.testkit.fault.ImpairmentEngine
 import com.ditchoom.socket.testkit.fault.UnitDecision
 import com.ditchoom.socket.testsuite.harness.HarnessJson
 import com.ditchoom.socket.testsuite.harness.RelayDirection
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.Datagram
+import com.ditchoom.socket.udp.DatagramChannel
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.SocketAddress
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -287,7 +287,7 @@ private class Outgoing(
  * A single named relay: a client-facing [UdpSocket] bound on `listen`, an upstream-facing socket
  * forwarding to `upstream`, and two independent [ImpairmentEngine]s (one per direction). Each physical
  * channel has exactly one receive-loop coroutine and one send-drain coroutine (a mailbox), honouring
- * the buffer-flow "confine receive and send each to one coroutine" contract — delayed/duplicated copies
+ * the "confine receive and send each to one coroutine" contract — delayed/duplicated copies
  * post to the mailbox after their virtual hold elapses, and the drain flushes in receive order.
  */
 @OptIn(ExperimentalDatagramApi::class)

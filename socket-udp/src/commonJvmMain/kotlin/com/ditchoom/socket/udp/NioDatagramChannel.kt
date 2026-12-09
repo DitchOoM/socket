@@ -7,20 +7,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.DatagramCloseReason
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.Ecn
-import com.ditchoom.buffer.flow.EcnPreference
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.HopLimit
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.loop.ChannelLoopGroup
@@ -155,7 +141,7 @@ internal class LoopFailed(
  * `receive()` would `ClosedByInterruptException` it). A `Selector` is only ever selected by its loop's
  * platform thread: never on `Dispatchers.IO` and never on a virtual thread.
  *
- * Not thread-safe; confine [receive] and `send` each to one coroutine, per the buffer-flow contract.
+ * Not thread-safe; confine [receive] and `send` each to one coroutine, per [DatagramChannel]'s contract.
  * [close] may come from any thread and never waits for either: see [SocketCalls].
  */
 @ExperimentalDatagramApi

@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicListener
@@ -21,6 +20,7 @@ import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import com.ditchoom.socket.udp.demultiplex
 import kotlinx.coroutines.CoroutineScope

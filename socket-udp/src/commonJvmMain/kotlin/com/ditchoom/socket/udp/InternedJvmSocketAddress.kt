@@ -1,8 +1,5 @@
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -14,7 +11,7 @@ import java.net.InetSocketAddress
  * so reuse as a send target is a field read off [inet] — never a resolve-and-pin. That is exactly what
  * makes fan-out to many distinct peers zero-alloc and lets the JVM datagram channel DROP the 1-entry
  * `lastDest` cache the quiche `NioUdpChannel` had to carry. Proven zero-alloc for 1000 distinct
- * destinations by buffer-flow's `SocketAddressAllocationTest`, whose private prototype this materializes.
+ * destinations by `SocketAddressAllocationTest`.
  */
 @ExperimentalDatagramApi
 internal class InternedJvmSocketAddress(
@@ -85,7 +82,7 @@ fun hostOsSockAddrLayout(): SockAddrLayout {
  * The JVM send-target SPI: extract an [InetSocketAddress] from any [SocketAddress].
  *
  * Fast path — an [InternedJvmSocketAddress] yields its owned [InternedJvmSocketAddress.inet] with a
- * field read (the zero-alloc many-dest path). Otherwise (a foreign buffer-flow literal reaching a real
+ * field read (the zero-alloc many-dest path). Otherwise (a literal, or another module's, reaching a real
  * socket) derive one from the resolved [SocketAddress.host]:[SocketAddress.port]. A resolved address
  * always carries a numeric host, so [InetAddress.getByName] is a literal parse, not a DNS lookup.
  */

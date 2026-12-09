@@ -2,9 +2,6 @@
 
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.MemScope
 import kotlinx.cinterop.UByteVar
@@ -27,7 +24,7 @@ import platform.posix.socket
 import kotlin.concurrent.AtomicReference
 
 /**
- * How a Darwin POSIX UDP socket leaves from the source a send names ([com.ditchoom.buffer.flow.DatagramSendOptions.fromLocal]).
+ * How a Darwin POSIX UDP socket leaves from the source a send names ([com.ditchoom.socket.udp.DatagramSendOptions.fromLocal]).
  *
  * The source rides a control message: `IP_PKTINFO` (`ipi_spec_dst`) for an IPv4 destination —
  * including an IPv4-mapped one on a dual-stack socket, where an `IPV6_PKTINFO` is ignored — and

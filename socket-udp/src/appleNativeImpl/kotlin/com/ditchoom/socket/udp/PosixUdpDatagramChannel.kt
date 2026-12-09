@@ -12,18 +12,6 @@ package com.ditchoom.socket.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramCloseReason
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.Ecn
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.HopLimit
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.socket.udp.nw.udp_recv_with_destination
 import com.ditchoom.socket.udp.nw.udp_report_destination
@@ -107,7 +95,7 @@ import platform.posix.write
  * window and no second latch.
  *
  * The recv sockaddr scratch is per-call (`memScoped`), so a concurrent [close] never races a shared
- * write buffer. Not thread-safe: confine [receive]/[send] each to one coroutine (buffer-flow contract).
+ * write buffer. Not thread-safe: confine [receive]/[send] each to one coroutine ([DatagramChannel]'s contract).
  *
  * Control plane: the two address halves. Each datagram reports the address it was sent to
  * ([Datagram.localAddress], from `IP_PKTINFO` / `IPV6_PKTINFO`), and a send naming
@@ -212,7 +200,7 @@ internal class PosixUdpDatagramChannel(
                                 // A wake whose receiver was not cancelled: one left over from an earlier
                                 // receive's cancellation. Wait again.
                                 is Step.Interrupted -> null
-                                // Negated: buffer-flow's OsError carries a *negative* errno (that is what
+                                // Negated: OsError carries a *negative* errno (that is what
                                 // the Linux backend's io_uring `res` already is). Darwin's `recvfrom`
                                 // returns a bare -1, which names nothing, so the errno is read instead.
                                 is Step.Failed -> DatagramReadResult.Closed(DatagramCloseReason.OsError(-step.errno))

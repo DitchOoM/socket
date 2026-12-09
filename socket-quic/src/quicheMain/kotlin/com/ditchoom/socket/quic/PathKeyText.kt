@@ -5,11 +5,11 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.udp.AddressFamily
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.SockAddrLayout
+import com.ditchoom.socket.udp.SocketAddress
 import com.ditchoom.socket.udp.SocketAddressCodec
 
 /** The `sockaddr` layout of the operating system this process runs on. */

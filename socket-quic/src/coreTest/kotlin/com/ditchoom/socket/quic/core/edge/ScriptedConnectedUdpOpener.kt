@@ -4,18 +4,18 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.ConnectedUdpOpener
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.RouteProbeFailure
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
+import com.ditchoom.socket.udp.ConnectedDatagramChannel
+import com.ditchoom.socket.udp.DatagramCapabilities
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.DatagramSendOptions
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.LocalAddress
 import com.ditchoom.socket.udp.MAX_UDP_DATAGRAM_SIZE
+import com.ditchoom.socket.udp.SocketAddress
 import kotlin.test.fail
 
 /** What [ScriptedConnectedUdpOpener] does with the route probe. The real socket is always served. */

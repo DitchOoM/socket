@@ -3,9 +3,9 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.socket.udp.DatagramSendOptions
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.SocketAddress
 
 /** The native channels complete a send through their own completion, never in place. */
 internal actual fun sendImmediately(

@@ -14,9 +14,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.EncodeException
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 
 /** `sizeof(sockaddr_in)` — IPv4 wire length. */
 internal const val SOCKADDR_IN_SIZE: Int = 16
@@ -66,7 +63,7 @@ internal interface PackedSocketAddress {
  * The family-field is `[len][family]` on BSD, `[family_lo][family_hi]` (host order) elsewhere.
  *
  * [encode] requires a `:socket-udp` resolved [SocketAddress] (an in-repo actual); a foreign
- * buffer-flow literal throws [EncodeException] — resolve it through `UdpSocket` first.
+ * common literal throws [EncodeException] — resolve it through `UdpSocket` first.
  */
 @ExperimentalDatagramApi
 class SocketAddressCodec(

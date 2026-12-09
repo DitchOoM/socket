@@ -2,12 +2,12 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.quic.toSocketAddress
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.SocketAddress
 
 /**
  * The peers a lent server's io has heard from or sent to, each address with its [PathKey], in two open-addressed

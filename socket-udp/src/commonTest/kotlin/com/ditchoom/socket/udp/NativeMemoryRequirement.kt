@@ -1,8 +1,6 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.managed
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals
@@ -10,7 +8,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * [com.ditchoom.buffer.flow.DatagramCapabilities.requiresNativeMemoryBuffers] must describe what the
+ * [com.ditchoom.socket.udp.DatagramCapabilities.requiresNativeMemoryBuffers] must describe what the
  * send path actually does (buffer #328).
  *
  * The flag exists so a consumer that allocates its own outbound datagrams — webrtc builds every STUN

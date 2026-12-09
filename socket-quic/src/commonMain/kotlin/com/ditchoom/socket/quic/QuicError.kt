@@ -1,14 +1,14 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.DatagramCloseReason
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.DatagramCloseReason
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlin.time.Duration
 
 /**
  * All possible QUIC errors modeled as a sealed hierarchy.
  * No stringly-typed errors — every error has a concrete type.
  * Maps to RFC 9000 §20 transport error codes and application/platform errors.
- * Participates in buffer-flow's open [DatagramCloseReason] so a QUIC datagram flow's
+ * Participates in socket-udp's open [DatagramCloseReason] so a QUIC datagram flow's
  * `Closed.reason` IS the structured close error and `reason as? QuicError` is the downcast.
  */
 @OptIn(ExperimentalDatagramApi::class) // OptIn (not propagate) so QuicError use sites stay non-experimental

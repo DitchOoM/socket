@@ -130,7 +130,7 @@ lane_command() {
         ":socket-http3:testDebugUnitTest :socket-http3:ktlintCheck" \
         ":http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck :http3:verifyNoCoroutines" \
         ":socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck" \
-        ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
+        ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:wasmJsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
     jni) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case

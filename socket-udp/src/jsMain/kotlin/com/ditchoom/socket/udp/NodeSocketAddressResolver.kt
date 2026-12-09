@@ -1,14 +1,11 @@
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
-import com.ditchoom.buffer.flow.SocketAddressResolver
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * The Node.js hostname resolver installed into buffer-flow (RFC §10.1: DNS happens once, out of band).
+ * The Node.js hostname resolver installed as [SocketAddress.resolve]'s (RFC §10.1: DNS happens once, out of band).
  * Numeric literals resolve synchronously with no lookup ([SocketAddress.ofLiteral]); a hostname performs
  * real DNS via Node's `dns.lookup`, which runs off the event loop and returns a **numeric** address —
  * so the resulting [SocketAddress] always owns a numeric host for zero-alloc reuse as a send target.

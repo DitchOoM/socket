@@ -3,16 +3,16 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.Datagram
+import com.ditchoom.socket.udp.DatagramCapabilities
+import com.ditchoom.socket.udp.DatagramReadResult
 import com.ditchoom.socket.udp.DatagramSendError
 import com.ditchoom.socket.udp.DatagramSendException
+import com.ditchoom.socket.udp.DatagramSendOptions
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.LocalAddress
+import com.ditchoom.socket.udp.SocketAddress
 import com.ditchoom.socket.udp.SourceAddressRejection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName

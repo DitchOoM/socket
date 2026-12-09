@@ -1,8 +1,6 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 
 // In `appleMain`, not `appleNativeImpl`, so `:socket-quic`'s own `quicheAppleMain` resolves it
 // from metadata — see AppleUdpShared.kt. No platform-width types here.

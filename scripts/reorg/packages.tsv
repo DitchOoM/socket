@@ -88,3 +88,13 @@ http3	file	socket-http3	com.ditchoom.socket.http3.codec	QpackPrefixedIntegerTest
 http3	file	socket-http3	com.ditchoom.socket.http3.codec	QpackStaticTableTests.kt	com.ditchoom.http.h3
 http3	file	socket-http3	com.ditchoom.socket.http3.codec	VarIntTests.kt	com.ditchoom.http.h3
 http3	package	socket-http3	com.ditchoom.socket.http3.codec	*	com.ditchoom.socket.http3
+flow	file	socket-udp	com.ditchoom.buffer.flow	Datagram.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	DatagramCapabilities.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	DatagramChannel.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	ExperimentalDatagramApi.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	SocketAddress.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	DatagramChannelConformanceTests.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	MemoryDatagram.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	SocketAddressTests.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	DatagramValueClassAllocationTest.kt	com.ditchoom.socket.udp
+flow	file	socket-udp	com.ditchoom.buffer.flow	SocketAddressAllocationTest.kt	com.ditchoom.socket.udp
