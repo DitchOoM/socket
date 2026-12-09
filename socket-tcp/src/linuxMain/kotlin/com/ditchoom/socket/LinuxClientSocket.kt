@@ -11,8 +11,8 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.internal.io.OwnedChunks
-import com.ditchoom.socket.internal.io.PackingWriter
+import com.ditchoom.socket.io.OwnedChunks
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred

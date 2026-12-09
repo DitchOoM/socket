@@ -1,6 +1,6 @@
 package com.ditchoom.socket
 
-import com.ditchoom.socket.internal.io.Leases
+import com.ditchoom.socket.io.Leases
 
 /** How many leases the process has open now, for tests of the modules built on this one. */
 @InternalSocketApi

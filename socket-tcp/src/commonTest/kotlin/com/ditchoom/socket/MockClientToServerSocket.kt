@@ -7,8 +7,8 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.internal.io.OrderedWrites
-import com.ditchoom.socket.internal.io.OwnedChunks
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals

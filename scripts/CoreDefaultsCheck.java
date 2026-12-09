@@ -1331,6 +1331,16 @@ public class CoreDefaultsCheck {
     }
 
     /**
+     * The root module and :socket-tcp keep one package between them (owner, 12-09: TCP moved out of the root module with its package
+     * names unchanged, so `import com.ditchoom.socket.ClientSocket` still works): the transport base and the TCP engines of one API.
+     */
+    static final Set<String> SHARED_WITH_TCP = Set.of("com.ditchoom.socket", "com.ditchoom.socket.sansio");
+
+    static boolean sharedWithTcp(String pkg, String owner, String module) {
+        return SHARED_WITH_TCP.contains(pkg) && Set.of(owner, module).equals(Set.of("the root module", "socket-tcp"));
+    }
+
+    /**
      * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
      */
@@ -1346,7 +1356,7 @@ public class CoreDefaultsCheck {
             int line = 1 + (int) code.substring(0, named.start()).chars().filter(c -> c == '\n').count();
             String module = source.path().startsWith("src/") ? "the root module" : source.path().substring(0, source.path().indexOf('/'));
             String owner = owners.putIfAbsent(pkg, module);
-            if (owner != null && !owner.equals(module)) {
+            if (owner != null && !owner.equals(module) && !sharedWithTcp(pkg, owner, module)) {
                 out.add(new Finding(source.path(), line, "package", pkg + " is also a package of " + owner));
             }
             if (!HIDDEN_PACKAGE.matcher(pkg).find()) continue;
@@ -1363,7 +1373,7 @@ public class CoreDefaultsCheck {
     static int selfTestPackage() {
         int failures = 0;
         String in = "src/commonMain/kotlin/A.kt";
-        String hidden = "package com.ditchoom.socket.internal.io\n";
+        String hidden = "package com.ditchoom.socket.io\n";
         List<List<Source>> planted = List.of(
             List.of(new Source(in, hidden + "class Open")),
             List.of(new Source(in, hidden + "fun interface Open {\n}")),
@@ -1375,7 +1385,8 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, "package com.ditchoom.socket\ninternal class A"),
                 new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
             List.of(new Source("socket-trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.trace\nclass A"),
-                new Source("socket-testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.socket.trace\nclass B")));
+                new Source("socket-testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.socket.trace\nclass B")),
+            List.of(new Source(in, "package com.ditchoom.socket.io\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket.io\nclass Other")));
         for (List<Source> sources : planted) {
             if (rulePackage(sources).stream().noneMatch(f -> f.rule().equals("package"))) {
                 System.err.println("SELFTEST: rule package missed " + sources);
@@ -1387,6 +1398,7 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, hidden + "/**\nclass InAComment\n*/\ninternal sealed interface Hidden\n@Suppress(\"x\") internal expect fun f(): Int")),
             List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket.internals\nclass Open")),
+            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")),
             List.of(new Source("socket-quic/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.quic\nclass A"),
                 new Source("socket-quic-sim/src/main/kotlin/B.kt", "package com.ditchoom.socket.quic\nclass B")));
@@ -1704,6 +1716,15 @@ public class CoreDefaultsCheck {
         return false;
     }
 
+    /** Whether [d] is marked `@InternalSocketApi` in the three lines above it (or on its own line). */
+    static boolean internalSeam(TypeDecl d, Map<String, String> texts) {
+        String[] lines = texts.getOrDefault(d.path(), "").split("\\n", -1);
+        for (int i = Math.max(0, d.line() - 4); i < Math.min(lines.length, d.line()); i++) {
+            if (lines[i].contains("@InternalSocketApi")) return true;
+        }
+        return false;
+    }
+
     static final Pattern OUTCOME_IMPORT = Pattern.compile("(?m)^import com\\.ditchoom\\.outcome\\.(\\w+)$");
 
     static final Pattern THROWABLE = Pattern.compile("Exception|Throwable|\\bError\\b");
@@ -1715,7 +1736,11 @@ public class CoreDefaultsCheck {
      */
     static List<Finding> ruleDataVariants(List<Source> sources) {
         List<TypeDecl> all = new ArrayList<>();
-        for (Source s : sources) all.addAll(typeDecls(s.path(), s.text()));
+        Map<String, String> texts = new HashMap<>();
+        for (Source s : sources) {
+            all.addAll(typeDecls(s.path(), s.text()));
+            texts.put(s.path(), s.text());
+        }
         Map<String, List<TypeDecl>> sealed = new HashMap<>();
         for (TypeDecl d : all) if (d.pub() && d.has("sealed")) sealed.computeIfAbsent(d.name(), k -> new ArrayList<>()).add(d);
         // A name imported from :outcome is outcome's open type, whatever sealed type elsewhere shares its name.
@@ -1731,6 +1756,8 @@ public class CoreDefaultsCheck {
             parents.retainAll(sealed.keySet());
             parents.removeAll(fromOutcome.getOrDefault(d.path(), Set.of()));
             if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
+            // An opt-in internal API between :socket and :socket-tcp is never a result an application compares: K's equality promise is not its to keep.
+            if (internalSeam(d, texts) || parents.stream().anyMatch(p -> sealed.get(p).stream().anyMatch(s -> internalSeam(s, texts)))) continue;
             out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
         }
         return out;

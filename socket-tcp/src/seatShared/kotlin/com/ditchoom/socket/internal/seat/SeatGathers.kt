@@ -4,11 +4,11 @@ package com.ditchoom.socket.internal.seat
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.PlatformIOException
-import com.ditchoom.socket.internal.io.CancelledCaller
-import com.ditchoom.socket.internal.io.GatherSink
-import com.ditchoom.socket.internal.io.GatherStart
-import com.ditchoom.socket.internal.io.PackingWriter
-import com.ditchoom.socket.internal.io.PendingWrite
+import com.ditchoom.socket.io.CancelledCaller
+import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.GatherStart
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.LoopClock
 import kotlin.concurrent.Volatile

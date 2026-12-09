@@ -5,9 +5,9 @@ package com.ditchoom.socket.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.socket.internal.io.GatherStart
-import com.ditchoom.socket.internal.io.PackingWriter
-import com.ditchoom.socket.internal.io.PendingWrite
+import com.ditchoom.socket.io.GatherStart
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking

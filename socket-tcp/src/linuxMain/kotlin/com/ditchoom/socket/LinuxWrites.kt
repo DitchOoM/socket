@@ -2,9 +2,9 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.socket.internal.io.OneWriteAtATime
-import com.ditchoom.socket.internal.io.OrderedWrites
-import com.ditchoom.socket.internal.io.WriteRoute
+import com.ditchoom.socket.io.OneWriteAtATime
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.WriteRoute
 import kotlin.time.Duration
 
 internal enum class LinuxLink { Plain, Tls }

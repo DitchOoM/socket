@@ -5,7 +5,7 @@ package com.ditchoom.socket.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.socket.internal.io.PendingWrite
+import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.loop.ChannelLoop
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi

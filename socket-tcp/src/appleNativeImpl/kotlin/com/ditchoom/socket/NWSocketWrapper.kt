@@ -8,9 +8,9 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.internal.io.OrderedWrites
-import com.ditchoom.socket.internal.io.OwnedChunks
-import com.ditchoom.socket.internal.io.PackingWriter
+import com.ditchoom.socket.io.OrderedWrites
+import com.ditchoom.socket.io.OwnedChunks
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.socket.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.socket.nwhelpers.SocketErrorTypeTls

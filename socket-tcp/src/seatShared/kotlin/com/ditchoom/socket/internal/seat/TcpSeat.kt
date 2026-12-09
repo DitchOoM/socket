@@ -5,8 +5,8 @@ package com.ditchoom.socket.internal.seat
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.PlatformIOException
 import com.ditchoom.socket.SocketClosedException
-import com.ditchoom.socket.internal.io.PackingWriter
-import com.ditchoom.socket.internal.io.WriterResume
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.WriterResume
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.ChannelLoopGroup
 import com.ditchoom.socket.loop.ChannelSeat

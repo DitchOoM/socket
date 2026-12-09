@@ -2,7 +2,7 @@ package com.ditchoom.socket.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.socket.LocalStall
-import com.ditchoom.socket.internal.io.NotNow
+import com.ditchoom.socket.io.NotNow
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext

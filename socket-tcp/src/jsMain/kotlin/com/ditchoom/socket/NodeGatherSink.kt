@@ -2,9 +2,9 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.socket.internal.io.GatherSink
-import com.ditchoom.socket.internal.io.PackingWriter
-import com.ditchoom.socket.internal.io.PendingWrite
+import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
 import org.khronos.webgl.Uint8Array
 import org.khronos.webgl.set
 

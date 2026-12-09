@@ -6,10 +6,10 @@ import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.internal.io.CancelledCaller
-import com.ditchoom.socket.internal.io.GatherSink
-import com.ditchoom.socket.internal.io.PackingWriter
-import com.ditchoom.socket.internal.io.PendingWrite
+import com.ditchoom.socket.io.CancelledCaller
+import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.linux.*
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer

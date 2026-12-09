@@ -5,8 +5,8 @@ package com.ditchoom.socket.internal.seat
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.LocalStall
-import com.ditchoom.socket.internal.io.PendingWrite
-import com.ditchoom.socket.internal.io.WriterResume
+import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.io.WriterResume
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.DeadlineNode
 import com.ditchoom.socket.loop.InternalSocketLoopApi

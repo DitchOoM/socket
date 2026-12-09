@@ -6,7 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.socket.internal.io.Leases
+import com.ditchoom.socket.io.Leases
 import kotlin.jvm.JvmInline
 
 /**

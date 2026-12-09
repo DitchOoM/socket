@@ -651,8 +651,8 @@ afterEvaluate {
         testClassesDirs = jvmTestTask.testClassesDirs
         classpath = jvmTestTask.classpath
         filter {
-            includeTestsMatching("com.ditchoom.socket.internal.io.*AllocationTest")
-            includeTestsMatching("com.ditchoom.socket.internal.sansio.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.io.*AllocationTest")
+            includeTestsMatching("com.ditchoom.socket.sansio.*AllocationTest")
         }
     }
 }

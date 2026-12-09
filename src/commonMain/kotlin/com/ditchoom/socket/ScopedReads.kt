@@ -4,7 +4,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.Failure
-import com.ditchoom.socket.internal.io.NotNow
+import com.ditchoom.socket.io.NotNow
 
 /**
  * A link's scoped reads: what the [ByteIn] verbs are inlined over. One read at a time has the turn, is lent the link's

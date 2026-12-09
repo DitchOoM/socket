@@ -5,8 +5,8 @@ package com.ditchoom.socket.internal.seat
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
-import com.ditchoom.socket.internal.io.NowWrite
-import com.ditchoom.socket.internal.io.PackingWriter
+import com.ditchoom.socket.io.NowWrite
+import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job

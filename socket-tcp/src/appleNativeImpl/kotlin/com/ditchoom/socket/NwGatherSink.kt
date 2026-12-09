@@ -1,9 +1,9 @@
 package com.ditchoom.socket
 
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.internal.io.GatherSink
-import com.ditchoom.socket.internal.io.PackingWriter
-import com.ditchoom.socket.internal.io.PendingWrite
+import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
 import com.ditchoom.socket.nwhelpers.nw_helper_send_tcp_gather
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
