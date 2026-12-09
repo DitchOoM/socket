@@ -9,8 +9,11 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -38,10 +41,11 @@ import kotlin.time.Duration.Companion.seconds
  * - [io]: platform I/O and TCP knobs ([IoTuning]).
  * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
  *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
+ * - [observer]: who is told what its connections do ([withObserver]); [slowStep]: when a dispatcher step is reported held.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `socket-network`'s
  *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
  */
-@OptIn(ExperimentalSansIoApi::class)
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 class TransportConfig private constructor(
     val bufferFactory: BufferFactory,
     val readPolicy: ReadPolicy,
@@ -54,6 +58,14 @@ class TransportConfig private constructor(
     val heldBytes: Long,
     @property:ExperimentalSansIoApi
     val redialHints: RedialHints,
+    /** Who is told what connections and servers made with this config do ([withObserver]); [Observer.None] by default. */
+    @property:ExperimentalSansIoApi
+    val observer: Observer,
+    /** [observer]'s delivery lane, made once per [withObserver]: what connections offer their events to. */
+    @property:InternalSocketApi
+    val watch: Watch,
+    /** When a dispatcher step counts as held and is reported as [StepHeld]; [SlowStep.Over] 100 ms by default. */
+    val slowStep: SlowStep,
 ) {
     /** Plaintext, or the TLS a connect completes. */
     private sealed interface Security {
@@ -75,6 +87,9 @@ class TransportConfig private constructor(
         connectPacing: ConnectPacing = this.connectPacing,
         heldBytes: Long = this.heldBytes,
         redialHints: RedialHints = this.redialHints,
+        observer: Observer = this.observer,
+        watch: Watch = this.watch,
+        slowStep: SlowStep = this.slowStep,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -87,6 +102,9 @@ class TransportConfig private constructor(
             connectPacing,
             heldBytes,
             redialHints,
+            observer,
+            watch,
+            slowStep,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -127,6 +145,23 @@ class TransportConfig private constructor(
     fun withRedialHints(hints: RedialHints): TransportConfig = with(redialHints = hints)
 
     /**
+     * This configuration telling [observer] what every connection dialled or accepted with it does: connects (their phases
+     * and their summary), ends, held steps, waits. Replaces the observer this had; compose several with `+`. Events are
+     * delivered off every connection's loop and off the caller, in order, on one lane this call makes: a slow observer
+     * loses events, counted as `Dropped`, and never slows a connection. With [Observer.None] (the default) nothing is
+     * built or told.
+     *
+     * ```
+     * val config = TransportConfig.Default.withObserver(log + metrics)
+     * ```
+     */
+    @ExperimentalSansIoApi
+    fun withObserver(observer: Observer): TransportConfig = with(observer = observer, watch = Watch.of(observer, ObserverDrains))
+
+    /** This configuration reporting a dispatcher step as [StepHeld] as [slowStep] says. */
+    fun withSlowStep(slowStep: SlowStep): TransportConfig = with(slowStep = slowStep)
+
+    /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
      * its own `tls`.
      */
@@ -148,7 +183,9 @@ class TransportConfig private constructor(
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
             heldBytes == other.heldBytes &&
-            redialHints == other.redialHints
+            redialHints == other.redialHints &&
+            observer == other.observer &&
+            slowStep == other.slowStep
 
     override fun hashCode(): Int {
         var h = bufferFactory.hashCode()
@@ -160,13 +197,15 @@ class TransportConfig private constructor(
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
         h = 31 * h + heldBytes.hashCode()
-        return 31 * h + redialHints.hashCode()
+        h = 31 * h + redialHints.hashCode()
+        h = 31 * h + observer.hashCode()
+        return 31 * h + slowStep.hashCode()
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
-            "heldBytes=$heldBytes, redialHints=$redialHints)"
+            "heldBytes=$heldBytes, redialHints=$redialHints, observer=$observer, slowStep=$slowStep)"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -185,6 +224,9 @@ class TransportConfig private constructor(
                 connectPacing = ConnectPacing.Staggered.RECOMMENDED,
                 heldBytes = DEFAULT_HELD_BYTES,
                 redialHints = RedialHints.None,
+                observer = Observer.None,
+                watch = Watch.Off,
+                slowStep = SlowStep.Over(100.milliseconds),
             )
     }
 }
@@ -202,6 +244,14 @@ fun interface RedialHints {
         until: Nanos,
         redial: Redial,
     )
+
+    /** [idle], and what it hears told to [watch]'s observer as well (socket-network's `NetworkChanged`). */
+    suspend fun idle(
+        clock: Clock,
+        until: Nanos,
+        redial: Redial,
+        watch: Watch,
+    ) = idle(clock, until, redial)
 
     companion object {
         /** Nothing heard: sleeps until the plan's next dial. */

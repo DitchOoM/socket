@@ -1,0 +1,129 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
+package com.ditchoom.socket.quic
+
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Where
+import com.ditchoom.socket.ConnectSummary
+import com.ditchoom.socket.ConnectTiming
+import com.ditchoom.socket.InternalSocketApi
+import kotlin.jvm.JvmInline
+
+/**
+ * What a QUIC connection tells the observer of its config, beside socket's own events: a QUIC connection's connect
+ * phases, its failure and its end are socket's `PhaseStarted`/`PhaseEnded`, `ConnectFailed` and `Ended`, so an app's
+ * `when` names each once for TCP and QUIC.
+ */
+sealed interface QuicObserved : Observed
+
+/** The QUIC connect completed after [timing]; its handshake settled [facts]. */
+@ConsistentCopyVisibility
+data class QuicConnected internal constructor(
+    val facts: QuicHandshakeFacts,
+    override val timing: ConnectTiming,
+    override val at: Where,
+) : QuicObserved,
+    ConnectSummary {
+    override val level: Level get() = Level.Info
+
+    override fun toString(): String = "$level $at QuicConnected($timing, ${facts.applicationProtocol}, ${facts.resumption})"
+}
+
+/** The connection moved to another path, for [why]. */
+@ConsistentCopyVisibility
+data class PathChanged internal constructor(
+    val why: PathChange,
+    override val at: Where,
+) : QuicObserved {
+    override val level: Level get() = Level.Info
+
+    override fun toString(): String = "$level $at PathChanged($why)"
+}
+
+/** A path the connection probed failed, for [why]; the connection stays where it was. */
+@ConsistentCopyVisibility
+data class PathFailed internal constructor(
+    val why: PathFailure,
+    override val at: Where,
+) : QuicObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun toString(): String = "$level $at PathFailed($why)"
+}
+
+/**
+ * A stream ended with [end], [at] the stream: today the one a handler threw from, `End.Threw` with what it threw; the
+ * stream was reset.
+ */
+@ConsistentCopyVisibility
+data class StreamEnded internal constructor(
+    val end: End,
+    override val at: Where,
+) : QuicObserved {
+    override val level: Level get() = if (end is End.Threw) Level.Problem else Level.Info
+
+    override fun toString(): String = "$level $at StreamEnded($end)"
+}
+
+/** Why a connection changed path. An open set. */
+@JvmInline
+value class PathChange private constructor(
+    private val code: Int,
+) {
+    override fun toString(): String =
+        when (code) {
+            0 -> "NetworkSwitched"
+            1 -> "PeerMoved"
+            else -> "StandbyLink"
+        }
+
+    companion object {
+        /** This side's network changed and the connection followed it to a validated path. */
+        val NetworkSwitched: PathChange = PathChange(0)
+
+        /** The peer's address changed. */
+        val PeerMoved: PathChange = PathChange(1)
+
+        /** The connection moved onto, or off, its standby link. */
+        val StandbyLink: PathChange = PathChange(2)
+    }
+}
+
+/** Why a probed path failed. An open set. */
+@JvmInline
+value class PathFailure private constructor(
+    private val code: Int,
+) {
+    override fun toString(): String = if (code == 0) "ValidationFailed" else "Abandoned"
+
+    companion object {
+        /** Its validation failed: quiche gave up on it or closed it; it may be probed again. */
+        val ValidationFailed: PathFailure = PathFailure(0)
+
+        /** The move to it was given up. */
+        val Abandoned: PathFailure = PathFailure(1)
+    }
+}
+
+/** A connection whose end, path changes and held steps can be told to an observer. */
+internal interface ObservableQuicLink {
+    /** The peer's UDP port. */
+    val remotePort: Int
+
+    /** Its path changes, held steps and end are told to [watch]'s observer as about [at] from now on. */
+    fun observe(
+        watch: com.ditchoom.sansio.Watch.On,
+        at: Where.Link,
+        slowStep: com.ditchoom.socket.SlowStep,
+    )
+
+    /** Its handler threw [cause] after [received] and [sent] bytes: its end, told now, is [com.ditchoom.outcome.End.Threw]. */
+    fun threw(
+        cause: Throwable,
+        received: Long,
+        sent: Long,
+    )
+}
