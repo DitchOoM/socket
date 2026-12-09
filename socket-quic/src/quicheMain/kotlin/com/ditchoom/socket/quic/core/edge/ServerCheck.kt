@@ -1,11 +1,11 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.CheckClose
 import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.CallerPlace
 import com.ditchoom.socket.quic.core.conn.Conn
 import com.ditchoom.socket.quic.core.conn.ConnWork
@@ -90,7 +90,7 @@ internal class ServerCheck(
      * Ends a client whose check refused its server, for [refusal], and raises the refusal once the connection has ended:
      * the check's verdict, even where the server's own close ended the connection first.
      */
-    private suspend fun endRefused(refusal: ServerCertificateRefusal): Nothing {
+    private suspend fun endRefused(refusal: TrustFailure): Nothing {
         connection.edge.serverRefused()
         conn.submit(ServerCheckRefused(refusal), CallerPlace.HandToLoop)
         connection.edge.closed.await()
@@ -110,7 +110,7 @@ internal class ServerCheckOverdue : ConnWork() {
 
 /** The client's check refused its server for [refusal]: the connection ends with it, the server told its TLS alert. */
 internal class ServerCheckRefused(
-    private val refusal: ServerCertificateRefusal,
+    private val refusal: TrustFailure,
 ) : ConnWork() {
     override fun run(inside: Inside) = inside.serverRefused(refusal)
 

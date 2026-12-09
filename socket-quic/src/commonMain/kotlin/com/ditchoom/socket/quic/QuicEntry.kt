@@ -29,10 +29,12 @@ internal sealed interface QuicConnect<out T> {
         override fun toString(): String = "Refused($refusal)"
     }
 
+    /** The peer's name resolved to no address: nothing was dialled. */
+    data object NameNotFound : NotConnected
+
     /**
      * No candidate's handshake completed: [end] is how the last one attempted ended. A server certificate the check
-     * refused ends as the CONNECTION_CLOSE sent for it; a name with no address, or no route to any, as
-     * [QuicConnectionEnd.Network.NoUsablePath]; a 0-RTT the server rejected and could not be replayed, as
+     * refused ends as the CONNECTION_CLOSE sent for it; no route to any address as [QuicConnectionEnd.Network.NoUsablePath]; a 0-RTT the server rejected and could not be replayed, as
      * [QuicConnectionEnd.Refused.EarlyData]. A handshake its own side refused as it completed (a peer transport
      * parameter, say) did not complete.
      */

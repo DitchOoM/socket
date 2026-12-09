@@ -4,12 +4,12 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.ServerCertificateRejection
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.CertificateHashVerification
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuichePeerClose
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.currentThreadName
 import com.ditchoom.socket.quic.core.testing.platformPeerCertificates
@@ -67,7 +67,7 @@ class CorePeerVerificationTests {
                         }
                     withMintedCoreServer(served, api = serverApi, onConnection = { awaitCancellation() }) { port ->
                         val failure =
-                            assertIs<ServerCertificateRefusal.Pin>(
+                            assertIs<TrustFailure.Pin>(
                                 refusedBy {
                                     connectCore(
                                         port,
@@ -116,7 +116,7 @@ class CorePeerVerificationTests {
                     }
                 withMintedCoreServer(served, onConnection = { awaitCancellation() }) { port ->
                     val failure =
-                        assertIs<ServerCertificateRefusal.Chain>(
+                        assertIs<TrustFailure.Chain>(
                             refusedBy {
                                 connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(rejecting)))
                             },

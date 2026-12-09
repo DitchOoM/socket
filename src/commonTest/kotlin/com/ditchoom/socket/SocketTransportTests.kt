@@ -68,7 +68,7 @@ class SocketTransportTests {
     @Test
     fun aRefusedCertificateEndsTheDialAsUntrustedAndAnotherHandshakeFailureAsUnreachable() {
         val untrusted = dialEnd(ServerCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate))
-        assertSame(ServerCertificateRejection.NoPeerCertificate, assertIs<Untrusted>(untrusted).why)
+        assertSame(ServerCertificateRejection.NoPeerCertificate, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(untrusted).why).rejection)
         assertIs<Rejected>(untrusted, "never retried")
         val pinned = SSLHandshakeFailedException("bad certificate", reason = ConnectionFailureReason.TlsBadCertificate)
         assertIs<Untrusted>(dialEnd(pinned))

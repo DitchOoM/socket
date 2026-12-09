@@ -1,9 +1,9 @@
 package com.ditchoom.socket.testsuite.mainthread
 
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.bind
 import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.testsuite.mainthread.QuicFixtures.echoRoundTrip
@@ -32,7 +32,7 @@ class QuicClientMainThreadSafetyTest {
         // load the native library itself and hide the client's load.
         DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
             runOnMainLike {
-                assertIs<QuicNotConnected>(
+                assertIs<Unreachable>(
                     QuicConnection
                         .connect(
                             "localhost",

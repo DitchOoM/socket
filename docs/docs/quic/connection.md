@@ -13,8 +13,10 @@ you `fold` or `when` over.
 ## Client
 
 `QuicConnection.connect(host, port, alpn)` opens a connection and answers an `Outcome`: the connection once the
-handshake completed, or why there is none, `QuicRejected` (an option this platform cannot honour, before anything
-opened) or `QuicNotConnected` (how the last attempt ended). The application protocol is the required `Alpn` argument.
+handshake completed, or why there is none, in the leaves a TCP connect answers: `QuicRejected` (an option this
+platform cannot honour, before anything opened), `Untrusted` (the server's certificate), `NoCommonProtocol` (the
+server took none of the offered protocols), `EarlyDataRefused`, or `Unreachable` (no such name, no route, refused, no
+answer in time, a handshake that failed). The application protocol is the required `Alpn` argument.
 The block form runs your block with the connection as its receiver and closes it when the block returns, throws or
 is cancelled:
 
@@ -44,7 +46,8 @@ connected.fold(
     { why ->
         when (why) {
             is QuicRejected -> println("not opened: ${why.refusal}")
-            is QuicNotConnected -> println("handshake failed: ${why.end}")
+            is Untrusted -> println("certificate refused: ${why.why}")
+            is Unreachable -> println("no connection: ${why.why}")
             else -> println(why)
         }
     },
@@ -57,7 +60,7 @@ with `connection.close()`. `TransportConfig.connectTimeout` of the `config` argu
 ## Server
 
 `QuicListener.bind(port, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
-is served, `QuicRejected` or `QuicNotBound(port, fault)`. Pass port 0 for an OS-assigned ephemeral port (read it
+is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assigned ephemeral port (read it
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
@@ -222,8 +225,7 @@ val options = QuicOptions.Default.withServerCertVerifiers(
 
 Verifiers are **additive**. With `verifyPeer` on, they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
-connect as `QuicNotConnected` with `QuicConnectionEnd.Refused.ServerCertificate`, whose `refusal`
-says why, and the server is told with the TLS alert the refusal calls for; the connection is never
+connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
 
 ## Error Handling

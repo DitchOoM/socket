@@ -1,13 +1,13 @@
 package com.ditchoom.socket.quic.core.life
 
 import com.ditchoom.socket.LocalStall
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseFrameType
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicTransportError
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.udp.SendRefusal
 import com.ditchoom.socket.quic.core.udp.SocketFault
@@ -65,7 +65,7 @@ internal sealed interface ConnEnd {
 
     /** A client refused its server's certificate once the handshake completed, for [refusal]. */
     class ServerCertificateRefused(
-        val refusal: ServerCertificateRefusal,
+        val refusal: TrustFailure,
     ) : ConnEnd
 
     /** A client's handshake ended at once because the system withholds network access from the app, as [denial] says. */

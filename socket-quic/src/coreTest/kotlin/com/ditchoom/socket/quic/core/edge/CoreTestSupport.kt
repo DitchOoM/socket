@@ -6,6 +6,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicByteStream
@@ -17,7 +18,6 @@ import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicUnreadAtClose
 import com.ditchoom.socket.quic.RouteSource
 import com.ditchoom.socket.quic.ScopedReadResult
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.core.conn.ClientTokens
@@ -210,7 +210,7 @@ internal suspend fun <R> CoreConnection.runUntilEnded(
 }
 
 /** The refusal [connect] failed with: its connection ended as a server whose certificate the client's check refused. */
-internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): ServerCertificateRefusal =
+internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): TrustFailure =
     kotlin.test
         .assertIs<QuicConnectionEnd.Refused.ServerCertificate>(
             kotlin.test.assertFailsWith<QuicCloseException> { connect() }.end,

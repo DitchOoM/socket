@@ -1,4 +1,5 @@
 @file:MustUseReturnValues
+@file:OptIn(InternalSocketApi::class)
 
 package com.ditchoom.socket
 

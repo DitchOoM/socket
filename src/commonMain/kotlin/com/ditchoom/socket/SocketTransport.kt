@@ -174,9 +174,10 @@ internal class ByteStreamLink(
 internal fun dialEnd(e: Throwable): Failure =
     when {
         // A certificate that is not trusted is its own leaf: the one dial failure that is never worth another try.
-        e is ServerCertificateRejectedException -> Untrusted(e.rejection)
+        e is ServerCertificateRejectedException -> Untrusted(TrustFailure.Chain(e.rejection))
+        e is CertificateHashPinningException -> Untrusted(TrustFailure.Pin(e.failure))
         e is SSLSocketException && e.reason == ConnectionFailureReason.TlsBadCertificate ->
-            Untrusted(ServerCertificateRejection.RejectedByVerifier(e.message.orEmpty()))
+            Untrusted(TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
         e is ConnectionFailure -> Unreachable(e.reason)
         e is PlatformIOException -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
         else -> End.Threw(e)

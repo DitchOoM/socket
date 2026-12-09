@@ -7,6 +7,7 @@ import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
@@ -14,7 +15,6 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
@@ -37,7 +37,7 @@ class CoreServerCertificateRefusalTests {
     fun aWrongPinIsAnsweredAsTheHashMismatchItWas() =
         recordedBlocking {
             val refusal = refusalOf(coreTestOptions.copy(serverCertificateHashes = listOf(zeroHash())))
-            val pin = assertIs<ServerCertificateRefusal.Pin>(refusal)
+            val pin = assertIs<TrustFailure.Pin>(refusal)
             assertIs<CertificateHashPinningFailure.HashMismatch>(pin.failure, "the pin's own reason: ${pin.failure}")
             Unit
         }
@@ -49,12 +49,12 @@ class CoreServerCertificateRefusalTests {
                 coreTestOptions.copy(
                     serverCertVerifiers = listOf(ServerCertVerifier { ServerCertVerdict.Rejected("not our key") }),
                 )
-            val chain = assertIs<ServerCertificateRefusal.Chain>(refusalOf(rejecting))
+            val chain = assertIs<TrustFailure.Chain>(refusalOf(rejecting))
             assertEquals<ServerCertificateRejection>(ServerCertificateRejection.RejectedByVerifier("not our key"), chain.rejection)
         }
 
     /** Connects to a core server with [options] and answers the refusal the connect failed with. */
-    private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicOptions): ServerCertificateRefusal {
+    private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicOptions): TrustFailure {
         val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
         val serving = launch { listener.serve { awaitEnd() } }
         try {

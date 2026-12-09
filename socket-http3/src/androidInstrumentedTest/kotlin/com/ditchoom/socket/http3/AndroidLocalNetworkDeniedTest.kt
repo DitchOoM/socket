@@ -5,13 +5,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.androidLocalNetworkAccess
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.NetworkAccess
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.Alpn
-import com.ditchoom.socket.quic.QuicAccessRemedy
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -53,9 +52,8 @@ class AndroidLocalNetworkDeniedTest {
                 }
             }
 
-        val denied = assertIs<QuicConnectionEnd.Refused.AccessDenied>(assertIs<QuicNotConnected>(answer.fold({ null }, { it })).end)
-        assertEquals(NetworkAccess.LocalNetwork, denied.denial.access)
-        assertEquals(QuicAccessRemedy.RequestAndroidLocalNetworkPermission, denied.denial.remedy, "the denial names the permission")
+        val denied = assertIs<ConnectionFailureReason.AccessDenied>(assertIs<Unreachable>(answer.fold({ null }, { it })).why)
+        assertEquals(NetworkAccess.LocalNetwork, denied.access, "the denial names the access the permission grants")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")
     }
 

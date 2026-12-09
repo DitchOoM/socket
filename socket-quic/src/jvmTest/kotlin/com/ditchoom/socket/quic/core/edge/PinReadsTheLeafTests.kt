@@ -4,13 +4,13 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.CertificateHashPinningFailure
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.CheckClose
 import com.ditchoom.socket.quic.HandshakeBudget
 import com.ditchoom.socket.quic.MAX_CERT_CAPACITY
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumptionOutcome
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.conn.ChainGap
 import com.ditchoom.socket.quic.core.conn.LeafPart
 import com.ditchoom.socket.quic.core.conn.PeerChain
@@ -50,7 +50,7 @@ class PinReadsTheLeafTests {
     @Test
     fun aWrongPinOnAChainTooLongIsRefusedAsTheHashMismatchItIs() {
         val refusal =
-            assertIs<ServerCertificateRefusal.Pin>(
+            assertIs<TrustFailure.Pin>(
                 refusalOf(kept(PeerChain.Incomplete(ChainGap.TooLong, LeafPart.Copied(certificate(byteArrayOf(1, 2, 3)))))),
             )
         assertIs<CertificateHashPinningFailure.HashMismatch>(refusal.failure, "the pin read the leaf: ${refusal.failure}")
@@ -60,7 +60,7 @@ class PinReadsTheLeafTests {
     fun aLeafOverTheLimitIsRefusedAsThePinsCertificateTooLarge() {
         val length = MAX_CERT_CAPACITY + 1
         val refusal =
-            assertIs<ServerCertificateRefusal.Pin>(
+            assertIs<TrustFailure.Pin>(
                 refusalOf(kept(PeerChain.Incomplete(ChainGap.TooLarge(length), LeafPart.TooLarge(length)))),
             )
         assertEquals<CertificateHashPinningFailure>(
@@ -71,14 +71,14 @@ class PinReadsTheLeafTests {
 
     @Test
     fun aServerThatPresentedNoLeafIsRefusedAsThePinsNoPeerCertificate() {
-        val refusal = assertIs<ServerCertificateRefusal.Pin>(refusalOf(kept(PeerChain.Copied(emptyList()))))
+        val refusal = assertIs<TrustFailure.Pin>(refusalOf(kept(PeerChain.Copied(emptyList()))))
         assertEquals<CertificateHashPinningFailure>(CertificateHashPinningFailure.NoPeerCertificate, refusal.failure)
     }
 
     private fun kept(chain: PeerChain) = KeptChain().also { it.keep(chain) }
 
     /** The refusal the check of [chain] under [pinned] closes with. */
-    private fun refusalOf(chain: KeptChain): ServerCertificateRefusal =
+    private fun refusalOf(chain: KeptChain): TrustFailure =
         assertIs<CheckClose.Refused>(closeOf(chain, pinned), "the check refused the server").refusal
 
     /** How the check of [chain] under [options] closed the connection: [CheckClose.Abandoned] where it did not. */

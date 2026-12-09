@@ -2,14 +2,14 @@ package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionLife
-import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicIncomingStream
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -38,9 +38,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Shared **idle-timeout / keepalive** test suite. Verifies the two halves of QUIC idle behaviour:
@@ -307,7 +309,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     /**
      * A handshake that stalls past the caller's bound — the bound being SHORTER than the idle timeout, the production
-     * shape — answers [com.ditchoom.socket.quic.QuicNotConnected] with [QuicConnectionEnd.TimedOut.Handshake], not the caller's cancellation and
+     * shape — answers [Unreachable] with [ConnectionFailureReason.Timeout], not the caller's cancellation and
      * not the idle timer.
      *
      * The peer is a UDP socket that is bound and never reads: the client's Initials land in a buffer nobody drains,
@@ -322,6 +324,7 @@ abstract class QuicIdleTimeoutTestSuite {
                 val silent = UdpSocket.bind("127.0.0.1", 0)
                 try {
                     val bound = 2.seconds.scaled
+                    val started = TimeSource.Monotonic.markNow()
                     val connect =
                         QuicConnection.connect(
                             "127.0.0.1",
@@ -332,14 +335,14 @@ abstract class QuicIdleTimeoutTestSuite {
                         ) {
                             throw AssertionError("unreachable: the peer never answers, so this block can never run")
                         }
-                    val failed = assertIs<QuicNotConnected>(connect.failure(), "a stalled handshake is a connect that answers Failed")
-                    val stalled =
-                        assertIs<QuicConnectionEnd.TimedOut.Handshake>(
-                            failed.end,
-                            "the end must name the bound that fired: it was the establishment deadline — not the idle " +
-                                "timer, which is $STALLED_HANDSHAKE_IDLE away",
-                        )
-                    assertEquals(QuicHandshakeReached.NothingReceived, stalled.progress.reached, "the silent peer never answered")
+                    val waited = started.elapsedNow()
+                    val failed = assertIs<Unreachable>(connect.failure(), "a stalled handshake is a connect that answers Unreachable")
+                    assertEquals(ConnectionFailureReason.Timeout, failed.why, "a stalled handshake ran out of time")
+                    assertTrue(
+                        waited < STALLED_HANDSHAKE_IDLE,
+                        "the bound that fired must be the establishment deadline ($bound), not the idle timer, which is " +
+                            "$STALLED_HANDSHAKE_IDLE away; it took $waited",
+                    )
                 } finally {
                     silent.close()
                 }
@@ -360,15 +363,19 @@ abstract class QuicIdleTimeoutTestSuite {
                 val silent = UdpSocket.bind("127.0.0.1", 0)
                 try {
                     val resuming = options(STALLED_HANDSHAKE_IDLE).withResumption(QuicResumption.Resume(ticket))
+                    val started = TimeSource.Monotonic.markNow()
                     val connect =
                         QuicConnection.connect("127.0.0.1", silent.localAddress.port, TEST_ALPN, resuming, within(RESUMED_BOUND)) {
                             throw AssertionError("unreachable: the peer never answers, so this block can never run")
                         }
-                    val failed = assertIs<QuicNotConnected>(connect.failure(), "a stalled handshake is a connect that answers Failed")
-                    assertIs<QuicConnectionEnd.TimedOut.Handshake>(
-                        failed.end,
-                        "only the establishment deadline may end it: its idle timer is $STALLED_HANDSHAKE_IDLE away, and the " +
-                            "$REMEMBERED_IDLE of the ticket's server was for 0-RTT, which it does not send",
+                    val waited = started.elapsedNow()
+                    val failed = assertIs<Unreachable>(connect.failure(), "a stalled handshake is a connect that answers Unreachable")
+                    assertEquals(ConnectionFailureReason.Timeout, failed.why, "a stalled handshake ran out of time")
+                    assertTrue(
+                        waited >= RESUMED_BOUND - DEADLINE_SLACK,
+                        "only the establishment deadline ($RESUMED_BOUND) may end it: its idle timer is $STALLED_HANDSHAKE_IDLE " +
+                            "away, and the $REMEMBERED_IDLE of the ticket's server (quiche's 3 s floor) was for 0-RTT, which it " +
+                            "does not send; it ended after $waited",
                     )
                 } finally {
                     silent.close()
@@ -490,6 +497,9 @@ abstract class QuicIdleTimeoutTestSuite {
         // Not `.scaled`: measured against quiche's fixed 3 s floor on an idle timeout before the first round trip.
         private val REMEMBERED_IDLE = 1.seconds
         private val RESUMED_BOUND = 5.seconds
+
+        /** How early a deadline may fire against a mark taken just before the connect: the clock's granularity, not the bound's. */
+        private val DEADLINE_SLACK = 100.milliseconds
 
         // Keepalive: the PING interval is kept a full 6× under the idle window. The previous 4s/1s (4×)
         // was two-sided — a scheduler-starved runner could delay the 1s PING past the 4s window and the

@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.socket.DescriptorExhaustion
 import com.ditchoom.socket.LocalStall
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.session.QuicEarlyDataChange
 import com.ditchoom.socket.quic.session.QuicEarlyDataRejection
 import com.ditchoom.socket.quic.session.QuicResumption
@@ -93,10 +94,10 @@ sealed interface QuicConnectionEnd {
         /**
          * The client refused the server's certificate once the handshake completed, for [refusal]: the connection was
          * never handed over, and the server was told with the TLS alert the refusal calls for
-         * ([ServerCertificateRefusal.tlsAlert]).
+         * (`bad_certificate`, or `certificate_unknown` for the trust store).
          */
         data class ServerCertificate(
-            val refusal: ServerCertificateRefusal,
+            val refusal: TrustFailure,
         ) : Refused
 
         /**

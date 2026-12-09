@@ -6,19 +6,20 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.TrustFailure
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.trust.ServerCertVerdict
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:
  *
  *  - the verifier is handed the server's **whole** chain, leaf first, as the server sent it;
- *  - a rejection fails the connect — [com.ditchoom.socket.quic.QuicNotConnected] with [QuicConnectionEnd.Refused.ServerCertificate] carrying
+ *  - a rejection fails the connect — [com.ditchoom.socket.Untrusted] with [TrustFailure.Chain] carrying
  *    the verifier's own reason — **before** the caller's block runs;
  *  - it is **additive**: a chain the platform's own validation refuses never reaches the verifier, so a verifier that
  *    answers Trusted cannot widen what is trusted.
@@ -149,12 +150,10 @@ abstract class ServerCertVerifierTestSuite {
                                 blockRan =
                                     true
                             }
-                        val failed = assertIs<QuicNotConnected>(connect.failure(), "a rejected server does not connect")
-                        assertEquals<QuicConnectionEnd>(
-                            QuicConnectionEnd.Refused.ServerCertificate(
-                                ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key")),
-                            ),
-                            failed.end,
+                        val failed = assertIs<Untrusted>(connect.failure(), "a rejected server does not connect")
+                        assertEquals<TrustFailure>(
+                            TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier("not our key")),
+                            failed.why,
                             "a verifier's rejection is answered with the verifier's own reason",
                         )
                         assertEquals(1, consulted, "the verifier was asked once")
@@ -186,7 +185,7 @@ abstract class ServerCertVerifierTestSuite {
                                 ),
                             )
                         val connect = QuicConnection.connect("127.0.0.1", listener.port, TEST_ALPN, additive, within(10.seconds.scaled)) { }
-                        assertIs<QuicNotConnected>(connect.failure(), "the platform's own validation refuses a self-signed chain")
+                        assertIs<Untrusted>(connect.failure(), "the platform's own validation refuses a self-signed chain")
                         assertFalse(consulted, "the verifier narrows trust; it is never asked about a chain the platform refused")
                     } finally {
                         serving.cancel()
@@ -197,7 +196,7 @@ abstract class ServerCertVerifierTestSuite {
 
     /**
      * The post-handshake chain check is part of the handshake, so it spends the handshake's budget: a verifier that
-     * never answers ends the connect as an unanswered handshake does, [QuicConnectionEnd.TimedOut.Handshake], rather than
+     * never answers ends the connect as an unanswered handshake does, [com.ditchoom.socket.Unreachable] with a timeout, rather than
      * leaving a connect waiting on it forever. The platform trust store (iOS SecTrust) is consulted from the same place,
      * so it is bound the same way.
      */
@@ -222,8 +221,8 @@ abstract class ServerCertVerifierTestSuite {
                                 )
                             }
                         assertTrue(outcome != null, "the connect was still waiting on the verifier 10 s after its $budget budget")
-                        val failed = assertIs<QuicNotConnected>(outcome.failure(), "a verifier that never answers does not connect")
-                        assertIs<QuicConnectionEnd.TimedOut.Handshake>(failed.end, "the handshake's budget ended the connect")
+                        val failed = assertIs<Unreachable>(outcome.failure(), "a verifier that never answers does not connect")
+                        assertEquals(ConnectionFailureReason.Timeout, failed.why, "the handshake's budget ended the connect")
                     } finally {
                         serving.cancel()
                     }

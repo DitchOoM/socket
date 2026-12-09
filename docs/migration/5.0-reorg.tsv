@@ -461,8 +461,9 @@ member	com.ditchoom.socket.quic.QuicOptions.applicationProtocols	com.ditchoom.so
 type	com.ditchoom.socket.quic.InvalidQuicOption.NoApplicationProtocol	(deleted: an Alpn is never empty)
 member	com.ditchoom.socket.quic.connectQuic	com.ditchoom.socket.quic.QuicConnection.Companion.connect (host, port, Alpn, options, config): Outcome<QuicConnection>
 member	com.ditchoom.socket.quic.serveQuic	com.ditchoom.socket.quic.QuicListener.Companion.bind (port, Alpn, tls, options, host): Outcome<QuicListener>
-type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is QuicNotConnected; the race is not carried)
-type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is QuicNotBound)
+type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected; Failed is Untrusted, NoCommonProtocol, EarlyDataRefused or Unreachable, the leaves TCP answers; the race is not carried)
+type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is NotBound, as TCP's)
+type	com.ditchoom.socket.quic.ServerCertificateRefusal	com.ditchoom.socket.TrustFailure (Pin and Chain as before; Alerted when the TLS library refused the chain itself)
 member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
 member	com.ditchoom.socket.http3.withHttp3Connection	com.ditchoom.socket.http3.withHttp3Connection (answers Outcome<R>; no timeout: TransportConfig.withConnectTimeout)
 member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.socket.http3.withHttp3Server (answers Outcome<R>; always offers h3)

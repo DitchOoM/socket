@@ -12,6 +12,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
@@ -25,7 +26,6 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicHandshakeFacts
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -806,7 +806,7 @@ abstract class QuicServerTestSuite {
                                 blockRan =
                                     true
                             }
-                        assertIs<QuicNotConnected>(
+                        assertIs<Untrusted>(
                             connect.failure(),
                             "a server whose chain the pinned anchor does not sign must not connect",
                         )

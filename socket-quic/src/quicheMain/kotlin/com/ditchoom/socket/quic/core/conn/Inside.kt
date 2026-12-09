@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.conn
 
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.loop.DeadlineFired
 import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.loop.Nanos
@@ -7,7 +8,6 @@ import com.ditchoom.socket.loop.Rearmable
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicStatsRead
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.ConnLife
@@ -187,7 +187,7 @@ internal class Inside(
     fun serverChecked() = c.serverChecked()
 
     /** A client's check refused its server for [refusal]: the connection closes with it, the server told its TLS alert. */
-    fun serverRefused(refusal: ServerCertificateRefusal) =
+    fun serverRefused(refusal: TrustFailure) =
         c.close(CloseChoice.Immediate(QuicError.CryptoError(refusal.tlsAlert)), ConnEnd.ServerCertificateRefused(refusal), clock.now())
 
     /** A client's check of its server outlasted the handshake's deadline: the connection ends as a handshake past it. */

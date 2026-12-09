@@ -28,6 +28,7 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.InPlaceReads
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.LocalStall
@@ -119,9 +120,9 @@ class QuicStreamTransportTests {
             assertIs<End.PeerClosed>(end)
             assertEquals(QuicAppErrorCode(5), end.code)
             assertEquals("bye", (end.reason as PeerReason.Text).text)
-            assertIs<End.Lost>(connectionEnd(QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
+            assertIs<End.Lost>(connectionEnd(AGREED, QuicConnectionEnd.Network.Lost), "a lost path is a lost link")
             assertIs<End.Lost>(
-                connectionEnd(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
+                connectionEnd(AGREED, QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
                 "an idle timeout is a lost link",
             )
         }
@@ -135,11 +136,11 @@ class QuicStreamTransportTests {
             stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.OurFailure.Processing(planted)))
             assertSame(planted, assertIs<End.Threw>(run.end(), "our bug is not a lost link").cause)
             val loop = IllegalStateException("planted in the loop")
-            assertSame(loop, assertIs<End.Threw>(connectionEnd(QuicConnectionEnd.OurFailure.Loop(loop))).cause)
+            assertSame(loop, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Loop(loop))).cause)
             val caller = IllegalStateException("planted in a caller")
-            assertSame(caller, assertIs<End.Threw>(connectionEnd(QuicConnectionEnd.OurFailure.Caller(caller))).cause)
+            assertSame(caller, assertIs<End.Threw>(connectionEnd(AGREED, QuicConnectionEnd.OurFailure.Caller(caller))).cause)
             // The peer breaking the protocol stays the peer's end.
-            val violated = connectionEnd(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation))
+            val violated = connectionEnd(AGREED, QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation))
             assertEquals(QuicErrorCode(QuicError.ProtocolViolation), assertIs<End.PeerClosed>(violated).code)
         }
 
@@ -355,6 +356,9 @@ internal class ScriptedStream : QuicStream {
         val STOP = Any()
     }
 }
+
+/** The protocol the scripted connections agreed on. */
+private val AGREED = ApplicationProtocol("test")
 
 /** A test body on `Dispatchers.Default` in real time, bounded and recorded. [recordedTest]'s own budget outlasts the body's. */
 private fun transportTest(block: suspend CoroutineScope.() -> Unit): TestResult {
