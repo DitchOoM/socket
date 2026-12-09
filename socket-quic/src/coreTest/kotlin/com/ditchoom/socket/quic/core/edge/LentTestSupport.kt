@@ -49,14 +49,14 @@ internal suspend fun lentClient(
 /** A listener on [channel] (lent) whose connections echo every stream, and the job running its handlers. */
 internal suspend fun CoroutineScope.echoingListener(channel: AddressedDatagramChannel): Pair<QuicListener, kotlinx.coroutines.Job> {
     val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions)).value
-    return listener to launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
+    return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
 }
 
 /** A listener on its own loopback socket whose connections echo every stream, and the job running its handlers. */
 internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, kotlinx.coroutines.Job> {
     val served = serveQuicOnCore(0, LENT_LOOPBACK, platformTlsConfig(), coreTestOptions)
     val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
-    return listener to launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
+    return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
 }
 
 /** What [client]'s lent io dropped for [why]. */

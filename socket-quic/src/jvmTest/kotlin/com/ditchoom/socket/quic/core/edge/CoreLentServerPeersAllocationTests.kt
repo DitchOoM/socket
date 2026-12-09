@@ -50,7 +50,8 @@ class CoreLentServerPeersAllocationTests {
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(shared.quic, platformTlsConfig(), on)).value
                     val echoing =
                         launch(Dispatchers.Default) {
-                            listener.handleConnections { c ->
+                            listener.serve {
+                                val c = this
                                 c.datagrams.receiveEach { c.datagrams.send(it) }
                             }
                         }

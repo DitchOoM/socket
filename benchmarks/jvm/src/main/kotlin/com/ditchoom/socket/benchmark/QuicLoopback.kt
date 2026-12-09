@@ -4,24 +4,27 @@ package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheBinding
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadedQuicheBinding
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
@@ -55,7 +58,7 @@ internal val IO_TIMEOUT: Duration = 30.seconds
  * One in-process QUIC server on 127.0.0.1 and one client connection to it, both held open for the
  * life of a JMH trial so a benchmark measures steady-state stream traffic, not handshakes.
  *
- * serveQuic and connectQuic are scoped blocks, so they run on a dedicated thread that parks inside
+ * QuicListener.bind and QuicConnection.connect are scoped blocks, so they run on a dedicated thread that parks inside
  * both until [close]. The connected [QuicConnection] escapes to the benchmark thread, which opens
  * streams on it from its own `runBlocking`: that is the shape of an application calling into a
  * long-lived connection from a thread it owns. [connectAnother] adds a connection to the same server.
@@ -69,18 +72,20 @@ internal class QuicLoopback : AutoCloseable {
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    serveQuic(tlsConfig(), OPTIONS, port = 0, host = "127.0.0.1") { listener ->
-                        val serving = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEcho(it) } } }
-                        val port = listener.port
-                        coroutineScope {
-                            launch {
-                                for (request in others) launch { holdConnection(port, request) }
+                    QuicListener
+                        .bind(0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                            val listener = this
+                            val serving = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                            val port = listener.port
+                            coroutineScope {
+                                launch {
+                                    for (request in others) launch { holdConnection(port, request) }
+                                }
+                                holdConnection(port, ready)
+                                others.close()
                             }
-                            holdConnection(port, ready)
-                            others.close()
-                        }
-                        serving.cancel()
-                    }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
+                            serving.cancel()
+                        }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
@@ -92,10 +97,12 @@ internal class QuicLoopback : AutoCloseable {
         port: Int,
         handed: CompletableDeferred<QuicConnection>,
     ) {
-        connectQuic("127.0.0.1", port, OPTIONS, timeout = IO_TIMEOUT) {
-            handed.complete(it)
-            stop.await()
-        }.getOrElse { handed.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
+        QuicConnection
+            .connect("127.0.0.1", port, QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+                val it = this
+                handed.complete(it)
+                stop.await()
+            }.getOrElse { handed.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
     }
 
     /** The client side of the connection. */
@@ -114,21 +121,21 @@ internal class QuicLoopback : AutoCloseable {
     }
 
     companion object {
+        val ALPN = Alpn("bench")
+
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("bench")),
-                verifyPeer = false,
-                // Longer than any pause JMH takes between iterations of one trial.
-                idleTimeout = IdleTimeout.After(10.minutes),
-                migration = MigrationPolicy.Forbidden,
-                flowControl =
+            QuicOptions.Default
+                .withVerifyPeer(false)
+// Longer than any pause JMH takes between iterations of one trial.
+                .withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withMigration(MigrationPolicy.Forbidden)
+                .withFlowControl(
                     FlowControl(
                         initialMaxData = 64L * 1024 * 1024,
                         initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
                         initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
                     ),
-                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-            )
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 
         internal fun tlsConfig(): QuicTlsConfig {
             val dir =

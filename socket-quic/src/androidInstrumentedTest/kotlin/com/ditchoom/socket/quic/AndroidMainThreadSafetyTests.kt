@@ -19,6 +19,7 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.open
 import com.ditchoom.network.shared
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
@@ -197,7 +198,7 @@ class AndroidMainThreadSafetyTests {
                 onRequest = { response.send(204) },
             ) {
                 val status =
-                    withHttp3Connection("localhost", port, h3Options, transport, 10.seconds) {
+                    withHttp3Connection("localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
                             response.readFullBody().freeIfNeeded()

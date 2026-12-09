@@ -14,27 +14,31 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.send
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
 import com.ditchoom.socket.send
@@ -91,37 +95,47 @@ class MainActivity : Activity() {
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
-                serveQuic(tlsConfig(), OPTIONS, port = 0, host = "127.0.0.1") { listener ->
-                    val quicEcho = launch { listener.handleConnections { connection -> connection.handleStreams { echoQuic(it) } } }
-                    try {
-                        connectQuic("127.0.0.1", listener.port, OPTIONS, timeout = 30.seconds) { connection ->
-                            val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
-                            val small = filled(connection.bufferFactory, 64, ECHO)
-                            val large = filled(connection.bufferFactory, 1024, ECHO)
-                            try {
-                                roundTrip(stream, small)
-                                firstRequestsDone()
-                                repeat(ROUNDS) {
-                                    roundTrip(client, tcpRequest)
-                                    roundTrip(stream, small)
-                                    roundTrip(stream, large)
-                                    connection
-                                        .openStream { (send, receive) ->
-                                            small.position(0)
-                                            send.send(small, SendEnd.Finish, WritePolicy.Bounded(TIMEOUT))
-                                            receive.drain(Int.MAX_VALUE)
-                                        }.getOrElse { error("no stream was opened: $it") }
-                                }
-                            } finally {
-                                small.freeIfNeeded()
-                                large.freeIfNeeded()
-                                stream.send.finish()
-                            }
-                        }.getOrElse { error("the QUIC connection was not made: $it") }
-                    } finally {
-                        quicEcho.cancel()
-                    }
-                }.getOrElse { error("the QUIC server was not served: $it") }
+                QuicListener
+                    .bind(0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                        val listener = this
+                        val quicEcho = launch { listener.serve { handleStreams { echoQuic(it) } } }
+                        try {
+                            QuicConnection
+                                .connect(
+                                    "127.0.0.1",
+                                    listener.port,
+                                    BENCH_ALPN,
+                                    OPTIONS,
+                                    TransportConfig.Default.withConnectTimeout(30.seconds),
+                                ) {
+                                    val connection = this
+                                    val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
+                                    val small = filled(connection.bufferFactory, 64, ECHO)
+                                    val large = filled(connection.bufferFactory, 1024, ECHO)
+                                    try {
+                                        roundTrip(stream, small)
+                                        firstRequestsDone()
+                                        repeat(ROUNDS) {
+                                            roundTrip(client, tcpRequest)
+                                            roundTrip(stream, small)
+                                            roundTrip(stream, large)
+                                            connection
+                                                .openStream { (send, receive) ->
+                                                    small.position(0)
+                                                    send.send(small, SendEnd.Finish, WritePolicy.Bounded(TIMEOUT))
+                                                    receive.drain(Int.MAX_VALUE)
+                                                }.getOrElse { error("no stream was opened: $it") }
+                                        }
+                                    } finally {
+                                        small.freeIfNeeded()
+                                        large.freeIfNeeded()
+                                        stream.send.finish()
+                                    }
+                                }.getOrElse { error("the QUIC connection was not made: $it") }
+                        } finally {
+                            quicEcho.cancel()
+                        }
+                    }.getOrElse { error("the QUIC server was not served: $it") }
             } finally {
                 tcpRequest.freeIfNeeded()
                 client.close()
@@ -239,13 +253,14 @@ class MainActivity : Activity() {
         const val ROUNDS = 50
         const val ECHO: Byte = 'E'.code.toByte()
         val TIMEOUT = 10.seconds
+        val BENCH_ALPN = Alpn("bench")
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("bench")),
-                verifyPeer = false,
-                idleTimeout = IdleTimeout.After(30.seconds),
-                migration = MigrationPolicy.Forbidden,
-                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)),
-            )
+            QuicOptions.Default
+                .withVerifyPeer(
+                    false,
+                ).withIdleTimeout(
+                    IdleTimeout.After(30.seconds),
+                ).withMigration(MigrationPolicy.Forbidden)
+                .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
     }
 }

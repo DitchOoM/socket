@@ -122,7 +122,7 @@ sealed interface PeerCertificateSupport {
  * A self-signed certificate meeting the W3C WebTransport `serverCertificateHashes` constraints — X.509 v3,
  * ECDSA P-256, validity at most 14 days — together with its private key, for a QUIC server that browsers
  * reach by hash instead of by CA. Minted by [PeerCertificateSupport.Available.mint]; served by
- * `serveQuic` (and the `withHttp3Server` overloads that take one).
+ * [com.ditchoom.socket.quic.QuicListener.Companion.bind] through [withPemFiles] (and the `withHttp3Server` overloads that take one).
  *
  * Hand [hash] to the browser (`serverCertificateHashes: [{ algorithm: "sha-256", value }]`) through your
  * signalling channel. The certificate never renews itself: mint a successor before [renewAt] and publish

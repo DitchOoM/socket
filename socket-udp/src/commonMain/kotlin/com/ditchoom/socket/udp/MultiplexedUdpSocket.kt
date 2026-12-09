@@ -115,12 +115,14 @@ interface MultiplexedUdpSocket {
  * val mux = socket.demultiplex(scope, relays = TurnRelays(setOf(turnServer)))
  *
  * launch { mux.datagrams.collect { iceAgent.onDatagram(it.protocol, it.datagram) } }
- * serveQuic(mux.quic, tls, options).getOrElse { error("not serving: $it") }.handleConnections { connection ->
- *     when (connection.handshake.applicationProtocol) {
- *         ApplicationProtocol.H3 -> serveHttp3(connection)
- *         else -> serveMyProtocol(connection)
+ * QuicListener.bind(mux.quic, Alpn(ApplicationProtocol.H3, listOf(myProtocol)), tls) {
+ *     serve {
+ *         when (handshake.applicationProtocol) {
+ *             ApplicationProtocol.H3 -> serveHttp3()
+ *             else -> serveMyProtocol(this)
+ *         }
  *     }
- * }
+ * }.orReturn { return log("not serving: $it") }
  * ```
  *
  * [scope] runs the single reader that feeds both branches; cancelling it ends the demux (the socket

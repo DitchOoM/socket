@@ -44,7 +44,7 @@ internal class CoreListener(
      * Each handler runs on its own: one that throws has its connection closed at once by its block, and the listener
      * and the other connections go on.
      */
-    override suspend fun handleConnections(handler: suspend (QuicConnection) -> Unit) =
+    override suspend fun serve(handler: suspend QuicConnection.() -> Unit) =
         supervisorScope {
             while (true) {
                 when (val accepted = next()) {
@@ -60,9 +60,9 @@ internal class CoreListener(
      */
     private suspend fun handled(
         connection: CoreQuicConnection,
-        handler: suspend (QuicConnection) -> Unit,
+        handler: suspend QuicConnection.() -> Unit,
     ) {
-        handlerCode(failed = ::connectionHandlerFailed) { connection.asBlock(handler) }
+        handlerCode(failed = ::connectionHandlerFailed) { connection.asBlock { it.handler() } }
     }
 
     override suspend fun close() = server.close()

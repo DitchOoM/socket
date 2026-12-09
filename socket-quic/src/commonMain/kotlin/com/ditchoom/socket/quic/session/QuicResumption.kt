@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
@@ -94,7 +93,7 @@ sealed interface QuicSessionTicketState {
  *         QuicSessionTicketState.NotIssued -> QuicResumption.None
  *         is QuicSessionTicketState.Issued -> QuicResumption.ResumeWithEarlyData(last.ticket) { hello() }
  *     }
- * connectQuic(peer, options.copy(resumption = resumption)) { connection -> … }
+ * QuicConnection.connect(peer, alpn, options.withResumption(resumption)) { … }
  * ```
  */
 sealed interface QuicResumption {
@@ -106,7 +105,7 @@ sealed interface QuicResumption {
 
     /**
      * Offer [ticket] for resumption (RFC 8446 §2.2) and send nothing before the handshake completes.
-     * Resuming still skips the certificate exchange. The connection offers [QuicOptions.applicationProtocols],
+     * Resuming still skips the certificate exchange. The connection offers its connect's [com.ditchoom.socket.quic.Alpn],
      * as any other connection does — nothing is written before the protocol is negotiated.
      */
     data class Resume(
@@ -125,11 +124,11 @@ sealed interface QuicResumption {
      * ## One protocol, by construction
      * A connection built from this offers exactly one application protocol —
      * [QuicSessionTicket.protocol], the one the session speaks — instead of
-     * [QuicOptions.applicationProtocols]. There is no protocol to pass and no list to widen, so early bytes
+     * the connect's [com.ditchoom.socket.quic.Alpn]. There is no protocol to pass and no list to widen, so early bytes
      * cannot be read under a protocol other than the one they were written for: not when the server
      * accepts 0-RTT, and not when it declines and they are replayed after the handshake.
-     * [QuicOptions.applicationProtocols] must still list that protocol — it is what the caller says this
-     * connection may speak — or the connect answers [QuicConnect.Refused] with
+     * The connect's [com.ditchoom.socket.quic.Alpn] must still list that protocol — it is what the caller says this
+     * connection may speak — or the connect answers [com.ditchoom.socket.quic.QuicRejected] with
      * [QuicRefusal.Option.EarlyData.ProtocolNotOffered] before anything is opened.
      *
      * [write] runs before the connection is handed out. Its writes are queued, not sent, until it
@@ -143,7 +142,7 @@ sealed interface QuicResumption {
      * under the limits the server now grants and paced by its flow control, when the server kept the
      * protocol, the stream limits the bytes need and its datagram size; it frees the copy once the
      * server accepted 0-RTT or the replay is handed over. When the server changed what they relied on,
-     * nothing is replayed and the connect answers [QuicConnect.Failed] with
+     * nothing is replayed and the connect answers [com.ditchoom.socket.quic.QuicNotConnected] with
      * [QuicConnectionEnd.Refused.EarlyData], whose [QuicEarlyDataChange] says what changed.
      * [QuicHandshakeFacts.resumption] says which happened.
      *

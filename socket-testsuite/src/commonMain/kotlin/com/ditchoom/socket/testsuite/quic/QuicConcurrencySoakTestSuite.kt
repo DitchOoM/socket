@@ -2,7 +2,6 @@ package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicOptions
@@ -12,7 +11,6 @@ import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.describe
-import com.ditchoom.socket.quic.fold
 import com.ditchoom.socket.quic.read
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -52,14 +50,14 @@ abstract class QuicConcurrencySoakTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
-            // legitimately takes longer under load must not trip an idle timeout mid-transfer.
-            idleTimeout = IdleTimeout.After(30.seconds.scaled),
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(HIGH_CONCURRENT_STREAMS.toUInt())),
-        ).withTraceRing("soak")
+        QuicOptions.Default
+            .withVerifyPeer(false)
+// Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
+// legitimately takes longer under load must not trip an idle timeout mid-transfer.
+            .withIdleTimeout(
+                IdleTimeout.After(30.seconds.scaled),
+            ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(HIGH_CONCURRENT_STREAMS.toUInt())))
+            .withTraceRing("soak")
 
     // ---- tests -------------------------------------------------------------------------------------
 
@@ -146,7 +144,8 @@ abstract class QuicConcurrencySoakTestSuite {
                     withListener(testTlsConfig(), options) { listener ->
                         val serving =
                             launch {
-                                listener.handleConnections { connection ->
+                                listener.serve {
+                                    val connection = this
                                     progress.serverAccepted()
                                     connection.handleStreams { incoming ->
                                         progress.serverStream()
@@ -216,7 +215,7 @@ abstract class QuicConcurrencySoakTestSuite {
     /** A listener echoing every stream of every connection, for the length of [block], which gets its port. */
     private suspend fun withEchoListener(block: suspend (port: Int) -> Unit) =
         withListener(testTlsConfig(), options) { listener ->
-            val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+            val serving = launch { listener.serve { handleStreams(::echoStream) } }
             try {
                 block(listener.port)
             } finally {

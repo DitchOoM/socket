@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
@@ -45,11 +45,10 @@ class Http3DockerInteropTests {
     private val port = 4433
 
     private val quicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.H3),
-            verifyPeer = false, // the local server uses a self-signed cert; we are testing QPACK, not PKI
-            idleTimeout = IdleTimeout.After(20.seconds),
-        )
+        QuicOptions.Default
+            .withVerifyPeer(false)
+// the local server uses a self-signed cert; we are testing QPACK, not PKI
+            .withIdleTimeout(IdleTimeout.After(20.seconds))
 
     // Zero-copy stream I/O reads each buffer's native address ⇒ native-memory factory on K/N.
     private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
@@ -64,7 +63,7 @@ class Http3DockerInteropTests {
                     // it must absorb CI/full-suite CPU + single-process-aioquic contention, not just the
                     // handshake — 30s is generous headroom over the ~0.5s isolated run. A genuinely down
                     // server still fails instantly (connection refused), so the skip path stays fast.
-                    withHttp3Connection(host, port, quicOptions, connectionOptions, timeout = 30.seconds) {
+                    withHttp3Connection(host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
                         // Let the server SETTINGS (its QPACK_MAX_TABLE_CAPACITY) arrive so our encoder
                         // activates its dynamic table before we start issuing requests.
                         withTimeout(15.seconds) { peerSettings() }

@@ -1,8 +1,8 @@
 package com.ditchoom.socket.testsuite.quic
 
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -14,9 +14,9 @@ class ConnectAnswersOnThisRuntimeTests {
     @Test
     fun aConnectToAPortNothingServesAnswersAValue() =
         runQuicTest(timeout = 30.seconds) {
-            val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), verifyPeer = false)
+            val options = QuicOptions.Default.withVerifyPeer(false)
             // Port 9 (discard) answers no QUIC: the connect ends typed, as a refusal or a failure, never by throwing.
-            connectQuic("127.0.0.1", DISCARD_PORT, options, timeout = 2.seconds) { }
+            QuicConnection.connect("127.0.0.1", DISCARD_PORT, TEST_ALPN, options, within(2.seconds)) { }
         }
 
     private companion object {

@@ -1,10 +1,13 @@
 package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.QuicListener
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
-import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,8 +64,9 @@ private fun runLoad(
     val server =
         thread(name = "load-server", isDaemon = true) {
             runBlocking(Dispatchers.IO) {
-                serveQuic(loopbackTls(), QuicLoopback.OPTIONS, port = 0, host = "127.0.0.1") { listener ->
-                    val job = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEchoForLoad(it) } } }
+                QuicListener.bind(0, QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS, "127.0.0.1") {
+                    val listener = this
+                    val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(it) } } }
                     serverReady.complete(listener.port)
                     stop.await()
                     job.cancel()
@@ -76,10 +80,18 @@ private fun runLoad(
             thread(name = "load-conn-$i", isDaemon = true) {
                 try {
                     runBlocking(Dispatchers.IO) {
-                        connectQuic("127.0.0.1", port, QuicLoopback.OPTIONS, timeout = IO_TIMEOUT) { connection ->
-                            ready.complete(connection)
-                            stop.await()
-                        }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
+                        QuicConnection
+                            .connect(
+                                "127.0.0.1",
+                                port,
+                                QuicLoopback.ALPN,
+                                QuicLoopback.OPTIONS,
+                                TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+                            ) {
+                                val connection = this
+                                ready.complete(connection)
+                                stop.await()
+                            }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
                     }
                 } catch (t: Throwable) {
                     ready.completeExceptionally(t)

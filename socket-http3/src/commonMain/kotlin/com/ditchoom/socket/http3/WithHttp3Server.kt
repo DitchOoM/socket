@@ -1,14 +1,16 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.QuicServe
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.serveQuic
+import com.ditchoom.socket.quic.bind
 import com.ditchoom.socket.quic.trust.PeerCertificate
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -26,7 +28,7 @@ class Http3Server internal constructor(
 /**
  * Serves HTTP/3 (RFC 9114) on [port], handling each request with [onRequest], while [block] runs with the
  * bound [Http3Server] (to read [Http3Server.port] and drive clients, or `awaitCancellation()` to serve until
- * cancelled). Answers [block]'s value, or why nothing was served, as [serveQuic] does.
+ * cancelled). Answers [block]'s value, or why nothing was served, as [QuicListener.Companion.bind] does.
  *
  * Every connection bootstraps the server control + (optionally) QPACK streams and hands its request streams to
  * [onRequest] as [Http3ServerExchange]s. The listener, and every connection on it, closes when [block] ends.
@@ -34,22 +36,21 @@ class Http3Server internal constructor(
  * [qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions; 0 (default) is static-only.
  * With [QuicOptions.enableEarlyData], a request that arrived as 0-RTT runs at once when [replaySafety]
  * says replaying it is harmless, and after the handshake is confirmed otherwise.
- * [quicOptions] defaults to the `h3` ALPN — keep [ApplicationProtocol.H3] in [QuicOptions.applicationProtocols] for HTTP/3. The
- * default host `::` binds both families.
+ * The server offers the `h3` ALPN; the default host `::` binds both families.
  */
 suspend fun <R> withHttp3Server(
     port: Int = 0,
     tlsConfig: QuicTlsConfig,
     host: String = ANY_ADDRESS,
-    quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
+    quicOptions: QuicOptions = QuicOptions.Default,
     connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
-): QuicServe<R> =
-    serveQuic(tlsConfig, quicOptions.forHttp3Server(), port, host) { listener ->
-        listener.runHttp3Server(connectionOptions, qpackCapacity, replaySafety, onRequest, block)
+): Outcome<R> =
+    QuicListener.bind(port, H3, tlsConfig, quicOptions.forHttp3Server(), host) {
+        runHttp3Server(connectionOptions, qpackCapacity, replaySafety, onRequest, block)
     }
 
 /**
@@ -61,22 +62,23 @@ suspend fun <R> withHttp3Server(
     port: Int = 0,
     certificate: PeerCertificate,
     host: String = ANY_ADDRESS,
-    quicOptions: QuicOptions = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
+    quicOptions: QuicOptions = QuicOptions.Default,
     connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
-): QuicServe<R> =
-    when (val served = certificate.withPemFiles { tls -> serveQuic(tls, quicOptions.forHttp3Server(), port, host) }) {
-        is QuicServe.NotServing -> served
-        is QuicServe.Serving ->
-            try {
-                QuicServe.Serving(served.value.runHttp3Server(connectionOptions, qpackCapacity, replaySafety, onRequest, block))
-            } finally {
-                withContext(NonCancellable) { served.value.close() }
-            }
+): Outcome<R> {
+    val listener =
+        certificate
+            .withPemFiles { tls -> QuicListener.bind(port, H3, tls, quicOptions.forHttp3Server(), host) }
+            .orReturn { return Outcome.failed(it) }
+    return try {
+        Outcome.ok(listener.runHttp3Server(connectionOptions, qpackCapacity, replaySafety, onRequest, block))
+    } finally {
+        withContext(NonCancellable) { listener.close() }
     }
+}
 
 /** Serves every connection of this listener while [block] runs; when [block] ends the serving stops. */
 private suspend fun <R> QuicListener.runHttp3Server(
@@ -90,9 +92,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
     return coroutineScope {
         val serving =
             launch {
-                listener.handleConnections { connection ->
-                    connection.serveHttp3(connectionOptions, qpackCapacity, replaySafety, onRequest)
-                }
+                listener.serve { serveHttp3(connectionOptions, qpackCapacity, replaySafety, onRequest) }
             }
         try {
             Http3Server(listener).block()
@@ -108,10 +108,10 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * serveQuic(tls, QuicOptions(listOf(ApplicationProtocol.H3, ApplicationProtocol("my-proto")))) { listener ->
- *     listener.handleConnections { connection ->
- *         when (connection.handshake.applicationProtocol) {
- *             ApplicationProtocol.H3 -> connection.serveHttp3(onRequest = { /* … */ })
+ * QuicListener.bind(443, Alpn(ApplicationProtocol.H3, listOf(ApplicationProtocol("my-proto"))), tls) {
+ *     serve {
+ *         when (handshake.applicationProtocol) {
+ *             ApplicationProtocol.H3 -> serveHttp3(onRequest = { /* … */ })
  *             else -> { /* raw QUIC streams/datagrams */ }
  *         }
  *     }
@@ -120,8 +120,8 @@ private suspend fun <R> QuicListener.runHttp3Server(
  *
  * Bootstraps the server control + (optionally) QPACK streams and hands each request stream to [onRequest].
  * HTTP/3 handles every stream the client opens, so the connection is HTTP/3's from here. Returns how the
- * connection ended, once it has and every request handler has returned. Because the caller builds the
- * [QuicOptions], keep [ApplicationProtocol.H3] in the ALPN offer and let the client open unidirectional streams.
+ * connection ended, once it has and every request handler has returned. Because the caller binds the
+ * listener, keep [ApplicationProtocol.H3] in its [com.ditchoom.socket.quic.Alpn] and let the client open unidirectional streams.
  *
  * @throws com.ditchoom.socket.quic.QuicStreamsAlreadyHandledException when another call handles the
  *   connection's streams.

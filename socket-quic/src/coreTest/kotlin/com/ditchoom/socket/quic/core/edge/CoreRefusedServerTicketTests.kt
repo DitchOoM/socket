@@ -64,7 +64,7 @@ class CoreRefusedServerTicketTests {
         verdict: ServerCertVerdict,
     ): QuicConnect<Unit> {
         val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
-        val serving = launch { listener.handleConnections { it.awaitEnd() } }
+        val serving = launch { listener.serve { awaitEnd() } }
         try {
             val options =
                 coreTestOptions.copy(

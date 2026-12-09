@@ -73,7 +73,7 @@ class CoreEntryTests {
     fun aConnectToTheListenerIsEchoedByItsHandler() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val serving = launch { listener.handleConnections { it.handleStreams(::echo) } }
+                val serving = launch { listener.serve { handleStreams(::echo) } }
                 val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port, clientOptions))
                 assertEquals(QuicCandidateRace.Unopposed(local(listener.port)), connected.race)
                 val client = connected.value
@@ -156,7 +156,8 @@ class CoreEntryTests {
                 val opens = CompletableDeferred<List<StreamOpen.NotOpened>>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             val both = server.openStream().fold({ null }, { it })
                             val send = server.openSendStream().fold({ null }, { it })
                             opens.complete(listOfNotNull(both, send))
@@ -175,7 +176,8 @@ class CoreEntryTests {
                 val opened = CompletableDeferred<StreamWrite>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             opened.complete(
                                 server
                                     .openSendStream {
@@ -207,7 +209,8 @@ class CoreEntryTests {
                 val why = CompletableDeferred<ScopedRead.NoData>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             server.handleStreams { incoming ->
                                 release.await()
                                 why.complete(receiveOf(incoming).seam.readEach { })
@@ -234,7 +237,8 @@ class CoreEntryTests {
                 val ends = CompletableDeferred<List<ScopedRead.NoData>>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             val seen = ArrayList<ScopedRead.NoData>()
                             server.handleStreams { incoming ->
                                 val end = receiveOf(incoming).seam.readEach { }
@@ -272,7 +276,8 @@ class CoreEntryTests {
                 val ends = Channel<String>(Channel.UNLIMITED)
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             server.handleStreams { incoming ->
                                 // The reader starts only once the client's close ended the connection.
                                 server.awaitEnd()
@@ -396,7 +401,7 @@ class CoreEntryTests {
         recordedBlocking {
             val served =
                 serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::echo) } }
+                    val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(ResolvedAddress(LOOPBACK, IpFamily.V4), ResolvedAddress("::1", IpFamily.V6))) {
                         val endpoint = QuicEndpoint(address, listener.port)
                         val client =

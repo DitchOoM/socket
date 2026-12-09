@@ -93,7 +93,8 @@ class CoreApplicationCodeTests {
                     serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
                         val serving =
                             launch {
-                                listener.handleConnections { connection ->
+                                listener.serve {
+                                    val connection = this
                                     probe.note("server connection handler")
                                     connection.handleStreams { incoming ->
                                         probe.note("server stream handler")

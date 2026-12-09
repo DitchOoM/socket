@@ -1,7 +1,6 @@
 package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -38,11 +37,10 @@ abstract class QuicPassiveMigrationTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private val testQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        ).withTraceRing("passive-migration")
+        QuicOptions.Default
+            .withVerifyPeer(false)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withTraceRing("passive-migration")
 
     @Test
     fun streamSurvivesPassiveSourceRebind() =
@@ -51,7 +49,7 @@ abstract class QuicPassiveMigrationTestSuite {
         runQuicTest(timeout = 40.seconds) {
             wrapTestBody {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
                     val proxy = createRebindingProxy(listener.port)
                     try {
                         // The client runs inline, so a per-step bound fails the test with its own cause and phase.

@@ -5,7 +5,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -60,19 +59,17 @@ abstract class QuicLargePayloadTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(30.seconds),
-            flowControl =
+        QuicOptions.Default
+            .withVerifyPeer(false)
+            .withIdleTimeout(IdleTimeout.After(30.seconds))
+            .withFlowControl(
                 FlowControl(
                     initialMaxData = CONN_WINDOW,
                     initialMaxStreamDataBidiLocal = STREAM_WINDOW,
                     initialMaxStreamDataBidiRemote = STREAM_WINDOW,
                     initialMaxStreamDataUni = STREAM_WINDOW,
                 ),
-            incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(64u)),
-        )
+            ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(64u)))
 
     /**
      * Which write path a transfer exercises. An enum rather than a flag so the `when` below stays exhaustive and neither
@@ -172,7 +169,8 @@ abstract class QuicLargePayloadTestSuite {
             withListener(testTlsConfig(), options) { listener ->
                 val serving =
                     launch {
-                        listener.handleConnections { connection ->
+                        listener.serve {
+                            val connection = this
                             connection.handleStreams { incoming -> results.send(receiveOf(incoming).verifyPattern(progress)) }
                         }
                     }

@@ -241,7 +241,7 @@ class CoreCandidateRaceTests {
         }
     }
 
-    private suspend fun QuicListener.hold() = handleConnections { awaitCancellation() }
+    private suspend fun QuicListener.hold() = serve { awaitCancellation() }
 
     private suspend fun serving(
         serverOptions: QuicOptions,

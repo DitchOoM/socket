@@ -27,7 +27,7 @@ internal fun QuicOptions.withWebTransportDatagrams(transport: WebTransportTransp
         WebTransportTransport.Off -> this
         WebTransportTransport.On ->
             when (datagrams) {
-                DatagramSupport.Disabled -> copy(datagrams = DatagramSupport.Enabled())
+                DatagramSupport.Disabled -> withDatagrams(DatagramSupport.Enabled())
                 is DatagramSupport.Enabled -> this
             }
     }

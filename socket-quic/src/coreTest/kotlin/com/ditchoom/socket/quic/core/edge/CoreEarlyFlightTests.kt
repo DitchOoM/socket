@@ -75,7 +75,8 @@ class CoreEarlyFlightTests {
             val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
             val serving =
                 launch {
-                    listener.handleConnections { connection ->
+                    listener.serve {
+                        val connection = this
                         connection.handleStreams { incoming ->
                             when (incoming) {
                                 is QuicStream -> {

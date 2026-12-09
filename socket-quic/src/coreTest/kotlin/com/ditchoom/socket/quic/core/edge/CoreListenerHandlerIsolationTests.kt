@@ -36,7 +36,7 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A connection handler that throws ends its own connection only, as [com.ditchoom.socket.quic.QuicListener.handleConnections]
+ * A connection handler that throws ends its own connection only, as [com.ditchoom.socket.quic.QuicListener.serve]
  * says: the listener keeps serving, and the connections beside it go on.
  */
 @OptIn(ExperimentalAtomicApi::class)
@@ -55,11 +55,12 @@ class CoreListenerHandlerIsolationTests {
                 val listener = assertIs<QuicServe.Serving<*>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options)).value
                 listener as com.ditchoom.socket.quic.QuicListener
                 val handled = AtomicInt(0)
-                // Outside the test's scope, so a failure of handleConnections is read here rather than failing the test.
+                // Outside the test's scope, so a failure of serve is read here rather than failing the test.
                 val outside = CoroutineScope(SupervisorJob())
                 val serving =
                     outside.async {
-                        listener.handleConnections { connection ->
+                        listener.serve {
+                            val connection = this
                             if (handled.incrementAndFetch() == 1) throw IllegalStateException("the first handler fails")
                             connection.handleStreams { incoming ->
                                 val (send, receive) = assertIs<QuicStream>(incoming)
@@ -88,7 +89,7 @@ class CoreListenerHandlerIsolationTests {
                             }
                         }
                     assertEquals(4, assertIs<QuicConnect.Connected<Int>>(echoed).value)
-                    if (serving.isCompleted) fail("handleConnections ended with ${serving.getCompletionExceptionOrNull()}")
+                    if (serving.isCompleted) fail("serve ended with ${serving.getCompletionExceptionOrNull()}")
                 } finally {
                     outside.cancel()
                     listener.close()

@@ -64,7 +64,7 @@ class CoreLentReleaseTests {
                 repeat(ROUNDS) { round ->
                     val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions)
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(served, "round $round").value
-                    val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
+                    val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
                     val client = connectCore(shared.localAddress.port)
                     assertSharedPortEchoes(client.connection.public(), round)
                     hanging.store(1)

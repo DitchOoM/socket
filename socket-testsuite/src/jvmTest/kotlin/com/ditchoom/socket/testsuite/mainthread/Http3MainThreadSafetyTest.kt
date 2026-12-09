@@ -3,7 +3,7 @@ package com.ditchoom.socket.testsuite.mainthread
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 /** An HTTP/3 server and a GET against it, both from the main-like thread, in a JVM that has never used QUIC. */
 class Http3MainThreadSafetyTest {
     private val options =
-        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
     private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
     @Test
@@ -34,7 +34,7 @@ class Http3MainThreadSafetyTest {
             ) {
                 assertOnMainLike("withHttp3Server bind")
                 val status =
-                    withHttp3Connection("localhost", port, options, transport, 10.seconds) {
+                    withHttp3Connection("localhost", port, options, transport.withConnectTimeout(10.seconds)) {
                         assertOnMainLike("withHttp3Connection")
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         assertOnMainLike("request")

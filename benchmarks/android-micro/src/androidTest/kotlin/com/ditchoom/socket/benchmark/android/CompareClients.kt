@@ -56,7 +56,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Connection
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.transport
@@ -165,18 +164,13 @@ internal class OursH3Client(
                         withHttp3Connection(
                             CompareTarget.NAME,
                             target.port,
-                            QuicOptions(
-                                applicationProtocols = listOf(ApplicationProtocol.H3),
-                                trustedCaCertificatesPem = listOf(anchorPem),
-                                sessionStore = store,
-                            ),
-                            TransportConfig.Default.withNameResolution(target.resolution()),
-                            timeout = 24.hours,
+                            QuicOptions.Default.withTrustedCaCertificatesPem(listOf(anchorPem)).withSessionStore(store),
+                            TransportConfig.Default.withNameResolution(target.resolution()).withConnectTimeout(24.hours),
                         ) {
                             ready.complete(this)
                             stop.await()
                         }
-                    if (outcome !is QuicConnect.Connected) ready.completeExceptionally(IllegalStateException("h3 connect: $outcome"))
+                    outcome.fold({}, { ready.completeExceptionally(IllegalStateException("h3 connect: $it")) })
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)

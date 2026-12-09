@@ -9,8 +9,10 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
@@ -20,10 +22,10 @@ import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -57,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * In-process HTTP/3 **loopback** suite: a real [withHttp3Connection] client talking to a minimal
  * HTTP/3 server ([Http3LoopbackServer]) we hand-roll from the same codecs, both ends over a real
- * [serveQuic] / [connectQuic] QUIC connection on `localhost`. This is the deterministic
+ * [QuicListener.bind] / [QuicConnection.connect] QUIC connection on `localhost`. This is the deterministic
  * end-to-end exercise the scripted [Http3ConnectionTests] and the gated
  * [Http3PublicEndpointInteropTests] (real internet) can't be: it proves request → HEADERS/DATA →
  * half-close → response HEADERS/DATA → FIN over genuine QUIC streams, with no network dependency.
@@ -71,19 +73,19 @@ import kotlin.time.Duration.Companion.seconds
  * server, so it gets no subclass and runs nothing here.
  *
  * Lifecycle follows `QuicServerTestSuite`'s proven shape: the server accept loop runs in a launched
- * `serverJob`; and `finally { serverJob.cancel() }` plus `serveQuic`'s block-boundary teardown
+ * `serverJob`; and `finally { serverJob.cancel() }` plus `QuicListener.bind`'s block-boundary teardown
  * closes everything. The client always reads the full response body (and `close()`s the response)
  * before the block exits, so the response is fully delivered before teardown.
  *
  * **No settle delay before dialing** (issue #305). Every test here used to open with a `delay(100)`
- * "let the accept loop start" beat. It waited for nothing: `serveQuic` (and `withHttp3Server`,
+ * "let the accept loop start" beat. It waited for nothing: `QuicListener.bind` (and `withHttp3Server`,
  * which wraps it and launches its accept job before running the block) has already **bound** by the
  * time the block runs, and every accepted connection queues in `ServerConnectionRegistry.acceptedDrivers`
  * — a `Channel.UNLIMITED` fed by the receive loop from the moment of bind. A client therefore cannot
  * arrive "too early" for the accept loop; the handler simply starts later, and `Http3LoopbackServer.serve`
  * cannot open its control stream *before* a client connects in any case, because it only runs on an
  * already-accepted connection. The bind is the only raceable event, and it is not raced here — nothing
- * in this suite puts `serveQuic` inside a `launch` (see `QuicServerTestSuite`'s shared-port test
+ * in this suite puts `QuicListener.bind` inside a `launch` (see `QuicServerTestSuite`'s shared-port test
  * for the one shape that does, and the `CompletableDeferred` signal it uses instead of a guess).
  *
  * The delays that remain are the ones that are NOT stand-ins for an observable condition — see
@@ -113,7 +115,7 @@ abstract class Http3LoopbackTestSuite {
 
     // `.forHttp3Server()` / `.forHttp3Client()` are applied to match exactly what the production
     // withHttp3Server / withHttp3Connection entry points apply at their boundary: the loopback SERVER
-    // here is built on a raw serveQuic, so without it it would run a transport config production never
+    // here is built on a raw QuicListener.bind, so without it it would run a transport config production never
     // uses (no incoming unidirectional streams on a client, QUIC's abort codes instead of HTTP/3's).
     //
     // trace: deterministic-replay capture (RFC_DETERMINISTIC_SIMULATION.md §5) into
@@ -125,20 +127,22 @@ abstract class Http3LoopbackTestSuite {
     // aggregate diagnostics rather than per-connection replay, and interleaving is what shows which
     // end stopped first.
     private val serverQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.H3),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds.scaled),
-            trace = Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)),
-        ).forHttp3Server()
+        QuicOptions.Default
+            .withVerifyPeer(
+                false,
+            ).withIdleTimeout(
+                IdleTimeout.After(10.seconds.scaled),
+            ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)))
+            .forHttp3Server()
 
     private val clientQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.H3),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds.scaled),
-            trace = Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)),
-        ).forHttp3Client()
+        QuicOptions.Default
+            .withVerifyPeer(
+                false,
+            ).withIdleTimeout(
+                IdleTimeout.After(10.seconds.scaled),
+            ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)))
+            .forHttp3Client()
 
     // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,
     // BufferFactory.Default allocates heap (no native memory), so frame/body buffers MUST come from
@@ -208,7 +212,7 @@ abstract class Http3LoopbackTestSuite {
         block: suspend Http3Connection.() -> R,
     ): R =
         com.ditchoom.socket.http3
-            .withHttp3Connection(hostname, port, quicOptions, connectionOptions, timeout, maxPushId, block)
+            .withHttp3Connection(hostname, port, quicOptions, connectionOptions.withConnectTimeout(timeout), maxPushId, block)
             .getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
 
     /** [com.ditchoom.socket.http3.withHttp3Server], its block's value, or the test fails with why nothing is served. */
@@ -240,10 +244,14 @@ abstract class Http3LoopbackTestSuite {
         port: Int,
         tlsConfig: QuicTlsConfig,
         quicOptions: QuicOptions,
+        alpn: Alpn = H3,
         block: suspend LoopbackQuicServer.() -> R,
     ): R =
-        serveQuic(tlsConfig, quicOptions, port) { listener -> coroutineScope { LoopbackQuicServer(listener, this).block() } }
-            .getOrElse { fail("QUIC server not serving: $it") }
+        QuicListener
+            .bind(port, alpn, tlsConfig, quicOptions) {
+                val listener = this
+                coroutineScope { LoopbackQuicServer(listener, this).block() }
+            }.getOrElse { fail("QUIC server not serving: $it") }
 
     @Test
     fun getRoundTripsThroughInProcessServer() =
@@ -519,19 +527,18 @@ abstract class Http3LoopbackTestSuite {
                                 // makes the server's write block, and it is a client-side limit so the
                                 // server needs no special configuration to be caught mid-response.
                                 quicOptions =
-                                    clientQuicOptions.copy(
-                                        flowControl =
-                                            FlowControl(
-                                                initialMaxData = windowBytes,
-                                                initialMaxStreamDataBidiLocal = windowBytes,
-                                                initialMaxStreamDataBidiRemote = windowBytes,
-                                                // Pinned, not left null: quiche auto-tunes a stream's
-                                                // window upward as the receiver consumes, and a window
-                                                // that grew past the body would let the server finish
-                                                // and put the race back.
-                                                maxConnectionWindow = windowBytes,
-                                                maxStreamWindow = windowBytes,
-                                            ),
+                                    clientQuicOptions.withFlowControl(
+                                        FlowControl(
+                                            initialMaxData = windowBytes,
+                                            initialMaxStreamDataBidiLocal = windowBytes,
+                                            initialMaxStreamDataBidiRemote = windowBytes,
+                                            // Pinned, not left null: quiche auto-tunes a stream's
+                                            // window upward as the receiver consumes, and a window
+                                            // that grew past the body would let the server finish
+                                            // and put the race back.
+                                            maxConnectionWindow = windowBytes,
+                                            maxStreamWindow = windowBytes,
+                                        ),
                                     ),
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -1260,15 +1267,17 @@ abstract class Http3LoopbackTestSuite {
         runHttp3LoopbackTest {
             wrapTestBody {
                 val serverOptions =
-                    QuicOptions(
-                        applicationProtocols = listOf(ApplicationProtocol.H3, ApplicationProtocol("raw-echo")),
-                        verifyPeer = false,
-                        idleTimeout = IdleTimeout.After(10.seconds.scaled),
-                        // serveHttp3 documents the transport prerequisites as the listener owner's job;
-                        // forHttp3Server() applies what the production wrapper does.
-                    ).forHttp3Server()
+                    QuicOptions.Default
+                        .withVerifyPeer(false)
+                        .withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
+                        .forHttp3Server()
 
-                withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverOptions) {
+                withLoopbackQuicServer(
+                    port = 0,
+                    tlsConfig = testTlsConfig(),
+                    quicOptions = serverOptions,
+                    alpn = Alpn(ApplicationProtocol.H3, listOf(ApplicationProtocol("raw-echo"))),
+                ) {
                     val serverJob =
                         launch {
                             connections {
@@ -1316,28 +1325,32 @@ abstract class Http3LoopbackTestSuite {
 
                         // Raw QUIC client → the raw-echo route on the SAME port.
                         val rawOptions =
-                            QuicOptions(
-                                applicationProtocols = listOf(ApplicationProtocol("raw-echo")),
-                                verifyPeer = false,
-                                idleTimeout = IdleTimeout.After(10.seconds.scaled),
-                            )
+                            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
                         val rawResult =
-                            connectQuic("localhost", port, rawOptions, timeout = 15.seconds.scaled) { connection ->
-                                val echoed =
-                                    connection
-                                        .openStream { (send, receive) ->
-                                            val ping = textBuffer("ping")
-                                            try {
-                                                assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))
-                                            } finally {
-                                                ping.freeIfNeeded()
-                                            }
-                                            val text = StringBuilder()
-                                            receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
-                                            text.toString()
-                                        }.getOrElse { fail("no raw stream: $it") }
-                                echoed to connection.handshake.applicationProtocol
-                            }.getOrElse { fail("raw QUIC client not connected: $it") }
+                            QuicConnection
+                                .connect(
+                                    "localhost",
+                                    port,
+                                    Alpn("raw-echo"),
+                                    rawOptions,
+                                    TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
+                                ) {
+                                    val connection = this
+                                    val echoed =
+                                        connection
+                                            .openStream { (send, receive) ->
+                                                val ping = textBuffer("ping")
+                                                try {
+                                                    assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))
+                                                } finally {
+                                                    ping.freeIfNeeded()
+                                                }
+                                                val text = StringBuilder()
+                                                receive.seam.readEach { text.append(it.readString(it.remaining(), Charset.UTF8)) }
+                                                text.toString()
+                                            }.getOrElse { fail("no raw stream: $it") }
+                                    echoed to connection.handshake.applicationProtocol
+                                }.getOrElse { fail("raw QUIC client not connected: $it") }
                         assertEquals("raw:ping" to ApplicationProtocol("raw-echo"), rawResult)
                     } finally {
                         serverJob.cancel()
@@ -1355,7 +1368,7 @@ private class LoopbackQuicServer(
     val port: Int get() = listener.port
 
     /** Runs [handler] for every connection until the listener closes. */
-    suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.handleConnections { it.handler() }
+    suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.serve(handler)
 }
 
 /** Result holder for the production server-role test (the block returns GET + POST results). */

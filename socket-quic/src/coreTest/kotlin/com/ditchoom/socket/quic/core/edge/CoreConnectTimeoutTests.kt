@@ -88,7 +88,8 @@ class CoreConnectTimeoutTests {
             serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             server.handleStreams { incoming ->
                                 when (incoming) {
                                     is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }

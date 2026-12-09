@@ -40,7 +40,7 @@ class CoreConnectDeadlineTests {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
-            val serving = launch { listener.handleConnections { it.awaitEnd() } }
+            val serving = launch { listener.serve { awaitEnd() } }
             try {
                 val silent = coreTestOptions.copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
                 val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig.Default, TIMEOUT) }

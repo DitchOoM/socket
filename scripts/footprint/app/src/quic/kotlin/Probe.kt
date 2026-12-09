@@ -10,8 +10,8 @@ import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        connectQuic(s, n, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { c ->
-            c.openStream { st -> st.toString() }
+        QuicConnection.connect(s, n, Alpn(ApplicationProtocol.H3), QuicOptions.Default) {
+            openStream { st -> st.toString() }
         }
     }
     return s

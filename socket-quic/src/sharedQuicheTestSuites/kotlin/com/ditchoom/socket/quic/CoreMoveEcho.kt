@@ -47,7 +47,7 @@ internal suspend fun <R> withEchoListener(
 ): R =
     serveQuicOnCore(0, host, tls, options) { listener ->
         coroutineScope {
-            val serving = launch { listener.handleConnections(::echoConnection) }
+            val serving = launch { listener.serve { echoConnection(this) } }
             try {
                 block(listener.port)
             } finally {

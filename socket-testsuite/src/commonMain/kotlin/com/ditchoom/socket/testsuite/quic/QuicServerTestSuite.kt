@@ -8,14 +8,15 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionLife
@@ -23,19 +24,20 @@ import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicHandshakeFacts
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicListener
+import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
-import com.ditchoom.socket.quic.fold
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.send
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.testkit.skip.SkipGate
 import com.ditchoom.socket.testkit.skip.SkipReason
 import com.ditchoom.socket.testkit.skip.recordSkip
@@ -66,11 +68,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Shared QUIC server test suite, on the public `serveQuic` / `connectQuic` entry points. Each platform extends this
+ * Shared QUIC server test suite, on the public `QuicListener.bind` / `QuicConnection.connect` entry points. Each platform extends this
  * with its certificates; everything else is inherited, so the same tests run on JVM, Android, Linux and Apple.
  *
  * Every listener is opened by [withListener], which closes it when its block ends; every client connection by the
- * block form of `connectQuic`, which closes it when its block ends. A listener queues every connection from its bind,
+ * block form of `QuicConnection.connect`, which closes it when its block ends. A listener queues every connection from its bind,
  * so a client cannot arrive before the handler is running; nothing here waits for one to start.
  *
  * [wrapTestBody] is the platform extension point for skipping tests when the native quiche binding isn't present.
@@ -96,11 +98,10 @@ abstract class QuicServerTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     val testQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        ).withTraceRing("server-suite")
+        QuicOptions.Default
+            .withVerifyPeer(false)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withTraceRing("server-suite")
 
     @Test
     fun serverBindsAndReportsPort() =
@@ -118,7 +119,7 @@ abstract class QuicServerTestSuite {
             wrapTestBody {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
                     val handlerRan = CompletableDeferred<Unit>()
-                    val serving = launch { listener.handleConnections { handlerRan.complete(Unit) } }
+                    val serving = launch { listener.serve { handlerRan.complete(Unit) } }
                     try {
                         // The client holds its connection until the handler ran: a connection that ends in the serve that
                         // completes its handshake is never offered to a handler.
@@ -206,15 +207,12 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val serverOptions =
-                    QuicOptions(
-                        applicationProtocols = listOf(PROTO_A, PROTO_B),
-                        verifyPeer = false,
-                        idleTimeout = IdleTimeout.After(10.seconds),
-                    )
-                withListener(testTlsConfig(), serverOptions) { listener ->
+                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+                withListener(testTlsConfig(), serverOptions, alpn = Alpn(PROTO_A, listOf(PROTO_B))) { listener ->
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 when (val alpn = connection.handshake.applicationProtocol) {
                                     PROTO_A -> connection.handleStreams { replyTagged(it, "a") }
                                     PROTO_B -> connection.handleStreams { replyTagged(it, "b") }
@@ -249,8 +247,8 @@ abstract class QuicServerTestSuite {
         host: String = "localhost",
     ): Pair<String, ApplicationProtocol> {
         val clientOptions =
-            QuicOptions(applicationProtocols = listOf(alpn), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
-        return withConnection(host, port, clientOptions, timeout = 10.seconds) { connection ->
+            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        return withConnection(host, port, clientOptions, timeout = 10.seconds, alpn = Alpn(alpn)) { connection ->
             pingOn(connection) to connection.handshake.applicationProtocol
         }
     }
@@ -292,13 +290,12 @@ abstract class QuicServerTestSuite {
                     }
 
                 val serverOptions =
-                    QuicOptions(
-                        applicationProtocols = listOf(ApplicationProtocol("shared-port")),
-                        verifyPeer = false,
-                        idleTimeout = IdleTimeout.After(10.seconds),
-                    )
-                val listener = serveQuic(mux.quic, testTlsConfig(), serverOptions).getOrElse { throw AssertionError("not served: $it") }
-                val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "quic") } } }
+                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+                val listener =
+                    QuicListener.bind(mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
+                        throw AssertionError("not served: $it")
+                    }
+                val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "quic") } } }
                 try {
                     // A STUN-shaped probe from an unrelated socket to the shared port.
                     val prober = UdpSocket.connect("127.0.0.1", port, localHost = "127.0.0.1")
@@ -336,7 +333,7 @@ abstract class QuicServerTestSuite {
 
     /**
      * The **client** half of RFC 9443 port sharing: a QUIC client whose local endpoint is a UDP port it does not own,
-     * the QUIC branch of a demultiplexed socket handed to `connectQuic` as its channel — one socket carrying QUIC and
+     * the QUIC branch of a demultiplexed socket handed to `QuicConnection.connect` as its channel — one socket carrying QUIC and
      * the WebRTC family at once.
      *
      * Asserted: the handshake and a stream round trip complete over the shared branch; and a non-QUIC datagram sent to
@@ -348,13 +345,9 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val options =
-                    QuicOptions(
-                        applicationProtocols = listOf(ApplicationProtocol("client-shared")),
-                        verifyPeer = false,
-                        idleTimeout = IdleTimeout.After(10.seconds),
-                    )
-                withListener(testTlsConfig(), options, host = "127.0.0.1") { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "quic") } } }
+                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+                withListener(testTlsConfig(), options, host = "127.0.0.1", alpn = Alpn("client-shared")) { listener ->
+                    val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "quic") } } }
 
                     // The client's own port, bound and demultiplexed by something that is not QUIC.
                     val mux = UdpSocket.bind(localHost = "127.0.0.1").demultiplex(this)
@@ -372,7 +365,8 @@ abstract class QuicServerTestSuite {
                         // hang rather than a mismatch.
                         val peer = QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
                         val connection =
-                            connectQuic(mux.quic, peer, "localhost", options, timeout = 10.seconds)
+                            QuicConnection
+                                .connect(mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
                                 .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
                         val reply =
                             try {
@@ -454,7 +448,7 @@ abstract class QuicServerTestSuite {
                             }
                         }
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams { s -> replyTagged(s, "reply") } } }
+                    val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "reply") } } }
                     try {
                         for ((client, dialled) in dials) {
                             val socket = SourceRecordingChannel(UdpSocket.bind(localHost = client))
@@ -462,12 +456,20 @@ abstract class QuicServerTestSuite {
                                 val family = if (':' in dialled) IpFamily.V6 else IpFamily.V4
                                 val peer = QuicEndpoint(ResolvedAddress(dialled, family), listener.port)
                                 val connection =
-                                    connectQuic(socket, peer, "localhost", testQuicOptions, timeout = 5.seconds.scaled).getOrElse {
-                                        throw AssertionError(
-                                            "$client dialled $dialled and got no connection; the server's datagrams arrived " +
-                                                "from ${socket.sources()} ($it)",
-                                        )
-                                    }
+                                    QuicConnection
+                                        .connect(
+                                            socket,
+                                            peer,
+                                            "localhost",
+                                            TEST_ALPN,
+                                            testQuicOptions,
+                                            5.seconds.scaled,
+                                        ).getOrElse {
+                                            throw AssertionError(
+                                                "$client dialled $dialled and got no connection; the server's datagrams arrived " +
+                                                    "from ${socket.sources()} ($it)",
+                                            )
+                                        }
                                 val reply =
                                     try {
                                         pingOn(connection)
@@ -597,7 +599,8 @@ abstract class QuicServerTestSuite {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 connection.handleStreams { incoming ->
                                     val receive = receiveOf(incoming)
                                     serverGotData.complete(receive.readText(BOUNDED_READ).fold({ it }, { "no_data:$it" }))
@@ -639,7 +642,8 @@ abstract class QuicServerTestSuite {
                     val firstStream = AtomicInt(0)
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 connection.handleStreams { incoming ->
                                     val stream = assertIs<QuicStream>(incoming)
                                     if (firstStream.incrementAndFetch() == 1) {
@@ -719,7 +723,8 @@ abstract class QuicServerTestSuite {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 // Read the client's priming bytes so the connection is fully live, then close the WHOLE
                                 // connection with an application close code.
                                 coroutineScope {
@@ -764,11 +769,10 @@ abstract class QuicServerTestSuite {
                     // verifyPeer omitted → default true; the pinned anchor must be loaded and the self-signed
                     // localhost chain validated against it.
                     val clientOptions =
-                        QuicOptions(
-                            applicationProtocols = listOf(ApplicationProtocol("test")),
-                            idleTimeout = IdleTimeout.After(10.seconds),
-                            trustedCaCertificatesPem = listOf(localhostCertPem()),
-                        )
+                        QuicOptions.Default
+                            .withIdleTimeout(
+                                IdleTimeout.After(10.seconds),
+                            ).withTrustedCaCertificatesPem(listOf(localhostCertPem()))
                     val echoed =
                         withConnection("localhost", port, clientOptions, timeout = 10.seconds) { connection ->
                             connection
@@ -787,19 +791,25 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(localhostTlsConfig(), testQuicOptions) { listener ->
-                    val serving = launch { listener.handleConnections { } }
+                    val serving = launch { listener.serve { } }
                     // Pin an unrelated CA that did NOT sign the server cert. Supplying anchors forces verifyPeer on, so
                     // chain validation must reject the peer: the connect answers no connection, and its block never runs.
                     val clientOptions =
-                        QuicOptions(
-                            applicationProtocols = listOf(ApplicationProtocol("test")),
-                            idleTimeout = IdleTimeout.After(10.seconds),
-                            trustedCaCertificatesPem = listOf(unrelatedCaPem()),
-                        )
+                        QuicOptions.Default
+                            .withIdleTimeout(
+                                IdleTimeout.After(10.seconds),
+                            ).withTrustedCaCertificatesPem(listOf(unrelatedCaPem()))
                     try {
                         var blockRan = false
-                        val connect = connectQuic("localhost", listener.port, clientOptions, timeout = 8.seconds) { blockRan = true }
-                        assertIs<QuicConnect.Failed>(connect, "a server whose chain the pinned anchor does not sign must not connect")
+                        val connect =
+                            QuicConnection.connect("localhost", listener.port, TEST_ALPN, clientOptions, within(8.seconds)) {
+                                blockRan =
+                                    true
+                            }
+                        assertIs<QuicNotConnected>(
+                            connect.failure(),
+                            "a server whose chain the pinned anchor does not sign must not connect",
+                        )
                         assertTrue(!blockRan, "a refused server is never handed to the caller")
                     } finally {
                         serving.cancel()
@@ -817,7 +827,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::replyWithRequest) } }
+                    val serving = launch { listener.serve { handleStreams(::replyWithRequest) } }
                     try {
                         val reply =
                             withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
@@ -858,7 +868,8 @@ abstract class QuicServerTestSuite {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 coroutineScope {
                                     val replied = CompletableDeferred<Unit>()
                                     launch {
@@ -901,7 +912,7 @@ abstract class QuicServerTestSuite {
                     val connected = AtomicInt(0)
                     val serving =
                         launch {
-                            listener.handleConnections {
+                            listener.serve {
                                 if (connected.incrementAndFetch() >= count) handlersRan.complete(Unit)
                             }
                         }
@@ -947,7 +958,7 @@ abstract class QuicServerTestSuite {
                 repeat(10) {
                     withListener(testTlsConfig(), testQuicOptions) { listener ->
                         val handlerRan = CompletableDeferred<Unit>()
-                        val serving = launch { listener.handleConnections { handlerRan.complete(Unit) } }
+                        val serving = launch { listener.serve { handlerRan.complete(Unit) } }
                         try {
                             withConnection("localhost", listener.port, testQuicOptions, timeout = 5.seconds) {
                                 withTimeout(5.seconds) { handlerRan.await() }
@@ -965,7 +976,7 @@ abstract class QuicServerTestSuite {
         tls: QuicTlsConfig,
         block: suspend (port: Int) -> Unit,
     ) = withListener(tls, testQuicOptions) { listener ->
-        val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+        val serving = launch { listener.serve { handleStreams(::echoStream) } }
         try {
             block(listener.port)
         } finally {

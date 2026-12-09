@@ -148,7 +148,7 @@ class CoreEarlyDataServerTests {
             withTimeout(60.seconds) {
                 withHeldServer { server, hold ->
                     val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
-                    val serving = launch { CoreListener(server).handleConnections { it.answerReplaySafe(origins) } }
+                    val serving = launch { CoreListener(server).serve { answerReplaySafe(origins) } }
                     try {
                         val ticket = firstConnection(server.port)
                         withTimeout(STEP) { origins.receive() }

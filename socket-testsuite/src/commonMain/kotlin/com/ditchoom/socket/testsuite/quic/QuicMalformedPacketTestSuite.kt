@@ -1,11 +1,9 @@
 package com.ditchoom.socket.testsuite.quic
 
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.fold
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,11 +35,7 @@ abstract class QuicMalformedPacketTestSuite {
     )
 
     private val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     // ---- tests -------------------------------------------------------------------------------------
 
@@ -54,7 +48,7 @@ abstract class QuicMalformedPacketTestSuite {
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
                 withListener(testTlsConfig(), options) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
                     try {
                         for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port, datagram)
 
@@ -87,7 +81,7 @@ abstract class QuicMalformedPacketTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), options) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
                     try {
                         // Trace-capturing + scaled establishment: a failed connect carries its packet trace.
                         withTracedQuicConnection(

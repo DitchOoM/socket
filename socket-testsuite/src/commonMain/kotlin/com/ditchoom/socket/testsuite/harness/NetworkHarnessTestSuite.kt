@@ -8,8 +8,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketClosedException
@@ -20,13 +20,16 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testsuite.quic.TEST_ALPN
 import com.ditchoom.socket.testsuite.quic.runQuicTest
 import com.ditchoom.socket.testsuite.quic.scaled
+import com.ditchoom.socket.testsuite.quic.within
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -209,17 +212,14 @@ abstract class NetworkHarnessTestSuite {
                     assertTrue(quicEcho() == ep, "quicEcho() must resolve the manifest's quic-echo endpoint")
                     val payload = "w6-quic-echo"
                     val connect =
-                        connectQuic(
+                        QuicConnection.connect(
                             ep.host,
                             ep.port,
-                            // ALPN must match QuicEchoTestServer.applicationProtocols ("test").
-                            QuicOptions(
-                                applicationProtocols = listOf(ApplicationProtocol("test")),
-                                verifyPeer = false,
-                                idleTimeout = IdleTimeout.After(10.seconds),
-                            ),
-                            timeout = 10.seconds.scaled,
-                        ) { connection ->
+                            TEST_ALPN,
+                            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds)),
+                            within(10.seconds.scaled),
+                        ) {
+                            val connection = this
                             connection
                                 .openStream { (send, receive) ->
                                     val sendBuf = connection.bufferFactory.allocate(payload.length)

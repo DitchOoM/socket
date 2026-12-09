@@ -1,11 +1,11 @@
 package com.ditchoom.socket.testsuite.quic
 
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.quic.trySend
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -163,21 +163,17 @@ internal suspend fun withLiveQuicConnection(
         try {
             val connected =
                 withTimeout(timeout) {
-                    connectQuic(hostname, port, quicOptions, timeout = timeout) { connection ->
-                        session(connection) { confirmed[0] = true }
+                    QuicConnection.connect(hostname, port, TEST_ALPN, quicOptions, within(timeout)) {
+                        session(this) { confirmed[0] = true }
                     }
                 }
-            when (connected) {
-                is QuicConnect.Connected -> return
-                is QuicConnect.Refused -> throw AssertionError("$reason: refused, $connected")
-                is QuicConnect.Failed ->
-                    when (connected.end) {
-                        // The handshake's own bound ran out: the same wedge, before any byte moved.
-                        is QuicConnectionEnd.TimedOut.Handshake -> lastWedge = connected
-                        // The connect's bound ran out before it sent anything: a loaded host, retried the same.
-                        is QuicConnectionEnd.Lifecycle.NeverSent -> lastWedge = connected
-                        else -> throw AssertionError("$reason: $connected")
-                    }
+            val why = connected.fold({ return }, { it })
+            when ((why as? QuicNotConnected)?.end) {
+                // The handshake's own bound ran out: the same wedge, before any byte moved.
+                is QuicConnectionEnd.TimedOut.Handshake -> lastWedge = why
+                // The connect's bound ran out before it sent anything: a loaded host, retried the same.
+                is QuicConnectionEnd.Lifecycle.NeverSent -> lastWedge = why
+                else -> throw AssertionError("$reason: $why")
             }
         } catch (e: RetryConnectionException) {
             lastWedge = e // probe round-trip failed → drain-storm wedge, retry a fresh connection
@@ -215,13 +211,12 @@ internal suspend fun withTracedQuicConnection(
     // UNLIMITED + trySend: the recorder emits from the connection's loop (non-suspend, off-thread), so a channel is
     // the simplest cross-platform thread-safe collector; drained only on the failure path.
     val traceLines = Channel<String>(Channel.UNLIMITED)
-    val traced = quicOptions.copy(trace = Tracing.Captured(QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) })))
+    val traced = quicOptions.withTrace(Tracing.Captured(QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) })))
     val failure: Throwable =
         try {
-            when (val connected = connectQuic(hostname, port, traced, timeout = timeout.scaled, block = block)) {
-                is QuicConnect.Connected -> return
-                is QuicConnect.NotConnected -> AssertionError("not connected: $connected")
-            }
+            QuicConnection
+                .connect(hostname, port, TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
+                .fold({ return }, { AssertionError("not connected: $it") })
         } catch (t: Throwable) {
             t
         }

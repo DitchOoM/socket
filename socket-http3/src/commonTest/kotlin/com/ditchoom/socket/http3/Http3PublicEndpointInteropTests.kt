@@ -3,7 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
@@ -59,9 +59,8 @@ class Http3PublicEndpointInteropTests {
                             withHttp3Connection(
                                 host,
                                 port,
-                                observing(QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))),
-                                connectionOptions = connectionOptions,
-                                timeout = 8.seconds,
+                                observing(QuicOptions.Default),
+                                connectionOptions = connectionOptions.withConnectTimeout(8.seconds),
                             ) {
                                 enter("request")
                                 val response = request(Http3Request(method = "GET", authority = host, path = "/"))

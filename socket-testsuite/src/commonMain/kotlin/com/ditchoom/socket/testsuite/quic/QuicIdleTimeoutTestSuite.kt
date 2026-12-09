@@ -1,14 +1,15 @@
 package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.KeepAlivePolicy
-import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionLife
 import com.ditchoom.socket.quic.QuicHandshakeReached
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -16,8 +17,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
-import com.ditchoom.socket.quic.fold
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.send
@@ -63,11 +63,10 @@ abstract class QuicIdleTimeoutTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private fun options(idleTimeout: Duration) =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(idleTimeout),
-        ).withTraceRing("idle-timeout")
+        QuicOptions.Default
+            .withVerifyPeer(false)
+            .withIdleTimeout(IdleTimeout.After(idleTimeout))
+            .withTraceRing("idle-timeout")
 
     // ---- tests -------------------------------------------------------------------------------------
 
@@ -85,7 +84,7 @@ abstract class QuicIdleTimeoutTestSuite {
             wrapTestBody {
                 val opts = options(IDLE_TIMEOUT)
                 withListener(testTlsConfig(), opts) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+                    val serving = launch { listener.serve { handleStreams(::echoStream) } }
                     try {
                         withLiveQuicConnection(
                             "127.0.0.1",
@@ -133,7 +132,7 @@ abstract class QuicIdleTimeoutTestSuite {
     fun activityKeepsConnectionAlivePastIdleTimeout() =
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
-                val opts = options(KEEPALIVE_IDLE).copy(keepAlive = KeepAlivePolicy.Every(KEEPALIVE_INTERVAL), persistentStreams = true)
+                val opts = options(KEEPALIVE_IDLE).withKeepAlive(KeepAlivePolicy.Every(KEEPALIVE_INTERVAL)).withPersistentStreams(true)
                 assertSurvivesIdle(opts, KEEPALIVE_IDLE, KEEPALIVE_IDLE_WAIT, "keepalive connection never came up live")
             }
         }
@@ -148,10 +147,9 @@ abstract class QuicIdleTimeoutTestSuite {
         runQuicTest(timeout = 40.seconds) {
             wrapTestBody {
                 val opts =
-                    options(MANY_WINDOWS_IDLE_TIMEOUT).copy(
-                        keepAlive = KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL),
-                        persistentStreams = true,
-                    )
+                    options(
+                        MANY_WINDOWS_IDLE_TIMEOUT,
+                    ).withKeepAlive(KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL)).withPersistentStreams(true)
                 assertSurvivesIdle(
                     opts,
                     MANY_WINDOWS_IDLE_TIMEOUT,
@@ -177,7 +175,7 @@ abstract class QuicIdleTimeoutTestSuite {
         wait: Duration,
         reason: String,
     ) = withListener(testTlsConfig(), opts) { listener ->
-        val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+        val serving = launch { listener.serve { handleStreams(::echoStream) } }
         try {
             withLiveQuicConnection(
                 "127.0.0.1",
@@ -216,9 +214,9 @@ abstract class QuicIdleTimeoutTestSuite {
         runQuicTest(timeout = 45.seconds) {
             wrapTestBody {
                 // persistentStreams unset: the request/response Bounded(15s) shape.
-                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).copy(keepAlive = KeepAlivePolicy.Every(STREAM_SILENCE_KEEPALIVE_INTERVAL))
+                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withKeepAlive(KeepAlivePolicy.Every(STREAM_SILENCE_KEEPALIVE_INTERVAL))
                 withListener(testTlsConfig(), opts) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::writeOnceThenGoSilent) } }
+                    val serving = launch { listener.serve { handleStreams(::writeOnceThenGoSilent) } }
                     try {
                         withLiveQuicConnection(
                             "127.0.0.1",
@@ -270,9 +268,9 @@ abstract class QuicIdleTimeoutTestSuite {
             wrapTestBody {
                 // No keepalive, and an idle timeout longer than the silence: the read is held open by persistentStreams
                 // alone, and no timer has to run on time (a test process once held for 9.8 s let a 2 s idle timeout fire).
-                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).copy(persistentStreams = true)
+                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withPersistentStreams(true)
                 withListener(testTlsConfig(), opts) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::writeTwiceWithLongGap) } }
+                    val serving = launch { listener.serve { handleStreams(::writeTwiceWithLongGap) } }
                     try {
                         withLiveQuicConnection(
                             "127.0.0.1",
@@ -309,7 +307,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     /**
      * A handshake that stalls past the caller's bound — the bound being SHORTER than the idle timeout, the production
-     * shape — answers [QuicConnect.Failed] with [QuicConnectionEnd.TimedOut.Handshake], not the caller's cancellation and
+     * shape — answers [com.ditchoom.socket.quic.QuicNotConnected] with [QuicConnectionEnd.TimedOut.Handshake], not the caller's cancellation and
      * not the idle timer.
      *
      * The peer is a UDP socket that is bound and never reads: the client's Initials land in a buffer nobody drains,
@@ -325,10 +323,16 @@ abstract class QuicIdleTimeoutTestSuite {
                 try {
                     val bound = 2.seconds.scaled
                     val connect =
-                        connectQuic("127.0.0.1", silent.localAddress.port, options(STALLED_HANDSHAKE_IDLE), timeout = bound) {
+                        QuicConnection.connect(
+                            "127.0.0.1",
+                            silent.localAddress.port,
+                            TEST_ALPN,
+                            options(STALLED_HANDSHAKE_IDLE),
+                            within(bound),
+                        ) {
                             throw AssertionError("unreachable: the peer never answers, so this block can never run")
                         }
-                    val failed = assertIs<QuicConnect.Failed>(connect, "a stalled handshake is a connect that answers Failed")
+                    val failed = assertIs<QuicNotConnected>(connect.failure(), "a stalled handshake is a connect that answers Failed")
                     val stalled =
                         assertIs<QuicConnectionEnd.TimedOut.Handshake>(
                             failed.end,
@@ -355,12 +359,12 @@ abstract class QuicIdleTimeoutTestSuite {
                 val ticket = ticketOf(options(REMEMBERED_IDLE))
                 val silent = UdpSocket.bind("127.0.0.1", 0)
                 try {
-                    val resuming = options(STALLED_HANDSHAKE_IDLE).copy(resumption = QuicResumption.Resume(ticket))
+                    val resuming = options(STALLED_HANDSHAKE_IDLE).withResumption(QuicResumption.Resume(ticket))
                     val connect =
-                        connectQuic("127.0.0.1", silent.localAddress.port, resuming, timeout = RESUMED_BOUND) {
+                        QuicConnection.connect("127.0.0.1", silent.localAddress.port, TEST_ALPN, resuming, within(RESUMED_BOUND)) {
                             throw AssertionError("unreachable: the peer never answers, so this block can never run")
                         }
-                    val failed = assertIs<QuicConnect.Failed>(connect, "a stalled handshake is a connect that answers Failed")
+                    val failed = assertIs<QuicNotConnected>(connect.failure(), "a stalled handshake is a connect that answers Failed")
                     assertIs<QuicConnectionEnd.TimedOut.Handshake>(
                         failed.end,
                         "only the establishment deadline may end it: its idle timer is $STALLED_HANDSHAKE_IDLE away, and the " +
@@ -391,7 +395,13 @@ abstract class QuicIdleTimeoutTestSuite {
                             "as a connect that failed at its own $bound bound",
                     ) {
                         withTimeout(parentDeadline) {
-                            connectQuic("127.0.0.1", silent.localAddress.port, options(STALLED_HANDSHAKE_IDLE), timeout = bound) {
+                            QuicConnection.connect(
+                                "127.0.0.1",
+                                silent.localAddress.port,
+                                TEST_ALPN,
+                                options(STALLED_HANDSHAKE_IDLE),
+                                within(bound),
+                            ) {
                                 throw AssertionError("unreachable: the peer never answers, so this block can never run")
                             }
                         }
@@ -407,9 +417,9 @@ abstract class QuicIdleTimeoutTestSuite {
     /** A session ticket of a server that ran with [opts] and is gone. */
     private suspend fun ticketOf(opts: QuicOptions): QuicSessionTicket {
         val kept = CompletableDeferred<QuicSessionTicket>()
-        val keeping = opts.copy(sessionStore = QuicSessionStore.Supplied(FirstTicket(kept)))
+        val keeping = opts.withSessionStore(QuicSessionStore.Supplied(FirstTicket(kept)))
         return withListener(testTlsConfig(), opts) { listener ->
-            val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+            val serving = launch { listener.serve { handleStreams(::echoStream) } }
             try {
                 withConnection("127.0.0.1", listener.port, keeping, timeout = 10.seconds.scaled) { kept.await() }
             } finally {

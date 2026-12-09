@@ -6,18 +6,20 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.ConnectionDsl
 import com.ditchoom.socket.quic.trust.CertificateHash
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A QUIC connection whose handshake completed. Every call suspends, never blocks a thread, and is safe from a main
+ * A QUIC connection whose handshake completed, from [QuicConnection.Companion.connect]. Every call suspends, never blocks a thread, and is safe from a main
  * thread; a call resumes on its caller's dispatcher.
  *
  * A connection the peer has already closed is still handed out: its first read or write answers the end, and
  * [handshake] stays readable.
  */
+@ConnectionDsl
 interface QuicConnection {
     val identity: QuicConnectionIdentity
 
@@ -105,6 +107,8 @@ interface QuicConnection {
             is StandbyLink.OnDemand -> StandbyLinkChange.Asked
             is StandbyLink.KeepCellularReady -> StandbyLinkChange.Refused(QuicRefusal.Platform.StandbyLinkNotHeld)
         }
+
+    companion object
 }
 
 /** What [QuicConnection.changeStandbyLink] answered. */
