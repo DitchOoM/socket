@@ -255,8 +255,11 @@ class CoreOptionRefusalTests {
             )
         val declared =
             QuicOptions::class.java.declaredFields
+                .filterNot {
+                    java.lang.reflect.Modifier
+                        .isStatic(it.modifiers)
+                } // Companion, Default
                 .map { it.name }
-                .filter { it != "Companion" }
                 .toSet()
         assertEquals(declared, decided + honoured, "options not placed, or placed but gone")
     }

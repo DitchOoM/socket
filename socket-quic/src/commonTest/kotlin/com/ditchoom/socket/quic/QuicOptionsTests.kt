@@ -30,11 +30,10 @@ class QuicOptionsTests {
         kotlin.test.assertEquals(2, options.applicationProtocols.size)
     }
 
+    /** An empty ALPN list cannot be written: [Alpn] takes its first protocol as a required argument. */
     @Test
-    fun emptyAlpnProtocols_throws() {
-        assertFailsWith<IllegalArgumentException> {
-            QuicOptions(applicationProtocols = emptyList())
-        }
+    fun anAlpnAlwaysHasAProtocol() {
+        kotlin.test.assertEquals(listOf(ApplicationProtocol("h3")), Alpn("h3").protocols)
     }
 
     @Test
