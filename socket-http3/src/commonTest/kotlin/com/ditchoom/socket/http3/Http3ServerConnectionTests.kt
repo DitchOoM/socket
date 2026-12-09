@@ -334,7 +334,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(control).asFlow())
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig(), 0) { response.send(200) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default, 0) { response.send(200) }.serve() }
                 }.exceptionOrNull()
             assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever serves the connection: $thrown")

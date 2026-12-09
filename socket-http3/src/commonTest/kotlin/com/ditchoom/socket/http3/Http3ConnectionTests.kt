@@ -278,7 +278,7 @@ class Http3ConnectionTests {
             val thrown =
                 runCatching {
                     coroutineScope {
-                        connection = bootstrapClient(this, fake, TransportConfig())
+                        connection = bootstrapClient(this, fake, TransportConfig.Default)
                         connection!!.peerSettings()
                     }
                 }.exceptionOrNull()
