@@ -13,8 +13,9 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.socket.http3.Http3StreamReader
-import com.ditchoom.socket.http3.QpackDecoder
+import com.ditchoom.socket.http3.QpackDecoderDriver
 import com.ditchoom.socket.http3.QpackInstructionReader
 import com.ditchoom.socket.http3.RecordingQpackDecoderStream
 import com.ditchoom.socket.http3.decoderInstructionsOver
@@ -35,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * **once** at the entry point and never threaded further — every decoder entry point downstream is fed a
  * buffer ([fresh] makes an independent, owned copy per consumer, since each reader consumes/recycles its
  * input). The entry points: the frame reassembler ([Http3StreamReader]), the QPACK field-section decoder
- * ([QpackDecoder.decodeSection], on a capacity-0 decoder so a non-zero Required Insert Count is rejected
+ * ([QpackDecoderDriver.decodeSection], on a capacity-0 decoder so a non-zero Required Insert Count is rejected
  * rather than blocking on dynamic inserts — no hang), and the QPACK encoder/decoder instruction readers
  * ([QpackInstructionReader]).
  *
@@ -116,8 +117,8 @@ object Http3CodecFuzzer {
                 while (reader.nextFrame() != null) Unit
             }
             tolerate {
-                QpackDecoder(
-                    maxCapacity = 0,
+                QpackDecoderDriver(
+                    QpackDecoder(0),
                     RecordingQpackDecoderStream(),
                 ).decodeSection(fresh(source), streamId = Http3StreamId(0L), scratchPool = null)
             }

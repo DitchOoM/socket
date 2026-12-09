@@ -437,7 +437,7 @@ public sealed interface Http3Violation {
      *
      * Not merely a conformance rule: each critical stream is read by its own router coroutine, and the
      * state behind it is written for a single reader. Two peer encoder streams put two coroutines into
-     * `QpackDecoder.applyEncoderInstruction` concurrently, where the insert count one of them captured
+     * `QpackDecoder.receive` concurrently, where the insert count one of them captured
      * under the table lock can be overtaken before it is reported under the acknowledgment lock.
      */
     public data class DuplicateCriticalStream(

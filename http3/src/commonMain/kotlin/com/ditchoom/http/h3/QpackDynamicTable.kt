@@ -1,7 +1,5 @@
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.InternalHttpApi
-
 /**
  * The QPACK dynamic table (RFC 9204 §3.2): an insertion-ordered set of header field entries shared
  * by an encoder and the peer's decoder. This is the raw data structure — one instance per direction
@@ -20,18 +18,19 @@ import com.ditchoom.http.InternalHttpApi
  * `SETTINGS_QPACK_MAX_TABLE_CAPACITY` ceiling negotiated for this direction. The table starts at
  * capacity 0 (empty, unusable) until the encoder raises it.
  */
-@InternalHttpApi
-public class QpackDynamicTable(
+internal class QpackDynamicTable(
     /** The `SETTINGS_QPACK_MAX_TABLE_CAPACITY` ceiling for this direction; [capacity] may not exceed it. */
-    public val maxCapacity: Long,
+    val maxCapacity: Long,
 ) {
     /** A live dynamic-table entry with its absolute index (RFC 9204 §3.2.4). */
-    public data class Entry(
+    data class Entry(
         val absoluteIndex: Long,
-        val name: String,
-        val value: String,
+        // One object for every section that references it.
+        val field: QpackHeaderField,
+        val size: Long,
     ) {
-        val size: Long = qpackEntrySize(name, value)
+        val name: String get() = this.field.name
+        val value: String get() = this.field.value
     }
 
     private val entries = ArrayDeque<Entry>() // oldest (lowest absolute index) at the front
@@ -41,7 +40,7 @@ public class QpackDynamicTable(
     private var _size = 0L
 
     /** Current maximum table size in octets (≤ [maxCapacity]); 0 until [setCapacity] raises it. */
-    public val capacity: Long get() = _capacity
+    val capacity: Long get() = _capacity
 
     /**
      * Total insertions so far — the absolute index the next inserted entry will take (RFC 9204 §3.2.4).
@@ -50,26 +49,26 @@ public class QpackDynamicTable(
      * outside this class. The backing `_insertCount` stays a `Long`: inside here it doubles as the
      * next absolute *index*, and index arithmetic is a different quantity from a count.
      */
-    public val insertCount: InsertCount get() = InsertCount(_insertCount)
+    val insertCount: InsertCount get() = InsertCount(_insertCount)
 
     /** Current table size in octets (sum of live [Entry.size]); always ≤ [capacity]. */
-    public val size: Long get() = _size
+    val size: Long get() = _size
 
     /** Number of live entries. */
-    public val entryCount: Int get() = entries.size
+    val entryCount: Int get() = entries.size
 
     /**
      * `MaxEntries = floor(maxCapacity / 32)` (RFC 9204 §4.5.1.1) — the constant used to wrap the
      * Required Insert Count in the field-section prefix. Based on the negotiated ceiling, not [capacity].
      */
-    public val maxEntries: Long get() = maxCapacity / QPACK_ENTRY_OVERHEAD
+    val maxEntries: Long get() = maxCapacity / QPACK_ENTRY_OVERHEAD
 
     /**
      * Apply a Set Dynamic Table Capacity instruction (RFC 9204 §3.2.3 / §4.3.1). Evicts oldest entries
      * until [size] ≤ [newCapacity]. Returns false if [newCapacity] exceeds [maxCapacity] (a protocol
      * error the caller maps to QPACK_ENCODER_STREAM_ERROR); the table is left unchanged in that case.
      */
-    public fun setCapacity(newCapacity: Long): Boolean {
+    fun setCapacity(newCapacity: Long): Boolean {
         if (newCapacity < 0 || newCapacity > maxCapacity) return false
         _capacity = newCapacity
         evictToFit(0)
@@ -82,7 +81,7 @@ public class QpackDynamicTable(
      * [capacity]) — a protocol error for the caller. Eviction here is unconditional; the caller
      * (`QpackEncoder`) is responsible for not inserting when it would evict a still-referenced entry.
      */
-    public fun insert(
+    fun insert(
         name: String,
         value: String,
     ): Long? {
@@ -90,14 +89,14 @@ public class QpackDynamicTable(
         if (entrySize > _capacity) return null
         evictToFit(entrySize)
         val absolute = _insertCount
-        entries.addLast(Entry(absolute, name, value))
+        entries.addLast(Entry(absolute, QpackHeaderField(name, value), entrySize))
         _size += entrySize
         _insertCount++
         return absolute
     }
 
     /**
-     * Insert (name, value) as the newest entry, evicting oldest entries to make room — but **only if
+     * Insert [field] as the newest entry, evicting oldest entries to make room — but **only if
      * every entry that would have to be evicted satisfies [isEvictable]** (RFC 9204 §2.1.3: an entry
      * may not be evicted while an outstanding field section still references it). Checks the full
      * eviction set against the predicate *before* mutating, so a refusal leaves the table untouched.
@@ -105,12 +104,11 @@ public class QpackDynamicTable(
      * eviction it requires is unsafe. The eviction order (oldest-first, to fit exactly this entry) is
      * identical to [insert], so a safe insert here matches what the peer's decoder will evict.
      */
-    public fun insertIfEvictable(
-        name: String,
-        value: String,
+    fun insertIfEvictable(
+        field: QpackHeaderField,
         isEvictable: (Entry) -> Boolean,
     ): Long? {
-        val entrySize = qpackEntrySize(name, value)
+        val entrySize = qpackEntrySize(field.name, field.value)
         if (entrySize > _capacity) return null
         // Walk the oldest entries that must go to fit `entrySize`; bail if any is still referenced.
         var remaining = _size
@@ -123,7 +121,7 @@ public class QpackDynamicTable(
         }
         repeat(evictCount) { _size -= entries.removeFirst().size }
         val absolute = _insertCount
-        entries.addLast(Entry(absolute, name, value))
+        entries.addLast(Entry(absolute, field, entrySize))
         _size += entrySize
         _insertCount++
         return absolute
@@ -135,38 +133,33 @@ public class QpackDynamicTable(
         }
     }
 
-    /**
-     * True if (name, value) can be inserted *without evicting any live entry* — i.e. it fits in the
-     * remaining capacity. A query for callers that want to avoid eviction entirely; the eviction-aware
-     * path is [insertIfEvictable], which evicts only entries no outstanding section references
-     * (RFC 9204 §2.1.3).
-     */
-    public fun canInsertWithoutEviction(
-        name: String,
-        value: String,
-    ): Boolean {
-        val entrySize = qpackEntrySize(name, value)
-        return entrySize <= _capacity && _size + entrySize <= _capacity
-    }
+    /** True if a duplicate of the live entry [absoluteIndex] fits without evicting any. */
+    fun canDuplicateWithoutEviction(absoluteIndex: Long): Boolean = _size + getByAbsolute(absoluteIndex)!!.size <= _capacity
 
     /** The live entry at [absoluteIndex], or null if it was evicted or never inserted. */
-    public fun getByAbsolute(absoluteIndex: Long): Entry? {
+    fun getByAbsolute(absoluteIndex: Long): Entry? {
         val oldest = entries.firstOrNull() ?: return null
         if (absoluteIndex < oldest.absoluteIndex || absoluteIndex >= _insertCount) return null
         return entries[(absoluteIndex - oldest.absoluteIndex).toInt()]
     }
 
     /** True if [absoluteIndex] is currently live (not evicted, already inserted). */
-    public fun isLive(absoluteIndex: Long): Boolean = getByAbsolute(absoluteIndex) != null
+    fun isLive(absoluteIndex: Long): Boolean = getByAbsolute(absoluteIndex) != null
 
     /** Absolute index of the lowest entry whose name AND value match, or null (newest-first preference). */
-    public fun findExact(
+    fun findExact(
         name: String,
         value: String,
-    ): Long? = entries.lastOrNull { it.name == name && it.value == value }?.absoluteIndex
+    ): Long? {
+        for (i in entries.lastIndex downTo 0) {
+            val entry = entries[i]
+            if (entry.name == name && entry.value == value) return entry.absoluteIndex
+        }
+        return null
+    }
 
     /** Absolute index of an entry whose name matches (any value), or null (newest-first preference). */
-    public fun findName(name: String): Long? = entries.lastOrNull { it.name == name }?.absoluteIndex
+    fun findName(name: String): Long? = entries.lastOrNull { it.name == name }?.absoluteIndex
 
     /**
      * True if the live entry [absoluteIndex] sits in the **draining region** (RFC 9204 §2.1.1.1): the
@@ -175,7 +168,7 @@ public class QpackDynamicTable(
      * Duplicate (§2.1.3). Position-based on [capacity], so it measures closeness to the eviction edge —
      * the caller decides whether the table is also under enough pressure to act on it.
      */
-    public fun isDraining(absoluteIndex: Long): Boolean {
+    fun isDraining(absoluteIndex: Long): Boolean {
         val threshold = _capacity / DRAINING_RESERVE_DIVISOR
         if (threshold <= 0) return false
         var cumulative = 0L
@@ -187,7 +180,7 @@ public class QpackDynamicTable(
         return false // not a live entry
     }
 
-    public companion object {
+    companion object {
         /** The draining region is the oldest `capacity / DRAINING_RESERVE_DIVISOR` octets (RFC 9204 §2.1.1.1). */
         private const val DRAINING_RESERVE_DIVISOR = 8L
     }

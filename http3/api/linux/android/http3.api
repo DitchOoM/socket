@@ -1,3 +1,9 @@
+public final class com/ditchoom/http/h3/CriticalStreamGuard {
+	public fun <init> ()V
+	public final fun claim (Lcom/ditchoom/http/h3/CriticalStreamType;)Lcom/ditchoom/http/h3/Http3Violation;
+	public final fun peerClosed (Lcom/ditchoom/http/h3/CriticalStreamType;)Lcom/ditchoom/http/h3/Http3Violation;
+}
+
 public final class com/ditchoom/http/h3/CriticalStreamType : java/lang/Enum {
 	public static final field CONTROL Lcom/ditchoom/http/h3/CriticalStreamType;
 	public static final field QPACK_DECODER Lcom/ditchoom/http/h3/CriticalStreamType;
@@ -7,10 +13,6 @@ public final class com/ditchoom/http/h3/CriticalStreamType : java/lang/Enum {
 	public final fun getWireType ()J
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/CriticalStreamType;
 	public static fun values ()[Lcom/ditchoom/http/h3/CriticalStreamType;
-}
-
-public final class com/ditchoom/http/h3/FieldSectionOverrun : java/lang/Exception {
-	public fun <init> ()V
 }
 
 public final class com/ditchoom/http/h3/Http3ErrorCode {
@@ -1260,6 +1262,23 @@ public final class com/ditchoom/http/h3/InsertCountDelta$Companion {
 	public final fun getZERO-OAaPCcw ()J
 }
 
+public final class com/ditchoom/http/h3/QpackAcknowledgments {
+	public fun <init> ()V
+	public final fun incrementTo-BnnZ1X4 (J)Lcom/ditchoom/http/h3/QpackDecoderInstruction$InsertCountIncrement;
+	public final fun sent-BnnZ1X4 (J)V
+}
+
+public final class com/ditchoom/http/h3/QpackDecoder {
+	public fun <init> (JJJ)V
+	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBlockedStreams ()I
+	public final fun getInsertCount-d4a91oE ()J
+	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/http/h3/QpackSectionRead;
+	public final fun receive (Lcom/ditchoom/http/h3/QpackEncoderInstruction;)V
+	public final fun resume (Lcom/ditchoom/http/h3/QpackSectionRead$Blocked;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/http/h3/QpackSectionRead$Read;
+	public final fun unblocked ()V
+}
+
 public abstract interface class com/ditchoom/http/h3/QpackDecoderInstruction {
 }
 
@@ -1313,43 +1332,22 @@ public final class com/ditchoom/http/h3/QpackDecoderInstructionEncoder : com/dit
 	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 }
 
-public final class com/ditchoom/http/h3/QpackDynamicTable {
-	public static final field Companion Lcom/ditchoom/http/h3/QpackDynamicTable$Companion;
-	public fun <init> (J)V
-	public final fun canInsertWithoutEviction (Ljava/lang/String;Ljava/lang/String;)Z
-	public final fun findExact (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Long;
-	public final fun findName (Ljava/lang/String;)Ljava/lang/Long;
-	public final fun getByAbsolute (J)Lcom/ditchoom/http/h3/QpackDynamicTable$Entry;
-	public final fun getCapacity ()J
-	public final fun getEntryCount ()I
+public final class com/ditchoom/http/h3/QpackEncodedSection {
+	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/http/h3/QpackEncoder {
+	public fun <init> (JJ)V
+	public final fun abandon (Lcom/ditchoom/http/h3/QpackEncodedSection;)V
+	public final fun encodeSection-qYF89eI (Ljava/util/List;JLcom/ditchoom/buffer/pool/BufferPool;)Lcom/ditchoom/http/h3/QpackEncodedSection;
+	public final fun firstSent ()V
+	public final fun firstUnsent ()Lcom/ditchoom/http/h3/QpackEncoderInstruction;
 	public final fun getInsertCount-d4a91oE ()J
-	public final fun getMaxCapacity ()J
-	public final fun getMaxEntries ()J
-	public final fun getSize ()J
-	public final fun insert (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Long;
-	public final fun insertIfEvictable (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ljava/lang/Long;
-	public final fun isDraining (J)Z
-	public final fun isLive (J)Z
-	public final fun setCapacity (J)Z
-}
-
-public final class com/ditchoom/http/h3/QpackDynamicTable$Companion {
-}
-
-public final class com/ditchoom/http/h3/QpackDynamicTable$Entry {
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()J
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;)Lcom/ditchoom/http/h3/QpackDynamicTable$Entry;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/QpackDynamicTable$Entry;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/h3/QpackDynamicTable$Entry;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAbsoluteIndex ()J
-	public final fun getName ()Ljava/lang/String;
-	public final fun getSize ()J
-	public final fun getValue ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
+	public final fun getOutstandingStreams ()I
+	public final fun hasUnsent ()Z
+	public final fun receive (Lcom/ditchoom/http/h3/QpackDecoderInstruction;)V
+	public final fun sendInstructions (Lkotlin/jvm/functions/Function1;)V
+	public final fun setCapacity (J)V
 }
 
 public abstract interface class com/ditchoom/http/h3/QpackEncoderInstruction {
@@ -1427,7 +1425,7 @@ public final class com/ditchoom/http/h3/QpackFieldSectionCodec : com/ditchoom/bu
 	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackFieldSectionCodec;
 	public synthetic fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/lang/Object;
 	public fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;)Ljava/util/List;
-	public final fun decodeBounded (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/DecodeContext;J)Ljava/util/List;
+	public final fun decodeReceived (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/pool/BufferPool;J)Ljava/util/List;
 	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)V
 	public fun peekFrameSize (Lcom/ditchoom/buffer/stream/StreamProcessor;I)Lcom/ditchoom/buffer/codec/PeekResult;
@@ -1435,12 +1433,6 @@ public final class com/ditchoom/http/h3/QpackFieldSectionCodec : com/ditchoom/bu
 	public fun sizeHint (Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
 	public fun wireSize-fFbuUVc (Ljava/util/List;Lcom/ditchoom/buffer/codec/EncodeContext;)I
-}
-
-public final class com/ditchoom/http/h3/QpackFieldSectionPrefix {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackFieldSectionPrefix;
-	public final fun decode-tBpHn1Y (Lcom/ditchoom/buffer/ReadBuffer;JJ)Lcom/ditchoom/http/h3/QpackPrefix;
-	public final fun encode-sY66MsA (Lcom/ditchoom/buffer/WriteBuffer;JJJ)V
 }
 
 public final class com/ditchoom/http/h3/QpackHeaderField {
@@ -1457,50 +1449,43 @@ public final class com/ditchoom/http/h3/QpackHeaderField {
 }
 
 public final class com/ditchoom/http/h3/QpackKt {
-	public static final field DEFAULT_MAX_BLOCKED_STREAMS J
 	public static final field DEFAULT_MAX_FIELD_SECTION_SIZE J
 	public static final fun qpackEntrySize (Ljava/lang/String;Ljava/lang/String;)J
 }
 
-public final class com/ditchoom/http/h3/QpackPrefix {
-	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+public abstract interface class com/ditchoom/http/h3/QpackSectionRead {
+	public abstract fun getRequiredInsertCount-d4a91oE ()J
+}
+
+public final class com/ditchoom/http/h3/QpackSectionRead$Blocked : com/ditchoom/http/h3/QpackSectionRead {
 	public final fun component1-d4a91oE ()J
-	public final fun component2 ()J
-	public final fun copy-67yLIqg (JJ)Lcom/ditchoom/http/h3/QpackPrefix;
-	public static synthetic fun copy-67yLIqg$default (Lcom/ditchoom/http/h3/QpackPrefix;JJILjava/lang/Object;)Lcom/ditchoom/http/h3/QpackPrefix;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBase ()J
-	public final fun getRequiredInsertCount-d4a91oE ()J
+	public fun getRequiredInsertCount-d4a91oE ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/QpackPrefixedInteger {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackPrefixedInteger;
-	public static final field MAX_VALUE J
-	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;I)J
-	public final fun decodeFromFirstByte (Lcom/ditchoom/buffer/ReadBuffer;II)J
-	public final fun encode (Lcom/ditchoom/buffer/WriteBuffer;JII)V
-	public static synthetic fun encode$default (Lcom/ditchoom/http/h3/QpackPrefixedInteger;Lcom/ditchoom/buffer/WriteBuffer;JIIILjava/lang/Object;)V
-	public final fun encodedLength (JI)I
-	public final fun peek (Lcom/ditchoom/buffer/stream/StreamProcessor;II)Lcom/ditchoom/http/h3/QpackPrefixedInteger$Peeked;
-}
-
-public final class com/ditchoom/http/h3/QpackPrefixedInteger$Peeked {
-	public fun <init> (IJ)V
-	public final fun component1 ()I
-	public final fun component2 ()J
-	public final fun copy (IJ)Lcom/ditchoom/http/h3/QpackPrefixedInteger$Peeked;
-	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/QpackPrefixedInteger$Peeked;IJILjava/lang/Object;)Lcom/ditchoom/http/h3/QpackPrefixedInteger$Peeked;
+public final class com/ditchoom/http/h3/QpackSectionRead$Fields : com/ditchoom/http/h3/QpackSectionRead$Read {
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2-d4a91oE ()J
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getByteLength ()I
-	public final fun getValue ()J
+	public final fun getFields ()Ljava/util/List;
+	public fun getRequiredInsertCount-d4a91oE ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/QpackScratchPoolKey : com/ditchoom/buffer/codec/DecodeKey {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackScratchPoolKey;
+public abstract interface class com/ditchoom/http/h3/QpackSectionRead$Read : com/ditchoom/http/h3/QpackSectionRead {
+}
+
+public final class com/ditchoom/http/h3/QpackSectionRead$TooLarge : com/ditchoom/http/h3/QpackSectionRead$Read {
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3Violation;
+	public final fun component2-d4a91oE ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getRequiredInsertCount-d4a91oE ()J
+	public final fun getViolation ()Lcom/ditchoom/http/h3/Http3Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/QpackStaticTable {
@@ -1520,18 +1505,6 @@ public final class com/ditchoom/http/h3/QpackStream : java/lang/Enum {
 	public final fun getStreamErrorCode ()J
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/QpackStream;
 	public static fun values ()[Lcom/ditchoom/http/h3/QpackStream;
-}
-
-public final class com/ditchoom/http/h3/QpackStringLiteral {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/QpackStringLiteral;
-	public final fun peekLength (Lcom/ditchoom/buffer/stream/StreamProcessor;II)Ljava/lang/Long;
-	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;ILjava/lang/String;Lcom/ditchoom/buffer/pool/BufferPool;J)Ljava/lang/String;
-	public static synthetic fun read$default (Lcom/ditchoom/http/h3/QpackStringLiteral;Lcom/ditchoom/buffer/ReadBuffer;ILjava/lang/String;Lcom/ditchoom/buffer/pool/BufferPool;JILjava/lang/Object;)Ljava/lang/String;
-	public final fun readFromFirstByte (Lcom/ditchoom/buffer/ReadBuffer;IILjava/lang/String;Lcom/ditchoom/buffer/pool/BufferPool;J)Ljava/lang/String;
-	public static synthetic fun readFromFirstByte$default (Lcom/ditchoom/http/h3/QpackStringLiteral;Lcom/ditchoom/buffer/ReadBuffer;IILjava/lang/String;Lcom/ditchoom/buffer/pool/BufferPool;JILjava/lang/Object;)Ljava/lang/String;
-	public final fun size (Ljava/lang/String;I)I
-	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/String;II)V
-	public static synthetic fun write$default (Lcom/ditchoom/http/h3/QpackStringLiteral;Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/String;IIILjava/lang/Object;)V
 }
 
 public final class com/ditchoom/http/h3/VarIntCodec : com/ditchoom/buffer/codec/VariableLengthCodec {

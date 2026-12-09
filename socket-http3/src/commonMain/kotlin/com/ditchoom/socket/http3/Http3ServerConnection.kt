@@ -1,13 +1,11 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.codec.DecodeContext
-import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
-import com.ditchoom.http.h3.FieldSectionOverrun
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
@@ -18,11 +16,11 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QpackScratchPoolKey
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
@@ -50,8 +48,8 @@ import kotlin.time.Duration
  * handler returns, any unread request body is drained and the response is FIN'd.
  *
  * With [qpackCapacity] > 0 the server speaks dynamic QPACK (RFC 9204) in both directions: it decodes
- * requests through a [QpackDecoder] fed by the client's encoder stream and compresses responses through
- * a [QpackEncoder]. With capacity 0 (default) it stays static-table-only, which is always legal.
+ * requests through a [QpackDecoderDriver] fed by the client's encoder stream and compresses responses through
+ * a [QpackEncoderDriver]. With capacity 0 (default) it stays static-table-only, which is always legal.
  *
  * This server does not initiate server push (RFC 9114 §4.6) — that is the inverse of the client push
  * support and is unimplemented; the client push API in [Http3Connection.pushes] is independent.
@@ -77,9 +75,9 @@ class Http3ServerConnection internal constructor(
             override suspend fun write(instruction: QpackDecoderInstruction) = writeQpackDecoderInstruction(instruction)
         }
 
-    private val serverDecoder: QpackDecoder? =
+    private val serverDecoder: QpackDecoderDriver? =
         if (qpackCapacity > 0) {
-            QpackDecoder(qpackCapacity, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS) {
+            QpackDecoderDriver(QpackDecoder(qpackCapacity, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS), decoderAcks) {
                 Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
             }
         } else {
@@ -92,7 +90,7 @@ class Http3ServerConnection internal constructor(
     private var clientFieldSectionLimit: Long = Long.MAX_VALUE
 
     @Volatile
-    private var serverEncoder: QpackEncoder? = null
+    private var serverEncoder: QpackEncoderDriver? = null
     private var qpackEncoderStream: H3Stream? = null
     private var qpackDecoderStream: H3Stream? = null
     private val encoderStreamWriteMutex = Mutex()
@@ -286,7 +284,7 @@ class Http3ServerConnection internal constructor(
      */
     private suspend fun readClientEncoderInstructions(
         stream: H3Stream,
-        decoder: QpackDecoder,
+        decoder: QpackDecoderDriver,
     ) = readCriticalQpackStream(QpackStream.ENCODER) {
         val reader = QpackInstructionReader.encoder(stream, pool)
         while (true) {
@@ -316,7 +314,7 @@ class Http3ServerConnection internal constructor(
     private suspend fun readClientDecoderInstructions(stream: H3Stream) =
         readCriticalQpackStream(QpackStream.DECODER) {
             val reader = QpackInstructionReader.decoder(stream)
-            val noInsertsEncoder = QpackEncoder(0) {}
+            val noInsertsEncoder = QpackEncoderDriver(0) {}
             while (true) {
                 // Read FIRST, then dispatch. `serverEncoder?.process(reader.next() ?: break)` reads like a
                 // loop over instructions, but a safe call does not evaluate its argument when the receiver is
@@ -344,7 +342,7 @@ class Http3ServerConnection internal constructor(
     /**
      * Run a critical QPACK stream pump [body], turning what comes out of it into a *connection* abort —
      * the server's counterpart of [Http3Connection.readCriticalQpackStream]: the typed
-     * [Http3StreamException] the [QpackInstructionReader] / [QpackDecoder] / [QpackEncoder] raises for a
+     * [Http3StreamException] the [QpackInstructionReader] / [QpackDecoderDriver] / [QpackEncoderDriver] raises for a
      * bad instruction, and a read deadline expiring inside the pump. A clean end-of-stream
      * returns normally; cancellation propagates.
      */
@@ -411,7 +409,7 @@ class Http3ServerConnection internal constructor(
                         val clientMax = clientSettings.qpackMaxTableCapacity
                         if (clientMax > 0) {
                             serverEncoder =
-                                QpackEncoder(clientMax, clientSettings.qpackBlockedStreams) { writeQpackEncoderInstruction(it) }
+                                QpackEncoderDriver(clientMax, clientSettings.qpackBlockedStreams) { writeQpackEncoderInstruction(it) }
                                     .also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
                         }
                     }
@@ -719,20 +717,7 @@ class Http3ServerConnection internal constructor(
         return if (decoder != null) {
             decoder.decodeSection(section, streamId, pool, reader)
         } else {
-            // The static codec throws a raw DecodeException; type it as QPACK_DECOMPRESSION_FAILED so a
-            // malformed request HEADERS / trailer section is a typed connection error (RFC 9204 §2.2),
-            // exactly as the dynamic QpackDecoder path does — not an untyped leak past reactToRequestError.
-            try {
-                QpackFieldSectionCodec.decodeBounded(
-                    section,
-                    DecodeContext.Empty.with(QpackScratchPoolKey, pool),
-                    DEFAULT_MAX_FIELD_SECTION_SIZE,
-                )
-            } catch (e: FieldSectionOverrun) {
-                throw Http3StreamException(Http3Fault.FieldSectionTooLarge(DEFAULT_MAX_FIELD_SECTION_SIZE))
-            } catch (e: DecodeException) {
-                throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
-            }
+            QpackFieldSectionCodec.decodeReceived(section, pool, DEFAULT_MAX_FIELD_SECTION_SIZE)
         }
     }
 
@@ -749,7 +734,7 @@ class Http3ServerConnection internal constructor(
      * child coroutine: this returns as soon as the promise is on the wire, so a handler can push several
      * resources and write its main response without blocking on the pushed bodies. The push-write
      * inherits the connection scope, so it is cancelled if the connection closes first; a failure on it
-     * never takes the connection down. [QpackEncoder.encodeSection] is internally serialized, so the
+     * never takes the connection down. [QpackEncoderDriver.encodeSection] is internally serialized, so the
      * concurrent push bodies and the main response share the dynamic encoder safely.
      */
     private suspend fun pushResource(
@@ -868,7 +853,7 @@ class Http3ServerConnection internal constructor(
 
     /** A decoder of no dynamic table, for a client's encoder stream on a server that keeps none (RFC 9204 §4.3). */
     private fun noTableDecoder() =
-        QpackDecoder(0, decoderAcks, DEFAULT_MAX_FIELD_SECTION_SIZE, 0) {
+        QpackDecoderDriver(QpackDecoder(0, DEFAULT_MAX_FIELD_SECTION_SIZE, 0), decoderAcks) {
             Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
         }
 

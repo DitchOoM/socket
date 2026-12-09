@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.http.InternalHttpApi
 
 /**
  * HPACK/QPACK prefixed-integer codec (RFC 7541 §5.1, used by QPACK field-line
@@ -21,14 +20,13 @@ import com.ditchoom.http.InternalHttpApi
  * lines use this prefix form, while HTTP/3 frames use QUIC varints. The two are
  * not interchangeable.
  */
-@InternalHttpApi
-public object QpackPrefixedInteger {
+internal object QpackPrefixedInteger {
     /**
      * Largest value [decode] will accept: 2^62 − 1, matching [VarIntCodec.MAX_VALUE].
      * RFC 7541 §5.1 lets a decoder reject integers exceeding its limits; this bound
      * keeps the running sum within [Long] and well above any real QPACK index/length.
      */
-    public const val MAX_VALUE: Long = (1L shl 62) - 1
+    const val MAX_VALUE: Long = (1L shl 62) - 1
 
     /**
      * Writes [value] with an [prefixBits]-bit prefix. [firstByteFlags] supplies
@@ -38,7 +36,7 @@ public object QpackPrefixedInteger {
      * @throws IllegalArgumentException for an out-of-range prefix, a negative
      * value, or flags that collide with the prefix bits.
      */
-    public fun encode(
+    fun encode(
         buffer: WriteBuffer,
         value: Long,
         prefixBits: Int,
@@ -66,7 +64,7 @@ public object QpackPrefixedInteger {
      * is passed as [firstByte] — used by representation decoders that inspect
      * the first byte's flag bits before reading the integer.
      */
-    public fun decodeFromFirstByte(
+    fun decodeFromFirstByte(
         buffer: ReadBuffer,
         firstByte: Int,
         prefixBits: Int,
@@ -101,13 +99,13 @@ public object QpackPrefixedInteger {
     }
 
     /** Decodes a prefixed integer, reading the first byte from [buffer]. */
-    public fun decode(
+    fun decode(
         buffer: ReadBuffer,
         prefixBits: Int,
     ): Long = decodeFromFirstByte(buffer, buffer.readByte().toInt() and 0xFF, prefixBits)
 
     /** A prefixed integer peeked off a [StreamProcessor]: its on-wire [byteLength] and decoded [value]. */
-    public data class Peeked(
+    data class Peeked(
         val byteLength: Int,
         val value: Long,
     )
@@ -118,7 +116,7 @@ public object QpackPrefixedInteger {
      * not length-framed, so the reader must discover each one's length this way). Bounded as [decode]
      * is: a value past [MAX_VALUE] throws the same [DecodeException].
      */
-    public fun peek(
+    fun peek(
         stream: StreamProcessor,
         offset: Int,
         prefixBits: Int,
@@ -149,7 +147,7 @@ public object QpackPrefixedInteger {
     }
 
     /** Number of bytes [encode] emits for [value] with an [prefixBits]-bit prefix. */
-    public fun encodedLength(
+    fun encodedLength(
         value: Long,
         prefixBits: Int,
     ): Int {

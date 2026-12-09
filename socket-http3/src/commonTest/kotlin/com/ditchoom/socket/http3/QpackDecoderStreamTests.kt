@@ -13,7 +13,7 @@ import kotlin.test.assertFailsWith
  * The QPACK acknowledgment accounting rule, asserted directly.
  *
  * #353's regression test had to reach this rule *through* a live encoder/decoder pair and inject a
- * yield count to force the losing interleaving, because the accounting lived inside [QpackDecoder]
+ * yield count to force the losing interleaving, because the accounting lived inside [QpackDecoderDriver]
  * behind a lock and could only be observed by racing it. With the accounting owned by
  * [QpackDecoderStream], the rule is a property of one sequential object and the tests below are just
  * calls in an order — no scheduling injection, no encoder, no decoder. The integration test stays as

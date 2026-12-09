@@ -336,7 +336,7 @@ class Http3ServerConnectionTests {
     @Test
     fun qpackEncoderStream_secondInstance_isStreamCreationError(): TestResult =
         // RFC 9204 §4.2: one QPACK encoder stream per peer. The server routes each uni stream in its own
-        // coroutine, so a second one would put two of them into QpackDecoder.applyEncoderInstruction —
+        // coroutine, so a second one would put two of them into QpackDecoderDriver.applyEncoderInstruction —
         // which captures the table's insert count under one lock and reports it under another, safe only
         // while a single coroutine feeds it.
         runServer(
@@ -698,7 +698,7 @@ class Http3ServerConnectionTests {
             // server's decoder, and a request field section whose x-after-silence line (and :authority) is a
             // dynamic reference to those inserts — Required Insert Count > 0, so the decode depends on them.
             val clientInstructions = mutableListOf<QpackEncoderInstruction>()
-            val clientEncoder = QpackEncoder(peerMaxCapacity = 4096, peerMaxBlockedStreams = 100) { clientInstructions += it }
+            val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096, peerMaxBlockedStreams = 100) { clientInstructions += it }
             clientEncoder.setCapacity(4096)
             val section =
                 clientEncoder.encodeSection(
@@ -1090,7 +1090,7 @@ class Http3ServerConnectionTests {
      * This is what the escalation is *for*. The client's encoder stream carried one bad instruction, so
      * this decoder's table stopped tracking the client's — and the request that follows encodes its
      * `:authority` and `x-dynamic` lines as dynamic references, i.e. with a Required Insert Count above
-     * what the table holds. [QpackDecoder.decodeSection] blocks on exactly that count (RFC 9204 §2.2.1)
+     * what the table holds. [QpackDecoderDriver.decodeSection] blocks on exactly that count (RFC 9204 §2.2.1)
      * and nothing will ever raise it: the handler never runs and the client's stream is never answered.
      *
      * So an aborted connection must stop serving. The witness is the client's view of the request stream —
@@ -1103,7 +1103,7 @@ class Http3ServerConnectionTests {
             // A client-side encoder produces a field section whose Required Insert Count is above zero: it
             // references dynamic entries, so decoding it needs inserts the aborted pump can never apply.
             val clientInstructions = mutableListOf<QpackEncoderInstruction>()
-            val clientEncoder = QpackEncoder(peerMaxCapacity = 4096, peerMaxBlockedStreams = 100) { clientInstructions += it }
+            val clientEncoder = QpackEncoderDriver(peerMaxCapacity = 4096, peerMaxBlockedStreams = 100) { clientInstructions += it }
             clientEncoder.setCapacity(4096)
             val section =
                 clientEncoder.encodeSection(getPseudoFields + QpackHeaderField("x-dynamic", "referenced"), Http3StreamId(0), BufferPool())

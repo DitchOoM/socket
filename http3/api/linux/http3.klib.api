@@ -1005,8 +1005,54 @@ sealed interface com.ditchoom.http.h3/QpackEncoderInstruction { // com.ditchoom.
     }
 }
 
-final class com.ditchoom.http.h3/FieldSectionOverrun : kotlin/Exception { // com.ditchoom.http.h3/FieldSectionOverrun|null[0]
-    constructor <init>() // com.ditchoom.http.h3/FieldSectionOverrun.<init>|<init>(){}[0]
+sealed interface com.ditchoom.http.h3/QpackSectionRead { // com.ditchoom.http.h3/QpackSectionRead|null[0]
+    abstract val requiredInsertCount // com.ditchoom.http.h3/QpackSectionRead.requiredInsertCount|{}requiredInsertCount[0]
+        abstract fun <get-requiredInsertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.requiredInsertCount.<get-requiredInsertCount>|<get-requiredInsertCount>(){}[0]
+
+    sealed interface Read : com.ditchoom.http.h3/QpackSectionRead // com.ditchoom.http.h3/QpackSectionRead.Read|null[0]
+
+    final class Blocked : com.ditchoom.http.h3/QpackSectionRead { // com.ditchoom.http.h3/QpackSectionRead.Blocked|null[0]
+        final val requiredInsertCount // com.ditchoom.http.h3/QpackSectionRead.Blocked.requiredInsertCount|{}requiredInsertCount[0]
+            final fun <get-requiredInsertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.Blocked.requiredInsertCount.<get-requiredInsertCount>|<get-requiredInsertCount>(){}[0]
+
+        final fun component1(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.Blocked.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackSectionRead.Blocked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackSectionRead.Blocked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackSectionRead.Blocked.toString|toString(){}[0]
+    }
+
+    final class Fields : com.ditchoom.http.h3/QpackSectionRead.Read { // com.ditchoom.http.h3/QpackSectionRead.Fields|null[0]
+        final val fields // com.ditchoom.http.h3/QpackSectionRead.Fields.fields|{}fields[0]
+            final fun <get-fields>(): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackSectionRead.Fields.fields.<get-fields>|<get-fields>(){}[0]
+        final val requiredInsertCount // com.ditchoom.http.h3/QpackSectionRead.Fields.requiredInsertCount|{}requiredInsertCount[0]
+            final fun <get-requiredInsertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.Fields.requiredInsertCount.<get-requiredInsertCount>|<get-requiredInsertCount>(){}[0]
+
+        final fun component1(): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackSectionRead.Fields.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.Fields.component2|component2(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackSectionRead.Fields.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackSectionRead.Fields.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackSectionRead.Fields.toString|toString(){}[0]
+    }
+
+    final class TooLarge : com.ditchoom.http.h3/QpackSectionRead.Read { // com.ditchoom.http.h3/QpackSectionRead.TooLarge|null[0]
+        final val requiredInsertCount // com.ditchoom.http.h3/QpackSectionRead.TooLarge.requiredInsertCount|{}requiredInsertCount[0]
+            final fun <get-requiredInsertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.TooLarge.requiredInsertCount.<get-requiredInsertCount>|<get-requiredInsertCount>(){}[0]
+        final val violation // com.ditchoom.http.h3/QpackSectionRead.TooLarge.violation|{}violation[0]
+            final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/QpackSectionRead.TooLarge.violation.<get-violation>|<get-violation>(){}[0]
+
+        final fun component1(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/QpackSectionRead.TooLarge.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackSectionRead.TooLarge.component2|component2(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackSectionRead.TooLarge.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackSectionRead.TooLarge.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackSectionRead.TooLarge.toString|toString(){}[0]
+    }
+}
+
+final class com.ditchoom.http.h3/CriticalStreamGuard { // com.ditchoom.http.h3/CriticalStreamGuard|null[0]
+    constructor <init>() // com.ditchoom.http.h3/CriticalStreamGuard.<init>|<init>(){}[0]
+
+    final fun claim(com.ditchoom.http.h3/CriticalStreamType): com.ditchoom.http.h3/Http3Violation? // com.ditchoom.http.h3/CriticalStreamGuard.claim|claim(com.ditchoom.http.h3.CriticalStreamType){}[0]
+    final fun peerClosed(com.ditchoom.http.h3/CriticalStreamType): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/CriticalStreamGuard.peerClosed|peerClosed(com.ditchoom.http.h3.CriticalStreamType){}[0]
 }
 
 final class com.ditchoom.http.h3/Http3FrameHeadValue { // com.ditchoom.http.h3/Http3FrameHeadValue|null[0]
@@ -1045,54 +1091,48 @@ final class com.ditchoom.http.h3/Http3StreamException : kotlin/Exception { // co
         final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/Http3StreamException.violation.<get-violation>|<get-violation>(){}[0]
 }
 
-final class com.ditchoom.http.h3/QpackDynamicTable { // com.ditchoom.http.h3/QpackDynamicTable|null[0]
-    constructor <init>(kotlin/Long) // com.ditchoom.http.h3/QpackDynamicTable.<init>|<init>(kotlin.Long){}[0]
+final class com.ditchoom.http.h3/QpackAcknowledgments { // com.ditchoom.http.h3/QpackAcknowledgments|null[0]
+    constructor <init>() // com.ditchoom.http.h3/QpackAcknowledgments.<init>|<init>(){}[0]
 
-    final val capacity // com.ditchoom.http.h3/QpackDynamicTable.capacity|{}capacity[0]
-        final fun <get-capacity>(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.capacity.<get-capacity>|<get-capacity>(){}[0]
-    final val entryCount // com.ditchoom.http.h3/QpackDynamicTable.entryCount|{}entryCount[0]
-        final fun <get-entryCount>(): kotlin/Int // com.ditchoom.http.h3/QpackDynamicTable.entryCount.<get-entryCount>|<get-entryCount>(){}[0]
-    final val insertCount // com.ditchoom.http.h3/QpackDynamicTable.insertCount|{}insertCount[0]
-        final fun <get-insertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackDynamicTable.insertCount.<get-insertCount>|<get-insertCount>(){}[0]
-    final val maxCapacity // com.ditchoom.http.h3/QpackDynamicTable.maxCapacity|{}maxCapacity[0]
-        final fun <get-maxCapacity>(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.maxCapacity.<get-maxCapacity>|<get-maxCapacity>(){}[0]
-    final val maxEntries // com.ditchoom.http.h3/QpackDynamicTable.maxEntries|{}maxEntries[0]
-        final fun <get-maxEntries>(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.maxEntries.<get-maxEntries>|<get-maxEntries>(){}[0]
-    final val size // com.ditchoom.http.h3/QpackDynamicTable.size|{}size[0]
-        final fun <get-size>(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.size.<get-size>|<get-size>(){}[0]
+    final fun incrementTo(com.ditchoom.http.h3/InsertCount): com.ditchoom.http.h3/QpackDecoderInstruction.InsertCountIncrement? // com.ditchoom.http.h3/QpackAcknowledgments.incrementTo|incrementTo(com.ditchoom.http.h3.InsertCount){}[0]
+    final fun sent(com.ditchoom.http.h3/InsertCount) // com.ditchoom.http.h3/QpackAcknowledgments.sent|sent(com.ditchoom.http.h3.InsertCount){}[0]
+}
 
-    final fun canInsertWithoutEviction(kotlin/String, kotlin/String): kotlin/Boolean // com.ditchoom.http.h3/QpackDynamicTable.canInsertWithoutEviction|canInsertWithoutEviction(kotlin.String;kotlin.String){}[0]
-    final fun findExact(kotlin/String, kotlin/String): kotlin/Long? // com.ditchoom.http.h3/QpackDynamicTable.findExact|findExact(kotlin.String;kotlin.String){}[0]
-    final fun findName(kotlin/String): kotlin/Long? // com.ditchoom.http.h3/QpackDynamicTable.findName|findName(kotlin.String){}[0]
-    final fun getByAbsolute(kotlin/Long): com.ditchoom.http.h3/QpackDynamicTable.Entry? // com.ditchoom.http.h3/QpackDynamicTable.getByAbsolute|getByAbsolute(kotlin.Long){}[0]
-    final fun insert(kotlin/String, kotlin/String): kotlin/Long? // com.ditchoom.http.h3/QpackDynamicTable.insert|insert(kotlin.String;kotlin.String){}[0]
-    final fun insertIfEvictable(kotlin/String, kotlin/String, kotlin/Function1<com.ditchoom.http.h3/QpackDynamicTable.Entry, kotlin/Boolean>): kotlin/Long? // com.ditchoom.http.h3/QpackDynamicTable.insertIfEvictable|insertIfEvictable(kotlin.String;kotlin.String;kotlin.Function1<com.ditchoom.http.h3.QpackDynamicTable.Entry,kotlin.Boolean>){}[0]
-    final fun isDraining(kotlin/Long): kotlin/Boolean // com.ditchoom.http.h3/QpackDynamicTable.isDraining|isDraining(kotlin.Long){}[0]
-    final fun isLive(kotlin/Long): kotlin/Boolean // com.ditchoom.http.h3/QpackDynamicTable.isLive|isLive(kotlin.Long){}[0]
-    final fun setCapacity(kotlin/Long): kotlin/Boolean // com.ditchoom.http.h3/QpackDynamicTable.setCapacity|setCapacity(kotlin.Long){}[0]
+final class com.ditchoom.http.h3/QpackDecoder { // com.ditchoom.http.h3/QpackDecoder|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long = ..., kotlin/Long = ...) // com.ditchoom.http.h3/QpackDecoder.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long){}[0]
 
-    final class Entry { // com.ditchoom.http.h3/QpackDynamicTable.Entry|null[0]
-        constructor <init>(kotlin/Long, kotlin/String, kotlin/String) // com.ditchoom.http.h3/QpackDynamicTable.Entry.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String){}[0]
+    final val blockedStreams // com.ditchoom.http.h3/QpackDecoder.blockedStreams|{}blockedStreams[0]
+        final fun <get-blockedStreams>(): kotlin/Int // com.ditchoom.http.h3/QpackDecoder.blockedStreams.<get-blockedStreams>|<get-blockedStreams>(){}[0]
+    final val insertCount // com.ditchoom.http.h3/QpackDecoder.insertCount|{}insertCount[0]
+        final fun <get-insertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackDecoder.insertCount.<get-insertCount>|<get-insertCount>(){}[0]
 
-        final val absoluteIndex // com.ditchoom.http.h3/QpackDynamicTable.Entry.absoluteIndex|{}absoluteIndex[0]
-            final fun <get-absoluteIndex>(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.Entry.absoluteIndex.<get-absoluteIndex>|<get-absoluteIndex>(){}[0]
-        final val name // com.ditchoom.http.h3/QpackDynamicTable.Entry.name|{}name[0]
-            final fun <get-name>(): kotlin/String // com.ditchoom.http.h3/QpackDynamicTable.Entry.name.<get-name>|<get-name>(){}[0]
-        final val size // com.ditchoom.http.h3/QpackDynamicTable.Entry.size|{}size[0]
-            final fun <get-size>(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.Entry.size.<get-size>|<get-size>(){}[0]
-        final val value // com.ditchoom.http.h3/QpackDynamicTable.Entry.value|{}value[0]
-            final fun <get-value>(): kotlin/String // com.ditchoom.http.h3/QpackDynamicTable.Entry.value.<get-value>|<get-value>(){}[0]
+    final fun read(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.pool/BufferPool?): com.ditchoom.http.h3/QpackSectionRead // com.ditchoom.http.h3/QpackDecoder.read|read(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.pool.BufferPool?){}[0]
+    final fun receive(com.ditchoom.http.h3/QpackEncoderInstruction) // com.ditchoom.http.h3/QpackDecoder.receive|receive(com.ditchoom.http.h3.QpackEncoderInstruction){}[0]
+    final fun resume(com.ditchoom.http.h3/QpackSectionRead.Blocked, com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.pool/BufferPool?): com.ditchoom.http.h3/QpackSectionRead.Read // com.ditchoom.http.h3/QpackDecoder.resume|resume(com.ditchoom.http.h3.QpackSectionRead.Blocked;com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.pool.BufferPool?){}[0]
+    final fun unblocked() // com.ditchoom.http.h3/QpackDecoder.unblocked|unblocked(){}[0]
+}
 
-        final fun component1(): kotlin/Long // com.ditchoom.http.h3/QpackDynamicTable.Entry.component1|component1(){}[0]
-        final fun component2(): kotlin/String // com.ditchoom.http.h3/QpackDynamicTable.Entry.component2|component2(){}[0]
-        final fun component3(): kotlin/String // com.ditchoom.http.h3/QpackDynamicTable.Entry.component3|component3(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String = ...): com.ditchoom.http.h3/QpackDynamicTable.Entry // com.ditchoom.http.h3/QpackDynamicTable.Entry.copy|copy(kotlin.Long;kotlin.String;kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackDynamicTable.Entry.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackDynamicTable.Entry.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackDynamicTable.Entry.toString|toString(){}[0]
-    }
+final class com.ditchoom.http.h3/QpackEncodedSection { // com.ditchoom.http.h3/QpackEncodedSection|null[0]
+    final val payload // com.ditchoom.http.h3/QpackEncodedSection.payload|{}payload[0]
+        final fun <get-payload>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http.h3/QpackEncodedSection.payload.<get-payload>|<get-payload>(){}[0]
+}
 
-    final object Companion // com.ditchoom.http.h3/QpackDynamicTable.Companion|null[0]
+final class com.ditchoom.http.h3/QpackEncoder { // com.ditchoom.http.h3/QpackEncoder|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/QpackEncoder.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val insertCount // com.ditchoom.http.h3/QpackEncoder.insertCount|{}insertCount[0]
+        final fun <get-insertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackEncoder.insertCount.<get-insertCount>|<get-insertCount>(){}[0]
+    final val outstandingStreams // com.ditchoom.http.h3/QpackEncoder.outstandingStreams|{}outstandingStreams[0]
+        final fun <get-outstandingStreams>(): kotlin/Int // com.ditchoom.http.h3/QpackEncoder.outstandingStreams.<get-outstandingStreams>|<get-outstandingStreams>(){}[0]
+
+    final fun abandon(com.ditchoom.http.h3/QpackEncodedSection) // com.ditchoom.http.h3/QpackEncoder.abandon|abandon(com.ditchoom.http.h3.QpackEncodedSection){}[0]
+    final fun encodeSection(kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>, com.ditchoom.http.h3/Http3StreamId, com.ditchoom.buffer.pool/BufferPool): com.ditchoom.http.h3/QpackEncodedSection // com.ditchoom.http.h3/QpackEncoder.encodeSection|encodeSection(kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>;com.ditchoom.http.h3.Http3StreamId;com.ditchoom.buffer.pool.BufferPool){}[0]
+    final fun firstSent() // com.ditchoom.http.h3/QpackEncoder.firstSent|firstSent(){}[0]
+    final fun firstUnsent(): com.ditchoom.http.h3/QpackEncoderInstruction // com.ditchoom.http.h3/QpackEncoder.firstUnsent|firstUnsent(){}[0]
+    final fun hasUnsent(): kotlin/Boolean // com.ditchoom.http.h3/QpackEncoder.hasUnsent|hasUnsent(){}[0]
+    final fun receive(com.ditchoom.http.h3/QpackDecoderInstruction) // com.ditchoom.http.h3/QpackEncoder.receive|receive(com.ditchoom.http.h3.QpackDecoderInstruction){}[0]
+    final fun setCapacity(kotlin/Long) // com.ditchoom.http.h3/QpackEncoder.setCapacity|setCapacity(kotlin.Long){}[0]
+    final inline fun sendInstructions(kotlin/Function1<com.ditchoom.http.h3/QpackEncoderInstruction, kotlin/Unit>) // com.ditchoom.http.h3/QpackEncoder.sendInstructions|sendInstructions(kotlin.Function1<com.ditchoom.http.h3.QpackEncoderInstruction,kotlin.Unit>){}[0]
 }
 
 final class com.ditchoom.http.h3/QpackHeaderField { // com.ditchoom.http.h3/QpackHeaderField|null[0]
@@ -1109,22 +1149,6 @@ final class com.ditchoom.http.h3/QpackHeaderField { // com.ditchoom.http.h3/Qpac
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackHeaderField.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackHeaderField.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackHeaderField.toString|toString(){}[0]
-}
-
-final class com.ditchoom.http.h3/QpackPrefix { // com.ditchoom.http.h3/QpackPrefix|null[0]
-    constructor <init>(com.ditchoom.http.h3/InsertCount, kotlin/Long) // com.ditchoom.http.h3/QpackPrefix.<init>|<init>(com.ditchoom.http.h3.InsertCount;kotlin.Long){}[0]
-
-    final val base // com.ditchoom.http.h3/QpackPrefix.base|{}base[0]
-        final fun <get-base>(): kotlin/Long // com.ditchoom.http.h3/QpackPrefix.base.<get-base>|<get-base>(){}[0]
-    final val requiredInsertCount // com.ditchoom.http.h3/QpackPrefix.requiredInsertCount|{}requiredInsertCount[0]
-        final fun <get-requiredInsertCount>(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackPrefix.requiredInsertCount.<get-requiredInsertCount>|<get-requiredInsertCount>(){}[0]
-
-    final fun component1(): com.ditchoom.http.h3/InsertCount // com.ditchoom.http.h3/QpackPrefix.component1|component1(){}[0]
-    final fun component2(): kotlin/Long // com.ditchoom.http.h3/QpackPrefix.component2|component2(){}[0]
-    final fun copy(com.ditchoom.http.h3/InsertCount = ..., kotlin/Long = ...): com.ditchoom.http.h3/QpackPrefix // com.ditchoom.http.h3/QpackPrefix.copy|copy(com.ditchoom.http.h3.InsertCount;kotlin.Long){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackPrefix.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackPrefix.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackPrefix.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.http.h3/Http3FrameType { // com.ditchoom.http.h3/Http3FrameType|null[0]
@@ -1691,45 +1715,11 @@ final object com.ditchoom.http.h3/QpackEncoderInstructionEncoder : com.ditchoom.
 
 final object com.ditchoom.http.h3/QpackFieldSectionCodec : com.ditchoom.buffer.codec/Codec<kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>> { // com.ditchoom.http.h3/QpackFieldSectionCodec|null[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackFieldSectionCodec.decode|decode(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext){}[0]
-    final fun decodeBounded(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/DecodeContext, kotlin/Long): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackFieldSectionCodec.decodeBounded|decodeBounded(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.DecodeContext;kotlin.Long){}[0]
+    final fun decodeReceived(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.pool/BufferPool, kotlin/Long): kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField> // com.ditchoom.http.h3/QpackFieldSectionCodec.decodeReceived|decodeReceived(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.pool.BufferPool;kotlin.Long){}[0]
     final fun encode(com.ditchoom.buffer/WriteBuffer, kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>, com.ditchoom.buffer.codec/EncodeContext) // com.ditchoom.http.h3/QpackFieldSectionCodec.encode|encode(com.ditchoom.buffer.WriteBuffer;kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>;com.ditchoom.buffer.codec.EncodeContext){}[0]
     final fun peekFrameSize(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/QpackFieldSectionCodec.peekFrameSize|peekFrameSize(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int){}[0]
     final fun wireSize(kotlin.collections/List<com.ditchoom.http.h3/QpackHeaderField>, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/QpackFieldSectionCodec.wireSize|wireSize(kotlin.collections.List<com.ditchoom.http.h3.QpackHeaderField>;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
-
-final object com.ditchoom.http.h3/QpackFieldSectionPrefix { // com.ditchoom.http.h3/QpackFieldSectionPrefix|null[0]
-    final fun decode(com.ditchoom.buffer/ReadBuffer, kotlin/Long, com.ditchoom.http.h3/InsertCount): com.ditchoom.http.h3/QpackPrefix // com.ditchoom.http.h3/QpackFieldSectionPrefix.decode|decode(com.ditchoom.buffer.ReadBuffer;kotlin.Long;com.ditchoom.http.h3.InsertCount){}[0]
-    final fun encode(com.ditchoom.buffer/WriteBuffer, com.ditchoom.http.h3/InsertCount, kotlin/Long, kotlin/Long) // com.ditchoom.http.h3/QpackFieldSectionPrefix.encode|encode(com.ditchoom.buffer.WriteBuffer;com.ditchoom.http.h3.InsertCount;kotlin.Long;kotlin.Long){}[0]
-}
-
-final object com.ditchoom.http.h3/QpackPrefixedInteger { // com.ditchoom.http.h3/QpackPrefixedInteger|null[0]
-    final const val MAX_VALUE // com.ditchoom.http.h3/QpackPrefixedInteger.MAX_VALUE|{}MAX_VALUE[0]
-        final fun <get-MAX_VALUE>(): kotlin/Long // com.ditchoom.http.h3/QpackPrefixedInteger.MAX_VALUE.<get-MAX_VALUE>|<get-MAX_VALUE>(){}[0]
-
-    final fun decode(com.ditchoom.buffer/ReadBuffer, kotlin/Int): kotlin/Long // com.ditchoom.http.h3/QpackPrefixedInteger.decode|decode(com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
-    final fun decodeFromFirstByte(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Long // com.ditchoom.http.h3/QpackPrefixedInteger.decodeFromFirstByte|decodeFromFirstByte(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
-    final fun encode(com.ditchoom.buffer/WriteBuffer, kotlin/Long, kotlin/Int, kotlin/Int = ...) // com.ditchoom.http.h3/QpackPrefixedInteger.encode|encode(com.ditchoom.buffer.WriteBuffer;kotlin.Long;kotlin.Int;kotlin.Int){}[0]
-    final fun encodedLength(kotlin/Long, kotlin/Int): kotlin/Int // com.ditchoom.http.h3/QpackPrefixedInteger.encodedLength|encodedLength(kotlin.Long;kotlin.Int){}[0]
-    final fun peek(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int, kotlin/Int): com.ditchoom.http.h3/QpackPrefixedInteger.Peeked? // com.ditchoom.http.h3/QpackPrefixedInteger.peek|peek(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int;kotlin.Int){}[0]
-
-    final class Peeked { // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked|null[0]
-        constructor <init>(kotlin/Int, kotlin/Long) // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.<init>|<init>(kotlin.Int;kotlin.Long){}[0]
-
-        final val byteLength // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.byteLength|{}byteLength[0]
-            final fun <get-byteLength>(): kotlin/Int // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.byteLength.<get-byteLength>|<get-byteLength>(){}[0]
-        final val value // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.value|{}value[0]
-            final fun <get-value>(): kotlin/Long // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.value.<get-value>|<get-value>(){}[0]
-
-        final fun component1(): kotlin/Int // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.component2|component2(){}[0]
-        final fun copy(kotlin/Int = ..., kotlin/Long = ...): com.ditchoom.http.h3/QpackPrefixedInteger.Peeked // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.copy|copy(kotlin.Int;kotlin.Long){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackPrefixedInteger.Peeked.toString|toString(){}[0]
-    }
-}
-
-final object com.ditchoom.http.h3/QpackScratchPoolKey : com.ditchoom.buffer.codec/DecodeKey<com.ditchoom.buffer.pool/BufferPool> // com.ditchoom.http.h3/QpackScratchPoolKey|null[0]
 
 final object com.ditchoom.http.h3/QpackStaticTable { // com.ditchoom.http.h3/QpackStaticTable|null[0]
     final val entries // com.ditchoom.http.h3/QpackStaticTable.entries|{}entries[0]
@@ -1740,14 +1730,6 @@ final object com.ditchoom.http.h3/QpackStaticTable { // com.ditchoom.http.h3/Qpa
     final fun entry(kotlin/Int): com.ditchoom.http.h3/QpackHeaderField // com.ditchoom.http.h3/QpackStaticTable.entry|entry(kotlin.Int){}[0]
     final fun findExact(kotlin/String, kotlin/String): kotlin/Int? // com.ditchoom.http.h3/QpackStaticTable.findExact|findExact(kotlin.String;kotlin.String){}[0]
     final fun findName(kotlin/String): kotlin/Int? // com.ditchoom.http.h3/QpackStaticTable.findName|findName(kotlin.String){}[0]
-}
-
-final object com.ditchoom.http.h3/QpackStringLiteral { // com.ditchoom.http.h3/QpackStringLiteral|null[0]
-    final fun peekLength(com.ditchoom.buffer.stream/StreamProcessor, kotlin/Int, kotlin/Int): kotlin/Long? // com.ditchoom.http.h3/QpackStringLiteral.peekLength|peekLength(com.ditchoom.buffer.stream.StreamProcessor;kotlin.Int;kotlin.Int){}[0]
-    final fun read(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/String, com.ditchoom.buffer.pool/BufferPool?, kotlin/Long = ...): kotlin/String // com.ditchoom.http.h3/QpackStringLiteral.read|read(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.String;com.ditchoom.buffer.pool.BufferPool?;kotlin.Long){}[0]
-    final fun readFromFirstByte(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, kotlin/String, com.ditchoom.buffer.pool/BufferPool?, kotlin/Long = ...): kotlin/String // com.ditchoom.http.h3/QpackStringLiteral.readFromFirstByte|readFromFirstByte(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;kotlin.String;com.ditchoom.buffer.pool.BufferPool?;kotlin.Long){}[0]
-    final fun size(kotlin/String, kotlin/Int): kotlin/Int // com.ditchoom.http.h3/QpackStringLiteral.size|size(kotlin.String;kotlin.Int){}[0]
-    final fun write(com.ditchoom.buffer/WriteBuffer, kotlin/String, kotlin/Int, kotlin/Int = ...) // com.ditchoom.http.h3/QpackStringLiteral.write|write(com.ditchoom.buffer.WriteBuffer;kotlin.String;kotlin.Int;kotlin.Int){}[0]
 }
 
 final object com.ditchoom.http.h3/VarIntCodec : com.ditchoom.buffer.codec/VariableLengthCodec<kotlin/Long> { // com.ditchoom.http.h3/VarIntCodec|null[0]
@@ -1763,8 +1745,6 @@ final object com.ditchoom.http.h3/VarIntCodec : com.ditchoom.buffer.codec/Variab
     final fun wireSize(kotlin/Long, com.ditchoom.buffer.codec/EncodeContext): com.ditchoom.buffer.codec/WireSize // com.ditchoom.http.h3/VarIntCodec.wireSize|wireSize(kotlin.Long;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
-final const val com.ditchoom.http.h3/DEFAULT_MAX_BLOCKED_STREAMS // com.ditchoom.http.h3/DEFAULT_MAX_BLOCKED_STREAMS|{}DEFAULT_MAX_BLOCKED_STREAMS[0]
-    final fun <get-DEFAULT_MAX_BLOCKED_STREAMS>(): kotlin/Long // com.ditchoom.http.h3/DEFAULT_MAX_BLOCKED_STREAMS.<get-DEFAULT_MAX_BLOCKED_STREAMS>|<get-DEFAULT_MAX_BLOCKED_STREAMS>(){}[0]
 final const val com.ditchoom.http.h3/DEFAULT_MAX_FIELD_SECTION_SIZE // com.ditchoom.http.h3/DEFAULT_MAX_FIELD_SECTION_SIZE|{}DEFAULT_MAX_FIELD_SECTION_SIZE[0]
     final fun <get-DEFAULT_MAX_FIELD_SECTION_SIZE>(): kotlin/Long // com.ditchoom.http.h3/DEFAULT_MAX_FIELD_SECTION_SIZE.<get-DEFAULT_MAX_FIELD_SECTION_SIZE>|<get-DEFAULT_MAX_FIELD_SECTION_SIZE>(){}[0]
 final const val com.ditchoom.http.h3/MAX_RECEIVED_FRAME_BYTES // com.ditchoom.http.h3/MAX_RECEIVED_FRAME_BYTES|{}MAX_RECEIVED_FRAME_BYTES[0]

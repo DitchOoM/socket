@@ -22,8 +22,7 @@ import com.ditchoom.http.InternalHttpApi
  * header decoding does not allocate per field; the scratch buffer is released back
  * before [QpackFieldSectionCodec.decode] returns and never escapes.
  */
-@InternalHttpApi
-public object QpackScratchPoolKey : DecodeKey<BufferPool>
+internal object QpackScratchPoolKey : DecodeKey<BufferPool>
 
 /**
  * QPACK codec for an encoded field section (RFC 9204 §4.5), restricted to the
@@ -131,10 +130,27 @@ public object QpackFieldSectionCodec : Codec<List<QpackHeaderField>> {
     ): List<QpackHeaderField> = decodeBounded(buffer, context, Long.MAX_VALUE)
 
     /**
+     * [decode] of a section a peer sent, taking at most [limit] bytes of it (RFC 9114 §4.2.2): one over that, or malformed
+     * (QPACK_DECOMPRESSION_FAILED, RFC 9204 §2.2), is the [Http3StreamException] [QpackDecoder] makes of it.
+     */
+    public fun decodeReceived(
+        buffer: ReadBuffer,
+        scratchPool: BufferPool,
+        limit: Long,
+    ): List<QpackHeaderField> =
+        try {
+            decodeBounded(buffer, DecodeContext.Empty.with(QpackScratchPoolKey, scratchPool), limit)
+        } catch (e: FieldSectionOverrun) {
+            throw Http3StreamException(Http3Fault.FieldSectionTooLarge(limit))
+        } catch (e: DecodeException) {
+            throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+        }
+
+    /**
      * [decode], but a section that decodes to more than [limit] bytes (every field's name and value octets plus 32,
      * RFC 9114 §4.2.2) ends at the field that passes it with [FieldSectionOverrun], having made no string past it.
      */
-    public fun decodeBounded(
+    internal fun decodeBounded(
         buffer: ReadBuffer,
         context: DecodeContext,
         limit: Long,

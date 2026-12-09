@@ -13,6 +13,33 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: QPACK's encoder and decoder without coroutines
+
+The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the
+table is found without measuring its text again, an eviction check boxes nothing when no section is out, and a section's dynamic fields
+are the table's own objects. Strings share http-core's Huffman code.
+
+| A section, ns (bytes allocated) | Before | After |
+|---|---|---|
+| encode, dynamic table: request | 453-539 (1628) | **297-403 (1140)** clear |
+| encode, dynamic table: response | 446-537 (1476) | **289-384 (1148)** clear |
+| encode, dynamic table: non-ASCII | 204-225 (868) | **158-170 (628)** clear |
+| encode, static only: request / response / non-ASCII | 1295-1358 / 1079-1294 / 762-870 | 1283-1338 / 1043-1129 (noise) / **720-739** clear |
+| decode, static only: request | 2404-2500 (836) | **1129-1201** clear (1308: more) |
+| decode, static only: response | 1749-1838 (716) | **955-971** clear (1116: more) |
+| decode, dynamic table: request / response / non-ASCII | 288-319 / 297-330 / 96-115 (260-368) | 283-289 / 299-312 / 93-100, noise (180) |
+| insert, evict, decode, acknowledge | 406-594 (1396) | 372-416 (1156), noise here; clear in an earlier set of rounds |
+| 1000 HTTP/3 requests at once, us of wall / CPU each | 22.8-31.6 / 204-247 | 22.0-24.1 / 209-245, noise |
+
+C1 only: encode with the dynamic table -48% to -59%, static-only decode -19% to -22%, insert and evict -19%, all clear; nothing slower.
+Static-only decode allocates more under C2 (as much as before under C1): the shared Huffman decode is a call, so the scratch buffer's
+handle is no longer optimised away.
+
+Rejected: building a non-ASCII string's octets as a string to Huffman-code them: encode 2.1x slower (302 -> 643 ns), and ASCII 1.2x.
+
+Rig: in-process, 3 rounds of one fork each, the old build twice a round as its own control (its two spread by up to 12%), medians of 4
+iterations; base 1816d5e7c. Not measured: x86, Android, native.
+
 ## 2026-12-08: a TLS reconnect on native Linux, Node.js and Apple resumes its session
 
 By the test server's own word, Linux and Node.js never resumed, and parsed the system's roots on every connect. Connections that trust

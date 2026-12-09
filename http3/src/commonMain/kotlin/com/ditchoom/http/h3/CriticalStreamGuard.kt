@@ -1,9 +1,10 @@
-package com.ditchoom.socket.http3
+@file:OptIn(ExperimentalAtomicApi::class)
 
-import com.ditchoom.http.h3.CriticalStreamType
-import com.ditchoom.http.h3.Http3Violation
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+package com.ditchoom.http.h3
+
+import com.ditchoom.http.InternalHttpApi
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * The per-connection authority on what the peer may do to a critical unidirectional stream — the
@@ -20,29 +21,41 @@ import kotlinx.coroutines.sync.withLock
  *
  * Both roles route each peer-initiated stream in its own coroutine, then dispatch on the stream-type
  * prefix with no memory of what came before. So a peer that opens two QPACK **encoder** streams gets
- * two coroutines feeding one `QpackDecoder`, and the decoder is written for a single feeder: it
+ * two coroutines feeding one [QpackDecoder], whose driver is written for a single feeder: it
  * captures the table's insert count under one lock and reports it under another, which is safe only
  * while nothing else can insert in between. The same shape applies to a second control stream (two
- * SETTINGS readers) and a second decoder stream (two writers into one `QpackEncoder`).
+ * SETTINGS readers) and a second decoder stream (two writers into one [QpackEncoder]).
  *
- * The RFCs call the duplicate a connection error, which is also the cheapest correct answer: one set,
- * one lock, and every downstream single-reader assumption is restored at the door instead of being
+ * The RFCs call the duplicate a connection error, which is also the cheapest correct answer: one
+ * compare-and-set, and every downstream single-reader assumption is restored at the door instead of being
  * defended separately in each component.
  */
-internal class CriticalStreamGuard {
-    private val mutex = Mutex()
-    private val claimed = mutableSetOf<CriticalStreamType>()
+@InternalHttpApi
+public class CriticalStreamGuard {
+    // A bit for each type claimed, by its ordinal.
+    private val claimed = AtomicInt(0)
 
     /**
      * Claim [type] for this connection. Returns `null` when this is its first instance — the caller
      * proceeds — or the [Http3Violation] to abort the connection with when the peer has opened it
      * before. A violation rather than a `Boolean`, so the caller cannot forget which error code the
-     * duplicate carries.
+     * duplicate carries. Safe from any thread: of two claims at once, one is first.
      */
-    suspend fun claim(type: CriticalStreamType): Http3Violation? =
-        mutex.withLock {
-            if (claimed.add(type)) null else Http3Violation.DuplicateCriticalStream(type)
+    public fun claim(type: CriticalStreamType): Http3Violation? = claim(type) {}
+
+    /** [claim], with [afterLoad] run between reading what is claimed and trying to change it, for a test to interleave there. */
+    internal inline fun claim(
+        type: CriticalStreamType,
+        afterLoad: () -> Unit,
+    ): Http3Violation? {
+        val bit = 1 shl type.ordinal
+        while (true) {
+            val now = claimed.load()
+            if (now and bit != 0) return Http3Violation.DuplicateCriticalStream(type)
+            afterLoad()
+            if (claimed.compareAndSet(now, now or bit)) return null
         }
+    }
 
     /**
      * The violation for the reader of this connection's [type] stream having seen end-of-stream.
@@ -56,5 +69,5 @@ internal class CriticalStreamGuard {
      * Returned rather than chosen by the caller for the same reason as [claim]: the error code travels
      * with the violation.
      */
-    fun peerClosed(type: CriticalStreamType): Http3Violation = Http3Violation.ClosedCriticalStream(type)
+    public fun peerClosed(type: CriticalStreamType): Http3Violation = Http3Violation.ClosedCriticalStream(type)
 }

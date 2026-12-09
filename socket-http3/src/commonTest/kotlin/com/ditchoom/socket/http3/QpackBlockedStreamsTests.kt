@@ -4,17 +4,17 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.h3.HandwrittenQpack
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.InsertCount
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
-import com.ditchoom.http.h3.QpackFieldSectionPrefix
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QpackPrefixedInteger
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -25,7 +25,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -40,63 +39,22 @@ class QpackBlockedStreamsTests {
     private fun decoder(
         maxBlocked: Long,
         connectionEnded: CompletableDeferred<Throwable>? = null,
-    ) = QpackDecoder(4096, RecordingQpackDecoderStream { emitted += it }, 64 * 1024, maxBlocked) {
+    ) = QpackDecoderDriver(QpackDecoder(4096, 64 * 1024, maxBlocked), RecordingQpackDecoderStream { emitted += it }) {
         connectionEnded?.await() ?: kotlinx.coroutines.awaitCancellation()
     }
 
     /** A section with Required Insert Count [ric] whose one field line is the dynamic entry [ric] - 1 (post-base against Base 0). */
     private fun waitingFor(ric: Long): ReadBuffer {
         val buf: PlatformBuffer = BufferFactory.Default.allocate(64)
-        QpackFieldSectionPrefix.encode(buf, InsertCount(ric), 0, 4096 / 32)
-        QpackPrefixedInteger.encode(buf, ric - 1, prefixBits = 4, firstByteFlags = 0x10) // post-base index
+        HandwrittenQpack.prefix(buf, ric, 0)
+        HandwrittenQpack.integer(buf, ric - 1, prefixBits = 4, flags = 0x10) // post-base index
         buf.resetForRead()
         return buf
     }
 
-    private suspend fun QpackDecoder.insert(n: Int) {
+    private suspend fun QpackDecoderDriver.insert(n: Int) {
         if (insertCountValue == InsertCount.ZERO) applyEncoderInstruction(QpackEncoderInstruction.SetCapacity(4096))
         repeat(n) { applyEncoderInstruction(QpackEncoderInstruction.InsertWithLiteralName("x-$it", "v")) }
-    }
-
-    // --- the count: one compare-and-set decides every entry ---------------------------------------------------------
-
-    @Test
-    fun aStreamRacingForTheLastPlaceCannotTakeItTwice() {
-        val gate = QpackBlockedStreams()
-        var inner: Boolean? = null
-        // The other stream takes the last place between this one's read of the count and its attempt to change it.
-        val outer = gate.tryEnter(limit = 1) { if (inner == null) inner = gate.tryEnter(limit = 1) }
-        assertEquals(true, inner)
-        assertFalse(outer, "the count changed under the attempt: it must be read again, and the place is gone")
-        assertEquals(1, gate.count)
-    }
-
-    @Test
-    fun aStreamRacingForOneOfTwoPlacesGetsTheOther() {
-        val gate = QpackBlockedStreams()
-        var inner = false
-        val outer = gate.tryEnter(limit = 2) { if (!inner) inner = gate.tryEnter(limit = 2) }
-        assertTrue(inner && outer)
-        assertEquals(2, gate.count)
-        gate.leave()
-        assertEquals(1, gate.count)
-    }
-
-    @Test
-    fun aStreamLeavingWhileAnotherEntersLeavesTheCountExact() {
-        val gate = QpackBlockedStreams()
-        assertTrue(gate.tryEnter(limit = 2))
-        var left = false
-        // The first leaves between the second's read (1) and its attempt: the stale 1 -> 2 must not be stored.
-        val outer =
-            gate.tryEnter(limit = 2) {
-                if (!left) {
-                    left = true
-                    gate.leave()
-                }
-            }
-        assertTrue(outer)
-        assertEquals(1, gate.count, "one stream is blocked: the leaver's place was not counted again")
     }
 
     // --- the limit ---------------------------------------------------------------------------------------------------

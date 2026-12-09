@@ -3,11 +3,9 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.DecodeException
-import com.ditchoom.http.InternalHttpApi
 
 /** The decoded field-section prefix (RFC 9204 §4.5.1): the Required Insert Count and the Base. */
-@InternalHttpApi
-public data class QpackPrefix(
+internal data class QpackPrefix(
     val requiredInsertCount: InsertCount,
     val base: Long,
 )
@@ -21,11 +19,10 @@ public data class QpackPrefix(
  * `maxCapacity/32` ceiling) and the decoder's current total insert count. Base is signed relative to
  * the Required Insert Count (§4.5.1.2) so post-Base references can be expressed.
  */
-@InternalHttpApi
-public object QpackFieldSectionPrefix {
+internal object QpackFieldSectionPrefix {
     private const val SIGN_BIT = 0x80 // Base prefix: S bit in the first byte (7-bit DeltaBase prefix)
 
-    public fun encode(
+    fun encode(
         buffer: WriteBuffer,
         requiredInsertCount: InsertCount,
         base: Long,
@@ -53,7 +50,7 @@ public object QpackFieldSectionPrefix {
      * Insert Count the §4.5.1.1 reconstruction rejects (out of range / ambiguous / references the
      * dynamic table when it's disabled).
      */
-    public fun decode(
+    fun decode(
         buffer: ReadBuffer,
         maxEntries: Long,
         totalInserts: InsertCount,

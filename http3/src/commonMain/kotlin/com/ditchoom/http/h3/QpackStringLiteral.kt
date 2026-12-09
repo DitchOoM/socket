@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.utf8Size
-import com.ditchoom.http.InternalHttpApi
 
 /**
  * A QPACK string literal (RFC 9204 §4.5.1's "String Literal", reused for names and values across the
@@ -23,9 +22,8 @@ import com.ditchoom.http.InternalHttpApi
  * `size` is `utf8Size()`, so the length prefix written here cannot disagree with the bytes that
  * follow it — the two are the same function by construction, on every platform.
  */
-@InternalHttpApi
-public object QpackStringLiteral {
-    public fun write(
+internal object QpackStringLiteral {
+    fun write(
         buffer: WriteBuffer,
         string: String,
         prefixBits: Int,
@@ -44,7 +42,7 @@ public object QpackStringLiteral {
     }
 
     /** Bytes [write] occupies for [string] at [prefixBits] (Huffman when strictly shorter, else raw). */
-    public fun size(
+    fun size(
         string: String,
         prefixBits: Int,
     ): Int {
@@ -56,7 +54,7 @@ public object QpackStringLiteral {
      * Total bytes the string literal at [offset] declares (its length prefix + content), or null until its length
      * prefix is buffered. For peeking instruction lengths off an unframed stream.
      */
-    public fun peekLength(
+    fun peekLength(
         stream: StreamProcessor,
         offset: Int,
         prefixBits: Int,
@@ -66,7 +64,7 @@ public object QpackStringLiteral {
     }
 
     /** Read a string literal whose first byte hasn't been consumed yet. */
-    public fun read(
+    fun read(
         buffer: ReadBuffer,
         prefixBits: Int,
         fieldName: String,
@@ -75,7 +73,7 @@ public object QpackStringLiteral {
     ): String = readFromFirstByte(buffer, buffer.readByte().toInt() and 0xFF, prefixBits, fieldName, scratchPool, maxLength)
 
     /** Read a string literal given its already-read [firstByte] (the caller inspected its flag bits). */
-    public fun readFromFirstByte(
+    fun readFromFirstByte(
         buffer: ReadBuffer,
         firstByte: Int,
         prefixBits: Int,

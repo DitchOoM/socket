@@ -10,9 +10,9 @@ plugins {
 }
 
 // :http3 (com.ditchoom:http3, package com.ditchoom.http.h3): the HTTP/3 wire (RFC 9114) and QPACK (RFC 9204). Frames,
-// SETTINGS, error codes and violations, field sections, instructions and the two tables. Pure: no I/O, no QUIC and no
-// kotlinx-coroutines (`verifyNoCoroutines`, part of `check`); socket-http3 runs it on QUIC. Frames and QPACK are
-// @InternalHttpApi.
+// SETTINGS, error codes and violations, field sections, instructions, and QPACK's encoder and decoder with their tables.
+// Pure: no I/O, no QUIC and no kotlinx-coroutines (`verifyNoCoroutines`, part of `check`); socket-http3 runs it on QUIC.
+// Frames and QPACK are @InternalHttpApi.
 
 val appleTargets =
     org.jetbrains.kotlin.konan.target.HostManager.hostIsMac &&
@@ -97,6 +97,8 @@ kotlin {
             kotlin.srcDir("src/handwrittenCodec/kotlin")
             dependencies {
                 implementation(kotlin("test"))
+                // The QPACK that waited and locked with coroutines, which QpackReferenceTests holds this one to.
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
     }
