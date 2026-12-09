@@ -45,6 +45,18 @@ suspend fun calls(port: Int, a: Int, b: String) {
     val text = "ClientSocket.connect(7000, \"in a string\")"
 }
 K
+cat > "$tmp/app/src/Q.kt" <<'K'
+package app
+
+import com.ditchoom.socket.quic.QuicOptions
+
+suspend fun quic(listener: QuicListener) {
+    val o = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), datagrams = DatagramSupport.Enabled())
+    val d = o.copy(idleTimeout = 5.seconds)
+    val p = point.copy(x = 1)
+    listener.handleConnections { connection -> connection.close() }
+}
+K
 printf 'implementation("com.ditchoom:socket-quic-default:5.0.0")\nimplementation("com.ditchoom:socket-quic-default-mine:1")\n' > "$tmp/app/build.gradle.kts"
 printf -- '-keep class com.ditchoom.socket.NetworkMonitorInitializer\n' > "$tmp/app/rules.pro"
 cp "$tmp/app/src/A.kt" "$tmp/app/build/A.kt"
@@ -83,6 +95,12 @@ expect "a string is left alone" "$c" 'ClientSocket.connect(7000, \"in a string\"
 expect "the Outcome import" "$c" 'import com.ditchoom.outcome.orReturn'
 expect "an unclear order is reported" "$out" "C.kt:13: by hand: ClientSocket.connect: cannot tell port from host here"
 expect "connectTls is reported" "$out" "connectTls: TLS is TransportConfig.withTls now"
+q=$(cat "$tmp/app/src/Q.kt")
+expect "QuicOptions' settings are with… calls" "$q" 'val o = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())'
+expect "the ALPN is reported as moved to the connect" "$out" "Q.kt:6: by hand: QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)): moved, the connect or bind's Alpn"
+expect "a copy of QuicOptions is with… calls" "$q" 'val d = o.withIdleTimeout(5.seconds)'
+expect "another type's copy stays" "$q" 'val p = point.copy(x = 1)'
+expect "handleConnections is serve, its parameter the receiver" "$q" 'listener.serve { val connection = this; connection.close() }'
 cmp -s "$tmp/app/build/A.kt" "$tmp/before/A.kt" && echo "ok: build/ is left alone" || { echo "FAIL: build/ was rewritten"; fails=$((fails + 1)); }
 
 again=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/app") || true

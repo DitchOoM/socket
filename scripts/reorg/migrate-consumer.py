@@ -19,6 +19,10 @@ MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../docs/migra
 SKIP = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules"}
 
 
+class Moved(str):
+    """A builder argument with no with… of its own: the text says where its value goes now."""
+
+
 def load():
     names, artifacts, builders, exprs = {}, {}, defaultdict(dict), {}
     for line in open(MAP, encoding="utf-8"):
@@ -30,7 +34,10 @@ def load():
         elif kind == "builder":
             # com.ditchoom.socket.TransportConfig(connectTimeout = )	TransportConfig.Default.withConnectTimeout()
             m = re.match(r"^[\w.]*?(\w+)\((\w+) = \)$", old)
-            builders[m.group(1)][m.group(2)] = re.search(r"\.(\w+)\(\)$", new).group(1)
+            # A setting that left the type (QuicOptions' applicationProtocols is the connect's Alpn now) has no with…:
+            # its argument is dropped and the line reported with where the value goes.
+            method = re.search(r"\.(\w+)\(\)$", new)
+            builders[m.group(1)][m.group(2)] = method.group(1) if method else Moved(new)
         elif kind == "expr":
             exprs[old] = new
         elif "<" not in old:
@@ -72,6 +79,8 @@ def main(root, dry):
             if kotlin and file.endswith(".kt"):
                 text = kotlin_calls.rewrite_connects(text, path, manual)
                 text = kotlin_calls.rewrite_builders(text, builders, path, manual)
+                text = kotlin_calls.rewrite_copies(text, builders, path, manual)
+                text = kotlin_calls.rewrite_receiver_blocks(text)
                 if expr:
                     text = expr.sub(lambda m: exprs[m.group(1)], text)
             out = []

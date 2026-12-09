@@ -48,8 +48,8 @@ type	com.ditchoom.socket.quic.trace.QuicTraceRecorder	com.ditchoom.socket.quic.t
 type	com.ditchoom.socket.quic.trace.StreamLossCause	internal
 type	com.ditchoom.socket.quic.trace.TraceCapture	com.ditchoom.socket.quic.trace.QuicTraceCapture
 type	dalvik.annotation.optimization.FastNative	internal
-member	com.ditchoom.socket.quic.connectQuicOnCore	com.ditchoom.socket.quic.connectQuic
-member	com.ditchoom.socket.quic.serveQuicOnCore	com.ditchoom.socket.quic.serveQuic
+member	com.ditchoom.socket.quic.connectQuicOnCore	com.ditchoom.socket.quic.QuicConnection.Companion.connect (host, port, Alpn, options, config)
+member	com.ditchoom.socket.quic.serveQuicOnCore	com.ditchoom.socket.quic.QuicListener.Companion.bind (port, Alpn, tls, options, host)
 member	com.ditchoom.socket.quic.corePeerCertificates	com.ditchoom.socket.quic.peerCertificates
 member	com.ditchoom.socket.quic.loadQuicheApi	internal
 member	com.ditchoom.socket.quic.maybeGuardRecvInfo	internal
@@ -421,3 +421,46 @@ builder	com.ditchoom.socket.TransportConfig(heldBytes = )	TransportConfig.Defaul
 member	com.ditchoom.socket.ClientSocket.Companion.connect(port, hostname, config)	com.ditchoom.socket.ClientSocket.Companion.connect(host, port, config): Outcome<ClientSocket>; the block form's receiver is the socket
 member	com.ditchoom.socket.ClientSocket.Companion.transport(port, hostname, config)	com.ditchoom.socket.ClientSocket.Companion.transport(host, port, config)
 member	com.ditchoom.socket.network.withNetworkMonitor (on Transport)	com.ditchoom.socket.network.withNetworkMonitor (on TransportConfig)
+builder	com.ditchoom.socket.quic.QuicOptions(applicationProtocols = )	the connect or bind's Alpn: QuicConnection.connect(host, port, Alpn(..)) / QuicListener.bind(port, Alpn(..), tls)
+builder	com.ditchoom.socket.quic.QuicOptions(flowControl = )	QuicOptions.Default.withFlowControl()
+builder	com.ditchoom.socket.quic.QuicOptions(congestionControl = )	QuicOptions.Default.withCongestionControl()
+builder	com.ditchoom.socket.quic.QuicOptions(pacing = )	QuicOptions.Default.withPacing()
+builder	com.ditchoom.socket.quic.QuicOptions(idleTimeout = )	QuicOptions.Default.withIdleTimeout()
+builder	com.ditchoom.socket.quic.QuicOptions(keepAlive = )	QuicOptions.Default.withKeepAlive()
+builder	com.ditchoom.socket.quic.QuicOptions(persistentStreams = )	QuicOptions.Default.withPersistentStreams()
+builder	com.ditchoom.socket.quic.QuicOptions(streamOpenPolicy = )	QuicOptions.Default.withStreamOpenPolicy()
+builder	com.ditchoom.socket.quic.QuicOptions(closeLinger = )	QuicOptions.Default.withCloseLinger()
+builder	com.ditchoom.socket.quic.QuicOptions(maxUdpPayloadSize = )	QuicOptions.Default.withMaxUdpPayloadSize()
+builder	com.ditchoom.socket.quic.QuicOptions(initialCongestionWindow = )	QuicOptions.Default.withInitialCongestionWindow()
+builder	com.ditchoom.socket.quic.QuicOptions(migration = )	QuicOptions.Default.withMigration()
+builder	com.ditchoom.socket.quic.QuicOptions(networkMonitor = )	QuicOptions.Default.withNetworkMonitor()
+builder	com.ditchoom.socket.quic.QuicOptions(activeConnectionIdLimit = )	QuicOptions.Default.withActiveConnectionIdLimit()
+builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicOptions.Default.withVerifyPeer()
+builder	com.ditchoom.socket.quic.QuicOptions(trustedCaCertificatesPem = )	QuicOptions.Default.withTrustedCaCertificatesPem()
+builder	com.ditchoom.socket.quic.QuicOptions(serverCertificateHashes = )	QuicOptions.Default.withServerCertificateHashes()
+builder	com.ditchoom.socket.quic.QuicOptions(certificateHashVerification = )	QuicOptions.Default.withCertificateHashVerification()
+builder	com.ditchoom.socket.quic.QuicOptions(enablePmtuDiscovery = )	QuicOptions.Default.withEnablePmtuDiscovery()
+builder	com.ditchoom.socket.quic.QuicOptions(enableEarlyData = )	QuicOptions.Default.withEnableEarlyData()
+builder	com.ditchoom.socket.quic.QuicOptions(enableGrease = )	QuicOptions.Default.withEnableGrease()
+builder	com.ditchoom.socket.quic.QuicOptions(datagrams = )	QuicOptions.Default.withDatagrams()
+builder	com.ditchoom.socket.quic.QuicOptions(trace = )	QuicOptions.Default.withTrace()
+builder	com.ditchoom.socket.quic.QuicOptions(resumption = )	QuicOptions.Default.withResumption()
+builder	com.ditchoom.socket.quic.QuicOptions(standbyLink = )	QuicOptions.Default.withStandbyLink()
+builder	com.ditchoom.socket.quic.QuicOptions(serverCertVerifiers = )	QuicOptions.Default.withServerCertVerifiers()
+builder	com.ditchoom.socket.quic.QuicOptions(appleTrustSource = )	QuicOptions.Default.withAppleTrustSource()
+builder	com.ditchoom.socket.quic.QuicOptions(handshakePacing = )	QuicOptions.Default.withHandshakePacing()
+builder	com.ditchoom.socket.quic.QuicOptions(handshakePolicy = )	QuicOptions.Default.withHandshakePolicy()
+builder	com.ditchoom.socket.quic.QuicOptions(udpBatching = )	QuicOptions.Default.withUdpBatching()
+builder	com.ditchoom.socket.quic.QuicOptions(sessionStore = )	QuicOptions.Default.withSessionStore()
+builder	com.ditchoom.socket.quic.QuicOptions(incomingStreams = )	QuicOptions.Default.withIncomingStreams()
+builder	com.ditchoom.socket.quic.QuicOptions(abortCodes = )	QuicOptions.Default.withAbortCodes()
+member	com.ditchoom.socket.quic.QuicOptions.copy	com.ditchoom.socket.quic.QuicOptions.with… (one per setting)
+member	com.ditchoom.socket.quic.QuicOptions.applicationProtocols	com.ditchoom.socket.quic.Alpn (an argument of connect and bind)
+type	com.ditchoom.socket.quic.InvalidQuicOption.NoApplicationProtocol	(deleted: an Alpn is never empty)
+member	com.ditchoom.socket.quic.connectQuic	com.ditchoom.socket.quic.QuicConnection.Companion.connect (host, port, Alpn, options, config): Outcome<QuicConnection>
+member	com.ditchoom.socket.quic.serveQuic	com.ditchoom.socket.quic.QuicListener.Companion.bind (port, Alpn, tls, options, host): Outcome<QuicListener>
+type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is QuicNotConnected; the race is not carried)
+type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is QuicNotBound)
+member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
+member	com.ditchoom.socket.http3.withHttp3Connection	com.ditchoom.socket.http3.withHttp3Connection (answers Outcome<R>; no timeout: TransportConfig.withConnectTimeout)
+member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.socket.http3.withHttp3Server (answers Outcome<R>; always offers h3)

@@ -63,6 +63,14 @@ def close_of(text, open_at):
 
 def arguments(text, open_at, close_at):
     """The top-level arguments of the call whose parentheses are at open_at and close_at, each as (name, value)."""
+    return [(n, v) for n, v, _ in noted_arguments(text, open_at, close_at)]
+
+
+LEADING_COMMENT = re.compile(r"^\s*(//[^\n]*\n|/\*.*?\*/)", re.S)
+
+
+def noted_arguments(text, open_at, close_at):
+    """[arguments], each with the comments written before it (stripped, one per line), so a rewrite can keep them."""
     args, start, i = [], open_at + 1, open_at + 1
     while i < close_at:
         c = text[i]
@@ -85,11 +93,15 @@ def arguments(text, open_at, close_at):
     args.append(text[start:close_at])
     out = []
     for a in args:
+        notes = []
+        while m := LEADING_COMMENT.match(a):
+            notes.append(m.group(1).strip())
+            a = a[m.end() :]
         a = a.strip()
         if not a:
             continue
         m = re.match(r"^([A-Za-z_]\w*)\s*=(?!=)\s*(.*)$", a, re.S)
-        out.append((m.group(1), m.group(2).strip()) if m else (None, a))
+        out.append((m.group(1), m.group(2).strip(), notes) if m else (None, a, notes))
     return out
 
 
@@ -238,6 +250,30 @@ def rewrite_connects(text, path, manual):
     return with_import("".join(out), OUTCOME_IMPORT) if OR_THROW in "".join(out) else "".join(out)
 
 
+# A member whose block took the value as its parameter and now takes it as the receiver: old name -> new name.
+RECEIVER_BLOCKS = {"handleConnections": "serve"}
+
+
+def rewrite_receiver_blocks(text):
+    """`listener.handleConnections { c -> body }` becomes `listener.serve { val c = this; body }`."""
+    pattern = re.compile(rf"(?<![\w])({'|'.join(RECEIVER_BLOCKS)})(\s*)(?=\{{)")
+    quoted = in_strings(text)
+    out, last = [], 0
+    for m in pattern.finditer(text):
+        if m.start() < last or quoted(m.start()):
+            continue
+        if re.search(r"fun\s+(\w+\.)?$", text[max(0, m.start() - 40) : m.start()]):
+            continue
+        lam = (m.end(), close_of(text, m.end()))
+        out.append(text[last : m.start()])
+        out.append(RECEIVER_BLOCKS[m.group(1)] + m.group(2) + receiver_lambda(text, lam))
+        last = lam[1] + 1
+    if not out:
+        return text
+    out.append(text[last:])
+    return "".join(out)
+
+
 def rewrite_builders(text, builders, path, manual):
     """`Type(a = x, b = y)` becomes `Type.Default.withA(x).withB(y)`; `Type()` becomes `Type.Default`."""
     if not builders:
@@ -255,18 +291,61 @@ def rewrite_builders(text, builders, path, manual):
         kind, open_at = m.group(1), m.end() - 1
         try:
             close_at = close_of(text, open_at)
-            args = arguments(text, open_at, close_at)
+            noted = noted_arguments(text, open_at, close_at)
         except ValueError:
             continue
+        args = [(n, v) for n, v, _ in noted]
+        notes = {n: c for n, _, c in noted}
         line = text.count("\n", 0, m.start()) + 1
         methods = builders[kind]
         if any(n is None for n, _ in args) or any(n not in methods for n, _ in args):
             unknown = [n or v for n, v in args if n is None or n not in methods]
             manual.append((path, line, f"{kind}(...): {', '.join(unknown)} has no with… here; start from {kind}.Default"))
             continue
-        call = f"{kind}.Default" + "".join(f".{methods[n]}({v})" for n, v in args if v != "null")
+        for n, v in args:
+            if type(methods[n]) is not str:
+                manual.append((path, line, f"{kind}({n} = {v}): moved, {methods[n]}"))
+        kept = [(n, v) for n, v in args if v != "null" and type(methods[n]) is str]
+        call = f"{kind}.Default" + "".join(("\n" + "\n".join(notes[n]) + "\n" if notes[n] else "") + f".{methods[n]}({v})" for n, v in kept)
         out.append(text[last : m.start()])
         out.append(call)
+        last = close_at + 1
+    if not out:
+        return text
+    out.append(text[last:])
+    return "".join(out)
+
+
+def rewrite_copies(text, builders, path, manual):
+    """`x.copy(a = v, b = w)` becomes `x.withA(v).withB(w)` when every name is a setting of exactly one builder type
+    this file names; a copy whose names fit no such type, or more than one, is left alone."""
+    named = [k for k in builders if re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", text)]
+    if not named:
+        return text
+    quoted = in_strings(text)
+    out, last = [], 0
+    for m in re.finditer(r"\.copy\(", text):
+        if m.start() < last or quoted(m.start()):
+            continue
+        open_at = m.end() - 1
+        try:
+            close_at = close_of(text, open_at)
+            noted = noted_arguments(text, open_at, close_at)
+        except ValueError:
+            continue
+        if not noted or any(n is None for n, _, _ in noted):
+            continue
+        fits = [k for k in named if all(n in builders[k] for n, _, _ in noted)]
+        if len(fits) != 1:
+            continue
+        methods = builders[fits[0]]
+        line = text.count("\n", 0, m.start()) + 1
+        for n, v, _ in noted:
+            if type(methods[n]) is not str:
+                manual.append((path, line, f"{fits[0]}.copy({n} = {v}): moved, {methods[n]}"))
+        kept = [(n, v, c) for n, v, c in noted if type(methods[n]) is str]
+        out.append(text[last : m.start()])
+        out.append("".join(("\n" + "\n".join(c) + "\n" if c else "") + f".{methods[n]}({v})" for n, v, c in kept))
         last = close_at + 1
     if not out:
         return text
