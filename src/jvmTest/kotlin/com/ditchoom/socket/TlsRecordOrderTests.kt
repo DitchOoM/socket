@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.internal.seat.Whose
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -162,7 +163,7 @@ internal class InMemoryTlsPair {
     /** The client's next read, as text, or what it failed with. */
     suspend fun clientReads(): String =
         try {
-            val data = client.unwrap(10.seconds)
+            val data = client.unwrap(10.seconds, Whose.Callers)
             data.readString(data.remaining())
         } catch (e: SSLProtocolException) {
             "failed: ${e.message}"

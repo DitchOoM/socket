@@ -31,6 +31,94 @@ The gate's allowance goes from 2 KiB to 384 B. Not measured: K/N, JS, Android, t
 
 ## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated; superseded above)
 
+## 2026-12-09: a TLS connection reads up to 64 KiB of ciphertext at a time (Android h1 over TLS -22% CPU)
+
+`TlsRecords` read the socket into a buffer of one record (16709 B), so every 16 KiB of plaintext cost a socket read, an
+unwrap pass and a hand-off. It now has room for the transport's read size (`IoTuning.readBufferSize`, 64 KiB): one read
+takes about four records, and the pass opens all of them into the 64 KiB pooled plaintext chunk.
+
+    Perf: realme RMX3933, ms CPU/MiB and MiB/s: h1 over TLS 9.53 -> 7.44 (-22%), 116 -> 145; h2 over TLS 14.27 -> 13.47
+          (-6%), 65 -> 68.5; voluntary context switches/MiB h1 54.7 -> 33.1; heap alloc h1 88.3 -> 50.9 KB/MiB; clear
+          (A/A 9.48 and 14.13, no range overlaps). A 32 KiB arm: h1 9.54, h2 13.79, no better than 16 KiB for h1.
+          Mac JVM: h1 1.134 -> 0.696 ms/MiB (bimodal on this rig, A/A 0.854, within noise), h2 1.48 -> 1.258 (A/A 1.565).
+    Rig: realme 5 interleaved rounds + A/A (one round's h2 cell lost to a harness UiAutomation clash: n=4 there), Mac
+         Studio JDK 25 5 rounds + A/A; base = step 2, new = this commit
+    Memory: +47.7 KiB held per TLS connection (65536 - 16709 B of ciphertext buffer, direct under the default factory),
+          for the connection's life. The plaintext chunk is lent per read from the shared pool, not held per connection.
+          Process PSS at the end of the run went down on the phone (h1 73.4 -> 61.6 MB), from fewer in-flight buffers.
+
+All three changes together, Pixel 10a (Android 16, Caddy on the phone, 5 interleaved rounds + A/A; base c07560bf5, new
+this commit): h1 over TLS 7.69 -> 5.00 ms CPU/MiB (-35%), 133 -> 175 MiB/s; h2 over TLS 44.79 -> 22.03 (-51%), 29 -> 36
+MiB/s; heap alloc h1 1388 -> 58.4 KB/MiB, h2 2745 -> 128.4; clear (A/A 7.58, 45.24).
+
+## 2026-12-09: a transport's pump runs one coroutine at a time on the shared pool (Android h2 over TLS -18% CPU)
+
+`ClientSocket.transport`'s pump (lane, reader, writer) was three coroutines on `Dispatchers.Default`: each hand-off woke
+another pool thread. `SocketTransport` now runs it on `limitedParallelism(1)` of the pool when it was started on
+`Default` or `IO`, as `:http`'s `pumpOf()` pins its h1 pumps; a dispatcher of the caller's own (a test's, a pinned thread)
+is left alone.
+
+    Perf: realme RMX3933, h2 over TLS 16.90 -> 13.91 ms CPU/MiB (-18%), 66 -> 67 MiB/s; voluntary context switches/MiB
+          222 -> 25; active threads 9 -> 5; clear (A/A 16.87). h1 over TLS (already pinned by :http) 9.40 -> 9.48, A/A
+          9.46: within noise. Mac JVM h2 14.09 -> 1.661 ms/MiB, 385 -> 577 MiB/s (A/A 12.7); h1 1.339 -> 1.292, within noise.
+    Rig: realme 5 interleaved rounds + A/A, Mac Studio JDK 25 5 rounds + A/A; base = step 1, new = this commit
+
+## 2026-12-09: TLS reads lend a pooled plaintext chunk, and the pump reads through the scoped read (Android h2 over TLS -32% CPU)
+
+`TlsRecords.unwrap` allocated a fresh 16 KiB plaintext buffer per read (2.8 MB a MiB on Android, a fifth of its TLS CPU,
+socket-bench/out/android-tls-download-2026-12-09). A scoped read now gets a raw chunk of the seat's read pool, lent for its
+block and given back (`ChunkReads.giveBack`), as the seat's own read buffers already were; `ByteStreamLink` (every
+`ClientSocket.transport` pump) reads through the scoped `read { }`, so what the pump's chunk has no room for stays in the
+socket's held bytes for the next read instead of a `pending` buffer of its own. The NIO2 transport (Windows) still reads
+through the owned read.
+
+    Perf: realme RMX3933 (Android 16, platform Conscrypt, Caddy on the phone, R8, speed), ms CPU/MiB and MiB/s:
+          h2 over TLS 24.86 -> 16.97 (-32%), 50 -> 66; h1 over TLS (consumer Http) 12.19 -> 9.39 (-23%), 96 -> 118;
+          voluntary context switches/MiB h2 356 -> 213; clear (A/A 24.91 and 12.43, no range overlaps).
+          Mac JVM (JSSE, Caddy on loopback): h1 1.378 -> 1.332 ms/MiB, 1023 -> 1042 MiB/s, heap 278.5 -> 248.7 KB/MiB;
+          h2 15.1 -> 17.6 ms/MiB, A/A 18.2: within noise (the Mac's h2 numbers swing 13-27 with Default-pool hand-offs).
+    Rig: realme 5 interleaved rounds (3 s warm, 10 s measured, 12 s cool-down), Mac Studio JDK 25 5 rounds (4 s warm, 8 s
+         measured), each arm its own process, A/A arm in both; base c07560bf5, new 33b5545d6
+
+Secure arm (owner question: what would a `secure()` wipe on return cost): the same build with `fill(0)` over the whole chunk
+on every give-back, the wipe `SecureBuffer` does on free. realme h1 9.39 -> 10.12 ms/MiB (+8%), 118 -> 110 MiB/s; h2 16.97
+-> 17.04 (noise). Mac h1 1.33 -> 1.82 ms/MiB (+37%), 1042 -> 753 MiB/s. Not adopted: the pool never frees its chunks, so
+`secure()` would wipe nothing here unless the give-back wiped; the scoped block, not a wipe, is what stops a use after return.
+Phone heap allocation (ART bytes allocated, the step-2 round's old and new arms): h1 1398 -> 88.7 KB/MiB, h2 2793 -> 129
+KB/MiB (-94%, -95%). The deprecated owned read takes a pooled buffer with a handle, as a plain owned read does, instead of
+a fresh 16 KiB one; its caller frees it back to the pool. Not measured: Pixel (one run at the end, last entry), Apple, Linux.
+
+## 2026-12-09: a suspending send or receive costs 72 B a call over the continuation, from its Outcome return (no library code to change)
+
+A chat shape (one producer sends a 64 B message over a `SendStream`, one consumer receives over a `ReceiveStream`, both really
+suspend until the link completes them) allocated about 420 B a message on a phone with the interfaces as they are and about 195 B
+with a `CallResult` return. `ChatShapeAllocationTest` rebuilds it on the JVM, one thread, the link stepped by hand, min of 8 rounds,
+the same under C2 and `-XX:TieredStopAtLevel=1`; JFR allocation samples attribute every byte. Only `BodyStream` implements the
+interfaces in this repository, and it already waits without allocating; every byte below is in what an implementer writes or in the
+interface's return shape.
+
+    Perf: B/call, send / receive / both a message, Outcome streams over suspendCancellableCoroutine 120 / 120-152 / 272;
+          the same returning CallResult 48 / 48-80 / 96-128; Outcome over one held continuation 72 / 72-104 / 144-176;
+          CallResult send over one held continuation 0; Outcome with the link resuming one shared box 104 / 136 / 240.
+    Rig: Apple silicon Mac, JDK 25 Zulu, one thread, 50,000 messages a round, 8 rounds; base 77cb3f339
+
+| Object | Bytes | Allocated at | Whose |
+|---|---|---|---|
+| `CancellableContinuationImpl` | 48 | `suspendCancellableCoroutine` in `send` / `receive` | implementer; a held `Continuation` (as `BodyStream` and quic's `Hand`) has none |
+| `OutcomeSend$send$1` (the suspend function's frame) | 56 | entry of `send` / `receive` | the Outcome return: a value class cannot be a tail call, so each call needs its frame; a class (`CallResult`) is a tail call, 0 B |
+| `Outcome.box-impl` | 16 | the link's `resumeWith(Result.success(outcome))` | the accepted box; resuming with one pre-boxed shared `Outcome.Ok` removes it (104 against 120) |
+| suspend lambda `{ }` of `receive(block)` | 32 | the caller, every call (C1; C2 only when `receive` is not inlined) | the interface's `suspend (T) -> R` parameter |
+
+Nothing in the library's code produces these, so nothing was removed and there is no old-vs-new timing to take; the test pins today's
+numbers so a change in the compiler or the interface shows. Owner question, with data: returning a class instead of the `Outcome`
+value class from `SendStream.send`, `ReceiveStream.receive` and `finish` is the one change that takes a held-continuation send to
+0 B (72 B a call, 144 B a message, saved) and a cancellable one to 48 B; it is an API change. Without it, a resuming link that
+hands one shared boxed `Outcome.Ok` saves 16 B a call. Rejected: a cast after an `Any?`-typed intrinsic and a `suspend` helper
+that tail-calls (both keep the frame, the cast is itself the work after the suspension). Not measured: ART's numbers (the phone
+showed about 112 B a call), JNI/FFM, a real network link.
+
+## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated)
+
 `ClientSocket.connect(host, port) { … }` closes in `finally` under `withContext(NonCancellable)`, so a cancel that lands during the
 close cannot leave it half done. `ConnectShapeAllocationTest` counts every thread's bytes for a TCP connect, one 4-byte round trip and
 the close, block form against the long-lived form closed by hand, rounds interleaved.

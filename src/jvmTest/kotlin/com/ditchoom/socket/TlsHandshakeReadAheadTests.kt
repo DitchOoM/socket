@@ -1,5 +1,6 @@
 package com.ditchoom.socket
 
+import com.ditchoom.socket.internal.seat.Whose
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -70,7 +71,7 @@ class TlsHandshakeReadAheadTests {
                 while (read.joinToString("").length < (FIRST + SECOND).length) {
                     val data =
                         try {
-                            client.unwrap(10.seconds)
+                            client.unwrap(10.seconds, Whose.Callers)
                         } catch (e: SSLProtocolException) {
                             read += "failed: ${e.message}"
                             break

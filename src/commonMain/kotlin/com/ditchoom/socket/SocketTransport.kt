@@ -4,8 +4,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -22,6 +21,7 @@ import com.ditchoom.socket.sansio.LinkReads
 import com.ditchoom.socket.sansio.LinkWrites
 import com.ditchoom.socket.sansio.MonotonicClock
 import com.ditchoom.socket.sansio.PumpLink
+import com.ditchoom.socket.sansio.onOnePumpThread
 import com.ditchoom.socket.sansio.pumpSession
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
@@ -68,7 +68,7 @@ private class SocketTransport(
             socket.close()
             return dialEnd(e)
         }
-        return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
+        return onOnePumpThread { pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
     }
 
     override suspend fun idle(
@@ -84,49 +84,27 @@ private class SocketTransport(
 internal fun TransportConfig.sessionLimits(): Limits = Limits.Default.withMaxHeldBytes(heldBytes)
 
 /**
- * A [PumpLink] over a [ClientSocket]: what every socket's `read` hands back is copied into the pump's chunk
- * and returned to the socket's pool at once; a read larger than the chunk's room is kept here for the next one.
+ * A [PumpLink] over a [ClientSocket]: each read is a scoped one, its lent bytes copied into the pump's chunk; what does
+ * not fit stays the socket's, for the next read (its held bytes), so nothing here holds a buffer between reads.
  */
 internal class ByteStreamLink(
     private val stream: ClientSocket,
 ) : PumpLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
-    /** The rest of the stream's last read, not yet copied. Read and written only by the reading coroutine. */
-    private var pending: ReadBuffer = ReadBuffer.EMPTY_BUFFER
-
     override suspend fun read(
         into: WriteBuffer,
         to: LinkReads,
     ) {
-        if (!pending.hasRemaining()) {
-            val read =
-                try {
-                    @Suppress("DEPRECATION")
-                    stream.read(Duration.INFINITE)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    to.ended(linkEnd(e))
-                    return
-                }
-            when (read) {
-                is ReadResult.Data -> pending = read.buffer
-                ReadResult.End -> return to.finished()
-                ReadResult.Reset -> return to.ended(End.PeerReset(EndCode.None))
+        val copied =
+            try {
+                stream.read(ReadPolicy.UntilClosed) { it.readInto(into) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                return to.ended(linkEnd(e))
             }
-        }
-        val source = pending
-        val n = minOf(source.remaining(), into.remaining())
-        val limit = source.limit()
-        source.setLimit(source.position() + n)
-        into.write(source)
-        source.setLimit(limit)
-        if (!source.hasRemaining()) {
-            source.freeIfNeeded()
-            pending = ReadBuffer.EMPTY_BUFFER
-        }
-        to.bytes(n)
+        copied.fold({ to.bytes(it) }, { why -> if (why === End.PeerFinished) to.finished() else to.ended(endOf(why)) })
     }
 
     override suspend fun write(
@@ -163,9 +141,12 @@ internal class ByteStreamLink(
 
     override suspend fun abort(code: EndCode) = stream.close()
 
-    /** Ends a read in flight; the rest of a socket read not yet copied stays with the reader, for the collector. */
+    /** Ends a read in flight. */
     override suspend fun close() = stream.close()
 }
+
+/** The [End] a scoped read's [failure] is: with no deadline it is always one. */
+private fun endOf(failure: Failure): End = failure as? End ?: End.Threw(IllegalStateException("a read with no deadline failed: $failure"))
 
 /**
  * Why a dial that threw [e] made no link. Only a socket's own failure (a [ConnectionFailure], or any other I/O failure,

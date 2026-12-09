@@ -1,6 +1,8 @@
 package com.ditchoom.socket.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -21,6 +23,7 @@ import com.ditchoom.socket.WriteShutdown
 import com.ditchoom.socket.internal.nio.util.aClose
 import com.ditchoom.socket.internal.nio.util.localAddressOrNull
 import com.ditchoom.socket.internal.nio.util.shutdownOutputNow
+import com.ditchoom.socket.internal.seat.sharedSeatReads
 import com.ditchoom.socket.offTheAndroidMainThread
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
@@ -44,6 +47,13 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * [ReadBufferSource]).
      */
     protected val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
+
+    /**
+     * Where TLS puts what it opens for a scoped read: with the default factory the process's shared read pool, so a
+     * connection holds no plaintext between reads; else this connection's own.
+     */
+    private fun tlsPlaintexts(): ReadBufferSource =
+        if (config.bufferFactory === BufferFactory.Default) sharedSeatReads else readBufferSource
 
     /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
     internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
@@ -131,6 +141,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
                 rawRead = { buf, t -> this.read(buf, t) },
                 rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
                 bufferFactory = this.config.bufferFactory,
+                plaintexts = tlsPlaintexts(),
+                ciphertextBytes = readChunk,
             )
         handler.handshake(timeout)
         this.tlsHandler = handler
