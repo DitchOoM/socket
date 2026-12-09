@@ -626,8 +626,8 @@ public final class com/ditchoom/http/TargetForm$Companion {
 }
 
 public final class com/ditchoom/http/Undecodable : com/ditchoom/http/HttpRejected, com/ditchoom/outcome/Evidenced {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/outcome/Evidence;)V
-	public final fun getDetail ()Ljava/lang/String;
+	public fun <init> (Ljava/lang/Throwable;Lcom/ditchoom/outcome/Evidence;)V
+	public final fun getCause ()Ljava/lang/Throwable;
 	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
 	public fun toString ()Ljava/lang/String;
 }

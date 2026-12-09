@@ -88,6 +88,8 @@ kotlin {
             api(project(":http1"))
             api(project(":sans-io-call"))
             api(libs.buffer.flow)
+            // A codec's DecodeException is a body decoder refusing the content (Undecodable), not a bug.
+            implementation(libs.buffer.codec)
         }
         // The pump threads (Pumps.jvm.kt) on the JVM and Android; elsewhere connections pump on Dispatchers.Default.
         val commonJvmMain by creating { dependsOn(commonMain.get()) }

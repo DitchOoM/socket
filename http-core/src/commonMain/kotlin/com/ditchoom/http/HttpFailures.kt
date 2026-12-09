@@ -95,23 +95,17 @@ public class ContentTooLarge(
 }
 
 /**
- * The response's content could not be decoded into the call's type: [detail] is what its codec said, for people, and
- * [evidence] the content, as far as the client's evidence limits keep it.
+ * The response's content is not the call's type: its decoder refused it, and [cause] is what the decoder threw (a
+ * kotlinx-serialization `SerializationException`, a codec's `DecodeException`, ...). [evidence] is the content, as far as
+ * the client's evidence limits keep it. A decoder that failed in any other way is a bug, `End.Threw`, never this.
  */
 @ExperimentalHttpApi
 public class Undecodable(
-    detail: String,
+    public val cause: Throwable,
     override val evidence: Evidence,
 ) : HttpRejected,
     Evidenced {
-    /** At most [MAX_DETAIL] characters. */
-    public val detail: String = if (detail.length > MAX_DETAIL) detail.substring(0, MAX_DETAIL) else detail
-
-    override fun toString(): String = "Failure/Rejected/Http/Undecodable(detail=$detail, content=$evidence)"
-
-    private companion object {
-        const val MAX_DETAIL = 256
-    }
+    override fun toString(): String = "Failure/Rejected/Http/Undecodable(cause=$cause, content=$evidence)"
 }
 
 /** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */
