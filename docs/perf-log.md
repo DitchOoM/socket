@@ -42,6 +42,28 @@ One comparison per dynamic line. Decode rows, ns, in-process JMH, 3 rounds, C2: 
 
 Rig: Linux x86-64 workstation (WSL2), JDK 25, 3 rounds, old built twice as its own control; base df881f8bc.
 
+## 2026-12-08: QPACK's encoder counts its blocked streams instead of walking every stream
+
+Deciding whether a section may block walked every stream with a section out. Now a count is kept.
+
+| One section on each of N streams that have a section out, ns (bytes) | Before | After |
+|---|---|---|
+| C2, N = 16 | 252-260 (597) | **212-216** (592) clear |
+| C2, N = 256 | 1082-1197 (707) | **203-211** (684) clear |
+| C2, N = 4096 | 15413-18253 (660) | **207-214** (684) clear |
+| C1, N = 16 / 256 / 4096 | 871-907 / 4930-5230 / 82099-85381 | **572-582 / 563-570 / 581-590** clear |
+| encode with the dynamic table, C2: request / response / non-ASCII | 310-346 / 331-354 / 163-170 (1140 / 1116 / 628 B) | 339-347 / 336-359 / 167-170 (**1052 / 1028 / 540 B**), noise in time |
+| insert, evict, decode, acknowledge, C2 | 318-337 (972 B) | 318-329 (**884 B**), noise |
+| static only encode, decode, the codec | | within noise; C2 static encode request +1% and response +2% (the build without this change: -1% / +1%) |
+
+The saving in bytes is a stream's state kept for the next stream instead of made again (an `ArrayDeque` and its array).
+Not settled: whether the C2 static encode +2% is real. It runs none of the changed code (no blocked streams are allowed on it), the
+build before this change is level with the old one, and the old build against itself varies by up to 2% (13% on one row); a longer run
+needed alien's bench lane, which another job held.
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds x 2 modes (C1 and C2), old built twice as its own control; base
+df881f8bc. Raw: socket-bench/out/qpack-rfc-2026-12-08.
+
 ## 2026-12-08: QPACK's encoder and decoder without coroutines
 
 The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the

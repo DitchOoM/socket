@@ -203,11 +203,46 @@ class QpackEncoderRfcTests {
                     }
                 }
                 assertEquals(emptyList(), w.model.violations, "seed $seed")
+                assertEquals(w.model.blockedStreams(), w.encoder.blockedStreams, "seed $seed: streams waiting on an insertion")
             }
             if (w.model.inserted * 32 > maxCapacity) evictingTables++
         }
         assertTrue(evictingTables > SEEDS / 4, "$evictingTables of $SEEDS tables evicted")
         assertTrue(dynamicReferences > fieldsSeen / 20, "$dynamicReferences dynamic references in $fieldsSeen fields")
+    }
+
+    @Test
+    fun theStreamsBlockedAreCountedAsSectionsComeAndGo() {
+        val w = wire(maxCapacity = 1024, blocked = 100)
+        // Three streams each reference an entry of their own: three are blocked until the peer has them.
+        for (i in 0 until 3) w.encode(4L * i, field(i))
+        assertEquals(3, w.encoder.blockedStreams)
+        // A second section on a blocked stream is one stream, not two.
+        w.encode(0, field(3))
+        assertEquals(3, w.encoder.blockedStreams)
+        // The count rises past entries 0 and 1 (counts 1 and 2): only the streams that needed more are still blocked.
+        w.increment(2)
+        assertEquals(2, w.encoder.blockedStreams, "stream 0 has a section that needs four, stream 2 one that needs three")
+        w.ack(0)
+        assertEquals(2, w.encoder.blockedStreams, "stream 0's first section is acknowledged; the second (4 > 2) still blocks it")
+        w.encoder.receive(QpackDecoderInstruction.StreamCancellation(Http3StreamId(0)))
+        w.model.cancel(0)
+        assertEquals(1, w.encoder.blockedStreams, "only stream 2 (3 > 2) is left")
+        w.increment(w.model.inserted - w.model.knownReceived)
+        assertEquals(0, w.encoder.blockedStreams)
+    }
+
+    @Test
+    fun manyStreamsBlockedAtOnceAreCountedAndLetGoOfTogether() {
+        // More streams than the ring starts with, each on an insertion of its own, then all of them acknowledged at once.
+        val w = wire(maxCapacity = 8192, blocked = 1000)
+        for (i in 0 until 100) w.encode(4L * i, QpackHeaderField("x-n-$i", "v"))
+        assertEquals(100, w.encoder.blockedStreams)
+        w.increment(60)
+        assertEquals(40, w.encoder.blockedStreams)
+        w.increment(40)
+        assertEquals(0, w.encoder.blockedStreams)
+        assertEquals(emptyList(), w.model.violations)
     }
 
     private companion object {
