@@ -5,12 +5,14 @@ package com.ditchoom.socket.quic.core.sched
 import com.ditchoom.socket.loop.reportOnThisThread
 import com.ditchoom.socket.quic.core.life.Tier
 import com.ditchoom.socket.quic.core.life.Tiers
+import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
@@ -25,6 +27,8 @@ internal class PoolReports(
     private val contain: (Runnable) -> Caught,
     /** Where observations go until [observe] says otherwise. */
     first: (HandlerObservation) -> Unit,
+    /** Whose time each step's is added to: its loop's, for a pool its loop runs. */
+    private val tally: StepTally = StepTally.None,
 ) {
     private val boundNanos = stallBound.inWholeNanoseconds
     private val sink = AtomicReference(first)
@@ -46,22 +50,34 @@ internal class PoolReports(
         block: Runnable,
         context: CoroutineContext,
     ) {
-        worker.stepBegins(clock.now().value, context)
+        val began = clock.now().value
+        worker.stepBegins(began, context)
         when (val caught = contain(block)) {
             is Caught.Clean -> Unit
             is Caught.Threw -> stepThrew(worker, context, caught.thrown)
         }
-        worker.stepReturned(clock.now().value, boundNanos, this)
+        val ended = clock.now().value
+        // The two readings that time the step for its stall report time it for its loop and its stream's place too.
+        tally.stepRan(ended - began)
+        // A placed stream's step: its seat counts it out, and its steer weighs it.
+        val seat = context[ContinuationInterceptor]
+        if (seat is StreamSeat) seat.stepped(ended - began, boundNanos)
+        worker.stepReturned(ended, boundNanos, this)
     }
 
-    /** [worker]'s running step turns to code of [site]: what it ran until now is timed by itself, under its own site. */
+    /**
+     * [worker]'s running step turns to code of [site]: what it ran until now is timed by itself, under its own site.
+     * Answers how long that part took.
+     */
     fun stepTurnsTo(
         worker: PoolWorker,
         site: HandlerSite,
-    ) {
+    ): Long {
         val now = clock.now().value
+        val took = now - worker.stepBegan()
         worker.stepReturned(now, boundNanos, this)
         worker.stepBegins(now, site)
+        return took
     }
 
     /** The stall watch over [workers]: each running step held over the bound is reported once. */
@@ -85,3 +101,23 @@ internal class PoolReports(
         }
     }
 }
+
+/** Whose time a pool's steps add to. */
+internal sealed interface StepTally {
+    /** Nobody's: a pool of worker threads. */
+    data object None : StepTally
+
+    /** The loop's whose thread runs the pool: what it spends in handler steps, which its load window counts. */
+    class Loop(
+        val counts: LoopCounts,
+        /** Whether the loop still runs the pool's steps: after it stopped they run elsewhere, and are not its time. */
+        val onLoop: () -> Boolean,
+    ) : StepTally
+}
+
+/** A step of [nanos] ran on the pool: its loop's time, if it is anyone's. */
+internal fun StepTally.stepRan(nanos: Long) =
+    when (this) {
+        is StepTally.None -> Unit
+        is StepTally.Loop -> if (onLoop()) counts.stepRan(nanos) else Unit
+    }

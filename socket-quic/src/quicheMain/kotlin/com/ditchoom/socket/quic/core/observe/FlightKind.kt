@@ -21,9 +21,10 @@ package com.ditchoom.socket.quic.core.observe
  * | [PassEnded] | 0 | datagrams quiche wrote in the pass | its `Wrote` | 0 | 0 |
  * | [IdIssued] | 0 | 0 | its `AtLimit` | the id's sequence number | 0 |
  *
- * The operation stages, [OpSubmit] to [OpEnd], are records of an [OpTrail]: operation kind and id where the addresses
- * are, the stage's detail ([OpPlace], [OpThread], [OpOutcome] or [OpEndWhy]) where the length is, the stream id in `a`
- * and the stage's value in `b`.
+ * The operation stages, [OpSubmit] to [OpEnd], and a handler's [HandlerHeld] and [HandlerMoved], are records of an
+ * [OpTrail]: operation kind and id where the addresses are, the stage's detail ([OpPlace], [OpThread], [OpOutcome],
+ * [OpEndWhy], or the side a handler's step ran on or moved to) where the length is, the stream id in `a` and the stage's
+ * value in `b` (a held step's nanoseconds).
  */
 internal enum class FlightKind {
     DatagramIn,
@@ -74,6 +75,12 @@ internal enum class FlightKind {
 
     /** quiche took one more connection id of ours for the peer. */
     IdIssued,
+
+    /** A step of a stream's handler held its thread past its pool's stall bound. */
+    HandlerHeld,
+
+    /** A stream's handler moved between its connection's loop and its endpoint's workers. */
+    HandlerMoved,
 }
 
 /** Which close quiche was asked for: a transport close, or the application's (RFC 9000 §19.19). */

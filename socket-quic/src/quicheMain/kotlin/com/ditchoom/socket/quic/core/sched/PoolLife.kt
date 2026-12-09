@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.quic.core.observe.LoopCounts
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
 import kotlin.jvm.JvmInline
@@ -22,9 +23,13 @@ internal sealed interface HandlerThreads {
      */
     data object ByLoopCaller : HandlerThreads
 
-    /** No thread: the one loop that feeds the pool runs its lanes after each pass, and [wake] makes that loop pass. */
+    /**
+     * No thread: the one loop that feeds the pool runs its lanes after each pass, and [wake] makes that loop pass. Each
+     * step's time is added to [counts], the loop's.
+     */
     class OnLoop(
         val wake: Runnable,
+        val counts: LoopCounts = LoopCounts(),
     ) : HandlerThreads
 }
 
@@ -54,6 +59,16 @@ internal fun sinkOf(
     }
 
 private val NOWHERE: (HandlerObservation) -> Unit = { }
+
+/** Whose time the steps of a pool on [threads] are: its loop's, while [onLoop] says the loop still runs them, or nobody's. */
+internal fun tallyOf(
+    threads: HandlerThreads,
+    onLoop: () -> Boolean,
+): StepTally =
+    when (threads) {
+        is HandlerThreads.OnLoop -> StepTally.Loop(threads.counts, onLoop)
+        is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> StepTally.None
+    }
 
 /** How many connections run handlers on a pool. Made only from [None] by adding and removing, so it is never negative. */
 @JvmInline

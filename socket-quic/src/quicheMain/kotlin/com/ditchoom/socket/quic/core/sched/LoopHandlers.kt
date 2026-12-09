@@ -1,11 +1,19 @@
 package com.ditchoom.socket.quic.core.sched
 
+import com.ditchoom.socket.quic.core.observe.LoopCounts
+import com.ditchoom.socket.quic.core.observe.LoopLoad
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration
 
 /** Which threads run an endpoint's stream handlers. */
 internal enum class HandlerChoice {
-    /** The endpoint's own worker threads: a handler that blocks holds up its connection alone. The default. */
+    /**
+     * Each stream's handler starts on its connection's loop, and moves to the endpoint's workers while its steps are long or
+     * its loop is busy ([StreamSteer]). The default.
+     */
+    Auto,
+
+    /** The endpoint's own worker threads: a handler that blocks holds up its connection alone. */
     Workers,
 
     /** The thread of each connection's loop: no hop, and a handler that blocks holds up every connection of that loop. */
@@ -24,6 +32,14 @@ internal sealed class HandlerHome(
     class ConnectionLoop(
         pool: HandlerPool,
     ) : HandlerHome(pool)
+
+    /**
+     * Each stream's handler runs where its [StreamSeat] places it: on the connection's lane on its loop, or on its lane of
+     * [pool], the endpoint's workers. The connection's acceptor runs on its loop.
+     */
+    class Auto(
+        pool: HandlerPool,
+    ) : HandlerHome(pool)
 }
 
 /**
@@ -34,9 +50,14 @@ internal class LoopHandlers(
     wake: Runnable,
     name: String,
     stallBound: Duration,
+    /** The loop's counts: its handler steps' time is counted in its load, which [load] publishes. */
+    counts: LoopCounts = LoopCounts(),
 ) {
     val outbox = HandlerOutbox()
-    private val own = PoolSlot(HandlerThreads.OnLoop(wake), name, stallBound)
+    private val own = PoolSlot(HandlerThreads.OnLoop(wake, counts), name, stallBound)
+
+    /** Any thread: how busy the loop is, which places a stream's handler. */
+    val load: LoopLoad = counts.load
 
     /** Any thread: the pool this loop's thread runs, made under [contain] by the first caller; a stopped one once the loop stopped. */
     fun pool(contain: (Runnable) -> Caught): HandlerPool = own.pool(contain)

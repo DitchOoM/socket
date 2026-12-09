@@ -74,7 +74,7 @@ internal class ServerConfig(
     /** A handler step that holds a thread of the server's pool longer than this is reported, and only reported. */
     val handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** Which threads run the handlers of the server's connections. */
-    val handlers: HandlerChoice = HandlerChoice.Workers,
+    val handlers: HandlerChoice = HandlerChoice.Auto,
     /** Which sockets the listener holds beside itself: the platform's choice unless a test or a measurement names one. */
     val sockets: SocketChoice = SocketChoice.Platform,
     /** How many sockets beside the listener, and how long each lives. */

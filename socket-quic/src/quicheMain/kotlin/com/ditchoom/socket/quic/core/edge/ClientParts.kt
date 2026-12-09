@@ -204,6 +204,7 @@ internal class ClientParts(
             w.scope,
             HandlerSeat(
                 when (w.handlers) {
+                    HandlerChoice.Auto -> HandlerHome.Auto(w.running.handlers.pool(::poolContained))
                     HandlerChoice.Workers -> HandlerHome.Workers(w.running.handlers.pool(::poolContained))
                     HandlerChoice.ConnectionLoop -> HandlerHome.ConnectionLoop(loop.handlers.pool(::poolContained))
                 },

@@ -261,8 +261,8 @@ internal class ConnFlight(
                 FlightKind.CloseAsked -> emit.emit(ring.closeAskedAt(i, at))
                 FlightKind.PassEnded -> emit.emit(ring.passAt(i, at))
                 FlightKind.IdIssued -> emit.emit(ring.idIssuedAt(i, at))
-                FlightKind.TimerArm, FlightKind.OpSubmit, FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume,
-                FlightKind.OpComplete, FlightKind.OpEnd, FlightKind.ConnEnd, FlightKind.Wake,
+                FlightKind.TimerArm, FlightKind.OpSubmit, FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume, FlightKind.OpComplete,
+                FlightKind.OpEnd, FlightKind.ConnEnd, FlightKind.Wake, FlightKind.HandlerHeld, FlightKind.HandlerMoved,
                 -> Unit
             }
         }

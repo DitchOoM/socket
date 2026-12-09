@@ -14,16 +14,17 @@ internal class ServerHandlers(
     loop: Loop,
     stallBound: Duration,
 ) {
-    /** The pool's threads, if it has any, are started off the loop when the server's first connection is offered. */
+    /** The workers' pool, or the loop's for [HandlerChoice.ConnectionLoop]. Its threads, if it has any, are started off the loop when the server's first connection is offered. */
     val pool: HandlerPool =
         when (choice) {
-            HandlerChoice.Workers -> HandlerPool(threadsOf(driver), SERVER_HANDLER_THREAD, ::poolContained, stallBound)
+            HandlerChoice.Workers, HandlerChoice.Auto -> HandlerPool(threadsOf(driver), SERVER_HANDLER_THREAD, ::poolContained, stallBound)
             HandlerChoice.ConnectionLoop -> loop.handlers.pool(::poolContained)
         }
 
     val seats =
         HandlerSeats(
             when (choice) {
+                HandlerChoice.Auto -> HandlerHome.Auto(pool)
                 HandlerChoice.Workers -> HandlerHome.Workers(pool)
                 HandlerChoice.ConnectionLoop -> HandlerHome.ConnectionLoop(pool)
             },

@@ -29,6 +29,17 @@ internal sealed interface OpStage {
     class Ended(
         val why: OpEndWhy,
     ) : OpStage
+
+    /** A step of a stream's handler held its thread, on [on], for [nanos]. */
+    class Held(
+        val on: StreamSide,
+        val nanos: Long,
+    ) : OpStage
+
+    /** A stream's handler moved [to] its loop or its workers. */
+    class Moved(
+        val to: StreamSide,
+    ) : OpStage
 }
 
 /** What a trail says of this stage. */
@@ -44,6 +55,8 @@ internal fun OpStage.said(): String =
         is OpStage.Resumed -> "RESUMED(on ${on.label})"
         is OpStage.Completed -> "COMPLETED(${outcome.label}, $value)"
         is OpStage.Ended -> "ENDED(${why.label})"
+        is OpStage.Held -> "HELD(${on.name} for ${nanos / NANOS_PER_MILLI} ms)"
+        is OpStage.Moved -> "MOVED(to ${to.name})"
     }
 
 /** What a trail that stops at this stage never saw; an operation that completed or ended saw everything. */
@@ -53,7 +66,7 @@ private fun OpStage.next(): String =
         is OpStage.Parked -> "never WOKEN"
         is OpStage.Woken -> "never RESUMED"
         is OpStage.Resumed -> "never COMPLETED"
-        is OpStage.Completed, is OpStage.Ended -> "finished"
+        is OpStage.Completed, is OpStage.Ended, is OpStage.Held, is OpStage.Moved -> "finished"
     }
 
 /** One record of an [OpTrail]: [stage] of the operation [mark], on [stream] for an operation of a stream, at [nanos]. */
@@ -83,6 +96,8 @@ internal fun pendingTrails(
         if (trail.any { it.stage is OpStage.Completed || it.stage is OpStage.Ended }) continue
         val first = trail.first()
         val kind = first.mark.kind
+        // A handler's records say where its steps ran; it waits on nothing.
+        if (kind == OpKind.Handler) continue
         val stream = trail.maxOf { it.stream }
         val target =
             when (kind.target) {

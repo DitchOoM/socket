@@ -47,7 +47,7 @@ internal class HandlerPool(
     val turnSteps: Int = turnStepsOf(threads)
 
     /** What the pool saw, and how its steps are run: timed, contained and reported. */
-    val reports = PoolReports(stallBound, clock, contain, sinkOf(threads, name))
+    val reports = PoolReports(stallBound, clock, contain, sinkOf(threads, name), tallyOf(threads) { !runsOffPool() })
     private val stepWatch = LoopStepWatch(stallBound, watchSteps) { lookAtSteps() }
     private val life = PoolLifeCell()
     private val started = AtomicReference<PoolThreads>(PoolThreads.NotStarted)

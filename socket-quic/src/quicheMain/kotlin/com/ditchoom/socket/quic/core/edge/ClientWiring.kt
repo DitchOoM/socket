@@ -79,5 +79,5 @@ internal class ClientWiring(
     /** What the connection sees of its network, frozen as it ends. */
     val sight: NetworkSight = NetworkSight.Unobserved,
     /** Which threads run the connection's stream handlers and receivers. */
-    val handlers: HandlerChoice = HandlerChoice.Workers,
+    val handlers: HandlerChoice = HandlerChoice.Auto,
 )

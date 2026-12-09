@@ -54,7 +54,7 @@ internal suspend fun coreConnect(
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     access: AccessGuard = accessGuardOfThisPlatform,
     radios: RadioSource = radioSourceOfThisRuntime,
-    handlers: HandlerChoice = HandlerChoice.Workers,
+    handlers: HandlerChoice = HandlerChoice.Auto,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = radios).orRefuse()
