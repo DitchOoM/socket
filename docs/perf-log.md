@@ -40,6 +40,47 @@ Rejected: building a non-ASCII string's octets as a string to Huffman-code them:
 Rig: in-process, 3 rounds of one fork each, the old build twice a round as its own control (its two spread by up to 12%), medians of 4
 iterations; base 1816d5e7c. Not measured: x86, Android, native.
 
+## 2026-12-08: what QUIC re-sends on a probe timeout (PTO)
+
+On a PTO quiche re-sent its one or two oldest unacknowledged packets, so two lost session tickets could keep a response out of every
+probe. Stream data now goes first, longest-waiting first, in two probes; a path with no RTT sample takes its first PTO from the
+handshake's own time.
+
+Simulated, 15 ms each way, losses in bursts of up to 3, BBRv2, 32,000 downloads of 1 KB, each on a new connection (50 streams: 50,000
+downloads, 50 streams to a connection). Retransmitted bytes include the second copies.
+
+| Loss | Failed | p50 / p95 / p99, ms | Packets | Retransmitted |
+|---|---|---|---|---|
+| 5% | 0 -> 0 | 60/1060/3058 -> same | 385k -> 381k | 5.5 -> 4.7 MB |
+| 10% | 1 -> 1 | 60/1371/3161 -> 60/1329/3147 | 421k -> 413k | 11.9 -> 10.0 MB |
+| 30% | 135 -> 122 | 469/7054/15046 -> 404/6649/15050 | 608k -> 576k | 50.7 -> 43.7 MB |
+| 10%, 50 streams | 0 -> 0 | 49/288/542 -> **49/169/369** | 143k -> 152k | 11.3 -> 13.2 MB |
+| 30%, 50 streams | **2503 -> 1139** | 86/2297/7152 -> 99/1454/4294 | 233k -> 254k | 44.9 -> 48.7 MB |
+
+The failures left on short downloads are the handshake: a client whose first packets are all lost. 135 -> 122 is within noise.
+
+**A full queue**, 140 paired seeds, mean change and its 95% range. A bystander sends a steady stream through the same queue:
+
+| Flows | Bystander's loss | Goodput | Queue drops | Retransmitted |
+|---|---|---|---|---|
+| 30, 1 KB, 2 Mbit/s | 4.68% -> 4.63% (-0.9% +-1.5) | +4.0% +-2.3 | 14.1% -> 14.6% | +1.3% +-1.6 |
+| 12, 1 KB, 2 Mbit/s | 1.42% -> 1.44% (+1.0% +-4.6) | +0.2% +-2.6 | 4.0% -> 4.2% | **+8.7% +-4.3** |
+| 30, 20 KB, 5 Mbit/s | 5.84% -> 5.88% (+0.8% +-1.3) | about the same | 34.1% -> 34.3% | +1.0% +-0.9 |
+
+The extra drops are our own second copies. Completed 1 KB downloads: 1185 -> 1163 and 1256 -> 1240, the first just past noise.
+
+**No loss**, all noise, 3 rounds (bulk 9), with the old library against itself as control: round trip p50 55.8 -> 55.3 us, 1000 streams
+86.5k -> 85.6k/s, bulk 1,644 -> 1,652 MiB/s. Allocation the same.
+
+Rejected:
+
+- Two probes from a client's first handshake PTO too: 30% loss failures 135 -> 68-90, but bystander loss 4.5% -> 5.3% in a full queue.
+- Two copies of a session ticket: no gain, slightly more drops.
+- One probe on the first PTO: bystander loss falls to 4.3%, but p50 at 30% loss rises to 495 ms, and a lost tail waits for a second PTO.
+- Holding a client's handshake PTO to one Handshake packet when 1-RTT data goes beside it: 162 failures at 30%, against 135.
+
+Simulator: real quiche connections on a virtual clock; not a real network.
+
 ## 2026-12-08: a TLS reconnect on native Linux, Node.js and Apple resumes its session
 
 By the test server's own word, Linux and Node.js never resumed, and parsed the system's roots on every connect. Connections that trust

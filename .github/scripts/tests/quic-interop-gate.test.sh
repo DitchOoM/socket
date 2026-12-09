@@ -1369,6 +1369,9 @@ expect "the bytes an acknowledged packet carried are not counted" "$(unacked 'pr
   "[{'stream_id': 0, 'final_size': 100, 'sent_whole': True, 'unacked_bytes': 40, 'unacked_ranges': [[60, 100]], 'min_sends_of_unacked': 2, 'reset_by_us': True}]"
 expect "a fully acknowledged stream is not listed" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, True)]}, {7}, set()))')" "[]"
 expect "a stream whose FIN was never sent is not listed" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 100, False)]}, set(), set()))')" "[]"
+left='s = {"final_size": 100, "unacked_ranges": [[60, 100]]}; print(ev.ptos_that_left_out(s, [(7, 0, 100, True), (9, 0, 60, False)], {7: 1, 9: 3}, 4))'
+expect "PTOs after the last copy of an unacknowledged byte" "$(unacked "$left")" "3"
+signature_cell "a stream the probes left out is named" "$resent" xquic handshakeloss 's = c["our_unacked_streams"][0]; s["min_sends_of_unacked"] = 1; s["ptos_that_left_it_out"] = 3' "3 PTOs re-sent nothing of stream 0)"
 expect "a gap in what we sent is not sent whole" "$(unacked 'print(ev.unacked_streams({0: [(7, 0, 50, False), (8, 80, 100, True)]}, set(), set())[0]["sent_whole"])')" "False"
 cat >"$tmp/quiche-client.log" <<'LOG'
 [2026-12-08T21:39:44.0Z INFO  quiche_apps::client] connecting to 193.167.100.100:443 from 0.0.0.0:44462 with scid aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

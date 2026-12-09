@@ -1443,6 +1443,19 @@ def failed_attempts(test_evidence, retry_result):
     return attempts
 
 
+LEFT_OUT_PTOS = 3
+
+
+def left_out(test_evidence):
+    """Names a stream of ours that no probe re-sent through LEFT_OUT_PTOS PTOs, or "" when there is none (run 48196453543:
+    old session tickets filled every probe)."""
+    for c in test_evidence.get("connections", []):
+        for s in c.get("our_unacked_streams", []):
+            if s.get("ptos_that_left_it_out", 0) >= LEFT_OUT_PTOS and not s["reset_by_us"]:
+                return f" ({c['qlog']}: {s['ptos_that_left_it_out']} PTOs re-sent nothing of stream {s['stream_id']})"
+    return ""
+
+
 def judge_failure(kind, reason, attempts, role):
     """(verdict, accepted, note) for a failed cell expected to fail (known-failure) or allowed to (flaky). Every
     failed attempt must show the signature: one that does not is a regression, however the others look."""
@@ -1456,7 +1469,7 @@ def judge_failure(kind, reason, attempts, role):
         result = reason.signature.match(evidence, role)
         if not isinstance(result, Matched):
             which = f" in {label}" if len(attempts) > 1 else ""
-            return "REGRESSION", False, f"failed{which}, but not as {reason.signature.kind}: {reason.why}"
+            return "REGRESSION", False, f"failed{which}, but not as {reason.signature.kind}: {reason.why}{left_out(evidence)}"
         shown.append(result.shown)
     if len(attempts) == 1:
         return f"{kind} (signature)", True, shown[0]

@@ -188,6 +188,17 @@ def unacked_streams(sent, acked_pns, reset):
     return out
 
 
+def ptos_that_left_out(stream, frames, expiries_before, expiries):
+    """How many of our [expiries] PTOs expired after the last packet that carried any byte of [stream] (an entry of
+    unacked_streams, its [frames]) still unacknowledged: their probes all left the stream out. [expiries_before] counts
+    the expiries before each packet number."""
+    carried = [
+        expiries_before[pn] for pn, start, end, fin in frames
+        if (fin and stream["final_size"] == 0) or any(start < hi and lo < end for lo, hi in stream["unacked_ranges"])
+    ]
+    return expiries - max(carried, default=expiries)
+
+
 def min_sends(frames, gaps):
     """The fewest packets of [frames] (pn, start, end, fin) that carry any one byte inside [gaps]."""
     cuts = sorted({b for lo, hi in gaps for b in (lo, hi)} | {b for _, s, e, _ in frames for b in (s, e)})
@@ -242,6 +253,7 @@ def connection_facts(path, side):
     retire_prior_to_sent = 0
     sent_streams, sent_resets = {}, set()
     acked_application = set()
+    pto_count, expiries, expiries_before = 0, 0, {}  # quiche's count, the times it rose, and those before each packet
     for record in qlog_records(path):
         name = record.get("name", "")
         data = record.get("data") or {}
@@ -255,6 +267,9 @@ def connection_facts(path, side):
                 facts["bytes_in_flight_before_close"] = int(data["bytes_in_flight"])
         if name.endswith("packet_sent") and any(f.get("frame_type") == "connection_close" for f in data.get("frames") or []):
             closing = True  # what we still had in flight is judged before our CONNECTION_CLOSE, not with it
+        if name.endswith("recovery_metrics_updated") and "pto_count" in data:
+            expiries += not closing and int(data["pto_count"]) > pto_count
+            pto_count = int(data["pto_count"])
         if name.endswith("recovery_metrics_updated") and int(data.get("pto_count", 0)) > 0:
             facts["pto_expiries_after_last_tx"] += 1
         if name.endswith("connection_closed") and data.get("reason"):
@@ -330,6 +345,7 @@ def connection_facts(path, side):
                 if frame.get("frame_type") == "stream":
                     stream_id = int(frame.get("stream_id", 0))
                     if header.get("packet_type") in APPLICATION_SPACES and "packet_number" in header:
+                        expiries_before[int(header["packet_number"])] = expiries
                         start = int(frame.get("offset", 0))
                         length = int(frame.get("length", (frame.get("raw") or {}).get("payload_length", 0)))
                         sent_streams.setdefault(stream_id, []).append((int(header["packet_number"]), start, start + length, bool(frame.get("fin"))))
@@ -374,6 +390,8 @@ def connection_facts(path, side):
                         facts["peer_bidi_streams_opened"] = max(facts["peer_bidi_streams_opened"], stream_id // 4 + 1)
     facts["fin_sent_streams"] = len(fin_sent)
     facts["our_unacked_streams"] = unacked_streams(sent_streams, acked_application, sent_resets)
+    for stream in facts["our_unacked_streams"]:
+        stream["ptos_that_left_it_out"] = ptos_that_left_out(stream, sent_streams[stream["stream_id"]], expiries_before, expiries)
     # Initial packets we acknowledged that the qlog never shows arriving: a server's qlog opens after the datagram
     # that created the connection was processed, so that datagram's packet appears only in our acknowledgements.
     facts["rx_initial_unlogged"] = len(initial_acked - initial_rx)
