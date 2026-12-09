@@ -1,5 +1,9 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.tuning.CongestionControl
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
@@ -137,11 +141,123 @@ abstract class PtoProbeTestSuite {
             }
             repeat(streams.size) {
                 val probes = pair.clientPto()
-                assertTrue(probes.count { p -> "Handshake" in p.packetTypes } in 1..2, "PTO $it sent ${probes.map { p -> p.packetTypes }}")
+                // Two datagrams a PTO (RFC 9002 §6.2.4), and a confirmed server reads only the second.
+                assertEquals(listOf(listOf("Handshake"), listOf("1-RTT")), probes.map { p -> p.packetTypes }, "PTO $it")
                 pair.deliver(probes, pair.server)
             }
             assertEquals(streams.map { 7 to true }, streams.map { pair.readAll(pair.server, it) })
         }
+
+    @Test
+    fun eitherProbeAloneCarriesAClientsUnansweredInitial() {
+        for (arrives in 0..1) {
+            eachRecovery { pair ->
+                assertTrue(pair.sends(pair.client).isNotEmpty(), "the ClientHello is lost")
+                val probes = pair.clientPto()
+                assertEquals(List(2) { listOf("Initial") }, probes.map { it.packetTypes })
+                assertTrue(probes.all { it.bytes.size >= INITIAL_DATAGRAM }, "sizes ${probes.map { it.bytes.size }} (RFC 9000 §14.1)")
+                pair.deliver(listOf(probes[arrives]), pair.server)
+                pair.deliver(pair.sends(pair.server), pair.client)
+                assertTrue(pair.established(pair.client), "probe $arrives alone brought the server's answer")
+            }
+        }
+    }
+
+    @Test
+    fun theTwoProbesCarryAClientHelloOfTwoDatagrams() =
+        eachRecovery(migrationSimOptions().copy(applicationProtocols = longAlpns)) { pair ->
+            assertEquals(2, pair.sends(pair.client).size, "the ClientHello takes two datagrams, both lost")
+            pair.deliver(pair.clientPto(), pair.server)
+            pair.deliver(pair.sends(pair.server), pair.client)
+            assertTrue(pair.established(pair.client), "one PTO brought the server's answer")
+        }
+
+    @Test
+    fun eitherProbeAloneCarriesAClientsUnansweredFinished() {
+        for (arrives in 0..1) {
+            eachRecovery { pair ->
+                pair.handshakeUpToTheClientsFinished()
+                assertTrue(pair.sends(pair.client).isNotEmpty(), "the Finished is lost")
+                val probes = pair.clientPto()
+                assertEquals(List(2) { listOf("Handshake") }, probes.map { it.packetTypes })
+                pair.deliver(listOf(probes[arrives]), pair.server)
+                assertTrue(pair.established(pair.server), "probe $arrives alone completed the server's handshake")
+            }
+        }
+    }
+
+    /** Racing candidates that never answer send this much each and no more: two probes a PTO, the PTOs further apart each time. */
+    @Test
+    fun anUnansweredConnectSendsTwoProbesAPtoAndBacksOff() =
+        eachRecovery { pair ->
+            assertEquals(1, pair.sends(pair.client).size, "the first flight is one datagram")
+            val waits =
+                List(BACKOFFS) {
+                    val wait = checkNotNull(pair.nextTimer(pair.client))
+                    assertEquals(2, pair.clientPto().size, "PTO $it")
+                    wait
+                }
+            waits.zipWithNext { wait, next -> assertEquals(wait * 2, next, "waits $waits") }
+        }
+
+    /** A race's loser is closed while its handshake is unanswered: the probes it owes leave with nothing. */
+    @Test
+    fun aCandidateGivenUpSendsNoProbes() =
+        eachRecovery { pair ->
+            pair.sends(pair.client)
+            pair.elapse(checkNotNull(pair.nextTimer(pair.client)), firing = listOf(pair.client))
+            pair.closeWith(pair.client, QuicError.NoError)
+            assertTrue(pair.sends(pair.client).size <= 1, "at most the close itself")
+        }
+
+    @Test
+    fun aClientWithNothingToReSendProbesOnce() =
+        eachRecovery { pair ->
+            pair.deliver(pair.sends(pair.client), pair.server)
+            // Its ServerHello and acknowledgement arrive, the rest of its flight does not.
+            pair.deliver(pair.sends(pair.server).take(1), pair.client)
+            assertTrue(!pair.established(pair.client), "the first datagram is not the whole flight")
+            pair.sends(pair.client)
+            assertEquals(1, pair.clientPto().size)
+        }
+
+    @Test
+    fun aServersFirstHandshakePtoIsOneFlight() =
+        eachRecovery { pair ->
+            pair.deliver(pair.sends(pair.client), pair.server)
+            val flight = pair.sends(pair.server)
+            assertEquals(flight.map { it.packetTypes }, pair.serverPto().map { it.packetTypes })
+        }
+
+    @Test
+    fun aRetriedClientProbesTwice() =
+        eachRecovery { pair ->
+            val hello = pair.sends(pair.client).single()
+            val probes = pair.clientPto()
+            (listOf(hello) + probes).forEach { pair.deliver(listOf(pair.retryOf(it)), pair.client) }
+            val retried = pair.sends(pair.client)
+            assertEquals(listOf(listOf("Initial")), retried.map { it.packetTypes }, "one Retry is answered, the others are not")
+            assertEquals(List(2) { listOf("Initial") }, pair.clientPto().map { it.packetTypes })
+        }
+
+    @Test
+    fun anInitialProbeReSendsNoEarlyData() {
+        val enableEarlyData: (QuicheConfig) -> Unit = { simEnv().api.configEnableEarlyData(it) }
+        val server = migrationSimOptions().copy(enableEarlyData = true)
+        var session = ByteArray(0)
+        eachRecovery(serverOptions = server, configureClient = enableEarlyData) { pair ->
+            pair.connected()
+            session = pair.onClock(pair.client) { pair.session() }
+        }
+        eachRecovery(serverOptions = server, configureClient = enableEarlyData) { pair ->
+            pair.resume(session)
+            val first = pair.sends(pair.client)
+            assertEquals(7, pair.streamSend(pair.client, REQUEST, "request", fin = true))
+            val early = first + pair.sends(pair.client)
+            assertTrue(early.any { "0-RTT" in it.packetTypes }, "sent ${early.map { it.packetTypes }}")
+            repeat(2) { assertEquals(List(2) { listOf("Initial") }, pair.clientPto().map { it.packetTypes }) }
+        }
+    }
 
     @Test
     fun anUnvalidatedServersProbesStayWithinThreeTimesWhatItReceived() =
@@ -179,6 +295,73 @@ abstract class PtoProbeTestSuite {
         exchange(DEFAULT_PATH_LATENCY) { true }
     }
 
+    /** Enough protocol names that the ClientHello takes two datagrams. */
+    private val longAlpns = List(LONG_ALPNS) { ApplicationProtocol("$it".padEnd(LONG_ALPN, 'p')) }
+
+    private fun QuichePairByHand.session(): ByteArray {
+        val api = simEnv().api
+        val length = api.connSession(client, 0L, 0)
+        assertTrue(length > 0, "the client holds a ticket")
+        return native(length) { buffer ->
+            api.connSession(client, buffer.address, length)
+            buffer.position(0)
+            buffer.readByteArray(length)
+        }
+    }
+
+    private fun QuichePairByHand.resume(session: ByteArray) =
+        native(session.size) { buffer ->
+            buffer.writeBytes(session)
+            assertEquals(0, onClock(client) { simEnv().api.connSetSession(client, buffer.address, session.size) })
+        }
+
+    /** The Retry a server answers [initial] with. */
+    private fun QuichePairByHand.retryOf(initial: QuichePairByHand.Datagram): QuichePairByHand.Datagram {
+        val bytes = initial.bytes
+        val dcidLength = bytes[DCID_LENGTH_AT].toInt()
+        val scidLengthAt = DCID_LENGTH_AT + 1 + dcidLength
+        val scidLength = bytes[scidLengthAt].toInt()
+        return native(bytes.size) { packet ->
+            packet.writeBytes(bytes)
+            native(INITIAL_DATAGRAM) { out ->
+                val dcid = packet.address + DCID_LENGTH_AT + 1
+                val scid = packet.address + scidLengthAt + 1
+                // The server's new id and the token may be any bytes: both are the Initial's own.
+                val length =
+                    simEnv().api.retry(
+                        scid,
+                        scidLength,
+                        dcid,
+                        dcidLength,
+                        newScidAddr = scid,
+                        newScidLen = scidLength,
+                        tokenAddr = dcid,
+                        tokenLen = dcidLength,
+                        version = QUIC_V1,
+                        outAddr = out.address,
+                        outLen = INITIAL_DATAGRAM,
+                    )
+                assertTrue(length > 0, "quiche_retry answered $length")
+                out.position(0)
+                QuichePairByHand.Datagram(out.readByteArray(length), initial.clientEndpoint)
+            }
+        }
+    }
+
+    private val PlatformBuffer.address get() = nativeMemoryAccess!!.nativeAddress.toLong()
+
+    private inline fun <T> native(
+        size: Int,
+        use: (PlatformBuffer) -> T,
+    ): T {
+        val buffer = BufferFactory.network().allocate(size)
+        return try {
+            use(buffer)
+        } finally {
+            buffer.freeNativeMemory()
+        }
+    }
+
     private fun QuichePairByHand.serverPto() = pto(server)
 
     private fun QuichePairByHand.clientPto() = pto(client)
@@ -206,11 +389,19 @@ abstract class PtoProbeTestSuite {
 
     private fun eachRecovery(
         options: QuicOptions = migrationSimOptions(),
+        serverOptions: QuicOptions = options,
+        configureClient: (QuicheConfig) -> Unit = {},
         run: suspend (QuichePairByHand) -> Unit,
     ) {
         for (congestion in listOf(CongestionControl.Bbr2, CongestionControl.Cubic())) {
             recordedTest {
-                val pair = QuichePairByHand.open(simEnv(), options.copy(congestionControl = congestion))
+                val pair =
+                    QuichePairByHand.open(
+                        simEnv(),
+                        options.copy(congestionControl = congestion),
+                        configureClient,
+                        serverOptions.copy(congestionControl = congestion),
+                    )
                 try {
                     run(pair)
                 } finally {
@@ -227,5 +418,13 @@ abstract class PtoProbeTestSuite {
         const val UNI_STREAMS = 3
         const val SESSION_TURNS = 4
         const val DATAGRAM = 100
+        const val INITIAL_DATAGRAM = 1200
+        const val QUIC_V1 = 1
+        const val BACKOFFS = 4
+        const val LONG_ALPNS = 8
+        const val LONG_ALPN = 200
+
+        /** After the first byte and the version (RFC 9000 §17.2). */
+        const val DCID_LENGTH_AT = 5
     }
 }

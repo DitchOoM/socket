@@ -31,6 +31,9 @@ abstract class CaptureReplayTestSuite {
      *
      * RFC 9002 §6.2.4 has a probe carry the data in flight in the other packet number spaces as well,
      * and §6.2.1 restarts the timeout backoff when the Handshake keys are discarded.
+     *
+     * The captured client sent one probe on its first PTO; ours sends two, so the replay leaves the
+     * capture there ([OUR_FIRST_PTO]) and the request now arrives at about 1.05 s, not 4.16 s.
      */
     @Test
     fun aRequestStrandedBehindALostFinishedArrivesWithTheProbeThatGetsThrough() =
@@ -38,8 +41,7 @@ abstract class CaptureReplayTestSuite {
             wrapTestBody {
                 val schedule = interopS2nQuicHandshakeCorruptionStrandedRequest
                 val report = replayCapture(simEnv(), schedule, Beyond.HealthyPath(oneWay = 15.milliseconds, runFor = 10.seconds))
-                // The scenario is everything up to the probe of the Finished that gets through.
-                assertTrue(report.followedCaptureUntil(FINISHED_PROBE_SENT - 100.milliseconds), report.describe())
+                assertTrue(report.followedCaptureUntil(OUR_FIRST_PTO), report.describe())
                 assertIs<Moment.At>(report.established, report.describe())
                 assertTrue(
                     report.peerReadToTheEndBy(stream = 0, at = FINISHED_PROBE_ARRIVED + 50.milliseconds),
@@ -50,70 +52,38 @@ abstract class CaptureReplayTestSuite {
         }
 
     /**
-     * A handshake that quic-go abandons after its five seconds fails for that reason, with our client
-     * probing as RFC 9002 has it.
+     * The capture of a handshake quic-go abandoned after its five seconds, which our client now leaves at its first PTO.
      *
      * The capture: the network lost the client's first Initial and every answer to its second but one,
      * then both probes of its next timeout. Its third timeout's probes got through, 6 s after quic-go
      * first heard from it, to a server that had dropped the connection, and the client idled out.
      *
+     * The captured client sent one probe on its first PTO; ours sends two (RFC 9002 §6.2.4), so the capture holds
+     * nothing beyond that to replay. The backoff it showed is `PtoProbeTestSuite.anUnansweredConnectSendsTwoProbesAPtoAndBacksOff`.
+     *
      * The one answer that arrived was quic-go's retransmitted ServerHello, which carried no
      * acknowledgement. quiche bundles one, so the modelled peer cannot stand in for it and the replay
-     * loses that datagram instead: nothing the client sends before quic-go's deadline differs for it.
+     * loses that datagram instead: nothing the client sends before its first PTO differs for it.
      */
     @Test
-    fun aHandshakeAbandonedAfterFiveSecondsFailsForThatAndNotForOurProbes() =
+    fun aHandshakeQuicGoAbandonedIsFollowedToOurFirstPto() =
         recordedTest {
             wrapTestBody {
                 val capture = interopQuicGoHandshakeLossPeerGaveUp.withPeerDatagramLost(RETRANSMITTED_SERVER_HELLO)
-
                 val whole = replayCapture(simEnv(), capture)
-                assertTrue(whole.followedCaptureUntil(PROBE_AFTER_THE_DEADLINE + 8.seconds), whole.describe())
-                // RFC 9002 §6.2.1: each timeout is twice the last while nothing is acknowledged.
-                val probes =
-                    whole.sent
-                        .map { it.at }
-                        .distinct()
-                        .take(5)
-                val waits = probes.zipWithNext { earlier, later -> later - earlier }
-                assertEquals(4, waits.size, whole.describe())
-                waits.zipWithNext { shorter, longer ->
-                    assertTrue(
-                        (longer - shorter * 2).absoluteValue <= 10.milliseconds,
-                        "a wait of $shorter is followed by one of $longer\n${whole.describe()}",
-                    )
-                }
-
-                val untilThatProbe = capture.cutAt(PROBE_AFTER_THE_DEADLINE - 100.milliseconds)
-                val healed =
-                    Beyond.HealthyPath(
-                        oneWay = 15.milliseconds,
-                        runFor = 40.seconds,
-                        peer = PeerPatience.HandshakeWithin(5.seconds),
-                    )
-                val abandoned = replayCapture(simEnv(), untilThatProbe, healed)
-                assertEquals(Course.FollowedCapture, abandoned.course, abandoned.describe())
-                assertEquals(Moment.Never, abandoned.established, abandoned.describe())
-                // RFC 9000 §10.1: with nothing received, the connection ends silently at its idle timeout.
-                assertEquals(ConnectionEnd.IdleTimeout(capture.ourTransport.idleTimeout), abandoned.end, abandoned.describe())
-
-                val kept = replayCapture(simEnv(), untilThatProbe, healed.copy(peer = PeerPatience.Unbounded))
-                assertEquals(Course.FollowedCapture, kept.course, kept.describe())
-                val established = assertIs<Moment.At>(kept.established, "a peer that keeps the handshake completes it\n${kept.describe()}")
-                assertTrue(established.at <= PROBE_AFTER_THE_DEADLINE + 100.milliseconds, kept.describe())
+                assertTrue(whole.followedCaptureUntil(OUR_FIRST_PTO), whole.describe())
+                assertEquals(2, whole.sent.count { it.at == OUR_FIRST_PTO }, "two probes on the first PTO\n${whole.describe()}")
             }
         }
 
     private companion object {
+        /** Where a capture of a client that sent one probe on its first PTO and our client part: ours sends two. */
+        val OUR_FIRST_PTO = 999.milliseconds
+
         /** In [interopS2nQuicHandshakeCorruptionStrandedRequest]: the client's probe of its Finished, which the network delivered. */
-        val FINISHED_PROBE_SENT = 4_144_384.microseconds
         val FINISHED_PROBE_ARRIVED = 4_159_743.microseconds
 
-        /**
-         * In [interopQuicGoHandshakeLossPeerGaveUp]: the peer's second datagram, and the client's first
-         * probe that quic-go no longer answered.
-         */
+        /** In [interopQuicGoHandshakeLossPeerGaveUp]: the peer's second datagram. */
         const val RETRANSMITTED_SERVER_HELLO = 1
-        val PROBE_AFTER_THE_DEADLINE = 7_000_746.microseconds
     }
 }
