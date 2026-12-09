@@ -20,6 +20,8 @@ import com.ditchoom.socket.quic.*
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.transport.NetworkId.Link
 import com.ditchoom.socket.sansio.transport
+import com.ditchoom.socket.transport.TcpTransport
+import com.ditchoom.socket.transport.FallbackTransport
 
 val x: com.ditchoom.socket.testkit.trace.TraceSink = TODO()
 val notOurs = com.ditchoom.socket.NetworkMonitorOfMine
@@ -46,6 +48,8 @@ expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitor
 expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic:5.0.0"'
 expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
 expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"
+expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.socket.ClientSocket.connect (connectTls for TLS)"
+expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"
 expect "a name with no replacement is reported" "$out" "A.kt:8: by hand: com.ditchoom.socket.quic.QuicheApi: no longer public"
 expect "a wildcard import is reported" "$out" "A.kt:7: by hand: com.ditchoom.socket.quic.*:"
 cmp -s "$tmp/app/build/A.kt" "$tmp/before/A.kt" && echo "ok: build/ is left alone" || { echo "FAIL: build/ was rewritten"; fails=$((fails + 1)); }
