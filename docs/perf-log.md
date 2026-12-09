@@ -13,6 +13,18 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: a transport's pump runs one coroutine at a time on the shared pool (Android h2 over TLS -18% CPU)
+
+`ClientSocket.transport`'s pump (lane, reader, writer) was three coroutines on `Dispatchers.Default`: each hand-off woke
+another pool thread. `SocketTransport` now runs it on `limitedParallelism(1)` of the pool when it was started on
+`Default` or `IO`, as `:http`'s `pumpOf()` pins its h1 pumps; a dispatcher of the caller's own (a test's, a pinned thread)
+is left alone.
+
+    Perf: realme RMX3933, h2 over TLS 16.90 -> 13.91 ms CPU/MiB (-18%), 66 -> 67 MiB/s; voluntary context switches/MiB
+          222 -> 25; active threads 9 -> 5; clear (A/A 16.87). h1 over TLS (already pinned by :http) 9.40 -> 9.48, A/A
+          9.46: within noise. Mac JVM h2 14.09 -> 1.661 ms/MiB, 385 -> 577 MiB/s (A/A 12.7); h1 1.339 -> 1.292, within noise.
+    Rig: realme 5 interleaved rounds + A/A, Mac Studio JDK 25 5 rounds + A/A; base = step 1, new = this commit
+
 ## 2026-12-09: TLS reads lend a pooled plaintext chunk, and the pump reads through the scoped read (Android h2 over TLS -32% CPU)
 
 `TlsRecords.unwrap` allocated a fresh 16 KiB plaintext buffer per read (2.8 MB a MiB on Android, a fifth of its TLS CPU,

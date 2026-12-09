@@ -21,6 +21,7 @@ import com.ditchoom.socket.sansio.LinkReads
 import com.ditchoom.socket.sansio.LinkWrites
 import com.ditchoom.socket.sansio.MonotonicClock
 import com.ditchoom.socket.sansio.PumpLink
+import com.ditchoom.socket.sansio.onOnePumpThread
 import com.ditchoom.socket.sansio.pumpSession
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
@@ -67,7 +68,7 @@ private class SocketTransport(
             socket.close()
             return dialEnd(e)
         }
-        return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
+        return onOnePumpThread { pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
     }
 
     override suspend fun idle(
