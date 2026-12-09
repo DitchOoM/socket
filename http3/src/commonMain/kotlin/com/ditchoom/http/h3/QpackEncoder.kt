@@ -32,15 +32,18 @@ import com.ditchoom.http.InternalHttpApi
  * it with a `Duplicate` (a cheap encoder-stream index, no value resend) and references the fresh copy, so
  * the old copy stays evictable instead of being pinned by the reference.
  *
- * **Eviction (RFC 9204 §2.1.3).** Inserting into a full table evicts its oldest entries. To stay
- * correct the encoder must never evict an entry an outstanding (un-acknowledged) field section still
- * references — otherwise the peer's decoder, which evicts in lockstep, would fail to resolve that
- * reference. We therefore reference-count: [entryRefCount] tracks, per absolute index, how many
- * emitted-but-unacked sections reference it (plus the section currently being built), and an insert
- * may only evict entries with a zero count ([QpackDynamicTable.insertIfEvictable]). A Section
- * Acknowledgment releases its section's references; a Stream Cancellation releases the stream's. This
- * keeps the table churning as headers evolve (unlike a never-evict table that freezes once full) while
- * preserving the non-blocking invariant.
+ * **Eviction (RFC 9204 §2.1.1).** Inserting into a full table evicts its oldest entries, and an entry is
+ * evictable only once its insertion is acknowledged (it is below the Known Received Count) and no
+ * unacknowledged section references it: the peer's decoder, which evicts in lockstep, could not otherwise
+ * resolve a reference, or would be sent a reference to an entry it has yet to be told of. When an insertion
+ * (a Duplicate included) or a lower capacity would evict an entry that is not evictable, none is made: the
+ * field goes as a literal (or by a reference the table has), and a later one inserts once the peer has
+ * acknowledged. Nothing stays stuck: acknowledgments come with the Insert Count Increments and Section
+ * Acknowledgments the decoder sends, and a peer that sends none is one whose table we may not evict from.
+ * [entryRefCount] counts, per absolute index, the emitted-but-unacked sections that reference it (plus the
+ * section being built); a Section Acknowledgment releases its section's references and a Stream
+ * Cancellation the stream's. Draining (§2.1.1.1) is a preference, not a rule: it keeps room in the table, and
+ * nothing here depends on it.
  *
  * [peerMaxCapacity] is the peer's `SETTINGS_QPACK_MAX_TABLE_CAPACITY`; [peerMaxBlockedStreams] is its
  * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking).
@@ -102,10 +105,13 @@ public class QpackEncoder(
     /**
      * Raise the dynamic table capacity to [capacity] (≤ [peerMaxCapacity]) and tell the peer's decoder
      * via a Set Dynamic Table Capacity instruction (RFC 9204 §4.3.1). Call once after the peer's
-     * SETTINGS are known; a capacity of 0 leaves the encoder static-only.
+     * SETTINGS are known; a capacity of 0 leaves the encoder static-only. A capacity that would evict an entry that is not
+     * evictable (RFC 9204 §2.1.1, §4.3.1) is not set: the table keeps the capacity it has.
      */
     public fun setCapacity(capacity: Long) {
-        if (capacity == 0L || !table.setCapacity(capacity)) return
+        if (capacity == 0L || capacity > table.maxCapacity) return
+        if (capacity < table.capacity && !table.canShrinkTo(capacity) { isEvictable(it.absoluteIndex, emptyList()) }) return
+        if (!table.setCapacity(capacity)) return
         unsent.addLast(QpackEncoderInstruction.SetCapacity(capacity))
     }
 
@@ -248,12 +254,17 @@ public class QpackEncoder(
         return thisStreamAlreadyBlocking || blocked < peerMaxBlockedStreams
     }
 
-    // Neither the sections out nor the one being built reference it. Asked of empty collections (the usual), it boxes nothing.
-    private fun isUnreferenced(
+    /**
+     * Whether the entry at [absoluteIndex] may be evicted (RFC 9204 §2.1.1): its insertion is acknowledged (below the Known
+     * Received Count) and neither the sections out nor the one being built reference it. The reference sets, asked when
+     * empty (the usual), box nothing.
+     */
+    private fun isEvictable(
         absoluteIndex: Long,
         sectionRefs: List<Long>,
     ): Boolean =
-        (entryRefCount.isEmpty() || !entryRefCount.containsKey(absoluteIndex)) &&
+        absoluteIndex < knownReceivedCount.value &&
+            (entryRefCount.isEmpty() || !entryRefCount.containsKey(absoluteIndex)) &&
             (sectionRefs.isEmpty() || absoluteIndex !in sectionRefs)
 
     /**
@@ -268,7 +279,7 @@ public class QpackEncoder(
     ): Long? {
         val inserted =
             table.insertIfEvictable(field) { entry ->
-                isUnreferenced(entry.absoluteIndex, sectionRefs)
+                isEvictable(entry.absoluteIndex, sectionRefs)
             } ?: return null
         val staticName = QpackStaticTable.findName(field.name)
         if (staticName != null) {
@@ -299,7 +310,7 @@ public class QpackEncoder(
         val relativeIndex = table.insertCount.value - 1 - absoluteIndex
         val inserted =
             table.insertIfEvictable(entry.field) { e ->
-                isUnreferenced(e.absoluteIndex, sectionRefs)
+                isEvictable(e.absoluteIndex, sectionRefs)
             } ?: return null
         unsent.addLast(QpackEncoderInstruction.Duplicate(relativeIndex))
         return inserted

@@ -13,6 +13,27 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: QPACK's encoder evicts only what the peer has acknowledged (RFC 9204 2.1.1)
+
+An insertion, a Duplicate or a lower capacity that would evict an entry not yet acknowledged is not made: the field is a literal, and a
+later section inserts once the peer has acknowledged. Before, a peer slow to acknowledge was sent insertions that evicted entries it
+had not been told of, and sections that could not use what they were meant to.
+
+| Encoder stream + sections, MB (200 seeds x 300 header sets) | Before | After |
+|---|---|---|
+| table 256, acknowledged every 1 / 8 / 64 sections | 10.5 / 10.3 / 10.4 | **8.9 / 6.6 / 6.1** (-15% / -36% / -41%) |
+| table 1024, every 8 / 64 | 9.0 / 8.6 | **8.1 / 6.2** (-10% / -28%) |
+| table 4096, every 64 | 6.0 | **5.5** (-9%) |
+| the other 12 of 18 (blocked streams allowed; or acknowledged as often as the table turns over) | same | same, byte for byte |
+
+Where it falls back to a literal: never in the benchmark's dynamic rows (each section is acknowledged before the next, the table has
+room), so those bytes are as before. In the old coder's traffic (400 seeds x 60 steps, tables of 0 to 4096 octets) 6816 insertions
+became literals, 5 Duplicates were not made and 605 capacities were not lowered. Those rows' time, in-process JMH, 3 rounds: encode with
+the dynamic table request 310-346 -> 332-338 ns, response 331-354 -> 339-351, non-ASCII 163-170 -> 163-168 (noise).
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds, old built twice as its own control; base df881f8bc. The table of bytes
+is from one run of a seeded generator, not a timing. Not measured: Apple, Android, JS.
+
 ## 2026-12-08: QPACK's encoder and decoder without coroutines
 
 The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the

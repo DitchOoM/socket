@@ -127,6 +127,21 @@ internal class QpackDynamicTable(
         return absolute
     }
 
+    /** True if lowering [capacity] to [newCapacity] would evict only entries [isEvictable] accepts (RFC 9204 §4.3.1). */
+    fun canShrinkTo(
+        newCapacity: Long,
+        isEvictable: (Entry) -> Boolean,
+    ): Boolean {
+        var remaining = _size
+        var i = 0
+        while (remaining > newCapacity) {
+            val candidate = entries[i++]
+            if (!isEvictable(candidate)) return false
+            remaining -= candidate.size
+        }
+        return true
+    }
+
     private fun evictToFit(incoming: Long) {
         while (_size + incoming > _capacity && entries.isNotEmpty()) {
             _size -= entries.removeFirst().size

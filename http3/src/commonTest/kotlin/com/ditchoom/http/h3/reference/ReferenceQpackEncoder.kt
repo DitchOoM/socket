@@ -18,7 +18,22 @@ import com.ditchoom.http.h3.QpackStringLiteral
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// Frozen: what com.ditchoom.socket.http3 had at 417f5cb97, for QpackReferenceTests to hold QPACK to.
+// Frozen: what com.ditchoom.socket.http3 had at 417f5cb97, for QpackReferenceTests to hold QPACK to; but for where RFC 9204 changes
+// the answer, which is here and counted in [RfcChanges]: an entry whose insertion is not acknowledged is not evicted (§2.1.1), by an
+// insertion, a Duplicate or a lower capacity.
+
+/** How often each RFC 9204 change was the difference to what 417f5cb97 did. */
+internal object RfcChanges {
+    var insertBecameLiteral = 0
+    var duplicateNotMade = 0
+    var capacityNotLowered = 0
+
+    fun reset() {
+        insertBecameLiteral = 0
+        duplicateNotMade = 0
+        capacityNotLowered = 0
+    }
+}
 
 internal class ReferenceQpackEncoder(
     peerMaxCapacity: Long,
@@ -42,7 +57,14 @@ internal class ReferenceQpackEncoder(
 
     suspend fun setCapacity(capacity: Long) {
         mutex.withLock {
-            if (capacity == 0L || !table.setCapacity(capacity)) return
+            if (capacity == 0L || capacity > table.maxCapacity) return
+            if (capacity < table.capacity &&
+                !table.canShrinkTo(capacity) { it.absoluteIndex < knownReceivedCount.value && !entryRefCount.containsKey(it.absoluteIndex) }
+            ) {
+                RfcChanges.capacityNotLowered++
+                return
+            }
+            if (!table.setCapacity(capacity)) return
             emit(QpackEncoderInstruction.SetCapacity(capacity))
         }
     }
@@ -138,8 +160,19 @@ internal class ReferenceQpackEncoder(
     ): Long? {
         val inserted =
             table.insertIfEvictable(field.name, field.value) { entry ->
-                !entryRefCount.containsKey(entry.absoluteIndex) && entry.absoluteIndex !in sectionRefs
-            } ?: return null
+                entry.absoluteIndex < knownReceivedCount.value &&
+                    !entryRefCount.containsKey(entry.absoluteIndex) &&
+                    entry.absoluteIndex !in sectionRefs
+            } ?: run {
+                if (table.wouldInsert(field.name, field.value) {
+                        !entryRefCount.containsKey(it.absoluteIndex) &&
+                            it.absoluteIndex !in sectionRefs
+                    }
+                ) {
+                    RfcChanges.insertBecameLiteral++
+                }
+                return null
+            }
         val staticName = QpackStaticTable.findName(field.name)
         if (staticName != null) {
             emit(QpackEncoderInstruction.InsertWithNameRef(staticName.toLong(), isStatic = true, value = field.value))
@@ -157,8 +190,19 @@ internal class ReferenceQpackEncoder(
         val relativeIndex = table.insertCount.value - 1 - absoluteIndex
         val inserted =
             table.insertIfEvictable(entry.name, entry.value) { e ->
-                !entryRefCount.containsKey(e.absoluteIndex) && e.absoluteIndex !in sectionRefs
-            } ?: return null
+                e.absoluteIndex < knownReceivedCount.value &&
+                    !entryRefCount.containsKey(e.absoluteIndex) &&
+                    e.absoluteIndex !in sectionRefs
+            } ?: run {
+                if (table.wouldInsert(entry.name, entry.value) {
+                        !entryRefCount.containsKey(it.absoluteIndex) &&
+                            it.absoluteIndex !in sectionRefs
+                    }
+                ) {
+                    RfcChanges.duplicateNotMade++
+                }
+                return null
+            }
         emit(QpackEncoderInstruction.Duplicate(relativeIndex))
         return inserted
     }
