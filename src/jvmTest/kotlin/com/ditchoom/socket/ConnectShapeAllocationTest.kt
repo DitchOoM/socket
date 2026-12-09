@@ -85,7 +85,11 @@ class ConnectShapeAllocationTest {
         const val CONNECTS = 50
         const val LOOPBACK = "127.0.0.1"
 
-        /** The Outcome and the block (160 to 237 B measured), with room for other threads' noise. */
-        const val BLOCK_OVERHEAD_PER_CONNECT = 384L
+        /**
+         * The Outcome and the block: 160 to 237 B measured on macOS and Linux; 611 B between the minima on the Windows
+         * JFR lane (run 48342897177, whose long-lived arm alone spread 1,058 B across rounds). Under the 1.3 KB that the
+         * block's NonCancellable close wrapper cost, so its return is still caught.
+         */
+        const val BLOCK_OVERHEAD_PER_CONNECT = 1_024L
     }
 }

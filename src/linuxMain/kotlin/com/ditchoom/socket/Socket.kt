@@ -10,7 +10,6 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
  */
 internal actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = LinuxServerSocket(config)
 
-
 internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
     when (this) {
         is LinuxClientSocket -> shutdownWrite()
