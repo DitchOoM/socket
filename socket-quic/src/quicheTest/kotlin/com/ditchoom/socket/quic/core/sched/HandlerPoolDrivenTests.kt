@@ -40,7 +40,8 @@ class HandlerPoolDrivenTests {
     private var now = 0L
     private val clock = LoopClock { Nanos(now) }
     private val pool = HandlerPool(HandlerThreads.Driven(2), "driven", ::testContained, BOUND.nanoseconds, clock)
-    private val outbox = HandlerOutbox()
+    private val loop = LoopHandlers(Runnable { }, "driven-loop", BOUND.nanoseconds)
+    private val outbox = loop.outbox
     private val worker = pool.worker(0)
     private val ran = ArrayList<String>()
     private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.runStep(worker, block, context) }
@@ -229,7 +230,7 @@ class HandlerPoolDrivenTests {
 
     @Test
     fun aRefusedClaimLeavesTheSeatAsItWasSoTheNextCallIsRefusedToo() {
-        val seat = HandlerSeat(pool, outbox, QuicSessionId("seat"))
+        val seat = HandlerSeat(HandlerHome.Workers(pool), loop, QuicSessionId("seat"))
         pool.stop()
         assertEquals(HandlerClaim.Refused, seat.claim())
         assertEquals(HandlerClaim.Refused, seat.claim(), "not Taken: no call handles the streams")
@@ -237,7 +238,7 @@ class HandlerPoolDrivenTests {
 
     @Test
     fun aSecondClaimIsTakenAndTheFirstKeepsItsLane() {
-        val seat = HandlerSeat(pool, outbox, QuicSessionId("seat"))
+        val seat = HandlerSeat(HandlerHome.Workers(pool), loop, QuicSessionId("seat"))
         assertIs<HandlerClaim.Claimed>(seat.claim())
         assertEquals(HandlerClaim.Taken, seat.claim())
         assertEquals(Uses.None.added(), assertIs<PoolLife.Running>(pool.life()).uses, "a taken claim does not enter the pool")

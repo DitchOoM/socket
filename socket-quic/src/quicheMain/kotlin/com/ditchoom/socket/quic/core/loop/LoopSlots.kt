@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.ReadyTokens
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.pool.IntStack
 
@@ -31,6 +32,19 @@ internal class LoopSlots {
     fun giveBack(token: Int) {
         slots[token] = LoopSlot.Empty
         free.push(token)
+    }
+
+    /** Each socket [ready] names may hold datagrams; [ready] names none after. */
+    fun readable(ready: ReadyTokens) {
+        for (i in 0 until ready.count) {
+            when (val slot = slots[ready.tokenAt(i)]) {
+                is LoopSlot.Taken -> slot.endpoint.readable(Via.Carrying)
+                is LoopSlot.Second -> slot.endpoint.readable(Via.Probing)
+                is LoopSlot.Member -> slot.seat.readable()
+                is LoopSlot.Empty -> Unit
+            }
+        }
+        ready.clear()
     }
 
     /** Empties every slot, each before [each] is handed what it held, then drops them all. */

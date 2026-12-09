@@ -7,6 +7,7 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.trust.CertificateHash
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -25,6 +26,16 @@ interface QuicConnection {
 
     /** Makes the native memory a [QuicSendStream] writes from. */
     val bufferFactory: BufferFactory
+
+    /**
+     * The thread that serves this connection, as a dispatcher: in `withContext(connection.dispatcher)` a read that waited and a
+     * stream's send take no thread hop, which shortens a round trip. Its steps run one at a time.
+     *
+     * Nothing run here may block: that thread serves other connections too, and a blocked one can neither send nor receive.
+     * In particular `runBlocking` here, waiting on this connection, never returns. After the connection ended a step still
+     * runs: on that thread, or, once the library stopped it, on `Dispatchers.Default`.
+     */
+    val dispatcher: CoroutineDispatcher
 
     /** Whether the connection is open, or how it ended. */
     fun life(): QuicConnectionLife

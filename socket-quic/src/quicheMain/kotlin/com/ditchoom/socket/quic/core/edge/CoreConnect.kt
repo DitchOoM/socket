@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.conn.accessGuardOfThisPlatform
 import com.ditchoom.socket.quic.core.loop.Loops
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.resolveNetworkMonitor
@@ -53,6 +54,7 @@ internal suspend fun coreConnect(
     mismatch: MismatchResponse = MismatchResponse.Unpaced,
     access: AccessGuard = accessGuardOfThisPlatform,
     radios: RadioSource = radioSourceOfThisRuntime,
+    handlers: HandlerChoice = HandlerChoice.Workers,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = radios).orRefuse()
@@ -97,6 +99,7 @@ internal suspend fun coreConnect(
                         mismatch,
                         access,
                         radios,
+                        handlers,
                     )
                 }
         ) {

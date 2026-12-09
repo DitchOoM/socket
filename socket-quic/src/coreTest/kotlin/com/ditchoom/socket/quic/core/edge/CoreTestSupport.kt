@@ -24,6 +24,7 @@ import com.ditchoom.socket.quic.core.conn.ClientTokens
 import com.ditchoom.socket.quic.core.conn.FlightSize
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.loop.Loops
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.network
@@ -96,6 +97,7 @@ internal suspend fun connectCore(
     tokens: ClientTokens = ClientTokens.NotKept,
     timeout: Duration = 10.seconds,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
+    handlers: HandlerChoice = HandlerChoice.Workers,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(
@@ -115,6 +117,7 @@ internal suspend fun connectCore(
         flight = TEST_FLIGHT,
         tokens = tokens,
         routeSource = routeSource,
+        handlers = handlers,
     )
 
 /** The flight recording of a test's client connection: a server connection's size. */

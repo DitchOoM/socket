@@ -152,6 +152,8 @@ abstract interface com.ditchoom.socket.quic/QuicConnection { // com.ditchoom.soc
         abstract fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.socket.quic/QuicConnection.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
     abstract val datagrams // com.ditchoom.socket.quic/QuicConnection.datagrams|{}datagrams[0]
         abstract fun <get-datagrams>(): com.ditchoom.socket.quic/QuicDatagrams // com.ditchoom.socket.quic/QuicConnection.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+    abstract val dispatcher // com.ditchoom.socket.quic/QuicConnection.dispatcher|{}dispatcher[0]
+        abstract fun <get-dispatcher>(): kotlinx.coroutines/CoroutineDispatcher // com.ditchoom.socket.quic/QuicConnection.dispatcher.<get-dispatcher>|<get-dispatcher>(){}[0]
     abstract val handshake // com.ditchoom.socket.quic/QuicConnection.handshake|{}handshake[0]
         abstract fun <get-handshake>(): com.ditchoom.socket.quic/QuicHandshakeFacts // com.ditchoom.socket.quic/QuicConnection.handshake.<get-handshake>|<get-handshake>(){}[0]
     abstract val identity // com.ditchoom.socket.quic/QuicConnection.identity|{}identity[0]

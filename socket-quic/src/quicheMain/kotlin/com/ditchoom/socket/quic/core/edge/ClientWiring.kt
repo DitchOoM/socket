@@ -18,6 +18,7 @@ import com.ditchoom.socket.quic.core.conn.TokenHome
 import com.ditchoom.socket.quic.core.loop.Readiness
 import com.ditchoom.socket.quic.core.loop.RunningLoop
 import com.ditchoom.socket.quic.core.path.Silence
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.MonotonicClock
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
@@ -77,4 +78,6 @@ internal class ClientWiring(
     val pin: SocketPin = SocketPin.Default,
     /** What the connection sees of its network, frozen as it ends. */
     val sight: NetworkSight = NetworkSight.Unobserved,
+    /** Which threads run the connection's stream handlers and receivers. */
+    val handlers: HandlerChoice = HandlerChoice.Workers,
 )

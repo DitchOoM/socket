@@ -26,6 +26,7 @@ import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.sched.HandlerSite
 import com.ditchoom.socket.quic.core.stream.StreamKind
 import com.ditchoom.socket.quic.toPublic
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.filterIsInstance
@@ -91,6 +92,7 @@ internal class CoreQuicConnection(
     override val identity: QuicConnectionIdentity get() = core.identity
     override val bufferFactory: BufferFactory get() = core.bufferFactory
     override val datagrams: QuicDatagrams get() = core.coreDatagrams
+    override val dispatcher: CoroutineDispatcher get() = core.handlers.dispatcher()
 
     /**
      * Runs [block] as this connection's block. When it ends, the plain-form streams still open are cut, and the

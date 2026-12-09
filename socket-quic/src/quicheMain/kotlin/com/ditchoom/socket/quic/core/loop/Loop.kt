@@ -15,13 +15,15 @@ import com.ditchoom.socket.quic.core.observe.LoopEnd
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
-import com.ditchoom.socket.quic.core.sched.HandlerOutbox
+import com.ditchoom.socket.quic.core.sched.HandlerPool
+import com.ditchoom.socket.quic.core.sched.LoopHandlers
 import com.ditchoom.socket.quic.core.sched.loopPort
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.QuicheTime
 import com.ditchoom.socket.quic.core.udp.ReceiveBatch
 import com.ditchoom.socket.quic.core.udp.Thrown
 import kotlinx.coroutines.Runnable
+import kotlin.time.Duration
 
 /** Runs [step]; what it throws is kept in the outcome instead of cutting the stop short. */
 private inline fun StopOutcome.then(step: () -> Unit): StopOutcome =
@@ -55,6 +57,8 @@ internal class Loop(
     /** What the loop frees when it stops: its receive memory, and its founding share of what its connections hold. */
     private val freeOnStop: (LoopEnd) -> Unit,
     val time: QuicheTime = QuicheTime.Own,
+    /** A handler step that holds the loop's thread longer than this is reported. */
+    handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
 ) {
     val counts = LoopCounts()
     val flight = LoopFlight(clock.now())
@@ -62,8 +66,8 @@ internal class Loop(
     val port = loopPort(poller, callerCounts)
     val life = LoopLifeCell().also { listForFailures(this) }
 
-    /** The lanes of handler pools whose steps a pass resumed, made ready together at the pass's end. */
-    val handlers = HandlerOutbox()
+    /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
+    val handlers = LoopHandlers(Runnable { port.poke() }, name, handlerStallBound)
 
     /** Connections placed here, counted when placed and not when they end: what placement balances. */
     val connections = Counter()
@@ -154,17 +158,9 @@ internal class Loop(
 
     private fun passInside(now: Nanos): NextDue {
         counts.passed()
-        handlers.begin()
+        handlers.outbox.begin()
         port.fireDue(now)
-        for (i in 0 until ready.count) {
-            when (val slot = slots[ready.tokenAt(i)]) {
-                is LoopSlot.Taken -> slot.endpoint.readable(Via.Carrying)
-                is LoopSlot.Second -> slot.endpoint.readable(Via.Probing)
-                is LoopSlot.Member -> slot.seat.readable()
-                is LoopSlot.Empty -> Unit
-            }
-        }
-        ready.clear()
+        slots.readable(ready)
         // The clock is read only after a socket read that returned datagrams: a pass's reads follow its work.
         budget.begin(now)
         for (i in 0 until slots.size) {
@@ -191,7 +187,7 @@ internal class Loop(
                 is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
             }
         }
-        handlers.end()
+        handlers.outbox.end()
         port.endPass()
         val due = port.nextDue(now)
         // Datagrams the io holds are invisible to the poller: with any, the next pass is due now, whatever cut this one short.
@@ -279,7 +275,7 @@ internal class Loop(
         life.stopped(name, loopEnd, counts, flight)
         val end = loopEnd.connEnd()
         // A pass that threw left its resumed lanes unclaimed; what the stop resumes is queued as from any thread.
-        var outcome: StopOutcome = StopOutcome.Clean.then { handlers.end() }
+        var outcome: StopOutcome = StopOutcome.Clean.then { handlers.outbox.end() }.then { handlers.stopped() }
         slots.clear { slot ->
             when (slot) {
                 is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }

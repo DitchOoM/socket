@@ -41,9 +41,11 @@ internal class HandlerPool(
     clock: LoopClock = MonotonicClock,
     /** Where the threads are started from: never the caller's thread, which may be a loop's or a main thread. */
     private val starter: (Runnable) -> Unit = { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) },
+    /** What runs a ready lane once no thread of the pool does. */
+    private val offPool: (Runnable) -> Unit = { Dispatchers.Default.dispatch(EmptyCoroutineContext, it) },
 ) {
     private val reports = PoolReports(stallBound, clock, contain)
-    private val life = AtomicReference<PoolLife>(PoolLife.Unstarted)
+    private val life = PoolLifeCell()
     private val started = AtomicReference<PoolThreads>(PoolThreads.NotStarted)
     private val workers = Array(workersOf(threads)) { PoolWorker(this) }
     private val anywhere = WorkInbox<ReadyLink, ConnEnd>()
@@ -53,58 +55,25 @@ internal class HandlerPool(
     private val wakeFrom = AtomicInt(0)
 
     /** Any thread: a connection starts running handlers here; the first use starts the threads, off this thread. */
-    fun enter(): Entered {
-        while (true) {
-            val now = life.load()
-            val next =
-                when (now) {
-                    is PoolLife.Unstarted -> PoolLife.Running(Uses.None.added())
-                    is PoolLife.Running -> PoolLife.Running(now.uses.added())
-                    is PoolLife.Stopping, is PoolLife.Stopped -> return Entered.Refused
-                }
-            if (!life.compareAndSet(now, next)) continue
-            if (now is PoolLife.Unstarted) start()
-            return Entered.Entered
+    fun enter(): Entered =
+        when (life.enter()) {
+            Joined.First -> Entered.Entered.also { start() }
+            Joined.Again -> Entered.Entered
+            Joined.Refused -> Entered.Refused
         }
-    }
 
     /** Any thread: a connection that [enter]ed no longer runs handlers here. A leave with no enter changes nothing. */
-    fun leave() {
-        while (true) {
-            val now = life.load()
-            val next =
-                when (now) {
-                    is PoolLife.Running ->
-                        when (val left = now.uses.removed()) {
-                            is Removed.Unbalanced -> return
-                            is Removed.Last -> PoolLife.Running(Uses.None)
-                            is Removed.Left -> PoolLife.Running(left.uses)
-                        }
-                    is PoolLife.Stopping ->
-                        when (val left = now.uses.removed()) {
-                            is Removed.Unbalanced -> return
-                            is Removed.Last -> PoolLife.Stopped
-                            is Removed.Left -> PoolLife.Stopping(left.uses)
-                        }
-                    is PoolLife.Unstarted, is PoolLife.Stopped -> return
-                }
-            if (life.compareAndSet(now, next)) return ended(next)
-        }
-    }
+    fun leave() = ended(life.leave())
 
-    /** Any thread, once its endpoint stopped: the threads end once no connection runs handlers. */
-    fun stop() {
-        while (true) {
-            val now = life.load()
-            val next =
-                when (now) {
-                    is PoolLife.Unstarted -> PoolLife.Stopped
-                    is PoolLife.Running -> if (now.uses == Uses.None) PoolLife.Stopped else PoolLife.Stopping(now.uses)
-                    is PoolLife.Stopping, is PoolLife.Stopped -> return
-                }
-            if (life.compareAndSet(now, next)) return ended(next)
+    /**
+     * Any thread, once its endpoint stopped: the threads end once no connection runs handlers. A pool its loop runs is stopped
+     * by that loop as it stops, and at once.
+     */
+    fun stop() =
+        when (threads) {
+            is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> ended(life.stop())
+            is HandlerThreads.OnLoop -> ended(life.end())
         }
-    }
 
     /** Any thread: the pool's life, and its threads that started and have not ended. */
     fun life(): PoolLife = life.load()
@@ -138,7 +107,10 @@ internal class HandlerPool(
     /** A thread other than the lane's loop in a pass claimed [lane] ready. */
     fun placeFromAnywhere(lane: HandlerLane) {
         anywhere.push(lane.link)
-        wakeOne()
+        when (threads) {
+            is HandlerThreads.OnLoop -> threads.wake.run()
+            is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> wakeOne()
+        }
         if (runsOffPool()) anywhere.drain(rescueLink)
     }
 
@@ -186,7 +158,7 @@ internal class HandlerPool(
 
     /**
      * The thread that drives a loop feeding this pool, after its pass: every step held over the bound is reported once,
-     * and a [HandlerThreads.ByLoopCaller] pool runs what is ready.
+     * and a pool with no thread but that one runs what is ready.
      */
     fun passEnded() {
         when (life.load()) {
@@ -194,7 +166,7 @@ internal class HandlerPool(
             is PoolLife.Unstarted, is PoolLife.Stopped -> Unit
         }
         when (threads) {
-            is HandlerThreads.ByLoopCaller -> while (workers[0].turn() == Turned.Ran) Unit
+            is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> while (workers[0].turn() == Turned.Ran) Unit
             is HandlerThreads.Own, is HandlerThreads.Driven -> Unit
         }
     }
@@ -218,8 +190,8 @@ internal class HandlerPool(
         }
     }
 
-    private fun ended(now: PoolLife) {
-        if (now !is PoolLife.Stopped) return
+    private fun ended(now: PoolEnding) {
+        if (now == PoolEnding.NotByThis) return
         for (i in workers.indices) if (workers[i].wake()) parkedCount.decrementAndFetch()
         rescueReady()
     }
@@ -234,7 +206,7 @@ internal class HandlerPool(
     private fun start() {
         when (threads) {
             is HandlerThreads.Own -> starter(Runnable { startThreads() })
-            is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> Unit
+            is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> Unit
         }
     }
 
@@ -272,7 +244,7 @@ internal class HandlerPool(
     }
 
     /** With no pool thread to run it, a ready lane runs once on the default dispatcher, by a worker of its own. */
-    private fun rescue(lane: HandlerLane) = Dispatchers.Default.dispatch(EmptyCoroutineContext, Runnable { PoolWorker(this).runLane(lane) })
+    private fun rescue(lane: HandlerLane) = offPool(Runnable { PoolWorker(this).runLane(lane) })
 
     /** The feed [outbox]'s loop gives this pool its lanes through, made on first use. */
     private fun feedOf(outbox: HandlerOutbox): LoopFeed {

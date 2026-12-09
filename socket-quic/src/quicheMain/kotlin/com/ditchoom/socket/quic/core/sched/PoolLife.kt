@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.core.udp.Thrown
+import kotlinx.coroutines.Runnable
 import kotlin.jvm.JvmInline
 
 /** Who runs a pool's workers. */
@@ -20,14 +21,19 @@ internal sealed interface HandlerThreads {
      * a loop a test drives on virtual time, where a thread of the pool's own would run off that time.
      */
     data object ByLoopCaller : HandlerThreads
+
+    /** No thread: the one loop that feeds the pool runs its lanes after each pass, and [wake] makes that loop pass. */
+    class OnLoop(
+        val wake: Runnable,
+    ) : HandlerThreads
 }
 
-/** The workers [threads] makes: one, for a pool its loops' caller runs. */
+/** The workers [threads] makes: one, for a pool its loops' caller or its loop runs. */
 internal fun workersOf(threads: HandlerThreads): Int =
     when (threads) {
         is HandlerThreads.Own -> threads.count
         is HandlerThreads.Driven -> threads.count
-        is HandlerThreads.ByLoopCaller -> 1
+        is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> 1
     }
 
 /** How many connections run handlers on a pool. Made only from [None] by adding and removing, so it is never negative. */
@@ -65,7 +71,8 @@ internal sealed interface Removed {
 /**
  * A pool's life. Its threads start with the first use and end once it has stopped. Nothing here cancels a handler:
  * its endpoint's close returns while handlers still run ([Stopping]), and they run to their own return; a step that
- * still comes once the pool is [Stopped] runs on the default dispatcher, after that close returned.
+ * still comes once the pool is [Stopped] runs on the default dispatcher, after that close returned. A pool a loop runs is
+ * [Stopped] with that loop, whatever handlers still run: no other thread runs its lanes.
  */
 internal sealed interface PoolLife {
     /** No use yet, so no thread. */
@@ -81,7 +88,7 @@ internal sealed interface PoolLife {
         val uses: Uses,
     ) : PoolLife
 
-    /** Its endpoint stopped and no handler runs: its threads end, and a step that still comes runs off the pool. */
+    /** None of its threads runs a lane any more: a step that still comes runs off the pool. */
     data object Stopped : PoolLife
 }
 

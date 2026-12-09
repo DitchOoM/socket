@@ -4,11 +4,12 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.sched.Entered
+import com.ditchoom.socket.quic.core.sched.HandlerHome
 import com.ditchoom.socket.quic.core.sched.HandlerLane
 import com.ditchoom.socket.quic.core.sched.HandlerObservation
-import com.ditchoom.socket.quic.core.sched.HandlerOutbox
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerSite
+import com.ditchoom.socket.quic.core.sched.LoopHandlers
 import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicReference
@@ -39,106 +40,154 @@ internal sealed interface LaneEntry {
     data object Refused : LaneEntry
 }
 
-/** Whether a connection has its lane yet, and whether its streams are handled. */
-private sealed interface Seat {
-    data object Empty : Seat
+/** Whether a connection's lane on its own loop's thread is made yet. */
+private sealed interface LoopLane {
+    data object Unmade : LoopLane
 
-    /** A server's, once offered: the lane the offer ran on; nobody handles its streams yet. */
-    class Laned(
+    class Made(
         val lane: HandlerLane,
-    ) : Seat
-
-    class Handling(
-        val lane: HandlerLane,
-    ) : Seat
+    ) : LoopLane
 }
 
-/** An endpoint's handler pool and the side of its loop that feeds it, from which each connection gets its seat. */
-internal class HandlerSeats(
-    val pool: HandlerPool,
-    private val outbox: HandlerOutbox,
+/** The lanes a connection has: for its handlers, and on its loop's thread ([loop]), which may be the same one. */
+private sealed class Seat(
+    val loop: LoopLane,
 ) {
-    fun seat(connection: QuicSessionId): HandlerSeat = HandlerSeat(pool, outbox, connection)
+    /** No application code has run on the handlers' lane yet. */
+    class Empty(
+        loop: LoopLane,
+    ) : Seat(loop)
+
+    class Laned(
+        val lane: HandlerLane,
+        loop: LoopLane,
+    ) : Seat(loop)
+
+    /** A [handleStreams] call runs. */
+    class Handling(
+        val lane: HandlerLane,
+        loop: LoopLane,
+    ) : Seat(loop)
+}
+
+/** Every connection's seat at first, one object for all of them. */
+private val NOTHING_YET = Seat.Empty(LoopLane.Unmade)
+
+/** Where an endpoint's handlers run and the loop its connections are on, from which each connection gets its seat. */
+internal class HandlerSeats(
+    private val home: HandlerHome,
+    private val loop: LoopHandlers,
+) {
+    fun seat(connection: QuicSessionId): HandlerSeat = HandlerSeat(home, loop, connection)
 }
 
 /**
- * One connection's place in its endpoint's [HandlerPool]. Its lane is made at its first application code: a server's
- * connection at its offer, once its handshake completed (or its 0-RTT was accepted); a client's at its first
- * [handleStreams]. A connection that ends before then costs the pool nothing but this seat.
+ * Where one connection's application code runs: its handlers on the lane its [home] gives, and what asks for its loop's
+ * thread on [dispatcher]. Handlers whose home is the loop run on that same lane. The handlers' lane is made at the
+ * connection's first application code: a server's at its offer, once its handshake completed (or its 0-RTT was accepted);
+ * a client's at its first [handleStreams]. A connection that ends before then costs the pool nothing but this seat.
  */
 @Published
 internal class HandlerSeat(
-    private val pool: HandlerPool,
-    private val outbox: HandlerOutbox,
+    private val home: HandlerHome,
+    private val loop: LoopHandlers,
     private val connection: QuicSessionId,
 ) {
-    private val seat = AtomicReference<Seat>(Seat.Empty)
+    private val seat = AtomicReference<Seat>(NOTHING_YET)
+
+    /**
+     * Any thread: the connection's one lane on its loop's thread, made at the first call. It runs a step handed to it at any
+     * time: after the connection ended too, and on the default dispatcher once the loop stopped.
+     */
+    fun dispatcher(): HandlerLane {
+        while (true) {
+            val now = seat.load()
+            when (val made = now.loop) {
+                is LoopLane.Made -> return made.lane
+                is LoopLane.Unmade -> {
+                    val lane = made.made()
+                    val next =
+                        when (now) {
+                            is Seat.Empty -> Seat.Empty(lane)
+                            is Seat.Laned -> Seat.Laned(now.lane, lane)
+                            is Seat.Handling -> Seat.Handling(now.lane, lane)
+                        }
+                    if (seat.compareAndSet(now, next)) return lane.lane
+                }
+            }
+        }
+    }
 
     /** Any thread: the caller handles the connection's streams, unless another call does or the endpoint stopped. */
     fun claim(): HandlerClaim {
         while (true) {
             val now = seat.load()
             if (now is Seat.Handling) return HandlerClaim.Taken
-            when (pool.enter()) {
+            when (home.pool.enter()) {
                 Entered.Entered -> Unit
                 Entered.Refused -> return HandlerClaim.Refused
             }
-            val lane =
-                when (now) {
-                    is Seat.Empty -> pool.lane(outbox, connection)
-                    is Seat.Laned -> now.lane
-                    is Seat.Handling -> now.lane
-                }
-            if (seat.compareAndSet(now, Seat.Handling(lane))) return HandlerClaim.Claimed(lane)
-            pool.leave()
+            val next = laned(now) { lane, loop -> Seat.Handling(lane, loop) }
+            if (seat.compareAndSet(now, next)) return HandlerClaim.Claimed(next.lane)
+            home.pool.leave()
         }
     }
 
     /** Any thread: the connection's lane for a block of the caller's, made if this is its first application code. */
-    fun enter(): LaneEntry {
-        when (pool.enter()) {
-            Entered.Entered -> Unit
-            Entered.Refused -> return LaneEntry.Refused
+    fun enter(): LaneEntry =
+        when (home.pool.enter()) {
+            Entered.Entered -> LaneEntry.Entered(handlerLane())
+            Entered.Refused -> LaneEntry.Refused
         }
+
+    /**
+     * The loop, once the connection is to be offered: the connection gets its lane, and [offered] runs on it, as a step of
+     * its own. Nothing is offered once the endpoint stopped.
+     */
+    fun offer(offered: Runnable) =
+        when (home.pool.enter()) {
+            Entered.Entered -> handlerLane().dispatch(HandlerSite.Offering, OfferStep(offered, home.pool))
+            Entered.Refused -> Unit
+        }
+
+    /** A use that entered the pool ended. */
+    fun left() = home.pool.leave()
+
+    fun report(observation: HandlerObservation) = home.pool.report(observation)
+
+    private fun handlerLane(): HandlerLane {
         while (true) {
             when (val now = seat.load()) {
-                is Seat.Laned -> return LaneEntry.Entered(now.lane)
-                is Seat.Handling -> return LaneEntry.Entered(now.lane)
+                is Seat.Laned -> return now.lane
+                is Seat.Handling -> return now.lane
                 is Seat.Empty -> {
-                    val lane = pool.lane(outbox, connection)
-                    if (seat.compareAndSet(now, Seat.Laned(lane))) return LaneEntry.Entered(lane)
+                    val next = laned(now) { lane, loop -> Seat.Laned(lane, loop) }
+                    if (seat.compareAndSet(now, next)) return next.lane
                 }
             }
         }
     }
 
-    /**
-     * The loop, once the connection is to be offered: the connection gets its lane, and [offered] runs on it, never on the
-     * loop. Nothing is offered once the endpoint stopped.
-     */
-    fun offer(offered: Runnable) {
-        when (pool.enter()) {
-            Entered.Entered -> Unit
-            Entered.Refused -> return
-        }
-        while (true) {
-            val now = seat.load()
-            val lane =
-                when (now) {
-                    is Seat.Empty -> pool.lane(outbox, connection)
-                    is Seat.Laned -> now.lane
-                    is Seat.Handling -> now.lane
+    /** [make] with the handlers' lane after [now], made if there is none, and the lane on the loop's thread. */
+    private inline fun <S : Seat> laned(
+        now: Seat,
+        make: (HandlerLane, LoopLane) -> S,
+    ): S =
+        when (now) {
+            is Seat.Laned -> make(now.lane, now.loop)
+            is Seat.Handling -> make(now.lane, now.loop)
+            is Seat.Empty ->
+                when (home) {
+                    is HandlerHome.Workers -> make(home.pool.lane(loop.outbox, connection), now.loop)
+                    is HandlerHome.ConnectionLoop -> now.loop.made().let { make(it.lane, it) }
                 }
-            if (now is Seat.Empty && !seat.compareAndSet(now, Seat.Laned(lane))) continue
-            lane.dispatch(HandlerSite.Offering, OfferStep(offered, pool))
-            return
         }
-    }
 
-    /** A use that entered the pool ended. */
-    fun left() = pool.leave()
-
-    fun report(observation: HandlerObservation) = pool.report(observation)
+    private fun LoopLane.made(): LoopLane.Made =
+        when (this) {
+            is LoopLane.Made -> this
+            is LoopLane.Unmade -> LoopLane.Made(loop.lane(connection, ::poolContained))
+        }
 }
 
 /** The offer, run on the connection's lane; the pool use it entered for ends with it, whatever it does. */
