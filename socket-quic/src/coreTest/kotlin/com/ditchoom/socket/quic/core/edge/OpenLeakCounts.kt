@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -40,6 +41,21 @@ internal class OpenLiveFactory : BufferFactory {
     /** Buffers made that nobody has freed. */
     fun live(kind: OpenBufferKind): Int = made[kind.ordinal].load() - freed[kind.ordinal].load()
 
+    private val sizes = AtomicReference<Map<Int, Int>>(emptyMap())
+
+    /** The sizes of the live buffers of [OpenBufferKind.Other], with how many of each: what a failure names. */
+    fun otherSizes(): Map<Int, Int> = sizes.load().filterValues { it != 0 }
+
+    private fun sized(
+        size: Int,
+        by: Int,
+    ) {
+        while (true) {
+            val now = sizes.load()
+            if (sizes.compareAndSet(now, now + (size to (now[size] ?: 0) + by))) return
+        }
+    }
+
     /** Buffers ever made. */
     fun made(kind: OpenBufferKind): Int = made[kind.ordinal].load()
 
@@ -49,7 +65,11 @@ internal class OpenLiveFactory : BufferFactory {
     ): PlatformBuffer {
         val kind = kindOf(size)
         made[kind.ordinal].fetchAndAdd(1)
-        return OpenKindCountedBuffer(BufferFactory.network().allocate(size, byteOrder)) { freed[kind.ordinal].fetchAndAdd(1) }
+        if (kind == OpenBufferKind.Other) sized(size, 1)
+        return OpenKindCountedBuffer(BufferFactory.network().allocate(size, byteOrder)) {
+            freed[kind.ordinal].fetchAndAdd(1)
+            if (kind == OpenBufferKind.Other) sized(size, -1)
+        }
     }
 
     override fun wrap(
@@ -107,6 +127,8 @@ internal class OpenHeld(
      */
     val datagrams: Int,
     val other: Int,
+    /** [other]'s sizes, with how many of each. */
+    val otherSizes: Map<Int, Int>,
     /** The plain-form streams the public connection lists, or -1 for an end that has none. */
     val plain: Int,
     /** Each stream the table still has, with where each direction stands. */
@@ -114,7 +136,7 @@ internal class OpenHeld(
 ) {
     override fun toString(): String =
         "streams=$streams parked=$parked handed=$handed readBuffers=$reads sendChunks=$chunks " +
-            "datagramBuffers=$datagrams otherBuffers=$other plain=$plain" +
+            "datagramBuffers=$datagrams otherBuffers=$other$otherSizes plain=$plain" +
             if (entries.isEmpty()) "" else "\n      " + entries.joinToString("\n      ")
 }
 
@@ -156,6 +178,7 @@ private class OpenHeldProbe(
                 chunks = factory.live(OpenBufferKind.Chunk),
                 datagrams = factory.live(OpenBufferKind.Datagram),
                 other = factory.live(OpenBufferKind.Other),
+                otherSizes = factory.otherSizes(),
                 plain = plain,
                 entries = entries,
             ),

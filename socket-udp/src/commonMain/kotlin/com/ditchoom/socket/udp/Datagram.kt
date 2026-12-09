@@ -279,8 +279,7 @@ interface DatagramCloseReason {
  *
  * [Received] carries the whole [Datagram]; [Closed] signals the source will yield no more datagrams
  * (the socket/connection ended), always with a typed [Closed.reason] the consumer can downcast
- * (e.g. a QUIC error). This is the one result type that replaces both raw UDP's ad-hoc
- * signalling and QUIC's hand-rolled `DatagramReceiveResult (Received | ConnectionClosed)`.
+ * (e.g. a QUIC error). Raw UDP and QUIC datagrams share it.
  */
 @ExperimentalDatagramApi
 sealed interface DatagramReadResult {

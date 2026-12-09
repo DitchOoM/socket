@@ -237,16 +237,20 @@ internal suspend fun OpenRun.settle(
     stage: String,
     idle: OpenSnapshot,
     level: OpenLevel = ending.allowance,
+    earlier: OpenSnapshot? = null,
 ): OpenSnapshot {
     var last = idle
+    var within = false
     val settled =
         waitFor(SETTLE_WITHIN) {
             val now = held()
             // An end that ended is not a reading: the last one that was open is what the failure shows.
             if (now.client != null && now.server != null) last = now
-            now.within(idle, level)
+            within = now.within(idle, level)
+            within && (earlier == null || now.growthFrom(earlier) == null)
         }
-    if (!settled) {
+    // What only grew since [earlier] is the caller's to report, with both stages' counts.
+    if (!settled && !within) {
         fail(
             "${ending.name}: still holding after $stage, ${SETTLE_WITHIN.inWholeSeconds} s on:\n  idle:   $idle\n  now:\n  $last\n  allowed: $level\n  noted: ${notes()}",
         )
@@ -282,7 +286,8 @@ internal fun runOpen(
         run.drive(WARM_UP, WARM_UP + each)
         val first = run.settle("$each streams", idle)
         run.drive(WARM_UP + each, WARM_UP + 2 * each)
-        val second = run.settle("${2 * each} streams", idle)
+        // A server handler may still be in its last read, with a buffer in hand, after its stream left the table.
+        val second = run.settle("${2 * each} streams", idle, earlier = first)
         val grew = second.growthFrom(first)
         if (grew != null) {
             fail(
