@@ -1105,6 +1105,7 @@ public abstract interface class com/ditchoom/socket/quic/QuicConnection {
 	public static synthetic fun close$default (Lcom/ditchoom/socket/quic/QuicConnection;Lcom/ditchoom/socket/quic/QuicCloseChoice;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getDatagrams ()Lcom/ditchoom/socket/quic/QuicDatagrams;
+	public abstract fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
 	public abstract fun getHandshake ()Lcom/ditchoom/socket/quic/QuicHandshakeFacts;
 	public abstract fun getIdentity ()Lcom/ditchoom/socket/quic/QuicConnectionIdentity;
 	public abstract fun handleStreams (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

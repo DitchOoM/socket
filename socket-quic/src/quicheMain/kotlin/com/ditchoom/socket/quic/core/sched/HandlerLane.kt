@@ -4,9 +4,7 @@ package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.loop.InboxItem
 import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
-import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -66,13 +64,13 @@ internal class HandlerLane(
     private val pool: HandlerPool,
     private val feed: LoopFeed,
     /** The connection whose handlers run here, as reports name it. */
-    val connection: QuicSessionId,
+    val connection: LaneName,
 ) : CoroutineDispatcher(),
     ReadyTake {
     private val claim = AtomicReference<LaneClaim>(LaneClaim.Idle)
     private val fromLoop = StepRing()
     private val fromHolder = StepRing()
-    private val fromOthers = WorkInbox<ForeignStep, ConnEnd>()
+    private val fromOthers = WorkInbox<ForeignStep, Nothing>()
 
     /** Steps in [fromOthers], which a stack cannot count by itself. */
     private val othersQueued = AtomicInt(0)
@@ -116,19 +114,23 @@ internal class HandlerLane(
     /** The holder, giving the lane back to the ready queues with its steps still queued. */
     fun unhold() = claim.store(LaneClaim.Ready)
 
-    /** The holder: runs up to [budget] steps through [run], oldest of each source first; returns how many ran. */
+    /**
+     * The holder: runs up to [budget] steps through [run], each source's oldest in turn, so steps that keep resuming their
+     * own lane hold up none from elsewhere; returns how many ran.
+     */
     fun runSteps(
         run: (Runnable, CoroutineContext) -> Unit,
         budget: Int,
     ): Int {
         var ran = 0
         while (ran < budget) {
-            if (fromHolder.takeInto(run) || fromLoop.takeInto(run)) {
-                ran++
-            } else if (fromOthers.looksEmpty()) {
-                return ran
-            } else {
+            val before = ran
+            if (fromHolder.takeInto(run)) ran++
+            if (ran < budget && fromLoop.takeInto(run)) ran++
+            if (!fromOthers.looksEmpty()) {
                 fromOthers.drain(toHolder)
+            } else if (ran == before) {
+                return ran
             }
         }
         return ran
@@ -151,6 +153,14 @@ internal class HandlerLane(
 
     /** Any thread: who holds the lane now. */
     fun claimNow(): LaneClaim = claim.load()
+
+    /** A step of this lane: it runs code of [site] from here, as reports name it. */
+    fun stepTurnsTo(site: HandlerSite) {
+        when (val now = claim.load()) {
+            is LaneClaim.Held -> now.worker.stepTurnsTo(site)
+            is LaneClaim.Idle, is LaneClaim.Ready -> Unit
+        }
+    }
 
     private fun heldHere(): Boolean =
         when (val now = claim.load()) {

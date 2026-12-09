@@ -60,6 +60,9 @@ internal class LaneRing(
         }
     }
 
+    /** The owner, with no other taker: how many lanes wait. */
+    fun waiting(): Long = tail.load() - head.load()
+
     /** Any thread: whether a lane waited at the moment of reading. */
     fun hasWaiting(): Boolean = head.load() < tail.load()
 

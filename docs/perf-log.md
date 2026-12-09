@@ -64,6 +64,57 @@ needed alien's bench lane, which another job held.
 Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds x 2 modes (C1 and C2), old built twice as its own control; base
 df881f8bc. Raw: socket-bench/out/qpack-rfc-2026-12-08.
 
+## 2026-12-08: `QuicConnection.dispatcher`: a connection's code on the thread that serves it
+
+Opt-in: a block in `withContext(connection.dispatcher)` (client), or a server's handlers (`ServerConfig.handlers`, internal
+for now), runs on the connection's own loop thread. A write made there is queued and leaves once, at the end of the loop
+pass that ran it; at most 256 handler steps of one connection run per pass. The default (handlers on workers) is unchanged.
+
+| alien, Linux x86_64, `::1`, 6 rounds | before (df881f8bc) | after, default | after, client + server on the loop |
+|---|---|---|---|
+| 1 stream, round trip p50 / p99 | 87.2 / 260 us | 88.2 / 259 us (noise) | **36.1 / 159 us** clear |
+| 1 stream, CPU per round trip | 115 us | 114 us | **52.9 us** clear |
+| 1000 streams, msg/s (CPU per msg) | 370k (8.3 us) | 368k (8.2 us) noise | 376k (**5.3 us**), msg/s noise, CPU clear |
+| 1000 streams, datagrams per send call, client / server | 43 / 15 | 46 / 16 | 51 / 52 |
+| 64 streams, msg/s (CPU per msg) | 229k (12.1 us) | 230k (12.0 us) noise | **215k** (-6%, clear) (**5.8 us**) |
+| bulk, 64 streams, MiB/s (CPU per 64 KiB) | 638 (414 us) | 608 (424 us) noise | 656 (**350 us**) |
+| 100 connections, 1 stream each, msg/s | 158k | 158k noise | **111k (-30%, clear)**: one server loop thread runs every handler |
+
+Server alone on its loop: 1 stream p50 61.8 us; 64 streams **297k msg/s (+30%)**; 1000 streams 347k (-6%); 100 connections 110k.
+Client alone: p50 73.2 us; 64 streams 240k (+5%); 1000 streams 333k (-10%).
+
+Before the end-of-pass flush (the prototype), a loop-thread write sent its own datagram: 1000 streams 198k msg/s at 1.0 datagram
+per send call; with it, 376k at 51.
+
+The bound, both ends on the loop (5 rounds), against the default's 370k msg/s; "fair" is one connection echoing on 1000 streams
+while 100 others each echo 64 bytes every 20 ms, and the quiet ones' round trips:
+
+| steps per pass | 1000 streams msg/s | fair: busy msg/s | fair: quiet p50 / p99 |
+|---|---|---|---|
+| default (workers) | 369k-370k | 346k-350k | 1.38-1.39 / 4.8-5.1 ms |
+| 16 | 309k | 261k | 0.29 / 1.8 ms |
+| 64 | 347k | 315k | 0.56 / 2.3 ms |
+| **256 (chosen)** | **373k** | **339k** | **1.64 / 5.7 ms** |
+| 1024 | 393k | 355k | 3.37 / 9.1 ms |
+| unbounded | 388k | 353k | 3.36 / 10.4 ms |
+
+256 is the one bound that keeps both at the default's level; 1024 is 6% faster at 1000 streams but nearly doubles the quiet
+connections' p99. The bound does not explain the 64-stream loss: 217k at 256, 1024 and unbounded alike.
+
+This Mac (127.0.0.1, 6 rounds; a shared machine, so wide ranges), both ends on the loop against before: 1 stream p50 40.7 against
+58.9 us, CPU per round trip 48 against 78 us; 1000 streams 116k against 82k msg/s (ranges overlap) at 15.9 against 35.3 us of CPU
+per message, clear; 64 streams 100k against 85k (overlap), 19 against 34 us, clear; bulk 964 against 992 MiB/s (noise), 304 against
+420 us per 64 KiB, clear. The default arm matched before in every case.
+
+An Android phone (realme, both ends in one release-build process, JNI, 5 rounds of 2), both on the loop against before: 1 stream
+p50 468 against 957 us, p99 557 against 1542 us; 1000 streams 29.1k against 26.6k msg/s, 64 streams 27.3k against 16.8k, CPU per
+message -41% and -60%, all clear. **Bulk on 64 streams loses 31%** (102 against 148 MiB/s, clear; client alone on the loop 111): the
+64 KiB writes are then copied on the loop thread. The default arm matched before in every case.
+
+Rig: alien bench lane (client and server on 4 cores each), JVM FFM, JDK 25, one connection unless stated, separate processes,
+arms interleaved, base run twice per round as its own control (medians within 0.5%); base df881f8bc, new: the head of the branch that adds it. Not
+measured here: Windows; JNI backend (tested, not timed).
+
 ## 2026-12-08: QPACK's encoder and decoder without coroutines
 
 The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the

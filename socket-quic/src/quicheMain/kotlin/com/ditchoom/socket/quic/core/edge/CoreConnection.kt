@@ -259,6 +259,6 @@ internal class CoreConnection(
     /** Lets a client's first flight, held for 0-RTT, leave. */
     fun releaseFirstFlight() = conn.submit(ReleaseFlight(), CallerPlace.HandToLoop)
 
-    /** A caller on a main thread never makes system calls; any other may. See [callerPlaceOf]. */
+    /** A caller on a main thread or a loop's never makes system calls; any other may. See [callerPlaceOf]. */
     internal fun placeOf(context: CoroutineContext): CallerPlace = callerPlaceOf(context, mainThreadsOfThisRuntime)
 }

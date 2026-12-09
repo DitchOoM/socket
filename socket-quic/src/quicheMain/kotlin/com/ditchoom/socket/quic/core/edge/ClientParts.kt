@@ -43,6 +43,8 @@ import com.ditchoom.socket.quic.core.path.SocketAsk
 import com.ditchoom.socket.quic.core.pool.Hold
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.Entrant
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
+import com.ditchoom.socket.quic.core.sched.HandlerHome
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.sched.storages
 import com.ditchoom.socket.quic.core.time.RttPrior
@@ -200,7 +202,14 @@ internal class ClientParts(
             w.writePolicy,
             w.options.streamOpenPolicy.toDeadline(),
             w.scope,
-            HandlerSeat(w.running.handlers.pool(::poolContained), loop.handlers, identity.session),
+            HandlerSeat(
+                when (w.handlers) {
+                    HandlerChoice.Workers -> HandlerHome.Workers(w.running.handlers.pool(::poolContained))
+                    HandlerChoice.ConnectionLoop -> HandlerHome.ConnectionLoop(loop.handlers.pool(::poolContained))
+                },
+                loop.handlers,
+                identity.session,
+            ),
             w.options.abortCodes,
             w.socket.hold(),
             standby,

@@ -9,9 +9,10 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.socket.quic.core.loop.LoopSet
-import com.ditchoom.socket.quic.core.sched.HandlerOutbox
+import com.ditchoom.socket.quic.core.sched.HandlerHome
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerThreads
+import com.ditchoom.socket.quic.core.sched.LoopHandlers
 import com.ditchoom.socket.quic.core.testing.allocationSamples
 import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
@@ -86,8 +87,9 @@ class HandlerAllocationTests {
     @Test
     fun theLoopAllocatesLittleInThePoolPerOfferedConnection() {
         val pool = HandlerPool(HandlerThreads.Own(HandlerPool.SERVER_THREADS), "offer-allocation", ::poolContained)
-        val outbox = HandlerOutbox()
-        val seats = HandlerSeats(pool, outbox)
+        val loop = LoopHandlers(Runnable { }, "offer-loop", HandlerPool.DEFAULT_STALL_BOUND)
+        val outbox = loop.outbox
+        val seats = HandlerSeats(HandlerHome.Workers(pool), loop)
         val ran = AtomicLong()
         val offered = Runnable { ran.incrementAndGet() }
         val ids = Array(WARM_CONNECTIONS + CONNECTIONS) { QuicSessionId("offered-$it") }

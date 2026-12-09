@@ -122,7 +122,7 @@ class StreamHandlersTests {
                         val other = client.connection.openStream()
                         assertContentEquals(PAYLOAD, echoOver(other, PAYLOAD), "$rule: the other streams go on")
                         val failed = assertIs<HandlerObservation.Failed>(seen.single(), "$rule")
-                        assertEquals(failing.streamId, assertIs<HandlerSite.Stream>(failed.site).stream)
+                        assertEquals(failing.streamId.id, assertIs<HandlerSite.Stream>(failed.site).stream)
                         assertIs<IllegalStateException>(failed.thrown.throwable)
                         client.connection.close(QuicError.NoError)
                     }

@@ -48,8 +48,6 @@ import com.ditchoom.socket.quic.core.ready.PollerOpened
 import com.ditchoom.socket.quic.core.ready.jdkPoller
 import com.ditchoom.socket.quic.core.sched.CallerLanes
 import com.ditchoom.socket.quic.core.sched.Entrant
-import com.ditchoom.socket.quic.core.sched.HandlerPool
-import com.ditchoom.socket.quic.core.sched.HandlerThreads
 import com.ditchoom.socket.quic.core.sched.SendPort
 import com.ditchoom.socket.quic.core.sched.SendRule
 import com.ditchoom.socket.quic.core.sched.size
@@ -98,19 +96,6 @@ internal class ServerSetup(
 ) {
     /** The memory this server holds from [factory]: freed by the setup's [SetupOwner] until the loop is built, then by the loop. */
     private val memory = EdgeMemory(factory)
-
-    /** The threads that run the server's application code: started off the loop when its first connection is offered. */
-    private val handlers =
-        when (driver) {
-            LoopDriver.OwnThread ->
-                HandlerPool(
-                    HandlerThreads.Own(HandlerPool.SERVER_THREADS),
-                    SERVER_HANDLER_THREAD,
-                    ::poolContained,
-                    config.handlerStallBound,
-                )
-            LoopDriver.Caller -> HandlerPool(HandlerThreads.ByLoopCaller, SERVER_HANDLER_THREAD, ::poolContained, config.handlerStallBound)
-        }
 
     fun start(): CoreServer {
         var owner: SetupOwner = SetupOwner.Allocating(memory)
@@ -218,11 +203,13 @@ internal class ServerSetup(
                 receive = ReceiveBatch(FixedPool(limits.maxDatagrams) { receiveBuffers[it] }, limits),
                 freeOnStop = { end -> hold.founding.release(end) },
                 time = QuicheTime.of(api, clock),
+                handlerStallBound = config.handlerStallBound,
             )
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, HandlerSeats(handlers, loop.handlers))
+        val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound)
+        val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, counts, handlers.seats)
         val parts =
             ServerParts(
                 SlotRules.forWaits(
@@ -255,7 +242,7 @@ internal class ServerSetup(
         val finished =
             Runnable {
                 accepted.close()
-                handlers.stop()
+                handlers.pool.stop()
                 stopped.complete(Unit)
             }
         val readiness =
@@ -276,7 +263,7 @@ internal class ServerSetup(
             // The caller's first pass would place the socket only after that pass's receive: place it now.
             LoopDriver.Caller -> loop.pass(clock.now())
         }
-        return CoreServer(localKey.port, loop, demux, counts, accepted, socket.report(localKey.port), stopped, handlers, socket.hold())
+        return CoreServer(localKey.port, loop, demux, counts, accepted, socket.report(localKey.port), stopped, handlers.pool, socket.hold())
     }
 
     /** A chunk of the Initial backlog: at setup, then on the loop thread, which owns [memory] from its start. */

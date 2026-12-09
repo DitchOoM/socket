@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.quic.currentThreadId
-import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -34,7 +33,7 @@ class HandlerPoolNativeTests {
             val lanes =
                 List(CONNECTIONS) {
                     pool.enter()
-                    pool.lane(outbox, QuicSessionId("c$it"))
+                    pool.lane(outbox, LaneName("c$it"))
                 }
             val overlaps = AtomicInt(0)
             val onCaller = AtomicInt(0)

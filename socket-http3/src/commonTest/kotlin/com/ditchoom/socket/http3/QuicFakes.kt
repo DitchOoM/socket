@@ -58,7 +58,9 @@ import com.ditchoom.socket.quic.StreamSend
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -488,6 +490,8 @@ internal class FakeQuicConnection(
     fun dropKept() {
         for (stream in scriptedBidi) (stream as? FakeStream)?.receive?.dropKept()
     }
+
+    override val dispatcher: CoroutineDispatcher get() = Dispatchers.Default
 
     override fun life(): QuicConnectionLife = QuicConnectionLife.Open
 

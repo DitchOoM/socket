@@ -3,7 +3,6 @@
 package com.ditchoom.socket.quic.core.sched
 
 import com.ditchoom.socket.loop.WorkInbox
-import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.observe.Queue
 import com.ditchoom.socket.quic.currentThreadId
 import kotlinx.coroutines.Runnable
@@ -51,7 +50,7 @@ internal enum class Turned {
 }
 
 /**
- * One thread of a [HandlerPool]: it takes a ready lane, runs at most [HandlerPool.TURN_BUDGET] of its steps, and lets
+ * One thread of a [HandlerPool]: it takes a ready lane, runs at most [HandlerPool.turnSteps] of its steps, and lets
  * it go, or gives it back to its own ring when steps remain. Other threads take from that ring too, so a lane this
  * worker gave back is not held up behind a step of another lane that blocks it. While a step runs, the worker shows
  * which and since when, so a loop's watch can report one that holds the thread too long.
@@ -81,7 +80,7 @@ internal class PoolWorker(
     /** The step last reported stalled, so each step is reported once, by its watch or by its return. */
     private val reported = AtomicReference<Reported>(Reported.None)
     private val adopt: (ReadyLink) -> Unit = { ring.push(it.lane) }
-    private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.runStep(this, block, context) }
+    private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.reports.runStep(this, block, context) }
 
     /** The pool thread's body: turns until the pool runs its lanes off its threads and no lane is ready. */
     fun runOn(handle: PoolThread) {
@@ -107,6 +106,35 @@ internal class PoolWorker(
         }
     }
 
+    /**
+     * A loop's thread, after its pass: every lane ready now has one turn. One with steps left, or made ready by a step of
+     * this round, waits for the next, so a pass runs at most a turn's steps of any connection.
+     */
+    fun round(): Turned {
+        turnThread.store(currentThreadId())
+        pool.adoptReady(this)
+        var left = ring.waiting()
+        if (left == 0L) return Turned.NoWork
+        while (left-- > 0L) {
+            when (val lane = ring.take()) {
+                is HandlerLane -> runLane(lane)
+                // The pool stopped in a step of this round: what was left went to the default dispatcher.
+                is ReadyTake.None -> break
+            }
+        }
+        return Turned.Ran
+    }
+
+    /** This worker's thread: every lane in [from] moves to [ring]. */
+    fun adopt(from: LaneRing) {
+        while (true) {
+            when (val lane = from.take()) {
+                is HandlerLane -> ring.push(lane)
+                is ReadyTake.None -> return
+            }
+        }
+    }
+
     /** Runs [lane], which this worker took from a ready queue, until it has no step or the turn's budget is spent. */
     fun runLane(lane: HandlerLane) {
         lane.hold(this)
@@ -118,11 +146,11 @@ internal class PoolWorker(
     private fun runHeld(lane: HandlerLane) {
         var ran = 0
         while (true) {
-            ran += lane.runSteps(run, HandlerPool.TURN_BUDGET - ran)
-            if (ran >= HandlerPool.TURN_BUDGET && lane.hasSteps()) return giveBack(lane)
+            ran += lane.runSteps(run, pool.turnSteps - ran)
+            if (ran >= pool.turnSteps && lane.hasSteps()) return giveBack(lane)
             when (lane.release(this)) {
                 Release.Released -> return
-                Release.Reclaimed -> if (ran >= HandlerPool.TURN_BUDGET) return giveBack(lane)
+                Release.Reclaimed -> if (ran >= pool.turnSteps) return giveBack(lane)
             }
         }
     }
@@ -136,11 +164,18 @@ internal class PoolWorker(
         stepContext.store(context)
     }
 
-    /** This worker's thread: the step returned. */
-    fun stepEnded() = stepContext.store(HandlerSite.NoStep)
+    /** This worker's thread, at [now]: the step returned, and is reported once if it held the thread over [bound]. */
+    fun stepReturned(
+        now: Long,
+        bound: Long,
+        reports: PoolReports,
+    ) {
+        watch(now, bound, reports)
+        stepContext.store(HandlerSite.NoStep)
+    }
 
     /** Whether the step that began at [began] is reported now: true for the first caller only. */
-    fun firstReportOf(began: Long): Boolean {
+    private fun firstReportOf(began: Long): Boolean {
         val seen = reported.load()
         if (seen is Reported.Began && seen.began == began) return false
         return reported.compareAndSet(seen, Reported.Began(began))
@@ -164,6 +199,9 @@ internal class PoolWorker(
         }
     }
 
+    /** This worker's thread: the step it runs turns to code of [site]. */
+    fun stepTurnsTo(site: HandlerSite) = pool.reports.stepTurnsTo(this, site)
+
     /** Any thread: the lane this worker holds now, if any. */
     fun holding(): ReadyTake = holding.load()
 
@@ -171,7 +209,7 @@ internal class PoolWorker(
     fun onThisThread(): Boolean = turnThread.load() == currentThreadId()
 
     /** This worker's thread: every lane in the pool's any-thread queue moves to [ring]. */
-    fun adoptAnywhere(anywhere: WorkInbox<ReadyLink, ConnEnd>) = anywhere.drain(adopt)
+    fun adoptAnywhere(anywhere: WorkInbox<ReadyLink, Nothing>) = anywhere.drain(adopt)
 
     /** Any thread: wakes this worker if it is parked; answers whether it did. */
     fun wake(): Boolean {

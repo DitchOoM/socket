@@ -4,11 +4,12 @@ package com.ditchoom.socket.trace
 
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 
 /** Which end of a connection a flight recording was made at. */
 enum class FlightSide { Client, Server }
 
-/** What [FlightEvidence] keeps: a connection's recording, a loop's end, a loop still running, or a socket opened. */
+/** What [FlightEvidence] keeps: a connection's recording, a loop's end, a loop still running or blocked, or a socket opened. */
 sealed interface KeptRecord
 
 /** One connection's flight recording as it stood when the connection ended, and the name of how it ended. */
@@ -58,6 +59,18 @@ data class EndedLoop(
     val end: LoopStop,
     val tally: LoopTally,
     val events: List<TraceEvent>,
+) : KeptRecord
+
+/**
+ * Application code held the thread of the event loop named [loop] for [held] without pausing, so no connection on that
+ * loop was served meanwhile: [code], a stream's handler or another block, of [connection]. Kept once for each such step,
+ * while it still runs or as it returns.
+ */
+data class BlockedLoop(
+    val loop: String,
+    val connection: String,
+    val code: String,
+    val held: Duration,
 ) : KeptRecord
 
 /** The records kept so far, newest first. */

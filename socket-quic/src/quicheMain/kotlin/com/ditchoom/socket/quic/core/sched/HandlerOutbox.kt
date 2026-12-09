@@ -66,16 +66,30 @@ internal class HandlerOutbox {
 
     /**
      * The pass ends: every lane it touched is made ready, and each pool that has new ready lanes is told once. Then,
-     * out of the pass, a pool its loop's caller runs runs what is ready.
+     * out of the pass, a pool its loop or that loop's caller runs runs what is ready: [Turned.Ran] when the loop ran a step.
      */
-    fun end() {
+    fun end(): Turned {
+        ready()
+        var ran = Turned.NoWork
+        val fed = feeds.load()
+        for (i in fed.indices) if (fed[i].pool.passEnded() == Turned.Ran) ran = Turned.Ran
+        return ran
+    }
+
+    /** The pass ends as at [end], and a lane only this loop runs waits for the next one: [owed]. */
+    fun ready() {
         for (i in touched.indices) touched[i].readyFromLoop()
         touched.clear()
         for (i in readied.indices) readied[i].passEnded()
         readied.clear()
         pass.store(Pass.Between)
+    }
+
+    /** Whether a lane waits that only this loop's next pass runs. */
+    fun owed(): Boolean {
         val fed = feeds.load()
-        for (i in fed.indices) fed[i].pool.passEnded()
+        for (i in fed.indices) if (fed[i].pool.owesItsLoop()) return true
+        return false
     }
 
     /** Any thread: [feed] feeds a pool from this loop. */

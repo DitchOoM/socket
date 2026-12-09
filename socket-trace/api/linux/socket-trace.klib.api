@@ -1142,6 +1142,28 @@ final class com.ditchoom.socket.trace.osnet/OsNetworkReading { // com.ditchoom.s
     final fun toString(): kotlin/String // com.ditchoom.socket.trace.osnet/OsNetworkReading.toString|toString(){}[0]
 }
 
+final class com.ditchoom.socket.trace/BlockedLoop : com.ditchoom.socket.trace/KeptRecord { // com.ditchoom.socket.trace/BlockedLoop|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin.time/Duration) // com.ditchoom.socket.trace/BlockedLoop.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
+
+    final val code // com.ditchoom.socket.trace/BlockedLoop.code|{}code[0]
+        final fun <get-code>(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.code.<get-code>|<get-code>(){}[0]
+    final val connection // com.ditchoom.socket.trace/BlockedLoop.connection|{}connection[0]
+        final fun <get-connection>(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.connection.<get-connection>|<get-connection>(){}[0]
+    final val held // com.ditchoom.socket.trace/BlockedLoop.held|{}held[0]
+        final fun <get-held>(): kotlin.time/Duration // com.ditchoom.socket.trace/BlockedLoop.held.<get-held>|<get-held>(){}[0]
+    final val loop // com.ditchoom.socket.trace/BlockedLoop.loop|{}loop[0]
+        final fun <get-loop>(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.loop.<get-loop>|<get-loop>(){}[0]
+
+    final fun component1(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.component1|component1(){}[0]
+    final fun component2(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.component2|component2(){}[0]
+    final fun component3(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.component3|component3(){}[0]
+    final fun component4(): kotlin.time/Duration // com.ditchoom.socket.trace/BlockedLoop.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin.time/Duration = ...): com.ditchoom.socket.trace/BlockedLoop // com.ditchoom.socket.trace/BlockedLoop.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.trace/BlockedLoop.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.trace/BlockedLoop.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.trace/BlockedLoop.toString|toString(){}[0]
+}
+
 final class com.ditchoom.socket.trace/EndedFlight : com.ditchoom.socket.trace/KeptRecord { // com.ditchoom.socket.trace/EndedFlight|null[0]
     constructor <init>(com.ditchoom.socket.trace/FlightSide, kotlin.collections/List<com.ditchoom.socket.trace/TraceEvent>, kotlin/String) // com.ditchoom.socket.trace/EndedFlight.<init>|<init>(com.ditchoom.socket.trace.FlightSide;kotlin.collections.List<com.ditchoom.socket.trace.TraceEvent>;kotlin.String){}[0]
 

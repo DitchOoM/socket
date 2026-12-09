@@ -1248,6 +1248,15 @@ public final class com/ditchoom/socket/testkit/flight/EvidenceWritten$Unwritable
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/testkit/flight/FailOnBlockingKt {
+	public static final fun failOnBlocking (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/testkit/flight/LoopBlockedError : java/lang/AssertionError {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getBlocked ()Ljava/util/List;
+}
+
 public final class com/ditchoom/socket/testkit/flight/RecordedBlockingKt {
 	public static final fun recordedBlocking (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)Ljava/lang/Object;
 	public static synthetic fun recordedBlocking$default (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;

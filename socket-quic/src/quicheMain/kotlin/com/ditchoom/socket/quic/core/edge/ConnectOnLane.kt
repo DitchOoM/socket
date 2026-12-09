@@ -29,6 +29,7 @@ import com.ditchoom.socket.quic.core.life.QuicheConnRef
 import com.ditchoom.socket.quic.core.loop.Loops
 import com.ditchoom.socket.quic.core.loop.Placement
 import com.ditchoom.socket.quic.core.observe.LoopEnd
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.udp.DatagramBatchIo
 import com.ditchoom.socket.quic.core.udp.SocketBuffers
 import com.ditchoom.socket.quic.encodeToNative
@@ -74,6 +75,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     mismatch: MismatchResponse,
     access: AccessGuard,
     radios: RadioSource,
+    handlers: HandlerChoice,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
@@ -175,6 +177,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         standby = standbySourceOfThisRuntime,
                         pin = pin.socketPin(),
                         sight = sight,
+                        handlers = handlers,
                     ),
                     peerSockAddr,
                     localSockAddr,

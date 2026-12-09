@@ -1,3 +1,20 @@
+public final class com/ditchoom/socket/trace/BlockedLoop : com/ditchoom/socket/trace/KeptRecord {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4-UwyO8pc ()J
+	public final fun copy-Wn2Vu4Y (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lcom/ditchoom/socket/trace/BlockedLoop;
+	public static synthetic fun copy-Wn2Vu4Y$default (Lcom/ditchoom/socket/trace/BlockedLoop;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/socket/trace/BlockedLoop;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getConnection ()Ljava/lang/String;
+	public final fun getHeld-UwyO8pc ()J
+	public final fun getLoop ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/trace/BuffersRead {
 }
 

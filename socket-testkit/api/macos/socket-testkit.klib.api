@@ -2158,6 +2158,13 @@ final class com.ditchoom.socket.testkit.fault/ScheduledFault { // com.ditchoom.s
     final fun toString(): kotlin/String // com.ditchoom.socket.testkit.fault/ScheduledFault.toString|toString(){}[0]
 }
 
+final class com.ditchoom.socket.testkit.flight/LoopBlockedError : kotlin/AssertionError { // com.ditchoom.socket.testkit.flight/LoopBlockedError|null[0]
+    constructor <init>(kotlin.collections/List<com.ditchoom.socket.trace/BlockedLoop>) // com.ditchoom.socket.testkit.flight/LoopBlockedError.<init>|<init>(kotlin.collections.List<com.ditchoom.socket.trace.BlockedLoop>){}[0]
+
+    final val blocked // com.ditchoom.socket.testkit.flight/LoopBlockedError.blocked|{}blocked[0]
+        final fun <get-blocked>(): kotlin.collections/List<com.ditchoom.socket.trace/BlockedLoop> // com.ditchoom.socket.testkit.flight/LoopBlockedError.blocked.<get-blocked>|<get-blocked>(){}[0]
+}
+
 final class com.ditchoom.socket.testkit.flight/RecordedFailure : kotlin/AssertionError { // com.ditchoom.socket.testkit.flight/RecordedFailure|null[0]
     final val evidence // com.ditchoom.socket.testkit.flight/RecordedFailure.evidence|{}evidence[0]
         final fun <get-evidence>(): com.ditchoom.socket.testkit.flight/EvidenceWritten // com.ditchoom.socket.testkit.flight/RecordedFailure.evidence.<get-evidence>|<get-evidence>(){}[0]
@@ -2702,6 +2709,7 @@ final fun com.ditchoom.socket.testkit/networkMonitorScriptFromTrace(kotlin.colle
 final fun com.ditchoom.socket.testkit/testTimeScale(): kotlin/Double // com.ditchoom.socket.testkit/testTimeScale|testTimeScale(){}[0]
 final fun com.ditchoom.socket.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.network/NetworkState>): com.ditchoom.network/MonitorCapability // com.ditchoom.socket.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.network.NetworkState>){}[0]
 final suspend fun (com.ditchoom.buffer.flow/ByteSink).com.ditchoom.socket.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.socket.testkit.echo/EchoWrite // com.ditchoom.socket.testkit.echo/writeEcho|writeEcho@com.ditchoom.buffer.flow.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.socket.testkit.flight/failOnBlocking(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.socket.testkit.flight/failOnBlocking|failOnBlocking(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [apple]
 sealed interface com.ditchoom.socket.testkit.fixtures/TestCerts { // com.ditchoom.socket.testkit.fixtures/TestCerts|null[0]
