@@ -24,7 +24,7 @@ suspend fun ServerSocket.Companion.bind(
     host: String? = null,
     backlog: Int = 0,
 ): Outcome<BoundServer> {
-    val server = ServerSocket.allocate(config)
+    val server = config.allocateServer()
     val accepted =
         try {
             server.bind(port, host, backlog)

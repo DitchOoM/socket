@@ -24,7 +24,7 @@ suspend fun ClientSocket.Companion.connect(
     port: Int,
     config: TransportConfig = TransportConfig.Default,
 ): Outcome<ClientSocket> {
-    val socket = ClientSocket.allocate(config)
+    val socket = config.allocateClient()
     try {
         socket.open(port, host)
     } catch (e: Throwable) {

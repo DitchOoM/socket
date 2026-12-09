@@ -38,6 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * - [io]: platform I/O and TCP knobs ([IoTuning]).
  * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
  *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
+ * - [withNetwork]: a test's [SocketNetwork] in place of the operating system's; every connect and bind in this module reads it.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `socket-network`'s
  *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
  */
@@ -54,7 +55,17 @@ class TransportConfig private constructor(
     val heldBytes: Long,
     @property:ExperimentalSansIoApi
     val redialHints: RedialHints,
+    private val reach: Reach,
 ) {
+    /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
+    private sealed interface Reach {
+        object Os : Reach
+
+        class Through(
+            val network: SocketNetwork,
+        ) : Reach
+    }
+
     /** Plaintext, or the TLS a connect completes. */
     private sealed interface Security {
         object Plain : Security
@@ -75,6 +86,7 @@ class TransportConfig private constructor(
         connectPacing: ConnectPacing = this.connectPacing,
         heldBytes: Long = this.heldBytes,
         redialHints: RedialHints = this.redialHints,
+        reach: Reach = this.reach,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -87,6 +99,7 @@ class TransportConfig private constructor(
             connectPacing,
             heldBytes,
             redialHints,
+            reach,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -127,6 +140,24 @@ class TransportConfig private constructor(
     fun withRedialHints(hints: RedialHints): TransportConfig = with(redialHints = hints)
 
     /**
+     * This configuration with every connect and bind made on [network], a test's [SocketNetwork] such as `:socket-testkit`'s
+     * `FakeNetwork`, in place of the operating system's.
+     */
+    fun withNetwork(network: SocketNetwork): TransportConfig = with(reach = Reach.Through(network))
+
+    internal fun allocateClient(): ClientToServerSocket =
+        when (val r = reach) {
+            Reach.Os -> ClientSocket.allocate(this)
+            is Reach.Through -> r.network.allocateClient(this)
+        }
+
+    internal fun allocateServer(): ServerSocket =
+        when (val r = reach) {
+            Reach.Os -> ServerSocket.allocate(this)
+            is Reach.Through -> r.network.allocateServer(this)
+        }
+
+    /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
      * its own `tls`.
      */
@@ -148,7 +179,14 @@ class TransportConfig private constructor(
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
             heldBytes == other.heldBytes &&
-            redialHints == other.redialHints
+            redialHints == other.redialHints &&
+            reachKey() == other.reachKey()
+
+    private fun reachKey(): Any =
+        when (val r = reach) {
+            Reach.Os -> Reach.Os
+            is Reach.Through -> r.network
+        }
 
     override fun hashCode(): Int {
         var h = bufferFactory.hashCode()
@@ -160,13 +198,14 @@ class TransportConfig private constructor(
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
         h = 31 * h + heldBytes.hashCode()
-        return 31 * h + redialHints.hashCode()
+        h = 31 * h + redialHints.hashCode()
+        return 31 * h + reachKey().hashCode()
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
-            "heldBytes=$heldBytes, redialHints=$redialHints)"
+            "heldBytes=$heldBytes, redialHints=$redialHints, reach=${reachKey()})"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -185,6 +224,7 @@ class TransportConfig private constructor(
                 connectPacing = ConnectPacing.Staggered.RECOMMENDED,
                 heldBytes = DEFAULT_HELD_BYTES,
                 redialHints = RedialHints.None,
+                reach = Reach.Os,
             )
     }
 }

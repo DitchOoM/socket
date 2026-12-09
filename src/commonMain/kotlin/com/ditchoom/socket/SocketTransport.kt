@@ -58,7 +58,7 @@ private class SocketTransport(
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure {
-        val socket = ClientSocket.allocate(config)
+        val socket = config.allocateClient()
         try {
             socket.open(port, hostname)
         } catch (e: CancellationException) {
