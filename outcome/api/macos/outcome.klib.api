@@ -86,6 +86,15 @@ sealed interface com.ditchoom.outcome/End : com.ditchoom.outcome/Failure { // co
         final fun toString(): kotlin/String // com.ditchoom.outcome/End.PeerReset.toString|toString(){}[0]
     }
 
+    final class Threw : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Threw|null[0]
+        constructor <init>(kotlin/Throwable) // com.ditchoom.outcome/End.Threw.<init>|<init>(kotlin.Throwable){}[0]
+
+        final val cause // com.ditchoom.outcome/End.Threw.cause|{}cause[0]
+            final fun <get-cause>(): kotlin/Throwable // com.ditchoom.outcome/End.Threw.cause.<get-cause>|<get-cause>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.outcome/End.Threw.toString|toString(){}[0]
+    }
+
     final class Truncated : com.ditchoom.outcome/End.Broke { // com.ditchoom.outcome/End.Truncated|null[0]
         constructor <init>(com.ditchoom.outcome/FrameKind, kotlin/Long, kotlin/Long) // com.ditchoom.outcome/End.Truncated.<init>|<init>(com.ditchoom.outcome.FrameKind;kotlin.Long;kotlin.Long){}[0]
 
@@ -429,6 +438,8 @@ final value class com.ditchoom.outcome/LossKind { // com.ditchoom.outcome/LossKi
     final object Companion { // com.ditchoom.outcome/LossKind.Companion|null[0]
         final val EndUnconfirmed // com.ditchoom.outcome/LossKind.Companion.EndUnconfirmed|{}EndUnconfirmed[0]
             final fun <get-EndUnconfirmed>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.EndUnconfirmed.<get-EndUnconfirmed>|<get-EndUnconfirmed>(){}[0]
+        final val HandshakeUnanswered // com.ditchoom.outcome/LossKind.Companion.HandshakeUnanswered|{}HandshakeUnanswered[0]
+            final fun <get-HandshakeUnanswered>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.HandshakeUnanswered.<get-HandshakeUnanswered>|<get-HandshakeUnanswered>(){}[0]
         final val IdleTimeout // com.ditchoom.outcome/LossKind.Companion.IdleTimeout|{}IdleTimeout[0]
             final fun <get-IdleTimeout>(): com.ditchoom.outcome/LossKind // com.ditchoom.outcome/LossKind.Companion.IdleTimeout.<get-IdleTimeout>|<get-IdleTimeout>(){}[0]
         final val KeepAliveUnanswered // com.ditchoom.outcome/LossKind.Companion.KeepAliveUnanswered|{}KeepAliveUnanswered[0]

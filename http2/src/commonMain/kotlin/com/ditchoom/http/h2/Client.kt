@@ -1058,7 +1058,7 @@ public class H2Client(
         var at = Long.MAX_VALUE
         if (peerSettings == Owed.No || ourAcked == Owed.No) {
             if (now.raw >= settingsAt) {
-                failBound(End.Lost(H2Loss.Settings)).discard()
+                failBound(End.Lost(LossKind.HandshakeUnanswered)).discard() // the server's preface, or its ACK of ours
                 failCode = H2Code.SettingsTimeout
                 return Next.abort(failCode)
             }

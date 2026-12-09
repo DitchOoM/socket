@@ -279,7 +279,7 @@ class ClientTest {
         rig.frames()
         rig.h.advance(H2Settings.Default.settingsWait.inWholeNanoseconds + 1)
         assertTrue(rig.h.isEnded)
-        assertEquals(H2Loss.Settings, assertIs<End.Lost>(rig.client.verdict(End.WeFinished)).why)
+        assertEquals(com.ditchoom.outcome.LossKind.HandshakeUnanswered, assertIs<End.Lost>(rig.client.verdict(End.WeFinished)).why)
     }
 
     @Test

@@ -88,6 +88,12 @@ public final class com/ditchoom/outcome/End$PeerReset : com/ditchoom/outcome/End
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/outcome/End$Threw : com/ditchoom/outcome/End$Broke {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/outcome/End$Truncated : com/ditchoom/outcome/End$Broke {
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAt-Sj986dQ ()I
@@ -294,6 +300,7 @@ public final class com/ditchoom/outcome/LossKind {
 
 public final class com/ditchoom/outcome/LossKind$Companion {
 	public final fun getEndUnconfirmed-0OPBoro ()I
+	public final fun getHandshakeUnanswered-0OPBoro ()I
 	public final fun getIdleTimeout-0OPBoro ()I
 	public final fun getKeepAliveUnanswered-0OPBoro ()I
 	public final fun getMessageBoundary-0OPBoro ()I

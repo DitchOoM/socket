@@ -188,7 +188,7 @@ public object H1Loss {
 /**
  * What a server answers to a request that failed as [failed] says: the violation's own status; 414 for a request line
  * over the head bound, 431 for a head over its bounds, 413 for a chunk line over its bound; 408 for a request not
- * received in time.
+ * received in time; 500 when our own code threw.
  */
 @ExperimentalHttpApi
 public fun answerFor(failed: End.Broke): Status =
@@ -206,6 +206,7 @@ public fun answerFor(failed: End.Broke): Status =
                 else -> Status.BadRequest
             }
         is End.Violated, is End.Truncated -> Status.BadRequest
+        is End.Threw -> Status.InternalServerError
     }
 
 // Violations by code, for failures recorded as an Int and built only when asked for.

@@ -116,8 +116,14 @@ public typealias ChainedBytes = ReadBuffer
 @ExperimentalSansIoApi
 @MustUseReturnValues
 public fun interface Carrier {
-    /** A new machine that carries [above]; calling it twice gives two machines. */
-    public fun carry(above: Machine): Machine
+    /**
+     * A new machine that carries [above] on one link; calling it twice gives two machines. [wake] runs that link's next
+     * turn: what a carrier passes to [Credit.released] when [above] kept bytes the carrier itself holds with a [Credit].
+     */
+    public fun carry(
+        above: Machine,
+        wake: LaneWake,
+    ): Machine
 }
 
 /** The one clock a transport's pump reads. Readings are monotonic and never negative. */

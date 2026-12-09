@@ -1,5 +1,8 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Failure
@@ -15,9 +18,11 @@ import com.ditchoom.outcome.render
 import com.ditchoom.sansio.BudgetSpent
 import com.ditchoom.sansio.Carrier
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Fallback
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Kept
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -248,6 +253,9 @@ class SessionTest {
         fun answer(end: Failure) = done.resume(end)
 
         fun cancel() = done.resumeWithException(CancellationException("cancelled"))
+
+        /** The pump threw [bug] on the lane: a machine's or the pump's own, not a network outcome. */
+        fun threw(bug: Throwable) = done.resumeWithException(bug)
     }
 
     class Running(
@@ -673,11 +681,63 @@ class SessionTest {
         assertEquals("SessionState.Closed(${End.WeFinished})", states.seen.last())
     }
 
+    @Test
+    fun aThrowOnTheLaneEndsEveryWaiterWithThrewHoldingItAndIsRethrown() {
+        val session = session()
+        val run = Running(session, transport)
+        val link = transport.dial.open(clock)
+        link.room(0)
+        val held = Send(chats, "held")
+        session.send(held)
+        link.flush()
+        val bug = IllegalStateException("a machine's bug")
+        transport.dial.threw(bug)
+        assertSame(bug, run.result!!.exceptionOrNull(), "the runner gets the throwable")
+        val end = assertIs<End.Threw>(chats.current.ends.single(), "never a clean end")
+        assertSame(bug, end.cause)
+        assertEquals("run;ended $end;", held.log.toString())
+        assertEquals("SessionState.Closed($end)", states.seen.last())
+        assertEquals("ended $end", session.send(Send(chats, "late")), "a later call gets the same end")
+        assertEquals(1, transport.dials.size, "a bug is not redialled")
+    }
+
+    @Test
+    fun aMachineWhoseOnEndAlsoThrowsStillEndsEveryWaiter() {
+        val throwing =
+            object : MachineFactory {
+                override fun machine(
+                    session: Session,
+                    link: LinkAttempt,
+                ): Machine =
+                    object : Machine by Chat(session, link) {
+                        override fun onEnd(
+                            end: Failure,
+                            now: Nanos,
+                        ) = throw IllegalStateException("onEnd's own bug")
+                    }
+
+                override fun verdict(end: Failure): Failure = end
+            }
+        val session = Session(throwing, Limits.Default, everySecond, states)
+        val run = Running(session, transport)
+        transport.dial.open(clock).room(0)
+        val held = Send(chats, "held")
+        assertEquals("Submit.Queued", session.send(held))
+        val bug = IllegalStateException("a machine's bug")
+        transport.dial.threw(bug)
+        assertSame(bug, run.result!!.exceptionOrNull())
+        assertEquals("onEnd's own bug", bug.suppressedExceptions.single().message)
+        assertTrue(held.log.toString().startsWith("ended Failure/End/Broke/Threw"), held.log.toString())
+    }
+
     // ── carriers, capabilities, fallback ────────────────────────────────────────────────────────────────────────────
 
     /** A carrier whose handshake is the peer's "OK\n"; "NO\n" refuses with status 403. */
     class Handshake : Carrier {
-        override fun carry(above: Machine): Machine = Gate(above)
+        override fun carry(
+            above: Machine,
+            wake: LaneWake,
+        ): Machine = Gate(above)
     }
 
     class Gate(
@@ -765,6 +825,118 @@ class SessionTest {
         assertIs<UpgradeRefused>(chats.verdicts.last(), "the end the session saw is the carrier's, not the pump's")
     }
 
+    /** Keeps every byte offered with [credit] and takes the credit back in each flush. */
+    class Keeper(
+        private val credit: Credit,
+    ) : Machine {
+        val kept = ArrayList<Kept>()
+        var taken = 0L
+
+        override fun onBytes(
+            input: Inlet,
+            mark: Mark,
+            now: Nanos,
+        ): Want {
+            kept += input.keep(input.bytes.remaining(), credit)
+            return Want.More
+        }
+
+        override fun onFlush(
+            out: Outlet,
+            now: Nanos,
+        ): Next {
+            taken += credit.take()
+            return Next.Idle
+        }
+
+        override fun onEnd(
+            end: Failure,
+            now: Nanos,
+        ) = Unit
+    }
+
+    /** A carrier whose bytes for the machine above are its own copy (a decoder's output), not the link's. */
+    class Copying : Carrier {
+        override fun carry(
+            above: Machine,
+            wake: LaneWake,
+        ): Machine =
+            object : Machine {
+                override fun onBytes(
+                    input: Inlet,
+                    mark: Mark,
+                    now: Nanos,
+                ): Want {
+                    val own = BufferFactory.managed().allocate(input.bytes.remaining())
+                    own.write(input.bytes)
+                    own.resetForRead()
+                    return above.onBytes(Own(own, wake), mark, now)
+                }
+
+                override fun onFlush(
+                    out: Outlet,
+                    now: Nanos,
+                ): Next = above.onFlush(out, now)
+
+                override fun onEnd(
+                    end: Failure,
+                    now: Nanos,
+                ) = above.onEnd(end, now)
+            }
+    }
+
+    /** The carrier's own bytes offered up: a keep with a credit hands it back on the link's [wake] when released. */
+    class Own(
+        override val bytes: ReadBuffer,
+        private val wake: LaneWake,
+    ) : Inlet {
+        override fun keep(length: Int): Kept = keep(length, Credit())
+
+        override fun keep(
+            length: Int,
+            credit: Credit,
+        ): Kept {
+            val view = bytes.slice()
+            view.setLimit(length)
+            bytes.position(bytes.position() + length)
+            return object : Kept {
+                override val bytes: ReadBuffer = view
+
+                override fun release() = credit.released(length, wake)
+            }
+        }
+    }
+
+    @Test
+    fun aCarrierCreditsBytesItHoldsItselfOnTheLinksWake() {
+        val credit = Credit()
+        val keeper = Keeper(credit)
+        val factory =
+            object : MachineFactory {
+                override fun machine(
+                    session: Session,
+                    link: LinkAttempt,
+                ): Machine = keeper
+
+                override fun verdict(end: Failure): Failure = end
+            }
+        val session = Session(factory, Limits.Default, Reconnect.Never)
+        val copied =
+            object : Transport {
+                override val clock: Clock = this@SessionTest.clock
+
+                override suspend fun run(session: Driven): Failure = transport.run(session.under(Copying()))
+            }
+        Running(session, copied)
+        val link = transport.dial.open(clock)
+        link.feed("12345")
+        val wakes = transport.dial.wakes
+        keeper.kept.single().release()
+        assertEquals(wakes + 1, transport.dial.wakes, "the release woke the link's lane")
+        link.flush()
+        assertEquals(5L, keeper.taken, "the machine above took its credit back")
+    }
+
     @Test
     fun aFallbackRefusesRungsOnDifferentClocks() {
         val other = Scripted(VirtualClock(), "other")
@@ -809,6 +981,7 @@ class SessionTest {
             "a cut frame is a dropped link: dial again",
         )
         assertEquals(ReconnectDecision.GiveUp, decide.decide(End.WeFinished, 1, Nanos(0)))
+        assertEquals(ReconnectDecision.GiveUp, decide.decide(End.Threw(IllegalStateException("bug")), 1, Nanos(0)), "a bug repeats")
     }
 
     @Test

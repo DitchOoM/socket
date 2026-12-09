@@ -151,11 +151,6 @@ public final class com/ditchoom/http/h2/H2Limit {
 	public final fun getStreamWindow-455H-uU ()I
 }
 
-public final class com/ditchoom/http/h2/H2Loss {
-	public static final field INSTANCE Lcom/ditchoom/http/h2/H2Loss;
-	public final fun getSettings-0OPBoro ()I
-}
-
 public final class com/ditchoom/http/h2/H2Open {
 	public static final field BUSY I
 	public static final field Companion Lcom/ditchoom/http/h2/H2Open$Companion;

@@ -354,8 +354,3 @@ final object com.ditchoom.http.h2/H2Limit { // com.ditchoom.http.h2/H2Limit|null
     final val StreamWindow // com.ditchoom.http.h2/H2Limit.StreamWindow|{}StreamWindow[0]
         final fun <get-StreamWindow>(): com.ditchoom.outcome/Limit // com.ditchoom.http.h2/H2Limit.StreamWindow.<get-StreamWindow>|<get-StreamWindow>(){}[0]
 }
-
-final object com.ditchoom.http.h2/H2Loss { // com.ditchoom.http.h2/H2Loss|null[0]
-    final val Settings // com.ditchoom.http.h2/H2Loss.Settings|{}Settings[0]
-        final fun <get-Settings>(): com.ditchoom.outcome/LossKind // com.ditchoom.http.h2/H2Loss.Settings.<get-Settings>|<get-Settings>(){}[0]
-}

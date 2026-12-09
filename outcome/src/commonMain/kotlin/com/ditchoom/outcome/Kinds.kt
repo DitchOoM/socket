@@ -49,6 +49,7 @@ public value class LossKind(
             Other -> "Other"
             MessageBoundary -> "MessageBoundary"
             EndUnconfirmed -> "EndUnconfirmed"
+            HandshakeUnanswered -> "HandshakeUnanswered"
             else -> "LossKind($id)"
         }
 
@@ -67,6 +68,12 @@ public value class LossKind(
          * What came may be whole or cut short.
          */
         public val EndUnconfirmed: LossKind = LossKind(7)
+
+        /**
+         * The other side never answered our handshake within its deadline: an MQTT CONNACK, a WebSocket upgrade's 101, an
+         * HTTP/2 server preface, a QUIC handshake.
+         */
+        public val HandshakeUnanswered: LossKind = LossKind(8)
     }
 }
 

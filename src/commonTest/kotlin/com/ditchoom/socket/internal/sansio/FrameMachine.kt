@@ -34,7 +34,8 @@ import kotlin.concurrent.atomics.incrementAndFetch
 /**
  * The protocol the pump tests run: frames of a 4-byte big-endian length and that many bytes, both ways. What a frame
  * says is what the test scripted: `keep` keeps its payload (zero-copy) until the test releases it, `abort` answers
- * `Next.abort(7)`, `stop` answers `Want.stop(9)`, `wake` asks for a flush 50 ms on; anything else is delivered.
+ * `Next.abort(7)`, `stop` answers `Want.stop(9)`, `wake` asks for a flush 50 ms on, `throw` throws [MachineBug] (a bug
+ * in the machine); anything else is delivered.
  *
  * Each link's machine reports to [events] (a test reads it from its own coroutine); the machine never waits on it.
  */
@@ -107,6 +108,7 @@ internal class FrameMachine(
             bytes.position(at + 4 + length)
             when (val text = if (length <= 8) copy.slice().readString(length) else "") {
                 "abort" -> abortOwed = true
+                "throw" -> throw MachineBug()
                 "stop" -> {
                     frames.events.trySend("stop")
                     return Want.stop(RawCode(9))
@@ -283,3 +285,6 @@ internal fun isPattern(
     for (i in 0 until size) if (b[at + i] != ((i * 31 + seed) and 0xff).toByte()) return false
     return true
 }
+
+/** What a scripted machine throws: its own bug, not a network outcome. */
+internal class MachineBug : IllegalStateException("the machine's own bug")

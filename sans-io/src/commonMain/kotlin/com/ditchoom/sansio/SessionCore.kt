@@ -5,6 +5,7 @@ import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -237,7 +238,9 @@ public class Session internal constructor(
 
     /**
      * Runs this session on [transport] until it ends: dial, pump, ask the reconnect plan, sleep on the transport's clock,
-     * dial again. Answers how it ended. Cancelling it ends the session (every held place's op gets [Op.ended]).
+     * dial again. Answers how it ended. Cancelling it ends the session (every held place's op gets [Op.ended] with
+     * `End.WeFinished`). Anything else thrown on the lane (a bug in a machine, a carrier or the pump) is rethrown here,
+     * and every held place's op and the machine get `End.Threw` holding it.
      *
      * @throws SessionAlreadyRunning when called while running.
      */
@@ -247,9 +250,16 @@ public class Session internal constructor(
         try {
             return loop(transport)
         } catch (e: Throwable) {
-            // Cancellation or a bug: the session is over either way, and no caller may wait forever.
-            val _ = closeLink(End.WeFinished, transport.clock.now())
-            val _ = finish(End.WeFinished)
+            // Cancellation or a bug: the session is over either way, and no caller may wait forever. A bug never reads as a
+            // clean end: every waiter gets End.Threw holding it, and the runner gets it thrown.
+            val end = if (e is CancellationException) End.WeFinished else End.Threw(e)
+            try {
+                val _ = closeLink(end, transport.clock.now())
+            } catch (again: Throwable) {
+                e.addSuppressed(again) // the machine's onEnd threw too: the waiters are still owed their end
+            } finally {
+                val _ = finish(end)
+            }
             throw e
         } finally {
             runs.store(0)
@@ -527,7 +537,7 @@ private class Stack(
         val layers = ArrayList<Machine>(below.size)
         // Top-down: each carrier wraps the stack built so far, so the last is nearest the link.
         for (carrier in below) {
-            m = carrier.carry(m)
+            m = carrier.carry(m, wake)
             layers.add(m)
         }
         bottom = m

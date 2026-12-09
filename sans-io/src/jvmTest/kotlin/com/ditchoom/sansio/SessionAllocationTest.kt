@@ -112,7 +112,7 @@ class SessionAllocationTest {
     private fun gate(carried: Boolean) {
         val factory = Factory()
         val session = Session(factory, Limits.Default.withMaxInFlightOps(OPS), Reconnect.Never)
-        val driven = if (carried) session.driven.under { PassThrough(it) } else session.driven
+        val driven = if (carried) session.driven.under { above, _ -> PassThrough(above) } else session.driven
         driven.opened(LinkInfo.ByteStream, LaneWake { }, Nanos(0))
         val ops = Array(OPS) { Pooled(factory) }
         var now = 0L

@@ -62,6 +62,7 @@ class ExhaustiveWhenTests {
             is End.Violated -> "violated"
             is End.Truncated -> "truncated"
             is End.Overrun -> "overrun"
+            is End.Threw -> "threw"
         }
 
     private fun code(c: EndCode): String =

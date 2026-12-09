@@ -24,6 +24,7 @@ import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.internal.sansio.Frames
+import com.ditchoom.socket.internal.sansio.MachineBug
 import com.ditchoom.socket.internal.sansio.Send
 import com.ditchoom.socket.internal.sansio.body
 import com.ditchoom.socket.internal.sansio.finish
@@ -42,6 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -239,6 +241,25 @@ class SocketTransportTests {
             assertIs<End.WeReset>(linkEnd)
             assertEquals(RawCode(7), linkEnd.code, "the link ends with the code the machine aborted with")
             assertIs<End.WeReset>(withTimeout(10.seconds) { closed.await() }.last)
+            server.close()
+        }
+
+    @Test
+    fun aMachineThatThrowsEndsWithThrewHoldingItAndTheRunnerGetsItThrown() =
+        runTestNoTimeSkipping {
+            val server = serve { client -> echo(client, Long.MAX_VALUE) }
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed =
+                async(Dispatchers.Default) {
+                    runCatching { session.runOn(ClientSocket.transport(server.port(), "127.0.0.1", TransportConfig())) }
+                }
+            session.send(frames, body("throw"))
+            val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a bug is never a clean end")
+            assertIs<MachineBug>(linkEnd.cause)
+            // The same bug (coroutines may hand the runner a stack-trace-recovered copy of it).
+            assertIs<MachineBug>(withTimeout(10.seconds) { closed.await() }.exceptionOrNull())
+            assertEquals("ended $linkEnd", assertFailsWith<IllegalStateException> { session.send(frames, body("late")) }.message)
             server.close()
         }
 

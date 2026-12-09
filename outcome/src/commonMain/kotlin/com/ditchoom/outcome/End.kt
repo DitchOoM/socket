@@ -5,7 +5,8 @@ package com.ditchoom.outcome
  * most are half-closes: the other direction may still be open. `readEach` and `receiveEach` return it; `close()` stays
  * the verb and its result is [WeClosed]. Three groups, all sealed and frozen: who ended it ([ByPeer], [ByUs]), or nobody
  * did ([Broke]). Growth goes through the open kinds ([LossKind], [FrameKind]) and the protocols' own [Violated] types,
- * never a new leaf.
+ * never a new leaf. A bug is not an outcome of the network: code on our side that threw ends everything waiting with
+ * [Threw], never with a clean end.
  *
  * The tree's third branch, called "Ended" in the design, is this type.
  */
@@ -16,7 +17,7 @@ public sealed interface End : Failure {
     /** This side ended it. */
     public sealed interface ByUs : End
 
-    /** Nobody chose it: the path below, the bytes, or one of our own bounds broke it. */
+    /** Nobody chose it: the path below, the bytes, one of our own bounds, or a bug broke it. */
     public sealed interface Broke : End
 
     /** The peer finished in order: TCP FIN, END_STREAM, a QUIC FIN. */
@@ -106,6 +107,17 @@ public sealed interface End : Failure {
         public val bound: Long,
     ) : Broke {
         override fun toString(): String = "Failure/End/Broke/Overrun(which=$which, bound=$bound)"
+    }
+
+    /**
+     * Code on our side (a protocol machine, a carrier or pump, or the app's own handler run inside the session) threw
+     * unexpectedly and took the link down: a bug here, where [Violated] is the peer breaking the protocol. [cause] is what
+     * it threw; whoever runs the session has it thrown as well. Cancellation is not this.
+     */
+    public class Threw(
+        public val cause: Throwable,
+    ) : Broke {
+        override fun toString(): String = "Failure/End/Broke/Threw(cause=$cause)"
     }
 }
 
