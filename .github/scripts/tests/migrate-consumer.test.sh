@@ -20,6 +20,7 @@ import com.ditchoom.socket.quic.*
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.transport.NetworkId.Link
 import com.ditchoom.socket.sansio.transport
+import com.ditchoom.sansio.End
 
 val x: com.ditchoom.socket.testkit.trace.TraceSink = TODO()
 val notOurs = com.ditchoom.socket.NetworkMonitorOfMine
@@ -39,6 +40,7 @@ expect "a type's import" "$kt" "import com.ditchoom.network.NetworkMonitor"
 expect "an extension's import" "$kt" "import com.ditchoom.network.open"
 expect "an alias stays" "$kt" "import com.ditchoom.socket.quic.tuning.FlowControl as Window"
 expect "a nested name" "$kt" "import com.ditchoom.network.NetworkId.Link"
+expect "an alpha05 sans-io end moved to outcome" "$kt" "import com.ditchoom.outcome.End"
 expect "transport()" "$kt" "import com.ditchoom.socket.transport"
 expect "a qualified name in code" "$kt" "val x: com.ditchoom.socket.trace.TraceSink"
 expect "what did not move stays" "$kt" "import com.ditchoom.socket.ClientSocket"

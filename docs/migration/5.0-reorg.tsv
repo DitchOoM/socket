@@ -360,3 +360,8 @@ type	com.ditchoom.buffer.flow.Addressed	internal
 type	com.ditchoom.buffer.flow.DatagramMux	internal
 member	com.ditchoom.buffer.flow.typedAddressed	internal
 member	com.ditchoom.buffer.flow.typedSend	internal
+type	com.ditchoom.sansio.End	com.ditchoom.outcome.End
+type	com.ditchoom.sansio.Limit	com.ditchoom.outcome.Limit
+type	com.ditchoom.sansio.PeerReason	com.ditchoom.outcome.PeerReason
+type	com.ditchoom.sansio.Failure	com.ditchoom.outcome.Failure
+artifact	com.ditchoom:sans-io (alpha05 End and Failure types)	com.ditchoom:outcome, api next to com.ditchoom:sans-io
