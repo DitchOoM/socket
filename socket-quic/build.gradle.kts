@@ -571,6 +571,10 @@ fun downloadQuicheSource(
     // Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheFirstPtoFromHandshake(sourceDir)
 
+    // A client whose handshake is unanswered sends two probes from its first PTO, and two datagrams a PTO at most. Applied
+    // after patchQuichePtoProbes. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheClientHandshakeProbes(sourceDir)
+
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
     // than trusting whatever a restore left behind.
@@ -6154,8 +6158,8 @@ fun patchQuicheServerReleasesLeftPaths(sourceDir: File) {
  *    kind passes over packets whose data a later packet already re-sent, so none keeps another out of the probes.
  *    HANDSHAKE_DONE still rides every probe ([patchQuicheHandshakeDoneRidesEveryProbe]).
  *  - a PTO with stream data to re-send sends two probes from its first expiry, and never more (RFC 9002 §6.2.4). What
- *    fits one datagram is sent in both, so either arriving is enough. A handshake's PTO is as it was: two probes from its
- *    first expiry raised what a full queue dropped from others' traffic (docs/perf-log.md).
+ *    fits one datagram is sent in both, so either arriving is enough. A client's
+ *    handshake is [patchQuicheClientHandshakeProbes]'s.
  *
  * Congestion control is untouched: it hears of a PTO, and of what the probes put in flight, as before.
  * Reproduced by `PtoProbeTestSuite`.
@@ -6791,6 +6795,103 @@ fun patchQuichePtoProbes(sourceDir: File) {
         |
         """.trimMargin(),
     )
+}
+
+/**
+ * A client whose handshake the server has not answered sends two probes from its first PTO, and never more than two
+ * datagrams a PTO.
+ *
+ * **Why.** quiche sends one probe on the first PTO, about a second in, and two on each after it. Most of the short
+ * downloads that fail at 30 % loss are clients whose first packets were all lost (docs/perf-log.md).
+ *
+ * The edits, in both recovery implementations:
+ *  - until the server acknowledges a Handshake or 1-RTT packet, or confirms the handshake, a PTO with handshake data to
+ *    re-send sends two probes. A probe with none, sent to let a server past its anti-amplification limit, is as it was.
+ *    A server never waits for that answer, so nothing of its changes.
+ *  - a Handshake PTO that re-sends 1-RTT data beside its probe ([patchQuicheHandshakeProbeCarriesAppData]) sends one
+ *    Handshake probe: the 1-RTT data has a datagram of its own, and RFC 9002 §6.2.4 allows two. It was three from the
+ *    second PTO.
+ *
+ * The timeout and its backoff are unchanged, so against base a connect that is never answered sends one datagram more.
+ * Reproduced by `PtoProbeTestSuite`.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheClientHandshakeProbes(sourceDir: File) {
+    val marker = "socket-client-handshake-probes"
+    val recovery = sourceDir.resolve("quiche/src/recovery")
+    val implementations = listOf("congestion", "gcongestion").map { recovery.resolve("$it/recovery.rs") }
+    if (implementations.any { !it.exists() }) return
+
+    for (file in implementations) {
+        if (file.readText().contains(marker)) continue
+
+        fun replaceOnce(
+            anchor: String,
+            replacement: String,
+        ) {
+            val text = file.readText()
+            if (text.split(anchor).size != 2) {
+                throw GradleException(
+                    "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.relativeTo(recovery)} — a " +
+                        "quiche bump or another patch moved it. Re-fit patchQuicheClientHandshakeProbes, and keep PtoProbeTestSuite.",
+                )
+            }
+            file.writeText(text.replace(anchor, replacement))
+        }
+
+        replaceOnce(
+            """
+            |            let limit = if socket_application {
+            |
+            """.trimMargin(),
+            """
+            |            // $marker: and so does a client's PTO until the server answers its handshake.
+            |            let socket_unanswered = !handshake_status.peer_verified_address;
+            |            let limit = if socket_application || socket_unanswered {
+            |
+            """.trimMargin(),
+        )
+        replaceOnce(
+            """
+            |            if streams {
+            |
+            """.trimMargin(),
+            """
+            |            if streams ||
+            |                (socket_unanswered && !epoch.lost_frames_pto.is_empty())
+            |            {
+            |
+            """.trimMargin(),
+        )
+        replaceOnce(
+            """
+            |        if e.has_lost_frames() {
+            |            return;
+            |        }
+            |        e.socket_probes.one(
+            |            socket_outstanding(&e.sent_packets),
+            |            &mut e.lost_frames_pto,
+            |        );
+            |
+            """.trimMargin(),
+            """
+            |        if !e.has_lost_frames() {
+            |            e.socket_probes.one(
+            |                socket_outstanding(&e.sent_packets),
+            |                &mut e.lost_frames_pto,
+            |            );
+            |        }
+            |        // $marker: one Handshake probe beside it, two datagrams in all (RFC 9002 §6.2.4).
+            |        if e.has_lost_frames() {
+            |            let probing = &mut self.epochs[crate::packet::Epoch::Handshake];
+            |            probing.loss_probes = probing.loss_probes.min(1);
+            |        }
+            |
+            """.trimMargin(),
+        )
+    }
+    logger.lifecycle("Patched quiche source: a client's unanswered handshake sends two probes from its first PTO")
 }
 
 /**

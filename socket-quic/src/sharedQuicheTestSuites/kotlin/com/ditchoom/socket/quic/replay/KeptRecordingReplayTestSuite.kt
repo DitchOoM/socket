@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.replay
 
 import com.ditchoom.socket.quic.MigrationSimEnv
+import com.ditchoom.socket.quic.QuicRole
 import com.ditchoom.socket.quic.QuichePairByHand
 import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.trace.TraceEvent
@@ -103,9 +104,30 @@ abstract class KeptRecordingReplayTestSuite {
     @Test
     fun timerThenReadInOneTurn() = followedWholeTwice("timer-then-read-in-one-turn")
 
-    /** A CI recording (macOS JDK 21 FFM) whose client's write was taken in its handshake probe's turn. */
+    /**
+     * A CI recording (macOS JDK 21 FFM) whose client's write was taken in its handshake probe's turn. The recorded client
+     * sent one probe on its first PTO, the write beside it; ours sends two (RFC 9002 §6.2.4), the second where the
+     * recording has the write, and the two replays still agree.
+     */
     @Test
-    fun writeWithHandshakeProbe() = followedWholeTwice("write-with-handshake-probe")
+    fun writeWithHandshakeProbe() =
+        recordedTest {
+            wrapTestBody {
+                val name = "write-with-handshake-probe"
+                val run =
+                    keptRecordingRun(
+                        name,
+                        TraceEvent.parseAll(keptRecording("$name.client.trace")),
+                        TraceEvent.parseAll(keptRecording("$name.server.trace")),
+                    )
+                val first = replayRecording(simEnv(), run)
+                val left = assertIs<RunCourse.LeftRecording>(first.course, first.describe()).divergence
+                val probe = assertIs<RunDivergence.DatagramDiffers>(left, first.describe())
+                assertEquals(QuicRole.Client to 2, probe.role to probe.ordinal, first.describe())
+                assertEquals(listOf(PacketKind.Handshake), probe.replayed, "the first PTO's second probe\n${first.describe()}")
+                assertEquals(first.describe(), replayRecording(simEnv(), run).describe(), "the same run replays the same way")
+            }
+        }
 }
 
 /** What each application of a kept recording read and wrote: one echo of this many bytes. */

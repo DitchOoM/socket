@@ -65,14 +65,11 @@ class QuichePatchHandshakeTests {
         recordedTest {
             val pair = QuichePairByHand.open(env)
             try {
-                // The ClientHello is lost, and so is the one probe of the first PTO.
+                // The ClientHello is lost. The first PTO sends two probes, and only the second arrives.
                 assertTrue(pair.sends(pair.client).isNotEmpty())
                 pair.elapse(pair.nextTimer(pair.client)!!)
-                assertEquals(1, pair.sends(pair.client).size, "the first PTO sends one probe")
-                // The second PTO sends two, and only the second arrives.
-                pair.elapse(pair.nextTimer(pair.client)!!)
                 val probes = pair.sends(pair.client)
-                assertEquals(2, probes.size, "the second PTO sends two probes")
+                assertEquals(2, probes.size, "the first PTO sends two probes")
                 pair.deliver(listOf(probes.last()), pair.server)
 
                 val answer = pair.sends(pair.server)
@@ -280,7 +277,8 @@ class QuichePatchHandshakeTests {
     /**
      * Both probes of a PTO carry a lost Finished, so the server completes its handshake when only the
      * second arrives. Before, the second was a bare PING: the same loss pattern that strands a ClientHello
-     * ([bothProbesOfAPtoCarryALostClientHello]) one flight later.
+     * ([bothProbesOfAPtoCarryALostClientHello]) one flight later. With 1-RTT data in flight the second
+     * datagram is that data's instead (`PtoProbeTestSuite.aClientsHandshakeProbesCarryEachRequestInTurn`).
      */
     @Test
     fun bothProbesOfAPtoCarryALostFinished() =
@@ -288,16 +286,11 @@ class QuichePatchHandshakeTests {
             val pair = QuichePairByHand.open(env)
             try {
                 pair.handshakeUpToTheClientsFinished()
-                assertEquals(7, pair.streamSend(pair.client, QuicStreamId(0), "request", fin = true))
-                // The Finished is lost, and so is the one probe of the first PTO. Beside the probes, the request
-                // leaves again in a 1-RTT datagram of its own; only the probes are counted.
+                // The Finished is lost. The first PTO sends two probes, and only the second arrives.
                 assertTrue(pair.sends(pair.client).isNotEmpty())
                 pair.elapse(pair.nextTimer(pair.client)!!)
-                assertEquals(1, pair.sends(pair.client).count { "Handshake" in it.packetTypes }, "the first PTO sends one probe")
-                // The second PTO sends two, and only the second arrives.
-                pair.elapse(pair.nextTimer(pair.client)!!)
-                val probes = pair.sends(pair.client).filter { "Handshake" in it.packetTypes }
-                assertEquals(2, probes.size, "the second PTO sends two probes")
+                val probes = pair.sends(pair.client)
+                assertEquals(2, probes.count { "Handshake" in it.packetTypes }, "the first PTO sends two probes")
                 pair.deliver(listOf(probes.last()), pair.server)
 
                 assertTrue(

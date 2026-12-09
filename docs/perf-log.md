@@ -91,6 +91,35 @@ Rejected: building a non-ASCII string's octets as a string to Huffman-code them:
 Rig: in-process, 3 rounds of one fork each, the old build twice a round as its own control (its two spread by up to 12%), medians of 4
 iterations; base 1816d5e7c. Not measured: x86, Android, native.
 
+## 2026-12-08: a client's unanswered handshake sends two probes from its first timeout
+
+Until the server answers its handshake, a client sends two probes on the first probe timeout (PTO), not one. The first packet, the wait
+and its doubling are unchanged. The owner took the cost below for the connects it saves.
+
+Simulated as in the entry below: 32,000 downloads of 1 KB, each on a new connection.
+
+| Loss | Failed | p50 / p95 / p99, ms | Packets |
+|---|---|---|---|
+| 0% | 0 -> 0 | 60/60/60 -> same | 352k -> same |
+| 5% | 0 -> 0 | 60/1060/3058 -> **60/1060/2062** | 381k -> 386k |
+| 10% | 1 -> 0 | 60/1329/3147 -> **60/1066/3058** | 413k -> 423k |
+| 30% | **122 -> 87** | 404/6649/15050 -> 415/**3960/9158** | 576k -> 595k |
+
+**The cost, in a full queue**, 140 paired seeds, mean change and its 95% range. "Three" is the rejected variant below:
+
+| Flows | Bystander's loss | Three | Goodput | Queue drops |
+|---|---|---|---|---|
+| 30, 1 KB, 2 Mbit/s | **4.63% -> 5.32%** (+14.9% +-1.6) | 5.30% | **-6.4% +-1.6** | 14.6% -> 16.7% |
+| 12, 1 KB, 2 Mbit/s | **1.46% -> 1.63%** (+11.8% +-3.8) | 1.65% | -2.3% +-2.0 | 4.2% -> 4.7% |
+| 30, 20 KB, 5 Mbit/s | **5.83% -> 6.52%** (+11.8% +-1.2) | 6.49% | -0.6% +-0.1 | 34.3% -> 36.6% |
+
+Completed downloads in a full queue: no change past noise.
+
+Rejected: two Handshake probes and a third datagram of 1-RTT data: 62 failures at 30% loss, not 87, but it sent three datagrams on 12,104
+of 39,387 timeouts. RFC 9002 §6.2.4 allows two. The old code sent three on 6,077 of 45,170, from a second PTO on; now none does.
+
+Base 026fee320. Simulator: real quiche connections on a virtual clock; not a real network.
+
 ## 2026-12-08: what QUIC re-sends on a probe timeout (PTO)
 
 On a PTO quiche re-sent its one or two oldest unacknowledged packets, so two lost session tickets could keep a response out of every
@@ -126,9 +155,11 @@ The extra drops are our own second copies. Completed 1 KB downloads: 1185 -> 116
 Rejected:
 
 - Two probes from a client's first handshake PTO too: 30% loss failures 135 -> 68-90, but bystander loss 4.5% -> 5.3% in a full queue.
+  Taken later: the entry above.
 - Two copies of a session ticket: no gain, slightly more drops.
 - One probe on the first PTO: bystander loss falls to 4.3%, but p50 at 30% loss rises to 495 ms, and a lost tail waits for a second PTO.
 - Holding a client's handshake PTO to one Handshake packet when 1-RTT data goes beside it: 162 failures at 30%, against 135.
+  Taken later, with the two probes.
 
 Simulator: real quiche connections on a virtual clock; not a real network.
 
