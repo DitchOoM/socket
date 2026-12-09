@@ -1948,16 +1948,13 @@ public abstract interface class com/ditchoom/socket/quic/QuicListener {
 public final class com/ditchoom/socket/quic/QuicLoss {
 	public static final field INSTANCE Lcom/ditchoom/socket/quic/QuicLoss;
 	public final fun getAccessDenied-0OPBoro ()I
-	public final fun getCallerFailed-0OPBoro ()I
 	public final fun getEarlyDataRefused-0OPBoro ()I
 	public final fun getHandshakeSendRefused-0OPBoro ()I
 	public final fun getLocalAddressGone-0OPBoro ()I
-	public final fun getLoopFailed-0OPBoro ()I
 	public final fun getLoopStopped-0OPBoro ()I
 	public final fun getNeverSent-0OPBoro ()I
 	public final fun getNoErrorRecorded-0OPBoro ()I
 	public final fun getNoUsablePath-0OPBoro ()I
-	public final fun getProcessingFailed-0OPBoro ()I
 	public final fun getReadRefused-0OPBoro ()I
 	public final fun getServerCertificateRefused-0OPBoro ()I
 	public final fun getServerClosedUnsettled-0OPBoro ()I
