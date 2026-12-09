@@ -96,7 +96,7 @@ public class MachineHarness(
     // ── the link ──────────────────────────────────────────────────────────────────────────────────────────────────
     private var opened = false
     private var ended = false
-    private var wake: Next = Next.Idle
+    private var asked: Next = Next.Idle
     private var busy = 0
     private var wakePending = false
 
@@ -240,7 +240,7 @@ public class MachineHarness(
     public fun advance(nanos: Long) {
         clock.advance(nanos)
         if (ended || !opened) return
-        val due = wake.fold({ false }, { it.raw <= clock.now().raw }, { false }, { false })
+        val due = asked.fold({ false }, { it.raw <= clock.now().raw }, { false }, { false })
         if (due) turn()
     }
 
@@ -424,7 +424,7 @@ public class MachineHarness(
         outLen = at
         outBuf.setLimit(outBuf.capacity)
         lastNext = next
-        wake = next
+        asked = next
         if (holding == HoldState.Held) holding = HoldState.Released
         next.fold({ }, { }, {
             if (follows == progress) {
@@ -526,8 +526,11 @@ public class MachineHarness(
         poolFree = old.size
     }
 
-    /** How a release of a slice kept with a [Credit] wakes the lane: a turn now, or after the one running. */
-    internal val releaseWake: LaneWake = LaneWake { wakeTurn() }
+    /**
+     * This harness's lane wake: a turn now, or after the one running. What a release of a slice kept with a [Credit]
+     * calls, and what a pump hands `Carrier.carry`, so a carrier under test is built with it.
+     */
+    public val wake: LaneWake = LaneWake { wakeTurn() }
 
     internal fun released(k: PooledKept) {
         keptCount--
@@ -613,6 +616,6 @@ internal class PooledKept(
         val to = credit
         val length = end - start
         harness.released(this)
-        if (to !== Uncounted) to.released(length, harness.releaseWake)
+        if (to !== Uncounted) to.released(length, harness.wake)
     }
 }

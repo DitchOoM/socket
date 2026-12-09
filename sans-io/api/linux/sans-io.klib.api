@@ -11,7 +11,7 @@ open annotation class com.ditchoom.sansio/ExperimentalSansIoApi : kotlin/Annotat
 }
 
 abstract fun interface com.ditchoom.sansio/Carrier { // com.ditchoom.sansio/Carrier|null[0]
-    abstract fun carry(com.ditchoom.sansio/Machine): com.ditchoom.sansio/Machine // com.ditchoom.sansio/Carrier.carry|carry(com.ditchoom.sansio.Machine){}[0]
+    abstract fun carry(com.ditchoom.sansio/Machine, com.ditchoom.sansio/LaneWake): com.ditchoom.sansio/Machine // com.ditchoom.sansio/Carrier.carry|carry(com.ditchoom.sansio.Machine;com.ditchoom.sansio.LaneWake){}[0]
 }
 
 abstract fun interface com.ditchoom.sansio/LaneWake { // com.ditchoom.sansio/LaneWake|null[0]

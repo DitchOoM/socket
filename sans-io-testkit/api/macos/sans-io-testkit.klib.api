@@ -88,6 +88,8 @@ final class com.ditchoom.sansio.testkit/MachineHarness { // com.ditchoom.sansio.
         final fun <get-keptOutstanding>(): kotlin/Int // com.ditchoom.sansio.testkit/MachineHarness.keptOutstanding.<get-keptOutstanding>|<get-keptOutstanding>(){}[0]
     final val lastWant // com.ditchoom.sansio.testkit/MachineHarness.lastWant|{}lastWant[0]
         final fun <get-lastWant>(): com.ditchoom.sansio/Want // com.ditchoom.sansio.testkit/MachineHarness.lastWant.<get-lastWant>|<get-lastWant>(){}[0]
+    final val wake // com.ditchoom.sansio.testkit/MachineHarness.wake|{}wake[0]
+        final fun <get-wake>(): com.ditchoom.sansio/LaneWake // com.ditchoom.sansio.testkit/MachineHarness.wake.<get-wake>|<get-wake>(){}[0]
 
     final var discardedBytes // com.ditchoom.sansio.testkit/MachineHarness.discardedBytes|{}discardedBytes[0]
         final fun <get-discardedBytes>(): kotlin/Long // com.ditchoom.sansio.testkit/MachineHarness.discardedBytes.<get-discardedBytes>|<get-discardedBytes>(){}[0]

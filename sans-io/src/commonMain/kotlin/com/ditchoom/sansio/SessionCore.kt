@@ -527,7 +527,7 @@ private class Stack(
         val layers = ArrayList<Machine>(below.size)
         // Top-down: each carrier wraps the stack built so far, so the last is nearest the link.
         for (carrier in below) {
-            m = carrier.carry(m)
+            m = carrier.carry(m, wake)
             layers.add(m)
         }
         bottom = m

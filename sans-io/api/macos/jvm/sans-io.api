@@ -23,7 +23,7 @@ public final class com/ditchoom/sansio/CapacityOutOfRange : java/lang/IllegalArg
 }
 
 public abstract interface class com/ditchoom/sansio/Carrier {
-	public abstract fun carry (Lcom/ditchoom/sansio/Machine;)Lcom/ditchoom/sansio/Machine;
+	public abstract fun carry (Lcom/ditchoom/sansio/Machine;Lcom/ditchoom/sansio/LaneWake;)Lcom/ditchoom/sansio/Machine;
 }
 
 public abstract interface class com/ditchoom/sansio/Clock {

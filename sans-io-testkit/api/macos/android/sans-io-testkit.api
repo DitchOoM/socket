@@ -101,6 +101,7 @@ public final class com/ditchoom/sansio/testkit/MachineHarness {
 	public final fun getLastNext--kZ-g1s ()J
 	public final fun getLastWant-sCIvC_I ()J
 	public final fun getOffers ()J
+	public final fun getWake ()Lcom/ditchoom/sansio/LaneWake;
 	public final fun isEnded ()Z
 	public final fun lose ()V
 	public final fun probe ()V
