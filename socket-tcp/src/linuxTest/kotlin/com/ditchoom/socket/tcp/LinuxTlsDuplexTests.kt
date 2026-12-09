@@ -2,24 +2,23 @@ package com.ditchoom.socket.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.readBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.read
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** A TLS connection read and written at once: OpenSSL's connection is one state, which two threads must not share at once. */
 class LinuxTlsDuplexTests {
@@ -40,9 +39,9 @@ class LinuxTlsDuplexTests {
                                 async(Dispatchers.Default) {
                                     var total = 0
                                     while (total < MESSAGES * SIZE) {
-                                        val got = assertIs<ReadResult.Data>(socket.read(30.seconds))
-                                        total += got.buffer.remaining()
-                                        got.buffer.freeIfNeeded()
+                                        val got = socket.readBuffer(30.seconds)
+                                        total += got.remaining()
+                                        got.freeIfNeeded()
                                     }
                                     total
                                 }
@@ -76,7 +75,7 @@ class LinuxTlsDuplexTests {
                         (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ) {
                         val socket = this
-                        assertFailsWith<SocketTimeoutException> { socket.read(300.milliseconds) }
+                        assertFailsWith<SocketTimeoutException> { socket.readBuffer(300.milliseconds) }
                     }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()

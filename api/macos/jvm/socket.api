@@ -913,10 +913,12 @@ public final class com/ditchoom/socket/LinkReads : com/ditchoom/socket/ScopedRea
 	public fun frameWaiting (Lcom/ditchoom/buffer/codec/Decoder;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getDecoded ()Ljava/lang/Object;
 	public fun getLent-IgWMOns ()J
+	public final fun getMostUnused ()I
 	public final fun kept ()Lcom/ditchoom/socket/LinkReads$Kept;
 	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun owned (Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun readDone ()V
+	public final fun setMostUnused (I)V
 	public fun takeNow (I)Ljava/lang/Object;
 	public fun takeWaiting (Lcom/ditchoom/buffer/flow/ReadPolicy;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun threw (Ljava/lang/Throwable;)V
@@ -2275,6 +2277,12 @@ public final class com/ditchoom/socket/io/NowWrite : com/ditchoom/socket/io/Pend
 	public fun getBuffer ()Lcom/ditchoom/buffer/ReadBuffer;
 	public final fun look ()Ljava/lang/Object;
 	public fun written ()V
+}
+
+public final class com/ditchoom/socket/io/OneWriteAtATime : com/ditchoom/socket/io/WriteRoute {
+	public fun <init> (Lkotlin/jvm/functions/Function3;)V
+	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
+	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/io/OrderedWrites : com/ditchoom/socket/io/WriteRoute {

@@ -37,7 +37,7 @@ class LinkReads(
     private val source: ChunkReads,
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
-    internal var mostUnused: Int = DEFAULT_MAX_FRAME_BYTES,
+    var mostUnused: Int = DEFAULT_MAX_FRAME_BYTES,
 ) : ScopedReads() {
     private val stripe = leases.stripe()
 

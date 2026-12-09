@@ -162,7 +162,8 @@ fun Sync.ioUringCopy(
     into(layout.buildDirectory.dir(target))
     filter { line ->
         line
-            .replace("com.ditchoom.socket.iouring", "com.ditchoom.socket")
+            .replace("com.ditchoom.socket.iouring.linux", "com.ditchoom.socket.linux")
+            .replace("com.ditchoom.socket.iouring", "com.ditchoom.socket.tcp")
             .replace("internal object IoUringManager", "object IoUringManager")
     }
 }

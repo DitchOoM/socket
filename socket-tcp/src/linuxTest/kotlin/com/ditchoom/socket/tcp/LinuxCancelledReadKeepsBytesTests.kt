@@ -1,20 +1,20 @@
 package com.ditchoom.socket.tcp
 
+import com.ditchoom.data.readBuffer
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.read
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 /**
  * A recv that completed with bytes took them out of the socket, so a reader cancelled before it resumes must
@@ -69,7 +69,7 @@ class LinuxCancelledReadKeepsBytesTests {
         writer: ClientSocket,
     ) {
         val stepped = SteppedDispatcher()
-        val cancelled = CoroutineScope(stepped).async { reader.read(10.seconds) }
+        val cancelled = CoroutineScope(stepped).async { reader.readBuffer(10.seconds) }
         stepped.next().run() // the read starts and parks in its recv
         writer.writeString("kept-bytes")
         val resumption = stepped.next() // the recv completed with the bytes; the reader has not resumed

@@ -2,12 +2,21 @@
 
 package com.ditchoom.socket.tcp
 
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.readBuffer
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TlsVersion
-import com.ditchoom.socket.read
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -18,14 +27,6 @@ import platform.posix.mkdir
 import platform.posix.remove
 import platform.posix.rename
 import platform.posix.rmdir
-import kotlin.random.Random
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotSame
-import kotlin.test.assertSame
-import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] under a system trust the test changes. */
 class LinuxTlsReconnectTests {
@@ -100,7 +101,7 @@ class LinuxTlsReconnectTests {
                 val server =
                     launch {
                         clients.collect {
-                            it.read(10.seconds) // the ClientHello
+                            it.readBuffer(10.seconds).freeIfNeeded() // the ClientHello
                             greeted.complete(it)
                         }
                     }

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.writeString
@@ -18,7 +17,7 @@ import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.io.PackingWriter
 import com.ditchoom.socket.io.PendingWrite
-import com.ditchoom.socket.read
+import com.ditchoom.data.readBuffer
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
@@ -89,9 +88,12 @@ class LinuxDirectTcpTests {
     ) {
         var got = 0
         while (got < size) {
-            val r = from.read(10.seconds)
-            check(r is ReadResult.Data) { "stream ended after $got of $size bytes: $r" }
-            val data = r.buffer
+            val data =
+                try {
+                    from.readBuffer(10.seconds)
+                } catch (e: SocketClosedException) {
+                    error("stream ended after $got of $size bytes: $e")
+                }
             try {
                 while (data.remaining() > 0) onByte(got++, data.readByte())
             } finally {
@@ -218,11 +220,9 @@ class LinuxDirectTcpTests {
     fun aReadThatTimedOutLosesNoBytesSentAfterwards() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, peer ->
-                assertFailsWith<SocketTimeoutException> { client.read(100.milliseconds) }
+                assertFailsWith<SocketTimeoutException> { client.readBuffer(100.milliseconds) }
                 peer.writeString("after-the-timeout")
-                val r = client.read(5.seconds)
-                assertTrue(r is ReadResult.Data)
-                val data = r.buffer
+                val data = client.readBuffer(5.seconds)
                 assertEquals(17, data.remaining())
                 data.freeIfNeeded()
             }
@@ -235,10 +235,8 @@ class LinuxDirectTcpTests {
             withPair { client, peer ->
                 peer.writeString("last-words")
                 peer.close()
-                val r = client.read(5.seconds)
-                assertTrue(r is ReadResult.Data, "the buffered bytes first: $r")
-                r.buffer.freeIfNeeded()
-                assertEquals(ReadResult.End, client.read(5.seconds))
+                client.readBuffer(5.seconds).freeIfNeeded() // the buffered bytes first
+                assertFailsWith<SocketClosedException.EndOfStream> { client.readBuffer(5.seconds) }
             }
         }
 
@@ -254,8 +252,8 @@ class LinuxDirectTcpTests {
             val side = serverSide.await()
             try {
                 raw.reset()
-                val r = side.read(5.seconds)
-                assertTrue(r is ReadResult.Reset || r is ReadResult.End, "a reset peer: $r")
+                val ended = assertFailsWith<SocketClosedException>("a reset peer ends the read") { side.readBuffer(5.seconds) }
+                assertTrue(ended is SocketClosedException.ConnectionReset || ended is SocketClosedException.EndOfStream, "a reset peer: $ended")
             } finally {
                 collection.cancel()
                 side.close()
@@ -296,9 +294,7 @@ class LinuxDirectTcpTests {
                 val reader =
                     launch(oneThread) {
                         while (consumed < total) {
-                            val r = client.read(5.seconds)
-                            check(r is ReadResult.Data)
-                            val b = r.buffer
+                            val b = client.readBuffer(5.seconds)
                             try {
                                 while (b.remaining() > 0) {
                                     check(b.readByte() == (consumed % 251).toByte()) { "byte $consumed" }
@@ -317,9 +313,7 @@ class LinuxDirectTcpTests {
                 reader.join()
                 assertTrue(consumed in 1 until total, "the reader yielded before finishing: it took $consumed of $total")
                 while (consumed < total) {
-                    val r = client.read(5.seconds)
-                    check(r is ReadResult.Data)
-                    val b = r.buffer
+                    val b = client.readBuffer(5.seconds)
                     try {
                         while (b.remaining() > 0) {
                             check(b.readByte() == (consumed % 251).toByte()) { "bytes lost at the yield: byte $consumed" }
@@ -337,7 +331,7 @@ class LinuxDirectTcpTests {
     fun deadlinesFireWhenTheFastPathNeverFindsData() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, _ ->
-                repeat(3) { assertFailsWith<SocketTimeoutException> { client.read(50.milliseconds) } }
+                repeat(3) { assertFailsWith<SocketTimeoutException> { client.readBuffer(50.milliseconds) } }
             }
         }
 

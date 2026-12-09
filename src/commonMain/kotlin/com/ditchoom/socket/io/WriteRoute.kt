@@ -40,7 +40,8 @@ class OrderedWrites(
 }
 
 /** A link whose [write] may take part of a buffer, or must not be called twice at once: one caller at a time, to its end. */
-internal class OneWriteAtATime(
+@InternalSocketApi
+class OneWriteAtATime(
     private val write: suspend (ReadBuffer, Duration) -> BytesWritten,
 ) : WriteRoute {
     private val order = Mutex()
