@@ -9,15 +9,15 @@ The `ClientSocket` interface is the primary API for connecting to remote servers
 
 ## Connecting
 
-Use the `ClientSocket.connect()` extension function:
+`ClientSocket.connect(host, port, config)` answers an `Outcome`: the socket, or why there is none (`Unreachable`,
+`Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
+returns, throws or is cancelled; the long-lived form answers the socket, yours to close.
 
 ```kotlin
-val socket = ClientSocket.connect(
-    port = 80,
-    hostname = "example.com",        // defaults to localhost
-    timeout = 15.seconds,            // connection timeout
-    socketOptions = SocketOptions(), // TCP and TLS configuration
-)
+val config = TransportConfig.Default.withConnectTimeout(15.seconds)
+val socket = ClientSocket.connect("example.com", 80, config).orReturn { return it }
+
+val text = ClientSocket.connect("example.com", 80, config) { readString() }.orReturn { return it }
 ```
 
 ## Reading
@@ -54,12 +54,12 @@ socket.readFlowLines().collect { line ->
 Keep a connection open and process data as it arrives:
 
 ```kotlin
-ClientSocket.connect(8883, hostname = "broker.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("SUBSCRIBE events\n")
-    socket.readFlowLines().collect { line ->
+ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("SUBSCRIBE events\n")
+    readFlowLines().collect { line ->
         println(line)
     }
-}
+}.orReturn { return it }
 ```
 
 ### Returning a Flow
@@ -68,10 +68,10 @@ Wrap a connection in a cold Flow — the socket opens when collection starts and
 
 ```kotlin
 fun streamEvents(host: String): Flow<String> = flow {
-    ClientSocket.connect(8883, hostname = host, socketOptions = SocketOptions.tlsDefault()) { socket ->
-        socket.writeString("SUBSCRIBE events\n")
-        emitAll(socket.readFlowLines())
-    }
+    ClientSocket.connect(host, 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+        writeString("SUBSCRIBE events\n")
+        emitAll(readFlowLines())
+    }.orReturn { throw IOException("no connection: $it") }
 }
 
 // Compose with Flow operators
@@ -98,13 +98,13 @@ socket.readFlow()
 Process millions of records without accumulating them in memory. Backpressure is built into Flow — a slow collector suspends `read()`:
 
 ```kotlin
-ClientSocket.connect(port, hostname = host) { socket ->
-    socket.readFlowLines()
+ClientSocket.connect(host, port) {
+    readFlowLines()
         .take(1_000_000)  // stop after N records, socket auto-closes
         .collect { line ->
             db.insert(parseLine(line))
         }
-}
+}.orReturn { return it }
 ```
 
 ## Writing
@@ -127,7 +127,7 @@ The `writeGathered()` method writes multiple buffers in a single operation. On p
 `ClientSocket` exposes a `bufferFactory` property that controls how internal read buffers are allocated. The default is `BufferFactory.deterministic()`, which provides native memory with explicit cleanup -- required for I/O paths that need `nativeAddress` (TLS handler, NIO channels, io_uring).
 
 ```kotlin
-val socket = ClientSocket.connect(port = 80, hostname = "example.com")
+val socket = ClientSocket.connect("example.com", 80).orReturn { return it }
 
 // Check the default factory (deterministic for I/O paths)
 println(socket.bufferFactory) // BufferFactory.deterministic()
@@ -143,7 +143,7 @@ SocketConnection.connect(
     hostname = "example.com",
     port = 443,
     options = ConnectionOptions(
-        socketOptions = SocketOptions.tlsDefault(),
+        config = TransportConfig.Default.withTls(TlsConfig.Default),
         bufferFactory = BufferFactory.deterministic(), // default
     ),
 ) { conn ->
@@ -168,10 +168,10 @@ socket.close()
 Or use the lambda variant for automatic cleanup:
 
 ```kotlin
-val result = ClientSocket.connect(port, hostname) { socket ->
-    socket.writeString("request")
-    socket.readString()
-} // socket closed when lambda returns
+val result = ClientSocket.connect(hostname, port) {
+    writeString("request")
+    readString()
+}.orReturn { return it } // socket closed when lambda returns
 ```
 
 ## SocketConnection (Pool + Stream)
@@ -183,7 +183,7 @@ SocketConnection.connect(
     hostname = "example.com",
     port = 443,
     options = ConnectionOptions(
-        socketOptions = SocketOptions.tlsDefault(),
+        config = TransportConfig.Default.withTls(TlsConfig.Default),
         maxPoolSize = 64,
         readTimeout = 10.seconds,
     ),

@@ -5,16 +5,12 @@ title: TLS/SSL
 
 # TLS/SSL
 
-Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled by passing a `SocketOptions` with a non-null `TlsConfig`.
+Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled by `TransportConfig.withTls(TlsConfig)` on the config a connect takes.
 
 ## Client TLS
 
 ```kotlin
-val socket = ClientSocket.connect(
-    port = 443,
-    hostname = "example.com",
-    socketOptions = SocketOptions.tlsDefault(),
-)
+val socket = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)).orReturn { return it }
 socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
 val response = socket.readString()
 socket.close()
@@ -32,10 +28,10 @@ socket.close()
 ## Lambda Variant
 
 ```kotlin
-val response = ClientSocket.connect(443, hostname = "example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-    socket.readString()
-}
+val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+    readString()
+}.orReturn { return it }
 ```
 
 ## Streaming over TLS
@@ -43,24 +39,24 @@ val response = ClientSocket.connect(443, hostname = "example.com", socketOptions
 TLS is a transparent layer — all streaming patterns work identically over encrypted connections:
 
 ```kotlin
-ClientSocket.connect(8883, hostname = "broker.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("SUBSCRIBE events\n")
-    socket.readFlowLines().collect { line ->
+ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("SUBSCRIBE events\n")
+    readFlowLines().collect { line ->
         println(line)
     }
-}
+}.orReturn { return it }
 ```
 
 Streaming with decompression over TLS:
 
 ```kotlin
-ClientSocket.connect(443, hostname = "data.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.readFlow()
+ClientSocket.connect("data.example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    readFlow()
         .mapBuffer { decompress(it, Gzip).getOrThrow() }
         .asStringFlow()
         .lines()
         .collect { line -> process(line) }
-}
+}.orReturn { return it }
 ```
 
 ## SocketConnection with TLS
@@ -72,7 +68,7 @@ SocketConnection.connect(
     hostname = "example.com",
     port = 443,
     options = ConnectionOptions(
-        socketOptions = SocketOptions.tlsDefault(),
+        config = TransportConfig.Default.withTls(TlsConfig.Default),
     ),
 ) { conn ->
     // conn.pool, conn.stream, and conn.socket are all available
@@ -83,7 +79,7 @@ SocketConnection.connect(
 
 ```kotlin
 val socket = ClientSocket.allocate()
-socket.open(port = 443, hostname = "example.com", socketOptions = SocketOptions.tlsDefault())
+socket.open(port = 443, hostname = "example.com", config = TransportConfig.Default.withTls(TlsConfig.Default))
 // ... use socket ...
 socket.close()
 ```

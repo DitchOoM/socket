@@ -21,19 +21,12 @@ This document details the TLS/SSL support levels across different platforms in t
 
 ## TLS Configuration
 
-TLS is configured through `SocketOptions` with a `TlsConfig`:
+TLS is a setting of the `TransportConfig`, `withTls(TlsConfig)`; the connected socket reports what was negotiated in
+`tls` (`Tls.Negotiated(alpn, version)` or `Tls.None`):
 
 ```kotlin
-val socket = ClientSocket.connect(
-    port = 443,
-    hostname = "example.com",
-    socketOptions = SocketOptions(
-        tls = TlsConfig(
-            verifyCertificates = true,  // Verify against trusted CAs
-            verifyHostname = true,       // Verify hostname matches certificate
-        )
-    ),
-)
+val socket = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)).orReturn { return it }
+val negotiated = socket.tls as Tls.Negotiated
 ```
 
 ### Available Options
@@ -47,20 +40,20 @@ val socket = ClientSocket.connect(
 
 ### Presets
 
-For convenience, presets are available on both `SocketOptions` and `TlsConfig`:
+For convenience, presets are available on `TlsConfig`:
 
 ```kotlin
 // Production: TLS with all validation enabled
-val strictOptions = SocketOptions.tlsDefault()
+val strictOptions = TransportConfig.Default.withTls(TlsConfig.Default)
 
 // Development/Testing: TLS with validation disabled
-val devOptions = SocketOptions.tlsInsecure()
+val devOptions = TransportConfig.Default.withTls(TlsConfig.Insecure)
 
-// Or use TlsConfig directly for custom SocketOptions
-val custom = SocketOptions(tcpNoDelay = true, tls = TlsConfig.DEFAULT)
+// TLS on top of other settings
+val custom = TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)
 ```
 
-**Warning:** Only use `SocketOptions.tlsInsecure()` / `TlsConfig.INSECURE` for development and testing. Never use in production.
+**Warning:** Only use `TlsConfig.Insecure` for development and testing. Never use in production.
 
 ## Platform Implementation Details
 
@@ -122,16 +115,16 @@ The library includes comprehensive TLS tests against public endpoints:
 
 ```kotlin
 // Test against well-known HTTPS sites
-ClientSocket.connect(443, "www.google.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
-    val response = socket.readString()
+ClientSocket.connect("www.google.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
+    val response = readString()
     assertTrue(response.startsWith("HTTP/"))
-}
+}.orReturn { return it }
 
 // Test certificate validation with badssl.com (should throw with default options)
-ClientSocket.connect(443, "expired.badssl.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
+ClientSocket.connect("expired.badssl.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
     // Should throw SSLHandshakeFailedException with default options
-}
+}.orReturn { return it }
 ```
 
 ### Tested Endpoints
@@ -146,7 +139,7 @@ ClientSocket.connect(443, "expired.badssl.com", socketOptions = SocketOptions.tl
 
 ## Security Recommendations
 
-1. **Always use `SocketOptions.tlsDefault()`** in production (certificate validation enabled)
+1. **Always use `TransportConfig.Default.withTls(TlsConfig.Default)`** in production (certificate validation enabled)
 2. **Never disable certificate validation** in production code
 3. **Pin certificates** for high-security applications (not yet supported by this library)
 4. **Keep dependencies updated** for security patches

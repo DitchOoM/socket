@@ -12,7 +12,7 @@ Socket provides suspend-based async socket I/O with platform-native implementati
 
 ## Why Socket?
 
-- **One-line TLS** — `SocketOptions.tlsDefault()` handles SSLEngine, Network.framework, OpenSSL, and Node tls module
+- **One-line TLS** — `TransportConfig.Default.withTls(TlsConfig.Default)` handles SSLEngine, Network.framework, OpenSSL, and Node tls module
 - **Streaming** — `readFlowLines()` with backpressure, cancellation, and constant memory
 - **Buffer pooling** — `SocketConnection` bundles pool + stream processor, no per-message allocations
 - **Compression** — compose `mapBuffer { decompress(it) }` into any read pipeline
@@ -43,21 +43,21 @@ runs the protocol itself. See [QUIC](./quic/intro) and [Apple platforms](./platf
 ### Request/Response
 
 ```kotlin
-val response = ClientSocket.connect(443, hostname = "example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-    socket.readString()
-} // socket closed automatically
+val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+    readString()
+}.orReturn { return it } // socket closed automatically
 ```
 
 ### Persistent Streaming
 
 ```kotlin
-ClientSocket.connect(8883, hostname = "broker.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("SUBSCRIBE events\n")
-    socket.readFlowLines().collect { line ->
+ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("SUBSCRIBE events\n")
+    readFlowLines().collect { line ->
         println(line)
     }
-}
+}.orReturn { return it }
 ```
 
 ### Streaming with Compression

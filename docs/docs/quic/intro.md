@@ -59,26 +59,26 @@ Find the latest version on [Maven Central](https://central.sonatype.com/search?q
 | JVM / Android | [quiche](https://github.com/cloudflare/quiche) | FFM on JDK 21+, JNI on JDK ≤20. A JVM needs its [host's library](#on-a-jvm-add-the-hosts-library) |
 | Linux (x64/arm64) | quiche cinterop | Static `libquiche.a`, io_uring UDP |
 | Apple (iOS/macOS) | quiche cinterop | Client UDP over `NWConnection` (path-migration aware), server on a dual-stack POSIX UDP socket |
-| tvOS / watchOS | — | Every connect and serve is refused with `QuicRefusal.Platform.NoQuic` (no quiche build) |
-| JS / wasmJs | — | Every connect and serve is refused with `QuicRefusal.Platform.NoQuic` (no raw UDP) |
+| tvOS / watchOS | — | Every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)` (no quiche build) |
+| JS / wasmJs | — | Every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)` (no raw UDP) |
 
 ## The Shape of the API
 
-`connectQuic` answers a `QuicConnect`: the connection, or a typed reason there is none. The block form
-owns the connection's lifetime: the handshake completes before your block runs, and the connection
+`QuicConnection.connect(host, port, alpn)` answers an `Outcome`: the connection, or a typed reason there is none.
+The block form, whose receiver is the connection, owns the connection's lifetime: the handshake completes before your block runs, and the connection
 closes when the block exits — on normal return, exception, or cancellation.
 
 ```kotlin
-connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
+QuicConnection.connect("example.com", 443, Alpn("myproto")) {
     // open streams, send datagrams…
-    connection.openStream { stream ->
+    openStream { stream ->
         // …
     }
 } // connection closed here
 ```
 
-`QuicOptions.applicationProtocols` is the one required field — QUIC always negotiates an application
-protocol during the TLS handshake.
+The `Alpn` is the one required argument: QUIC always negotiates an application protocol during the TLS handshake.
+`QuicOptions.Default` and its `with…` functions tune the rest.
 
 ## Who closes what
 
@@ -92,9 +92,9 @@ in a **long-lived** connection that opens many.
 rather than a global, so your buffers match the connection's allocation strategy:
 
 ```kotlin
-connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
-    connection.openStream { stream ->
-        connection.bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
+QuicConnection.connect("example.com", 443, Alpn("myproto")) {
+    openStream { stream ->
+        bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
             stream.send.send(out)

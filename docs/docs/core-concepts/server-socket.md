@@ -5,9 +5,19 @@ title: Server Socket
 
 # Server Socket
 
-The `ServerSocket` interface allows you to listen for inbound TCP connections. Accepted connections are emitted as a `Flow<ClientToServerSocket>`.
+`ServerSocket.bind(port)` listens for inbound TCP connections and answers an `Outcome`: the `BoundServer`, or
+`NotBound(port, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
+connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
-## Basic Usage
+```kotlin
+ServerSocket.bind(7000) {
+    serve { writeString("Echo: ${readString()}") }
+}.orReturn { return it }
+```
+
+## Lower level: allocate and bind
+
+`ServerSocket.allocate()` and `bind()` emit accepted connections as a `Flow<ClientToServerSocket>`:
 
 ```kotlin
 val server = ServerSocket.allocate()
@@ -61,7 +71,7 @@ launch {
 }
 
 // Test with a client
-val client = ClientSocket.connect(server.port())
+val client = ClientSocket.connect("localhost", server.port()).orReturn { return it }
 client.writeString("Hello!")
 assertEquals("Hello!", client.readString())
 client.close()

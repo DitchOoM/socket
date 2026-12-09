@@ -47,7 +47,7 @@ The Kotlin side lives in `src/appleNativeImpl/kotlin/com/ditchoom/socket/`:
 Received data is materialized from `NSData` inside the completion callback, so no copy is made on
 the way to a `ReadBuffer`.
 
-TLS is handled natively by Network.framework: when `SocketOptions` carries a non-null `TlsConfig`,
+TLS is handled natively by Network.framework: when the `TransportConfig` carries TLS (`withTls`),
 `NWProtocolTLS.Options` is configured on the connection parameters. Certificate validation therefore
 goes through the **system keychain** — see [TLS](../core-concepts/tls) for what that implies for
 private CAs.

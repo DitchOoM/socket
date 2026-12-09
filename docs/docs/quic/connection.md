@@ -12,9 +12,11 @@ you `fold` or `when` over.
 
 ## Client
 
-`connectQuic` opens a connection and answers a `QuicConnect`: `Connected` once the handshake
-completed, or `Refused` / `Failed` with why there is none. The block form runs your block on the
-connection and closes it when the block returns:
+`QuicConnection.connect(host, port, alpn)` opens a connection and answers an `Outcome`: the connection once the
+handshake completed, or why there is none, `QuicRejected` (an option this platform cannot honour, before anything
+opened) or `QuicNotConnected` (how the last attempt ended). The application protocol is the required `Alpn` argument.
+The block form runs your block with the connection as its receiver and closes it when the block returns, throws or
+is cancelled:
 
 ```kotlin
 import com.ditchoom.buffer.Charset
@@ -22,11 +24,11 @@ import com.ditchoom.buffer.use
 import com.ditchoom.socket.*
 import com.ditchoom.socket.quic.*
 
-val connected = connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
-    connection.openStream { stream ->
+val connected = QuicConnection.connect("example.com", 443, Alpn("myproto")) {  // this: QuicConnection
+    openStream { stream ->
         // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
         // `bufferFactory` and let `use { }` free it on every exit path.
-        connection.bufferFactory.allocate(11).use { out ->
+        bufferFactory.allocate(11).use { out ->
             out.writeString("hello quic!", Charset.UTF8)
             out.resetForRead()
             stream.send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
@@ -37,42 +39,44 @@ val connected = connectQuic("example.com", 443, QuicOptions(applicationProtocols
             .fold({ text -> text }, { why -> "no response: $why" })
     }
 }
-when (connected) {
-    is QuicConnect.Connected -> println(connected.value) // the block's value: StreamOpen<String>
-    is QuicConnect.Refused -> println("not opened: ${connected.refusal}")
-    is QuicConnect.Failed -> println("handshake failed: ${connected.end}")
-}
+connected.fold(
+    { opened -> println(opened) },                                // the block's value: StreamOpen<String>
+    { why ->
+        when (why) {
+            is QuicRejected -> println("not opened: ${why.refusal}")
+            is QuicNotConnected -> println("handshake failed: ${why.end}")
+            else -> println(why)
+        }
+    },
+)
 ```
 
-Without a block, `connectQuic(host, port, options)` answers the `QuicConnection` itself; close it with
-`connection.close()`.
+Without a block, `QuicConnection.connect(host, port, alpn, options)` answers the `QuicConnection` itself; close it
+with `connection.close()`. `TransportConfig.connectTimeout` of the `config` argument bounds the whole connect.
 
 ## Server
 
-`serveQuic` binds a UDP socket and answers a `QuicServe`: `Serving` with the `QuicListener`, or
-`Refused` / `Failed` with why nothing is served. Pass `port = 0` for an OS-assigned ephemeral port
-(read it back from `listener.port`). The block form closes the listener when the block returns.
+`QuicListener.bind(port, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
+is served, `QuicRejected` or `QuicNotBound(port, fault)`. Pass port 0 for an OS-assigned ephemeral port (read it
+back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
-serveQuic(
-    tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
-    options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
-    port = 4433,
-) { listener ->
-    // One handler per connection, placed by the library; returns once the listener is closed.
-    listener.handleConnections { connection ->
+QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")) {
+    // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
+    // A handler that throws ends only its own connection.
+    serve {
         // One handler per peer-opened stream; returns how the connection ended.
-        connection.handleStreams { incoming ->
+        handleStreams { incoming ->
             if (incoming is QuicStream) {
                 incoming.receive.readEach { bytes -> bytes.copy().use { incoming.send.send(it) } }
             }
         }
     }
-}
+}.orReturn { why -> return log("not serving: $why") }
 ```
 
 `listener.accept()` is the other way to take connections, one at a time: use `accept()` or
-`handleConnections`, not both.
+`serve`, not both.
 
 **Stateless resets (RFC 9000 §10.3).** The server gives every connection id it issues a reset token, derived from the id
 under a secret key the server draws for itself and never exposes. When a packet arrives for an id the server no longer
@@ -140,9 +144,10 @@ buffer is one datagram; there is no retransmission, and a datagram larger than t
 refused.
 
 ```kotlin
-val opts = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), datagrams = DatagramSupport.Enabled())
+val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
-connectQuic("example.com", 443, opts) { connection ->
+QuicConnection.connect("example.com", 443, Alpn("myproto"), opts) {
+    val connection = this
     // Send: never suspends and never throws; the answer says whether it was queued.
     connection.bufferFactory.allocate(4).use { dgram ->
         dgram.writeString("ping", Charset.UTF8)
@@ -179,7 +184,7 @@ import com.ditchoom.socket.quic.network
 val factory = BufferFactory.network()
 ```
 
-To override, pass `TransportConfig(bufferFactory = …)` to `connectQuic`. Whatever the connection ends
+To override, pass `TransportConfig.Default.withBufferFactory(…)` as the `config` of `QuicConnection.connect`. Whatever the connection ends
 up with is what `connection.bufferFactory` reports, so `connection.bufferFactory.allocate(n).use { }`
 always matches the connection.
 
@@ -205,9 +210,8 @@ to `serverCertVerifiers`. Each receives the server's **whole** chain (DER, leaf 
 handshake completes and before your block runs, and answers with a typed verdict:
 
 ```kotlin
-val options = QuicOptions(
-    applicationProtocols = listOf(ApplicationProtocol.H3),
-    serverCertVerifiers = listOf(
+val options = QuicOptions.Default.withServerCertVerifiers(
+    listOf(
         ServerCertVerifier { chain ->
             if (spkiOf(chain.leaf) in myPins) ServerCertVerdict.Trusted
             else ServerCertVerdict.Rejected("leaf key not pinned")
@@ -218,7 +222,7 @@ val options = QuicOptions(
 
 Verifiers are **additive**. With `verifyPeer` on, they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
-connect as `QuicConnect.Failed` with `QuicConnectionEnd.Refused.ServerCertificate`, whose `refusal`
+connect as `QuicNotConnected` with `QuicConnectionEnd.Refused.ServerCertificate`, whose `refusal`
 says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
 

@@ -9,8 +9,8 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
-| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `ClientSocket.connect()` / `connectQuic()` |
-| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `SocketOptions.tlsDefault()` |
+| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `ClientSocket.connect()` / `QuicConnection.connect()` |
+| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool` with `withBuffer`, `BufferFactory.deterministic()` for I/O |
 | **Stream parsing** | Roll your own accumulator | `StreamProcessor` |
@@ -41,19 +41,20 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 
 ### Extension: `socket-network`
 
-A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you, and the core `socket` module carries no network monitor. Add `socket-network` to make any sans-io `Transport` redial at once when the network returns or changes, and slow down while there is none:
+A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you, and the core `socket` module carries no network monitor. Add `socket-network` and set it on the config: a session waiting to dial again then redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials.
 
 ```kotlin
 dependencies {
     implementation("com.ditchoom:socket-network:<latest-version>")
 }
 
-val transport = ClientSocket.transport(1883, "broker.example.com", TransportConfig()).withNetworkMonitor()
+val config = TransportConfig.Default.withNetworkMonitor()
+val transport = ClientSocket.transport("broker.example.com", 1883, config)
 ```
 
 ### Sister module: `socket-quic`
 
-QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same buffer discipline, and no outcome of a connect, open, read or write is an exception: each answers a typed result.
+QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
 
 ```kotlin
 dependencies {
@@ -62,27 +63,27 @@ dependencies {
     runtimeOnly("com.ditchoom:socket-quic-natives-linux-x64:<latest-version>")
 }
 
-// Client — handshake completes before the block runs; connection closes on block exit.
-connectQuic("example.com", 443, QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))) { connection ->
-    connection.openStream { stream ->
+// Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
+QuicConnection.connect("example.com", 443, Alpn("myproto")) {
+    openStream { stream ->
         stream.send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
         // Your block is lent the bytes; those it leaves unread are the next read's.
         stream.receive.read { it.readString() }
             .fold({ response -> response }, { why -> "no response: $why" })
     }
-}.fold({ opened -> /* the block's value */ }, { notConnected -> /* Refused or Failed, typed */ })
+}.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected or QuicNotConnected */ })
 
-// Server — UDP socket bound for the block's lifetime.
-serveQuic(QuicTlsConfig(certChainPath, privKeyPath), quicOptions, port = 4433) { listener ->
-    listener.handleConnections { connection ->
-        connection.handleStreams { incoming ->
+// Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
+QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
+    serve {                                   // this: QuicConnection, one per connection
+        handleStreams { incoming ->
             // … echo, etc. …
         }
     }
-}
+}.orReturn { why -> return log("not serving: $why") }   // QuicNotBound(port, fault), QuicRejected
 ```
 
-Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and serve is refused with `QuicRefusal.Platform.NoQuic`. A JVM without its host's `socket-quic-natives` artifact is refused with `QuicRefusal.Platform.NativesMissing`, which names the artifact to add.
+Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `socket-quic-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
 
 Each `QuicStream` has independent send/receive sides: `send.send(…)` / `receive.read { … }` for bytes and `receive.receive(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
@@ -100,11 +101,10 @@ import com.ditchoom.socket.quic.trace.QuicTraceCapture
 import com.ditchoom.socket.trace.TraceSink
 
 val out = File("captured.trace").bufferedWriter()
-val opts = QuicOptions(
-    applicationProtocols = listOf(ApplicationProtocol.H3),
-    trace = Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
+val opts = QuicOptions.Default.withTrace(
+    Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
 )
-connectQuic("example.com", 443, opts) { connection -> /* … every packet is recorded … */ }
+QuicConnection.connect("example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
 On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `socket-quic-trace-tools` artifact retraces them offline:
@@ -144,93 +144,67 @@ withHttp3Connection("example.com", port, webTransport = WebTransportOptions(maxS
 
 See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the full API, including server roles, datagrams, and session drain/close.
 
-## Error Handling
-
-All socket errors are thrown as subtypes of the `SocketException` sealed hierarchy — catch broad categories or specific failure modes:
-
-```kotlin
-try {
-    ClientSocket.connect(443, "example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-        socket.writeString("hello")
-        socket.readString()
-    }
-} catch (e: SocketClosedException) {
-    // Connection lost (reset, broken pipe, EOF)
-} catch (e: SocketConnectionException.Refused) {
-    // Nothing listening on that port
-} catch (e: SocketUnknownHostException) {
-    println("Cannot resolve: ${e.hostname}")
-} catch (e: SSLSocketException) {
-    // TLS certificate or protocol failure
-}
-```
-
 ## Quick Example
 
 ```kotlin
-// Connect, write, read, close — same code on JVM, iOS, Linux, Node.js
-val socket = ClientSocket.connect(
-    port = 443,
-    hostname = "example.com",
-    socketOptions = SocketOptions.tlsDefault(),
+// Connect, write, read; the socket closes when the block ends: on return, throw or cancel.
+// Same code on JVM, Android, iOS/macOS, Linux and Node.js.
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val response =
+    ClientSocket.connect("example.com", 443, config) {          // this: ClientSocket
+        writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+        readString()
+    }.orReturn { why -> return log("no connection: $why") }    // Unreachable, Untrusted, NoCommonProtocol
+```
+
+The long-lived form answers the socket itself, the caller's to close:
+
+```kotlin
+val socket = ClientSocket.connect("localhost", 9000).orReturn { return it }
+```
+
+## Failures are values
+
+A connect never throws for a network outcome: it answers an `Outcome`, whose failure says why there is no connection.
+The block form's failure is only the dial's; what the block returns is its own value.
+
+```kotlin
+ClientSocket.connect("example.com", 443, config) { readString() }.fold(
+    { text -> show(text) },
+    { why ->
+        when (why) {
+            is Unreachable -> retryLater(why.why)        // refused, no route, timed out, unknown host
+            is Untrusted -> warn(why.why)                // the server's certificate was not trusted
+            is NoCommonProtocol -> warn(why.offered)     // ALPN: the server speaks none of these
+            else -> log(why)
+        }
+    },
 )
-socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-val response = socket.readString()
-socket.close()
 ```
 
-### Injecting a Buffer Allocation Strategy
-
-`ClientSocket` exposes a `bufferFactory` property so you can control how internal read buffers are allocated. By default, I/O paths (TLS, NIO, io_uring) use `BufferFactory.deterministic()` for native memory with explicit cleanup. You can override this before the first read:
-
-```kotlin
-val socket = ClientSocket.connect(port = 9000, hostname = "localhost")
-// Use managed (heap) buffers instead of native memory
-socket.bufferFactory = BufferFactory.managed()
-```
-
-For `SocketConnection`, pass the factory via `ConnectionOptions`:
-
-```kotlin
-SocketConnection.connect(
-    hostname = "broker.example.com",
-    port = 8883,
-    options = ConnectionOptions(
-        bufferFactory = BufferFactory.deterministic(), // default — native memory, explicit cleanup
-    ),
-) { conn ->
-    // ...
-}
-```
+TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every socket says what it carries in `tls`:
+`Tls.Negotiated(alpn, version)` or `Tls.None`.
 
 ## Real-Time Streaming over TLS
 
 ```kotlin
-ClientSocket.connect(8883, hostname = "broker.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("SUBSCRIBE events\n")
-    socket.readFlowLines().collect { line ->
-        println(line)
-    }
+ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("SUBSCRIBE events\n")
+    readFlowLines().collect { line -> println(line) }
 } // socket closed automatically
 ```
 
 ## Streaming as a Flow
 
-Return a cold Flow — the socket opens on collection and closes when done:
+Return a cold Flow: the socket opens on collection and closes when done:
 
 ```kotlin
 fun streamEvents(host: String): Flow<String> = flow {
-    ClientSocket.connect(8883, hostname = host, socketOptions = SocketOptions.tlsDefault()) { socket ->
-        socket.writeString("SUBSCRIBE events\n")
-        emitAll(socket.readFlowLines())
-    }
+    ClientSocket.connect(host, 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+        writeString("SUBSCRIBE events\n")
+        emitAll(readFlowLines())
+    }.orReturn { throw IOException("no connection: $it") }
 }
-
-// Compose with standard Flow operators
-streamEvents("broker.example.com")
-    .filter { "critical" in it }
-    .onEach { alert(it) }
-    .launchIn(scope)
 ```
 
 ## Streaming with Compression
@@ -255,52 +229,19 @@ header.resetForRead()
 socket.writeGathered(listOf(header, payload))
 ```
 
-## Buffer Pooling with SocketConnection
-
-For protocol implementations that exchange many messages, `SocketConnection` bundles a socket with a reusable `BufferPool` — no per-message allocations:
-
-```kotlin
-SocketConnection.connect(
-    hostname = "broker.example.com",
-    port = 8883,
-    options = ConnectionOptions(
-        socketOptions = SocketOptions.tlsDefault(),
-        maxPoolSize = 64,
-    ),
-) { conn ->
-    sensorReadings.collect { reading ->
-        conn.withBuffer { buf ->
-            val payload = reading.toJson().toReadBuffer()
-            val compressed = compress(payload, CompressionAlgorithm.Gzip).getOrThrow()
-            buf.writeInt(compressed.remaining())
-            buf.write(compressed)
-            buf.resetForRead()
-            conn.write(buf)
-        }
-    }
-}
-```
-
 ## Server Example
 
 ```kotlin
-val server = ServerSocket.allocate()
-val clients = server.bind()
+ServerSocket.bind(7000) {                       // this: BoundServer; unbound when the block returns
+    log("listening on $port")
+    serve {                                     // this: ClientSocket, one per accepted connection
+        writeString(readString())               // echo
+    }                                           // a handler that throws ends only its own connection
+}.orReturn { why -> return log("not bound: $why") }   // NotBound(port, why)
 
-launch {
-    clients.collect { client ->
-        val message = client.readString()
-        client.writeString(message) // echo
-        client.close()
-    }
-}
-
-// Connect a client
-val client = ClientSocket.connect(server.port())
-client.writeString("Hello!")
-val echo = client.readString() // "Hello!"
-client.close()
-server.close()
+// Long-lived: port 0 takes an ephemeral port.
+val server = ServerSocket.bind(0).orReturn { return it }
+val client = ClientSocket.connect("localhost", server.port).orReturn { return it }
 ```
 
 ## Part of the DitchOoM Stack
