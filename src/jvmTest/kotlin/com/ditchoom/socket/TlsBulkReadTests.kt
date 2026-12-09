@@ -80,6 +80,7 @@ class TlsBulkReadTests {
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintextsOf(BufferFactory.Default),
+                    ciphertextBytes = RECORD_ROOM,
                 )
             withTimeout(READ_BOUND_MS) {
                 assertEquals(HALF, records.unwrap(Duration.INFINITE, Whose.Callers).remaining(), "the last record")
@@ -117,6 +118,7 @@ class TlsBulkReadTests {
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintexts,
+                    ciphertextBytes = RECORD_ROOM,
                 )
             val held = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
             val second = records.unwrap(Duration.INFINITE, Whose.Librarys) as PlatformBuffer
@@ -137,6 +139,55 @@ class TlsBulkReadTests {
             // Two buffers were in the pool before the failed read took one: both are there again only if it gave its back.
             repeat(2) { plaintexts.takeRaw(client.session.applicationBufferSize) }
             assertEquals(made, plaintexts.allocated, "buffers allocated, the failed read's included")
+        }
+
+    @Test
+    fun aReadOpensEveryRecordItsRoomHoldsThroughJsse() = severalRecordsARead(SSLContext.getInstance("TLSv1.3"))
+
+    @Test
+    fun aReadOpensEveryRecordItsRoomHoldsThroughConscrypt() =
+        severalRecordsARead(SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()))
+
+    /**
+     * With room for a socket read's worth of ciphertext ([TransportConfig]'s 64 KiB), one socket read takes several
+     * records, and the reads that open them call the socket again only when all are opened: a record-sized buffer read
+     * the socket once for every two of these records (here 8 reads; a record cut at the end of the room costs one more).
+     */
+    private fun severalRecordsARead(clientContext: SSLContext) =
+        runBlocking {
+            clientContext.init(null, arrayOf(TrustAll), null)
+            val client = clientContext.createSSLEngine("localhost", 443).apply { useClientMode = true }
+            val server = testServerTlsContext().createSSLEngine().apply { useClientMode = false }
+            handshake(client, server)
+            val wire = ByteBuffer.wrap(List(ROOMY_RECORDS) { seal(server, it) }.reduce { a, b -> a + b })
+            var socketReads = 0
+            val records =
+                TlsRecords(
+                    client,
+                    rawRead = { buffer, _ ->
+                        if (!wire.hasRemaining()) throw SocketClosedException.EndOfStream("the test's stream ended")
+                        socketReads++
+                        val into = buffer.byteBuffer
+                        val n = minOf(into.remaining(), wire.remaining())
+                        into.put(into.position(), wire, wire.position(), n)
+                        into.position(into.position() + n)
+                        wire.position(wire.position() + n)
+                        n
+                    },
+                    rawWrite = { _, _ -> error("nothing is written here") },
+                    bufferFactory = BufferFactory.Default,
+                    plaintexts = plaintextsOf(BufferFactory.Default),
+                    ciphertextBytes = 64 * 1024,
+                )
+            var received = 0
+            while (received < ROOMY_RECORDS * HALF) {
+                val bytes = records.unwrap(Duration.INFINITE, Whose.Librarys)
+                received += bytes.remaining()
+                records.giveBack(bytes)
+            }
+            assertEquals(ROOMY_RECORDS * HALF, received)
+            val wireBytes = ROOMY_RECORDS * (HALF + RECORD_OVERHEAD)
+            assertTrue(socketReads <= wireBytes / (64 * 1024) + 2, "$socketReads socket reads for $wireBytes B of records")
         }
 
     @Test
@@ -168,6 +219,7 @@ class TlsBulkReadTests {
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.Default,
                     plaintexts = plaintextsOf(BufferFactory.Default),
+                    ciphertextBytes = RECORD_ROOM,
                 )
             val got = mutableListOf<Byte>()
             while (reads.isNotEmpty()) {
@@ -260,6 +312,7 @@ class TlsBulkReadTests {
                 rawWrite = { _, _ -> error("nothing is written here") },
                 bufferFactory = factory,
                 plaintexts = plaintextsOf(factory),
+                ciphertextBytes = RECORD_ROOM,
             )
         var received = 0
         var reads = 0
@@ -309,6 +362,7 @@ class TlsBulkReadTests {
         const val PAIRS = 32
         const val READ_BOUND_MS = 10_000L
         const val LIFETIME_READS = 16
+        const val ROOMY_RECORDS = 15
 
         /** Both engines' handshake, in memory, to its end on both sides, then the server's tickets opened. */
         fun handshake(
@@ -365,6 +419,9 @@ class TlsBulkReadTests {
         }
     }
 }
+
+/** A ciphertext buffer of one record: a read takes at most one record's worth, as these tests' shapes need. */
+internal const val RECORD_ROOM = 0
 
 /** Plaintext pooled over [factory], each buffer the size the engine asks (no 64 KiB read floor): records overflow it as sized. */
 internal fun plaintextsOf(factory: BufferFactory): ReadBufferSource =

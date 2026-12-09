@@ -36,6 +36,8 @@ internal class JvmTlsHandler(
     private val bufferFactory: BufferFactory = BufferFactory.Default,
     /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
     private val plaintexts: ReadBufferSource = ReadBufferSource(TransportConfig.Default.withBufferFactory(bufferFactory)),
+    /** Room for one read's ciphertext ([TlsRecords]): the transport's read size. */
+    private val ciphertextBytes: Int = TransportConfig.Default.io.readBufferSize,
     /** Where the sessions are: a reconnect resumes through the context the earlier connection used. */
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
@@ -63,7 +65,7 @@ internal class JvmTlsHandler(
             withContext(Dispatchers.IO) {
                 engineFor(newClientEngine()).also { it.beginHandshake() }
             }
-        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts)
+        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts, ciphertextBytes)
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {

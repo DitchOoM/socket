@@ -13,6 +13,26 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: a TLS connection reads up to 64 KiB of ciphertext at a time (Android h1 over TLS -22% CPU)
+
+`TlsRecords` read the socket into a buffer of one record (16709 B), so every 16 KiB of plaintext cost a socket read, an
+unwrap pass and a hand-off. It now has room for the transport's read size (`IoTuning.readBufferSize`, 64 KiB): one read
+takes about four records, and the pass opens all of them into the 64 KiB pooled plaintext chunk.
+
+    Perf: realme RMX3933, ms CPU/MiB and MiB/s: h1 over TLS 9.53 -> 7.44 (-22%), 116 -> 145; h2 over TLS 14.27 -> 13.47
+          (-6%), 65 -> 68.5; voluntary context switches/MiB h1 54.7 -> 33.1; heap alloc h1 88.3 -> 50.9 KB/MiB; clear
+          (A/A 9.48 and 14.13, no range overlaps). A 32 KiB arm: h1 9.54, h2 13.79, no better than 16 KiB for h1.
+          Mac JVM: h1 1.134 -> 0.696 ms/MiB (bimodal on this rig, A/A 0.854, within noise), h2 1.48 -> 1.258 (A/A 1.565).
+    Rig: realme 5 interleaved rounds + A/A (one round's h2 cell lost to a harness UiAutomation clash: n=4 there), Mac
+         Studio JDK 25 5 rounds + A/A; base = step 2, new = this commit
+    Memory: +47.7 KiB held per TLS connection (65536 - 16709 B of ciphertext buffer, direct under the default factory),
+          for the connection's life. The plaintext chunk is lent per read from the shared pool, not held per connection.
+          Process PSS at the end of the run went down on the phone (h1 73.4 -> 61.6 MB), from fewer in-flight buffers.
+
+All three changes together, Pixel 10a (Android 16, Caddy on the phone, 5 interleaved rounds + A/A; base c07560bf5, new
+this commit): h1 over TLS 7.69 -> 5.00 ms CPU/MiB (-35%), 133 -> 175 MiB/s; h2 over TLS 44.79 -> 22.03 (-51%), 29 -> 36
+MiB/s; heap alloc h1 1388 -> 58.4 KB/MiB, h2 2745 -> 128.4; clear (A/A 7.58, 45.24).
+
 ## 2026-12-09: a transport's pump runs one coroutine at a time on the shared pool (Android h2 over TLS -18% CPU)
 
 `ClientSocket.transport`'s pump (lane, reader, writer) was three coroutines on `Dispatchers.Default`: each hand-off woke

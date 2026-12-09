@@ -140,6 +140,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
                 rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
                 bufferFactory = this.config.bufferFactory,
                 plaintexts = tlsPlaintexts(),
+                ciphertextBytes = readChunk,
             )
         handler.handshake(timeout)
         this.tlsHandler = handler

@@ -86,6 +86,7 @@ class TlsRecordsTruncationTests {
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.managed(),
                     plaintexts = plaintextsOf(BufferFactory.managed()),
+                    ciphertextBytes = RECORD_ROOM,
                 )
             val text = StringBuilder()
             val ends = ArrayList<String>()
@@ -187,6 +188,7 @@ class TlsRecordsTruncationTests {
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.managed(),
                     plaintexts = plaintextsOf(BufferFactory.managed()),
+                    ciphertextBytes = RECORD_ROOM,
                 )
             runBlocking {
                 repeat(2) {

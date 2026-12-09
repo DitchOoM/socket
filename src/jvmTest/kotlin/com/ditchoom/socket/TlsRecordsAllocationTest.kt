@@ -70,7 +70,14 @@ class TlsRecordsAllocationTest {
     fun aSingleWritersSealAndSendStaysUnderItsCeiling() =
         runBlocking {
             val records =
-                TlsRecords(QuietEngine(), { _, _ -> 0 }, { buffer, _ -> drain(buffer) }, OneBuffer(), plaintextsOf(BufferFactory.managed()))
+                TlsRecords(
+                    QuietEngine(),
+                    { _, _ -> 0 },
+                    { buffer, _ -> drain(buffer) },
+                    OneBuffer(),
+                    plaintextsOf(BufferFactory.managed()),
+                    RECORD_ROOM,
+                )
             val message = BufferFactory.managed().allocate(MESSAGE)
             val plain = message.unwrapFully() as BaseJvmBuffer
             var written = 0L

@@ -36,6 +36,12 @@ internal class TlsRecords(
      * Android, and a fifth of its CPU there.
      */
     private val plaintexts: ReadBufferSource,
+    /**
+     * Room for the ciphertext one read takes: [TransportConfig]'s read size (64 KiB), never less than a record. Several
+     * records a read, so a pass opens them all and hands their plaintext over at once: a record-sized buffer cost a read,
+     * a pass and a pump hand-off per 16 KiB.
+     */
+    private val ciphertextBytes: Int,
 ) {
     private val writeOrder = Mutex()
     private val readOrder = Mutex()
@@ -44,7 +50,7 @@ internal class TlsRecords(
      * Ciphertext read but not opened yet, in read mode: one buffer for the connection's reads, sized for a whole record.
      * Touched only under [readOrder].
      */
-    private var ciphertext: BaseJvmBuffer = allocateBuffer(engine.session.packetBufferSize).also { it.byteBuffer.limit(0) }
+    private var ciphertext: BaseJvmBuffer = allocateBuffer(readRoom()).also { it.byteBuffer.limit(0) }
 
     /** What [unwrap]'s next pass starts with; touched only under [readOrder]. */
     private var nextPass = NextPass.Read
@@ -139,7 +145,7 @@ internal class TlsRecords(
      * handshake, before any reader exists. Kept in a buffer that fits a whole record after it, as [unwrap]'s does.
      */
     fun readAhead(ciphertext: BaseJvmBuffer) {
-        val kept = allocateBuffer(maxOf(engine.session.packetBufferSize, ciphertext.remaining()))
+        val kept = allocateBuffer(maxOf(readRoom(), ciphertext.remaining()))
         kept.byteBuffer.put(ciphertext.byteBuffer)
         kept.resetForRead()
         this.ciphertext = kept
@@ -283,6 +289,9 @@ internal class TlsRecords(
         val plaintextConsumed: BytesWritten,
         val ciphertextSent: BytesWritten,
     )
+
+    /** What the connection's ciphertext buffer holds: [ciphertextBytes], or a whole record when that is more. */
+    private fun readRoom(): Int = maxOf(engine.session.packetBufferSize, ciphertextBytes)
 
     private fun allocateBuffer(size: Int): BaseJvmBuffer = bufferFactory.allocate(size).unwrapFully() as BaseJvmBuffer
 
