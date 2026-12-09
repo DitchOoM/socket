@@ -13,6 +13,28 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: the Observer (connect phases, ends with totals, path and step events), off and on
+
+Perf: TCP bulk 8124 -> 8227 MiB/s (observed 7525), 0.27 -> 0.26 cpu-ms/MiB (observed 0.29), 441.8 -> 441.0 B/read (observed
+442.2); TCP 64 B round trip p50 28.5 -> 28.5 us (observed 28.4), p99 79 -> 72 us (observed 64), 24.5 -> 23.3 cpu-us/trip
+(observed 23.5), 2544 -> 2544 B/trip (observed 2544); QUIC bulk 7708 -> 7618 Mbit/s (observed 7833), 1 RR p50 113 -> 117.5 us
+(observed 113.5), handshakes 490.6 -> 486.5/s (observed 482.9), process CPU 7.58 -> 7.64 s (observed 7.40); within noise
+(every range overlaps the A/A arm's).
+Rig: Apple silicon desktop Mac, loopback, JDK 25, 4 arms (base, base again as A/A, new unobserved, new with an observer that keeps
+nothing) interleaved, order reversed on even rounds; TCP 5 rounds x 3 repeats, QUIC 10 rounds; base 018238780, new a6/observer.
+Medians; full ranges in socket-bench/out/observer-2026-12-09/REPORT.md.
+
+Allocation gates (min of 8 rounds), C2 and C1 (`TieredStopAtLevel=1`): TCP scoped echo and bulk, observed and not, 0 B a read
+and a send; QUIC public path echo 472.4 B a call by the caller and 0.0 on the loop, download 376.0 and 0.0, the same observed and
+not. A QUIC connection's offer: 701 -> 712 B (the seat's state carries its StepWatch), once a connection.
+
+**Rejected:** counting an owned `read()`'s bytes in `LinkReads.owned` (`read().also { count }`, and a virtual
+`tally.owned(read())`): +128 B a round trip (2544 -> 2672 B/trip) under C2, observed or not, because the transport's
+`read` stops being a tail call and gains a continuation (`SeatClientSocket$read$1` in a JFR allocation profile). The count
+now sits inside each transport's `translateRead { linkReads.counted(readRaw()) }`, which already resumes there: 2544 B/trip.
+
+Not measured: Android, Native, Node, TLS, HTTP; a busy observer (the ring drops and reports, but its cost under load is not timed).
+
 ## 2026-12-09: the connect block and serve close in a plain `finally` (2.1 KB less a connect)
 
 Every platform's close already finishes under a cancel (`CloseUnderCancellationTests`, common: a caller cancelled before the

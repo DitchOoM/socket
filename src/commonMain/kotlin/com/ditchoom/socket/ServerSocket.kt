@@ -1,5 +1,10 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+
 package com.ditchoom.socket
 
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +56,7 @@ interface BoundServer {
 internal class SocketServer(
     private val server: ServerSocket,
     private val accepted: Flow<ClientSocket>,
+    private val watch: Watch = Watch.Off,
 ) : BoundServer {
     override val port: Int get() = server.port()
 
@@ -59,12 +65,13 @@ internal class SocketServer(
             accepted.collect { socket ->
                 launch {
                     try {
+                        observeAccepted(socket)
                         socket.handler()
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Throwable) {
-                        // The handler's own throw ends its connection (End.Threw), never the server. Observers, when they
-                        // land, are told it here.
+                    } catch (e: Throwable) {
+                        // The handler's own throw ends its connection, never the server: its observer sees End.Threw.
+                        socket.scopedReads.let { if (it is LinkReads) it.threw(e) }
                     } finally {
                         // A close finishes under a cancel on every platform (CloseUnderCancellationTests).
                         socket.close()
@@ -74,6 +81,15 @@ internal class SocketServer(
         }
 
     override suspend fun close() = server.close()
+
+    /** Tells the observer, when one watches, that [socket] was accepted, and arms its end. */
+    private suspend fun observeAccepted(socket: ClientSocket) {
+        if (watch !is Watch.On) return
+        val at = LinkNames.next("tcp")
+        val remotePort = socket.remotePort()
+        watch.tell { Accepted(remotePort, at) }
+        socket.scopedReads.let { if (it is LinkReads) it.observe(watch, at) }
+    }
 
     override fun toString(): String = "BoundServer($server)"
 }

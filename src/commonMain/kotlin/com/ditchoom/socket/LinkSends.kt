@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.socket
 
@@ -22,7 +22,10 @@ internal class LinkSends(
     ): Any =
         when {
             !bytes.hasRemaining() -> Unit
-            policy == WritePolicy.UntilClosed -> settled(route.now(bytes))
+            policy == WritePolicy.UntilClosed -> {
+                counted(bytes)
+                settled(route.now(bytes))
+            }
             else -> NotNow
         }
 
@@ -32,7 +35,12 @@ internal class LinkSends(
         policy: WritePolicy,
     ): Any =
         try {
-            if (now is NowWrite) now.await() else route.write(bytes, policy.toDeadline())
+            if (now is NowWrite) {
+                now.await()
+            } else {
+                counted(bytes)
+                route.write(bytes, policy.toDeadline())
+            }
             Unit
         } catch (e: SocketException) {
             reads.sendFailure(e)
@@ -51,6 +59,12 @@ internal class LinkSends(
     ): Any = NotNow
 
     override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)
+
+    /** [bytes] are handed to the link: counted when an observer watches. */
+    private fun counted(bytes: ReadBuffer) {
+        val counted = reads.tally
+        if (counted is LinkTally.On) counted.bytesOut.addAndFetch(bytes.remaining().toLong())
+    }
 
     private fun settled(answer: Any): Any =
         when (answer) {

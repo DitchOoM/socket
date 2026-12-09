@@ -67,7 +67,7 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned))
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes))
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -78,7 +78,10 @@ open class LinuxSocketWrapper : ClientSocket {
     @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
 
-    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { linkReads.counted(readRaw(deadline)) }
+
+    /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
+    private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 

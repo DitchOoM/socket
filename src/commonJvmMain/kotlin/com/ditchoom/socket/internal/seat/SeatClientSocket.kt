@@ -87,7 +87,7 @@ internal abstract class SeatClientSocket(
     private suspend fun readOwned(deadline: Duration): ReadResult =
         offTheAndroidMainThread(
             onAbandoned = { if (it is ReadResult.Data) scopedReads.keep(it.buffer) },
-        ) { translateRead { readRaw(deadline) } }
+        ) { translateRead { scopedReads.counted(readRaw(deadline)) } }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (!isOpen) throw SocketClosedException.General("Socket is closed.")

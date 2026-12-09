@@ -1,5 +1,5 @@
 @file:MustUseReturnValues
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.socket
 
@@ -35,7 +35,7 @@ suspend fun ServerSocket.Companion.bind(
             withContext(NonCancellable) { server.close() }
             return Outcome.failed(NotBound(port, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
-    return Outcome.ok(SocketServer(server, accepted))
+    return Outcome.ok(SocketServer(server, accepted, config.watch))
 }
 
 /**
