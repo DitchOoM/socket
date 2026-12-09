@@ -1,11 +1,9 @@
 package com.ditchoom.socket
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 interface ServerSocket {
     suspend fun bind(
@@ -68,7 +66,8 @@ internal class SocketServer(
                         // The handler's own throw ends its connection (End.Threw), never the server. Observers, when they
                         // land, are told it here.
                     } finally {
-                        withContext(NonCancellable) { socket.close() }
+                        // A close finishes under a cancel on every platform (CloseUnderCancellationTests).
+                        socket.close()
                     }
                 }
             }

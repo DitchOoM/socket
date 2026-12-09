@@ -13,7 +13,23 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
-## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated)
+## 2026-12-09: the connect block and serve close in a plain `finally` (2.1 KB less a connect)
+
+Every platform's close already finishes under a cancel (`CloseUnderCancellationTests`, common: a caller cancelled before the
+close, a cancel during it, the block's caller cancelled inside the block; the JVM close shields its own suspension, the
+Linux, Apple and Node closes do not suspend; NIO2 is gone since e64e7e5b7), so `connect { }` and `serve { }` drop their
+`withContext(NonCancellable) { close() }`. `ConnectShapeAllocationTest` counts every thread's bytes for a TCP connect, one
+4-byte round trip and the close, block form against the long-lived form closed by hand; the server's `serve` runs in the
+same process, so the long-lived form gains too.
+
+    Perf: bytes per connect, block 43,616 -> 41,510 / 41,522 (-2.1 KB), long-lived 42,012 -> 41,350 / 41,285 (-0.7 KB,
+          serve's close); block over long-lived +1,604 -> +160 / +237; clear (ranges far apart)
+    Rig: Mac JVM 25, loopback, client and server in one process, 200 warm-up pairs, min of 8 rounds of 50 connects, one
+         round before and two after; base 7a0a136ff, new (this commit)
+
+The gate's allowance goes from 2 KiB to 384 B. Not measured: K/N, JS, Android, the C1-only JIT.
+
+## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated; superseded above)
 
 `ClientSocket.connect(host, port) { … }` closes in `finally` under `withContext(NonCancellable)`, so a cancel that lands during the
 close cannot leave it half done. `ConnectShapeAllocationTest` counts every thread's bytes for a TCP connect, one 4-byte round trip and

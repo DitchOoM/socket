@@ -12,14 +12,14 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The connect shape costs no more than its close guarantee: a connect, one round trip and the close through the
- * self-closing block allocate at most [BLOCK_OVERHEAD_PER_CONNECT] more than the long-lived form closed by hand. That
- * overhead is the block's `withContext(NonCancellable) { close() }`, which finishes the close even when a cancel
- * arrives during it: measured 2026-12-09 on the Mac JVM, block 43,433 B vs long-lived 41,938 B per connect (the
- * minimum of 8 rounds of 50), and 41,770 B vs 41,516 B with the close called bare. Bytes are counted on every thread (the dial and
- * the I/O run on the loop's), the two forms interleave round by round, and the smallest of [ROUNDS] is compared, so a
- * one-off JIT compile or a GC thread's bookkeeping in one round does not decide it. Both minimums are printed for the
- * perf log.
+ * The connect shape costs next to nothing over the long-lived form: a connect, one round trip and the close through the
+ * self-closing block allocate at most [BLOCK_OVERHEAD_PER_CONNECT] more than the long-lived form closed by hand. The block
+ * closes in a plain `finally`: every platform's close finishes under a cancel ([CloseUnderCancellationTests]), so it wraps
+ * none in `withContext(NonCancellable)`, which cost ~1.3 KB a connect. Measured 2026-12-09 on the Mac JVM: block 41,510
+ * and 41,522 B vs long-lived 41,350 and 41,285 B per connect (the minimum of 8 rounds of 50, two runs); with the wrapper
+ * it was 43,616 vs 42,012. Bytes are counted on every thread (the dial and the I/O run on the loop's), the two forms
+ * interleave round by round, and the smallest of [ROUNDS] is compared, so a one-off JIT compile or a GC thread's
+ * bookkeeping in one round does not decide it. Both minimums are printed for the perf log.
  */
 class ConnectShapeAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -27,7 +27,7 @@ class ConnectShapeAllocationTest {
     private fun allThreadsAllocated(): Long = threads.getThreadAllocatedBytes(threads.allThreadIds).sumOf { maxOf(it, 0L) }
 
     @Test
-    fun theBlockFormCostsOnlyItsNonCancellableClose() =
+    fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =
         runBlocking {
             val server = ServerSocket.bind(0).orReturn { fail("not bound: $it") }
             val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
@@ -85,7 +85,7 @@ class ConnectShapeAllocationTest {
         const val CONNECTS = 50
         const val LOOPBACK = "127.0.0.1"
 
-        /** The NonCancellable close (~1.3 KB measured) and the Outcome and block, with room for other threads' noise. */
-        const val BLOCK_OVERHEAD_PER_CONNECT = 2048L
+        /** The Outcome and the block (160 to 237 B measured), with room for other threads' noise. */
+        const val BLOCK_OVERHEAD_PER_CONNECT = 384L
     }
 }

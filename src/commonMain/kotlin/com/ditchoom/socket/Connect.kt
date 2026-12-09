@@ -6,10 +6,8 @@ package com.ditchoom.socket
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 
 /**
  * Connects to [host]:[port] with [config] (TLS when [TransportConfig.withTls] set it) and answers the socket, which is the
@@ -30,7 +28,8 @@ suspend fun ClientSocket.Companion.connect(
     try {
         socket.open(port, host)
     } catch (e: Throwable) {
-        withContext(NonCancellable) { socket.close() }
+        // Every platform's close finishes under a cancel (CloseUnderCancellationTests), so it needs no NonCancellable.
+        socket.close()
         // A connect timeout inside open ends as a cancellation of its own; only the caller's cancellation leaves as one.
         if (e is CancellationException && !currentCoroutineContext().isActive) throw e
         return Outcome.failed(
@@ -66,6 +65,6 @@ suspend fun <R> ClientSocket.Companion.connect(
     return try {
         Outcome.ok(socket.block())
     } finally {
-        withContext(NonCancellable) { socket.close() }
+        socket.close()
     }
 }
