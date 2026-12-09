@@ -242,6 +242,11 @@ abstract interface com.ditchoom.socket/SocketController : com.ditchoom.buffer.fl
     abstract suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/SocketController.remotePort|remotePort(){}[0]
 }
 
+abstract interface com.ditchoom.socket/SocketNetwork { // com.ditchoom.socket/SocketNetwork|null[0]
+    abstract fun allocateClient(com.ditchoom.socket/TransportConfig): com.ditchoom.socket/ClientToServerSocket // com.ditchoom.socket/SocketNetwork.allocateClient|allocateClient(com.ditchoom.socket.TransportConfig){}[0]
+    abstract fun allocateServer(com.ditchoom.socket/TransportConfig): com.ditchoom.socket/ServerSocket // com.ditchoom.socket/SocketNetwork.allocateServer|allocateServer(com.ditchoom.socket.TransportConfig){}[0]
+}
+
 sealed interface com.ditchoom.socket/AttemptResult { // com.ditchoom.socket/AttemptResult|null[0]
     final class Lost : com.ditchoom.socket/AttemptResult { // com.ditchoom.socket/AttemptResult.Lost|null[0]
         final val failure // com.ditchoom.socket/AttemptResult.Lost.failure|{}failure[0]
@@ -1874,7 +1879,7 @@ final class com.ditchoom.socket/LinkTotals { // com.ditchoom.socket/LinkTotals|n
 }
 
 final class com.ditchoom.socket/MemoryLink { // com.ditchoom.socket/MemoryLink|null[0]
-    constructor <init>(kotlin/Int = ...) // com.ditchoom.socket/MemoryLink.<init>|<init>(kotlin.Int){}[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ...) // com.ditchoom.socket/MemoryLink.<init>|<init>(kotlin.Int;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 
     final val maxFrameBytes // com.ditchoom.socket/MemoryLink.maxFrameBytes|{}maxFrameBytes[0]
         final fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/MemoryLink.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
@@ -2207,6 +2212,7 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
     final fun withIo(com.ditchoom.socket/IoTuning): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withIo|withIo(com.ditchoom.socket.IoTuning){}[0]
     final fun withMaxFrameBytes(kotlin/Int): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withMaxFrameBytes|withMaxFrameBytes(kotlin.Int){}[0]
     final fun withNameResolution(com.ditchoom.socket/NameResolution): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNameResolution|withNameResolution(com.ditchoom.socket.NameResolution){}[0]
+    final fun withNetwork(com.ditchoom.socket/SocketNetwork): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNetwork|withNetwork(com.ditchoom.socket.SocketNetwork){}[0]
     final fun withNoDelay(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNoDelay|withNoDelay(){}[0]
     final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
     final fun withReadPolicy(com.ditchoom.buffer.flow/ReadPolicy): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withReadPolicy|withReadPolicy(com.ditchoom.buffer.flow.ReadPolicy){}[0]

@@ -956,8 +956,8 @@ public final class com/ditchoom/socket/LocalStallKt {
 
 public final class com/ditchoom/socket/MemoryLink {
 	public fun <init> ()V
-	public fun <init> (I)V
-	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (ILkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close ()V
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
@@ -1618,6 +1618,11 @@ public final class com/ditchoom/socket/SocketKt {
 	public static synthetic fun allocate$default (Lcom/ditchoom/socket/ClientSocket$Companion;Lcom/ditchoom/socket/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/socket/ClientToServerSocket;
 }
 
+public abstract interface class com/ditchoom/socket/SocketNetwork {
+	public abstract fun allocateClient (Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ClientToServerSocket;
+	public abstract fun allocateServer (Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ServerSocket;
+}
+
 public abstract interface class com/ditchoom/socket/SocketObserved : com/ditchoom/sansio/Observed {
 }
 
@@ -1984,6 +1989,7 @@ public final class com/ditchoom/socket/TransportConfig {
 	public final fun withIo (Lcom/ditchoom/socket/IoTuning;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withMaxFrameBytes (I)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/socket/NameResolution;)Lcom/ditchoom/socket/TransportConfig;
+	public final fun withNetwork (Lcom/ditchoom/socket/SocketNetwork;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withNoDelay ()Lcom/ditchoom/socket/TransportConfig;
 	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/buffer/flow/ReadPolicy;)Lcom/ditchoom/socket/TransportConfig;
