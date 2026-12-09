@@ -2,14 +2,14 @@ package com.ditchoom.socket.bench
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.consume
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -93,13 +93,7 @@ class ApplePackingBench {
                 launch {
                     try {
                         while (true) {
-                            when (val r = peer.read(Duration.INFINITE)) {
-                                is ReadResult.Data -> {
-                                    received.addAndGet(r.buffer.remaining().toLong())
-                                    r.buffer.freeIfNeeded()
-                                }
-                                else -> break
-                            }
+                            received.addAndGet(peer.read { it.consume() }.fold({ it }, { break }).toLong())
                         }
                     } catch (_: Exception) {
                     } finally {

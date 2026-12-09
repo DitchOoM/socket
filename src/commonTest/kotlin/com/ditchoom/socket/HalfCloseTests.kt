@@ -2,9 +2,9 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.data.readCopyOrNull
 import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -107,14 +107,9 @@ class HalfCloseTests {
     private suspend fun readToEnd(socket: ClientSocket): String {
         val text = StringBuilder()
         while (true) {
-            when (val r = socket.read(Duration.INFINITE)) {
-                is ReadResult.Data -> {
-                    val b = r.buffer
-                    while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
-                    b.freeIfNeeded()
-                }
-                else -> return text.toString()
-            }
+            val b = socket.readCopyOrNull() ?: return text.toString()
+            while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
+            b.freeIfNeeded()
         }
     }
 

@@ -202,9 +202,6 @@ abstract interface com.ditchoom.socket/ClientSocket : com.ditchoom.socket/ByteIn
     abstract val tls // com.ditchoom.socket/ClientSocket.tls|{}tls[0]
         abstract fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket/ClientSocket.tls.<get-tls>|<get-tls>(){}[0]
 
-    abstract suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/ClientSocket.read|read(kotlin.time.Duration){}[0]
-    open suspend fun read(): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/ClientSocket.read|read(){}[0]
-
     final object Companion // com.ditchoom.socket/ClientSocket.Companion|null[0]
 }
 
@@ -240,7 +237,7 @@ abstract interface com.ditchoom.socket/ServerSocket { // com.ditchoom.socket/Ser
     final object Companion // com.ditchoom.socket/ServerSocket.Companion|null[0]
 }
 
-abstract interface com.ditchoom.socket/SocketController : com.ditchoom.buffer.flow/ByteStream { // com.ditchoom.socket/SocketController|null[0]
+abstract interface com.ditchoom.socket/SocketController : com.ditchoom.buffer.flow/ByteSink { // com.ditchoom.socket/SocketController|null[0]
     abstract suspend fun localPort(): kotlin/Int // com.ditchoom.socket/SocketController.localPort|localPort(){}[0]
     abstract suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/SocketController.remotePort|remotePort(){}[0]
 }
@@ -2135,7 +2132,7 @@ final class com.ditchoom.socket/StillWaiting : com.ditchoom.socket/SocketObserve
 }
 
 final class com.ditchoom.socket/SuspendingSocketInputStream { // com.ditchoom.socket/SuspendingSocketInputStream|null[0]
-    constructor <init>(kotlin.time/Duration, com.ditchoom.buffer.flow/ByteSource) // com.ditchoom.socket/SuspendingSocketInputStream.<init>|<init>(kotlin.time.Duration;com.ditchoom.buffer.flow.ByteSource){}[0]
+    constructor <init>(kotlin.time/Duration, com.ditchoom.socket/ByteIn) // com.ditchoom.socket/SuspendingSocketInputStream.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.ByteIn){}[0]
 
     final suspend fun readBuffer(kotlin/Int? = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket/SuspendingSocketInputStream.readBuffer|readBuffer(kotlin.Int?){}[0]
     final suspend fun readByte(): kotlin/Byte // com.ditchoom.socket/SuspendingSocketInputStream.readByte|readByte(){}[0]
@@ -2442,7 +2439,6 @@ final class com.ditchoom.socket/LinuxClientSocket : com.ditchoom.socket/ClientTo
     final suspend fun close() // com.ditchoom.socket/LinuxClientSocket.close|close(){}[0]
     final suspend fun localPort(): kotlin/Int // com.ditchoom.socket/LinuxClientSocket.localPort|localPort(){}[0]
     final suspend fun open(kotlin/Int, kotlin/String?) // com.ditchoom.socket/LinuxClientSocket.open|open(kotlin.Int;kotlin.String?){}[0]
-    final suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/LinuxClientSocket.read|read(kotlin.time.Duration){}[0]
     final suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/LinuxClientSocket.remotePort|remotePort(){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/LinuxClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
@@ -2484,7 +2480,6 @@ open class com.ditchoom.socket/LinuxSocketWrapper : com.ditchoom.socket/ClientSo
 
     open suspend fun close() // com.ditchoom.socket/LinuxSocketWrapper.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.socket/LinuxSocketWrapper.localPort|localPort(){}[0]
-    open suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/LinuxSocketWrapper.read|read(kotlin.time.Duration){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/LinuxSocketWrapper.remotePort|remotePort(){}[0]
     open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/LinuxSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
@@ -2652,7 +2647,6 @@ open class com.ditchoom.socket/NodeSocket : com.ditchoom.socket/ClientSocket { /
     final fun cleanSocket(com.ditchoom.socket/Socket) // com.ditchoom.socket/NodeSocket.cleanSocket|cleanSocket(com.ditchoom.socket.Socket){}[0]
     open suspend fun close() // com.ditchoom.socket/NodeSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.socket/NodeSocket.localPort|localPort(){}[0]
-    open suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket/NodeSocket.read|read(kotlin.time.Duration){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/NodeSocket.remotePort|remotePort(){}[0]
     open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/NodeSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }

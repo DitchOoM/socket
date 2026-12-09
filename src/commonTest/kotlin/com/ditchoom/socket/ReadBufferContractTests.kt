@@ -2,16 +2,16 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.data.readBuffer
-import com.ditchoom.data.readFlowString
 import com.ditchoom.data.readInto
 import com.ditchoom.data.readString
-import kotlinx.coroutines.flow.first
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -79,19 +79,6 @@ class ReadBufferContractTests {
             assertTrue(str.isNotEmpty(), "readString() must never return empty when data was sent")
         }
 
-    // ── readFlowString() must not double-flip ──
-
-    @Test
-    fun readFlowStringYieldsActualData() =
-        runTest {
-            val mock = mockWithData()
-            mock.enqueueReadError(SocketClosedException.EndOfStream())
-            mock.open(80, "test")
-
-            val str = mock.readFlowString().first()
-            assertEquals(testData, str, "readFlowString() must yield data without double-flip")
-        }
-
     // ── read(buffer, timeout) must not double-flip ──
 
     @Test
@@ -118,12 +105,12 @@ class ReadBufferContractTests {
             val mock = mockWithData()
             mock.open(80, "test")
 
-            val result = mock.read(5.seconds)
-            assertTrue(result is ReadResult.Data, "Should be Data result")
-
-            val buffer = result.buffer
-            assertEquals(0, buffer.position(), "ByteStream buffer should be read-ready")
-            val str = buffer.readString(buffer.remaining())
+            val str =
+                mock
+                    .read(ReadPolicy.Bounded(5.seconds)) {
+                        assertEquals(testData.length, it.remaining, "The lent buffer should be read-ready")
+                        it.readString()
+                    }.orReturn { why -> fail("Should be Data result: $why") }
             assertEquals(testData, str)
         }
 
@@ -141,21 +128,17 @@ class ReadBufferContractTests {
             mock.enqueueRead(largeBuf)
             mock.open(80, "test")
 
-            val result = mock.read(5.seconds)
-            assertTrue(result is ReadResult.Data, "Should be Data result, not overflow")
-
-            val buffer = result.buffer
-            assertEquals(0, buffer.position(), "Buffer should be read-ready")
-            assertEquals(size, buffer.remaining(), "All $size bytes should be available")
-
-            // Verify data integrity
-            repeat(size) { i ->
-                assertEquals(
-                    (i % 256).toByte(),
-                    buffer.readByte(),
-                    "Byte mismatch at index $i",
-                )
-            }
+            val available =
+                mock
+                    .read(ReadPolicy.Bounded(5.seconds)) { lent ->
+                        val count = lent.remaining
+                        // Verify data integrity
+                        repeat(count) { i ->
+                            assertEquals((i % 256).toByte(), lent.readByte(), "Byte mismatch at index $i")
+                        }
+                        count
+                    }.orReturn { why -> fail("Should be Data result, not overflow: $why") }
+            assertEquals(size, available, "All $size bytes should be available")
         }
 
     // ── Multi-read: ensure each read returns correct independent data ──

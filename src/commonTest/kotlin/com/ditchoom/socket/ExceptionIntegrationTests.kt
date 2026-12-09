@@ -1,5 +1,6 @@
 package com.ditchoom.socket
 
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
@@ -213,7 +214,7 @@ class ExceptionIntegrationTests {
                         // Hold the connection open as before (200 ms), noting what the client sent meanwhile:
                         // a ClientHello starts with 0x16, the TLS handshake record type.
                         val held = TimeSource.Monotonic.markNow()
-                        val heard = runCatching { serverClient.read(200.milliseconds) }
+                        val heard = serverClient.read(ReadPolicy.Bounded(200.milliseconds)) { it.copy() }
                         accepts.note("server heard: ${describeRead(heard)}")
                         (200.milliseconds - held.elapsedNow()).takeIf { it.isPositive() }?.let { delay(it) }
                     }
@@ -307,10 +308,10 @@ class ExceptionIntegrationTests {
         val SLOW_TLS_FAILURE = 2.seconds
     }
 
-    private fun describeRead(heard: Result<com.ditchoom.buffer.flow.ReadResult>): String {
-        val result = heard.getOrElse { return "read failed: ${it::class.simpleName}: ${it.message}" }
-        if (result !is com.ditchoom.buffer.flow.ReadResult.Data) return result.toString()
-        val bytes = result.buffer.readByteArray(result.buffer.remaining())
+    private fun describeRead(heard: com.ditchoom.outcome.Outcome<com.ditchoom.buffer.PlatformBuffer>): String {
+        val result = heard.fold({ it }, { return it.toString() })
+        val bytes = result.readByteArray(result.remaining())
+        result.freeNativeMemory()
         return "${bytes.size} bytes, first ${bytes.take(8).joinToString(" ") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }}"
     }
 }

@@ -1,7 +1,7 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.data.readFlow
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.End
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -11,17 +11,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A read reports [ReadResult.End] only for the peer's graceful close, the contract `ReadResult.End`
- * states. A peer's RST is [ReadResult.Reset], and a read that this side's own close cut short fails
- * with a [SocketClosedException]; neither may read as a clean end-of-stream, or the caller takes a
- * failure for a finished exchange.
+ * A read ends with [End.PeerFinished] only for the peer's graceful close. A peer's RST is [End.PeerReset], and a
+ * read that this side's own close cut short ends with this side's close; neither may read as a clean end-of-stream,
+ * or the caller takes a failure for a finished exchange.
  *
  * The peer is a [RawTcpPeer], made with the platform's own sockets, so it can end a connection with a
  * RST (`SO_LINGER` 0), which this library never does on purpose. The reads are on the server's side
@@ -34,7 +32,7 @@ class ReadEndsTruthfullyTests {
             peer.reset()
             val (bytes, end) = readUntilEnd(accepted)
             assertEquals(0, bytes.size)
-            assertEquals<Any>(ReadResult.Reset, end, "a RST from the peer must read as Reset")
+            assertEquals(End.PeerReset::class, end::class, "a RST from the peer must read as Reset")
         }
 
     @Test
@@ -45,10 +43,10 @@ class ReadEndsTruthfullyTests {
             peer.reset()
             val (bytes, end) = readUntilEnd(accepted)
             assertTrue(PAYLOAD.copyOf(bytes.size).contentEquals(bytes), "read ${bytes.toList()}, not a prefix of the payload")
-            assertEquals<Any>(ReadResult.Reset, end, "a RST from the peer must read as Reset, after ${bytes.size} bytes")
+            assertEquals(End.PeerReset::class, end::class, "a RST from the peer must read as Reset, after ${bytes.size} bytes")
         }
 
-    /** The graceful close stays [ReadResult.End], on Apple by way of NW's ENODATA on the read after the FIN. */
+    /** The graceful close stays [End.PeerFinished], on Apple by way of NW's ENODATA on the read after the FIN. */
     @Test
     fun aPeerGracefulCloseAfterDataReadsTheDataThenEnd() =
         withAcceptedRawPeer { accepted, peer ->
@@ -56,47 +54,32 @@ class ReadEndsTruthfullyTests {
             peer.close()
             val (bytes, end) = readUntilEnd(accepted)
             assertTrue(PAYLOAD.contentEquals(bytes), "read ${bytes.toList()}")
-            assertEquals<Any>(ReadResult.End, end)
+            assertEquals<Any>(End.PeerFinished, end)
         }
 
     @Test
-    fun aReadThisSidesCloseCutsShortFailsClosedNotEnd() =
+    fun aReadThisSidesCloseCutsShortEndsWithThisSidesCloseNotTheEnd() =
         withAcceptedRawPeer { accepted, _ ->
             val parked =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    runCatching { accepted.read(5.seconds) }
+                    accepted.read(ReadPolicy.Bounded(5.seconds)) { }
                 }
             delay(100.milliseconds) // the read is outstanding in the platform
             accepted.close()
             val outcome = withTimeout(5.seconds) { parked.await() }
-            val thrown = outcome.exceptionOrNull() ?: fail("a read cut short by this side's close returned ${outcome.getOrNull()}")
-            assertIs<SocketClosedException>(thrown, "got ${thrown::class.simpleName}: ${thrown.message}")
-            assertTrue(thrown !is SocketClosedException.EndOfStream, "this side's close is not the peer's EOF: $thrown")
+            val why = outcome.fold({ fail("a read cut short by this side's close returned $it") }, { it })
+            assertTrue(why !== End.PeerFinished, "this side's close is not the peer's EOF: $why")
+            assertEquals(LinkFailures.weClosed, why)
         }
 
-    /** After this side's close, a read fails closed instead of claiming the peer's EOF. */
+    /** After this side's close, a read ends with this side's close instead of claiming the peer's EOF. */
     @Test
-    fun aReadAfterThisSidesCloseFailsClosedNotEnd() =
+    fun aReadAfterThisSidesCloseEndsWithThisSidesCloseNotTheEnd() =
         withAcceptedRawPeer { accepted, _ ->
             accepted.close()
-            val outcome = runCatching { accepted.read(1.seconds) }
-            val thrown = outcome.exceptionOrNull() ?: fail("a read after this side's close returned ${outcome.getOrNull()}")
-            assertIs<SocketClosedException>(thrown)
-            assertTrue(thrown !is SocketClosedException.EndOfStream, "$thrown")
-        }
-
-    /** [readFlow] stays quiet when its collector's owner closes the socket during a read. */
-    @Test
-    fun aReadFlowEndsQuietlyWhenThisSideClosesDuringARead() =
-        withAcceptedRawPeer { accepted, _ ->
-            val collected =
-                async(start = CoroutineStart.UNDISPATCHED) {
-                    runCatching { accepted.readFlow(5.seconds).toList() }
-                }
-            delay(100.milliseconds) // the read is outstanding in the platform
-            accepted.close()
-            val outcome = withTimeout(5.seconds) { collected.await() }
-            assertEquals(0, outcome.getOrElse { fail("readFlow failed on this side's own close: $it") }.size)
+            val why = accepted.read(ReadPolicy.Bounded(1.seconds)) { }.fold({ fail("a read after this side's close returned $it") }, { it })
+            assertTrue(why !== End.PeerFinished, "$why")
+            assertEquals(LinkFailures.weClosed, why)
         }
 
     private fun withAcceptedRawPeer(block: suspend kotlinx.coroutines.CoroutineScope.(ClientSocket, RawTcpPeer) -> Unit) =
@@ -123,20 +106,13 @@ class ReadEndsTruthfullyTests {
             }
         }
 
-    /** Reads until something other than data; the bytes read, and the [ReadResult] or exception it ended with. */
+    /** Reads until something other than data; the bytes read, and the [End] or failure it ended with. */
     private suspend fun readUntilEnd(socket: ClientSocket): Pair<ByteArray, Any> {
         var bytes = ByteArray(0)
         while (true) {
-            val result =
-                try {
-                    socket.read(5.seconds)
-                } catch (e: SocketException) {
-                    return bytes to e
-                }
-            when (result) {
-                is ReadResult.Data -> bytes += result.buffer.readByteArray(result.buffer.remaining())
-                else -> return bytes to result
-            }
+            val chunk = socket.read(ReadPolicy.Bounded(5.seconds)) { it.copy() }.fold({ it }, { return bytes to it })
+            bytes += chunk.readByteArray(chunk.remaining())
+            chunk.freeNativeMemory()
         }
     }
 

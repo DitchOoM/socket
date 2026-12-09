@@ -1,7 +1,7 @@
 package com.ditchoom.socket
 
 import android.os.Looper
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -53,7 +53,9 @@ class MainThreadCancelledReadTests {
                 .submit(
                     Callable {
                         // Undispatched: it has asked for its bytes, off the main thread, when this returns.
-                        CoroutineScope(main).launch(start = CoroutineStart.UNDISPATCHED) { client.read(30.seconds) }
+                        CoroutineScope(
+                            main,
+                        ).launch(start = CoroutineStart.UNDISPATCHED) { client.read(ReadPolicy.Bounded(30.seconds)) { it.skip() } }
                     },
                 ).get()
         main.held = true
@@ -66,16 +68,10 @@ class MainThreadCancelledReadTests {
         assertTrue(reading.isCancelled)
     }
 
-    private suspend fun owned(client: ClientSocket): String =
-        withContext(main) {
-            val read = client.read(20.seconds) as ReadResult.Data
-            read.buffer.readString(read.buffer.remaining())
-        }
-
     private suspend fun scoped(client: ClientSocket): String =
         withContext(main) { withTimeout(20.seconds) { client.read { it.readString() }.fold({ it }, { error("failed: $it") }) } }
 
-    private val verbs = listOf("owned" to ::owned, "scoped" to ::scoped)
+    private val verbs = listOf("scoped" to ::scoped)
 
     @Test
     fun overPlainTcpTheBytesAreTheNextReads() =

@@ -3,16 +3,18 @@ package com.ditchoom.socket.benchmark
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +42,7 @@ import kotlin.time.Duration
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.SampleTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
+@OptIn(InternalSocketApi::class)
 open class TcpRoundTrip {
     @Param("64", "1024")
     var size: Int = 0
@@ -85,15 +88,13 @@ open class TcpRoundTrip {
             client.writeFully(request, ioDeadline)
             var got = 0
             while (got < size) {
-                when (val r = client.read(ioDeadline)) {
-                    is ReadResult.Data ->
-                        try {
-                            got += r.buffer.remaining()
-                        } finally {
-                            r.buffer.freeIfNeeded()
-                        }
-                    ReadResult.End, ReadResult.Reset -> break
-                }
+                got +=
+                    client
+                        .read(policy(ioDeadline)) {
+                            val n = it.remaining
+                            it.skip()
+                            n
+                        }.fold({ it }, { break })
             }
             got
         }
@@ -101,15 +102,10 @@ open class TcpRoundTrip {
     private suspend fun echo(peer: ClientSocket) {
         try {
             while (true) {
-                when (val r = peer.read(if (ioDeadline.isInfinite()) ioDeadline else ioDeadline * 20)) {
-                    is ReadResult.Data ->
-                        try {
-                            peer.writeFully(r.buffer, ioDeadline)
-                        } finally {
-                            r.buffer.freeIfNeeded()
-                        }
-                    ReadResult.End, ReadResult.Reset -> break
-                }
+                peer
+                    .read(policy(if (ioDeadline.isInfinite()) ioDeadline else ioDeadline * 20)) { lent ->
+                        peer.writeFully(lent.unguarded(), ioDeadline)
+                    }.fold({ }, { break })
             }
         } catch (_: Exception) {
             // Trial teardown closed the connection.
@@ -118,3 +114,5 @@ open class TcpRoundTrip {
         }
     }
 }
+
+private fun policy(deadline: Duration): ReadPolicy = if (deadline.isInfinite()) ReadPolicy.UntilClosed else ReadPolicy.Bounded(deadline)

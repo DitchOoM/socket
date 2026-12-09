@@ -1,13 +1,12 @@
 package com.ditchoom.socket.testsuite.controller
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.bind
+import com.ditchoom.socket.testsuite.harness.readText
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
 
@@ -139,14 +138,11 @@ object HarnessController {
             if (head.length > MAX_HEAD_CHARS) return null
             val chunk =
                 try {
-                    socket.readBuffer(5.seconds)
+                    socket.readText(5.seconds)
                 } catch (_: Throwable) {
                     return null // EOF / reset / timeout before a complete head
                 }
-            repeat(chunk.remaining()) {
-                head.append(chunk.readByte().toInt().toChar())
-            }
-            chunk.freeIfNeeded()
+            head.append(chunk)
         }
         return head.toString()
     }

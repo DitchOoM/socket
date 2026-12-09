@@ -4,7 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.data.consume
 import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.runBlocking
 import java.io.DataOutputStream
@@ -90,14 +91,9 @@ class ReadBufferSizeBenchmark {
                 val mark = TimeSource.Monotonic.markNow()
                 try {
                     loop@ while (true) {
-                        when (val r = socket.read(30.seconds)) {
-                            is ReadResult.Data -> {
-                                bytes += r.buffer.remaining()
-                                reads++
-                                (r.buffer as PlatformBuffer).freeNativeMemory()
-                            }
-                            else -> break@loop // End or Reset
-                        }
+                        // An end, or a deadline passed, ends the loop.
+                        bytes += socket.read(ReadPolicy.Bounded(30.seconds)) { it.consume() }.fold({ it }, { break@loop })
+                        reads++
                     }
                 } finally {
                     socket.close()

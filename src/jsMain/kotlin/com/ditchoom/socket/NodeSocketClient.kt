@@ -138,11 +138,6 @@ open class NodeSocket(
     @InternalSocketApi
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
-
-    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { linkReads.counted(readRaw(deadline)) }
-
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
     private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 

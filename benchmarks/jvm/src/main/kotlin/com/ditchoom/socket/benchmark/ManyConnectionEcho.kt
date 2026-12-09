@@ -1,12 +1,13 @@
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.BoundServer
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.bind
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ import kotlin.concurrent.thread
  *
  * `-Dconns=1024 -Dsecs=4 -Ddispatcher=io|default`: where the echo coroutines run.
  */
+@OptIn(InternalSocketApi::class)
 object ManyConnectionEcho {
     @JvmStatic
     fun main(args: Array<String>) {
@@ -46,15 +48,9 @@ object ManyConnectionEcho {
             server.serve {
                 val peer = this
                 while (true) {
-                    when (val r = peer.read(kotlin.time.Duration.INFINITE)) {
-                        is ReadResult.Data ->
-                            try {
-                                peer.writeFully(r.buffer, kotlin.time.Duration.INFINITE)
-                            } finally {
-                                r.buffer.freeIfNeeded()
-                            }
-                        else -> break
-                    }
+                    peer
+                        .read(ReadPolicy.UntilClosed) { lent -> peer.writeFully(lent.unguarded(), kotlin.time.Duration.INFINITE) }
+                        .fold({ }, { break })
                 }
             }
         }

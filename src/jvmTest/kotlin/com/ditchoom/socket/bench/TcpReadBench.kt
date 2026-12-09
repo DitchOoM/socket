@@ -2,8 +2,9 @@ package com.ditchoom.socket.bench
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.consume
+import com.ditchoom.data.readCopyOrNull
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -12,6 +13,7 @@ import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,14 +98,8 @@ private suspend fun bulk(
     val a0 = allocatedBytes()
     val t0 = System.nanoTime()
     while (got < total) {
-        when (val r = client.read(Duration.INFINITE)) {
-            is ReadResult.Data -> {
-                got += r.buffer.remaining()
-                reads++
-                r.buffer.freeIfNeeded()
-            }
-            else -> break
-        }
+        got += client.read { it.consume() }.fold({ it }, { break })
+        reads++
     }
     val t1 = System.nanoTime()
     val a1 = allocatedBytes()
@@ -133,14 +129,9 @@ private suspend fun rtt(
         val peer = accepted.first()
         try {
             while (true) {
-                when (val r = peer.read(Duration.INFINITE)) {
-                    is ReadResult.Data -> {
-                        val b = r.buffer
-                        while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
-                        b.freeIfNeeded()
-                    }
-                    else -> break
-                }
+                val b = peer.readCopyOrNull() ?: break
+                while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
+                b.freeIfNeeded()
             }
         } catch (_: Exception) {
         } finally {
@@ -160,13 +151,7 @@ private suspend fun rtt(
         while (request.hasRemaining()) client.write(request, Duration.INFINITE)
         var got = 0
         while (got < SIZE) {
-            when (val r = client.read(Duration.INFINITE)) {
-                is ReadResult.Data -> {
-                    got += r.buffer.remaining()
-                    r.buffer.freeIfNeeded()
-                }
-                else -> error("peer ended")
-            }
+            got += client.read { it.consume() }.fold({ it }, { error("peer ended: $it") })
         }
         lat[i] = System.nanoTime() - s
     }

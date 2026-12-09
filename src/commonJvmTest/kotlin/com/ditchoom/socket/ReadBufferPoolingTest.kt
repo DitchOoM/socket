@@ -4,7 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.data.consume
 import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
@@ -83,12 +84,12 @@ class ReadBufferPoolingTest {
                     socket.write(payload, 10.seconds)
                     var got = 0
                     while (got < msgSize) {
-                        val r = socket.read(10.seconds)
-                        assertTrue(r is ReadResult.Data, "unexpected non-data read: $r")
-                        got += r.buffer.remaining()
+                        // The block ends having consumed the chunk, which recycles it to the pool.
+                        got +=
+                            socket.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }.orReturn { why ->
+                                error("unexpected non-data read: $why")
+                            }
                         totalReads++
-                        // The consumer hands ownership back after consuming — recycles to the pool.
-                        (r.buffer as PlatformBuffer).freeNativeMemory()
                     }
                 }
             } finally {
@@ -172,10 +173,10 @@ class ReadBufferPoolingTest {
                     socket.write(payload, 10.seconds)
                     var got = 0
                     while (got < msgSize) {
-                        val r = socket.read(10.seconds)
-                        assertTrue(r is ReadResult.Data, "unexpected non-data read: $r")
-                        got += r.buffer.remaining()
-                        (r.buffer as PlatformBuffer).freeNativeMemory()
+                        got +=
+                            socket.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }.orReturn { why ->
+                                error("unexpected non-data read: $why")
+                            }
                     }
                 }
             } finally {

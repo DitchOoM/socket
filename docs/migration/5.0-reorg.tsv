@@ -501,3 +501,14 @@ member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.socket.http3.withH
 type	com.ditchoom.sansio.SessionWatch	com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged (or com.ditchoom.sansio.call.SessionStates for a StateFlow)
 type	com.ditchoom.sansio.call.HandlerFailed	com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw, told to the config's com.ditchoom.sansio.Observer
 type	com.ditchoom.sansio.call.CancellationIsNotAFailure	internal
+report	.read()	read { bytes -> } on a ClientSocket, which lends the bytes (nothing to free); the owned read() is deleted, copy() inside the block what must outlive it
+report	.read(deadline	read(ReadPolicy.Bounded(deadline)) { bytes -> }, which answers DeadlinePassed when the time is up; the owned read(deadline) is deleted
+report	.read(timeout	read(ReadPolicy.Bounded(timeout)) { bytes -> }, which answers DeadlinePassed when the time is up; the owned read(timeout) is deleted
+report	.read(Duration	read(ReadPolicy.UntilClosed) { bytes -> } or ReadPolicy.Bounded(duration); the owned read(Duration) is deleted
+report	ReadResult	a lent read { } answering an Outcome (the End is the failure), readEach { } to loop; a ClientSocket answers no ReadResult any more
+report	.readBuffer(	read { it.copy() } on a ClientSocket (a copy, which the caller frees); ByteSource.readBuffer is gone from sockets
+report	.readString(	read { it.readString() } on a ClientSocket; ByteSource.readString is gone from sockets
+report	.readFlow(	readEach { } on a ClientSocket, copying inside the block what the flow's collector keeps
+report	.readFlowString(	readEach { it.readString() } on a ClientSocket
+report	.readFlowLines(	receiveEach(LineCodec) { } on a ClientSocket
+report	SuspendingSocketInputStream(	SuspendingSocketInputStream(timeout, byteIn): its source is a ByteIn (a ClientSocket) now, built on read { }

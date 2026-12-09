@@ -6,8 +6,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.readCopyOrNull
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -433,23 +433,16 @@ class SocketTransportTests {
     ) {
         var seen = 0L
         while (seen < total) {
-            when (val r = client.read(Duration.INFINITE)) {
-                is ReadResult.Data -> {
-                    seen += r.buffer.remaining()
-                    client.writeFully(r.buffer)
-                    r.buffer.freeIfNeeded()
-                }
-                else -> return
-            }
+            val chunk = client.readCopyOrNull() ?: return
+            seen += chunk.remaining()
+            client.writeFully(chunk)
+            chunk.freeIfNeeded()
         }
     }
 
     private suspend fun ClientSocket.awaitEnd() {
         while (true) {
-            when (val r = read(Duration.INFINITE)) {
-                is ReadResult.Data -> r.buffer.freeIfNeeded()
-                else -> return
-            }
+            (readCopyOrNull() ?: return).freeIfNeeded()
         }
     }
 
@@ -467,15 +460,10 @@ class SocketTransportTests {
         var h = 0L
         var seen = 0L
         while (seen < total) {
-            when (val r = client.read(Duration.INFINITE)) {
-                is ReadResult.Data -> {
-                    val b = r.buffer
-                    seen += b.remaining()
-                    while (b.hasRemaining()) h = h * 31 + (b.readByte().toInt() and 0xff)
-                    b.freeIfNeeded()
-                }
-                else -> return h
-            }
+            val b = client.readCopyOrNull() ?: return h
+            seen += b.remaining()
+            while (b.hasRemaining()) h = h * 31 + (b.readByte().toInt() and 0xff)
+            b.freeIfNeeded()
         }
         return h
     }

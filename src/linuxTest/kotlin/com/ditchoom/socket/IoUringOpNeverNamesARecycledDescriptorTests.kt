@@ -2,7 +2,8 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.data.consume
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.linux.io_uring_prep_nop
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -81,7 +82,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withConnection { client, _ ->
                 val number = descriptorOf(local = client.localPort(), peer = client.remotePort())
-                assertAReadQueuedAtCloseEndsClosed(number, read = { client.read(10.seconds) }, close = { client.close() })
+                assertAReadQueuedAtCloseEndsClosed(number, read = { client.read(ReadPolicy.Bounded(10.seconds)) { it.consume() } }, close = { client.close() })
             }
         }
 
@@ -92,7 +93,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                 val number = descriptorOf(local = client.remotePort(), peer = client.localPort())
                 assertAReadQueuedAtCloseEndsClosed(
                     number,
-                    read = { serverSide.read(10.seconds) },
+                    read = { serverSide.read(ReadPolicy.Bounded(10.seconds)) { it.consume() } },
                     close = { serverSide.close() },
                 )
             }
@@ -177,13 +178,13 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
 
     private suspend fun CoroutineScope.assertAReadQueuedAtCloseEndsClosed(
         number: Int,
-        read: suspend () -> ReadResult,
+        read: suspend () -> com.ditchoom.outcome.Outcome<Int>,
         close: suspend () -> Unit,
     ) {
         val hold = PollerHold.engage()
         val (impostor, pending) =
             try {
-                val pending = async(Dispatchers.Default) { runCatching { read() } }
+                val pending = async(Dispatchers.Default) { read() }
                 awaitQueuedBehindTheHold()
                 close()
                 Impostor.takeIfFree(number) to pending
@@ -192,22 +193,22 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             }
         val outcome = pending.await()
         try {
-            val result = outcome.getOrNull()
-            if (result is ReadResult.Data) {
-                val stolen = result.buffer.remaining()
-                result.buffer.freeIfNeeded()
-                fail(
-                    "a read queued when its socket closed read $stolen byte(s) from descriptor $number after the " +
-                        "close" + reused(impostor, number),
+            val failure =
+                outcome.fold(
+                    { stolen ->
+                        fail(
+                            "a read queued when its socket closed read $stolen byte(s) from descriptor $number after the " +
+                                "close" + reused(impostor, number),
+                        )
+                    },
+                    { it },
                 )
-            }
-            // This side's close is not the peer's end-of-stream: the read fails closed (General), it does not
-            // return End or Reset, which would claim the peer ended the connection.
-            val failure = outcome.exceptionOrNull()
+            // This side's close is not the peer's end-of-stream: the read ends with this side's close, it does not
+            // end with the peer's finish or reset, which would claim the peer ended the connection.
             assertTrue(
-                failure is SocketClosedException && failure !is SocketClosedException.EndOfStream,
-                "a read queued when its socket closed must fail as closed by this side, but " +
-                    (failure?.let { "threw $it" } ?: "returned $result") + reused(impostor, number),
+                failure is com.ditchoom.outcome.End.WeClosed,
+                "a read queued when its socket closed must end as closed by this side, but it ended with $failure" +
+                    reused(impostor, number),
             )
             impostor?.assertItsBytesAreUnread()
         } finally {

@@ -2,14 +2,16 @@ package com.ditchoom.socket.bench
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.consume
+import com.ditchoom.data.readCopyOrNull
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,17 +118,12 @@ private suspend fun cell(
             launch {
                 try {
                     while (true) {
-                        when (val r = peer.read(Duration.INFINITE)) {
-                            is ReadResult.Data -> {
-                                val b = r.buffer
-                                if (echo) {
-                                    while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
-                                } else {
-                                    received.addAndGet(b.remaining().toLong())
-                                }
-                                b.freeIfNeeded()
-                            }
-                            else -> break
+                        if (echo) {
+                            val b = peer.readCopyOrNull() ?: break
+                            while (b.hasRemaining()) peer.write(b, Duration.INFINITE)
+                            b.freeIfNeeded()
+                        } else {
+                            received.addAndGet(peer.read { it.consume() }.fold({ it }, { break }).toLong())
                         }
                     }
                 } catch (_: Exception) {
@@ -161,13 +158,7 @@ private suspend fun cell(
                 load.launch {
                     try {
                         while (true) {
-                            when (val r = client.read(Duration.INFINITE)) {
-                                is ReadResult.Data -> {
-                                    echoed.addAndGet(r.buffer.remaining().toLong())
-                                    r.buffer.freeIfNeeded()
-                                }
-                                else -> break
-                            }
+                            echoed.addAndGet(client.read { it.consume() }.fold({ it }, { break }).toLong())
                         }
                     } catch (_: Exception) {
                     }

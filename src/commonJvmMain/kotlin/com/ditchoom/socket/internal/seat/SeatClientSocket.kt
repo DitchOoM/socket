@@ -82,14 +82,6 @@ internal abstract class SeatClientSocket(
 
     private val endOfStream = ::eof
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = scopedReads.owned { readOwned(deadline) }
-
-    private suspend fun readOwned(deadline: Duration): ReadResult =
-        offTheAndroidMainThread(
-            onAbandoned = { if (it is ReadResult.Data) scopedReads.keep(it.buffer) },
-        ) { translateRead { scopedReads.counted(readRaw(deadline)) } }
-
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (!isOpen) throw SocketClosedException.General("Socket is closed.")
         tlsHandler?.let { return it.unwrap(deadline, Whose.Callers) }

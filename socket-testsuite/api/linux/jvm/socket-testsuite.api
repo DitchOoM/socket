@@ -99,6 +99,10 @@ public abstract class com/ditchoom/socket/testsuite/harness/NetworkHarnessTestSu
 	public final fun tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure ()V
 }
 
+public final class com/ditchoom/socket/testsuite/harness/ReadTextKt {
+	public static final fun readText-8Mi8wO0 (Lcom/ditchoom/socket/ClientSocket;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class com/ditchoom/socket/testsuite/harness/RelayDirection : java/lang/Enum {
 	public static final field ClientToServer Lcom/ditchoom/socket/testsuite/harness/RelayDirection;
 	public static final field ServerToClient Lcom/ditchoom/socket/testsuite/harness/RelayDirection;

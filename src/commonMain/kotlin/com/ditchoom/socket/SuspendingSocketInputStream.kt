@@ -4,17 +4,19 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.data.readBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.orReturn
 import kotlin.time.Duration
-import kotlin.time.measureTimedValue
 
 /**
- * Non blocking, suspending socket input stream.
+ * Non blocking, suspending socket input stream, built on [read]: each fill copies what the link has into a buffer of its own,
+ * which is what `InputStream.read` asks.
  */
 class SuspendingSocketInputStream(
     private val readTimeout: Duration,
-    private val source: ByteSource,
+    private val source: ByteIn,
 ) {
     internal var currentBuffer: ReadBuffer? = null
 
@@ -77,12 +79,15 @@ class SuspendingSocketInputStream(
         return fragmentedLocalBuffer
     }
 
-    private suspend fun readFromReader(): ReadBuffer {
-        val bufferTimed =
-            measureTimedValue {
-                source.readBuffer(readTimeout)
-            }
-        val buffer = bufferTimed.value
-        return buffer.slice()
-    }
+    private suspend fun readFromReader(): ReadBuffer =
+        source
+            .read(if (readTimeout.isInfinite()) ReadPolicy.UntilClosed else ReadPolicy.Bounded(readTimeout)) { it.copy() }
+            .orReturn { why ->
+                throw when (why) {
+                    End.PeerFinished -> SocketClosedException.EndOfStream("Stream reached end of input")
+                    is End.PeerReset -> SocketClosedException.ConnectionReset("Stream reset by peer")
+                    is DeadlinePassed -> SocketTimeoutException(TimeoutContext.Read(readTimeout), LocalStall.Unsupported)
+                    else -> SocketClosedException.General("A read answered $why")
+                }
+            }.slice()
 }

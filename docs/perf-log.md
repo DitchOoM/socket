@@ -698,3 +698,23 @@ Rejected as it is: the memory is worth having, the slowdown is not.
 
 **Open:** over Thunderbolt one connection's bulk speed falls as streams are added, on the base too: 1,133 / 615 / 503 MiB/s at
 1 / 4 / 64. Loopback doesn't show it.
+
+## 2026-12-09: deleting the owned `ClientSocket.read()` costs the echo benchmark nothing
+
+**Question:** does the echo loop get slower when it reads in a `read { }` block and writes the lent bytes (`Lent.unguarded()`, no
+scratch copy) instead of taking an owned buffer from `read()`?
+
+**Result:** `TcpRoundTrip`, echo of 64 B and 1 KiB, JMH sample-time p50, 5 interleaved rounds of base / new / base (A/A arm).
+
+| Arm | p50, 64 B (µs), per round | spread |
+|---|---|---|
+| base, before the deletion (A) | 124, 90, 108, 90, 95 | |
+| base again (A/A) | 92, 90, 91, 91, 102 | A/A spread 90-124 |
+| new | 92, 94, 147, 100, 148 | rounds 3 and 5 are noisy: another job shared the machine |
+
+The fastest rounds are equal (A 89.7, A/A 89.9, new 91.6 µs); the new arm's two slow rounds also raised its fast metrics at once
+(a load burst, not a code path), and no A round that ran in a quiet window is faster than a new one. Within noise; no regression
+seen. A 1 KiB echo is the same (A 91, new 88-90 in the quiet rounds).
+
+**Rig:** Mac Studio, JDK 25, loopback, under bench-guard and bench-window. Base `4f2c393f2`, new `4f2c393f2` + the deletion.
+`ManyConnectionEcho` (hundreds of connections) is not run on the Studio; its read loop is the same change.

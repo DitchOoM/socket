@@ -8,9 +8,7 @@ import android.widget.TextView
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
@@ -145,18 +143,19 @@ class MainActivity : Activity() {
             }
         }
 
-    private suspend fun echo(peer: ByteStream) {
+    private suspend fun echo(peer: ClientSocket) {
+        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
         try {
             while (true) {
-                when (val r = peer.read(TIMEOUT)) {
-                    is ReadResult.Data ->
-                        try {
-                            peer.writeFully(r.buffer, TIMEOUT)
-                        } finally {
-                            r.buffer.freeIfNeeded()
+                peer
+                    .read(ReadPolicy.Bounded(TIMEOUT)) { lent ->
+                        while (lent.remaining > 0) {
+                            scratch.resetForWrite()
+                            lent.readInto(scratch)
+                            scratch.resetForRead()
+                            peer.writeFully(scratch, TIMEOUT)
                         }
-                    ReadResult.End, ReadResult.Reset -> break
-                }
+                    }.fold({ }, { break })
             }
         } catch (_: Exception) {
             // The other side went away at the end of the workload.
@@ -201,7 +200,7 @@ class MainActivity : Activity() {
     }
 
     private suspend fun roundTrip(
-        stream: ByteStream,
+        stream: ClientSocket,
         request: PlatformBuffer,
     ) {
         request.position(0)
@@ -210,20 +209,18 @@ class MainActivity : Activity() {
     }
 
     private suspend fun drain(
-        source: ByteStream,
+        source: ClientSocket,
         expected: Int,
     ): Int {
         var got = 0
         while (got < expected) {
-            when (val r = source.read(TIMEOUT)) {
-                is ReadResult.Data ->
-                    try {
-                        got += r.buffer.remaining()
-                    } finally {
-                        r.buffer.freeIfNeeded()
-                    }
-                ReadResult.End, ReadResult.Reset -> return got
-            }
+            got +=
+                source
+                    .read(ReadPolicy.Bounded(TIMEOUT)) {
+                        val n = it.remaining
+                        it.skip()
+                        n
+                    }.fold({ it }, { return got })
         }
         return got
     }
@@ -254,6 +251,7 @@ class MainActivity : Activity() {
         const val ROUNDS = 50
         const val ECHO: Byte = 'E'.code.toByte()
         val TIMEOUT = 10.seconds
+        const val SCRATCH_BYTES = 64 * 1024
         val BENCH_ALPN = Alpn("bench")
         val OPTIONS =
             QuicOptions.Default

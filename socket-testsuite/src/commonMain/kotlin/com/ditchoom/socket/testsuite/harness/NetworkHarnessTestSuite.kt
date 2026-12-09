@@ -5,8 +5,6 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.data.readBuffer
-import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -73,7 +71,7 @@ abstract class NetworkHarnessTestSuite {
             .connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
                 val socket = this
                 socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
-                socket.readString(Charset.UTF8, 5.seconds.scaled)
+                socket.readText(5.seconds.scaled)
             }.orReturn { error("no connection: $it") }
 
     /** Manifest resolves and a payload echoes through the `echo()` accessor. */
@@ -278,7 +276,7 @@ abstract class NetworkHarnessTestSuite {
                             val readResult =
                                 async<Throwable?>(start = CoroutineStart.UNDISPATCHED) {
                                     try {
-                                        socket.readBuffer(5.seconds.scaled).freeIfNeeded()
+                                        socket.readText(5.seconds.scaled)
                                         null
                                     } catch (t: Throwable) {
                                         t

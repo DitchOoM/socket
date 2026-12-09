@@ -2,9 +2,10 @@ package com.ditchoom.socket.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -53,10 +54,11 @@ class SeatDeadlineAllocationTest {
                                 peer.getOutputStream().flush()
                                 // Long enough for the byte to reach the client's receive buffer before it reads; a read that parks anyway only adds to both.
                                 LockSupport.parkNanos(PARK_NANOS)
-                                (client.read(deadline) as ReadResult.Data).buffer.freeIfNeeded()
+                                client.read(ReadPolicy.Bounded(deadline)) { it.skip() }.fold({ }, { error("$it") })
                             }
                             Op.ParkedRead -> {
-                                val read = async(start = CoroutineStart.UNDISPATCHED) { client.read(deadline) }
+                                val read =
+                                    async(start = CoroutineStart.UNDISPATCHED) { client.read(ReadPolicy.Bounded(deadline)) { it.skip() } }
                                 check(!read.isCompleted) { "the read did not wait" }
                                 peer.getOutputStream().write(out)
                                 peer.getOutputStream().flush()
@@ -66,7 +68,7 @@ class SeatDeadlineAllocationTest {
                                     LockSupport.parkNanos(PARK_NANOS)
                                     yield()
                                 } while (!read.isCompleted)
-                                (read.getCompleted() as ReadResult.Data).buffer.freeIfNeeded()
+                                read.getCompleted().fold({ }, { error("$it") })
                             }
                             Op.InlineWrite -> {
                                 request.resetForWrite()

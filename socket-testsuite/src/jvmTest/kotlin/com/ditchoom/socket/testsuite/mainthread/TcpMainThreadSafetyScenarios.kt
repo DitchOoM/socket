@@ -1,12 +1,12 @@
 package com.ditchoom.socket.testsuite.mainthread
 
-import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -28,7 +28,7 @@ abstract class TcpMainThreadSafetyScenarios {
                 launch {
                     server.serve {
                         assertOnMainLike("accept")
-                        val request = readString()
+                        val request = read { it.readString() }.orReturn { error("no request: $it") }
                         writeString("echo:$request")
                         served.complete(Unit)
                     }
@@ -38,7 +38,7 @@ abstract class TcpMainThreadSafetyScenarios {
                     val socket = this
                     assertOnMainLike("ClientSocket.connect")
                     socket.writeString("hello")
-                    assertEquals("echo:hello", socket.readString())
+                    assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
                     assertOnMainLike("read")
                 }.orReturn { error("no connection: $it") }
             assertOnMainLike("close")

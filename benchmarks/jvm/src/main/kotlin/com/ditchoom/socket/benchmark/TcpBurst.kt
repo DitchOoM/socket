@@ -3,7 +3,7 @@ package com.ditchoom.socket.benchmark
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
@@ -13,6 +13,7 @@ import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -101,15 +102,14 @@ open class TcpBurst {
     private suspend fun drain(peer: ClientSocket) {
         try {
             while (true) {
-                when (val r = peer.read(Duration.INFINITE)) {
-                    is ReadResult.Data ->
-                        try {
-                            received.addAndGet(r.buffer.remaining().toLong())
-                        } finally {
-                            r.buffer.freeIfNeeded()
-                        }
-                    ReadResult.End, ReadResult.Reset -> break
-                }
+                received.addAndGet(
+                    peer
+                        .read(ReadPolicy.UntilClosed) {
+                            val n = it.remaining
+                            it.skip()
+                            n.toLong()
+                        }.fold({ it }, { break }),
+                )
             }
         } catch (_: Exception) {
             // Trial teardown closed the connection.

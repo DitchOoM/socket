@@ -1,8 +1,10 @@
 package com.ditchoom.socket
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -27,7 +29,12 @@ class LoopbackEchoInstrumentedTest {
                     launch(Dispatchers.Default) {
                         acceptedClientFlow.collect { serverToClient ->
                             serverToClient.closeAfter {
-                                val received = serverToClient.readString(deadline = 5.seconds)
+                                val received =
+                                    serverToClient
+                                        .read(
+                                            ReadPolicy.Bounded(5.seconds),
+                                        ) { it.readString() }
+                                        .orReturn { error("no data: $it") }
                                 serverToClient.writeString(received, deadline = 5.seconds)
                             }
                             serverDone.unlock()
@@ -42,7 +49,7 @@ class LoopbackEchoInstrumentedTest {
                 val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(port, hostname = "127.0.0.1")
                 client.writeString(text, deadline = 5.seconds)
-                val echoed = client.readString(deadline = 5.seconds)
+                val echoed = client.read(ReadPolicy.Bounded(5.seconds)) { it.readString() }.orReturn { error("no echo: $it") }
                 assertEquals(text, echoed)
 
                 client.close()
