@@ -301,6 +301,7 @@ class QpackReferenceTests {
     fun theDecoderTakesAndRefusesWhatTheReferenceDoes() =
         runTest {
             val met = mutableMapOf<String, Int>()
+            RfcChanges.reset()
 
             fun met(what: String) {
                 met[what] = (met[what] ?: 0) + 1
@@ -390,6 +391,11 @@ class QpackReferenceTests {
                 }
                 reference.end()
             }
+            // Where RFC 9204 §2.2.3 changed the answer: a live entry at or beyond the Required Insert Count, which 417f5cb97 read.
+            assertTrue(
+                RfcChanges.referenceBeyondRequiredInsertCount > 5,
+                "references beyond: ${RfcChanges.referenceBeyondRequiredInsertCount}",
+            )
             for (what in DECODER_MEETS) assertTrue((met[what] ?: 0) >= 10, "$what: met ${met[what]} times in $met")
         }
 

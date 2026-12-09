@@ -27,8 +27,10 @@ internal object RfcChanges {
     var insertBecameLiteral = 0
     var duplicateNotMade = 0
     var capacityNotLowered = 0
+    var referenceBeyondRequiredInsertCount = 0
 
     fun reset() {
+        referenceBeyondRequiredInsertCount = 0
         insertBecameLiteral = 0
         duplicateNotMade = 0
         capacityNotLowered = 0

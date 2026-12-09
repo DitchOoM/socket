@@ -34,6 +34,14 @@ the dynamic table request 310-346 -> 332-338 ns, response 331-354 -> 339-351, no
 Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds, old built twice as its own control; base df881f8bc. The table of bytes
 is from one run of a seeded generator, not a timing. Not measured: Apple, Android, JS.
 
+## 2026-12-08: QPACK's decoder fails a reference at or beyond the section's Required Insert Count (RFC 9204 2.2.3)
+
+One comparison per dynamic line. Decode rows, ns, in-process JMH, 3 rounds, C2: dynamic table request 248-260 -> 253-256, response
+251-260 -> 255-260, non-ASCII 87-91 -> 86-87; static only 1294-1326 -> 1295-1335, 1030-1069 -> 1056-1059, 429-473 -> 433-437. C1 within
+1-2%. All noise; bytes allocated unchanged.
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, 3 rounds, old built twice as its own control; base df881f8bc.
+
 ## 2026-12-08: QPACK's encoder and decoder without coroutines
 
 The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the

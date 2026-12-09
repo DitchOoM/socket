@@ -117,7 +117,7 @@ internal class ReferenceQpackDecoder(
                     buildList {
                         var left = maxFieldSectionSize
                         while (section.hasRemaining()) {
-                            val field = decodeFieldLine(section, prefix.base, scratchPool, left)
+                            val field = decodeFieldLine(section, prefix.base, prefix.requiredInsertCount.value, scratchPool, left)
                             left -= qpackEntrySize(field.name, field.value)
                             if (left < 0) throw FieldSectionOverrun()
                             add(field)
@@ -182,6 +182,7 @@ internal class ReferenceQpackDecoder(
     private fun decodeFieldLine(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         scratchPool: BufferPool?,
         left: Long,
     ): QpackHeaderField {
@@ -189,7 +190,7 @@ internal class ReferenceQpackDecoder(
         return when {
             first and 0x80 != 0 -> {
                 val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 6)
-                if (first and 0x40 != 0) staticEntry(buffer, index) else dynamicRelativeToBase(buffer, base, index)
+                if (first and 0x40 != 0) staticEntry(buffer, index) else dynamicRelativeToBase(buffer, base, required, index)
             }
             first and 0x40 != 0 -> {
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
@@ -197,7 +198,7 @@ internal class ReferenceQpackDecoder(
                     if (first and 0x10 != 0) {
                         staticEntry(buffer, nameIndex).name
                     } else {
-                        dynamicRelativeToBase(buffer, base, nameIndex).name
+                        dynamicRelativeToBase(buffer, base, required, nameIndex).name
                     }
                 QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
@@ -207,11 +208,11 @@ internal class ReferenceQpackDecoder(
             }
             first and 0x10 != 0 -> {
                 val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
-                dynamicPostBase(buffer, base, index)
+                dynamicPostBase(buffer, base, required, index)
             }
             else -> {
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
-                val name = dynamicPostBaseEntry(buffer, base, nameIndex).name
+                val name = dynamicPostBaseEntry(buffer, base, required, nameIndex).name
                 QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
         }
@@ -220,32 +221,38 @@ internal class ReferenceQpackDecoder(
     private fun dynamicRelativeToBase(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         relativeIndex: Long,
-    ): QpackHeaderField = liveEntry(buffer, base - 1 - relativeIndex)
+    ): QpackHeaderField = liveEntry(buffer, base - 1 - relativeIndex, required)
 
     private fun dynamicPostBase(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         postBaseIndex: Long,
-    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex)
+    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex, required)
 
     private fun dynamicPostBaseEntry(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         postBaseIndex: Long,
-    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex)
+    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex, required)
 
+    // Changed from 417f5cb97 where RFC 9204 §2.2.3 changes the answer: a reference at or beyond the Required Insert Count fails, live or not.
     private fun liveEntry(
         buffer: ReadBuffer,
         absoluteIndex: Long,
+        required: Long,
     ): QpackHeaderField {
+        if (absoluteIndex >= required && table.getByAbsolute(absoluteIndex) != null) RfcChanges.referenceBeyondRequiredInsertCount++
         val entry =
-            table.getByAbsolute(absoluteIndex)
+            (if (absoluteIndex < required) table.getByAbsolute(absoluteIndex) else null)
                 ?: throw DecodeException(
                     fieldPath = "QpackFieldSection.dynamicIndex",
                     bufferPosition = buffer.position(),
-                    expected = "a live dynamic-table entry",
-                    actual = "absolute index $absoluteIndex (evicted or never inserted)",
+                    expected = "a live dynamic-table entry below the Required Insert Count $required",
+                    actual = "absolute index $absoluteIndex (evicted, never inserted, or not below it)",
                 )
         return QpackHeaderField(entry.name, entry.value)
     }
