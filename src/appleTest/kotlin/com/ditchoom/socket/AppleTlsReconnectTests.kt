@@ -2,7 +2,7 @@ package com.ditchoom.socket
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -19,7 +19,9 @@ class AppleTlsReconnectTests {
                 // Every second connect resumes: an odd number leaves a session to find.
                 val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
                 assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full), seen)
-                assertFailsWith<SSLSocketException> { handshakeWith(server.port, TlsConfig.Default) }
+                val checked = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)
+                val refused = assertIs<Untrusted>(dialFailure("127.0.0.1", server.port, checked))
+                assertIs<TrustFailure.Chain>(refused.why, "$refused")
             } finally {
                 server.close()
             }
