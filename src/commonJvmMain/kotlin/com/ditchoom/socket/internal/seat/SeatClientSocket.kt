@@ -76,7 +76,7 @@ internal abstract class SeatClientSocket(
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
-    final override val scopedReads = ScopedReads(SeatChunks())
+    final override val scopedReads = ScopedReads(SeatChunks(), unreadBound = config.maxFrameBytes)
 
     final override val scopedSends = ScopedSends(SeatWrites(), scopedReads)
 

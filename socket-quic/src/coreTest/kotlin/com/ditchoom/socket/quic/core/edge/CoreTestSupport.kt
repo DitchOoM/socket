@@ -2,6 +2,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
@@ -99,6 +100,7 @@ internal suspend fun connectCore(
     timeout: Duration = 10.seconds,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     handlers: HandlerChoice = HandlerChoice.Auto,
+    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(
@@ -119,6 +121,7 @@ internal suspend fun connectCore(
         tokens = tokens,
         routeSource = routeSource,
         handlers = handlers,
+        maxFrameBytes = maxFrameBytes,
     )
 
 /** The flight recording of a test's client connection: a server connection's size. */

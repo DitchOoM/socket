@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicStreamId
@@ -15,6 +16,7 @@ internal class ConnectionHalves(
     private val edge: EdgeState,
     private val readPolicy: ReadPolicy,
     private val writePolicy: WritePolicy,
+    private val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) {
     suspend fun openBidirectional(): BidiStream = both(connection.open(StreamKind.Bidirectional))
 
@@ -44,7 +46,8 @@ internal class ConnectionHalves(
     private fun bidirectional(peer: PeerStream) = IncomingStream.Bidirectional(both(QuicStreamId(peer.id)), peer.arrival)
 
     private fun receiveOnly(peer: PeerStream) =
-        IncomingStream.ReceiveOnly(ReceiveHalf(connection, QuicStreamId(peer.id), readPolicy), peer.arrival)
+        IncomingStream.ReceiveOnly(ReceiveHalf(connection, QuicStreamId(peer.id), readPolicy, maxFrameBytes), peer.arrival)
 
-    private fun both(id: QuicStreamId) = BidiStream(SendHalf(connection, id, writePolicy), ReceiveHalf(connection, id, readPolicy))
+    private fun both(id: QuicStreamId) =
+        BidiStream(SendHalf(connection, id, writePolicy), ReceiveHalf(connection, id, readPolicy, maxFrameBytes))
 }

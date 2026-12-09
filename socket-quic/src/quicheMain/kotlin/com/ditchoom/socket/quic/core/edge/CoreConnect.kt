@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -55,6 +56,7 @@ internal suspend fun coreConnect(
     access: AccessGuard = accessGuardOfThisPlatform,
     radios: RadioSource = radioSourceOfThisRuntime,
     handlers: HandlerChoice = HandlerChoice.Auto,
+    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ): CoreClient {
     // Before the setup lane, a socket or a file: a connect whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = radios).orRefuse()
@@ -100,6 +102,7 @@ internal suspend fun coreConnect(
                         access,
                         radios,
                         handlers,
+                        maxFrameBytes,
                     )
                 }
         ) {

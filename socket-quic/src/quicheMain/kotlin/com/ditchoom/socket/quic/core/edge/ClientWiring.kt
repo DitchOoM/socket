@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkId
@@ -80,4 +81,6 @@ internal class ClientWiring(
     val sight: NetworkSight = NetworkSight.Unobserved,
     /** Which threads run the connection's stream handlers and receivers. */
     val handlers: HandlerChoice = HandlerChoice.Auto,
+    /** What the connection's streams keep unread, and the largest message their `receive` takes by default. */
+    val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 )

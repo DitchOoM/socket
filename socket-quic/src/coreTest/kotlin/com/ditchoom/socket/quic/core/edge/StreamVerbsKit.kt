@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.socket.bytesOf
@@ -69,6 +70,7 @@ private val MANY_STREAMS = coreTestOptions.copy(incomingStreams = IncomingStream
 /** Connects and runs [body] on both ends; a server's stream stays open until [body] returns. */
 internal fun bothEnds(
     limit: Duration = 30.seconds,
+    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
     body: suspend CoroutineScope.(BothEnds) -> Unit,
 ) = recordedBlocking {
     val arrivals = Arrivals()
@@ -82,7 +84,7 @@ internal fun bothEnds(
             over.await()
         }
     }) { server ->
-        val client = connectCore(server.port).connection.public()
+        val client = connectCore(server.port, maxFrameBytes = maxFrameBytes).connection.public()
         try {
             withTimeout(limit) { body(BothEnds(client, served.await(), arrivals)) }
         } finally {

@@ -2170,6 +2170,10 @@ public abstract interface class com/ditchoom/socket/quic/QuicReceiveStream : com
 	public abstract fun stop-yOLykP8 (J)V
 }
 
+public final class com/ditchoom/socket/quic/QuicReceiveStream$DefaultImpls {
+	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/quic/QuicReceiveStream;)I
+}
+
 public abstract interface class com/ditchoom/socket/quic/QuicRefusal {
 }
 

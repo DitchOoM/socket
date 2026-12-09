@@ -43,7 +43,7 @@ internal class CoreReceiveStream(
     arrival: Arrival,
     private val codes: QuicAbortCodes,
     private val replies: RoomSource,
-) : InPlaceReads<ReadNext>(),
+) : InPlaceReads<ReadNext>(half.maxFrameBytes),
     QuicReceiveStream,
     CoreIncoming {
     private val reading =
@@ -56,6 +56,7 @@ internal class CoreReceiveStream(
 
     override val id: QuicStreamId get() = half.id
     override val readPolicy: ReadPolicy get() = half.readPolicy
+    override val maxFrameBytes: Int get() = half.maxFrameBytes
 
     override val origin: QuicStreamOrigin =
         when (arrival) {

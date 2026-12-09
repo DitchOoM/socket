@@ -3,6 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
@@ -155,6 +156,8 @@ internal class ReceiveHalf(
     internal val connection: CoreConnection,
     val id: QuicStreamId,
     val readPolicy: ReadPolicy,
+    /** The most unread bytes the stream keeps, and the largest message its `receive` takes by default. */
+    val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) {
     private val use = AtomicReference(Receiving.Open)
     internal val streamReads = StreamReads()

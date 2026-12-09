@@ -87,6 +87,7 @@ open class NWSocketWrapper(
     internal var connectionReady = false
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val maxFrameBytes: Int get() = config.maxFrameBytes
     override val writePolicy: WritePolicy get() = config.writePolicy
 
     override val isOpen: Boolean get() = !closedLocally && connectionReady
@@ -101,7 +102,7 @@ open class NWSocketWrapper(
             nw_helper_remote_port(it).toInt()
         } ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned))
+    private val linkReads = ScopedReads(OwnedChunks(::readOwned), unreadBound = config.maxFrameBytes)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

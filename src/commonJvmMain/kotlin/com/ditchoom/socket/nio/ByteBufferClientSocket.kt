@@ -59,6 +59,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val maxFrameBytes: Int get() = config.maxFrameBytes
     override val writePolicy: WritePolicy get() = config.writePolicy
 
     protected val isSocketInitialized: Boolean

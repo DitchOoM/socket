@@ -1,5 +1,6 @@
 package com.ditchoom.socket
 
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 
@@ -13,6 +14,9 @@ import com.ditchoom.buffer.flow.WritePolicy
 interface ByteIn {
     /** How long a read waits for bytes when the call names no other policy. */
     val readPolicy: ReadPolicy
+
+    /** The largest message [receive] takes when the call names no other bound; 4 MiB unless the link was configured otherwise. */
+    val maxFrameBytes: Int get() = DEFAULT_MAX_FRAME_BYTES
 
     /** What the read verbs are inlined over. */
     @InternalSocketApi
