@@ -972,3 +972,19 @@ final class com.ditchoom.socket.udp/IoUringUnavailableException : kotlin/Runtime
 // Targets: [linux]
 final val com.ditchoom.socket.udp/linuxSockAddrLayout // com.ditchoom.socket.udp/linuxSockAddrLayout|{}linuxSockAddrLayout[0]
     final fun <get-linuxSockAddrLayout>(): com.ditchoom.socket.udp/SockAddrLayout // com.ditchoom.socket.udp/linuxSockAddrLayout.<get-linuxSockAddrLayout>|<get-linuxSockAddrLayout>(){}[0]
+
+// Targets: [linux]
+final object com.ditchoom.socket.udp/IoUringManager { // com.ditchoom.socket.udp/IoUringManager|null[0]
+    final fun cancelOperation(kotlin/Long) // com.ditchoom.socket.udp/IoUringManager.cancelOperation|cancelOperation(kotlin.Long){}[0]
+    final fun cleanup() // com.ditchoom.socket.udp/IoUringManager.cleanup|cleanup(){}[0]
+    final fun getRing(): kotlinx.cinterop/CPointer<com.ditchoom.socket.linux/io_uring> // com.ditchoom.socket.udp/IoUringManager.getRing|getRing(){}[0]
+    final fun nextUserData(): kotlin/Long // com.ditchoom.socket.udp/IoUringManager.nextUserData|nextUserData(){}[0]
+    final fun onSocketClosed() // com.ditchoom.socket.udp/IoUringManager.onSocketClosed|onSocketClosed(){}[0]
+    final fun onSocketOpened() // com.ditchoom.socket.udp/IoUringManager.onSocketOpened|onSocketOpened(){}[0]
+    final fun registerOperation(kotlin.time/Duration? = ...): kotlin/Pair<kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>> // com.ditchoom.socket.udp/IoUringManager.registerOperation|registerOperation(kotlin.time.Duration?){}[0]
+    final fun submitNoWaitUnsafe(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.socket.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.socket.udp/IoUringManager.submitNoWaitUnsafe|submitNoWaitUnsafe(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.socket.udp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+    final suspend fun submitAndWait(kotlin.time/Duration? = ..., kotlin/Function1<kotlin/Int, kotlin/Unit> = ..., kotlin/Function2<kotlinx.cinterop/CPointer<com.ditchoom.socket.linux/io_uring_sqe>, kotlin/Long, kotlin/Unit>): kotlin/Int // com.ditchoom.socket.udp/IoUringManager.submitAndWait|submitAndWait(kotlin.time.Duration?;kotlin.Function1<kotlin.Int,kotlin.Unit>;kotlin.Function2<kotlinx.cinterop.CPointer<com.ditchoom.socket.udp.linux.io_uring_sqe>,kotlin.Long,kotlin.Unit>){}[0]
+    final suspend fun submitNoWait(kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.socket.linux/io_uring_sqe>, kotlin/Unit>) // com.ditchoom.socket.udp/IoUringManager.submitNoWait|submitNoWait(kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.socket.udp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+    final suspend fun submitRegistered(kotlin/Long, kotlinx.coroutines/CompletableDeferred<kotlin/Int>, kotlin.time/Duration? = ..., kotlin/Function1<kotlinx.cinterop/CPointer<com.ditchoom.socket.linux/io_uring_sqe>, kotlin/Unit>): kotlin/Int // com.ditchoom.socket.udp/IoUringManager.submitRegistered|submitRegistered(kotlin.Long;kotlinx.coroutines.CompletableDeferred<kotlin.Int>;kotlin.time.Duration?;kotlin.Function1<kotlinx.cinterop.CPointer<com.ditchoom.socket.udp.linux.io_uring_sqe>,kotlin.Unit>){}[0]
+}
+
