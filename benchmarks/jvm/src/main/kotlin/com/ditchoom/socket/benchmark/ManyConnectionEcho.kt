@@ -1,11 +1,10 @@
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.BoundServer
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.bind
 import com.ditchoom.socket.read
@@ -31,6 +30,7 @@ import kotlin.concurrent.thread
  *
  * `-Dconns=1024 -Dsecs=4 -Ddispatcher=io|default`: where the echo coroutines run.
  */
+@OptIn(InternalSocketApi::class)
 object ManyConnectionEcho {
     @JvmStatic
     fun main(args: Array<String>) {
@@ -47,21 +47,10 @@ object ManyConnectionEcho {
         scope.launch {
             server.serve {
                 val peer = this
-                val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
-                try {
-                    while (true) {
-                        peer
-                            .read(ReadPolicy.UntilClosed) { lent ->
-                                while (lent.remaining > 0) {
-                                    scratch.resetForWrite()
-                                    lent.readInto(scratch)
-                                    scratch.resetForRead()
-                                    peer.writeFully(scratch, kotlin.time.Duration.INFINITE)
-                                }
-                            }.fold({ }, { break })
-                    }
-                } finally {
-                    scratch.freeNativeMemory()
+                while (true) {
+                    peer
+                        .read(ReadPolicy.UntilClosed) { lent -> peer.writeFully(lent.unguarded(), kotlin.time.Duration.INFINITE) }
+                        .fold({ }, { break })
                 }
             }
         }
@@ -142,5 +131,3 @@ object ManyConnectionEcho {
         }
     }
 }
-
-private const val SCRATCH_BYTES = 64 * 1024

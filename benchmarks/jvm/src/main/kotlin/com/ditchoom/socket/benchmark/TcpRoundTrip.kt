@@ -9,6 +9,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.bind
@@ -41,6 +42,7 @@ import kotlin.time.Duration
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.SampleTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
+@OptIn(InternalSocketApi::class)
 open class TcpRoundTrip {
     @Param("64", "1024")
     var size: Int = 0
@@ -98,28 +100,19 @@ open class TcpRoundTrip {
         }
 
     private suspend fun echo(peer: ClientSocket) {
-        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
         try {
             while (true) {
                 peer
                     .read(policy(if (ioDeadline.isInfinite()) ioDeadline else ioDeadline * 20)) { lent ->
-                        while (lent.remaining > 0) {
-                            scratch.resetForWrite()
-                            lent.readInto(scratch)
-                            scratch.resetForRead()
-                            peer.writeFully(scratch, ioDeadline)
-                        }
+                        peer.writeFully(lent.unguarded(), ioDeadline)
                     }.fold({ }, { break })
             }
         } catch (_: Exception) {
             // Trial teardown closed the connection.
         } finally {
-            scratch.freeNativeMemory()
             peer.close()
         }
     }
 }
-
-private const val SCRATCH_BYTES = 64 * 1024
 
 private fun policy(deadline: Duration): ReadPolicy = if (deadline.isInfinite()) ReadPolicy.UntilClosed else ReadPolicy.Bounded(deadline)

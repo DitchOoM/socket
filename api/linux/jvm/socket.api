@@ -245,8 +245,8 @@ public final class com/ditchoom/socket/ClientSocket$Companion {
 }
 
 public final class com/ditchoom/socket/ClientSocket$DefaultImpls {
+	public static fun close (Lcom/ditchoom/socket/ClientSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/ClientSocket;)I
-	public static fun read (Lcom/ditchoom/socket/ClientSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun write-egxuoLU (Lcom/ditchoom/socket/ClientSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-OVV_2m0 (Lcom/ditchoom/socket/ClientSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-egxuoLU (Lcom/ditchoom/socket/ClientSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -258,6 +258,7 @@ public abstract interface class com/ditchoom/socket/ClientToServerSocket : com/d
 }
 
 public final class com/ditchoom/socket/ClientToServerSocket$DefaultImpls {
+	public static fun close (Lcom/ditchoom/socket/ClientToServerSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/ClientToServerSocket;)I
 	public static synthetic fun open$default (Lcom/ditchoom/socket/ClientToServerSocket;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun write-egxuoLU (Lcom/ditchoom/socket/ClientToServerSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
