@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Limit
@@ -38,6 +39,8 @@ import kotlin.time.Duration.Companion.seconds
  * - [io]: platform I/O and TCP knobs ([IoTuning]).
  * - [heldBytes]: the most bytes a sans-io session's connection holds read and not yet released; past it the connection
  *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
+ * - [maxFrameBytes]: the most unread bytes a read keeps, and the largest message `receive` takes, unless the call names its
+ *   own bound. 4 MiB by default. Separate from [heldBytes], which holds a sans-io session back.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `socket-network`'s
  *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
  */
@@ -54,6 +57,7 @@ class TransportConfig private constructor(
     val heldBytes: Long,
     @property:ExperimentalSansIoApi
     val redialHints: RedialHints,
+    val maxFrameBytes: Int,
 ) {
     /** Plaintext, or the TLS a connect completes. */
     private sealed interface Security {
@@ -75,6 +79,7 @@ class TransportConfig private constructor(
         connectPacing: ConnectPacing = this.connectPacing,
         heldBytes: Long = this.heldBytes,
         redialHints: RedialHints = this.redialHints,
+        maxFrameBytes: Int = this.maxFrameBytes,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -87,6 +92,7 @@ class TransportConfig private constructor(
             connectPacing,
             heldBytes,
             redialHints,
+            maxFrameBytes,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -122,6 +128,17 @@ class TransportConfig private constructor(
         return with(heldBytes = bytes)
     }
 
+    /**
+     * This configuration keeping at most [bytes] of a read's unread data, and receiving a message of at most [bytes]
+     * ([maxFrameBytes]).
+     *
+     * @throws LimitOutOfRange when [bytes] is less than one.
+     */
+    fun withMaxFrameBytes(bytes: Int): TransportConfig {
+        if (bytes < 1) throw LimitOutOfRange(Limit.MessageBytes, bytes.toLong())
+        return with(maxFrameBytes = bytes)
+    }
+
     /** This configuration with [hints] heard while a session waits to dial again. */
     @ExperimentalSansIoApi
     fun withRedialHints(hints: RedialHints): TransportConfig = with(redialHints = hints)
@@ -148,7 +165,8 @@ class TransportConfig private constructor(
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
             heldBytes == other.heldBytes &&
-            redialHints == other.redialHints
+            redialHints == other.redialHints &&
+            maxFrameBytes == other.maxFrameBytes
 
     override fun hashCode(): Int {
         var h = bufferFactory.hashCode()
@@ -160,13 +178,14 @@ class TransportConfig private constructor(
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
         h = 31 * h + heldBytes.hashCode()
-        return 31 * h + redialHints.hashCode()
+        h = 31 * h + redialHints.hashCode()
+        return 31 * h + maxFrameBytes
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
-            "heldBytes=$heldBytes, redialHints=$redialHints)"
+            "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes)"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -185,6 +204,7 @@ class TransportConfig private constructor(
                 connectPacing = ConnectPacing.Staggered.RECOMMENDED,
                 heldBytes = DEFAULT_HELD_BYTES,
                 redialHints = RedialHints.None,
+                maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
             )
     }
 }
