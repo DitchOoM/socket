@@ -258,13 +258,14 @@ internal class Loop(
             SleepPlan.Await -> {
                 counts.waited()
                 val why = traced(TraceSection.PollWait) { poller.await(next, ready, now) }
+                counts.woke(why)
                 port.endSleep()
                 clock.now().also { woke -> flight.ring.wake(woke.value, why.ordinal, now.value) }
             }
             SleepPlan.Skip -> {
                 port.endSleep()
                 // A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same.
-                if (steps == Turned.Ran) poller.await(NextDue.at(now.value), ready, now)
+                if (steps == Turned.Ran) counts.woke(poller.await(NextDue.at(now.value), ready, now))
                 clock.now()
             }
         }

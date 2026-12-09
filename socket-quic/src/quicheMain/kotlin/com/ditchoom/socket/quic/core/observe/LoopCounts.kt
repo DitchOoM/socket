@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.observe
 
+import com.ditchoom.socket.loop.WakeCause
 import com.ditchoom.socket.trace.LoopTally
 
 /** What one loop did, counted on its thread; read on that thread or after the loop stopped, all but [load]. */
@@ -18,6 +19,10 @@ internal class LoopCounts {
     var waits = 0L
         private set
     var datagramsIn = 0L
+        private set
+
+    /** Waits that ended with a socket readable: a JDK selector boxes one descriptor above 127 for each. */
+    var readableWakes = 0L
         private set
     var datagramsOut = 0L
         private set
@@ -72,6 +77,10 @@ internal class LoopCounts {
 
     fun waited() {
         waits++
+    }
+
+    fun woke(cause: WakeCause) {
+        if (cause == WakeCause.Readable) readableWakes++
     }
 
     fun received(count: Int) {
