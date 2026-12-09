@@ -56,7 +56,6 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Connection
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.transport
@@ -108,13 +107,14 @@ internal class CompareTarget(
     fun config(alpn: ApplicationProtocol): TransportConfig {
         val base =
             if (tls) {
-                TransportConfig
-                    .tlsDefault()
-                    .copy(nameResolution = resolution(), tls = TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
+                TransportConfig.Default
+                    .withNoDelay()
+                    .withNameResolution(resolution())
+                    .withTls(TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
             } else {
-                TransportConfig(io = IoTuning(tcpNoDelay = true), nameResolution = resolution())
+                TransportConfig.Default.withIo(IoTuning(tcpNoDelay = true)).withNameResolution(resolution())
             }
-        return readBufferSize?.let { base.copy(io = base.io.copy(readBufferSize = it)) } ?: base
+        return readBufferSize?.let { base.withIo(base.io.copy(readBufferSize = it)) } ?: base
     }
 
     companion object {
@@ -164,18 +164,13 @@ internal class OursH3Client(
                         withHttp3Connection(
                             CompareTarget.NAME,
                             target.port,
-                            QuicOptions(
-                                applicationProtocols = listOf(ApplicationProtocol.H3),
-                                trustedCaCertificatesPem = listOf(anchorPem),
-                                sessionStore = store,
-                            ),
-                            TransportConfig(nameResolution = target.resolution()),
-                            timeout = 24.hours,
+                            QuicOptions.Default.withTrustedCaCertificatesPem(listOf(anchorPem)).withSessionStore(store),
+                            TransportConfig.Default.withNameResolution(target.resolution()).withConnectTimeout(24.hours),
                         ) {
                             ready.complete(this)
                             stop.await()
                         }
-                    if (outcome !is QuicConnect.Connected) ready.completeExceptionally(IllegalStateException("h3 connect: $outcome"))
+                    outcome.fold({}, { ready.completeExceptionally(IllegalStateException("h3 connect: $it")) })
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
@@ -212,11 +207,7 @@ internal class OursH1Client(
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
         Http(
-            ClientSocket.transport(
-                target.port,
-                CompareTarget.NAME,
-                target.config(ApplicationProtocol.Http11),
-            ),
+            ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http11)),
             Authority(target.authority),
             BufferFactory.Default,
         )
@@ -313,11 +304,7 @@ internal class OursH2Client(
     private val closed =
         scope.async {
             session.runOn(
-                ClientSocket.transport(
-                    target.port,
-                    CompareTarget.NAME,
-                    target.config(ApplicationProtocol.H2),
-                ),
+                ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.H2)),
             )
         }
 

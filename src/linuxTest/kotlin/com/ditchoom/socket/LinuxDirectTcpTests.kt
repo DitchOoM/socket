@@ -45,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LinuxDirectTcpTests {
     private suspend fun <T> withPair(
-        config: TransportConfig = TransportConfig(connectTimeout = 5.seconds),
+        config: TransportConfig = TransportConfig.Default.withConnectTimeout(5.seconds),
         block: suspend (client: ClientSocket, peer: ClientSocket) -> T,
     ): T {
         val server = ServerSocket.allocate()
@@ -276,7 +276,7 @@ class LinuxDirectTcpTests {
     fun aReaderCancelledAtItsYieldHasTakenNothingItDoesNotReturn() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val total = 100 * 1024
-            withPair(TransportConfig(connectTimeout = 5.seconds, io = IoTuning(readBufferSize = 1024))) { client, peer ->
+            withPair(TransportConfig.Default.withConnectTimeout(5.seconds).withIo(IoTuning(readBufferSize = 1024))) { client, peer ->
                 val data = BufferFactory.Default.allocate(total)
                 for (i in 0 until total) data.writeByte((i % 251).toByte())
                 data.resetForRead()

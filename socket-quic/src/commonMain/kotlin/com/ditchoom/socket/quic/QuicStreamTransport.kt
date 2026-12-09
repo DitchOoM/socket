@@ -37,7 +37,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * connection has ended, every run answers how it ended.
  *
  * ```
- * val connection = connectQuic(…).getOrElse { return }
+ * val connection = QuicConnection.connect(host, port, Alpn("myproto")).orReturn { return it }
  * val closed = session.runOn(connection.streamTransport())
  * ```
  *
@@ -157,13 +157,6 @@ internal class QuicStreamRefused(
     val why: StreamOpen.NotOpened,
 ) : Unavailable {
     override fun toString(): String = "Failure/Unavailable/Quic/StreamRefused($why)"
-}
-
-/** The connection was never made, for [end]: a later dial may make one. */
-internal class QuicNotConnected(
-    val end: QuicConnectionEnd,
-) : Unavailable {
-    override fun toString(): String = "Failure/Unavailable/Quic/NotConnected($end)"
 }
 
 /** How a run ends when its connection ended with [end]: one that was never made may be made by a later dial. */

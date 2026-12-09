@@ -192,7 +192,7 @@ internal fun TestScope.runSession(
     val control = CompletableDeferred<WebTransportSessionControl>()
     val end =
         async {
-            session.run(RawStream.Both(stream.send, stream.receive), pool, TransportConfig()) {
+            session.run(RawStream.Both(stream.send, stream.receive), pool, TransportConfig.Default) {
                 control.complete(it)
                 block(it)
             }

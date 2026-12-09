@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.runBlocking
 import java.io.DataOutputStream
 import java.net.InetAddress
@@ -81,11 +82,8 @@ class ReadBufferSizeBenchmark {
         val elapsed =
             runBlocking {
                 val config =
-                    TransportConfig(
-                        bufferFactory = counting,
-                        io = IoTuning(tcpNoDelay = true, readBufferSize = readBufferSize),
-                    )
-                val socket = ClientSocket.connect(port, "127.0.0.1", config)
+                    TransportConfig.Default.withBufferFactory(counting).withIo(IoTuning(tcpNoDelay = true, readBufferSize = readBufferSize))
+                val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
                 val mark = TimeSource.Monotonic.markNow()
                 try {
                     loop@ while (true) {

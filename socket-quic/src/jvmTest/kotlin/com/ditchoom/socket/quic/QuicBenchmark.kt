@@ -67,7 +67,7 @@ fun main(args: Array<String>) {
     val results =
         recordedBlocking(Dispatchers.IO) {
             serveQuic(tls, options, port = 0, host = "127.0.0.1") { listener ->
-                val serverJob = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEcho(it) } } }
+                val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
                 try {
                     val port = listener.port
                     linkedMapOf(

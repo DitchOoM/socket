@@ -3,6 +3,7 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.harness.NonDrainingPeer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -49,15 +50,18 @@ class NodeCancelledWriteAliasingTests {
             val port = portReady.await()
 
             val client =
-                ClientSocket.connect(
-                    port,
-                    config =
-                        TransportConfig(
-                            writePolicy = WritePolicy.UntilClosed,
-                            connectTimeout = 5.seconds,
-                            io = IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER),
-                        ),
-                )
+                ClientSocket
+                    .connect(
+                        "localhost",
+                        port,
+                        TransportConfig.Default
+                            .withWritePolicy(
+                                WritePolicy.UntilClosed,
+                            ).withConnectTimeout(5.seconds)
+                            .withIo(IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER)),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             try {
                 val size = 8 * 1024 * 1024 // far more than the loopback socket buffers can absorb
                 val buffer = BufferFactory.Default.allocate(size)

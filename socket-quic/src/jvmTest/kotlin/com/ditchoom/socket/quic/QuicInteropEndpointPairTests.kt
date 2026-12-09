@@ -77,7 +77,13 @@ class QuicInteropEndpointPairTests {
             val printed = ByteArrayOutputStream()
             val served =
                 serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options) { listener ->
-                    val serving = launch { listener.handleConnections { serveInteropConnection(it, www) } }
+                    val serving =
+                        launch {
+                            listener.serve {
+                                val it = this
+                                serveInteropConnection(it, www)
+                            }
+                        }
                     val requests = files.joinToString(" ") { (name, _) -> "https://127.0.0.1:${listener.port}/$name" }
                     val host =
                         PairHost(

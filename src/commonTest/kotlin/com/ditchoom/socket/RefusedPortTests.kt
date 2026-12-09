@@ -35,7 +35,7 @@ class RefusedPortTests {
             if (isWindowsJvm()) return@runTestNoTimeSkipping // NIO2 holds a refused connect past the budget
             val outcome =
                 runCatching {
-                    ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds)).also {
+                    ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds)).also {
                         it.open(port = REFUSED_PORT, hostname = "127.0.0.1")
                     }
                 }

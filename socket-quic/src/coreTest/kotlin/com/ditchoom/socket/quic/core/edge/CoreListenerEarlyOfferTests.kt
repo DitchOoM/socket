@@ -47,7 +47,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The public listener hands a connection over when its client's 0-RTT is accepted, as [com.ditchoom.socket.quic.QuicListener]
- * says, not only once the handshake completes: a server that serves early requests through `handleConnections` answers
+ * says, not only once the handshake completes: a server that serves early requests through `serve` answers
  * one while the client's Finished is still held, and a connection whose handshake is held does not hold back the ones
  * after it.
  */
@@ -66,7 +66,7 @@ class CoreListenerEarlyOfferTests {
         )
 
     @Test
-    fun handleConnectionsHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes() =
+    fun serveHandsOverAnEarlyConnectionBeforeItsHandshakeCompletes() =
         recordedBlocking {
             withTimeout(60.seconds) {
                 val hold = HandshakeHoldApi(platformQuicheApi())
@@ -74,7 +74,8 @@ class CoreListenerEarlyOfferTests {
                 val handled = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
                 val serving =
                     launch {
-                        listener.handleConnections { connection ->
+                        listener.serve {
+                            val connection = this
                             connection.handleStreams { incoming ->
                                 val (send, receive) = assertIs<QuicStream>(incoming)
                                 receive.markReplaySafe()

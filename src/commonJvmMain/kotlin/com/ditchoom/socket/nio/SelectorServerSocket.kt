@@ -37,7 +37,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * `ServerSocketChannel.bind(…)` needs API 24.
  */
 class SelectorServerSocket(
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig = TransportConfig.Default,
 ) : ServerSocket {
     private sealed interface Listener {
         data object Unbound : Listener

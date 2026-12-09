@@ -36,7 +36,7 @@ class LinuxAcceptHandOffTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
             val releases = SteppedDispatcher()
-            val server = LinuxServerSocket(TransportConfig(), releaseContext = releases)
+            val server = LinuxServerSocket(TransportConfig.Default, releaseContext = releases)
             val accepted = server.bind()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -47,7 +47,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")
@@ -85,7 +85,7 @@ class LinuxAcceptHandOffTests {
     fun aSocketAcceptedAsTheServerClosesReachesTheCollectorWhenTheListenersReleaseFinishesFirst() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
-            val server = LinuxServerSocket(TransportConfig(), releaseContext = RunsAtOnce)
+            val server = LinuxServerSocket(TransportConfig.Default, releaseContext = RunsAtOnce)
             val accepted = server.bind()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -96,7 +96,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")
@@ -135,7 +135,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")

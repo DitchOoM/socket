@@ -7,14 +7,17 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.End
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -23,11 +26,11 @@ import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.QuicheBinding
 import com.ditchoom.socket.quic.SendEnd
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.loadedQuicheBinding
 import com.ditchoom.socket.quic.send
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
@@ -50,7 +53,7 @@ internal val IO_TIMEOUT: Duration = 30.seconds
 /**
  * One in-process QUIC server on 127.0.0.1 and one client connection to it, held open across a
  * benchmark so it measures steady-state stream traffic, not handshakes. The Android twin of
- * benchmarks/jvm's QuicLoopback: the scoped serveQuic/connectQuic blocks park on their own
+ * benchmarks/jvm's QuicLoopback: the scoped QuicListener.bind/QuicConnection.connect blocks park on their own
  * thread, and the connected [QuicConnection] escapes to the benchmark thread.
  */
 internal class AndroidQuicLoopback : AutoCloseable {
@@ -61,17 +64,31 @@ internal class AndroidQuicLoopback : AutoCloseable {
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    serveQuic(tlsConfig(), OPTIONS, port = 0, host = "127.0.0.1") { listener ->
-                        val serverJob = launch { listener.handleConnections { connection -> connection.handleStreams { sinkOrEcho(it) } } }
-                        try {
-                            connectQuic("127.0.0.1", listener.port, OPTIONS, timeout = IO_TIMEOUT) { connection ->
-                                ready.complete(connection)
-                                stop.await()
-                            }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
-                        } finally {
-                            serverJob.cancel()
-                        }
-                    }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
+                    QuicListener
+                        .bind(0, AndroidQuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                            val listener = this
+                            val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                            try {
+                                QuicConnection
+                                    .connect(
+                                        "127.0.0.1",
+                                        listener.port,
+                                        ALPN,
+                                        OPTIONS,
+                                        TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+                                    ) {
+                                        val connection = this
+                                        ready.complete(connection)
+                                        stop.await()
+                                    }.getOrElse {
+                                        ready.completeExceptionally(
+                                            IllegalStateException("the loopback client did not connect: $it"),
+                                        )
+                                    }
+                            } finally {
+                                serverJob.cancel()
+                            }
+                        }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
@@ -87,20 +104,21 @@ internal class AndroidQuicLoopback : AutoCloseable {
     }
 
     companion object {
+        val ALPN = Alpn("bench")
+
         val OPTIONS =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("bench")),
-                verifyPeer = false,
-                idleTimeout = IdleTimeout.After(10.minutes),
-                migration = MigrationPolicy.Forbidden,
-                flowControl =
+            QuicOptions.Default
+                .withVerifyPeer(
+                    false,
+                ).withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withMigration(MigrationPolicy.Forbidden)
+                .withFlowControl(
                     FlowControl(
                         initialMaxData = 64L * 1024 * 1024,
                         initialMaxStreamDataBidiLocal = 16L * 1024 * 1024,
                         initialMaxStreamDataBidiRemote = 16L * 1024 * 1024,
                     ),
-                incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)),
-            )
+                ).withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000_000u)))
 
         /** quiche reads the certificate from a path, so the bundled resource is copied out first. */
         private fun tlsConfig(): QuicTlsConfig {

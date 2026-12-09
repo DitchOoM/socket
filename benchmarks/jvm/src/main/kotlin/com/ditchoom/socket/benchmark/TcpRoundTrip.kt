@@ -6,8 +6,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.ClientToServerSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
@@ -50,7 +50,7 @@ open class TcpRoundTrip {
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: ServerSocket
-    private lateinit var client: ClientToServerSocket
+    private lateinit var client: ClientSocket
     private lateinit var request: PlatformBuffer
 
     @Setup(Level.Trial)
@@ -62,7 +62,7 @@ open class TcpRoundTrip {
             serverScope.launch {
                 accepted.collect { peer -> launch { echo(peer) } }
             }
-            client = ClientSocket.connect(server.port(), "127.0.0.1")
+            client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
         }
         request = BufferFactory.Default.allocate(size)
         repeat(size) { request.writeByte('r'.code.toByte()) }

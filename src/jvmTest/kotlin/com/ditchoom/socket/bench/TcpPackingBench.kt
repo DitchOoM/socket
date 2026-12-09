@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
@@ -104,7 +105,7 @@ private suspend fun cell(
     noDelay: Boolean,
     seconds: Int,
 ): List<String> {
-    val config = if (noDelay) TransportConfig.LOW_LATENCY else TransportConfig()
+    val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val server = ServerSocket.allocate(config)
     val accepted = server.bind(0, host)
@@ -135,7 +136,7 @@ private suspend fun cell(
             }
         }
     }
-    val client = ClientSocket.connect(server.port(), host, config)
+    val client = ClientSocket.connect(host, server.port(), config).orReturn { error("no connection: $it") }
     val localPort = client.localPort()
     val running = AtomicBoolean(true)
     val echoed = AtomicLong()

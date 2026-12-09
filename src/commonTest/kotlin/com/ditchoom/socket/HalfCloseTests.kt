@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,14 +85,20 @@ class HalfCloseTests {
             if (isRunningInSimulator()) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                ClientSocket.connectTls(server.port, LOOPBACK, TlsConfig.Insecure, TransportConfig(connectTimeout = 10.seconds)) {
-                    it.writeFully(ascii("ping"))
-                    val shutdown = it.shutdownWrite()
-                    assertEquals(tlsWriteShutdown, shutdown)
-                    if (shutdown == WriteShutdown.Unsupported) return@connectTls
-                    // The server echoes, and writes its trailer only once it read our close_notify.
-                    assertEquals("ping$TLS_SERVER_TRAILER", withTimeout(10.seconds) { readToEnd(it) })
-                }
+                ClientSocket
+                    .connect(
+                        LOOPBACK,
+                        server.port,
+                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    ) {
+                        val it = this
+                        it.writeFully(ascii("ping"))
+                        val shutdown = it.shutdownWrite()
+                        assertEquals(tlsWriteShutdown, shutdown)
+                        if (shutdown == WriteShutdown.Unsupported) return@connect
+                        // The server echoes, and writes its trailer only once it read our close_notify.
+                        assertEquals("ping$TLS_SERVER_TRAILER", withTimeout(10.seconds) { readToEnd(it) })
+                    }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }

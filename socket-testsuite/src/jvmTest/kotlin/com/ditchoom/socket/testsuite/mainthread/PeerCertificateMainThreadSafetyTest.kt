@@ -1,19 +1,22 @@
 package com.ditchoom.socket.testsuite.mainthread
 
-import com.ditchoom.socket.quic.QuicConnect
-import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicListener
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.peerCertificates
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import com.ditchoom.socket.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.socket.testsuite.mainthread.QuicFixtures.serveEcho
+import com.ditchoom.socket.testsuite.quic.failure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -33,24 +36,32 @@ class PeerCertificateMainThreadSafetyTest {
                 certificate.withPemFiles { tls ->
                     assertOnMainLike("PeerCertificate.withPemFiles")
                     val served =
-                        serveQuic(tls, QuicFixtures.options) { listener ->
-                            assertOnMainLike("serveQuic(certificate's PEM files)")
+                        QuicListener.bind(0, QuicFixtures.alpn, tls, QuicFixtures.options) {
+                            val listener = this
+                            assertOnMainLike("QuicListener.bind(certificate's PEM files)")
                             coroutineScope {
                                 val echo = launch { listener.serveEcho() }
                                 try {
                                     withContext(Dispatchers.IO) {
                                         val connect =
-                                            connectQuic("localhost", listener.port, QuicFixtures.options, timeout = 10.seconds) {
+                                            QuicConnection.connect(
+                                                "localhost",
+                                                listener.port,
+                                                QuicFixtures.alpn,
+                                                QuicFixtures.options,
+                                                TransportConfig.Default.withConnectTimeout(10.seconds),
+                                            ) {
+                                                val it = this
                                                 it.echoRoundTrip(checkThread = false)
                                             }
-                                        assertIs<QuicConnect.Connected<Unit>>(connect)
+                                        assertNull(connect.failure())
                                     }
                                 } finally {
                                     echo.cancel()
                                 }
                             }
                         }
-                    assertIs<QuicServe.Serving<Unit>>(served)
+                    assertNull(served.failure())
                 }
             }
         }

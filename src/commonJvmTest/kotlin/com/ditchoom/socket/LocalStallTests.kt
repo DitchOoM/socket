@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket
 
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.ChannelLoopGroup
 import com.ditchoom.socket.loop.InternalSocketLoopApi
@@ -36,7 +37,7 @@ class LocalStallTests {
                 val accepted = CompletableDeferred<ClientSocket>()
                 val flow = listener.bind(0, "127.0.0.1")
                 val acceptor = launch { flow.collect { accepted.complete(it) } }
-                val client = ClientSocket.connect(listener.port(), "127.0.0.1")
+                val client = ClientSocket.connect("127.0.0.1", listener.port()).orReturn { error("no connection: $it") }
                 val server = accepted.await()
                 try {
                     block(client)

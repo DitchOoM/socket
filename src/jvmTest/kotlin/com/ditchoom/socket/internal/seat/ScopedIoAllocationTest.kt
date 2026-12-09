@@ -41,7 +41,7 @@ class ScopedIoAllocationTest {
                 server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
                 val channel = SocketChannel.open(server.localAddress)
                 // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
-                val config = TransportConfig(OwnFactory, io = IoTuning(readBufferSize = MESSAGE))
+                val config = TransportConfig.Default.withBufferFactory(OwnFactory).withIo(IoTuning(readBufferSize = MESSAGE))
                 val link = SeatServerToClientSocket(channel, config)
                 try {
                     server.accept().use { peer -> test(link, peer) }

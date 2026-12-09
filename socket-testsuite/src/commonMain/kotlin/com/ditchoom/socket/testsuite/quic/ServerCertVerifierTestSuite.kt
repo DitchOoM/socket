@@ -5,21 +5,21 @@ package com.ditchoom.socket.testsuite.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
+import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.ServerCertificateRefusal
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.trust.ServerCertVerdict
 import com.ditchoom.socket.quic.trust.ServerCertVerifier
@@ -32,6 +32,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -40,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:
  *
  *  - the verifier is handed the server's **whole** chain, leaf first, as the server sent it;
- *  - a rejection fails the connect — [QuicConnect.Failed] with [QuicConnectionEnd.Refused.ServerCertificate] carrying
+ *  - a rejection fails the connect — [com.ditchoom.socket.quic.QuicNotConnected] with [QuicConnectionEnd.Refused.ServerCertificate] carrying
  *    the verifier's own reason — **before** the caller's block runs;
  *  - it is **additive**: a chain the platform's own validation refuses never reaches the verifier, so a verifier that
  *    answers Trusted cannot widen what is trusted.
@@ -63,7 +64,8 @@ abstract class ServerCertVerifierTestSuite {
         options: QuicOptions,
         transport: TransportConfig,
         timeout: Duration,
-    ): QuicConnect<QuicConnection> = connectQuic(QuicPeer.Candidates(listOf(endpoint), serverName), options, transport, timeout)
+    ): Outcome<QuicConnection> =
+        QuicConnection.connect(QuicPeer.Candidates(listOf(endpoint), serverName), TEST_ALPN, options, transport.withConnectTimeout(timeout))
 
     // Split by markers rather than a regex: DOT_MATCHES_ALL is JVM-only, and this compiles for every target.
     private fun expectedChainDer(): List<ReadBuffer> =
@@ -81,40 +83,38 @@ abstract class ServerCertVerifierTestSuite {
 
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
-    private fun options() =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+    private fun options() = QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     @Test
     fun theVerifierSeesTheWholeChainLeafFirst() =
         runQuicTest {
             wrapTestBody {
                 withListener(twoCertificateChainTlsConfig(), options()) { listener ->
-                    val serving = launch { listener.handleConnections { } }
+                    val serving = launch { listener.serve { } }
                     try {
                         val expected = expectedChainDer()
                         var seenCount = -1
                         var seenMatches: List<Boolean> = emptyList()
                         var seenName = "not asked"
                         val verifying =
-                            options().copy(
-                                serverCertVerifiers =
-                                    listOf(
-                                        ServerCertVerifier { chain ->
-                                            seenName = chain.serverName
-                                            seenCount = chain.certificates.size
-                                            seenMatches =
-                                                chain.certificates.zip(expected) { got, want -> got.slice().contentEquals(want.slice()) }
-                                            ServerCertVerdict.Trusted
-                                        },
-                                    ),
+                            options().withServerCertVerifiers(
+                                listOf(
+                                    ServerCertVerifier { chain ->
+                                        seenName = chain.serverName
+                                        seenCount = chain.certificates.size
+                                        seenMatches =
+                                            chain.certificates.zip(expected) { got, want -> got.slice().contentEquals(want.slice()) }
+                                        ServerCertVerdict.Trusted
+                                    },
+                                ),
                             )
                         var blockRan = false
-                        val connect = connectQuic("127.0.0.1", listener.port, verifying, timeout = 10.seconds.scaled) { blockRan = true }
-                        assertIs<QuicConnect.Connected<Unit>>(connect, "a Trusted verdict hands the connection over")
+                        val connect =
+                            QuicConnection.connect("127.0.0.1", listener.port, TEST_ALPN, verifying, within(10.seconds.scaled)) {
+                                blockRan =
+                                    true
+                            }
+                        assertNull(connect.failure(), "a Trusted verdict hands the connection over")
                         assertTrue(blockRan, "a Trusted verdict hands the connection to the caller")
                         assertEquals("127.0.0.1", seenName, "the verifier is told the name the connection asked for")
                         assertEquals(2, seenCount, "the whole chain, not just the leaf")
@@ -131,22 +131,25 @@ abstract class ServerCertVerifierTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(twoCertificateChainTlsConfig(), options()) { listener ->
-                    val serving = launch { listener.handleConnections { } }
+                    val serving = launch { listener.serve { } }
                     try {
                         var blockRan = false
                         var consulted = 0
                         val rejecting =
-                            options().copy(
-                                serverCertVerifiers =
-                                    listOf(
-                                        ServerCertVerifier {
-                                            consulted++
-                                            ServerCertVerdict.Rejected("not our key")
-                                        },
-                                    ),
+                            options().withServerCertVerifiers(
+                                listOf(
+                                    ServerCertVerifier {
+                                        consulted++
+                                        ServerCertVerdict.Rejected("not our key")
+                                    },
+                                ),
                             )
-                        val connect = connectQuic("127.0.0.1", listener.port, rejecting, timeout = 10.seconds.scaled) { blockRan = true }
-                        val failed = assertIs<QuicConnect.Failed>(connect, "a rejected server does not connect")
+                        val connect =
+                            QuicConnection.connect("127.0.0.1", listener.port, TEST_ALPN, rejecting, within(10.seconds.scaled)) {
+                                blockRan =
+                                    true
+                            }
+                        val failed = assertIs<QuicNotConnected>(connect.failure(), "a rejected server does not connect")
                         assertEquals<QuicConnectionEnd>(
                             QuicConnectionEnd.Refused.ServerCertificate(
                                 ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key")),
@@ -168,24 +171,22 @@ abstract class ServerCertVerifierTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(twoCertificateChainTlsConfig(), options()) { listener ->
-                    val serving = launch { listener.handleConnections { } }
+                    val serving = launch { listener.serve { } }
                     try {
                         var consulted = false
                         // verifyPeer on, default anchors: the self-signed test chain is not trusted, and a verifier that
                         // would trust anything must not get the chance to say so.
                         val additive =
-                            options().copy(
-                                verifyPeer = true,
-                                serverCertVerifiers =
-                                    listOf(
-                                        ServerCertVerifier {
-                                            consulted = true
-                                            ServerCertVerdict.Trusted
-                                        },
-                                    ),
+                            options().withVerifyPeer(true).withServerCertVerifiers(
+                                listOf(
+                                    ServerCertVerifier {
+                                        consulted = true
+                                        ServerCertVerdict.Trusted
+                                    },
+                                ),
                             )
-                        val connect = connectQuic("127.0.0.1", listener.port, additive, timeout = 10.seconds.scaled) { }
-                        assertIs<QuicConnect.Failed>(connect, "the platform's own validation refuses a self-signed chain")
+                        val connect = QuicConnection.connect("127.0.0.1", listener.port, TEST_ALPN, additive, within(10.seconds.scaled)) { }
+                        assertIs<QuicNotConnected>(connect.failure(), "the platform's own validation refuses a self-signed chain")
                         assertFalse(consulted, "the verifier narrows trust; it is never asked about a chain the platform refused")
                     } finally {
                         serving.cancel()
@@ -206,9 +207,9 @@ abstract class ServerCertVerifierTestSuite {
             wrapTestBody {
                 withListener(twoCertificateChainTlsConfig(), options()) { listener ->
                     // The server holds each connection, so nothing but the client's own check can end it.
-                    val serving = launch { listener.handleConnections { it.awaitEnd() } }
+                    val serving = launch { listener.serve { awaitEnd() } }
                     try {
-                        val silent = options().copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
+                        val silent = options().withServerCertVerifiers(listOf(ServerCertVerifier { awaitCancellation() }))
                         val budget = 3.seconds.scaled
                         val outcome =
                             withTimeoutOrNull(budget + 10.seconds.scaled) {
@@ -216,12 +217,12 @@ abstract class ServerCertVerifierTestSuite {
                                     QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port),
                                     "127.0.0.1",
                                     silent,
-                                    TransportConfig(),
+                                    TransportConfig.Default,
                                     budget,
                                 )
                             }
                         assertTrue(outcome != null, "the connect was still waiting on the verifier 10 s after its $budget budget")
-                        val failed = assertIs<QuicConnect.Failed>(outcome, "a verifier that never answers does not connect")
+                        val failed = assertIs<QuicNotConnected>(outcome.failure(), "a verifier that never answers does not connect")
                         assertIs<QuicConnectionEnd.TimedOut.Handshake>(failed.end, "the handshake's budget ended the connect")
                     } finally {
                         serving.cancel()

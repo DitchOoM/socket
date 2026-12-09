@@ -2,7 +2,6 @@ package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicOptions
@@ -53,13 +52,11 @@ abstract class QuicImpairmentTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     private val impairOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
-            // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
-            idleTimeout = IdleTimeout.After(30.seconds.scaled),
-        )
+        QuicOptions.Default
+            .withVerifyPeer(false)
+// Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
+// Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
+            .withIdleTimeout(IdleTimeout.After(30.seconds.scaled))
 
     // ---- tests -------------------------------------------------------------------------------------
 
@@ -155,7 +152,7 @@ abstract class QuicImpairmentTestSuite {
         policy: ImpairmentPolicy,
         body: suspend (stream: QuicStream, proxy: ImpairingProxy) -> Unit,
     ) = withListener(testTlsConfig(), impairOptions) { listener ->
-        val serving = launch { listener.handleConnections { it.handleStreams(::echoStream) } }
+        val serving = launch { listener.serve { handleStreams(::echoStream) } }
         val proxy = createImpairingProxy(listener.port, policy)
         try {
             withConnection("127.0.0.1", proxy.proxyPort, impairOptions, timeout = 15.seconds.scaled) { connection ->

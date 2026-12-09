@@ -41,11 +41,13 @@ class LinuxClientSocket internal constructor(
     private val config: TransportConfig,
     private val tlsContexts: LinuxTlsContexts,
 ) : ClientToServerSocket {
-    constructor(config: TransportConfig = TransportConfig()) : this(config, LinuxTlsContexts.Process)
+    constructor(config: TransportConfig = TransportConfig.Default) : this(config, LinuxTlsContexts.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
-    internal var handshake: TlsHandshake? = null
+    internal var handshake: Tls = Tls.None
         private set
+
+    override val tls: Tls get() = handshake
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
     private val salvage = RecvSalvage()
@@ -84,7 +86,7 @@ class LinuxClientSocket internal constructor(
     ) {
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
-        val tlsConfig = config.handshakeTls
+        val tlsConfig = config.tls
         this.currentTlsConfig = tlsConfig ?: TlsConfig.Default
 
         try {
@@ -233,7 +235,7 @@ class LinuxClientSocket internal constructor(
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, hostname, session.context.trustStore, timeout)
         session.handshakeDone(ssl)
-        handshake = TlsHandshake(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
+        handshake = Tls.Negotiated(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
     }
 
     /** Why X509 verification refused the chain: [code] is `SSL_get_verify_result`'s `X509_V_ERR_*`. */

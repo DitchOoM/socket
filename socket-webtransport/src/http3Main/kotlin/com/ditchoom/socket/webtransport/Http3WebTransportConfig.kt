@@ -27,7 +27,7 @@ import com.ditchoom.socket.quic.QuicOptions
  */
 class Http3WebTransportConfig(
     val quicOptions: QuicOptions? = null,
-    val connectionOptions: TransportConfig = TransportConfig(),
+    val connectionOptions: TransportConfig = TransportConfig.Default,
 )
 
 /**

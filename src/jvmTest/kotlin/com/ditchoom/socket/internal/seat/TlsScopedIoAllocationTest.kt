@@ -5,9 +5,11 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TlsConfig
-import com.ditchoom.socket.connectTls
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
 import com.ditchoom.socket.send
 import com.ditchoom.socket.testServerTlsContext
@@ -49,7 +51,10 @@ class TlsScopedIoAllocationTest {
                             }
                         }
                     }
-                ClientSocket.connectTls(server.localPort, LOOPBACK, TlsConfig.Insecure) { compare(it, peer.threadId()) }
+                ClientSocket
+                    .connect(LOOPBACK, server.localPort, TransportConfig.Default.withTls(TlsConfig.Insecure)) {
+                        compare(this, peer.threadId())
+                    }.orReturn { error("no connection: $it") }
             }
         }
 

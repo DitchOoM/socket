@@ -34,7 +34,7 @@ import kotlin.coroutines.suspendCoroutine
  */
 @OptIn(ExperimentalForeignApi::class)
 class NWServerWrapper(
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig = TransportConfig.Default,
 ) : ServerSocket,
     ServerSocketDiagnostics {
     private var listener: nw_listener_t = null

@@ -111,7 +111,7 @@ class AndroidQuicMigrationTests {
         options: QuicOptions = testQuicOptions,
         block: suspend (QuicConnection) -> R,
     ): R =
-        connectQuicOnCore(QuicPeer.Named(server.host, server.port), options, TransportConfig(), 15.seconds, block)
+        connectQuicOnCore(QuicPeer.Named(server.host, server.port), options, TransportConfig.Default, 15.seconds, block)
             .getOrElse { throw AssertionError("not connected to the harness: $it") }
 
     /** One bidirectional stream of [connection] for [block]. */

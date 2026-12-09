@@ -1,6 +1,5 @@
 package com.ditchoom.socket.testsuite.quic
 
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trace.QlogDeclaration
@@ -24,7 +23,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class TraceRingTests {
     private fun state(n: Int) = TraceEvent.State(n.milliseconds, "S$n", null)
 
-    private fun options() = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
+    private fun options() = QuicOptions.Default
 
     @Test
     fun aRingKeepsTheNewestEventsInOrder() {
@@ -61,7 +60,7 @@ class TraceRingTests {
                 { QuicConnectionCapture(TraceSink { seen += it }, qlog = QlogTarget.File("/tmp/x.sqlog")) },
                 QlogDeclaration.NotBudgeted,
             )
-        val traced = options().copy(trace = Tracing.Captured(own)).withTraceRing("peer", enabled = true)
+        val traced = options().withTrace(Tracing.Captured(own)).withTraceRing("peer", enabled = true)
         val capture = assertIs<Tracing.Captured>(traced.trace).capture
         val first = capture.captureFor()
         val second = capture.captureFor()

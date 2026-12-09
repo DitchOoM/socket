@@ -15,10 +15,10 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
@@ -52,7 +52,11 @@ class NscChainRejection {
         val target = target("trustedPort")
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
-            ClientSocket.connect(target!!.port, hostname = CompareTarget.NAME, config = target.config(ApplicationProtocol.Http11)).close()
+            ClientSocket
+                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http11))
+                .orReturn {
+                    error("no connection: $it")
+                }.close()
         }
     }
 
@@ -62,20 +66,15 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val refused =
             runBlocking {
-                try {
-                    ClientSocket
-                        .connect(
-                            target!!.port,
-                            hostname = CompareTarget.NAME,
-                            config = target.config(ApplicationProtocol.Http11),
-                        ).close()
-                    null
-                } catch (e: ServerCertificateRejectedException) {
-                    e
-                }
+                ClientSocket
+                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http11))
+                    .fold({ socket ->
+                        socket.close()
+                        null
+                    }, { it })
             }
-        assertTrue("connected to an untrusted server", refused != null)
-        assertTrue("${refused!!.rejection}", refused.rejection is ServerCertificateRejection.ChainNotVerified)
+        assertTrue("connected to an untrusted server", refused is Untrusted)
+        assertTrue("$refused", (refused as Untrusted).why is ServerCertificateRejection.ChainNotVerified)
     }
 
     @Test
@@ -84,7 +83,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val http =
             Http(
-                ClientSocket.transport(target!!.port, CompareTarget.NAME, target.config(ApplicationProtocol.Http11)),
+                ClientSocket.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http11)),
                 Authority(target.authority),
                 BufferFactory.Default,
             )

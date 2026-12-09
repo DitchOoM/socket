@@ -4,6 +4,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
@@ -62,27 +63,25 @@ internal suspend fun harnessHttpExchange(
             if (requestBody != null) append(requestBody)
         }
     return try {
-        ClientSocket.connect(
-            port = port,
-            hostname = host,
-            config = TransportConfig(connectTimeout = connectTimeout),
-        ) { socket ->
-            socket.writeString(request, Charset.UTF8, ioTimeout)
-            val full = StringBuilder()
-            try {
-                while (true) {
-                    val chunk = socket.readBuffer(ioTimeout)
-                    val remaining = chunk.remaining()
-                    repeat(remaining) {
-                        full.append(chunk.readByte().toInt().toChar())
+        ClientSocket
+            .connect(host, port, TransportConfig.Default.withConnectTimeout(connectTimeout)) {
+                val socket = this
+                socket.writeString(request, Charset.UTF8, ioTimeout)
+                val full = StringBuilder()
+                try {
+                    while (true) {
+                        val chunk = socket.readBuffer(ioTimeout)
+                        val remaining = chunk.remaining()
+                        repeat(remaining) {
+                            full.append(chunk.readByte().toInt().toChar())
+                        }
+                        chunk.freeIfNeeded()
                     }
-                    chunk.freeIfNeeded()
+                } catch (_: SocketClosedException) {
+                    // peer FIN — full response received
                 }
-            } catch (_: SocketClosedException) {
-                // peer FIN — full response received
-            }
-            parseHttpResponse(full.toString(), method, path)
-        }
+                parseHttpResponse(full.toString(), method, path)
+            }.orReturn { error("no connection: $it") }
     } catch (e: IllegalStateException) {
         throw e
     } catch (e: Throwable) {

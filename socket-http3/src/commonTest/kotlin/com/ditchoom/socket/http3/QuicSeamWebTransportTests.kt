@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The WebTransport seam: a data stream handed past HTTP/3's framing untouched, and the connection's datagrams. */
 class QuicSeamWebTransportTests {
-    private val config = TransportConfig()
+    private val config = TransportConfig.Default
 
     private fun chunk(vararg bytes: Int): ReadBuffer {
         val buffer = BufferFactory.Default.allocate(bytes.size)

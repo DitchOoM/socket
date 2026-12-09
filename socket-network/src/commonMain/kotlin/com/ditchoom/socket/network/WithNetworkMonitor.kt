@@ -4,41 +4,39 @@ package com.ditchoom.socket.network
 
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
-import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
-import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
-import com.ditchoom.sansio.Transport
+import com.ditchoom.socket.RedialHints
+import com.ditchoom.socket.TransportConfig
 
 /**
- * This transport, hearing the network while its session waits to dial again: the network worth trying or another network
- * means dial now (paced; see `Reconnect.withHintPace`), no network means the slow offline pace. The monitor starts at the
- * first wait, not before, and the default is the process-shared one, which nothing here closes. [network] chooses another (a
- * test's); one that cannot be had (Android without `ACCESS_NETWORK_STATE`, say) or [NetworkMonitor.AlwaysAvailable] means
- * the plain backoff, never an error. Everything else is [this] transport's own.
+ * This configuration, hearing the network while a session on it waits to dial again: the network worth trying or another
+ * network means dial now (paced; see `Reconnect.withHintPace`), no network means the slow offline pace. A one-off
+ * `connect` never reads it: it always dials and answers by its own timeout, since a monitor can be late or wrong.
+ *
+ * The monitor starts at the first wait, not before, and the default is the process-shared one, which nothing here closes.
+ * [network] chooses another (a test's); one that cannot be had (Android without `ACCESS_NETWORK_STATE`, say) or
+ * [NetworkMonitor.AlwaysAvailable] means the plain backoff, never an error.
  *
  * ```
- * val transport = ClientSocket.transport(1883, "broker.example.com", TransportConfig()).withNetworkMonitor()
+ * val config = TransportConfig.Default.withNetworkMonitor()
+ * Session(MqttMachines(), Limits.Default, Reconnect.Default).runOn(ClientSocket.transport("broker.example.com", 1883, config))
  * ```
  */
 @ExperimentalSansIoApi
-public fun Transport.withNetworkMonitor(network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() }): Transport =
-    NetworkAwareTransport(this, NetworkRedial(network))
+public fun TransportConfig.withNetworkMonitor(network: suspend () -> NetworkMonitor = { NetworkMonitor.shared() }): TransportConfig =
+    withRedialHints(NetworkHints(NetworkRedial(network)))
 
-private class NetworkAwareTransport(
-    private val inner: Transport,
+private class NetworkHints(
     private val redials: NetworkRedial,
-) : Transport {
-    override val clock: Clock get() = inner.clock
-
-    override suspend fun run(session: Driven): Failure = inner.run(session)
-
+) : RedialHints {
     override suspend fun idle(
+        clock: Clock,
         until: Nanos,
         redial: Redial,
-    ): Unit = redials.idle(clock, until, redial)
+    ) = redials.idle(clock, until, redial)
 
-    override fun toString(): String = "$inner+NetworkMonitor"
+    override fun toString(): String = "NetworkMonitor"
 }

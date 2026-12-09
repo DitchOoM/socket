@@ -7,11 +7,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.trace.QlogDeclaration
 import com.ditchoom.socket.quic.trace.QlogTarget
@@ -96,10 +97,18 @@ class RemoteQuicLoad {
                 thread(name = "load-conn-$i", isDaemon = true) {
                     try {
                         runBlocking(Dispatchers.IO) {
-                            connectQuic(host, port, AndroidQuicLoopback.OPTIONS, timeout = IO_TIMEOUT) { connection ->
-                                ready.complete(connection)
-                                stop.await()
-                            }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
+                            QuicConnection
+                                .connect(
+                                    host,
+                                    port,
+                                    AndroidQuicLoopback.ALPN,
+                                    AndroidQuicLoopback.OPTIONS,
+                                    TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+                                ) {
+                                    val connection = this
+                                    ready.complete(connection)
+                                    stop.await()
+                                }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
                         }
                     } catch (t: Throwable) {
                         ready.completeExceptionally(t)
@@ -138,12 +147,14 @@ class RemoteQuicLoad {
                 try {
                     val connect =
                         runBlocking(Dispatchers.IO) {
-                            connectQuic(
+                            QuicConnection.connect(
                                 host,
                                 port,
+                                AndroidQuicLoopback.ALPN,
                                 capture.options(AndroidQuicLoopback.OPTIONS),
-                                timeout = timeoutS.seconds,
-                            ) { connection ->
+                                TransportConfig.Default.withConnectTimeout(timeoutS.seconds),
+                            ) {
+                                val connection = this
                                 val req = connection.request64()
                                 try {
                                     connection
@@ -156,10 +167,10 @@ class RemoteQuicLoad {
                                 }
                             }
                         }
-                    when (connect) {
-                        is QuicConnect.Connected -> HandshakeOutcome.Completed(System.nanoTime() - t0)
-                        is QuicConnect.NotConnected -> HandshakeOutcome.Failed(System.nanoTime() - t0, connect.toString().take(120))
-                    }
+                    connect.fold(
+                        { HandshakeOutcome.Completed(System.nanoTime() - t0) },
+                        { HandshakeOutcome.Failed(System.nanoTime() - t0, it.toString().take(120)) },
+                    )
                 } catch (t: Throwable) {
                     HandshakeOutcome.Failed(System.nanoTime() - t0, t.toString().take(120))
                 }
@@ -216,20 +227,19 @@ class RemoteQuicLoad {
         private val keys = File(dir, "$name.keys")
 
         fun options(base: QuicOptions): QuicOptions =
-            base.copy(
-                trace =
-                    Tracing.Captured(
-                        QuicTraceCapture(
-                            captureFor = {
-                                QuicConnectionCapture(
-                                    sink = TraceSink { lines.add(it.toString()) },
-                                    qlog = QlogTarget.File(qlog.absolutePath),
-                                    trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
-                                )
-                            },
-                            qlog = QlogDeclaration.NotBudgeted,
-                        ),
+            base.withTrace(
+                Tracing.Captured(
+                    QuicTraceCapture(
+                        captureFor = {
+                            QuicConnectionCapture(
+                                sink = TraceSink { lines.add(it.toString()) },
+                                qlog = QlogTarget.File(qlog.absolutePath),
+                                trafficSecrets = TrafficSecretsLog.File(keys.absolutePath),
+                            )
+                        },
+                        qlog = QlogDeclaration.NotBudgeted,
                     ),
+                ),
             )
 
         fun keep() {

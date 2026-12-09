@@ -8,7 +8,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
@@ -49,14 +48,10 @@ abstract class QuicDatagramTestSuite {
 
     /** Datagrams disabled — the default. */
     private val noDgramOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /** Datagrams enabled on both ends. */
-    private val dgramOptions = noDgramOptions.copy(datagrams = DatagramSupport.Enabled())
+    private val dgramOptions = noDgramOptions.withDatagrams(DatagramSupport.Enabled())
 
     @Test
     fun datagramRoundTrip() =
@@ -69,7 +64,8 @@ abstract class QuicDatagramTestSuite {
                     // Server: echo every datagram on EACH connection (a retry below opens a fresh one).
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 connection.datagrams.receiveEach { payload -> connection.datagrams.send(payload) }
                             }
                         }
@@ -133,7 +129,8 @@ abstract class QuicDatagramTestSuite {
                 withListener(testTlsConfig(), dgramOptions) { listener ->
                     val serving =
                         launch {
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 connection.datagrams.receiveEach { payload -> connection.datagrams.send(payload) }
                             }
                         }
@@ -166,7 +163,7 @@ abstract class QuicDatagramTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), noDgramOptions) { listener ->
-                    val serving = launch { listener.handleConnections { it.awaitEnd() } }
+                    val serving = launch { listener.serve { awaitEnd() } }
                     try {
                         withConnection("localhost", listener.port, noDgramOptions, timeout = 10.seconds) { connection ->
                             val buf = BufferFactory.deterministic().allocate(4)
@@ -204,7 +201,7 @@ abstract class QuicDatagramTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), dgramOptions) { listener ->
-                    val serving = launch { listener.handleConnections { connection -> connection.datagrams.receiveEach { } } }
+                    val serving = launch { listener.serve { datagrams.receiveEach { } } }
                     try {
                         withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
                             val max = assertIs<NeverThis.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes

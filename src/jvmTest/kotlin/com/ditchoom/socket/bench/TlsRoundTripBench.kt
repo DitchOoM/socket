@@ -4,10 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connectTls
+import com.ditchoom.socket.connect
 import com.ditchoom.socket.testServerTlsContext
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
@@ -51,43 +52,45 @@ fun main(args: Array<String>) {
         }
     }
     runBlocking {
-        ClientSocket.connectTls(server.localPort, host, TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
-            val message = BufferFactory.Default.allocate(size)
+        ClientSocket
+            .connect(host, server.localPort, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                val socket = this
+                val message = BufferFactory.Default.allocate(size)
 
-            suspend fun trip() {
-                message.resetForWrite()
-                repeat(size) { message.writeByte(7) }
-                message.resetForRead()
-                while (message.hasRemaining()) socket.write(message, Duration.INFINITE)
-                var back = 0
-                while (back < size) {
-                    when (val r = socket.read(Duration.INFINITE)) {
-                        is ReadResult.Data -> {
-                            back += r.buffer.remaining()
-                            r.buffer.freeIfNeeded()
+                suspend fun trip() {
+                    message.resetForWrite()
+                    repeat(size) { message.writeByte(7) }
+                    message.resetForRead()
+                    while (message.hasRemaining()) socket.write(message, Duration.INFINITE)
+                    var back = 0
+                    while (back < size) {
+                        when (val r = socket.read(Duration.INFINITE)) {
+                            is ReadResult.Data -> {
+                                back += r.buffer.remaining()
+                                r.buffer.freeIfNeeded()
+                            }
+                            else -> error("the echo ended")
                         }
-                        else -> error("the echo ended")
                     }
                 }
-            }
-            repeat(warmups) { trip() }
-            repeat(lines) {
-                val samples = LongArray(trips)
-                for (i in 0 until trips) {
-                    val t0 = System.nanoTime()
-                    trip()
-                    samples[i] = System.nanoTime() - t0
+                repeat(warmups) { trip() }
+                repeat(lines) {
+                    val samples = LongArray(trips)
+                    for (i in 0 until trips) {
+                        val t0 = System.nanoTime()
+                        trip()
+                        samples[i] = System.nanoTime() - t0
+                    }
+                    samples.sort()
+                    println(
+                        listOf(
+                            engine,
+                            "%.1f".format(samples[trips / 2] / 1e3),
+                            "%.1f".format(samples[trips * 99 / 100] / 1e3),
+                        ).joinToString("\t"),
+                    )
+                    System.out.flush()
                 }
-                samples.sort()
-                println(
-                    listOf(
-                        engine,
-                        "%.1f".format(samples[trips / 2] / 1e3),
-                        "%.1f".format(samples[trips * 99 / 100] / 1e3),
-                    ).joinToString("\t"),
-                )
-                System.out.flush()
-            }
-        }
+            }.orReturn { error("no connection: $it") }
     }
 }

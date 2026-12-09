@@ -40,11 +40,10 @@ class AppleConnectTimeoutTests {
                 val error =
                     try {
                         val socket =
-                            ClientSocket.connectTls(
-                                server.port(),
+                            openOrThrow(
                                 "127.0.0.1",
-                                TlsConfig.Default,
-                                TransportConfig(connectTimeout = connectTimeout),
+                                server.port(),
+                                (TransportConfig.Default.withConnectTimeout(connectTimeout)).withTls(TlsConfig.Default),
                             )
                         socket.close()
                         fail("a TLS connect to a server that never answers must not succeed")

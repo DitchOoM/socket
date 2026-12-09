@@ -7,11 +7,13 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
+import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
@@ -20,11 +22,11 @@ import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.SizedEncoder
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.receive
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -121,27 +123,26 @@ class WebTransportStreamAllocationTest {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val options =
-                    QuicOptions(
-                        applicationProtocols = listOf(ApplicationProtocol("w2")),
-                        verifyPeer = false,
-                        idleTimeout = IdleTimeout.After(30.seconds),
-                    )
-                val listener = serveQuic(tlsConfig(), options, host = "127.0.0.1").getOrElse { fail("not serving: $it") }
+                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(30.seconds))
+                val listener = QuicListener.bind(0, Alpn("w2"), tlsConfig(), options, "127.0.0.1").getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()
                 val serving =
                     launch {
-                        listener.handleConnections { connection ->
+                        listener.serve {
+                            val connection = this
                             connection.handleStreams { incoming -> peer(incoming) }
                             done.await()
                         }
                     }
                 try {
-                    connectQuic("127.0.0.1", listener.port, options) { connection ->
-                        val link = QuicLink(connection, TransportConfig())
-                        val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
-                        val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
-                        block(core, connection)
-                    }.getOrElse { fail("not connected: $it") }
+                    QuicConnection
+                        .connect("127.0.0.1", listener.port, Alpn("w2"), options) {
+                            val connection = this
+                            val link = QuicLink(connection, TransportConfig.Default)
+                            val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
+                            val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
+                            block(core, connection)
+                        }.getOrElse { fail("not connected: $it") }
                 } finally {
                     done.complete(Unit)
                     serving.cancel()

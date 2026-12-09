@@ -62,7 +62,8 @@ class CoreBusyLaneTests {
         recordedBlocking {
             withLaneHeld {
                 val started = TimeSource.Monotonic.markNow()
-                val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig(), TIMEOUT) }
+                val connect =
+                    withTimeout(HANG_GUARD) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default, TIMEOUT) }
                 val took = started.elapsedNow()
                 val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
@@ -93,7 +94,7 @@ class CoreBusyLaneTests {
                 // Undispatched: by the time launch returns, the connect waits for the lane.
                 val connect =
                     launch(start = CoroutineStart.UNDISPATCHED) {
-                        connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig(), LANE_HOLD * 2)
+                        connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default, LANE_HOLD * 2)
                     }
                 val started = TimeSource.Monotonic.markNow()
                 withTimeout(HANG_GUARD) { connect.cancelAndJoin() }

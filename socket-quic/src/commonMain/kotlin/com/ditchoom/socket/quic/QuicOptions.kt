@@ -163,24 +163,12 @@ sealed interface Tracing {
 }
 
 /**
- * QUIC-specific transport configuration.
- *
- * Uses sealed interfaces for [congestionControl] and [pacing] so `when` expressions
- * are exhaustive — the compiler enforces handling every case.
- *
- * All fields have safe defaults per RFC 9000, but [applicationProtocols] must be specified
- * since QUIC mandates ALPN negotiation.
+ * QUIC transport configuration: [Default], changed by the `with` functions, each answering a new value. The application
+ * protocols are not here: a connect or a bind takes its [Alpn].
  */
-data class QuicOptions(
-    /**
-     * Application-Layer Protocol Negotiation identifiers (RFC 7301) this endpoint offers. Must not be
-     * empty.
-     *
-     * A client connection sending 0-RTT is the one exception: it offers exactly the protocol its session
-     * speaks ([QuicResumption.ResumeWithEarlyData]), which this list must contain. So early bytes are
-     * read under the protocol they were written for, whatever else is listed here.
-     */
-    val applicationProtocols: List<ApplicationProtocol>,
+class QuicOptions internal constructor(
+    /** The protocols this endpoint offers, set by the connect or bind from its [Alpn]. */
+    internal val applicationProtocols: List<ApplicationProtocol> = emptyList(),
     /** Flow control limits. */
     val flowControl: FlowControl = FlowControl(),
     /**
@@ -449,8 +437,294 @@ data class QuicOptions(
     val abortCodes: QuicAbortCodes = QuicAbortCodes(),
 ) {
     init {
-        if (applicationProtocols.isEmpty()) throw InvalidQuicOptionException(InvalidQuicOption.NoApplicationProtocol)
         keepAliveWithin(keepAlive, idleTimeout)
+    }
+
+    internal fun copy(
+        applicationProtocols: List<ApplicationProtocol> = this.applicationProtocols,
+        flowControl: FlowControl = this.flowControl,
+        congestionControl: CongestionControl = this.congestionControl,
+        pacing: Pacing = this.pacing,
+        idleTimeout: IdleTimeout = this.idleTimeout,
+        keepAlive: KeepAlivePolicy = this.keepAlive,
+        persistentStreams: Boolean = this.persistentStreams,
+        streamOpenPolicy: StreamOpenPolicy = this.streamOpenPolicy,
+        closeLinger: QuicCloseLinger = this.closeLinger,
+        maxUdpPayloadSize: Int = this.maxUdpPayloadSize,
+        initialCongestionWindow: InitialCongestionWindow = this.initialCongestionWindow,
+        migration: MigrationPolicy = this.migration,
+        networkMonitor: NetworkMonitorSource = this.networkMonitor,
+        activeConnectionIdLimit: Long = this.activeConnectionIdLimit,
+        verifyPeer: Boolean = this.verifyPeer,
+        trustedCaCertificatesPem: List<String> = this.trustedCaCertificatesPem,
+        serverCertificateHashes: List<CertificateHash> = this.serverCertificateHashes,
+        certificateHashVerification: CertificateHashVerification = this.certificateHashVerification,
+        enablePmtuDiscovery: Boolean = this.enablePmtuDiscovery,
+        enableEarlyData: Boolean = this.enableEarlyData,
+        enableGrease: Boolean = this.enableGrease,
+        datagrams: DatagramSupport = this.datagrams,
+        trace: Tracing = this.trace,
+        resumption: QuicResumption = this.resumption,
+        standbyLink: StandbyLink = this.standbyLink,
+        serverCertVerifiers: List<ServerCertVerifier> = this.serverCertVerifiers,
+        appleTrustSource: AppleTrustSource = this.appleTrustSource,
+        handshakePacing: HandshakePacing = this.handshakePacing,
+        handshakePolicy: HandshakePolicy = this.handshakePolicy,
+        udpBatching: UdpBatching = this.udpBatching,
+        sessionStore: QuicSessionStore = this.sessionStore,
+        incomingStreams: IncomingStreams = this.incomingStreams,
+        abortCodes: QuicAbortCodes = this.abortCodes,
+    ): QuicOptions =
+        QuicOptions(
+            applicationProtocols = applicationProtocols,
+            flowControl = flowControl,
+            congestionControl = congestionControl,
+            pacing = pacing,
+            idleTimeout = idleTimeout,
+            keepAlive = keepAlive,
+            persistentStreams = persistentStreams,
+            streamOpenPolicy = streamOpenPolicy,
+            closeLinger = closeLinger,
+            maxUdpPayloadSize = maxUdpPayloadSize,
+            initialCongestionWindow = initialCongestionWindow,
+            migration = migration,
+            networkMonitor = networkMonitor,
+            activeConnectionIdLimit = activeConnectionIdLimit,
+            verifyPeer = verifyPeer,
+            trustedCaCertificatesPem = trustedCaCertificatesPem,
+            serverCertificateHashes = serverCertificateHashes,
+            certificateHashVerification = certificateHashVerification,
+            enablePmtuDiscovery = enablePmtuDiscovery,
+            enableEarlyData = enableEarlyData,
+            enableGrease = enableGrease,
+            datagrams = datagrams,
+            trace = trace,
+            resumption = resumption,
+            standbyLink = standbyLink,
+            serverCertVerifiers = serverCertVerifiers,
+            appleTrustSource = appleTrustSource,
+            handshakePacing = handshakePacing,
+            handshakePolicy = handshakePolicy,
+            udpBatching = udpBatching,
+            sessionStore = sessionStore,
+            incomingStreams = incomingStreams,
+            abortCodes = abortCodes,
+        )
+
+    /** This value with [flowControl]. */
+    fun withFlowControl(flowControl: FlowControl): QuicOptions = copy(flowControl = flowControl)
+
+    /** This value with [congestionControl]. */
+    fun withCongestionControl(congestionControl: CongestionControl): QuicOptions = copy(congestionControl = congestionControl)
+
+    /** This value with [pacing]. */
+    fun withPacing(pacing: Pacing): QuicOptions = copy(pacing = pacing)
+
+    /** This value with [idleTimeout]. */
+    fun withIdleTimeout(idleTimeout: IdleTimeout): QuicOptions = copy(idleTimeout = idleTimeout)
+
+    /** This value with [keepAlive]. */
+    fun withKeepAlive(keepAlive: KeepAlivePolicy): QuicOptions = copy(keepAlive = keepAlive)
+
+    /** This value with [persistentStreams]. */
+    fun withPersistentStreams(persistentStreams: Boolean): QuicOptions = copy(persistentStreams = persistentStreams)
+
+    /** This value with [streamOpenPolicy]. */
+    fun withStreamOpenPolicy(streamOpenPolicy: StreamOpenPolicy): QuicOptions = copy(streamOpenPolicy = streamOpenPolicy)
+
+    /** This value with [closeLinger]. */
+    fun withCloseLinger(closeLinger: QuicCloseLinger): QuicOptions = copy(closeLinger = closeLinger)
+
+    /** This value with [maxUdpPayloadSize]. */
+    fun withMaxUdpPayloadSize(maxUdpPayloadSize: Int): QuicOptions = copy(maxUdpPayloadSize = maxUdpPayloadSize)
+
+    /** This value with [initialCongestionWindow]. */
+    fun withInitialCongestionWindow(initialCongestionWindow: InitialCongestionWindow): QuicOptions =
+        copy(initialCongestionWindow = initialCongestionWindow)
+
+    /** This value with [migration]. */
+    fun withMigration(migration: MigrationPolicy): QuicOptions = copy(migration = migration)
+
+    /** This value with [networkMonitor]. */
+    fun withNetworkMonitor(networkMonitor: NetworkMonitorSource): QuicOptions = copy(networkMonitor = networkMonitor)
+
+    /** This value with [activeConnectionIdLimit]. */
+    fun withActiveConnectionIdLimit(activeConnectionIdLimit: Long): QuicOptions = copy(activeConnectionIdLimit = activeConnectionIdLimit)
+
+    /** This value with [verifyPeer]. */
+    fun withVerifyPeer(verifyPeer: Boolean): QuicOptions = copy(verifyPeer = verifyPeer)
+
+    /** This value with [trustedCaCertificatesPem]. */
+    fun withTrustedCaCertificatesPem(trustedCaCertificatesPem: List<String>): QuicOptions =
+        copy(trustedCaCertificatesPem = trustedCaCertificatesPem)
+
+    /** This value with [serverCertificateHashes]. */
+    fun withServerCertificateHashes(serverCertificateHashes: List<CertificateHash>): QuicOptions =
+        copy(serverCertificateHashes = serverCertificateHashes)
+
+    /** This value with [certificateHashVerification]. */
+    fun withCertificateHashVerification(certificateHashVerification: CertificateHashVerification): QuicOptions =
+        copy(certificateHashVerification = certificateHashVerification)
+
+    /** This value with [enablePmtuDiscovery]. */
+    fun withEnablePmtuDiscovery(enablePmtuDiscovery: Boolean): QuicOptions = copy(enablePmtuDiscovery = enablePmtuDiscovery)
+
+    /** This value with [enableEarlyData]. */
+    fun withEnableEarlyData(enableEarlyData: Boolean): QuicOptions = copy(enableEarlyData = enableEarlyData)
+
+    /** This value with [enableGrease]. */
+    fun withEnableGrease(enableGrease: Boolean): QuicOptions = copy(enableGrease = enableGrease)
+
+    /** This value with [datagrams]. */
+    fun withDatagrams(datagrams: DatagramSupport): QuicOptions = copy(datagrams = datagrams)
+
+    /** This value with [trace]. */
+    fun withTrace(trace: Tracing): QuicOptions = copy(trace = trace)
+
+    /** This value with [resumption]. */
+    fun withResumption(resumption: QuicResumption): QuicOptions = copy(resumption = resumption)
+
+    /** This value with [standbyLink]. */
+    fun withStandbyLink(standbyLink: StandbyLink): QuicOptions = copy(standbyLink = standbyLink)
+
+    /** This value with [serverCertVerifiers]. */
+    fun withServerCertVerifiers(serverCertVerifiers: List<ServerCertVerifier>): QuicOptions =
+        copy(serverCertVerifiers = serverCertVerifiers)
+
+    /** This value with [appleTrustSource]. */
+    fun withAppleTrustSource(appleTrustSource: AppleTrustSource): QuicOptions = copy(appleTrustSource = appleTrustSource)
+
+    /** This value with [handshakePacing]. */
+    fun withHandshakePacing(handshakePacing: HandshakePacing): QuicOptions = copy(handshakePacing = handshakePacing)
+
+    /** This value with [handshakePolicy]. */
+    fun withHandshakePolicy(handshakePolicy: HandshakePolicy): QuicOptions = copy(handshakePolicy = handshakePolicy)
+
+    /** This value with [udpBatching]. */
+    fun withUdpBatching(udpBatching: UdpBatching): QuicOptions = copy(udpBatching = udpBatching)
+
+    /** This value with [sessionStore]. */
+    fun withSessionStore(sessionStore: QuicSessionStore): QuicOptions = copy(sessionStore = sessionStore)
+
+    /** This value with [incomingStreams]. */
+    fun withIncomingStreams(incomingStreams: IncomingStreams): QuicOptions = copy(incomingStreams = incomingStreams)
+
+    /** This value with [abortCodes]. */
+    fun withAbortCodes(abortCodes: QuicAbortCodes): QuicOptions = copy(abortCodes = abortCodes)
+
+    override fun equals(other: Any?): Boolean =
+        other is QuicOptions &&
+            applicationProtocols == other.applicationProtocols &&
+            flowControl == other.flowControl &&
+            congestionControl == other.congestionControl &&
+            pacing == other.pacing &&
+            idleTimeout == other.idleTimeout &&
+            keepAlive == other.keepAlive &&
+            persistentStreams == other.persistentStreams &&
+            streamOpenPolicy == other.streamOpenPolicy &&
+            closeLinger == other.closeLinger &&
+            maxUdpPayloadSize == other.maxUdpPayloadSize &&
+            initialCongestionWindow == other.initialCongestionWindow &&
+            migration == other.migration &&
+            networkMonitor == other.networkMonitor &&
+            activeConnectionIdLimit == other.activeConnectionIdLimit &&
+            verifyPeer == other.verifyPeer &&
+            trustedCaCertificatesPem == other.trustedCaCertificatesPem &&
+            serverCertificateHashes == other.serverCertificateHashes &&
+            certificateHashVerification == other.certificateHashVerification &&
+            enablePmtuDiscovery == other.enablePmtuDiscovery &&
+            enableEarlyData == other.enableEarlyData &&
+            enableGrease == other.enableGrease &&
+            datagrams == other.datagrams &&
+            trace == other.trace &&
+            resumption == other.resumption &&
+            standbyLink == other.standbyLink &&
+            serverCertVerifiers == other.serverCertVerifiers &&
+            appleTrustSource == other.appleTrustSource &&
+            handshakePacing == other.handshakePacing &&
+            handshakePolicy == other.handshakePolicy &&
+            udpBatching == other.udpBatching &&
+            sessionStore == other.sessionStore &&
+            incomingStreams == other.incomingStreams &&
+            abortCodes == other.abortCodes
+
+    override fun hashCode(): Int {
+        var h = 0
+        h = 31 * h + applicationProtocols.hashCode()
+        h = 31 * h + flowControl.hashCode()
+        h = 31 * h + congestionControl.hashCode()
+        h = 31 * h + pacing.hashCode()
+        h = 31 * h + idleTimeout.hashCode()
+        h = 31 * h + keepAlive.hashCode()
+        h = 31 * h + persistentStreams.hashCode()
+        h = 31 * h + streamOpenPolicy.hashCode()
+        h = 31 * h + closeLinger.hashCode()
+        h = 31 * h + maxUdpPayloadSize.hashCode()
+        h = 31 * h + initialCongestionWindow.hashCode()
+        h = 31 * h + migration.hashCode()
+        h = 31 * h + networkMonitor.hashCode()
+        h = 31 * h + activeConnectionIdLimit.hashCode()
+        h = 31 * h + verifyPeer.hashCode()
+        h = 31 * h + trustedCaCertificatesPem.hashCode()
+        h = 31 * h + serverCertificateHashes.hashCode()
+        h = 31 * h + certificateHashVerification.hashCode()
+        h = 31 * h + enablePmtuDiscovery.hashCode()
+        h = 31 * h + enableEarlyData.hashCode()
+        h = 31 * h + enableGrease.hashCode()
+        h = 31 * h + datagrams.hashCode()
+        h = 31 * h + trace.hashCode()
+        h = 31 * h + resumption.hashCode()
+        h = 31 * h + standbyLink.hashCode()
+        h = 31 * h + serverCertVerifiers.hashCode()
+        h = 31 * h + appleTrustSource.hashCode()
+        h = 31 * h + handshakePacing.hashCode()
+        h = 31 * h + handshakePolicy.hashCode()
+        h = 31 * h + udpBatching.hashCode()
+        h = 31 * h + sessionStore.hashCode()
+        h = 31 * h + incomingStreams.hashCode()
+        h = 31 * h + abortCodes.hashCode()
+        return h
+    }
+
+    override fun toString(): String =
+        "QuicOptions(" +
+            "applicationProtocols=$applicationProtocols, " +
+            "flowControl=$flowControl, " +
+            "congestionControl=$congestionControl, " +
+            "pacing=$pacing, " +
+            "idleTimeout=$idleTimeout, " +
+            "keepAlive=$keepAlive, " +
+            "persistentStreams=$persistentStreams, " +
+            "streamOpenPolicy=$streamOpenPolicy, " +
+            "closeLinger=$closeLinger, " +
+            "maxUdpPayloadSize=$maxUdpPayloadSize, " +
+            "initialCongestionWindow=$initialCongestionWindow, " +
+            "migration=$migration, " +
+            "networkMonitor=$networkMonitor, " +
+            "activeConnectionIdLimit=$activeConnectionIdLimit, " +
+            "verifyPeer=$verifyPeer, " +
+            "trustedCaCertificatesPem=$trustedCaCertificatesPem, " +
+            "serverCertificateHashes=$serverCertificateHashes, " +
+            "certificateHashVerification=$certificateHashVerification, " +
+            "enablePmtuDiscovery=$enablePmtuDiscovery, " +
+            "enableEarlyData=$enableEarlyData, " +
+            "enableGrease=$enableGrease, " +
+            "datagrams=$datagrams, " +
+            "trace=$trace, " +
+            "resumption=$resumption, " +
+            "standbyLink=$standbyLink, " +
+            "serverCertVerifiers=$serverCertVerifiers, " +
+            "appleTrustSource=$appleTrustSource, " +
+            "handshakePacing=$handshakePacing, " +
+            "handshakePolicy=$handshakePolicy, " +
+            "udpBatching=$udpBatching, " +
+            "sessionStore=$sessionStore, " +
+            "incomingStreams=$incomingStreams, " +
+            "abortCodes=$abortCodes)"
+
+    companion object {
+        /** Every option at its default. */
+        val Default: QuicOptions = QuicOptions()
     }
 }
 

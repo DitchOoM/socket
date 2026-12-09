@@ -1,6 +1,7 @@
 package consumer.smoke
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.network.InterfaceIndex
 import com.ditchoom.network.MonitorCapability
@@ -12,13 +13,11 @@ import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.networkId
 import com.ditchoom.network.open
 import com.ditchoom.network.shared
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.getOrElse
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -31,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 object Smoke {
     fun apiSurface(): QuicOptions =
-        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */
     suspend fun connectAndGet(host: String, port: Int): Int =
@@ -39,8 +38,7 @@ object Smoke {
             host,
             port,
             apiSurface(),
-            TransportConfig(bufferFactory = BufferFactory.deterministic()),
-            timeout = 5.seconds,
+            TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).withConnectTimeout(5.seconds),
         ) {
             val r = request(Http3Request(method = "GET", authority = host, path = "/"))
             try {

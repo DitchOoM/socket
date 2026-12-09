@@ -47,7 +47,7 @@ class CoreConnectTimeoutTests {
             silentPeer { port ->
                 val started = TimeSource.Monotonic.markNow()
                 var ran = false
-                val connect = connectQuicOnCore(peerOn(port), options, TransportConfig(), TIMEOUT) { ran = true }
+                val connect = connectQuicOnCore(peerOn(port), options, TransportConfig.Default, TIMEOUT) { ran = true }
                 val took = started.elapsedNow()
                 val failed = assertIs<QuicConnect.Failed>(connect, "a connect its timeout cut short answered $connect")
                 assertIs<QuicConnectionEnd.TimedOut.Handshake>(failed.end, "ended ${failed.end}")
@@ -62,7 +62,7 @@ class CoreConnectTimeoutTests {
             silentPeer { port ->
                 val started = TimeSource.Monotonic.markNow()
                 val bounded = options.copy(handshakePolicy = HandshakePolicy.Bounded(TIMEOUT))
-                val connect = connectQuicOnCore(peerOn(port), bounded, TransportConfig(), IDLE)
+                val connect = connectQuicOnCore(peerOn(port), bounded, TransportConfig.Default, IDLE)
                 val took = started.elapsedNow()
                 assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
                 assertTrue(took < IDLE, "the policy's bound of $TIMEOUT held the connect $took")
@@ -76,7 +76,7 @@ class CoreConnectTimeoutTests {
                 val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = IdleTimeout.After(60.seconds))
                 for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
                     // Only the caller's own bound ends this connect: the handshake's never falls due.
-                    val connect = withTimeoutOrNull(TIMEOUT) { connectQuicOnCore(peerOn(port), unbounded, TransportConfig(), beyond) }
+                    val connect = withTimeoutOrNull(TIMEOUT) { connectQuicOnCore(peerOn(port), unbounded, TransportConfig.Default, beyond) }
                     assertEquals(null, connect, "a timeout of $beyond ended the handshake at once")
                 }
             }
@@ -88,7 +88,8 @@ class CoreConnectTimeoutTests {
             serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             server.handleStreams { incoming ->
                                 when (incoming) {
                                     is QuicStream -> incoming.receive.seam.readEach { incoming.send.seam.write(it) }
@@ -98,7 +99,7 @@ class CoreConnectTimeoutTests {
                         }
                     }
                 val echoed =
-                    connectQuicOnCore(peerOn(listener.port), options, TransportConfig(), TIMEOUT * 10) { client ->
+                    connectQuicOnCore(peerOn(listener.port), options, TransportConfig.Default, TIMEOUT * 10) { client ->
                         client
                             .openStream { (send, receive) ->
                                 val out = client.bufferFactory.allocate(1)

@@ -13,6 +13,19 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated)
+
+`ClientSocket.connect(host, port) { … }` closes in `finally` under `withContext(NonCancellable)`, so a cancel that lands during the
+close cannot leave it half done. `ConnectShapeAllocationTest` counts every thread's bytes for a TCP connect, one 4-byte round trip and
+the close, block form against the long-lived form closed by hand, rounds interleaved.
+
+    Perf: bytes per connect, block 43,433 vs long-lived 41,938 (+1,495); with the close called bare 41,770 vs 41,516 (+254);
+          NonCancellable = ~1.24 KB of the difference, clear (8 rounds each, ranges do not overlap)
+    Rig: Mac JVM 25, loopback, client and server in one process, 200 warm-up pairs, min of 8 rounds of 50 connects; base 1038be501
+
+Kept: the JVM close already shields itself, but Linux, Apple and the NIO2 path do not, so dropping the wrapper would let a cancel cut
+a close short there. The gate holds the block form to 2 KiB a connect over the long-lived one. Not measured: K/N, JS, Android.
+
 ## 2026-12-09 (rejected): reading again after a short UDP read, to send fewer ACKs on a download
 
 Since `GotLast` (1351cab02) a pass ends after a short read, so datagrams that arrive while a batch is handed to quiche wait for a second

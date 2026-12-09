@@ -56,7 +56,8 @@ class CoreConnectionEndContractTests {
             serving(options) { listener ->
                 val serving =
                     launch {
-                        listener.handleConnections {
+                        listener.serve {
+                            val it = this
                             offered.complete(Unit)
                             handled.complete(it.handleStreams { })
                         }
@@ -79,7 +80,7 @@ class CoreConnectionEndContractTests {
         recordedBlocking {
             serving(options) { listener ->
                 // The handler returns at once: the server closes the connection gracefully.
-                val serving = launch { listener.handleConnections { } }
+                val serving = launch { listener.serve { } }
                 val connect = connectBlock(listener.port, options) { it.awaitEnd() }
                 val end = assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value
                 assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError), end)
@@ -91,7 +92,7 @@ class CoreConnectionEndContractTests {
     fun aBlockThatClosesItsOwnConnectionRunsToItsOwnReturn() =
         recordedBlocking {
             serving(options) { listener ->
-                val serving = launch { listener.handleConnections { it.awaitEnd() } }
+                val serving = launch { listener.serve { awaitEnd() } }
                 val connect =
                     connectBlock(listener.port, options) { connection ->
                         val outcome = connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLIENT_CODE)))
@@ -115,7 +116,13 @@ class CoreConnectionEndContractTests {
             val idle = options.copy(idleTimeout = IdleTimeout.After(1.seconds))
             val handled = CompletableDeferred<QuicConnectionEnd>()
             serving(idle) { listener ->
-                val serving = launch { listener.handleConnections { handled.complete(it.handleStreams { }) } }
+                val serving =
+                    launch {
+                        listener.serve {
+                            val it = this
+                            handled.complete(it.handleStreams { })
+                        }
+                    }
                 val connect = connectBlock(listener.port, idle) { withTimeout(IDLE_BOUND) { it.awaitEnd() } }
                 assertIs<QuicConnectionEnd.TimedOut.Idle>(assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect).value)
                 assertIs<QuicConnectionEnd.TimedOut.Idle>(withTimeout(IDLE_BOUND) { handled.await() })
@@ -131,7 +138,8 @@ class CoreConnectionEndContractTests {
             serving(options) { listener ->
                 val serving =
                     launch {
-                        listener.handleConnections { connection ->
+                        listener.serve {
+                            val connection = this
                             val replied = CompletableDeferred<Unit>()
                             launch {
                                 connection.handleStreams { incoming ->
@@ -171,13 +179,13 @@ class CoreConnectionEndContractTests {
     private suspend fun connect(
         port: Int,
         options: QuicOptions,
-    ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig(), WAIT)
+    ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
 
     private suspend fun <R> connectBlock(
         port: Int,
         options: QuicOptions,
         block: suspend (QuicConnection) -> R,
-    ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig(), WAIT, block)
+    ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT, block)
 
     private fun connected(connect: QuicConnect<QuicConnection>): QuicConnection =
         assertIs<QuicConnect.Connected<QuicConnection>>(connect, "$connect").value

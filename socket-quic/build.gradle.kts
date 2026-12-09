@@ -10290,6 +10290,11 @@ val generateQuicHarnessConfig =
 kotlin {
     jvmToolchain(25)
 
+    // QuicConnection.connect and QuicListener.bind answer an Outcome a caller must read (QuicConnect.kt is @MustUseReturnValues).
+    compilerOptions {
+        freeCompilerArgs.add("-Xreturn-value-checker=check")
+    }
+
     androidTarget {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
     }

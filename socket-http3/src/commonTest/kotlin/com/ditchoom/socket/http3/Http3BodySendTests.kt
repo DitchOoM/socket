@@ -148,7 +148,11 @@ class Http3BodySendTests {
     ): Http3ServerResponse =
         Http3ServerResponse(
             // Keeps nothing, so every buffer HTTP/3 takes from it is a fresh allocation the factory counts.
-            H3Stream.both(FakeStream(0, wire), BufferPool(maxPoolSize = 0, defaultBufferSize = 1, factory = memory), TransportConfig()),
+            H3Stream.both(
+                FakeStream(0, wire),
+                BufferPool(maxPoolSize = 0, defaultBufferSize = 1, factory = memory),
+                TransportConfig.Default,
+            ),
         ) { fields ->
             val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
             BufferFactory.Default.allocate(size).also {

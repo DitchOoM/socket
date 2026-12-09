@@ -5,13 +5,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.androidLocalNetworkAccess
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.NetworkAccess
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.QuicAccessRemedy
-import com.ditchoom.socket.quic.QuicConnect
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
+import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -41,16 +43,17 @@ class AndroidLocalNetworkDeniedTest {
         val (answer, took) =
             measureTimedValue {
                 recordedBlocking {
-                    connectQuic(
+                    QuicConnection.connect(
                         neighbours.first(),
                         4433,
-                        QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test"))),
-                        timeout = 10.seconds,
+                        Alpn("test"),
+                        QuicOptions.Default,
+                        TransportConfig.Default.withConnectTimeout(10.seconds),
                     )
                 }
             }
 
-        val denied = assertIs<QuicConnectionEnd.Refused.AccessDenied>(assertIs<QuicConnect.Failed>(answer).end)
+        val denied = assertIs<QuicConnectionEnd.Refused.AccessDenied>(assertIs<QuicNotConnected>(answer.fold({ null }, { it })).end)
         assertEquals(NetworkAccess.LocalNetwork, denied.denial.access)
         assertEquals(QuicAccessRemedy.RequestAndroidLocalNetworkPermission, denied.denial.remedy, "the denial names the permission")
         assertTrue(took < 2.seconds, "the denial took $took, so the connect waited instead of failing on the refused send")

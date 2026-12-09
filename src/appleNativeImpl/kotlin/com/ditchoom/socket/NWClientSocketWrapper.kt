@@ -23,12 +23,14 @@ import kotlin.concurrent.AtomicInt
  */
 @OptIn(ExperimentalForeignApi::class)
 class NWClientSocketWrapper(
-    config: TransportConfig = TransportConfig(),
+    config: TransportConfig = TransportConfig.Default,
 ) : NWSocketWrapper(config),
     ClientToServerSocket {
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
-    internal var handshake: TlsHandshake? = null
+    internal var handshake: Tls = Tls.None
         private set
+
+    override val tls: Tls get() = handshake
 
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
@@ -42,7 +44,7 @@ class NWClientSocketWrapper(
                 // Network.framework resolves the name and races the families itself (RFC 8305).
                 NameResolution.Platform -> connectTo(host, port, host)
                 is NameResolution.Via -> {
-                    if (config.handshakeTls != null) {
+                    if (config.tls != null) {
                         throw UnsupportedOperationException(
                             "NameResolution.Via with TLS is not supported on Apple: Network.framework verifies the " +
                                 "certificate against the endpoint it is given, and a resolved literal is not the name",
@@ -56,7 +58,7 @@ class NWClientSocketWrapper(
                     ) { candidate -> connectTo(candidate.ip, port, host) }
                 }
             }
-        config.handshakeTls?.let { tls ->
+        config.tls?.let { tls ->
             handshake =
                 try {
                     nwHandshake(ready, tls)
@@ -78,7 +80,7 @@ class NWClientSocketWrapper(
         errorDomain: Int,
         errorCode: Int,
     ): NoApplicationProtocolException? {
-        val offered = config.handshakeTls?.applicationProtocols.orEmpty()
+        val offered = config.tls?.applicationProtocols.orEmpty()
         return if (errorDomain == SocketErrorTypeTls && errorCode == ERR_SSL_FATAL_ALERT && offered.isNotEmpty()) {
             NoApplicationProtocolException(offered)
         } else {
@@ -90,10 +92,10 @@ class NWClientSocketWrapper(
     private fun nwHandshake(
         conn: nw_connection_t,
         tls: TlsConfig,
-    ): TlsHandshake {
+    ): Tls.Negotiated {
         val picked = nw_helper_tls_negotiated_protocol(conn)
         val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked)
-        return TlsHandshake(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)))
+        return Tls.Negotiated(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)))
     }
 
     /**
@@ -105,7 +107,7 @@ class NWClientSocketWrapper(
         port: Int,
         hostname: String,
     ): nw_connection_t {
-        val tlsConfig = config.handshakeTls
+        val tlsConfig = config.tls
         val useTls = tlsConfig != null
         val verifyCertificates = tlsConfig?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")

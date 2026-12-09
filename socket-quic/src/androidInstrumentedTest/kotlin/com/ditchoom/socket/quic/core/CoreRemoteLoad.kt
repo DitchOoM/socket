@@ -77,7 +77,7 @@ class CoreRemoteLoad {
                 thread(name = "load-conn-$index", isDaemon = true) {
                     try {
                         recordedBlocking(Dispatchers.IO) {
-                            connectQuicOnCore(QuicPeer.Named(host, port), OPTIONS, TransportConfig(), 30.seconds) { connection ->
+                            connectQuicOnCore(QuicPeer.Named(host, port), OPTIONS, TransportConfig.Default, 30.seconds) { connection ->
                                 ready.complete(connection.openStream().getOrElse { error("no stream was opened: $it") })
                                 stop.await()
                             }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $index did not connect: $it")) }

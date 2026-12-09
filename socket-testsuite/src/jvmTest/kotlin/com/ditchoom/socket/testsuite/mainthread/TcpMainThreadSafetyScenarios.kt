@@ -2,6 +2,7 @@ package com.ditchoom.socket.testsuite.mainthread
 
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
@@ -30,12 +31,14 @@ abstract class TcpMainThreadSafetyScenarios {
                     peer.writeString("echo:$request")
                     peer.close()
                 }
-            ClientSocket.connect(server.port(), "localhost") { socket ->
-                assertOnMainLike("ClientSocket.connect")
-                socket.writeString("hello")
-                assertEquals("echo:hello", socket.readString())
-                assertOnMainLike("read")
-            }
+            ClientSocket
+                .connect("localhost", server.port()) {
+                    val socket = this
+                    assertOnMainLike("ClientSocket.connect")
+                    socket.writeString("hello")
+                    assertEquals("echo:hello", socket.readString())
+                    assertOnMainLike("read")
+                }.orReturn { error("no connection: $it") }
             assertOnMainLike("close")
             echo.join()
             server.close()

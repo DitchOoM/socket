@@ -34,7 +34,7 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 Connect, send a request, read the response, close:
 
 ```kotlin
-val socket = ClientSocket.connect(port = 80, hostname = "example.com")
+val socket = ClientSocket.connect("example.com", 80).orReturn { return it }
 socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
 val response = socket.readString()
 socket.close()
@@ -45,10 +45,10 @@ socket.close()
 For automatic resource cleanup, use the lambda variant:
 
 ```kotlin
-val response = ClientSocket.connect(80, hostname = "example.com") { socket ->
-    socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-    socket.readString()
-} // socket closed automatically
+val response = ClientSocket.connect("example.com", 80) {
+    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
+    readString()
+}.orReturn { return it } // socket closed automatically
 ```
 
 ## Streaming
@@ -56,22 +56,22 @@ val response = ClientSocket.connect(80, hostname = "example.com") { socket ->
 For connections that stay open and emit data continuously, use `readFlowLines()`:
 
 ```kotlin
-ClientSocket.connect(8883, hostname = "broker.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("SUBSCRIBE events\n")
-    socket.readFlowLines().collect { line ->
+ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("SUBSCRIBE events\n")
+    readFlowLines().collect { line ->
         println(line)
     }
-}
+}.orReturn { return it }
 ```
 
 Or return a cold Flow — the socket opens when collection starts:
 
 ```kotlin
 fun streamEvents(host: String): Flow<String> = flow {
-    ClientSocket.connect(8883, hostname = host, socketOptions = SocketOptions.tlsDefault()) { socket ->
-        socket.writeString("SUBSCRIBE events\n")
-        emitAll(socket.readFlowLines())
-    }
+    ClientSocket.connect(host, 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+        writeString("SUBSCRIBE events\n")
+        emitAll(readFlowLines())
+    }.orReturn { throw IOException("no connection: $it") }
 }
 
 // Compose with Flow operators
@@ -84,18 +84,15 @@ streamEvents("broker.example.com")
 ## Echo Server
 
 ```kotlin
-val server = ServerSocket.allocate()
-val clients = server.bind()
+ServerSocket.bind(7000) {                  // this: BoundServer; unbound when the block returns
+    serve {                                // this: ClientSocket, one per accepted connection
+        writeString(readString())          // echo back
+    }                                      // a handler that throws ends only its own connection
+}.orReturn { return it }                   // NotBound(port, why)
 
-launch {
-    clients.collect { client ->
-        val message = client.readString()
-        client.writeString(message) // echo back
-        client.close()
-    }
-}
-
-val client = ClientSocket.connect(server.port())
+// Long-lived: port 0 takes an ephemeral port
+val server = ServerSocket.bind(0).orReturn { return it }
+val client = ClientSocket.connect("localhost", server.port).orReturn { return it }
 client.writeString("Hello!")
 val echo = client.readString() // "Hello!"
 client.close()

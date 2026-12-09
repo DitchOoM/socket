@@ -2,9 +2,9 @@ package com.ditchoom.socket
 
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -73,7 +73,9 @@ class TlsReconnectTests {
     private fun anUncheckedSessionIsNotResumed(version: TlsVersion) =
         sessionTest(version) { server ->
             handshakeWith(server.port, TlsConfig.Insecure)
-            assertFailsWith<SSLSocketException> { handshakeWith(server.port, TlsConfig.Default) }
+            assertTlsRefused(
+                dialFailure("127.0.0.1", server.port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)),
+            )
         }
 
     private fun sessionTest(
@@ -96,10 +98,12 @@ internal suspend fun handshakeWith(
     port: Int,
     tls: TlsConfig,
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
-    ClientSocket.connectTls(port, "127.0.0.1", tls, TransportConfig(connectTimeout = 10.seconds)) { socket ->
-        socket.writeString("hi")
-        HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.handshake.applicationProtocol
-    }
+    ClientSocket
+        .connect("127.0.0.1", port, (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(tls)) {
+            val socket = this
+            socket.writeString("hi")
+            HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
+        }.orReturn { error("no connection: $it") }
 
 /** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
 internal suspend fun ClientToServerSocket.handshakeAs(
@@ -115,10 +119,10 @@ internal suspend fun ClientToServerSocket.handshakeAs(
     }
 
 internal fun anyNameIsLoopback(tls: TlsConfig) =
-    TransportConfig(
-        connectTimeout = 10.seconds,
-        tls = tls,
-        nameResolution = NameResolution.Via { Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4))) },
+    TransportConfig.Default.withConnectTimeout(10.seconds).withTls(tls).withNameResolution(
+        NameResolution.Via {
+            Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4)))
+        },
     )
 
 /** A self-signed root that issued nothing a test server presents. */

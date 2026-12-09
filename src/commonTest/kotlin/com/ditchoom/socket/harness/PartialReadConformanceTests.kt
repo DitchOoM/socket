@@ -3,6 +3,7 @@ package com.ditchoom.socket.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
@@ -63,26 +64,28 @@ class PartialReadConformanceTests {
                 val sent = "✓ checkmark ✓"
                 val sentBytes = sent.encodeToByteArray() // tests may use ByteArray freely
                 val accumulated = ByteArray(sentBytes.size)
-                ClientSocket.connect(
-                    port = HarnessConfig.toxiproxyEchoPort,
-                    hostname = harnessHost(),
-                    config = TransportConfig(connectTimeout = 5.seconds),
-                ) { socket ->
-                    socket.writeString(sent, Charset.UTF8, 2.seconds)
-                    // Drain until we have at least `sentBytes.size` bytes back. The
-                    // slicer hands them out one at a time; accumulate raw bytes —
-                    // DO NOT decode mid-stream, that's the whole point of the test.
-                    var filled = 0
-                    withTimeout(10.seconds) {
-                        while (filled < sentBytes.size) {
-                            val buf = socket.readBuffer(5.seconds)
-                            val take = minOf(buf.remaining(), sentBytes.size - filled)
-                            val chunk = buf.readByteArray(take)
-                            chunk.copyInto(accumulated, destinationOffset = filled)
-                            filled += take
+                ClientSocket
+                    .connect(
+                        harnessHost(),
+                        HarnessConfig.toxiproxyEchoPort,
+                        TransportConfig.Default.withConnectTimeout(5.seconds),
+                    ) {
+                        val socket = this
+                        socket.writeString(sent, Charset.UTF8, 2.seconds)
+                        // Drain until we have at least `sentBytes.size` bytes back. The
+                        // slicer hands them out one at a time; accumulate raw bytes —
+                        // DO NOT decode mid-stream, that's the whole point of the test.
+                        var filled = 0
+                        withTimeout(10.seconds) {
+                            while (filled < sentBytes.size) {
+                                val buf = socket.readBuffer(5.seconds)
+                                val take = minOf(buf.remaining(), sentBytes.size - filled)
+                                val chunk = buf.readByteArray(take)
+                                chunk.copyInto(accumulated, destinationOffset = filled)
+                                filled += take
+                            }
                         }
-                    }
-                }
+                    }.orReturn { error("no connection: $it") }
                 val decoded = accumulated.decodeToString()
                 assertEquals(sent, decoded, "slicer-forced per-byte reads must still round-trip UTF-8")
             } finally {

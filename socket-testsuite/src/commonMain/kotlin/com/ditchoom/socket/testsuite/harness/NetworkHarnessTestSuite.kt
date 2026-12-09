@@ -8,34 +8,39 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
+import com.ditchoom.socket.Tls
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testsuite.quic.TEST_ALPN
 import com.ditchoom.socket.testsuite.quic.runQuicTest
 import com.ditchoom.socket.testsuite.quic.scaled
+import com.ditchoom.socket.testsuite.quic.within
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.yield
 import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -62,14 +67,12 @@ abstract class NetworkHarnessTestSuite {
         endpoint: HarnessEndpoint,
         payload: String,
     ): String =
-        ClientSocket.connect(
-            port = endpoint.port,
-            hostname = endpoint.host,
-            config = TransportConfig(connectTimeout = 5.seconds.scaled),
-        ) { socket ->
-            socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
-            socket.readString(Charset.UTF8, 5.seconds.scaled)
-        }
+        ClientSocket
+            .connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
+                val socket = this
+                socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
+                socket.readString(Charset.UTF8, 5.seconds.scaled)
+            }.orReturn { error("no connection: $it") }
 
     /** Manifest resolves and a payload echoes through the `echo()` accessor. */
     @Test
@@ -162,25 +165,22 @@ abstract class NetworkHarnessTestSuite {
                         return@withNetworkHarness
                     }
                     // Default validation must reject the backdated cert regardless of CA trust.
-                    assertFailsWith<SSLSocketException> {
-                        val ep = tls(TlsScenario.EXPIRED)
-                        ClientSocket.connectTls(
-                            port = ep.port,
-                            hostname = ep.host,
-                            tls = TlsConfig.Default,
-                            config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds.scaled),
-                        ) { /* handshake must throw before the lambda runs */ }
-                    }
+                    val ep = tls(TlsScenario.EXPIRED)
+                    val config = TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds.scaled)
+                    val refused =
+                        ClientSocket.connect(
+                            ep.host,
+                            ep.port,
+                            config.withTls(TlsConfig.Default),
+                        ) { fail("the handshake must fail") }
+                    refused.fold({ fail("connected to an expired certificate") }, { why -> assertIs<Untrusted>(why) })
                     // The valid vhost speaks TLS; TlsConfig.Insecure completes the handshake without CA setup.
                     val validEp = tls(TlsScenario.VALID)
-                    ClientSocket.connectTls(
-                        port = validEp.port,
-                        hostname = validEp.host,
-                        tls = TlsConfig.Insecure,
-                        config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 5.seconds.scaled),
-                    ) { socket ->
-                        assertTrue(socket.isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
-                    }
+                    ClientSocket
+                        .connect(validEp.host, validEp.port, config.withTls(TlsConfig.Insecure)) {
+                            assertTrue(isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
+                            assertIs<Tls.Negotiated>(tls)
+                        }.orReturn { error("no connection: $it") }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — tlsAccessor test skipped")
         }
@@ -212,17 +212,14 @@ abstract class NetworkHarnessTestSuite {
                     assertTrue(quicEcho() == ep, "quicEcho() must resolve the manifest's quic-echo endpoint")
                     val payload = "w6-quic-echo"
                     val connect =
-                        connectQuic(
+                        QuicConnection.connect(
                             ep.host,
                             ep.port,
-                            // ALPN must match QuicEchoTestServer.applicationProtocols ("test").
-                            QuicOptions(
-                                applicationProtocols = listOf(ApplicationProtocol("test")),
-                                verifyPeer = false,
-                                idleTimeout = IdleTimeout.After(10.seconds),
-                            ),
-                            timeout = 10.seconds.scaled,
-                        ) { connection ->
+                            TEST_ALPN,
+                            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds)),
+                            within(10.seconds.scaled),
+                        ) {
+                            val connection = this
                             connection
                                 .openStream { (send, receive) ->
                                     val sendBuf = connection.bufferFactory.allocate(payload.length)
@@ -267,11 +264,9 @@ abstract class NetworkHarnessTestSuite {
                         }
                     assertTrue(rst() == ep, "rst() must resolve the manifest's rst endpoint")
                     val socket =
-                        ClientSocket.connect(
-                            port = ep.port,
-                            hostname = ep.host,
-                            config = TransportConfig(connectTimeout = 5.seconds.scaled),
-                        )
+                        ClientSocket.connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)).orReturn {
+                            error("no connection: $it")
+                        }
                     try {
                         coroutineScope {
                             // Park the read; UNDISPATCHED runs it up to the kernel-side read before returning.
@@ -332,11 +327,10 @@ abstract class NetworkHarnessTestSuite {
                         val deadline = 2.seconds.scaled
                         val expired =
                             try {
-                                ClientSocket.connect(
-                                    port = ep.port,
-                                    hostname = ep.host,
-                                    config = TransportConfig(connectTimeout = deadline),
-                                ) { /* unreachable: the SYN-ACK is dropped, connect times out */ }
+                                ClientSocket
+                                    .connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(deadline)) {
+                                        // unreachable: the SYN-ACK is dropped, connect times out
+                                    }.orReturn { error("no connection: $it") }
                                 null
                             } catch (t: TimeoutCancellationException) {
                                 t

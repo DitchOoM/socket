@@ -117,7 +117,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 connectQuicOnCore(
                     QuicPeer.Named("localhost", 9),
                     unlisted,
-                    TransportConfig(nameResolution = NameResolution.Via(resolver)),
+                    TransportConfig.Default.withNameResolution(NameResolution.Via(resolver)),
                     2.seconds,
                 )
             }

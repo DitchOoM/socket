@@ -27,6 +27,36 @@ import com.ditchoom.sansio.End
 val x: com.ditchoom.socket.testkit.trace.TraceSink = TODO()
 val notOurs = com.ditchoom.socket.NetworkMonitorOfMine
 K
+cat > "$tmp/app/src/C.kt" <<'K'
+package app
+
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.connectTls
+
+suspend fun calls(port: Int, a: Int, b: String) {
+    val s = ClientSocket.connect(port, "example.com", TransportConfig(connectTimeout = 5.seconds))
+    ClientSocket.connect(port = 7000, hostname = "h") { socket -> socket.close() }
+    ClientSocket.connectTls(443, "example.com", TlsConfig.Default) { it.close() }
+    val t = ClientSocket.transport(1883, "broker", TransportConfig.LOW_LATENCY)
+    val c = TransportConfig()
+    val unclear = ClientSocket.connect(a, b)
+    val already = ClientSocket.connect("example.com", 7000)
+    val text = "ClientSocket.connect(7000, \"in a string\")"
+}
+K
+cat > "$tmp/app/src/Q.kt" <<'K'
+package app
+
+import com.ditchoom.socket.quic.QuicOptions
+
+suspend fun quic(listener: QuicListener) {
+    val o = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), datagrams = DatagramSupport.Enabled())
+    val d = o.copy(idleTimeout = 5.seconds)
+    val p = point.copy(x = 1)
+    listener.handleConnections { connection -> connection.close() }
+}
+K
 printf 'implementation("com.ditchoom:socket-quic-default:5.0.0")\nimplementation("com.ditchoom:socket-quic-default-mine:1")\n' > "$tmp/app/build.gradle.kts"
 printf -- '-keep class com.ditchoom.socket.NetworkMonitorInitializer\n' > "$tmp/app/rules.pro"
 cp "$tmp/app/src/A.kt" "$tmp/app/build/A.kt"
@@ -50,10 +80,27 @@ expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitor
 expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic:5.0.0"'
 expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
 expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"
-expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.socket.ClientSocket.connect (connectTls for TLS)"
+expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.socket.ClientSocket.connect (TransportConfig.withTls for TLS)"
 expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"
 expect "a name with no replacement is reported" "$out" "A.kt:8: by hand: com.ditchoom.socket.quic.QuicheApi: no longer public"
 expect "a wildcard import is reported" "$out" "A.kt:7: by hand: com.ditchoom.socket.quic.*:"
+c=$(cat "$tmp/app/src/C.kt")
+expect "connect takes host first and answers an Outcome" "$c" 'ClientSocket.connect("example.com", port, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn { error("no connection: $it") }'
+expect "named endpoint arguments, the lambda's parameter is the receiver" "$c" 'ClientSocket.connect("h", 7000) { val socket = this; socket.close() }.orReturn'
+expect "connectTls is connect with TLS on the config" "$c" 'ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) { val it = this; it.close() }'
+expect "transport takes host first" "$c" 'ClientSocket.transport("broker", 1883, TransportConfig.Default.withNoDelay())'
+expect "a config constructor is Default" "$c" 'val c = TransportConfig.Default'
+expect "what is already 5.0 stays" "$c" 'val already = ClientSocket.connect("example.com", 7000)'
+expect "a string is left alone" "$c" 'ClientSocket.connect(7000, \"in a string\")'
+expect "the Outcome import" "$c" 'import com.ditchoom.outcome.orReturn'
+expect "an unclear order is reported" "$out" "C.kt:13: by hand: ClientSocket.connect: cannot tell port from host here"
+expect "connectTls is reported" "$out" "connectTls: TLS is TransportConfig.withTls now"
+q=$(cat "$tmp/app/src/Q.kt")
+expect "QuicOptions' settings are with… calls" "$q" 'val o = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())'
+expect "the ALPN is reported as moved to the connect" "$out" "Q.kt:6: by hand: QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)): moved, the connect or bind's Alpn"
+expect "a copy of QuicOptions is with… calls" "$q" 'val d = o.withIdleTimeout(5.seconds)'
+expect "another type's copy stays" "$q" 'val p = point.copy(x = 1)'
+expect "handleConnections is serve, its parameter the receiver" "$q" 'listener.serve { val connection = this; connection.close() }'
 cmp -s "$tmp/app/build/A.kt" "$tmp/before/A.kt" && echo "ok: build/ is left alone" || { echo "FAIL: build/ was rewritten"; fails=$((fails + 1)); }
 
 again=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/app") || true

@@ -1,6 +1,5 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.trust.PeerCertificateChain
@@ -125,7 +124,7 @@ class PublicEndpointAttemptTests {
                             enter("handshake")
                             val sink =
                                 assertIs<Tracing.Captured>(
-                                    observing(QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))).trace,
+                                    observing(QuicOptions.Default).trace,
                                 ).capture.captureFor().sink
                             events.forEach { sink.emit(it) }
                             awaitCancellation()
@@ -152,7 +151,7 @@ class PublicEndpointAttemptTests {
                         enter("handshake")
                         val verifier: ServerCertVerifier =
                             observing(
-                                QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3)),
+                                QuicOptions.Default,
                             ).serverCertVerifiers.single()
                         verifier.verify(PeerCertificateChain("e", emptyList(), kotlin.time.Instant.fromEpochSeconds(0)))
                         awaitCancellation()

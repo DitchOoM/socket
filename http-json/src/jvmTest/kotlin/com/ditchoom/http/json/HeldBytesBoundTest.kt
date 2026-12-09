@@ -47,7 +47,7 @@ class HeldBytesBoundTest {
             assertTrue(stalled > 4 * SLACK, "with 64 MiB held the server is not held back at a small bound: $stalled")
         }
 
-    private val tuned = TransportConfig(io = IoTuning(receiveBuffer = KERNEL_BUFFER, readBufferSize = 16 * 1024))
+    private val tuned = TransportConfig.Default.withIo(IoTuning(receiveBuffer = KERNEL_BUFFER, readBufferSize = 16 * 1024))
 
     /** How far a server writing [SIZE] bytes got while the handler sat on its first piece; then the rest is read. */
     private suspend fun CoroutineScope.stalledAt(config: TransportConfig): Long {
@@ -75,7 +75,7 @@ class HeldBytesBoundTest {
                     out.flush()
                 }
             }
-        val http = Http(ClientSocket.transport(server.localPort, "127.0.0.1", config), Authority("127.0.0.1"), BufferFactory.managed())
+        val http = Http(ClientSocket.transport("127.0.0.1", server.localPort, config), Authority("127.0.0.1"), BufferFactory.managed())
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L

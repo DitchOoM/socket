@@ -28,7 +28,7 @@ class LinuxServerSocket internal constructor(
     /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
     releaseContext: CoroutineContext,
 ) : ServerSocket {
-    constructor(config: TransportConfig = TransportConfig()) : this(config, Dispatchers.Default)
+    constructor(config: TransportConfig = TransportConfig.Default) : this(config, Dispatchers.Default)
 
     private val descriptor = SocketDescriptor(releaseContext = releaseContext)
     private var boundPort: Int = -1

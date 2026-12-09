@@ -9,24 +9,40 @@ is then 1: a name with no replacement, one that became something else (a type th
 that is now several), and a wildcard import of a package something left. Run ktlintFormat (or the IDE's) after it:
 import order changes.
 """
-import os, re, sys
+import difflib, os, re, sys
 from collections import defaultdict
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kotlin_calls  # noqa: E402
 
 MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../docs/migration/5.0-reorg.tsv")
 SKIP = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules"}
 
 
+class Moved(str):
+    """A builder argument with no with… of its own: the text says where its value goes now."""
+
+
 def load():
-    names, artifacts = {}, {}
+    names, artifacts, builders, exprs = {}, {}, defaultdict(dict), {}
     for line in open(MAP, encoding="utf-8"):
         if line.startswith(("#", "kind\t")) or not line.strip():
             continue
         kind, old, new = line.rstrip("\n").split("\t")
         if kind == "artifact":
             artifacts[old] = new
+        elif kind == "builder":
+            # com.ditchoom.socket.TransportConfig(connectTimeout = )	TransportConfig.Default.withConnectTimeout()
+            m = re.match(r"^[\w.]*?(\w+)\((\w+) = \)$", old)
+            # A setting that left the type (QuicOptions' applicationProtocols is the connect's Alpn now) has no with…:
+            # its argument is dropped and the line reported with where the value goes.
+            method = re.search(r"\.(\w+)\(\)$", new)
+            builders[m.group(1)][m.group(2)] = method.group(1) if method else Moved(new)
+        elif kind == "expr":
+            exprs[old] = new
         elif "<" not in old:
             names[old] = new
-    return names, artifacts
+    return names, artifacts, builders, exprs
 
 
 def moved(old, new):
@@ -39,7 +55,8 @@ def alternatives(names):
 
 
 def main(root, dry):
-    names, artifacts = load()
+    names, artifacts, builders, exprs = load()
+    expr = re.compile(rf"(?<![\w.])({alternatives(exprs)})(?![\w$])") if exprs else None
     name = re.compile(rf"(?<![\w.])({alternatives(names)})(?![\w$])")
     coordinate = re.compile(rf"({alternatives(a for a in artifacts if ' ' not in a)})(?![\w-])")
     left = defaultdict(int)
@@ -58,6 +75,14 @@ def main(root, dry):
                 text = open(path, encoding="utf-8").read()
             except UnicodeDecodeError:
                 continue
+            original = text
+            if kotlin and file.endswith(".kt"):
+                text = kotlin_calls.rewrite_connects(text, path, manual)
+                text = kotlin_calls.rewrite_builders(text, builders, path, manual)
+                text = kotlin_calls.rewrite_copies(text, builders, path, manual)
+                text = kotlin_calls.rewrite_receiver_blocks(text)
+                if expr:
+                    text = expr.sub(lambda m: exprs[m.group(1)], text)
             out = []
             for number, line in enumerate(text.split("\n"), 1):
                 def rename(m):
@@ -75,8 +100,11 @@ def main(root, dry):
                     line = coordinate.sub(lambda m: artifacts[m.group(1)], line)
                 out.append(line)
             result = "\n".join(out)
-            if result != text:
-                changed = sum(a != b for a, b in zip(out, text.split("\n")))
+            if result != original:
+                before = original.split("\n")
+                # A rewrite that joins or splits lines shifts the rest; count only the lines that differ.
+                diff = difflib.SequenceMatcher(None, before, out, autojunk=False).get_opcodes()
+                changed = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in diff if op != "equal")
                 edits += changed
                 print(f"{path}: {changed} lines")
                 if not dry:

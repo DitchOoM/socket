@@ -39,7 +39,7 @@ class Http3ReadAllocationTest {
     fun aDataChunkIsReadInPlaceWithABoundedAllocation() {
         val stream = LendingStream(dataFrame(PAYLOAD))
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        val reader = readerOf(H3Stream.incoming(stream, pool, TransportConfig()))
+        val reader = readerOf(H3Stream.incoming(stream, pool, TransportConfig.Default))
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val perChunk =
             recordedBlocking {
@@ -59,7 +59,7 @@ class Http3ReadAllocationTest {
     fun aDataChunkIsTheStreamsOwnBytes() {
         val lent = dataFrame(PAYLOAD)
         val pool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = BufferFactory.Default)
-        val reader = readerOf(H3Stream.incoming(LendingStream(lent), pool, TransportConfig()))
+        val reader = readerOf(H3Stream.incoming(LendingStream(lent), pool, TransportConfig.Default))
         recordedBlocking {
             val data = reader.nextFrame()
             assertIs<Http3Frame.Data>(data)

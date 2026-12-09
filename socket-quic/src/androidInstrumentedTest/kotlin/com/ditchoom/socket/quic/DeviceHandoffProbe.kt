@@ -418,7 +418,7 @@ class DeviceHandoffProbe {
                             connectQuicOnCore(
                                 QuicPeer.Named(target.host, target.port),
                                 options,
-                                TransportConfig(),
+                                TransportConfig.Default,
                                 IDLE_TIMEOUT,
                             ) { connection ->
                                 laneEmit(

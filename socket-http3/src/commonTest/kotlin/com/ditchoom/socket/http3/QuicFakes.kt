@@ -576,6 +576,6 @@ internal object NoDatagrams : QuicDatagrams {
 internal suspend fun bootstrapClient(
     scope: CoroutineScope,
     connection: QuicConnection,
-    config: TransportConfig = TransportConfig(),
+    config: TransportConfig = TransportConfig.Default,
     maxPushId: Long = -1,
 ): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config, maxPushId)

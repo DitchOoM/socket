@@ -3,6 +3,7 @@ package com.ditchoom.socket.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
@@ -80,11 +81,14 @@ class ExceptionConformanceTests {
             Toxiproxy.ensureDefaultProxies()
             try {
                 val socket =
-                    ClientSocket.connect(
-                        port = HarnessConfig.toxiproxyEchoPort,
-                        hostname = harnessHost(),
-                        config = TransportConfig(connectTimeout = 5.seconds),
-                    )
+                    ClientSocket
+                        .connect(
+                            harnessHost(),
+                            HarnessConfig.toxiproxyEchoPort,
+                            TransportConfig.Default.withConnectTimeout(5.seconds),
+                        ).orReturn {
+                            error("no connection: $it")
+                        }
                 try {
                     // Prime the connection so we know traffic flows before the toxic.
                     socket.writeString("hello", Charset.UTF8, 2.seconds)
@@ -143,11 +147,14 @@ class ExceptionConformanceTests {
             Toxiproxy.ensureDefaultProxies()
             try {
                 val socket =
-                    ClientSocket.connect(
-                        port = HarnessConfig.toxiproxyEchoPort,
-                        hostname = harnessHost(),
-                        config = TransportConfig(connectTimeout = 5.seconds),
-                    )
+                    ClientSocket
+                        .connect(
+                            harnessHost(),
+                            HarnessConfig.toxiproxyEchoPort,
+                            TransportConfig.Default.withConnectTimeout(5.seconds),
+                        ).orReturn {
+                            error("no connection: $it")
+                        }
                 try {
                     socket.writeString("hello", Charset.UTF8, 2.seconds)
                     val echo = socket.readBuffer(2.seconds)
@@ -222,11 +229,9 @@ class ExceptionConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val socket =
-                ClientSocket.connect(
-                    port = HarnessConfig.rstPort,
-                    hostname = harnessHost(),
-                    config = TransportConfig(connectTimeout = 5.seconds),
-                )
+                ClientSocket.connect(harnessHost(), HarnessConfig.rstPort, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn {
+                    error("no connection: $it")
+                }
             try {
                 coroutineScope {
                     // Park the read in a child coroutine. CoroutineStart.UNDISPATCHED

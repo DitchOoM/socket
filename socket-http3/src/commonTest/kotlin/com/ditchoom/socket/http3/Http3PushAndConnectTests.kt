@@ -145,7 +145,7 @@ class Http3PushAndConnectTests {
                                     },
                                 bidi = ArrayDeque(listOf(FakeStream(0, request))),
                             )
-                        val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                        val connection = bootstrapClient(this, scope, TransportConfig.Default, maxPushId = 8)
                         connection.request(get).close()
                         val promised = connection.pushes.first()
                         assertEquals(row.method, promised.promisedRequest.method, row.rule)
@@ -223,7 +223,7 @@ class Http3PushAndConnectTests {
                                 ),
                             bidi = ArrayDeque(listOf(FakeStream(0, request))),
                         )
-                    val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                    val connection = bootstrapClient(this, scope, TransportConfig.Default, maxPushId = 8)
                     connection.request(get).close()
                     val taken = connection.pushes.first()
                     val e = assertFailsWith<Http3StreamException>(broken.rule) { readAll(taken.response()) }
@@ -249,7 +249,7 @@ class Http3PushAndConnectTests {
                             ),
                         bidi = ArrayDeque(listOf(FakeStream(0, request))),
                     )
-                val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                val connection = bootstrapClient(this, scope, TransportConfig.Default, maxPushId = 8)
                 connection.request(get).close()
                 connection.pushes.toList()
                 assertNull(connection.connectionError)
@@ -268,7 +268,7 @@ class Http3PushAndConnectTests {
                             incoming = emptyList(),
                             bidi = ArrayDeque(listOf(FakeStream(0, request))),
                         )
-                    val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                    val connection = bootstrapClient(this, scope, TransportConfig.Default, maxPushId = 8)
                     val e = assertFailsWith<Http3StreamException>(broken.rule) { readAll(connection.request(get)) }
                     assertEquals(broken.code, e.errorCode, broken.rule)
                     assertEquals(broken.code, connection.connectionError?.errorCode, broken.rule)
@@ -294,7 +294,7 @@ class Http3PushAndConnectTests {
                             incoming = emptyList(),
                             bidi = ArrayDeque(listOf(FakeStream(0, request))),
                         )
-                    val connection = bootstrapClient(this, scope, TransportConfig(), maxPushId = 8)
+                    val connection = bootstrapClient(this, scope, TransportConfig.Default, maxPushId = 8)
                     val e = assertFailsWith<Http3StreamException> { connection.request(get) }
                     assertEquals(expected, e.violation::class)
                     assertEquals(Http3ErrorCode.MESSAGE_ERROR, request.endedWith)
@@ -309,7 +309,7 @@ class Http3PushAndConnectTests {
         var ran = false
         val peer = ScriptedPeer(listOf(H3Wire.headers(*fields)))
         coroutineScope {
-            val config = TransportConfig()
+            val config = TransportConfig.Default
             val connection =
                 FakeQuicConnection(
                     uniSinks(*serverUniIds),

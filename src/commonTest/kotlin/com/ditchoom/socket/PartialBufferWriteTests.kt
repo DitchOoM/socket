@@ -51,7 +51,7 @@ class PartialBufferWriteTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
 
             // Allocate a 256-byte buffer and write 14 bytes into offsets [8, 22), matching the
@@ -106,7 +106,7 @@ class PartialBufferWriteTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
 
             // Two sequential sub-window writes from the same backing buffer — catches the case

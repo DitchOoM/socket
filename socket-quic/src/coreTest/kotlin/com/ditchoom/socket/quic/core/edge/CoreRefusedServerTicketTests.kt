@@ -64,7 +64,7 @@ class CoreRefusedServerTicketTests {
         verdict: ServerCertVerdict,
     ): QuicConnect<Unit> {
         val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
-        val serving = launch { listener.handleConnections { it.awaitEnd() } }
+        val serving = launch { listener.serve { awaitEnd() } }
         try {
             val options =
                 coreTestOptions.copy(
@@ -78,7 +78,7 @@ class CoreRefusedServerTicketTests {
                         ),
                 )
             val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
-            return connectQuicOnCore(peer, options, TransportConfig(), WAIT) { }
+            return connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
         } finally {
             serving.cancel()
             listener.close()

@@ -60,7 +60,7 @@ class ImpairedStreamPipe(
     clientToServer: FaultSchedule,
     serverToClient: FaultSchedule = FaultSchedule.CLEAN,
     private val scope: CoroutineScope,
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig = TransportConfig.Default,
 ) {
     init {
         requireStreamExpressible(clientToServer, "clientToServer")

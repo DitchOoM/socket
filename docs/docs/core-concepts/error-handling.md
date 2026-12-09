@@ -29,60 +29,40 @@ sealed SocketException
     └── SSLProtocolException              — other TLS protocol errors
 ```
 
-## Catching Errors
+## Connect failures are values
 
-Use the sealed parent types to catch broad categories, or specific subtypes for fine-grained handling:
-
-```kotlin
-try {
-    val socket = ClientSocket.connect(443, "example.com", socketOptions = SocketOptions.tlsDefault())
-    socket.writeString("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
-    val response = socket.readString()
-    socket.close()
-} catch (e: SocketClosedException) {
-    // Connection lost — peer closed, reset, or broken pipe
-    println("Connection lost: ${e.message}")
-} catch (e: SocketConnectionException) {
-    // Could not connect — refused, unreachable
-    println("Cannot connect: ${e.message}")
-} catch (e: SocketUnknownHostException) {
-    // DNS failure
-    println("Unknown host: ${e.hostname}")
-} catch (e: SocketTimeoutException) {
-    // Timed out
-    println("Timed out: ${e.message}")
-} catch (e: SSLSocketException) {
-    // TLS error — bad certificate, protocol mismatch
-    println("TLS error: ${e.message}")
-}
-```
-
-Or catch the sealed parent for simple error handling:
+A connect never throws for a network outcome. It answers an `Outcome`: the socket (or the block's value), or the
+`Failure` why there is no connection. The block form's failure is only the dial's.
 
 ```kotlin
-try {
-    ClientSocket.connect(port, hostname) { socket ->
-        socket.writeString("hello")
-        socket.readString()
-    }
-} catch (e: SocketException) {
-    println("Socket error: ${e.message}")
-}
+ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
+    readString()
+}.fold(
+    { response -> println(response) },
+    { why ->
+        when (why) {
+            is Unreachable -> println("cannot connect: ${why.why}")      // refused, no route, unknown host, timed out
+            is Untrusted -> println("certificate refused: ${why.why}")   // ServerCertificateRejection
+            is NoCommonProtocol -> println("no ALPN in common: ${why.offered}")
+            else -> println(why)
+        }
+    },
+)
 ```
 
-## Specific Subtypes
+| Failure | When |
+|---|---|
+| `Unreachable(ConnectionFailureReason.Refused)` | nothing is listening on the target port |
+| `Unreachable(ConnectionFailureReason.UnknownHost)` | the name has no address |
+| `Unreachable(ConnectionFailureReason.Timeout)` | no answer within `TransportConfig.connectTimeout` |
+| `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
+| `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
+| `NotBound(port, why)` | `ServerSocket.bind`: the port could not be had |
 
-### Connection Refused
+## After the connect
 
-Thrown when nothing is listening on the target port. On `Refused`, the `platformError` field contains the OS-level error description:
-
-```kotlin
-try {
-    ClientSocket.connect(9999, "127.0.0.1") { }
-} catch (e: SocketConnectionException.Refused) {
-    println("Refused: ${e.platformError}") // e.g. "Connection refused (errno=111)"
-}
-```
+Reads and writes on an open socket still throw the `SocketException` family described below.
 
 ### End of Stream
 
@@ -102,18 +82,6 @@ Over TLS, a peer ends its stream with `close_notify`. A connection that ends wit
 the bytes that arrived are read, reads fail with `SocketClosedException.EndUnconfirmed` (`End.Lost` with
 `LossKind.EndUnconfirmed` from the scoped reads)
 instead of the clean end. JVM, Android and Linux tell the two apart; Apple and Node do not.
-
-### DNS Failure
-
-The `hostname` field preserves the hostname that failed:
-
-```kotlin
-try {
-    ClientSocket.connect(80, "nonexistent.example.invalid") { }
-} catch (e: SocketUnknownHostException) {
-    println("Cannot resolve: ${e.hostname}")
-}
-```
 
 ## Platform Mapping
 

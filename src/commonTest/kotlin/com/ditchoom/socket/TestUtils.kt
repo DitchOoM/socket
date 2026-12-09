@@ -1,5 +1,7 @@
 package com.ditchoom.socket
 
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.harness.HarnessConfig
 import com.ditchoom.socket.testkit.scaled
 import com.ditchoom.socket.testkit.skip.SkipGate
@@ -161,11 +163,10 @@ internal expect fun harnessHost(): String
 internal suspend fun isHarnessAvailable(): Boolean {
     if (!networkCapabilities().transports.contains(TransportKind.TCP)) return false
     return try {
-        ClientSocket.connect(
-            port = HarnessConfig.echoPort,
-            hostname = harnessHost(),
-            config = TransportConfig(connectTimeout = 500.milliseconds),
-        ) { /* immediate close — we just needed to know the listener is alive */ }
+        ClientSocket
+            .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+                // immediate close — we just needed to know the listener is alive
+            }.orReturn { error("no connection: $it") }
         true
     } catch (_: Throwable) {
         false
@@ -192,7 +193,7 @@ internal sealed interface BlackholeProbe {
 
     /** `connect()` failed outright (no route, refused, …): the endpoint is not reachable at L2/L3. */
     data class Unreachable(
-        val cause: Throwable,
+        val cause: Failure,
     ) : BlackholeProbe
 }
 
@@ -206,25 +207,30 @@ private val BLACKHOLE_PROBE_BUDGET = 5.seconds
 
 /**
  * Send one SYN to `HarnessConfig.netemBlackholeHost:netemBlackholePort` and classify what happened.
- * A deadline expiry is a timeout whichever type the platform reports it as: the JVM surfaces
- * kotlinx's [TimeoutCancellationException] from its `withTimeout`, the other backends map it to
- * [SocketTimeoutException] (`TimeoutContext.Connect`).
+ * A deadline expiry answers [Unreachable] with [ConnectionFailureReason.Timeout] on every platform.
  */
 internal suspend fun probeNetemBlackhole(): BlackholeProbe =
-    try {
-        ClientSocket.connect(
-            port = HarnessConfig.netemBlackholePort,
-            hostname = HarnessConfig.netemBlackholeHost,
-            config = TransportConfig(connectTimeout = BLACKHOLE_PROBE_BUDGET),
-        ) { /* unreachable when the blackhole is working — the SYN-ACK is dropped */ }
-        BlackholeProbe.Answered
-    } catch (_: TimeoutCancellationException) {
-        BlackholeProbe.Blackholing
-    } catch (_: SocketTimeoutException) {
-        BlackholeProbe.Blackholing
-    } catch (t: Throwable) {
-        BlackholeProbe.Unreachable(t)
-    }
+    ClientSocket
+        .connect(
+            HarnessConfig.netemBlackholeHost,
+            HarnessConfig.netemBlackholePort,
+            TransportConfig.Default.withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
+        ).fold(
+            { socket ->
+                socket.close()
+                BlackholeProbe.Answered
+            },
+            { why ->
+                // The SYN-ACK is dropped: the connect's own deadline passes.
+                if (why is Unreachable &&
+                    why.why == ConnectionFailureReason.Timeout
+                ) {
+                    BlackholeProbe.Blackholing
+                } else {
+                    BlackholeProbe.Unreachable(why)
+                }
+            },
+        )
 
 /** The probe runs once per test process; every netem-backed test in it reads the same verdict. */
 private sealed interface BlackholeProbeState {

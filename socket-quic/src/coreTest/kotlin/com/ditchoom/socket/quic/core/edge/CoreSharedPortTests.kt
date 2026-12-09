@@ -58,7 +58,7 @@ class CoreSharedPortTests {
         recordedBlocking {
             sharedPorts { server, client ->
                 val listener = serving(server)
-                val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
+                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 // STUN crosses both ports in both directions while the QUIC connection on them is open.
                 assertStunCrosses(client, server)
@@ -76,7 +76,7 @@ class CoreSharedPortTests {
         recordedBlocking {
             sharedPorts { server, client ->
                 val listener = serving(server)
-                val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
+                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 assertSharedPortEchoes(connection, 0)
                 connection.close(QuicCloseChoice.Immediate())
@@ -89,7 +89,7 @@ class CoreSharedPortTests {
                 // A second connection on the same branches once the first ones let go of them: one QUIC role per channel.
                 assertTrue(eventually(LENT_WAIT) { claimable(server.socket.quic) && claimable(client.socket.quic) }, "both let go")
                 val second = serving(server)
-                val again = launch { second.handleConnections { it.handleStreams(::sharedPortEcho) } }
+                val again = launch { second.serve { handleStreams(::sharedPortEcho) } }
                 val reconnected = dial(client, server)
                 assertSharedPortEchoes(reconnected, 2)
                 assertTrue(client.socket.quic.isOpen, "the client's QUIC branch is the caller's, and stays open")

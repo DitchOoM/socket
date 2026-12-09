@@ -9,6 +9,7 @@ import com.ditchoom.data.readBuffer
 import com.ditchoom.data.readInto
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.harness.HarnessConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -56,37 +58,23 @@ class SimpleSocketTests {
             // Loud skip when the harness is absent; a FAILURE when it is up and
             // the blackhole answers or is unreachable — see requireNetemBlackhole.
             if (!requireNetemBlackhole(SimpleSocketTests::class)) return@runTestNoTimeSkipping
-            try {
-                ClientSocket.connect(
-                    port = HarnessConfig.netemBlackholePort,
-                    hostname = HarnessConfig.netemBlackholeHost,
-                    config = TransportConfig(connectTimeout = 1.seconds),
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            // Only a deadline firing: an unreachable blackhole (one that stopped answering ARP) is another reason.
+            val why =
+                dialFailure(
+                    HarnessConfig.netemBlackholeHost,
+                    HarnessConfig.netemBlackholePort,
+                    TransportConfig.Default.withConnectTimeout(1.seconds),
                 )
-                fail("should not have reached this")
-            } catch (_: TimeoutCancellationException) {
-                // the JVM surfaces its withTimeout expiry as kotlinx's type …
-            } catch (_: SocketTimeoutException) {
-                // … the other backends map it to the uniform TimeoutContext.Connect. Only these two
-                // are a deadline firing; a broad `SocketException` catch here used to accept
-                // EHOSTUNREACH from a blackhole that had stopped answering ARP.
-            } catch (e: UnsupportedOperationException) {
-                if (networkCapabilities().transports.contains(TransportKind.TCP)) {
-                    // only expected for browsers
-                    throw e
-                }
-            }
+            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
         }
 
     @Test
     fun invalidHost() =
         runTestNoTimeSkipping {
-            try {
-                // Use .invalid TLD which is reserved per RFC 2606 and should never resolve
-                ClientSocket.connect(80, hostname = "nonexistent.invalid", config = TransportConfig(connectTimeout = 1.seconds))
-                fail("should not have reached this")
-            } catch (e: SocketException) {
-                // expected
-            }
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            // The .invalid TLD is reserved (RFC 2606) and never resolves.
+            assertIs<Unreachable>(dialFailure("nonexistent.invalid", 80, TransportConfig.Default.withConnectTimeout(1.seconds)))
         }
 
     /**
@@ -100,23 +88,14 @@ class SimpleSocketTests {
         runTestNoTimeSkipping {
             // Same gate as [connectTimeoutWorks]; the probe verdict is cached per process.
             if (!requireNetemBlackhole(SimpleSocketTests::class)) return@runTestNoTimeSkipping
-            try {
-                ClientSocket.connect(
-                    port = HarnessConfig.netemBlackholePort,
-                    hostname = HarnessConfig.netemBlackholeHost,
-                    config = TransportConfig(connectTimeout = 1.seconds),
+            if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
+            val why =
+                dialFailure(
+                    HarnessConfig.netemBlackholeHost,
+                    HarnessConfig.netemBlackholePort,
+                    TransportConfig.Default.withConnectTimeout(1.seconds),
                 )
-                fail("the connection should timeout, so this line should never hit")
-            } catch (_: TimeoutCancellationException) {
-                // expected (JVM)
-            } catch (_: SocketTimeoutException) {
-                // expected (every other backend) — and nothing broader, see [connectTimeoutWorks]
-            } catch (e: UnsupportedOperationException) {
-                if (networkCapabilities().transports.contains(TransportKind.TCP)) {
-                    // only expected for browsers
-                    throw e
-                }
-            }
+            assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
         }
 
     @Test
@@ -147,12 +126,14 @@ class SimpleSocketTests {
                     }
                 }
             repeat(clientCount) { index ->
-                ClientSocket.connect(server.port()) { clientToServer ->
-                    clientToServer.writeString(index.toString())
-                    val read = clientToServer.readString()
-                    assertEquals("ack $index", read)
-                    clientToServer.close()
-                }
+                ClientSocket
+                    .connect("localhost", server.port()) {
+                        val clientToServer = this
+                        clientToServer.writeString(index.toString())
+                        val read = clientToServer.readString()
+                        assertEquals("ack $index", read)
+                        clientToServer.close()
+                    }.orReturn { error("no connection: $it") }
             }
             processedClients.lockWithTimeout()
             server.close()
@@ -186,7 +167,7 @@ class SimpleSocketTests {
             }
             val serverPort = server.port()
             assertTrue(serverPort > 0, "No port ($serverPort) number from server")
-            val clientToServer = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val clientToServer = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             clientToServer.open(serverPort)
             accepts.client(clientToServer)
             clientToServer.write(text.toReadBuffer(Charset.UTF8), 1.seconds)

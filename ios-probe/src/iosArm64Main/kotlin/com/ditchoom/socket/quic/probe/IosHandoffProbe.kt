@@ -20,7 +20,6 @@ import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
-import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
@@ -28,7 +27,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.describe
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
@@ -121,6 +120,12 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.socket.quic.Alpn
+import com.ditchoom.outcome.Failure
+import com.ditchoom.socket.quic.QuicNotConnected
+import com.ditchoom.socket.quic.QuicRejected
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.quic.QuicConnection
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.
@@ -455,11 +460,7 @@ object IosHandoffProbe {
         val target = lane.target
         val emit = probe.emit
         val options =
-            QuicOptions(
-                applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
-                trace =
-                    Tracing.Captured(
+            QuicOptions.Default.withVerifyPeer(false).withTrace(Tracing.Captured(
                         QuicTraceCapture(
                             captureFor = {
                                 val connection = traceFiles.next(lane)
@@ -486,12 +487,9 @@ object IosHandoffProbe {
                             // fired, and whether the platform had even noticed the link yet.
                             recordNetworkObservations = true,
                         ),
-                    ),
-                // Keepalive keeps an idle connection honest.
-                idleTimeout = IdleTimeout.After(IDLE_TIMEOUT),
-                keepAlive = KeepAlivePolicy.Every(5.seconds),
-                migration = lane.radio.migration,
-            )
+                    ))
+// Keepalive keeps an idle connection honest.
+.withIdleTimeout(IdleTimeout.After(IDLE_TIMEOUT)).withKeepAlive(KeepAlivePolicy.Every(5.seconds)).withMigration(lane.radio.migration)
         val reconnect = ReconnectBackoff(signals, ::now)
         while (NSDate().timeIntervalSince1970 < deadline) {
             val attempt = probe.watch.nextAttempt()
@@ -507,7 +505,14 @@ object IosHandoffProbe {
                 try {
                     // `timeout` bounds the handshake only: the connection's block runs for as long as the walk does.
                     val connected =
-                        connectQuic(target.host, target.port, options, TransportConfig(), IDLE_TIMEOUT) { connection ->
+                        QuicConnection.connect(
+                            target.host,
+                            target.port,
+                            Alpn("test"),
+                            options,
+                            TransportConfig.Default.withConnectTimeout(IDLE_TIMEOUT),
+                        ) {
+                            val connection = this
                             emit(
                                 "CONNECTED session=${connection.identity.session} wire=${connection.identity.wire} " +
                                     "alpn=${connection.handshake.applicationProtocol}",
@@ -576,16 +581,16 @@ object IosHandoffProbe {
                             }
                             session
                         }
-                    when (connected) {
-                        is QuicConnect.Connected -> {
+                    connected.fold(
+                        { session ->
                             emit("SCOPE-EXITED cleanly")
-                            AttemptOutcome.Established(connected.value.close(fallback = SessionEnd.WalkOver, at = now()))
-                        }
-                        is QuicConnect.NotConnected -> {
-                            emit("CONNECTION-ENDED err=${connected::class.simpleName} msg=$connected")
-                            connect.failed(connectFailure(connected), SessionEnd.ConnectionDead, at = now())
-                        }
-                    }
+                            AttemptOutcome.Established(session.close(fallback = SessionEnd.WalkOver, at = now()))
+                        },
+                        { why ->
+                            emit("CONNECTION-ENDED err=${why::class.simpleName} msg=$why")
+                            connect.failed(connectFailure(why), SessionEnd.ConnectionDead, at = now())
+                        },
+                    )
                 } catch (e: Throwable) {
                     emit("CONNECTION-ENDED err=${e::class.simpleName} msg=${e.message}")
                     // The block threw: the scope failed under the session, which is not the connection dying.
@@ -956,14 +961,15 @@ private fun diskFree(): DiskFree {
 }
 
 /** Why a connect that never completed its handshake failed; no usable route is named, anything else by its type. */
-private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
-    when (connect) {
-        is QuicConnect.Failed ->
-            when (connect.end) {
+private fun connectFailure(why: Failure): ConnectFailure =
+    when (why) {
+        is QuicNotConnected ->
+            when (why.end) {
                 QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
-                else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
+                else -> ConnectFailure.Threw(why.end::class.simpleName ?: "QuicConnectionEnd")
             }
-        is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
+        is QuicRejected -> ConnectFailure.Threw("Refused(${why.refusal})")
+        else -> ConnectFailure.Threw(why.toString())
     }
 
 /** The connection ended under a stream call: the exchange cannot go on, and the connection is gone. */

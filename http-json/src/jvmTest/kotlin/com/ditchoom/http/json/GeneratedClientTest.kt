@@ -49,7 +49,7 @@ class GeneratedClientTest {
         }
     private val http =
         Http(
-            ClientSocket.transport(server.address.port, "127.0.0.1", TransportConfig()),
+            ClientSocket.transport("127.0.0.1", server.address.port, TransportConfig.Default),
             Authority("127.0.0.1:${server.address.port}"),
             BufferFactory.managed(),
         )

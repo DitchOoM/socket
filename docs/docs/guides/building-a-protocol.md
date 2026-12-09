@@ -45,14 +45,10 @@ dependencies {
 The simplest use — connect, write, read, close. Lambda scope handles cleanup:
 
 ```kotlin
-val response = ClientSocket.connect(
-    port = 443,
-    hostname = "api.example.com",
-    socketOptions = SocketOptions.tlsDefault(),
-) { socket ->
-    socket.writeString("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n")
-    socket.readString()
-}
+val response = ClientSocket.connect("api.example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n")
+    readString()
+}.orReturn { return it }
 // Socket closed automatically. Same code on JVM, iOS, Linux, Node.js.
 ```
 
@@ -68,12 +64,12 @@ val response = ClientSocket.connect(
 For connections that stay open — event streams, pub/sub, log tailing — use `readFlowLines()`:
 
 ```kotlin
-ClientSocket.connect(8883, hostname = "broker.example.com", socketOptions = SocketOptions.tlsDefault()) { socket ->
-    socket.writeString("SUBSCRIBE events\n")
-    socket.readFlowLines().collect { line ->
+ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+    writeString("SUBSCRIBE events\n")
+    readFlowLines().collect { line ->
         println(line)
     }
-}
+}.orReturn { return it }
 ```
 
 `readFlowLines()` handles `\n` and `\r\n` line endings, splits lines correctly across TCP chunk boundaries, and emits one line at a time in constant memory.
@@ -84,10 +80,10 @@ Wrap the connection in a cold Flow. The socket opens when collection starts and 
 
 ```kotlin
 fun streamEvents(host: String): Flow<String> = flow {
-    ClientSocket.connect(8883, hostname = host, socketOptions = SocketOptions.tlsDefault()) { socket ->
-        socket.writeString("SUBSCRIBE events\n")
-        emitAll(socket.readFlowLines())
-    }
+    ClientSocket.connect(host, 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
+        writeString("SUBSCRIBE events\n")
+        emitAll(readFlowLines())
+    }.orReturn { throw IOException("no connection: $it") }
 }
 ```
 
@@ -128,21 +124,21 @@ merge(
 Read and write simultaneously using coroutines:
 
 ```kotlin
-ClientSocket.connect(port, hostname = host, socketOptions = SocketOptions.tlsDefault()) { socket ->
+ClientSocket.connect(host, port, TransportConfig.Default.withTls(TlsConfig.Default)) {
     coroutineScope {
         // Writer: send commands
         launch {
             for (command in commandChannel) {
-                socket.writeString("$command\n")
+                writeString("$command\n")
             }
         }
 
         // Reader: process responses
-        socket.readFlowLines().collect { line ->
+        readFlowLines().collect { line ->
             handleResponse(line)
         }
     }
-}
+}.orReturn { return it }
 ```
 
 ### Scatter-Gather I/O
@@ -165,7 +161,7 @@ On JVM this maps to `GatheringByteChannel`, on Linux to `writev` -- avoiding the
 The socket library uses `BufferFactory.deterministic()` internally for I/O paths. This is because TLS handlers, NIO channels, and io_uring all require native memory access (`nativeAddress`). The `ClientSocket.bufferFactory` property defaults to `BufferFactory.deterministic()` and can be overridden if needed:
 
 ```kotlin
-val socket = ClientSocket.connect(port, hostname = host)
+val socket = ClientSocket.connect(host, port).orReturn { return it }
 // socket.bufferFactory defaults to BufferFactory.deterministic()
 ```
 
@@ -178,7 +174,7 @@ SocketConnection.connect(
     hostname = "telemetry.example.com",
     port = 8883,
     options = ConnectionOptions(
-        socketOptions = SocketOptions.tlsDefault(),
+        config = TransportConfig.Default.withTls(TlsConfig.Default),
         maxPoolSize = 64,
     ),
 ) { conn ->
@@ -239,13 +235,13 @@ The default is `SingleThreaded`, which avoids synchronization overhead when read
 Process millions of records with backpressure. A slow collector suspends `read()` — no unbounded buffering:
 
 ```kotlin
-ClientSocket.connect(port, hostname = host) { socket ->
-    socket.readFlowLines()
+ClientSocket.connect(host, port) {
+    readFlowLines()
         .take(1_000_000)  // stop after N records, socket auto-closes
         .collect { line ->
             db.insert(parseLine(line))
         }
-}
+}.orReturn { return it }
 ```
 
 ## Server Side: Accept + Echo
@@ -273,8 +269,8 @@ The key value of this stack is what you **don't** have to write:
 | Concern | Without this library | With socket + buffer |
 |---------|---------------------|---------------------|
 | **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `ClientSocket.connect()` call |
-| **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `connectQuic()` call — quiche everywhere |
-| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `SocketOptions.tlsDefault()` |
+| **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `QuicConnection.connect()` call — quiche everywhere |
+| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
 | **Memory** | Manual pool management or GC pressure | `BufferPool` with `withBuffer` |
 | **Stream parsing** | Roll your own accumulator for partial reads | `StreamProcessor` built in |

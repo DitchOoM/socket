@@ -80,7 +80,12 @@ class BatchedSendLanMeasurement {
                 }
             val jobs =
                 listeners.map { listener ->
-                    launch { listener.handleConnections { connection -> connection.handleStreams { answer(connection, it, stopped) } } }
+                    launch {
+                        listener.serve {
+                            val connection = this
+                            connection.handleStreams { answer(connection, it, stopped) }
+                        }
+                    }
                 }
             println(
                 "[lan] READY ${System.getProperty(

@@ -18,7 +18,7 @@ import kotlin.time.Duration
 
 /** A connected in-memory pair of byte streams: what one writes the other reads. */
 internal object MemoryByteStreams {
-    fun createPair(config: TransportConfig = TransportConfig()): Pair<ByteStream, ByteStream> {
+    fun createPair(config: TransportConfig = TransportConfig.Default): Pair<ByteStream, ByteStream> {
         val aToB = Channel<ReadBuffer>(Channel.UNLIMITED)
         val bToA = Channel<ReadBuffer>(Channel.UNLIMITED)
         return MemoryByteStream(bToA, aToB, config) to MemoryByteStream(aToB, bToA, config)
@@ -28,7 +28,7 @@ internal object MemoryByteStreams {
 private class MemoryByteStream(
     private val readChannel: Channel<ReadBuffer>,
     private val writeChannel: Channel<ReadBuffer>,
-    private val config: TransportConfig = TransportConfig(),
+    private val config: TransportConfig = TransportConfig.Default,
 ) : ByteStream {
     private val bufferFactory: BufferFactory = config.bufferFactory
     override val readPolicy: ReadPolicy = config.readPolicy

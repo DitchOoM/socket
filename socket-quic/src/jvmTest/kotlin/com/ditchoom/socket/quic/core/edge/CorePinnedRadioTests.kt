@@ -217,7 +217,7 @@ class CorePinnedRadioTests {
         com.ditchoom.socket.quic.connectQuicOnCore(
             QuicPeer.Named(LOOPBACK, UNUSED_PORT),
             options,
-            TransportConfig(),
+            TransportConfig.Default,
             5.seconds,
         )
 

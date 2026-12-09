@@ -2537,6 +2537,8 @@ final class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/C
         final fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     final val sent // com.ditchoom.socket.testkit/FakeClientSocket.sent|{}sent[0]
         final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket.testkit/FakeClientSocket.sent.<get-sent>|<get-sent>(){}[0]
+    final val tls // com.ditchoom.socket.testkit/FakeClientSocket.tls|{}tls[0]
+        final fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket.testkit/FakeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
     final val writePolicy // com.ditchoom.socket.testkit/FakeClientSocket.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket.testkit/FakeClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 

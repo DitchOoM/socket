@@ -40,10 +40,10 @@ class CoreConnectDeadlineTests {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
-            val serving = launch { listener.handleConnections { it.awaitEnd() } }
+            val serving = launch { listener.serve { awaitEnd() } }
             try {
                 val silent = coreTestOptions.copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
-                val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig(), TIMEOUT) }
+                val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig.Default, TIMEOUT) }
                 val timedOut = assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect).end)
                 assertEquals(QuicHandshakeReached.PeerAnswered, timedOut.progress.reached, "the handshake itself completed")
             } finally {
@@ -56,7 +56,7 @@ class CoreConnectDeadlineTests {
     fun aNameThatNeverResolvesEndsTheConnectAtItsTimeout() =
         recordedBlocking {
             // A resolver that never answers: the connect's timeout bounds the whole connect, its name resolution included.
-            val silent = TransportConfig(nameResolution = NameResolution.Via(HostResolver { awaitCancellation() }))
+            val silent = TransportConfig.Default.withNameResolution(NameResolution.Via(HostResolver { awaitCancellation() }))
             val started = TimeSource.Monotonic.markNow()
             val connect =
                 withTimeout(HANG_GUARD) { connectQuicOnCore(QuicPeer.Named("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }

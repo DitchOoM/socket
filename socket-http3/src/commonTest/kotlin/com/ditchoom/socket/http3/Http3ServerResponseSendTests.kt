@@ -70,7 +70,7 @@ class Http3ServerResponseSendTests {
 
     private fun response(stream: RecordingStream): Http3ServerResponse =
         Http3ServerResponse(
-            H3Stream.both(FakeStream(0, stream), BufferFactory.Default, TransportConfig()),
+            H3Stream.both(FakeStream(0, stream), BufferFactory.Default, TransportConfig.Default),
         ) { fields ->
             val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }
             BufferFactory.Default.allocate(size).also {

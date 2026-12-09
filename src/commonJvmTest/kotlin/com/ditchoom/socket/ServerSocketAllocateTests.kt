@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.nio.SelectorServerSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ class ServerSocketAllocateTests {
                             client.close()
                         }
                     }
-                val client = ClientSocket.connect(server.port(), "127.0.0.1")
+                val client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
                 try {
                     client.writeString("hello")
                     assertEquals("hello", client.readString())

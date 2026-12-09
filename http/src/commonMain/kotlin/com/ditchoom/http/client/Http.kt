@@ -35,7 +35,7 @@ public annotation class HttpBindingApi
  * TLS are the transport's.
  *
  * ```
- * val http = Http(ClientSocket.transport(443, "users.example.com", TransportConfig(tls = true)), Authority("users.example.com"), BufferFactory.Default)
+ * val http = Http(ClientSocket.transport("users.example.com", 443, TransportConfig.Default.withTls(true)), Authority("users.example.com"), BufferFactory.Default)
  * val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
  * ```
  *

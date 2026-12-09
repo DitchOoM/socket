@@ -142,7 +142,7 @@ class Http3InPlaceReadTests {
     @Test
     fun aPeerResetOfAQpackStreamReachesTheCallerWithThePeersCode() =
         recordedTest {
-            val stream = H3Stream.incoming(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig())
+            val stream = H3Stream.incoming(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig.Default)
             val reader = QpackInstructionReader.encoder(stream, pool)
             val reset = assertFailsWith<Http3StreamException> { reader.next() }
             assertEquals(Http3Violation.QpackStreamReset(PEER_CODE), reset.violation)
@@ -319,7 +319,8 @@ class Http3InPlaceReadTests {
 
         fun readerOver(peer: ByteStream): Http3StreamReader = readerOver(FakeReceive(3, peer))
 
-        fun readerOver(receive: QuicReceiveStream): Http3StreamReader = frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig()))
+        fun readerOver(receive: QuicReceiveStream): Http3StreamReader =
+            frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig.Default))
 
         fun frameReaderOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 

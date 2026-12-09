@@ -31,7 +31,9 @@ open class LinuxSocketWrapper : ClientSocket {
      * a config is applied via [configure]; buffer allocation and read/write policy both read
      * from here rather than from a mutable per-socket property.
      */
-    protected var config: TransportConfig = TransportConfig()
+    protected var config: TransportConfig = TransportConfig.Default
+
+    override val tls: Tls get() = Tls.None
 
     /**
      * Single per-connection source of io_uring receive buffers — a pool over [config]'s buffer factory

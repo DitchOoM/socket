@@ -11,6 +11,7 @@ import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.MemoryLink
 import com.ditchoom.socket.ScopedReads
 import com.ditchoom.socket.ScopedSends
+import com.ditchoom.socket.Tls
 import kotlin.time.Duration
 
 /**
@@ -37,6 +38,9 @@ class FakeClientSocket(
 ) : ClientSocket {
     private val link = MemoryLink()
     private var open = true
+
+    /** Plaintext: a fake carries no TLS. */
+    override val tls: Tls get() = Tls.None
 
     override val scopedReads: ScopedReads get() = link.scopedReads
     override val scopedSends: ScopedSends get() = link.scopedSends

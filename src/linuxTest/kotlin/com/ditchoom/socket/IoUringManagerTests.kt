@@ -64,7 +64,7 @@ class IoUringManagerTests {
                 val serverJob = launch { runCatching { serverFlow.collect { it.close() } } }
                 // The poller only starts on a submission, so a cycle that opened nothing testifies to
                 // nothing. Connecting is what makes this cycle own a worker.
-                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 client.close()
                 server.close()
@@ -162,7 +162,7 @@ class IoUringManagerTests {
                     (1..clientCount)
                         .map { i ->
                             async {
-                                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                                 try {
                                     client.open(port, "127.0.0.1")
                                     val message = "Hello from client $i"
@@ -220,7 +220,7 @@ class IoUringManagerTests {
 
             for (i in 1..cycleCount) {
                 try {
-                    val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                    val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                     // Generous connect timeout absorbs scheduler jitter; this loop
                     // is sequential so a healthy server accepts every connection.
                     client.open(port, "127.0.0.1")
@@ -270,7 +270,7 @@ class IoUringManagerTests {
                 val port = server.port()
 
                 // Do a successful operation
-                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(port, "127.0.0.1")
                 val testMessage = "Cycle $cycle test"
                 client.writeString(testMessage)
@@ -320,7 +320,7 @@ class IoUringManagerTests {
             delay(100.milliseconds)
             val port = server.port()
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(port, "127.0.0.1")
 
             // Start a read that will block (no data coming)
@@ -390,7 +390,7 @@ class IoUringManagerTests {
             delay(100.milliseconds)
             val port = server.port()
 
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             client.open(port, "127.0.0.1")
 
             val before = IoUringManager.timeoutCancelSubmitCount.value
@@ -476,7 +476,7 @@ class IoUringManagerTests {
                 bg.launch(trafficCtx) {
                     while (trafficRunning.value == 1) {
                         try {
-                            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
                             client.open(port, "127.0.0.1")
                             client.close()
                         } catch (e: Exception) {
@@ -548,7 +548,7 @@ class IoUringManagerTests {
 
                 // Quick connect/disconnect
                 try {
-                    val client = ClientSocket.allocate(TransportConfig(connectTimeout = 2.seconds))
+                    val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
                     client.open(port, "127.0.0.1")
                     client.close()
                 } catch (e: Exception) {

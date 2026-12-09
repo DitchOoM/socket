@@ -75,7 +75,7 @@ class Http3BufferReturnTests {
                 bidi = ArrayDeque(listOf(FakeStream(0, peer(tracker)))),
                 bufferFactory = tracker,
             )
-        val config = TransportConfig()
+        val config = TransportConfig.Default
         val role: suspend () -> Unit = {
             runHttp3Client(QuicLink(connection, config), config, -1) {
                 try {
@@ -106,7 +106,7 @@ class Http3BufferReturnTests {
                 incoming = flow { listOf(control, peerStream(0, peer(tracker))).forEach { emit(it) } },
                 bufferFactory = tracker,
             )
-        val config = TransportConfig()
+        val config = TransportConfig.Default
         withTimeoutOrNull(500.milliseconds) {
             serveHttp3(QuicLink(connection, config), config, 0, Http3ReplaySafety.SafeMethods) {
                 try {

@@ -2,8 +2,8 @@ package com.ditchoom.socket
 
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -101,12 +101,13 @@ class HostResolverTests {
                     }
                 }
             val config =
-                TransportConfig(
-                    connectTimeout = 2.seconds,
-                    nameResolution = NameResolution.Via { Resolution.Resolved(listOf(unreachable, loopback)) },
+                TransportConfig.Default.withConnectTimeout(2.seconds).withNameResolution(
+                    NameResolution.Via {
+                        Resolution.Resolved(listOf(unreachable, loopback))
+                    },
                 )
             val started = TimeSource.Monotonic.markNow()
-            val client = ClientSocket.connect(server.port(), hostname = "echo.example", config = config)
+            val client = ClientSocket.connect("echo.example", server.port(), config).orReturn { error("no connection: $it") }
             val took = started.elapsedNow()
             try {
                 assertTrue(
@@ -127,19 +128,13 @@ class HostResolverTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val config =
-                TransportConfig(
-                    connectTimeout = 1.seconds,
-                    nameResolution = NameResolution.Via { Resolution.Resolved(listOf(unreachable)) },
-                )
+                TransportConfig.Default
+                    .withConnectTimeout(
+                        1.seconds,
+                    ).withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(unreachable)) })
             val started = TimeSource.Monotonic.markNow()
-            try {
-                ClientSocket.connect(9, hostname = "blackhole.example", config = config)
-                throw AssertionError("192.0.2.1 must not accept a connection")
-            } catch (_: TimeoutCancellationException) {
-                // the JVM's own per-attempt deadline
-            } catch (_: SocketException) {
-                // every other backend's typed deadline, or an ICMP unreachable from the first hop
-            }
+            // The JVM's own per-attempt deadline, every other backend's typed one, or an ICMP unreachable from the first hop.
+            assertIs<Unreachable>(dialFailure("blackhole.example", 9, config), "192.0.2.1 must not accept a connection")
             assertTrue(started.elapsedNow() < 10.seconds, "the failure is the attempt's own bound: ${started.elapsedNow()}")
         }
 
@@ -147,7 +142,7 @@ class HostResolverTests {
     fun aResolverThatAnswersNoAddressIsAnUnknownHost() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val config = TransportConfig(nameResolution = NameResolution.Via { Resolution.NoAddress(it) })
-            assertFailsWith<SocketUnknownHostException> { ClientSocket.connect(9, hostname = "nowhere.example", config = config) }
+            val config = TransportConfig.Default.withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
+            assertEquals(ConnectionFailureReason.UnknownHost, assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
         }
 }

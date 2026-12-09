@@ -1,10 +1,12 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.socket.ConnectionDsl
+
 /**
  * What a connect came to: the connection, or for the block form what the block made of it, with how the race over the
  * peer's candidates went; or why there is no connection. No outcome of a connect is an exception.
  */
-sealed interface QuicConnect<out T> {
+internal sealed interface QuicConnect<out T> {
     /**
      * The handshake completed with the candidate [race] names; [value] is the connection, or the block's value. A
      * server that closed right after its handshake hands over a connection already ended: what the handshake settled
@@ -42,7 +44,7 @@ sealed interface QuicConnect<out T> {
 }
 
 /** [connected] of the connection or the block's value, or [notConnected] of why there is none. */
-inline fun <T, X> QuicConnect<T>.fold(
+internal inline fun <T, X> QuicConnect<T>.fold(
     connected: (T) -> X,
     notConnected: (QuicConnect.NotConnected) -> X,
 ): X =
@@ -52,10 +54,10 @@ inline fun <T, X> QuicConnect<T>.fold(
     }
 
 /** The connection or the block's value, or what [onNotConnected] makes of why there is none; it may leave instead. */
-inline fun <R, T : R> QuicConnect<T>.getOrElse(onNotConnected: (QuicConnect.NotConnected) -> R): R = fold({ it }, onNotConnected)
+internal inline fun <R, T : R> QuicConnect<T>.getOrElse(onNotConnected: (QuicConnect.NotConnected) -> R): R = fold({ it }, onNotConnected)
 
 /** What a serve came to: the listener, or for the block form the block's value; or why nothing is served. */
-sealed interface QuicServe<out T> {
+internal sealed interface QuicServe<out T> {
     data class Serving<out T>(
         val value: T,
     ) : QuicServe<T> {
@@ -81,7 +83,7 @@ sealed interface QuicServe<out T> {
 }
 
 /** [serving] of the listener or the block's value, or [notServing] of why nothing is served. */
-inline fun <T, X> QuicServe<T>.fold(
+internal inline fun <T, X> QuicServe<T>.fold(
     serving: (T) -> X,
     notServing: (QuicServe.NotServing) -> X,
 ): X =
@@ -91,14 +93,16 @@ inline fun <T, X> QuicServe<T>.fold(
     }
 
 /** The listener or the block's value, or what [onNotServing] makes of why nothing is served; it may leave instead. */
-inline fun <R, T : R> QuicServe<T>.getOrElse(onNotServing: (QuicServe.NotServing) -> R): R = fold({ it }, onNotServing)
+internal inline fun <R, T : R> QuicServe<T>.getOrElse(onNotServing: (QuicServe.NotServing) -> R): R = fold({ it }, onNotServing)
 
 /**
- * A bound QUIC server. Every call suspends, never blocks a thread, and is safe from a main thread.
+ * A bound QUIC server, from [QuicListener.Companion.bind]. Every call suspends, never blocks a thread, and is safe from a
+ * main thread.
  *
- * Its connections come either through [accept], one at a time, or through [handleConnections], which runs a block per
- * connection; use one of the two.
+ * Its connections come either through [accept], one at a time, or through [serve], which runs a block per connection;
+ * use one of the two.
  */
+@ConnectionDsl
 interface QuicListener {
     /** The UDP port the listener is bound to. */
     val port: Int
@@ -107,14 +111,17 @@ interface QuicListener {
     suspend fun accept(): QuicAccept
 
     /**
-     * Runs [handler] once for every connection, placed by the library, and returns once the listener closed and every
-     * handler returned. When [handler] returns or throws, its connection's open plain-form streams are reset and the
-     * connection closes: gracefully after a return, at once after a throw.
+     * Runs [handler] once for every connection, with the connection as its receiver, placed by the library, and returns
+     * once the listener closed and every handler returned. When [handler] returns or throws, its connection's open
+     * plain-form streams are reset and the connection closes: gracefully after a return, at once after a throw. A
+     * handler that throws ends only its own connection.
      */
-    suspend fun handleConnections(handler: suspend (QuicConnection) -> Unit)
+    suspend fun serve(handler: @ConnectionDsl suspend QuicConnection.() -> Unit)
 
     /** Stops accepting and closes every connection; returns once the socket is closed. */
     suspend fun close()
+
+    companion object
 }
 
 /** What a [QuicListener.accept] came to. */

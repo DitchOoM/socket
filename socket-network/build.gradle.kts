@@ -82,7 +82,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
         }
         commonMain.dependencies {
-            // api: Transport is in the signature of withNetworkMonitor, and NetworkMonitor is in its parameter.
+            // api: TransportConfig is in the signature of withNetworkMonitor, and NetworkMonitor is in its parameter.
+            api(project(":"))
             api(project(":sans-io"))
             api(project(":network-monitor"))
             implementation(libs.kotlinx.coroutines.core)

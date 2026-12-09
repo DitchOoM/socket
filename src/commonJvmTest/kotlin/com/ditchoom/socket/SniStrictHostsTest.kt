@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -29,29 +30,30 @@ class SniStrictHostsTest {
     fun handshakeSucceedsAgainstSniStrictHosts() =
         runTestNoTimeSkipping {
             for (host in sniStrictHosts) {
-                ClientSocket.connectTls(
-                    port = 443,
-                    hostname = host,
-                    tls = TlsConfig.Default,
-                    config = TransportConfig.LOW_LATENCY.copy(connectTimeout = 15.seconds),
-                ) { socket ->
-                    assertTrue(socket.isOpen, "TLS handshake should succeed against $host")
-                    socket.writeString("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n")
-                    // Check the status line from raw bytes. The HTTP status line is
-                    // ASCII, but decoding the full (UTF-8) body as a string is fragile
-                    // when a multi-byte char straddles a TCP read boundary.
-                    val firstChunk = socket.readBuffer(10.seconds)
-                    val statusPrefix =
-                        buildString {
-                            repeat(minOf(5, firstChunk.remaining())) {
-                                append(firstChunk.readByte().toInt().toChar())
+                ClientSocket
+                    .connect(
+                        host,
+                        443,
+                        (TransportConfig.Default.withNoDelay().withConnectTimeout(15.seconds)).withTls(TlsConfig.Default),
+                    ) {
+                        val socket = this
+                        assertTrue(socket.isOpen, "TLS handshake should succeed against $host")
+                        socket.writeString("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n")
+                        // Check the status line from raw bytes. The HTTP status line is
+                        // ASCII, but decoding the full (UTF-8) body as a string is fragile
+                        // when a multi-byte char straddles a TCP read boundary.
+                        val firstChunk = socket.readBuffer(10.seconds)
+                        val statusPrefix =
+                            buildString {
+                                repeat(minOf(5, firstChunk.remaining())) {
+                                    append(firstChunk.readByte().toInt().toChar())
+                                }
                             }
-                        }
-                    assertTrue(
-                        statusPrefix == "HTTP/",
-                        "Expected HTTP response from $host; got status prefix: '$statusPrefix'",
-                    )
-                }
+                        assertTrue(
+                            statusPrefix == "HTTP/",
+                            "Expected HTTP response from $host; got status prefix: '$statusPrefix'",
+                        )
+                    }.orReturn { error("no connection: $it") }
             }
         }
 }

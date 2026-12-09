@@ -46,8 +46,9 @@ import kotlin.time.Duration
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
-    internal val config: TransportConfig = TransportConfig(),
+    internal val config: TransportConfig = TransportConfig.Default,
 ) : ClientSocket {
+    override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
         set(value) {
             field = value
@@ -258,7 +259,7 @@ open class NWSocketWrapper(
      * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
     internal suspend fun shutdownWrite(): WriteShutdown {
-        if (config.handshakeTls != null) return WriteShutdown.Unsupported
+        if (config.tls != null) return WriteShutdown.Unsupported
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
         val sent = CompletableDeferred<Unit>()

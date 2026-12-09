@@ -3,7 +3,7 @@ package consumer.smoke
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
@@ -11,7 +11,6 @@ import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
-import com.ditchoom.socket.quic.getOrElse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -34,10 +33,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LoopbackSmokeTest {
     private val serverOpts =
-        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
     private val clientOpts =
-        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
-    private val connOpts = TransportConfig(bufferFactory = BufferFactory.deterministic())
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+    private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private val tls = QuicTlsConfig(certChainPath = "testcerts/cert.crt", privKeyPath = "testcerts/cert.key")
 
     @Test
@@ -58,7 +57,7 @@ class LoopbackSmokeTest {
                     phase("server bound on port $port")
                     delay(100)
                     val status =
-                        withHttp3Connection("localhost", port, clientOpts, connOpts, 15.seconds) {
+                        withHttp3Connection("localhost", port, clientOpts, connOpts.withConnectTimeout(15.seconds)) {
                             phase("client connected")
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                             phase("response headers read")

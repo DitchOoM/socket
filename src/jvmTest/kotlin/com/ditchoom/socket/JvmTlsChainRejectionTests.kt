@@ -11,7 +11,6 @@ import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -27,16 +26,14 @@ class JvmTlsChainRejectionTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 val refused =
-                    assertFailsWith<ServerCertificateRejectedException> {
-                        ClientSocket.connectTls(
-                            server.port,
+                    assertIs<Untrusted>(
+                        dialFailure(
                             "127.0.0.1",
-                            TlsConfig.Default,
-                            TransportConfig(connectTimeout = 10.seconds),
-                        ) { }
-                    }
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
-                assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)
+                            server.port,
+                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                        ),
+                    )
+                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.why, "${refused.why}")
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
                 assertIs<PlatformVerifyError.CertPath>(chain.verdict.platformError, chain.description)
@@ -62,15 +59,14 @@ class JvmTlsChainRejectionTests {
             System.setProperty("javax.net.ssl.trustStorePassword", ExpiredLeafPki.PASSWORD)
             try {
                 val refused =
-                    assertFailsWith<ServerCertificateRejectedException> {
-                        ClientSocket.connectTls(
-                            server.port,
+                    assertIs<Untrusted>(
+                        dialFailure(
                             "127.0.0.1",
-                            TlsConfig.Default,
-                            TransportConfig(connectTimeout = 10.seconds),
-                        ) { }
-                    }
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
+                            server.port,
+                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                        ),
+                    )
+                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.why, "${refused.why}")
                 assertEquals(ChainFault.Expired, chain.verdict.fault, chain.description)
                 val store = assertIs<TrustStoreUsed.KeyStoreFile>(chain.trustStore, chain.trustStore.description)
                 assertEquals(pki.trustStore.path, store.file)

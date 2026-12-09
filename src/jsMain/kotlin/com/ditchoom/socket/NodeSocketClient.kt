@@ -91,8 +91,10 @@ private fun String.substringFrom(marker: String): String {
 @OptIn(InternalSocketApi::class)
 open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
-    protected val config: TransportConfig = TransportConfig(),
+    protected val config: TransportConfig = TransportConfig.Default,
 ) : ClientSocket {
+    override val tls: Tls get() = Tls.None
+
     internal var isClosed = true
     internal var netSocket: Socket? = null
 
@@ -280,17 +282,19 @@ class NodeClientSocket internal constructor(
     private val trust: NodeTrust,
 ) : NodeSocket(config),
     ClientToServerSocket {
-    constructor(config: TransportConfig = TransportConfig()) : this(config, NodeTrust.Process)
+    constructor(config: TransportConfig = TransportConfig.Default) : this(config, NodeTrust.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
-    internal var handshake: TlsHandshake? = null
+    internal var handshake: Tls = Tls.None
         private set
+
+    override val tls: Tls get() = handshake
 
     override suspend fun open(
         port: Int,
         hostname: String?,
     ) {
-        val tls = config.handshakeTls
+        val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         val host = hostname ?: "localhost"
@@ -394,7 +398,7 @@ class NodeClientSocket internal constructor(
 private fun nodeHandshake(
     socket: Socket,
     tls: TlsConfig,
-): TlsHandshake {
+): Tls.Negotiated {
     val picked = socket.asDynamic().alpnProtocol as? String
     val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked, ApplicationProtocol::octetString)
     val version =
@@ -405,5 +409,5 @@ private fun nodeHandshake(
             "TLSv1.3" -> TlsVersion.Tls13
             else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
         }
-    return TlsHandshake(negotiation, version)
+    return Tls.Negotiated(negotiation, version)
 }

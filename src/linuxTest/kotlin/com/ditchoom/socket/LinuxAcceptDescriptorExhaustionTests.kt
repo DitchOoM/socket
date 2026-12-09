@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import com.ditchoom.outcome.orReturn
 
 /**
  * An accept refused for want of a descriptor ends the server's flow with that named, instead of answering "no
@@ -31,7 +32,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                         ended.complete(thrown)
                     }
                 }
-            val client = ClientSocket.connect(server.port(), "127.0.0.1")
+            val client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
             try {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
@@ -39,7 +40,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                 val (limit, thrown) =
                     atDescriptorLimit(spare = 1) { limit ->
                         // The client takes the one spare descriptor; the accept that follows has none.
-                        val second = ClientSocket.connect(server.port(), "127.0.0.1")
+                        val second = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
                         try {
                             limit to ended.await()
                         } finally {

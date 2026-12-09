@@ -167,5 +167,5 @@ internal fun QuicOptions.withTraceRing(
             is Tracing.Off -> QuicTraceCapture(factory, QlogDeclaration.NotBudgeted, false)
             is Tracing.Captured -> QuicTraceCapture(factory, existing.capture.qlog, existing.capture.recordNetworkObservations)
         }
-    return copy(trace = Tracing.Captured(capture))
+    return withTrace(Tracing.Captured(capture))
 }

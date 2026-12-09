@@ -33,7 +33,7 @@ class NodeServerCloseEndsReadsTests {
                     }
                 }
             }
-            val client = ClientSocket.allocate(TransportConfig())
+            val client = ClientSocket.allocate(TransportConfig.Default)
             client.open(server.port(), "127.0.0.1")
             withTimeout(5.seconds) { reading.await() }
             server.close()
@@ -58,7 +58,7 @@ class NodeServerCloseEndsReadsTests {
                         client.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig())
+            val client = ClientSocket.allocate(TransportConfig.Default)
             client.open(server.port(), "127.0.0.1")
             withTimeout(5.seconds) { collecting.await() }
             serving.cancel()

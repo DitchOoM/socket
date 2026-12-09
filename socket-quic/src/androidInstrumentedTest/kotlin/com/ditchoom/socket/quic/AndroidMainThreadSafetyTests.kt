@@ -19,6 +19,8 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.listNetworkInterfaces
 import com.ditchoom.network.open
 import com.ditchoom.network.shared
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.HostResolver
@@ -27,7 +29,6 @@ import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
-import com.ditchoom.socket.connectTls
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
@@ -82,7 +83,7 @@ import kotlin.time.Duration.Companion.seconds
 class AndroidMainThreadSafetyTests {
     private val h3Options =
         QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
-    private val transport = TransportConfig(bufferFactory = BufferFactory.deterministic())
+    private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig
 
     /**
@@ -107,10 +108,12 @@ class AndroidMainThreadSafetyTests {
                     peer.writeString("echo:" + peer.readString())
                     peer.close()
                 }
-            ClientSocket.connect(server.port(), "localhost") { socket ->
-                socket.writeString("hello")
-                assertEquals("echo:hello", socket.readString())
-            }
+            ClientSocket
+                .connect("localhost", server.port()) {
+                    val socket = this
+                    socket.writeString("hello")
+                    assertEquals("echo:hello", socket.readString())
+                }.orReturn { error("no connection: $it") }
             echo.join()
             server.close()
         }
@@ -120,17 +123,21 @@ class AndroidMainThreadSafetyTests {
         val server = LoopbackTlsEchoServer()
         try {
             onMainThread {
-                ClientSocket.connectTls(server.port, "localhost", TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
-                    socket.writeString("hello")
-                    assertEquals("echo:hello", socket.readString())
-                }
+                ClientSocket
+                    .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                        val socket = this
+                        socket.writeString("hello")
+                        assertEquals("echo:hello", socket.readString())
+                    }.orReturn { error("no connection: $it") }
                 // The default config verifies, so it must reject the self-signed peer — after loading the
                 // platform trust store, which is the part that must not happen on the main thread.
                 assertFails {
-                    ClientSocket.connectTls(server.port, "localhost", TlsConfig.Default, TransportConfig.LOW_LATENCY) { socket ->
-                        socket.writeString("hello")
-                        socket.readString()
-                    }
+                    ClientSocket
+                        .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
+                            val socket = this
+                            socket.writeString("hello")
+                            socket.readString()
+                        }.orReturn { error("no connection: $it") }
                 }
             }
         } finally {
@@ -191,7 +198,7 @@ class AndroidMainThreadSafetyTests {
                 onRequest = { response.send(204) },
             ) {
                 val status =
-                    withHttp3Connection("localhost", port, h3Options, transport, 10.seconds) {
+                    withHttp3Connection("localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
                             response.readFullBody().freeIfNeeded()

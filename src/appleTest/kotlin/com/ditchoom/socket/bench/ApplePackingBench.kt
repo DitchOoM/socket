@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
@@ -82,7 +83,7 @@ class ApplePackingBench {
         noDelay: Boolean,
         seconds: Int,
     ): List<String> {
-        val config = if (noDelay) TransportConfig.LOW_LATENCY else TransportConfig()
+        val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val server = ServerSocket.allocate(config)
         val accepted = server.bind(0, "127.0.0.1")
@@ -107,7 +108,7 @@ class ApplePackingBench {
                 }
             }
         }
-        val client = ClientSocket.connect(server.port(), "127.0.0.1", config)
+        val client = ClientSocket.connect("127.0.0.1", server.port(), config).orReturn { error("no connection: $it") }
         running = true
         repeat(writers) {
             scope.launch {

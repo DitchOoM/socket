@@ -56,10 +56,10 @@ class CoreServerCertificateRefusalTests {
     /** Connects to a core server with [options] and answers the refusal the connect failed with. */
     private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicOptions): ServerCertificateRefusal {
         val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
-        val serving = launch { listener.handleConnections { it.awaitEnd() } }
+        val serving = launch { listener.serve { awaitEnd() } }
         try {
             val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
-            val connect = connectQuicOnCore(peer, options, TransportConfig(), WAIT) { }
+            val connect = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
             return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal
         } finally {

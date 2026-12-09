@@ -1,5 +1,6 @@
 package com.ditchoom.socket.testsuite.harness
 
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
@@ -26,11 +27,10 @@ class ToxiproxyClient(
      */
     suspend fun isAvailable(): Boolean =
         try {
-            ClientSocket.connect(
-                port = apiPort,
-                hostname = host,
-                config = TransportConfig(connectTimeout = 500.milliseconds),
-            ) { /* immediate close — we just needed to know the API is alive */ }
+            ClientSocket
+                .connect(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+                    // immediate close — we just needed to know the API is alive
+                }.orReturn { error("no connection: $it") }
             true
         } catch (_: Throwable) {
             false

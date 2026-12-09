@@ -83,7 +83,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = SeatClientToServerSocket(TransportConfig())
+                val socket = SeatClientToServerSocket(TransportConfig.Default)
                 runBlocking { socket.connectTo(peer.port) }
                 val read = scope.async { socket.read(30.seconds) }
                 Thread.sleep(200) // the read is parked on OP_READ before the write starts
@@ -118,7 +118,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = SeatClientToServerSocket(TransportConfig())
+                val socket = SeatClientToServerSocket(TransportConfig.Default)
                 runBlocking { socket.connectTo(peer.port) }
                 val total = messages.toLong() * size
                 val received =
@@ -160,7 +160,7 @@ class NioFullDuplexTests {
             }.use { peer ->
                 val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                 try {
-                    val socket = SeatClientToServerSocket(TransportConfig())
+                    val socket = SeatClientToServerSocket(TransportConfig.Default)
                     runBlocking { socket.connectTo(peer.port) }
                     val read = scope.async { socket.read(30.seconds) }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)

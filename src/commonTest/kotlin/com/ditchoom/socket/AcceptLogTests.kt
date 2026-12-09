@@ -29,13 +29,13 @@ class AcceptLogTests {
             try {
                 val served = scope.async { serverFlow.serveEach(accepts) { it.readBuffer(5.seconds) } }
 
-                val stranger = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val stranger = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 stranger.open(server.port(), hostname = "127.0.0.1")
                 stranger.close()
 
                 // The test's own client is connected elsewhere, so the stranger is the only peer this
                 // server can accept: which one it sees first is then not a race.
-                val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
                 client.open(elsewhere.port(), hostname = "127.0.0.1")
                 accepts.client(client)
 

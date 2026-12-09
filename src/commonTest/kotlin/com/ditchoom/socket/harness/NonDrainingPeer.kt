@@ -92,7 +92,7 @@ class NonDrainingPeer private constructor(
         }
 
         /** Server-side config: a small receive buffer so the peer's window closes quickly. */
-        fun peerConfig(): TransportConfig = TransportConfig(io = IoTuning(receiveBuffer = SMALL_SOCKET_BUFFER))
+        fun peerConfig(): TransportConfig = TransportConfig.Default.withIo(IoTuning(receiveBuffer = SMALL_SOCKET_BUFFER))
     }
 }
 

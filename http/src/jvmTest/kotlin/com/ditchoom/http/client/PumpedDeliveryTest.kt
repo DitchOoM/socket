@@ -59,7 +59,7 @@ class PumpedDeliveryTest {
 
     private fun http(pumps: Pumps): Http =
         Http(
-            ClientSocket.transport(origin.localPort, "127.0.0.1", TransportConfig(io = IoTuning(tcpNoDelay = true))),
+            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.withIo(IoTuning(tcpNoDelay = true))),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.SocketClosedException
@@ -61,18 +62,16 @@ class WriteTimeoutContractTests {
     private fun clientIo() = IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER)
 
     private fun boundedConfig() =
-        TransportConfig(
-            writePolicy = WritePolicy.Bounded(deadline),
-            connectTimeout = 5.seconds,
-            io = clientIo(),
-        )
+        TransportConfig.Default
+            .withWritePolicy(WritePolicy.Bounded(deadline))
+            .withConnectTimeout(5.seconds)
+            .withIo(clientIo())
 
     private fun suspendConfig() =
-        TransportConfig(
-            writePolicy = WritePolicy.UntilClosed,
-            connectTimeout = 5.seconds,
-            io = clientIo(),
-        )
+        TransportConfig.Default
+            .withWritePolicy(WritePolicy.UntilClosed)
+            .withConnectTimeout(5.seconds)
+            .withIo(clientIo())
 
     /**
      * Contract §1 (default back-pressures by suspending): an [WritePolicy.UntilClosed] (infinite
@@ -85,7 +84,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect(peer.port, config = suspendConfig())
+            val client = ClientSocket.connect("localhost", peer.port, suspendConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline = kotlin.time.Duration.INFINITE, watchdog = suspendObservation)
@@ -109,7 +108,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline, watchdog)
@@ -138,7 +137,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline, watchdog)
@@ -168,7 +167,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect(peer.port, config = boundedConfig())
+            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val first = client.writeOutcome(deadline, watchdog)
@@ -220,8 +219,11 @@ class WriteTimeoutContractTests {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
             val config =
-                TransportConfig(writePolicy = WritePolicy.Bounded(watchdog), connectTimeout = 5.seconds, io = clientIo())
-            val client = ClientSocket.connect(peer.port, config = config)
+                TransportConfig.Default
+                    .withWritePolicy(WritePolicy.Bounded(watchdog))
+                    .withConnectTimeout(5.seconds)
+                    .withIo(clientIo())
+            val client = ClientSocket.connect("localhost", peer.port, config).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val chunk = BufferFactory.Default.allocate(256 * 1024)

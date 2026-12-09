@@ -3,53 +3,37 @@ sidebar_position: 4
 title: Socket Options
 ---
 
-# Socket Options
+# Transport Configuration
 
-The `SocketOptions` data class allows you to configure TCP socket behavior and TLS.
-
-## Presets
+A `TransportConfig` carries everything a connect needs besides the host and port: TLS, timeouts, buffer allocation,
+read and write deadlines, name resolution, and the TCP knobs. Start from `TransportConfig.Default`; each `with…`
+answers a new value.
 
 ```kotlin
-// TLS with low latency and default certificate validation
-SocketOptions.tlsDefault()
-
-// Low-latency plaintext (tcpNoDelay = true)
-SocketOptions.LOW_LATENCY
+// TLS with certificate validation, a 5 s connect bound, Nagle off
+val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
+ClientSocket.connect("example.com", 443, config) { … }
 
 // TLS with all validation disabled (development only)
-SocketOptions.tlsInsecure()
+TransportConfig.Default.withTls(TlsConfig.Insecure)
 ```
 
-## Available Options
+## TCP knobs
+
+The socket-level options live in `IoTuning`, set with `withIo`:
 
 ```kotlin
-data class SocketOptions(
-    val tcpNoDelay: Boolean? = null,     // disable Nagle's algorithm
-    val reuseAddress: Boolean? = null,   // allow address reuse
-    val keepAlive: Boolean? = null,      // enable TCP keep-alive
-    val receiveBuffer: Int? = null,      // receive buffer size in bytes
-    val sendBuffer: Int? = null,         // send buffer size in bytes
-    val tls: TlsConfig? = null,         // TLS configuration (null = plaintext)
-)
-```
+val config =
+    TransportConfig.Default.withIo(
+        IoTuning(
+            tcpNoDelay = true,       // low-latency, disable batching
+            keepAlive = true,        // detect dead connections
+            receiveBuffer = 65536,   // 64KB receive buffer
+            sendBuffer = 65536,      // 64KB send buffer
+        ),
+    )
 
-## Usage
-
-Pass `SocketOptions` when connecting:
-
-```kotlin
-val options = SocketOptions(
-    tcpNoDelay = true,       // low-latency, disable batching
-    keepAlive = true,        // detect dead connections
-    receiveBuffer = 65536,   // 64KB receive buffer
-    sendBuffer = 65536,      // 64KB send buffer
-)
-
-val socket = ClientSocket.connect(
-    port = 80,
-    hostname = "example.com",
-    socketOptions = options,
-)
+val socket = ClientSocket.connect("example.com", 80, config).orReturn { return it }
 ```
 
 ## Option Details

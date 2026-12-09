@@ -61,13 +61,14 @@ val capture = QuicTraceCapture(
     networkMonitor = NetworkMonitor.open(),
 )
 
-connectQuic(
-    host = "example.com",
-    port = 443,
-    options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), trace = Tracing.Captured(capture)),
-    timeout = 15.seconds,
-) { connection ->
-    connection.openStream { stream ->
+QuicConnection.connect(
+    "example.com",
+    443,
+    Alpn("myproto"),
+    QuicOptions.Default.withTrace(Tracing.Captured(capture)),
+    TransportConfig.Default.withConnectTimeout(15.seconds),
+) {
+    openStream { stream ->
         // … normal QUIC usage; every datagram, state change, error, and stats snapshot is recorded …
     }
 }
@@ -101,8 +102,8 @@ val capture = QuicTraceCapture(
     },
 )
 
-serveQuic(tlsConfig, quicOptions.copy(trace = Tracing.Captured(capture)), port = 4433) { listener ->
-    listener.handleConnections { connection -> /* … */ }
+QuicListener.bind(4433, Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
+    serve { /* this: QuicConnection */ }
 }
 ```
 

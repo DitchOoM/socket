@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.data.readBuffer
+import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -140,11 +141,13 @@ open class JvmTlsWriteTests {
          * server has not read yet.
          */
         suspend fun connectClient(writes: suspend (ClientSocket) -> Unit) =
-            ClientSocket.connectTls(port, LOOPBACK, TlsConfig.Insecure, TransportConfig.LOW_LATENCY) { socket ->
-                writes(socket)
-                val ack = socket.readBuffer(10.seconds)
-                assertEquals(ACK.toByte(), ack.readByte())
-            }
+            ClientSocket
+                .connect(LOOPBACK, port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    val socket = this
+                    writes(socket)
+                    val ack = socket.readBuffer(10.seconds)
+                    assertEquals(ACK.toByte(), ack.readByte())
+                }.orReturn { error("no connection: $it") }
 
         override fun close() {
             serverSocket.close()

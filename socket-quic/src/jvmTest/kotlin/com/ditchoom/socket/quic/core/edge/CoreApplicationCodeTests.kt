@@ -93,7 +93,8 @@ class CoreApplicationCodeTests {
                     serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
                         val serving =
                             launch {
-                                listener.handleConnections { connection ->
+                                listener.serve {
+                                    val connection = this
                                     probe.note("server connection handler")
                                     connection.handleStreams { incoming ->
                                         probe.note("server stream handler")
@@ -107,7 +108,7 @@ class CoreApplicationCodeTests {
                                 listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
                                 "localhost",
                             )
-                        val connected = connectQuicOnCore(peer, options, TransportConfig(), WAIT)
+                        val connected = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)
                         probe.note("after the connect")
                         val client = assertIs<QuicConnect.Connected<QuicConnection>>(connected).value
                         val echoed = CompletableDeferred<Int>()

@@ -5,7 +5,8 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
@@ -22,12 +23,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The server and client options and certificates the QUIC-family scenarios share. */
 internal object QuicFixtures {
+    val alpn = Alpn("main-like")
+
     val options =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("main-like")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     fun tlsConfig() = QuicTlsConfig(certChainPath = resourcePath("certs/cert.crt"), privKeyPath = resourcePath("certs/cert.key"))
 
@@ -57,7 +56,8 @@ internal object QuicFixtures {
 
     /** Serves every connection: echo each stream's first chunk back prefixed with `echo:`, then FIN. */
     suspend fun QuicListener.serveEcho() =
-        handleConnections { connection ->
+        serve {
+            val connection = this
             connection.handleStreams { incoming ->
                 val stream = assertIs<QuicStream>(incoming)
                 val first =

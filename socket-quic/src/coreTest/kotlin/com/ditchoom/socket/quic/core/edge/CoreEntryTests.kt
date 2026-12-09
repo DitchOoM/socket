@@ -73,7 +73,7 @@ class CoreEntryTests {
     fun aConnectToTheListenerIsEchoedByItsHandler() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val serving = launch { listener.handleConnections { it.handleStreams(::echo) } }
+                val serving = launch { listener.serve { handleStreams(::echo) } }
                 val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port, clientOptions))
                 assertEquals(QuicCandidateRace.Unopposed(local(listener.port)), connected.race)
                 val client = connected.value
@@ -98,7 +98,12 @@ class CoreEntryTests {
                 val live = local(listener.port)
                 val started = TimeSource.Monotonic.markNow()
                 val connected =
-                    connectQuicOnCore(QuicPeer.Candidates(listOf(dead, live), "localhost"), clientOptions, TransportConfig(), 30.seconds)
+                    connectQuicOnCore(
+                        QuicPeer.Candidates(listOf(dead, live), "localhost"),
+                        clientOptions,
+                        TransportConfig.Default,
+                        30.seconds,
+                    )
                 val elapsed = started.elapsedNow()
                 val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
                 assertEquals(live, race.winner, "the documentation address routes nowhere; lost: ${race.lost}")
@@ -134,7 +139,8 @@ class CoreEntryTests {
             // Refused on every runtime: a standby link is held only by a connection that moves on its own.
             val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady, migration = MigrationPolicy.Forbidden)
             var ran = 0
-            val connect = connectQuicOnCore(QuicPeer.Candidates(listOf(local(1)), "localhost"), held, TransportConfig(), WAIT) { ran++ }
+            val connect =
+                connectQuicOnCore(QuicPeer.Candidates(listOf(local(1)), "localhost"), held, TransportConfig.Default, WAIT) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
             val serve = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), held) { ran++ }
@@ -150,7 +156,8 @@ class CoreEntryTests {
                 val opens = CompletableDeferred<List<StreamOpen.NotOpened>>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             val both = server.openStream().fold({ null }, { it })
                             val send = server.openSendStream().fold({ null }, { it })
                             opens.complete(listOfNotNull(both, send))
@@ -169,7 +176,8 @@ class CoreEntryTests {
                 val opened = CompletableDeferred<StreamWrite>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             opened.complete(
                                 server
                                     .openSendStream {
@@ -201,7 +209,8 @@ class CoreEntryTests {
                 val why = CompletableDeferred<ScopedRead.NoData>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             server.handleStreams { incoming ->
                                 release.await()
                                 why.complete(receiveOf(incoming).seam.readEach { })
@@ -228,7 +237,8 @@ class CoreEntryTests {
                 val ends = CompletableDeferred<List<ScopedRead.NoData>>()
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             val seen = ArrayList<ScopedRead.NoData>()
                             server.handleStreams { incoming ->
                                 val end = receiveOf(incoming).seam.readEach { }
@@ -241,7 +251,7 @@ class CoreEntryTests {
                     connectQuicOnCore(
                         QuicPeer.Candidates(listOf(local(listener.port)), "localhost"),
                         clientOptions.copy(abortCodes = codes),
-                        TransportConfig(),
+                        TransportConfig.Default,
                         WAIT,
                     ) { client ->
                         val (open, _) = client.openStream().orFail()
@@ -266,7 +276,8 @@ class CoreEntryTests {
                 val ends = Channel<String>(Channel.UNLIMITED)
                 val serving =
                     launch {
-                        listener.handleConnections { server ->
+                        listener.serve {
+                            val server = this
                             server.handleStreams { incoming ->
                                 // The reader starts only once the client's close ended the connection.
                                 server.awaitEnd()
@@ -281,7 +292,7 @@ class CoreEntryTests {
                         connectQuicOnCore(
                             QuicPeer.Candidates(listOf(local(listener.port)), "localhost"),
                             clientOptions,
-                            TransportConfig(),
+                            TransportConfig.Default,
                             WAIT,
                         ) { client ->
                             val (open, _) = client.openStream().orFail()
@@ -390,12 +401,16 @@ class CoreEntryTests {
         recordedBlocking {
             val served =
                 serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions) { listener ->
-                    val serving = launch { listener.handleConnections { it.handleStreams(::echo) } }
+                    val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(ResolvedAddress(LOOPBACK, IpFamily.V4), ResolvedAddress("::1", IpFamily.V6))) {
                         val endpoint = QuicEndpoint(address, listener.port)
                         val client =
-                            connectQuicOnCore(QuicPeer.Candidates(listOf(endpoint), "localhost"), clientOptions, TransportConfig(), WAIT)
-                                .getOrElse { throw AssertionError("$address did not reach the dual-stack listener: $it") }
+                            connectQuicOnCore(
+                                QuicPeer.Candidates(listOf(endpoint), "localhost"),
+                                clientOptions,
+                                TransportConfig.Default,
+                                WAIT,
+                            ).getOrElse { throw AssertionError("$address did not reach the dual-stack listener: $it") }
                         val reply =
                             client
                                 .openStream { (send, receive) ->
@@ -431,7 +446,7 @@ class CoreEntryTests {
         port: Int,
         options: QuicOptions,
     ): QuicConnect<QuicConnection> =
-        connectQuicOnCore(QuicPeer.Candidates(listOf(local(port)), "localhost"), options, TransportConfig(), WAIT)
+        connectQuicOnCore(QuicPeer.Candidates(listOf(local(port)), "localhost"), options, TransportConfig.Default, WAIT)
 
     private fun local(port: Int) = QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)
 

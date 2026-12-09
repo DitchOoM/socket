@@ -10,20 +10,23 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.readEach
-import com.ditchoom.socket.quic.serveQuic
 import com.ditchoom.socket.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.session.QuicResumption
 import com.ditchoom.socket.quic.session.QuicSessionCache
@@ -146,12 +149,13 @@ class JvmHttp3EarlyDataTest {
                 }
             val channel = HandshakeDropChannel(socket)
             val handled = Channel<Handled>(Channel.UNLIMITED)
-            val serverOptions = clientOptions.copy(enableEarlyData = true).forHttp3Server()
-            val listener = serveQuic(channel, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+            val serverOptions = clientOptions.withEnableEarlyData(true).forHttp3Server()
+            val listener = QuicListener.bind(channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
             try {
                 val serving =
                     launch {
-                        listener.handleConnections { connection ->
+                        listener.serve {
+                            val connection = this
                             connection.serveHttp3(replaySafety = replaySafety) {
                                 handled.send(Handled(request.method, request.path, beforeConfirmation = channel.dropping))
                                 response.send(200)
@@ -175,25 +179,25 @@ class JvmHttp3EarlyDataTest {
     }
 
     private val clientOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol.H3),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-            migration = MigrationPolicy.Manual,
-        )
+        QuicOptions.Default
+            .withVerifyPeer(false)
+            .withIdleTimeout(IdleTimeout.After(10.seconds))
+            .withMigration(MigrationPolicy.Manual)
 
     /** A first request on a full handshake; returns the session ticket the server issued on it. */
     private suspend fun firstConnection(port: Int): QuicSessionTicket {
         val kept = KeptTicket()
-        val options = clientOptions.forHttp3Client().copy(sessionStore = QuicSessionStore.Supplied(kept))
+        val options = clientOptions.forHttp3Client().withSessionStore(QuicSessionStore.Supplied(kept))
         val status =
-            connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
-                connection
-                    .openStream { (send, receive) ->
-                        send.seam.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
-                        readStatus(receive)
-                    }.getOrElse { fail("no stream: $it") }
-            }.getOrElse { fail("not connected: $it") }
+            QuicConnection
+                .connect("127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
+                    val connection = this
+                    connection
+                        .openStream { (send, receive) ->
+                            send.seam.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
+                            readStatus(receive)
+                        }.getOrElse { fail("no stream: $it") }
+                }.getOrElse { fail("not connected: $it") }
         assertEquals(200, status)
         return withTimeout(STEP) { kept.ticket.await() }
     }
@@ -210,31 +214,31 @@ class JvmHttp3EarlyDataTest {
     ): R {
         val early = CompletableDeferred<List<QuicReceiveStream>>()
         val options =
-            clientOptions.forHttp3Client().copy(
-                sessionStore = QuicSessionStore.NotKept,
-                resumption =
-                    QuicResumption.ResumeWithEarlyData(ticket) {
-                        early.complete(
-                            requests.map { request ->
-                                val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
-                                assertEquals<StreamWrite>(
-                                    StreamWrite.Written,
-                                    send.seam.write(requestBytes(request), SendEnd.Finish),
-                                    "$request",
-                                )
-                                receive
-                            },
-                        )
-                    },
+            clientOptions.forHttp3Client().withSessionStore(QuicSessionStore.NotKept).withResumption(
+                QuicResumption.ResumeWithEarlyData(ticket) {
+                    early.complete(
+                        requests.map { request ->
+                            val (send, receive) = openStream().getOrElse { throw AssertionError("no stream for $request: $it") }
+                            assertEquals<StreamWrite>(
+                                StreamWrite.Written,
+                                send.seam.write(requestBytes(request), SendEnd.Finish),
+                                "$request",
+                            )
+                            receive
+                        },
+                    )
+                },
             )
-        return connectQuic("127.0.0.1", port, options, timeout = STEP) { connection ->
-            assertEquals(
-                QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
-                connection.handshake.resumption,
-                "0-RTT must be accepted",
-            )
-            onStreams(withTimeout(STEP) { early.await() })
-        }.getOrElse { fail("not connected: $it") }
+        return QuicConnection
+            .connect("127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
+                val connection = this
+                assertEquals(
+                    QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                    connection.handshake.resumption,
+                    "0-RTT must be accepted",
+                )
+                onStreams(withTimeout(STEP) { early.await() })
+            }.getOrElse { fail("not connected: $it") }
     }
 
     /** The one ticket a server issues, kept as the app's own cache keeps it. */

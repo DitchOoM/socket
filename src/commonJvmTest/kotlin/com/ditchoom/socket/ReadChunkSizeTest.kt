@@ -49,7 +49,7 @@ class ReadChunkSizeTest {
             }
         }
         runBlocking {
-            val sockets = List(CONNECTIONS) { SeatClientToServerSocket(TransportConfig()) }
+            val sockets = List(CONNECTIONS) { SeatClientToServerSocket(TransportConfig.Default) }
             try {
                 sockets.forEach { it.open(server.localPort, "127.0.0.1") }
                 val before = sharedSeatReads.allocated
@@ -70,10 +70,10 @@ class ReadChunkSizeTest {
 
     private fun assertReadsHoldTheChunk(
         newSocket: (TransportConfig) -> ClientToServerSocket,
-        chunk: Int = TransportConfig().io.readBufferSize,
+        chunk: Int = TransportConfig.Default.io.readBufferSize,
     ) {
         val recorder = SizeRecorder()
-        val config = TransportConfig(bufferFactory = recorder, io = IoTuning(receiveBuffer = 4 shl 20, readBufferSize = chunk))
+        val config = TransportConfig.Default.withBufferFactory(recorder).withIo(IoTuning(receiveBuffer = 4 shl 20, readBufferSize = chunk))
         val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         thread(isDaemon = true, name = "read-chunk-peer") {
             server.accept().use { peer ->

@@ -26,7 +26,7 @@ class LinuxCancelledReadKeepsBytesTests {
             val accepted = server.bind()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val peer = serverSide.await()
@@ -47,7 +47,7 @@ class LinuxCancelledReadKeepsBytesTests {
             val accepted = server.bind()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig(connectTimeout = 5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val peer = serverSide.await()

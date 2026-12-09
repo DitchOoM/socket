@@ -15,6 +15,8 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.socket.sansio.LinkReads
 import com.ditchoom.socket.sansio.LinkWrites
@@ -25,18 +27,17 @@ import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
 /**
- * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [hostname]:[port] with
- * [config] (TLS when the deprecated `config.tls` is set) and pumps the session over the connection until it ends. TCP and TLS on
- * every platform (JVM and Android NIO, Apple Network.framework, Node `net`, Linux io_uring).
+ * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
+ * when [TransportConfig.withTls] set it) and pumps the session over the connection until it ends. TCP and TLS on every
+ * platform (JVM and Android NIO, Apple Network.framework, Node `net`, Linux io_uring).
  *
  * ```
  * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
- * val closed = session.runOn(ClientSocket.transport(7000, "example.com", TransportConfig()))
+ * val closed = session.runOn(ClientSocket.transport("example.com", 7000, TransportConfig.Default))
  * ```
  *
- * While the session waits to dial again, the transport sleeps its plan's backoff and knows nothing of the network. To
- * redial at once when the network returns or changes, add `socket-network` and call its `withNetworkMonitor()` on this
- * transport.
+ * While the session waits to dial again, the transport waits on [TransportConfig.redialHints]: the plan's backoff alone by
+ * default; `socket-network`'s `TransportConfig.withNetworkMonitor()` dials at once when the network returns or changes.
  *
  * Reads never time out (`config.readPolicy` is not used: a session's machine owns its deadlines). A dial that fails
  * answers [Unreachable] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
@@ -44,14 +45,14 @@ import kotlin.time.Duration
  */
 @ExperimentalSansIoApi
 fun ClientSocket.Companion.transport(
+    host: String,
     port: Int,
-    hostname: String,
     config: TransportConfig,
-): Transport = SocketTransport(port, hostname, config)
+): Transport = SocketTransport(host, port, config)
 
 private class SocketTransport(
-    private val port: Int,
     private val hostname: String,
+    private val port: Int,
     private val config: TransportConfig,
 ) : Transport {
     override val clock: Clock get() = MonotonicClock
@@ -69,6 +70,11 @@ private class SocketTransport(
         }
         return pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
+
+    override suspend fun idle(
+        until: Nanos,
+        redial: Redial,
+    ) = config.redialHints.idle(clock, until, redial)
 
     override fun toString(): String = "SocketTransport($hostname:$port)"
 }

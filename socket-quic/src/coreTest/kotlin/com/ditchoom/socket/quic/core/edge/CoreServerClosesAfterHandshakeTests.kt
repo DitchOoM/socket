@@ -96,7 +96,7 @@ class CoreServerClosesAfterHandshakeTests {
             served.withPemFiles { tls ->
                 serveQuicOnCore(0, LOOPBACK, tls, options) { listener ->
                     coroutineScope {
-                        val serving = launch { listener.handleConnections { } }
+                        val serving = launch { listener.serve { } }
                         try {
                             body(listener)
                         } finally {
@@ -115,7 +115,7 @@ class CoreServerClosesAfterHandshakeTests {
         connectQuicOnCore(
             QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost"),
             options,
-            TransportConfig(),
+            TransportConfig.Default,
             WAIT,
         )
 

@@ -75,7 +75,8 @@ class CoreEarlyFlightTests {
             val origins = Channel<QuicStreamOrigin>(Channel.UNLIMITED)
             val serving =
                 launch {
-                    listener.handleConnections { connection ->
+                    listener.serve {
+                        val connection = this
                         connection.handleStreams { incoming ->
                             when (incoming) {
                                 is QuicStream -> {
@@ -91,7 +92,7 @@ class CoreEarlyFlightTests {
             try {
                 val peer = QuicPeer.Candidates(listOf(QuicEndpoint(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
                 val cache = FirstTicket()
-                connectQuicOnCore(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache)), TransportConfig(), WAIT) {
+                connectQuicOnCore(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache)), TransportConfig.Default, WAIT) {
                     withTimeout(WAIT) { cache.issued.await() }
                 }.getOrElse { throw AssertionError("first connect: $it") }
 
@@ -108,7 +109,7 @@ class CoreEarlyFlightTests {
                         }
                     }
                 val resumed =
-                    connectQuicOnCore(peer, options.copy(resumption = early), TransportConfig(), WAIT) { connection ->
+                    connectQuicOnCore(peer, options.copy(resumption = early), TransportConfig.Default, WAIT) { connection ->
                         val seen = ArrayList<QuicStreamOrigin>(STREAMS)
                         withTimeoutOrNull(WAIT) { repeat(STREAMS) { seen += origins.receive() } }
                         assertTrue(hold.holding, "the server's handshake was held while the streams arrived")

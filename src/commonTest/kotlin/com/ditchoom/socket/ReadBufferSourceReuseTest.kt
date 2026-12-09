@@ -39,7 +39,7 @@ class ReadBufferSourceReuseTest {
         val sizes = listOf(65_536, 131_072, 212_992, 1_048_576, 1_100_000, 2_500_000, 3_000_000, 6_291_456)
         for (size in sizes) {
             val factory = CountingFactory()
-            val source = ReadBufferSource(TransportConfig(bufferFactory = factory))
+            val source = ReadBufferSource(TransportConfig.Default.withBufferFactory(factory))
             repeat(50) { source.acquire(size).freeNativeMemory() }
             assertEquals(1, factory.allocations.load(), "request of $size bytes must reuse its released buffer")
         }
@@ -47,7 +47,7 @@ class ReadBufferSourceReuseTest {
 
     @Test
     fun acquiredBufferIsAtLeastTheRequestedSize() {
-        val source = ReadBufferSource(TransportConfig(bufferFactory = CountingFactory()))
+        val source = ReadBufferSource(TransportConfig.Default.withBufferFactory(CountingFactory()))
         for (size in listOf(1, 1000, 131_072, 2_500_000, 6_291_456)) {
             val buffer = source.acquire(size)
             assertTrue(buffer.capacity >= size, "capacity ${buffer.capacity} < requested $size")

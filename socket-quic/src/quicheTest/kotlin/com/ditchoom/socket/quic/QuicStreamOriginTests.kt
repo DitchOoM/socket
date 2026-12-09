@@ -22,7 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 class QuicStreamOriginTests {
     /** A stream over an in-memory pair whose peer has already written "hi", gated by [confirmation]. */
     private suspend fun stream(origin: (CompletableDeferred<Unit>) -> QuicStreamOrigin): Pair<QuicByteStream, CompletableDeferred<Unit>> {
-        val (local, peer) = MemoryByteStreams.createPair(TransportConfig(bufferFactory = BufferFactory.Default))
+        val (local, peer) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(BufferFactory.Default))
         peer.write(hi())
         val confirmation = CompletableDeferred<Unit>()
         return QuicByteStream(QuicStreamId(0), local, origin(confirmation)) to confirmation

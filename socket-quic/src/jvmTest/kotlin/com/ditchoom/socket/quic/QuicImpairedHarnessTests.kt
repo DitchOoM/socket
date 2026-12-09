@@ -100,7 +100,7 @@ class QuicImpairedHarnessTests {
         endpointPort: Int,
         payload: String,
     ): String =
-        connectQuicOnCore(QuicPeer.Named(endpointHost, endpointPort), quicOptions, TransportConfig(), 60.seconds) {
+        connectQuicOnCore(QuicPeer.Named(endpointHost, endpointPort), quicOptions, TransportConfig.Default, 60.seconds) {
             echoOnce(it, payload)
         }.getOrElse { throw AssertionError("not connected through the relay: $it") }
 

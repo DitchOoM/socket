@@ -1,6 +1,5 @@
 package com.ditchoom.socket.testsuite.quic
 
-import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicConnection
@@ -33,11 +32,7 @@ abstract class QuicServerLifecycleTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     protected val testQuicOptions =
-        QuicOptions(
-            applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
-            idleTimeout = IdleTimeout.After(10.seconds),
-        )
+        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     @Test
     fun serverCloseReturnsWithinTwoSeconds() =
@@ -52,16 +47,16 @@ abstract class QuicServerLifecycleTestSuite {
     fun closeWhileConnectionsBlockingDoesNotDeadlock() =
         runQuicTest {
             wrapTestBody {
-                // handleConnections waits for a connection that never comes. Closing the listener must end it, whether or
+                // serve waits for a connection that never comes. Closing the listener must end it, whether or
                 // not its coroutine has been scheduled yet.
                 var handlerJob: Job? = null
                 withTimeout(2.seconds) {
                     withListener(testTlsConfig(), testQuicOptions) { listener ->
-                        handlerJob = launch { listener.handleConnections { } }
+                        handlerJob = launch { listener.serve { } }
                     }
                 }
                 val result = withTimeoutOrNull(2.seconds) { assertNotNull(handlerJob).join() }
-                assertNotNull(result, "handleConnections did not return after its listener closed")
+                assertNotNull(result, "serve did not return after its listener closed")
             }
         }
 
@@ -86,18 +81,18 @@ abstract class QuicServerLifecycleTestSuite {
         runQuicTest {
             wrapTestBody {
                 val opts =
-                    QuicOptions(
-                        applicationProtocols = listOf(ApplicationProtocol("test")),
-                        verifyPeer = false,
-                        idleTimeout = IdleTimeout.After(3.seconds),
-                        incomingStreams = IncomingStreams.Accept(),
-                    )
+                    QuicOptions.Default
+                        .withVerifyPeer(
+                            false,
+                        ).withIdleTimeout(IdleTimeout.After(3.seconds))
+                        .withIncomingStreams(IncomingStreams.Accept())
                 withListener(testTlsConfig(), opts) { listener ->
                     val accepted = CompletableDeferred<Unit>()
                     val serving =
                         launch {
                             // Take the client's stream, then stay, so the connection ends by the idle timer, not a return.
-                            listener.handleConnections { connection ->
+                            listener.serve {
+                                val connection = this
                                 connection.handleStreams {
                                     accepted.complete(Unit)
                                     awaitCancellation()

@@ -121,9 +121,15 @@ class ScopedSocketTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 // It echoes, so the client reads its own messages back.
-                ClientSocket.connectTls(server.port, LOOPBACK, TlsConfig.Insecure, TransportConfig(connectTimeout = 10.seconds)) {
-                    sendFromMany(it, it)
-                }
+                ClientSocket
+                    .connect(
+                        LOOPBACK,
+                        server.port,
+                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    ) {
+                        val it = this
+                        sendFromMany(it, it)
+                    }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }

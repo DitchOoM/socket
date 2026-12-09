@@ -10,6 +10,7 @@ public final class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/s
 	public fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
+	public fun getTls ()Lcom/ditchoom/socket/Tls;
 	public fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
 	public fun isOpen ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

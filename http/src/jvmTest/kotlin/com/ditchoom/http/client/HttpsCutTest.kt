@@ -82,7 +82,7 @@ class HttpsCutTest {
 
     private fun http(): Http =
         Http(
-            ClientSocket.transport(origin.localPort, "127.0.0.1", TransportConfig(tls = TlsConfig.Insecure)),
+            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.withTls(TlsConfig.Insecure)),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
         )

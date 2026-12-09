@@ -217,4 +217,4 @@ internal abstract class SeatClientSocket(
 }
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
-internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig()) }
+internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }

@@ -48,7 +48,7 @@ class Http3SendableFieldTests {
             val peer = ScriptedPeer(listOf(H3Wire.headers(":status" to "200")))
             coroutineScope {
                 val scope = FakeQuicConnection(uniSinks(*clientUniIds), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
-                val connection = bootstrapClient(this, scope, TransportConfig())
+                val connection = bootstrapClient(this, scope, TransportConfig.Default)
                 for ((field, expected) in bad) {
                     val e =
                         assertFailsWith<Http3StreamException>(
@@ -72,7 +72,7 @@ class Http3SendableFieldTests {
             val done = CompletableDeferred<Unit>()
             val peer = ScriptedPeer(listOf(H3Wire.headers(requestHead)))
             coroutineScope {
-                val config = TransportConfig()
+                val config = TransportConfig.Default
                 val connection =
                     FakeQuicConnection(
                         uniSinks(*serverUniIds),

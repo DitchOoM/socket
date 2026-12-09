@@ -8,6 +8,11 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
@@ -20,14 +25,13 @@ import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamWrite
-import com.ditchoom.socket.quic.connectQuic
-import com.ditchoom.socket.quic.fold
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.readEach
 import com.ditchoom.socket.quic.receive
 import com.ditchoom.socket.quic.send
-import com.ditchoom.socket.quic.serveQuic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -35,10 +39,13 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-// The suites' few steps on the 5.0 entry points (connectQuic / serveQuic), kept in one place so every suite reads as the
+// The suites' few steps on the 5.0 entry points (QuicConnection.connect / QuicListener.bind), kept in one place so every suite reads as the
 // behaviour it tests. Internal: :socket-testsuite is published, and a test helper must not become its API.
 
-/** The dual-stack wildcard [serveQuic] binds by default: IPv4 clients reach it at their mapped addresses. */
+/** The one protocol the suites' endpoints offer unless a test names its own. */
+internal val TEST_ALPN: Alpn = Alpn("test")
+
+/** The dual-stack wildcard [QuicListener.Companion.bind] binds by default: IPv4 clients reach it at their mapped addresses. */
 internal const val ANY_HOST = "::"
 
 /** The bound a suite's single read waits: far above a loopback round trip, far below a test's own deadline. */
@@ -53,10 +60,12 @@ internal suspend fun <R> withListener(
     options: QuicOptions,
     port: Int = 0,
     host: String = ANY_HOST,
+    alpn: Alpn = TEST_ALPN,
     block: suspend CoroutineScope.(QuicListener) -> R,
 ): R =
     coroutineScope {
-        val listener = serveQuic(tls, options, port, host).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
+        val listener =
+            QuicListener.bind(port, alpn, tls, options, host).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
         try {
             block(listener)
         } finally {
@@ -65,7 +74,7 @@ internal suspend fun <R> withListener(
     }
 
 /**
- * [connectQuic]'s block form: connects, runs [block] on the connection and answers its value; a connect that answered
+ * [QuicConnection.Companion.connect]'s block form: connects, runs [block] on the connection and answers its value; a connect that answered
  * why there is no connection fails the test with that answer.
  */
 internal suspend fun <R> withConnection(
@@ -73,11 +82,18 @@ internal suspend fun <R> withConnection(
     port: Int,
     options: QuicOptions,
     timeout: Duration,
+    alpn: Alpn = TEST_ALPN,
     block: suspend (QuicConnection) -> R,
 ): R =
-    connectQuic(host, port, options, timeout = timeout, block = block).getOrElse {
+    QuicConnection.connect(host, port, alpn, options, within(timeout)) { block(this) }.getOrElse {
         throw AssertionError("not connected to $host:$port: $it")
     }
+
+/** Why [this] has no value, or null when it has one. */
+internal fun <T> Outcome<T>.failure(): Failure? = fold({ null }, { it })
+
+/** The default transport with [timeout] as the bound of a whole connect. */
+internal fun within(timeout: Duration): TransportConfig = TransportConfig.Default.withConnectTimeout(timeout)
 
 /** The stream an open made, or the test fails with why none was opened. */
 internal fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream opened: $it") }

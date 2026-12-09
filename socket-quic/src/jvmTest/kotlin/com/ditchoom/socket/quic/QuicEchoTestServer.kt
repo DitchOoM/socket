@@ -64,7 +64,7 @@ fun main(args: Array<String>) {
                 // never share a hardcoded constant.
                 println("READY port=${listener.port}")
                 System.out.flush()
-                listener.handleConnections(::echoConnection)
+                listener.serve { echoConnection(this) }
             }
         }
     when (served) {

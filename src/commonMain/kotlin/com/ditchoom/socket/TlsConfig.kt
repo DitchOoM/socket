@@ -20,7 +20,7 @@ class TlsConfig private constructor(
     val allowSelfSigned: Boolean,
     /**
      * The protocols the client offers, most preferred first. Empty offers none: the handshake carries
-     * no ALPN extension and a [TlsClientSocket] reports [ProtocolNegotiation.NotOffered].
+     * no ALPN extension and a connection's [ClientSocket.tls] reports [ProtocolNegotiation.NotOffered].
      */
     val applicationProtocols: List<ApplicationProtocol>,
 ) {

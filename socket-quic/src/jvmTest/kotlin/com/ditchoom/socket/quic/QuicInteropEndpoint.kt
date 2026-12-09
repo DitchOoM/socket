@@ -147,7 +147,10 @@ private fun runServer(
                     serveQuicOnCore(port, DUAL_STACK, tls, options) { listener ->
                         println("READY port=${listener.port} test=$test streams=$streams")
                         System.out.flush()
-                        listener.handleConnections { connection -> serveInteropConnection(connection, www) }
+                        listener.serve {
+                            val connection = this
+                            serveInteropConnection(connection, www)
+                        }
                     }
                 when (served) {
                     is QuicServe.Serving -> 0
@@ -205,7 +208,13 @@ private fun warmUp(
             recordedBlocking(Dispatchers.IO) {
                 withTimeoutOrNull(WARMUP_BUDGET) {
                     serveQuicOnCore(0, LOOPBACK, tls, traced) { listener ->
-                        val serving = launch { listener.handleConnections { connection -> serveInteropConnection(connection, served) } }
+                        val serving =
+                            launch {
+                                listener.serve {
+                                    val connection = this
+                                    serveInteropConnection(connection, served)
+                                }
+                            }
                         val warmTest = if (test in setOf("resumption", "zerortt")) test else "handshake"
                         val env =
                             mapOf(

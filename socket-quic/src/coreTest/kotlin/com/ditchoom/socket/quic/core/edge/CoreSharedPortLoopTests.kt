@@ -35,7 +35,7 @@ class CoreSharedPortLoopTests {
         recordedBlocking {
             val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
-            val handlers = launch { listener.handleConnections { it.handleStreams(::sharedPortEcho) } }
+            val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
             val loops = LoopSet(1, stack = testNetStack)
             val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(this)
             try {
