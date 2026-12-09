@@ -7,6 +7,7 @@ import com.ditchoom.socket.loop.WorkInbox
 import com.ditchoom.socket.quic.core.observe.Queue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -68,6 +69,17 @@ internal class HandlerLane(
 ) : CoroutineDispatcher(),
     ReadyTake {
     private val claim = AtomicReference<LaneClaim>(LaneClaim.Idle)
+
+    /** What the connection's observer is told of this lane's steps: [StepWatch.Off] until its seat is observed. */
+    @Volatile
+    var steps: StepWatch = StepWatch.Off
+        private set
+
+    /** Any thread, once its seat is observed: this lane's steps are told to [steps]. A lane is never unobserved. */
+    fun watchedBy(steps: StepWatch) {
+        if (steps !== StepWatch.Off) this.steps = steps
+    }
+
     private val fromLoop = StepRing()
     private val fromHolder = StepRing()
     private val fromOthers = WorkInbox<ForeignStep, Nothing>()

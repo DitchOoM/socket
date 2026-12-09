@@ -9,9 +9,12 @@ import com.ditchoom.socket.quic.EarlyDataAcceptance
 import com.ditchoom.socket.quic.HandlerStart
 import com.ditchoom.socket.quic.HandshakeRecord
 import com.ditchoom.socket.quic.NetworkAtClose
+import com.ditchoom.socket.quic.PathChange
+import com.ditchoom.socket.quic.PathFailure
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicUnreadAtClose
+import com.ditchoom.socket.quic.asEnd
 import com.ditchoom.socket.quic.core.conn.Arrival
 import com.ditchoom.socket.quic.core.conn.ConnSink
 import com.ditchoom.socket.quic.core.conn.ConnectReport
@@ -80,8 +83,22 @@ internal class EdgeState(
     private val sight: NetworkSight = NetworkSight.Unobserved,
     /** A client's: whether its tickets wait for its check of the server. */
     ticketWait: TicketWait = TicketWait.None,
+    /** What the connection's observer is told of it. */
+    val watch: EdgeWatch = EdgeWatch(),
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
+
+    override fun wantsTotals(): Boolean = watch.wantsTotals()
+
+    override fun totals(
+        received: Long,
+        sent: Long,
+    ) = watch.totals(received, sent)
+
+    override fun pathChanged(why: PathChange) = watch.pathChanged(why)
+
+    override fun pathFailed(why: PathFailure) = watch.pathFailed(why)
+
     val state = MutableStateFlow<ConnectionPhase>(ConnectionPhase.Handshaking)
 
     /** The streams the peer opened, oldest first, by kind. */
@@ -198,6 +215,7 @@ internal class EdgeState(
         handshake: HandshakeFate,
     ) {
         val ended = EdgeEnd.Ended(end, held, outcome, handshake, sight.atEnd())
+        watch.ended(publicEndOf(end).asEnd())
         when (handshake) {
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit

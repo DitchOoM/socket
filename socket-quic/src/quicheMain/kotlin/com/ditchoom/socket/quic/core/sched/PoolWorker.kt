@@ -171,6 +171,10 @@ internal class PoolWorker(
         reports: PoolReports,
     ) {
         watch(now, bound, reports)
+        when (val lane = holding.load()) {
+            is HandlerLane -> lane.steps.returned(siteOf(stepContext.load()), now - stepBegan.load())
+            is ReadyTake.None -> Unit
+        }
         stepContext.store(HandlerSite.NoStep)
     }
 

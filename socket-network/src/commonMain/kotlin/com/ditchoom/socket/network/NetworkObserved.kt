@@ -1,0 +1,28 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.socket.network
+
+import com.ditchoom.network.NetworkState
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Where
+
+/** What the network monitor of a config ([withNetworkMonitor]) tells its observer. */
+@ExperimentalSansIoApi
+public sealed interface NetworkObserved : Observed
+
+/**
+ * The monitor reported [state]: [Level.Warning] when it is [NetworkState.Offline], else [Level.Info]. Told while a
+ * session on the config waits to dial again, when the monitor runs; a connect never waits for it.
+ */
+@ExperimentalSansIoApi
+@ConsistentCopyVisibility
+public data class NetworkChanged internal constructor(
+    val state: NetworkState,
+) : NetworkObserved {
+    override val level: Level get() = if (state == NetworkState.Offline) Level.Warning else Level.Info
+    override val at: Where get() = Where.Network
+
+    override fun toString(): String = "$level NetworkChanged($state)"
+}

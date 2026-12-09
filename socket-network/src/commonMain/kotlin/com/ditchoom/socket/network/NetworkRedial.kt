@@ -12,6 +12,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
@@ -52,11 +54,24 @@ internal class NetworkRedial(
 
     private val slot = AtomicReference<Slot>(Slot.Unasked)
 
+    /** The state last told as [NetworkChanged]: each wait hears the monitor's current state again, told only if it changed. */
+    private val lastTold = AtomicReference<NetworkState>(NetworkState.Unknown)
+
+    private fun told(
+        state: NetworkState,
+        watch: Watch,
+    ) {
+        if (watch !is Watch.On) return
+        val before = lastTold.load()
+        if (before != state && lastTold.compareAndSet(before, state)) watch.tell { NetworkChanged(state) }
+    }
+
     /** Waits until [until] on [clock], or until [redial] rings; tells [redial] what the network does meanwhile. */
     suspend fun idle(
         clock: Clock,
         until: Nanos,
         redial: Redial,
+        watch: Watch,
     ) {
         val monitor = monitor()
         if (monitor == null) {
@@ -66,7 +81,10 @@ internal class NetworkRedial(
         coroutineScope {
             val watcher =
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    monitor.state.collect { listen(it, redial) }
+                    monitor.state.collect {
+                        told(it, watch)
+                        listen(it, redial)
+                    }
                 }
             try {
                 ringOrSleep(clock, until, redial)

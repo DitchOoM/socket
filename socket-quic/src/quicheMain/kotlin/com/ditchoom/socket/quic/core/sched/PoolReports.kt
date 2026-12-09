@@ -76,7 +76,11 @@ internal class PoolReports(
         thrown: Thrown,
     ) {
         when (val lane = worker.holding()) {
-            is HandlerLane -> report(HandlerObservation.StepThrew(lane.connection, siteOf(context), thrown))
+            is HandlerLane ->
+                HandlerObservation.StepThrew(lane.connection, siteOf(context), thrown).let {
+                    report(it)
+                    lane.steps.reported(it)
+                }
             is ReadyTake.None -> Unit
         }
         when (Tiers.of(thrown.throwable)) {

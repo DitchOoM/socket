@@ -2,6 +2,8 @@ package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.quic.LeafCert
 import com.ditchoom.socket.quic.LinkClass
+import com.ditchoom.socket.quic.PathChange
+import com.ditchoom.socket.quic.PathFailure
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.core.life.CloseOutcome
@@ -88,4 +90,19 @@ internal interface ConnSink {
      * whatever the free threw. It comes as soon as the close is out; the linger and the edge's own frees may follow.
      */
     fun released()
+
+    /** Whether an observer wants the connection's byte totals at its end: [totals] then comes just before [ended]. */
+    fun wantsTotals(): Boolean = false
+
+    /** The connection's UDP payload bytes, [received] and [sent], read as it ends. */
+    fun totals(
+        received: Long,
+        sent: Long,
+    ) = Unit
+
+    /** A client's: it migrated to a validated path, for [why]. */
+    fun pathChanged(why: PathChange) = Unit
+
+    /** A client's: a path it probed failed, for [why]. */
+    fun pathFailed(why: PathFailure) = Unit
 }

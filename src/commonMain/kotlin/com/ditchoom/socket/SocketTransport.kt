@@ -74,7 +74,7 @@ private class SocketTransport(
     override suspend fun idle(
         until: Nanos,
         redial: Redial,
-    ) = config.redialHints.idle(clock, until, redial)
+    ) = config.redialHints.idle(clock, until, redial, config.watch)
 
     override fun toString(): String = "SocketTransport($hostname:$port)"
 }

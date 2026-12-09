@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.CloseOutcome
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -73,6 +74,12 @@ internal fun ConnParts.ended(
     held: HeldReads,
     outcome: CloseOutcome,
 ) {
+    if (sink.wantsTotals()) {
+        when (val read = slots.paths.stats()) {
+            is QuicStatsRead.Read -> sink.totals(read.stats.bytesReceived, read.stats.bytesSent)
+            is QuicStatsRead.Ended -> Unit
+        }
+    }
     sink.ended(end, held, outcome, handshake.fate())
     inbox.shut(end) { work ->
         if (work is CopiedWork) ingress.copyGone()
