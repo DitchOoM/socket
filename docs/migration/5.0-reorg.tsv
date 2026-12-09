@@ -393,3 +393,8 @@ type	com.ditchoom.socket.transport.TransportFailure	internal
 type	com.ditchoom.socket.transport.TransportFamily	internal
 type	com.ditchoom.socket.transport.TransportSet	internal
 type	com.ditchoom.socket.transport.TypedMuxView	internal
+type	com.ditchoom.sansio.End	com.ditchoom.outcome.End
+type	com.ditchoom.sansio.Limit	com.ditchoom.outcome.Limit
+type	com.ditchoom.sansio.PeerReason	com.ditchoom.outcome.PeerReason
+type	com.ditchoom.sansio.Failure	com.ditchoom.outcome.Failure
+artifact	com.ditchoom:sans-io (alpha05 End and Failure types)	com.ditchoom:outcome, api next to com.ditchoom:sans-io
