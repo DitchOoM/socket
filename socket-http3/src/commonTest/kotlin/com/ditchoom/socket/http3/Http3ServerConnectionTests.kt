@@ -575,8 +575,8 @@ class Http3ServerConnectionTests {
                     coroutineScope {
                         Http3ServerConnection(
                             this,
-                            QuicLink(fake, TransportConfig()),
-                            TransportConfig(),
+                            QuicLink(fake, TransportConfig.Default),
+                            TransportConfig.Default,
                             0,
                             onRequest = {
                                 promised = push("/pushed.css") { throw bug }
@@ -619,7 +619,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(peerStream(0, request)))
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig(), 0) { response.send(200) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default, 0) { response.send(200) }.serve() }
                 }.exceptionOrNull()
             assertNotNull(thrown, "a reset that failed with our own bug must not be swallowed")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug itself: $thrown")
