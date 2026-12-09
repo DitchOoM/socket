@@ -1,8 +1,12 @@
 package com.ditchoom.socket.quic.core.loop
 
+import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.loop.ReadyTokens
 import com.ditchoom.socket.quic.core.observe.LoopOnly
 import com.ditchoom.socket.quic.core.pool.IntStack
+
+/** Whether some socket's io holds datagrams it has not handed up, which the poller cannot see. */
+internal enum class Backlog { None, Held }
 
 /** A loop's poller tokens and the slot each names; a token given back is the next one taken. Loop thread. */
 @LoopOnly
@@ -45,6 +49,28 @@ internal class LoopSlots {
             }
         }
         ready.clear()
+    }
+
+    /** Every connection of [loop] is served at [now] and its output sent; one that left gives its token and seat back. */
+    fun serve(
+        loop: Loop,
+        now: Nanos,
+    ): Backlog {
+        var backlog = Backlog.None
+        for (i in 0 until slots.size) {
+            when (val slot = slots[i]) {
+                is LoopSlot.Taken ->
+                    when (slot.endpoint.serve(loop.poller, loop, now, loop.port)) {
+                        Stay.Left -> {
+                            giveBack(slot.endpoint.token)
+                            loop.seatGivenBack()
+                        }
+                        Stay.Stays -> if (slot.endpoint.hasBacklog()) backlog = Backlog.Held
+                    }
+                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
+            }
+        }
+        return backlog
     }
 
     /** Empties every slot, each before [each] is handed what it held, then drops them all. */

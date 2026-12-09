@@ -17,6 +17,7 @@ import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.traced
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.LoopHandlers
+import com.ditchoom.socket.quic.core.sched.Turned
 import com.ditchoom.socket.quic.core.sched.loopPort
 import com.ditchoom.socket.quic.core.time.LoopClock
 import com.ditchoom.socket.quic.core.time.QuicheTime
@@ -42,7 +43,8 @@ private inline fun StopOutcome.then(step: () -> Unit): StopOutcome =
 
 /**
  * One platform thread's run-to-completion loop over its sockets. A pass: fire due deadlines, receive from every socket
- * that may hold datagrams, run work handed over, then serve each socket's connection and send its output. Other
+ * that may hold datagrams, run work handed over, then serve each socket's connection and send its output. Then the steps
+ * of application code it runs itself, and what they wrote is served and sent too, together, before the pass ends. Other
  * threads reach it only through [port]. The loop-tier containment site: what [run] catches ends every connection on
  * this loop, and an `Error` is reported on this thread; what one socket's io throws ends that socket's connection only.
  */
@@ -76,10 +78,13 @@ internal class Loop(
     private val budget = ReceiveBudget(clock)
     private var run: Run = Run.Running
 
+    /** Whether the last pass ran a step of application code on this thread. */
+    private var steps = Turned.NoWork
+
     /** Any thread: [endpoint] joins this loop; its connection may start once this returns. */
     fun place(endpoint: Endpoint) = port.submit(PlaceWork(this, endpoint))
 
-    /** Any thread: a connection its set placed here ended before it joined: the seat it was counted for is given back. */
+    /** Any thread: a connection placed here left, or ended before it joined: the seat it was counted for is given back. */
     fun seatGivenBack() = connections.decrement()
 
     /** Any thread: the loop stops, ends every connection on it, and then runs [then]. */
@@ -175,23 +180,23 @@ internal class Loop(
             }
         }
         counts.ran(port.runWork())
-        var backlog = false
-        for (i in 0 until slots.size) {
-            when (val slot = slots[i]) {
-                is LoopSlot.Taken -> {
-                    when (slot.endpoint.serve(poller, this, now, port)) {
-                        Stay.Left -> vacate(slot.endpoint)
-                        Stay.Stays -> if (slot.endpoint.hasBacklog()) backlog = true
-                    }
-                }
-                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
-            }
-        }
-        handlers.outbox.end()
+        val served = slots.serve(this, now)
+        steps = handlers.outbox.end()
+        val backlog = if (steps == Turned.Ran) serveSteps(served) else served
         port.endPass()
         val due = port.nextDue(now)
-        // Datagrams the io holds are invisible to the poller: with any, the next pass is due now, whatever cut this one short.
-        return if (backlog) NextDue.at(now.value) else due
+        // With datagrams an io holds, or a step that only this loop runs, the next pass is due now.
+        return if (backlog == Backlog.Held || handlers.outbox.owed()) NextDue.at(now.value) else due
+    }
+
+    /** Steps run on this thread left their connections' work in [port]: served once, together, in the pass that ran them. */
+    private fun serveSteps(served: Backlog): Backlog {
+        handlers.outbox.begin()
+        val work = port.runWork()
+        counts.ran(work)
+        val backlog = if (work == 0) served else slots.serve(this, clock.now())
+        handlers.outbox.ready()
+        return backlog
     }
 
     internal fun attach(endpoint: Endpoint) {
@@ -244,11 +249,6 @@ internal class Loop(
         }
     }
 
-    private fun vacate(endpoint: Endpoint) {
-        slots.giveBack(endpoint.token)
-        connections.decrement()
-    }
-
     /** Waits from [now] for [next] or input unless work is queued; the clock's reading after it, which a wake is recorded at. */
     private fun sleep(
         next: NextDue,
@@ -261,7 +261,12 @@ internal class Loop(
                 port.endSleep()
                 clock.now().also { woke -> flight.ring.wake(woke.value, why.ordinal, now.value) }
             }
-            SleepPlan.Skip -> port.endSleep().let { clock.now() }
+            SleepPlan.Skip -> {
+                port.endSleep()
+                // A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same.
+                if (steps == Turned.Ran) poller.await(NextDue.at(now.value), ready, now)
+                clock.now()
+            }
         }
 
     /**

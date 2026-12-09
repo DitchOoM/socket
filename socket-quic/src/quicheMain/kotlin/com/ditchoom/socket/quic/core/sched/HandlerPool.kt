@@ -158,17 +158,32 @@ internal class HandlerPool(
 
     /**
      * The thread that drives a loop feeding this pool, after its pass: every step held over the bound is reported once,
-     * and a pool with no thread but that one runs what is ready.
+     * and a pool with no thread but that one runs what is ready. [Turned.Ran] when the loop itself ran a step, whose work
+     * waits for it.
      */
-    fun passEnded() {
+    fun passEnded(): Turned {
         when (life.load()) {
             is PoolLife.Running, is PoolLife.Stopping -> reports.watch(workers)
             is PoolLife.Unstarted, is PoolLife.Stopped -> Unit
         }
-        when (threads) {
-            is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> while (workers[0].turn() == Turned.Ran) Unit
-            is HandlerThreads.Own, is HandlerThreads.Driven -> Unit
+        return when (threads) {
+            is HandlerThreads.ByLoopCaller -> runReady().let { Turned.NoWork }
+            is HandlerThreads.OnLoop -> runReady()
+            is HandlerThreads.Own, is HandlerThreads.Driven -> Turned.NoWork
         }
+    }
+
+    /** Whether a lane waits that only its loop's next pass runs. */
+    fun owesItsLoop(): Boolean =
+        when (threads) {
+            is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> hasWork()
+            is HandlerThreads.Own, is HandlerThreads.Driven -> false
+        }
+
+    private fun runReady(): Turned {
+        var ran = Turned.NoWork
+        while (workers[0].turn() == Turned.Ran) ran = Turned.Ran
+        return ran
     }
 
     /** A worker counts itself parked, or uncounts itself having found work before anyone woke it. */

@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.core.conn.CallerPlace
+import com.ditchoom.socket.quic.core.observe.OpThread
+import com.ditchoom.socket.quic.core.observe.threadRole
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
@@ -25,12 +27,20 @@ internal expect class MainThread {
 /** This runtime's [MainThreads]. */
 internal expect val mainThreadsOfThisRuntime: MainThreads
 
-/** A caller on a main thread, by its dispatcher or by [main], leaves its work for the loop; any other may enter. */
+/**
+ * A caller on a main thread, by its dispatcher or by [main], leaves its work for the loop, and so does one on a loop's
+ * thread, which makes no system call outside its own serve: what the steps of a pass wrote leaves together at its end. Any
+ * other may enter.
+ */
 internal fun callerPlaceOf(
     context: CoroutineContext,
     main: MainThreads,
 ): CallerPlace {
     if (context[ContinuationInterceptor] is MainCoroutineDispatcher) return CallerPlace.HandToLoop
+    when (threadRole()) {
+        OpThread.Loop -> return CallerPlace.HandToLoop
+        OpThread.Caller, OpThread.Lane -> Unit
+    }
     return when (main) {
         is MainThreads.ByDispatcher -> CallerPlace.MayEnter
         is MainThreads.Known -> if (main.thread.isCurrent()) CallerPlace.HandToLoop else CallerPlace.MayEnter
