@@ -62,6 +62,17 @@ suspend fun quic(listener: QuicListener) {
     val unverified = QuicOptions.Default.withVerifyPeer(false)
 }
 K
+cat > "$tmp/app/src/R.kt" <<'K'
+package app
+
+suspend fun reads(socket: ClientSocket) {
+    val a = socket.read().getOrThrow()
+    val b = socket.read(deadline)
+    val c = socket.readBuffer(1.seconds)
+    val d = socket.readString(deadline = 1.seconds)
+    if (a is ReadResult.Data) a.buffer.freeNativeMemory()
+}
+K
 printf 'implementation("com.ditchoom:socket-quic-default:5.0.0")\nimplementation("com.ditchoom:socket-quic-default-mine:1")\n' > "$tmp/app/build.gradle.kts"
 printf -- '-keep class com.ditchoom.socket.NetworkMonitorInitializer\n' > "$tmp/app/rules.pro"
 cp "$tmp/app/src/A.kt" "$tmp/app/build/A.kt"
@@ -111,6 +122,11 @@ expect "a copy of QuicOptions is with… calls" "$q" 'val d = o.withIdleTimeout(
 expect "another type's copy stays" "$q" 'val p = point.copy(x = 1)'
 expect "handleConnections is serve, its parameter the receiver" "$q" 'listener.serve { val connection = this; connection.close() }'
 expect "a QuicOptions Boolean is reported with its type" "$out" "Q.kt:10: by hand: .withVerifyPeer(: use .withPeerVerification(PeerVerification.Skipped) for false"
+expect "the owned read is reported" "$out" "R.kt:4: by hand: .read(): use read { bytes -> }"
+expect "the owned read with a deadline is reported" "$out" "R.kt:5: by hand: .read(deadline: use read(ReadPolicy.Bounded(deadline)) { bytes -> }"
+expect "readBuffer is reported" "$out" "R.kt:6: by hand: .readBuffer(: use read { it.copy() }"
+expect "readString is reported" "$out" "R.kt:7: by hand: .readString(: use read { it.readString() }"
+expect "ReadResult is reported" "$out" "R.kt:8: by hand: ReadResult: use a lent read { }"
 cmp -s "$tmp/app/build/A.kt" "$tmp/before/A.kt" && echo "ok: build/ is left alone" || { echo "FAIL: build/ was rewritten"; fails=$((fails + 1)); }
 
 again=$(python3 "$root/scripts/reorg/migrate-consumer.py" "$tmp/app") || true
