@@ -13,6 +13,23 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09 (rejected): reading again after a short UDP read, to send fewer ACKs on a download
+
+Since `GotLast` (1351cab02) a pass ends after a short read, so datagrams that arrive while a batch is handed to quiche wait for a second
+pass, and a connection acknowledges once per pass: a downloading client sends more ACK-only datagrams than alpha05 (through a user-space
+relay, 1 ms each way: 74 per MiB at alpha05, 90 at b7481ed44). Two fixes were measured and neither is taken, because each makes the
+round trip slower and the extra ACKs cost nothing measurable.
+
+    Perf: full revert of GotLast: download client datagrams/MiB loopback 42.6 -> 21.7 (-49%), relay 85.4 -> 76.1 (-11%); 64 B round
+          trip p50 loopback 61.7 -> 64.0 us (+3.7%, A/A -0.2%), clear and slower; other cells within noise
+    Perf: read again only after a read of 2+ datagrams: download datagrams/MiB loopback 42.9 -> 24.9 (-42%), relay 83.8 -> 82.1 (-2%,
+          A/A 83.7): no gain where it matters; round trip +1.8% (noise)
+    Perf: cost of the extra ACKs at head: client/server CPU per MiB within 3-5% (noise), throughput unchanged (relay-bound)
+    Rig: Apple silicon desktop, JDK 25 FFM, loopback and a 1 ms relay, 5-10 rounds interleaved with A/A; base b7481ed44 / 99847ac8f
+
+Not measured: Linux, Android, a real link. Getting both needs the ACK to be merged across back-to-back passes, which is the ACK-hold
+question (AckRule.AcrossTurns), not a read-path change. Branches a6/ack-count and a6/ack-count-middle hold both.
+
 ## 2026-12-08: QPACK's encoder evicts only what the peer has acknowledged (RFC 9204 2.1.1)
 
 An insertion, a Duplicate or a lower capacity that would evict an entry not yet acknowledged is not made: the field is a literal, and a
