@@ -9472,7 +9472,7 @@ val stageCoreAndroidTests =
             into("com/ditchoom/socket/quic/core")
         }
         from("src/quicheTest/kotlin/com/ditchoom/socket/quic/core") {
-            include("testing/Fakes.kt", "stream/ReadChunkTests.kt")
+            include("testing/Fakes.kt", "stream/ReadChunkTests.kt", "sched/TestContained.kt")
             into("com/ditchoom/socket/quic/core")
         }
         // The suites every platform runs, with the JVM's platform calls, which Android's are.

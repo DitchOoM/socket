@@ -6,7 +6,6 @@ import com.ditchoom.socket.loop.Nanos
 import com.ditchoom.socket.quic.core.edge.HandlerClaim
 import com.ditchoom.socket.quic.core.edge.HandlerSeat
 import com.ditchoom.socket.quic.core.time.LoopClock
-import com.ditchoom.socket.quic.core.udp.Thrown
 import com.ditchoom.socket.quic.session.QuicSessionId
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -21,15 +20,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-
-/** What the edge's containment site does for a pool, for pools a test builds. */
-internal fun testContained(code: Runnable): Caught =
-    try {
-        code.run()
-        Caught.Clean
-    } catch (failure: Throwable) {
-        Caught.Threw(Thrown(failure))
-    }
 
 /**
  * The handler pool's claim, release and hand-off, driven step by step on one thread: a driven pool has no thread of
