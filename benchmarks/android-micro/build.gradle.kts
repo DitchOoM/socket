@@ -131,6 +131,8 @@ dependencies {
         androidTestImplementation("com.ditchoom:socket-quic:${benchLibVersion.get()}")
     } else {
         androidTestImplementation(project(":socket-quic"))
+        // The TCP loopback and client-comparison benchmarks; a release before the split carries TCP in its root artifact.
+        androidTestImplementation(project(":socket-tcp"))
     }
     // CronetCompare: this library's HTTP/1.1 (the consumer :http client), HTTP/2 (the :http2 machine on a sans-io session over TLS) and HTTP/3, against Cronet.
     androidTestImplementation(project(":http"))

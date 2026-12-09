@@ -71,6 +71,7 @@ val stagedQuicheNatives =
 
 dependencies {
     implementation(project(":"))
+    implementation(project(":socket-tcp"))
     implementation(project(":socket-quic"))
     implementation(project(":socket-http3"))
     implementation(project(":sans-io"))

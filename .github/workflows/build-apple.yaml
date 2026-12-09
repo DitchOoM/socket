@@ -722,7 +722,7 @@ jobs:
         run: touch "$RUNNER_TEMP/build-cache-marker"
       - name: Compile the JVM tests of every module the legs build
         run: >-
-          .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :jvmTestClasses
+          .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :jvmTestClasses :socket-tcp:jvmTestClasses
           -PappleTargets=false -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
       - name: Stage the build-cache entries it stored
         run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/jvm-build-cache"
@@ -922,7 +922,7 @@ jobs:
         timeout-minutes: 20
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :jvmTest -PappleTargets=false --continue \
+          .github/scripts/gradle-retry.sh :jvmTest :socket-tcp:jvmTest -PappleTargets=false --continue \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-root-test-step.log"
 

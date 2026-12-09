@@ -115,6 +115,7 @@ baselineProfile {
 
 dependencies {
     implementation(project(":"))
+    implementation(project(":socket-tcp"))
     implementation(project(":socket-quic"))
     implementation(libs.buffer)
     implementation(libs.buffer.flow)
@@ -141,6 +142,7 @@ val libraryModules =
         ":network-monitor",
         ":socket-network",
         ":socket-quic",
+        ":socket-tcp",
         ":socket-udp",
     )
 

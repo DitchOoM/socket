@@ -117,7 +117,7 @@ for path in sys.argv[1:]:
 lane_command() {
   case "$1" in
     checks) # build-linux.yaml checks-tests "Run checks and tests" (-PquicEchoAllArches dropped: one arch here)
-      echo "./gradlew :jvmTest :lincheckTest :jsTest :wasmJsNodeTest :linuxX64Test :testDebugUnitTest :ktlintCheck" \
+      echo "./gradlew :jvmTest :socket-tcp:jvmTest :lincheckTest :socket-tcp:lincheckTest :jsTest :socket-tcp:jsTest :wasmJsNodeTest :socket-tcp:wasmJsNodeTest :linuxX64Test :socket-tcp:linuxX64Test :testDebugUnitTest :socket-tcp:testDebugUnitTest :ktlintCheck" \
         ":network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck" \
         ":network-monitor:netnsJvmProbeClasspath" \
         ":socket-network:jvmTest :socket-network:testDebugUnitTest :socket-network:jsNodeTest :socket-network:wasmJsNodeTest :socket-network:linuxX64Test :socket-network:ktlintCheck" \
@@ -142,7 +142,7 @@ lane_command() {
         "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk25-ffm) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
-      echo "./gradlew :jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
+      echo "./gradlew :jvmTest :socket-tcp:jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
         ":socket-testsuite:jvmTest :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest" \
         "-PjvmTestLauncher=21 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     android) echo "bash \"\$PREPUSH_SELF\" android-lane" ;;

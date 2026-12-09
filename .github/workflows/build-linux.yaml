@@ -1193,7 +1193,7 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :jsTest :wasmJsNodeTest :linuxX64Test :testDebugUnitTest :ktlintCheck \
+          .github/scripts/gradle-retry.sh :jvmTest :socket-tcp:jvmTest :jsTest :socket-tcp:jsTest :wasmJsNodeTest :socket-tcp:wasmJsNodeTest :linuxX64Test :socket-tcp:linuxX64Test :testDebugUnitTest :socket-tcp:testDebugUnitTest :ktlintCheck \
             :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
             :network-monitor:netnsJvmProbeClasspath \
             :socket-network:jvmTest :socket-network:testDebugUnitTest :socket-network:jsNodeTest :socket-network:wasmJsNodeTest :socket-network:linuxX64Test :socket-network:ktlintCheck \
@@ -2067,7 +2067,7 @@ jobs:
       matrix:
         shard:
           - name: "root"
-            tasks: ":lincheckTest"
+            tasks: ":lincheckTest :socket-tcp:lincheckTest"
           - name: "modules"
             tasks: ":socket-testkit:lincheckTest :socket-loop:lincheckTest :socket-udp:lincheckTest :sans-io:lincheckTest :sans-io-call:lincheckTest :http:lincheckTest :socket-http3:lincheckTest"
     steps:
@@ -2199,7 +2199,7 @@ jobs:
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
-            :jvmTest :network-monitor:jvmTest :socket-network:jvmTest \
+            :jvmTest :socket-tcp:jvmTest :network-monitor:jvmTest :socket-network:jvmTest \
             :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest \
             :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
@@ -2220,7 +2220,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          expected=":jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest"
+          expected=":jvmTest :socket-tcp:jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest"
           grep -E 'TEST LAUNCHER ' /tmp/gradle-jdk21.log | sed -E 's/^[0-9TZ:.-]* *//' | sort -u
           for t in $expected; do
             if ! grep -qE "TEST LAUNCHER ${t}: JDK 21[.0-9+]*" /tmp/gradle-jdk21.log; then

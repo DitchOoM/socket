@@ -747,7 +747,7 @@ jobs:
       # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
-        run: ./gradlew :compileTestKotlinJvm :socket-quic:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
+        run: ./gradlew :compileTestKotlinJvm :socket-tcp:compileTestKotlinJvm :socket-quic:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives
@@ -817,7 +817,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       - name: Run JVM tests
-        run: ./gradlew :jvmTest :socket-quic:jvmTest --no-configuration-cache ${{ matrix.args }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew :jvmTest :socket-tcp:jvmTest :socket-quic:jvmTest --no-configuration-cache ${{ matrix.args }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true

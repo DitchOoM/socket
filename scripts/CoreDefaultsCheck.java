@@ -196,9 +196,9 @@ public class CoreDefaultsCheck {
             // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
             findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
-        // The TCP seat (the owned loop's TCP side, in the root module) is held to L: the logic shared with Linux, and the JVM's side.
+        // The TCP seat (the owned loop's TCP side, in :socket-tcp) is held to L: the logic shared with Linux, and the JVM's side.
         for (String set : List.of("commonJvmMain", "seatShared")) {
-            Path seatDir = Path.of(root, "src", set, "kotlin", "com", "ditchoom", "socket", "internal", "seat");
+            Path seatDir = Path.of(root, "socket-tcp", "src", set, "kotlin", "com", "ditchoom", "socket", "internal", "seat");
             if (!Files.isDirectory(seatDir)) {
                 System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
                 System.exit(1);
@@ -1288,7 +1288,7 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
-        String seat = "src/commonJvmMain/kotlin/com/ditchoom/socket/internal/seat/Big.kt";
+        String seat = "socket-tcp/src/commonJvmMain/kotlin/com/ditchoom/socket/internal/seat/Big.kt";
         if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
             System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
             failures++;
