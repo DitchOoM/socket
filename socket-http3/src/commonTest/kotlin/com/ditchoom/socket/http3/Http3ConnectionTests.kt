@@ -259,6 +259,46 @@ class Http3ConnectionTests {
             )
         }
 
+    @Test
+    fun ourOwnBugOnTheControlStreamIsNoPeerViolation_itClosesWithInternalErrorAndIsThrown() =
+        recordedTest {
+            val client = ClientStreams()
+            val bug = IllegalStateException("a control-stream buffer read after it was released")
+            val settings = dataChunk(frameBytes(clientSettings())) as ReadResult.Data
+            val control =
+                peerStream(
+                    3,
+                    RecordingByteStream(
+                        listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt())), ReadResult.Data(Planted(settings.buffer, bug))),
+                        StreamEnding.ConnectionGone(),
+                    ),
+                )
+            val fake = FakeQuicConnection(client.outgoing(), incoming = listOf(control))
+            var connection: Http3Connection? = null
+            val thrown =
+                runCatching {
+                    coroutineScope {
+                        connection = bootstrapClient(this, fake, TransportConfig())
+                        connection!!.peerSettings()
+                    }
+                }.exceptionOrNull()
+            // The bug itself (coroutines may hand the runner a stack-trace-recovered copy of it, caused by it).
+            assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
+            assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever runs the connection: $thrown")
+            assertNull(connection!!.connectionError, "the peer broke nothing")
+            assertEquals(Http3ErrorCode.INTERNAL_ERROR, fake.closeErrorCode.await())
+        }
+
+    /** Bytes whose reads throw [bug] once a frame codec moves through them: a use-after-release on our side. */
+    private class Planted(
+        inner: ReadBuffer,
+        private val bug: Throwable,
+    ) : ReadBuffer by inner {
+        override fun readByte(): Byte = throw bug
+
+        override fun position(newPosition: Int): Unit = throw bug
+    }
+
     /** Encodes one QPACK encoder instruction to the bytes a peer would put on the wire. */
     private fun encoderBytes(instruction: QpackEncoderInstruction): List<Int> {
         val buf = BufferFactory.Default.allocate(256)

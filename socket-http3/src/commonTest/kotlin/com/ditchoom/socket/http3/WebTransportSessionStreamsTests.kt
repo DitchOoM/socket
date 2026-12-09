@@ -14,6 +14,7 @@ import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.NotNow
@@ -278,18 +279,20 @@ class WebTransportSessionStreamsTests {
         }
 
     @Test
-    fun aHandlerThatThrowsResetsItsStreamWithApplicationCodeZeroAndTheSessionLivesOn() =
+    fun aHandlerThatThrowsResetsItsStreamWithInternalErrorAndEndsTheSessionWithWhatItThrew() =
         recordedTest {
             val rig = serverRig()
-            val session = open(rig.admitted(0), Handles { throw IllegalStateException("the application failed") })
+            val bug = IllegalStateException("the application failed")
+            val session = open(rig.admitted(0), Handles { throw bug })
             val peer = ConnectStreamPeer().apply { send(bidiHeader(0)) }
             rig.arrive(peerStream(4, peer))
             runCurrent()
 
-            val zero = WebTransportWire.toHttp3ErrorCode(0)
-            assertEquals(listOf(EndpointDid.Reset(zero), EndpointDid.Stopped(zero)), peer.did.take(2))
-            assertEquals(SessionState.Open, session.core.state())
-            session.connect.fin()
+            val internal = Http3ErrorCode.INTERNAL_ERROR
+            assertEquals(listOf(EndpointDid.Reset(internal), EndpointDid.Stopped(internal)), peer.did.take(2), "never code 0")
+            val ended = assertIs<SessionState.Ended>(session.core.state(), "the app's bug ends the session")
+            val aborted = assertIs<WebTransportSessionEnd.AbortedByLocal>(ended.end)
+            assertSame(bug, assertIs<WebTransportAbort.HandlerFailed>(aborted.why).thrown)
             rig.end()
         }
 

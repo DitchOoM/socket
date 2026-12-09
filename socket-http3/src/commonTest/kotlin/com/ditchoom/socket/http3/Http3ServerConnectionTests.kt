@@ -318,6 +318,39 @@ class Http3ServerConnectionTests {
             assertFalse(scope.closeErrorCode.isCompleted, "a valid control stream must not abort the connection")
         }
 
+    @Test
+    fun control_ourOwnBugReadingIt_isNoViolation_itClosesWithInternalErrorAndIsThrown(): TestResult =
+        recordedTest {
+            val bug = IllegalStateException("a control-stream buffer read after it was released")
+            val settings = dataChunk(frameBytes(clientSettings())) as ReadResult.Data
+            val control =
+                peerStream(
+                    2,
+                    RecordingByteStream(
+                        listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt())), ReadResult.Data(PlantedRead(settings.buffer, bug))),
+                        StreamEnding.ConnectionGone(),
+                    ),
+                )
+            val fake = FakeQuicConnection(serverOutgoing(), listOf(control).asFlow())
+            val thrown =
+                runCatching {
+                    coroutineScope { serverOver(this, fake, TransportConfig(), 0) { response.send(200) }.serve() }
+                }.exceptionOrNull()
+            assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
+            assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever serves the connection: $thrown")
+            assertEquals(Http3ErrorCode.INTERNAL_ERROR, fake.awaitCloseCode())
+        }
+
+    /** Bytes whose reads throw [bug] once a frame codec moves through them: a use-after-release on our side. */
+    private class PlantedRead(
+        inner: ReadBuffer,
+        private val bug: Throwable,
+    ) : ReadBuffer by inner {
+        override fun readByte(): Byte = throw bug
+
+        override fun position(newPosition: Int): Unit = throw bug
+    }
+
     // === Critical stream creation (RFC 9114 §6.2 / RFC 9204 §4.2) ===========
 
     @Test

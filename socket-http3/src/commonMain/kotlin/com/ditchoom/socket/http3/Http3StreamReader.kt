@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.MAX_RECEIVED_FRAME_BYTES
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.http.h3.headSize
+import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.varIntAt
 import com.ditchoom.socket.quic.QuicFrameFailure
 import com.ditchoom.socket.quic.ReadAtLeast
@@ -495,6 +496,8 @@ internal object FrameStarts : Decoder<FrameStart>, FrameDetector {
         } catch (e: Http3StreamException) {
             if (e.violation is Http3Violation.MalformedFrame) FrameStart.Unreadable(type, e) else FrameStart.Refused(e)
         } catch (e: Throwable) {
+            // Our own bug is not the peer's frame: rethrown as it is.
+            if (!isMalformedInput(e)) throw e
             // Payload bytes past the framed length, or a structured frame that under-reads its own length, is
             // H3_FRAME_ERROR (RFC 9114 §7.1).
             FrameStart.Unreadable(type, Http3StreamException(Http3Violation.MalformedFrame(e)))

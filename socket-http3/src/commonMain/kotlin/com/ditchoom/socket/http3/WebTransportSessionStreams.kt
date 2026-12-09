@@ -2,6 +2,7 @@
 
 package com.ditchoom.socket.http3
 
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.socket.quic.StreamOpen
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
@@ -115,7 +116,8 @@ internal class WebTransportSessionStreams(
 
     /**
      * Runs [handler] on the peer's stream [raw], in the caller's coroutine (the stream's routing handler). A handler that
-     * throws resets and stops its stream with application code 0, and the session lives on.
+     * throws is a bug in the app: its stream is reset and stopped with `H3_INTERNAL_ERROR`, and the session ends with
+     * [WebTransportAbort.HandlerFailed] holding what it threw (the session's block learns it from its end).
      */
     suspend fun runIncoming(
         raw: RawStream,
@@ -134,8 +136,9 @@ internal class WebTransportSessionStreams(
                 handler(wrap(stream))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
-                stream.abandon(WebTransportWire.toHttp3ErrorCode(0))
+            } catch (thrown: Throwable) {
+                stream.abandon(Http3ErrorCode.INTERNAL_ERROR)
+                session.settle(WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.HandlerFailed(thrown)))
             } finally {
                 // The core completes the stream once its handler returns.
                 stream.left(LiveStream.SEND or LiveStream.RECEIVE)
