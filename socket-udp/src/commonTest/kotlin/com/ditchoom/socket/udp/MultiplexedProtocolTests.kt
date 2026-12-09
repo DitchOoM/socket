@@ -4,8 +4,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

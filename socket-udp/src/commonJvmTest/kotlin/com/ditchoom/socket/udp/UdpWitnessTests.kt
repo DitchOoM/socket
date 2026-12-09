@@ -2,9 +2,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -19,7 +16,7 @@ import kotlin.test.assertTrue
  * RFC §9 conformance witnesses run against real sockets in Phase 2:
  *
  * - **DNS** — the one-shot resolve ergonomics + proof that touching [UdpSocket] installs a process-wide
- *   platform resolver into buffer-flow (so [SocketAddress.resolve] is live for ICE / quiche).
+ *   platform resolver as [SocketAddress.resolve]'s (so [SocketAddress.resolve] is live for ICE / quiche).
  * - **standalone STUN** — a one-shot Binding Request/Response over loopback (a local fake STUN server),
  *   exercising unconnected send-with-destination, per-packet `peer` recovery, and reply routing — the
  *   "keeps the 80% ergonomics pleasant" axis, with no external network dependency.
@@ -41,7 +38,7 @@ class UdpWitnessTests {
                 "localhost should resolve to a loopback literal, got ${loopback.host}",
             )
 
-            // Touching UdpSocket installed the resolver into buffer-flow, so SocketAddress.resolve — the
+            // Touching UdpSocket installed the resolver as [SocketAddress.resolve]'s, so SocketAddress.resolve — the
             // canonical entry point (RFC §10.1) — now handles hostnames process-wide, not just literals.
             val numeric = SocketAddress.resolve("127.0.0.1", 53)
             assertEquals("127.0.0.1", numeric.host)

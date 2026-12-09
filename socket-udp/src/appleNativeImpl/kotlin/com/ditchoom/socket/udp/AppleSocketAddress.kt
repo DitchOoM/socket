@@ -2,10 +2,6 @@
 
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
-import com.ditchoom.buffer.flow.SocketAddressResolver
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc
@@ -77,7 +73,7 @@ internal class AppleSocketAddress(
 /**
  * Materialize [this] address into [storage] as BSD/Darwin network-order `sockaddr` bytes; return its
  * length — the send-target fast path (zero-alloc; [storage] is a channel-reused scratch). A foreign
- * [SocketAddress] (a buffer-flow literal) is re-parsed from its numeric [SocketAddress.host].
+ * [SocketAddress] (a common literal) is re-parsed from its numeric [SocketAddress.host].
  */
 @ExperimentalDatagramApi
 internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
@@ -108,7 +104,7 @@ internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
     }
 }
 
-/** [this] as an [AppleSocketAddress]; a foreign [SocketAddress] (a buffer-flow literal) is re-parsed from its numeric host. */
+/** [this] as an [AppleSocketAddress]; a foreign [SocketAddress] (a common literal) is re-parsed from its numeric host. */
 @ExperimentalDatagramApi
 internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? AppleSocketAddress ?: parseNumericHost(host, port)
 
@@ -207,7 +203,7 @@ internal fun resolveViaGetaddrinfo(
     }
 
 /**
- * The Apple hostname resolver installed into buffer-flow (RFC §10.1). Numeric literals resolve with no
+ * The Apple hostname resolver installed as [SocketAddress.resolve]'s (RFC §10.1). Numeric literals resolve with no
  * lookup; hostnames perform real DNS via `getaddrinfo` off the caller's dispatcher.
  */
 @ExperimentalDatagramApi

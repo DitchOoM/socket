@@ -3,9 +3,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.EnvironmentSetting
 import com.ditchoom.socket.quic.HandlerStart
@@ -23,6 +21,8 @@ import com.ditchoom.socket.quic.encodeToNative
 import com.ditchoom.socket.quic.keyLogDirectory
 import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.toSocketAddress
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers

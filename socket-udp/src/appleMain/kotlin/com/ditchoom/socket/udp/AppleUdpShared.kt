@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
 

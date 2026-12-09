@@ -1,10 +1,10 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.trust.PeerCertificate
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

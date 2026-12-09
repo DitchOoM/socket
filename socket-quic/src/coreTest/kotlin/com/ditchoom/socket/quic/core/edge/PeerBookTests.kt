@@ -2,9 +2,9 @@
 
 package com.ditchoom.socket.quic.core.edge
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.quic.toPathKey
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals

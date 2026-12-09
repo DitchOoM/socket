@@ -4,9 +4,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.quic.ConnectedUdpOpener
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.LocalEndpointSupport
@@ -16,6 +13,9 @@ import com.ditchoom.socket.quic.UdpSocketChannelFactory
 import com.ditchoom.socket.quic.UnresolvedRouteSourceException
 import com.ditchoom.socket.quic.hostSockAddrLayout
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import com.ditchoom.socket.udp.LocalAddress
+import com.ditchoom.socket.udp.SocketAddress
 import com.ditchoom.socket.udp.SocketAddressCodec
 import com.ditchoom.socket.udp.UdpSocket
 import kotlin.test.Test

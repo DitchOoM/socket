@@ -4,13 +4,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.freeIfNeeded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -176,7 +169,7 @@ private class DemultiplexingUdpSocket(
         Channel<MultiplexedDatagram>(branchCapacity) { it.datagram.payload.freeIfNeeded() }
 
     /**
-     * buffer-flow does not assume a channel's send is thread-safe ("confine sends to one coroutine"),
+     * The contract does not assume a channel's send is thread-safe ("confine sends to one coroutine"),
      * and a shared port has two independent senders by definition — the QUIC stack's egress and the
      * media stack's. Serializing them here is what makes the sharing legal rather than lucky; the
      * lock is uncontended in the common case and always shorter than the syscall it guards.

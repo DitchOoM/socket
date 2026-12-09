@@ -5,8 +5,6 @@ package com.ditchoom.socket.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc

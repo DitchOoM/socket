@@ -2,12 +2,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
@@ -73,7 +67,7 @@ actual object UdpSocket {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
                 bind(InetSocketAddress(host, port))
-                // An addressed channel's localAddress is non-null by construction (buffer-flow contract):
+                // An addressed channel's localAddress is non-null by construction ([DatagramChannel]'s contract):
                 // if getsockname cannot report the bound address, fail fast HERE, before any channel exists.
                 AddressedNioDatagramChannel(this, boundAddress(host, port), receiveBufferSize, bufferFactory)
             }

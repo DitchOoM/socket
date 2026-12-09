@@ -1,6 +1,5 @@
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import kotlin.test.assertIs
 import kotlin.test.fail
 

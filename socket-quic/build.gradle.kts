@@ -9238,6 +9238,7 @@ kotlin {
                     implementation(project(":network-monitor"))
                     implementation(project(":socket-trace"))
                     implementation(project(":"))
+                    implementation(project(":socket-udp"))
                     implementation(libs.kotlinx.coroutines.core)
                 }
             }
@@ -9604,6 +9605,9 @@ kotlin {
             // test/field-walk harness, which must never reach a production consumer's classpath).
             // QuicTraceCapture's public surface exposes TraceSink, so re-export it via api.
             api(project(":socket-trace"))
+            // api: the shared-port connect and serve take an AddressedDatagramChannel, and QuicError is a
+            // DatagramCloseReason. The engine's UDP datapath is its UdpSocket; the API is @ExperimentalDatagramApi.
+            api(project(":socket-udp"))
             implementation(libs.kotlinx.coroutines.core)
             // secure(): buffers that wipe their whole backing on free, for the minted private key, the session ticket
             // key and the Linux P-256 scalar.
@@ -9612,9 +9616,6 @@ kotlin {
         val quicheMain by creating {
             dependsOn(commonMain.get())
             dependencies {
-                // The UDP datapath: :socket-udp's DatagramChannel and UdpSocket, which cover every target the engine has.
-                // Its datagram API is @ExperimentalDatagramApi, opted into at the adapter call sites.
-                implementation(project(":socket-udp"))
                 // The owned loop's shared parts: poller seam, port, inbox, deadlines (no native code, no quiche).
                 implementation(project(":socket-loop"))
             }

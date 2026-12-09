@@ -5,9 +5,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.EncodeException
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import kotlin.test.Test
@@ -112,7 +109,7 @@ class SocketAddressCodecTests {
 
     @Test
     fun encode_rejects_foreign_socketaddress() {
-        val foreign = SocketAddress.ofLiteral("10.0.0.1", 80) // buffer-flow LiteralSocketAddress, not :socket-udp
+        val foreign = SocketAddress.ofLiteral("10.0.0.1", 80) // the common literal, not the platform's
         assertFailsWith<EncodeException> {
             codec.encode(BufferFactory.deterministic().allocate(SOCKADDR_IN_SIZE), foreign, EncodeContext.Empty)
         }

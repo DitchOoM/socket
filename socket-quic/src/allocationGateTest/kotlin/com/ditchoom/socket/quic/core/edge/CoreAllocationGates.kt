@@ -12,9 +12,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
@@ -40,6 +37,9 @@ import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.receive
 import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.ConnectedDatagramChannel
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

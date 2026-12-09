@@ -8,9 +8,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.socket.ApplicationProtocol
@@ -35,6 +32,9 @@ import com.ditchoom.socket.quic.session.QuicSessionStore
 import com.ditchoom.socket.quic.session.QuicSessionTicket
 import com.ditchoom.socket.quic.session.QuicSessionTicketState
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.DatagramReadResult
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable

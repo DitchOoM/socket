@@ -4,12 +4,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.AddressFamily
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.udp.nw.nw_udp_cancel
 import com.ditchoom.socket.udp.nw.nw_udp_copy_local_sockaddr
 import com.ditchoom.socket.udp.nw.nw_udp_copy_remote_sockaddr

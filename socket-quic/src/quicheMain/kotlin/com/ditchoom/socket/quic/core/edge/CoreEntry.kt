@@ -1,9 +1,8 @@
-@file:OptIn(com.ditchoom.buffer.flow.ExperimentalDatagramApi::class)
+@file:OptIn(com.ditchoom.socket.udp.ExperimentalDatagramApi::class)
 
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.candidatesFor
 import com.ditchoom.socket.quic.QuicCandidateRace
@@ -23,6 +22,7 @@ import com.ditchoom.socket.quic.raceCandidates
 import com.ditchoom.socket.quic.resolveStreamReadPolicy
 import com.ditchoom.socket.quic.resolveStreamWritePolicy
 import com.ditchoom.socket.quic.toPathKey
+import com.ditchoom.socket.udp.AddressedDatagramChannel
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 

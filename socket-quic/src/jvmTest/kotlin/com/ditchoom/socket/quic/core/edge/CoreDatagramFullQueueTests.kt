@@ -4,8 +4,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramOptions
@@ -17,6 +15,8 @@ import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicDatagramRefused
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.udp.ConnectedDatagramChannel
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlin.test.Test

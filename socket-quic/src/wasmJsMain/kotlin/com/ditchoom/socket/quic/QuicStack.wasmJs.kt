@@ -1,9 +1,9 @@
 package com.ditchoom.socket.quic
 
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlin.time.Duration
 
 // No QUIC on this platform: every connect and serve is refused with QuicRefusal.Platform.NoQuic.

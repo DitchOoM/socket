@@ -2,8 +2,6 @@
 
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc

@@ -3,15 +3,6 @@ package com.ditchoom.socket.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.EcnPreference
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.OutboundDatagram
-import com.ditchoom.buffer.flow.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -27,7 +18,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The datagram trichotomy conformance contract (buffer-flow's `DatagramChannelConformanceTests`) run
+ * The datagram trichotomy conformance contract (`DatagramChannelConformanceTests`) run
  * against **real** JVM/Android NIO sockets on loopback — RFC Phase 2's "re-run the Phase 1 conformance
  * suite against real sockets." The in-memory baseline is green; this proves the NIO actuals
  * ([AddressedNioDatagramChannel] / [ConnectedNioDatagramChannel]) satisfy the same contract.

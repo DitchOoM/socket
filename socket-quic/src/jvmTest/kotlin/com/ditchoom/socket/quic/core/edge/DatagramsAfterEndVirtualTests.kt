@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramOptions
@@ -25,6 +24,7 @@ import com.ditchoom.socket.quic.core.conn.EndWork
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.forEach
 import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

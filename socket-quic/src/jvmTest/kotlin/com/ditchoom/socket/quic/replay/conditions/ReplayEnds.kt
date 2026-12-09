@@ -3,7 +3,6 @@ package com.ditchoom.socket.quic.replay.conditions
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkId
 import com.ditchoom.socket.ApplicationProtocol
@@ -89,6 +88,7 @@ import com.ditchoom.socket.quic.encodeAlpnList
 import com.ditchoom.socket.quic.session.QuicSessionId
 import com.ditchoom.socket.quic.testScid
 import com.ditchoom.socket.quic.toNativeSockAddr
+import com.ditchoom.socket.udp.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob

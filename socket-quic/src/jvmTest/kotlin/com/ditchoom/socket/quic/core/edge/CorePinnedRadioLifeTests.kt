@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.flow.ExperimentalDatagramApi::class)
+@file:OptIn(com.ditchoom.socket.udp.ExperimentalDatagramApi::class)
 
 package com.ditchoom.socket.quic.core.edge
 

@@ -2,8 +2,8 @@
 
 package com.ditchoom.socket.quic.core.testing
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test

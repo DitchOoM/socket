@@ -2,8 +2,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import platform.posix.EADDRINUSE
 import platform.posix.EADDRNOTAVAIL

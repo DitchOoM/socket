@@ -3,15 +3,15 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
 import com.ditchoom.socket.udp.DatagramSendAttempt
 import com.ditchoom.socket.udp.DatagramSendError
 import com.ditchoom.socket.udp.DatagramSendException
+import com.ditchoom.socket.udp.DatagramSendOptions
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.InternalDatagramLoopApi
 import com.ditchoom.socket.udp.NonSuspendingAddressedSend
 import com.ditchoom.socket.udp.NonSuspendingConnectedSend
+import com.ditchoom.socket.udp.SocketAddress
 
 internal actual fun sendImmediately(
     channel: Any,

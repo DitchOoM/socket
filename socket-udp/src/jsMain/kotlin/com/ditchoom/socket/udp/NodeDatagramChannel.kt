@@ -2,18 +2,6 @@ package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.Datagram
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.DatagramChannel
-import com.ditchoom.buffer.flow.DatagramReadResult
-import com.ditchoom.buffer.flow.DatagramSendOptions
-import com.ditchoom.buffer.flow.Ecn
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.HopLimit
-import com.ditchoom.buffer.flow.LocalAddress
-import com.ditchoom.buffer.flow.SocketAddress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -38,7 +26,7 @@ private const val MAX_UDP_PAYLOAD = 65507
  *   [LocalAddress.Unknown]).
  *
  * Not thread-safe (Node is single-threaded anyway); confine [receive] and sends each to one coroutine,
- * per the buffer-flow contract. The addressing mode is fixed at construction by the final wrapper —
+ * per [DatagramChannel]'s contract. The addressing mode is fixed at construction by the final wrapper —
  * [ConnectedNodeDatagramChannel] (send targets the `dgram` connected peer) or
  * [AddressedNodeDatagramChannel] (every send names its destination) — so a destination-less send on an
  * unconnected socket is unrepresentable, not a runtime error.

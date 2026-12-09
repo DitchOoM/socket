@@ -1,6 +1,6 @@
 @file:OptIn(
     kotlinx.cinterop.ExperimentalForeignApi::class,
-    com.ditchoom.buffer.flow.ExperimentalDatagramApi::class,
+    com.ditchoom.socket.udp.ExperimentalDatagramApi::class,
 )
 
 package com.ditchoom.socket.quic

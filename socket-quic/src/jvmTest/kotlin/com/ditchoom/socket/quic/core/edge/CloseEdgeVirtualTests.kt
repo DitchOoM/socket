@@ -4,7 +4,6 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
@@ -20,6 +19,7 @@ import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.session.QuicSessionTicketState
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals

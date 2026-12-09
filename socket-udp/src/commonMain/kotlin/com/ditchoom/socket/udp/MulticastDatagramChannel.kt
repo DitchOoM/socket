@@ -1,10 +1,5 @@
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.DatagramCapabilities
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
-import com.ditchoom.buffer.flow.SocketAddress
-
 /**
  * A UDP [AddressedDatagramChannel] that additionally exposes IP **multicast** group control (RFC 1112 /
  * RFC 2710 any-source multicast). Produced only by [UdpSocket.bindMulticast] — a plain [UdpSocket.bind]
@@ -13,7 +8,7 @@ import com.ditchoom.buffer.flow.SocketAddress
  * report [DatagramCapabilities.multicast] == `true`.
  *
  * The data plane (`receive`/`send`/`close`) is exactly an [AddressedDatagramChannel]'s: a received
- * multicast [com.ditchoom.buffer.flow.Datagram] carries the *sender's* unicast address as its `peer`, and
+ * multicast [com.ditchoom.socket.udp.Datagram] carries the *sender's* unicast address as its `peer`, and
  * sending to a group is an ordinary `send(payload, to = groupAddress)`. This interface adds only the
  * socket-lifetime control plane that unicast UDP lacks:
  *

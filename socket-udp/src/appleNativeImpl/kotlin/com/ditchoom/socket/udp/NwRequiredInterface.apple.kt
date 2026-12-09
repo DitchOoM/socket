@@ -3,8 +3,6 @@
 package com.ditchoom.socket.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ConnectedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.nw.nw_udp_create_requiring
 
 @ExperimentalDatagramApi

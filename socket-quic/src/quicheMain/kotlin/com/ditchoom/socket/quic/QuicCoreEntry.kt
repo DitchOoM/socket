@@ -1,8 +1,6 @@
 package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.AddressedDatagramChannel
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.SocketUnknownHostException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.core.edge.ConnectDeadline
@@ -14,6 +12,8 @@ import com.ditchoom.socket.quic.core.edge.serveOverLent
 import com.ditchoom.socket.quic.core.edge.setupLane
 import com.ditchoom.socket.quic.trust.PeerCertificate
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport
+import com.ditchoom.socket.udp.AddressedDatagramChannel
+import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration

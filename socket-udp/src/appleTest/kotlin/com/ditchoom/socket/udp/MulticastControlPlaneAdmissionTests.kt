@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.udp
 
-import com.ditchoom.buffer.flow.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.nw.socket_mc_set_ttl
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UIntVar
