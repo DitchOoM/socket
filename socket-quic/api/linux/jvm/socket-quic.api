@@ -1951,7 +1951,6 @@ public final class com/ditchoom/socket/quic/QuicLoss {
 	public final fun getCallerFailed-0OPBoro ()I
 	public final fun getEarlyDataRefused-0OPBoro ()I
 	public final fun getHandshakeSendRefused-0OPBoro ()I
-	public final fun getHandshakeTimeout-0OPBoro ()I
 	public final fun getLocalAddressGone-0OPBoro ()I
 	public final fun getLoopFailed-0OPBoro ()I
 	public final fun getLoopStopped-0OPBoro ()I

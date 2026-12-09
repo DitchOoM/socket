@@ -4869,8 +4869,6 @@ final object com.ditchoom.socket.quic/QuicLoss { // com.ditchoom.socket.quic/Qui
         final fun <get-EarlyDataRefused>(): com.ditchoom.outcome/LossKind // com.ditchoom.socket.quic/QuicLoss.EarlyDataRefused.<get-EarlyDataRefused>|<get-EarlyDataRefused>(){}[0]
     final val HandshakeSendRefused // com.ditchoom.socket.quic/QuicLoss.HandshakeSendRefused|{}HandshakeSendRefused[0]
         final fun <get-HandshakeSendRefused>(): com.ditchoom.outcome/LossKind // com.ditchoom.socket.quic/QuicLoss.HandshakeSendRefused.<get-HandshakeSendRefused>|<get-HandshakeSendRefused>(){}[0]
-    final val HandshakeTimeout // com.ditchoom.socket.quic/QuicLoss.HandshakeTimeout|{}HandshakeTimeout[0]
-        final fun <get-HandshakeTimeout>(): com.ditchoom.outcome/LossKind // com.ditchoom.socket.quic/QuicLoss.HandshakeTimeout.<get-HandshakeTimeout>|<get-HandshakeTimeout>(){}[0]
     final val LocalAddressGone // com.ditchoom.socket.quic/QuicLoss.LocalAddressGone|{}LocalAddressGone[0]
         final fun <get-LocalAddressGone>(): com.ditchoom.outcome/LossKind // com.ditchoom.socket.quic/QuicLoss.LocalAddressGone.<get-LocalAddressGone>|<get-LocalAddressGone>(){}[0]
     final val LoopFailed // com.ditchoom.socket.quic/QuicLoss.LoopFailed|{}LoopFailed[0]

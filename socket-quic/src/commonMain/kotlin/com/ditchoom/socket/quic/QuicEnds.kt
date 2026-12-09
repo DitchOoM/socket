@@ -12,8 +12,7 @@ import com.ditchoom.outcome.describe
  * what each carries.
  */
 object QuicLoss {
-    /** The handshake did not complete in time. */
-    val HandshakeTimeout = LossKind(QUIC or 1)
+    // QUIC or 1 was HandshakeTimeout, now the shared LossKind.HandshakeUnanswered; never reuse the id.
 
     /** The address the connection used left this device. */
     val LocalAddressGone = LossKind(QUIC or 2)
@@ -75,7 +74,7 @@ internal fun QuicConnectionEnd.asEnd(): End =
         is QuicConnectionEnd.ByASide.ByLocal -> End.WeClosed(error.endCode())
         QuicConnectionEnd.Lifecycle.Released, QuicConnectionEnd.Lifecycle.ServerClosed -> End.WeClosed(EndCode.None)
         is QuicConnectionEnd.TimedOut.Idle -> End.Lost(LossKind.IdleTimeout)
-        is QuicConnectionEnd.TimedOut.Handshake -> End.Lost(QuicLoss.HandshakeTimeout)
+        is QuicConnectionEnd.TimedOut.Handshake -> End.Lost(LossKind.HandshakeUnanswered)
         QuicConnectionEnd.Network.Lost -> End.Lost(LossKind.NetworkGone)
         QuicConnectionEnd.Network.LocalAddressGone -> End.Lost(QuicLoss.LocalAddressGone)
         QuicConnectionEnd.Network.NoUsablePath -> End.Lost(QuicLoss.NoUsablePath)

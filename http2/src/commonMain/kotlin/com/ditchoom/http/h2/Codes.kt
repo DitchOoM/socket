@@ -5,7 +5,6 @@ import com.ditchoom.outcome.CodeDecoder
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.FrameKind
-import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.describe
@@ -320,13 +319,6 @@ internal object Rule {
             H2Violation.Message.MalformedFields,
             H2Violation.Message.MalformedStatus,
         )
-}
-
-/** HTTP/2's own [LossKind] ids, in the protocol half (`0x4832_xxxx`, "H2"). */
-@ExperimentalHttpApi
-public object H2Loss {
-    /** The server's preface (a SETTINGS frame), or the ACK of ours, did not come within [H2Settings.settingsWait]. */
-    public val Settings: LossKind = LossKind(0x4832_0001)
 }
 
 /** The parts of an HTTP/2 connection a truncation names. */

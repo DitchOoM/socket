@@ -398,3 +398,5 @@ type	com.ditchoom.sansio.Limit	com.ditchoom.outcome.Limit
 type	com.ditchoom.sansio.PeerReason	com.ditchoom.outcome.PeerReason
 type	com.ditchoom.sansio.Failure	com.ditchoom.outcome.Failure
 artifact	com.ditchoom:sans-io (alpha05 End and Failure types)	com.ditchoom:outcome, api next to com.ditchoom:sans-io
+member	com.ditchoom.socket.quic.QuicLoss.HandshakeTimeout	com.ditchoom.outcome.LossKind.HandshakeUnanswered
+member	com.ditchoom.http.h2.H2Loss.Settings	com.ditchoom.outcome.LossKind.HandshakeUnanswered

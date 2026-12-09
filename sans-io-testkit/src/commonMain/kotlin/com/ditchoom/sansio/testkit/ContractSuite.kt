@@ -380,6 +380,7 @@ public abstract class ContractSuite {
                 LossKind.Other,
                 LossKind.MessageBoundary,
                 LossKind.EndUnconfirmed,
+                LossKind.HandshakeUnanswered,
             )
     }
 }
