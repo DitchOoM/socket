@@ -6,7 +6,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.orReturn
 
 /**
  * A chain the system's trust store does not reach is refused with the reason, the trust store and the chain, not a bare

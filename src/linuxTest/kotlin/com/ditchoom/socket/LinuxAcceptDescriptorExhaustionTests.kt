@@ -1,5 +1,6 @@
 package com.ditchoom.socket
 
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.testkit.atDescriptorLimit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -7,7 +8,6 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import com.ditchoom.outcome.orReturn
 
 /**
  * An accept refused for want of a descriptor ends the server's flow with that named, instead of answering "no

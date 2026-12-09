@@ -2,10 +2,10 @@ package com.ditchoom.socket
 
 import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.orReturn
 
 /**
  * Linux-specific TLS tests.
@@ -16,12 +16,18 @@ class LinuxTlsTests {
         runTestNoTimeSkipping {
             // Verify that TLS connections work (implicitly tests CA loading succeeds)
             // If CA loading threw an exception, this test would fail
-            ClientSocket.connect("www.google.com", 443, (TransportConfig.Default.withNoDelay().withConnectTimeout(10.seconds)).withTls(TlsConfig.Default)) { val socket = this
-                assertTrue(socket.isOpen, "TLS socket should be open")
-                socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
-                val response = socket.readString(deadline = 5.seconds)
-                assertTrue(response.startsWith("HTTP/"), "Should receive HTTP response over TLS")
-            }.orReturn { error("no connection: $it") }
+            ClientSocket
+                .connect(
+                    "www.google.com",
+                    443,
+                    (TransportConfig.Default.withNoDelay().withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TLS socket should be open")
+                    socket.writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
+                    val response = socket.readString(deadline = 5.seconds)
+                    assertTrue(response.startsWith("HTTP/"), "Should receive HTTP response over TLS")
+                }.orReturn { error("no connection: $it") }
         }
 
     @Test
