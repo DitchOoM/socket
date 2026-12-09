@@ -567,6 +567,9 @@ fun downloadQuicheSource(
     // A PTO re-sends stream data ahead of a session ticket, the longest waiting first, in two probes. Applied after every
     // patch of the recovery's probes. Idempotent, fails loudly on drift. See the KDoc.
     patchQuichePtoProbes(sourceDir)
+    // A path with no RTT sample takes its PTO from the time the handshake took. Applied after patchQuichePtoProbes.
+    // Idempotent, fails loudly on drift. See the KDoc.
+    patchQuicheFirstPtoFromHandshake(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -6785,6 +6788,344 @@ fun patchQuichePtoProbes(sourceDir: File) {
         |            if streams {
         |                epoch.loss_probes = MAX_PTO_PROBES_COUNT;
         |            }
+        |
+        """.trimMargin(),
+    )
+}
+
+/**
+ * A path with no RTT sample takes its PTO from the time the handshake took, not from the 333 ms assumed at the start.
+ *
+ * **Why.** A server whose client acknowledges nothing in the Handshake space discards that space's keys with no RTT
+ * sample, though the Finished answered its flight one round trip later. Its first PTO was then about a second on a
+ * 34 ms path (quic-interop-runner `handshakeloss`, xquic client, run 48196453543).
+ *
+ * The edits:
+ *  - the connection notes when its first packet left. When the handshake completes, the time since is at least one round
+ *    trip, whichever packet was lost, re-sent or answered late, so it can only be too long. `SocketFirstPto` uses three
+ *    times it, at least 30 ms, as the PTO before `max_ack_delay` (RFC 9002 §6.2.1), and only where that is shorter.
+ *  - the first RTT sample ends it. One longer than that PTO and `max_ack_delay` is a late acknowledgement, not a round
+ *    trip (a 15.6 s one made a 55 s PTO), and the PTO then
+ *    follows the samples after it, with the handshake's time until there is one.
+ *
+ * The RTT estimate itself, and so loss detection and congestion control, is untouched. Backoff still doubles.
+ * Reproduced by `FirstPtoFromHandshakeTests`.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheFirstPtoFromHandshake(sourceDir: File) {
+    val marker = "socket-first-pto-from-handshake"
+    val src = sourceDir.resolve("quiche/src")
+    val libRs = src.resolve("lib.rs")
+    val recoveryRs = src.resolve("recovery/mod.rs")
+    val legacyRs = src.resolve("recovery/congestion/recovery.rs")
+    val gcongestionRs = src.resolve("recovery/gcongestion/recovery.rs")
+    if (listOf(libRs, recoveryRs, legacyRs, gcongestionRs).any { !it.exists() }) return
+    if (libRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.relativeTo(src)} — a quiche " +
+                    "bump or another patch moved it. Re-fit patchQuicheFirstPtoFromHandshake, and keep FirstPtoFromHandshakeTests.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    replaceOnce(
+        libRs,
+        """
+        |    // socket-probe-datagram-carries-handshake: the lowest space the datagram being built may take a packet from.
+        |
+        """.trimMargin(),
+        """
+        |    // socket-first-pto-from-handshake: when our first packet was sent.
+        |    socket_first_sent: Option<Instant>,
+        |
+        |    // socket-probe-datagram-carries-handshake: the lowest space the datagram being built may take a packet from.
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |            socket_flight_resends: 0,
+        |
+        """.trimMargin(),
+        """
+        |            socket_flight_resends: 0,
+        |
+        |            socket_first_sent: None,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |        // socket-one-rtt-ack-confirms
+        |
+        """.trimMargin(),
+        """
+        |        // socket-first-pto-from-handshake
+        |        self.socket_first_sent.get_or_insert(now);
+        |
+        |        // socket-one-rtt-ack-confirms
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |            // The handshake is considered confirmed at the server when the
+        |
+        """.trimMargin(),
+        """
+        |            // socket-first-pto-from-handshake: at least a round trip, whatever was lost or re-sent on the way.
+        |            if let (Some(first_sent), Ok(path)) =
+        |                (self.socket_first_sent, self.paths.get_active_mut())
+        |            {
+        |                path.recovery.socket_handshake_took(
+        |                    now.saturating_duration_since(first_sent),
+        |                );
+        |            }
+        |
+        |            // The handshake is considered confirmed at the server when the
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        recoveryRs,
+        """
+        |#[enum_dispatch::enum_dispatch]
+        |
+        """.trimMargin(),
+        """
+        |// socket-first-pto-from-handshake: what a path's PTO is computed from until it has an RTT sample worth using.
+        |#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        |pub(crate) enum SocketFirstPto {
+        |    /// The RTT estimate, which starts from the configured initial RTT.
+        |    Estimate,
+        |    /// The time the handshake took, at least one round trip. No RTT sample has been taken.
+        |    Handshake(Duration),
+        |    /// The same: the one RTT sample taken is an acknowledgement that came too late to be a round trip.
+        |    LateSample(Duration),
+        |    /// The RTT samples after a late one, which the estimate takes many more to forget.
+        |    Since { smoothed: Duration, var: Duration },
+        |}
+        |
+        |impl SocketFirstPto {
+        |    /// No handshake measures a shorter round trip than this.
+        |    const FLOOR: Duration = Duration::from_millis(10);
+        |
+        |    /// The handshake took `took` from our first packet. Never raises the PTO an unsampled estimate gives.
+        |    pub(crate) fn measured(took: Duration, estimate: &rtt::RttStats) -> Self {
+        |        let rtt = took.max(Self::FLOOR);
+        |        if estimate.has_first_rtt_sample || rtt >= estimate.rtt() {
+        |            SocketFirstPto::Estimate
+        |        } else {
+        |            SocketFirstPto::Handshake(rtt)
+        |        }
+        |    }
+        |
+        |    /// An RTT sample: the estimate takes over, unless the first is longer than the PTO the handshake's time sets.
+        |    pub(crate) fn sampled(self, sample: Duration, max_ack_delay: Duration) -> Self {
+        |        match self {
+        |            SocketFirstPto::Handshake(rtt) if sample > Self::pto_of(rtt) + max_ack_delay =>
+        |                SocketFirstPto::LateSample(rtt),
+        |            SocketFirstPto::Estimate | SocketFirstPto::Handshake(_) =>
+        |                SocketFirstPto::Estimate,
+        |            SocketFirstPto::LateSample(_) => SocketFirstPto::Since {
+        |                smoothed: sample,
+        |                var: sample / 2,
+        |            },
+        |            // RFC 9002 §5.3.
+        |            SocketFirstPto::Since { smoothed, var } => SocketFirstPto::Since {
+        |                smoothed: (smoothed * 7 + sample) / 8,
+        |                var: (var * 3 + smoothed.abs_diff(sample)) / 4,
+        |            },
+        |        }
+        |    }
+        |
+        |    /// The PTO without max_ack_delay (RFC 9002 §6.2.1), given what the estimate says.
+        |    pub(crate) fn pto(self, estimate: Duration) -> Duration {
+        |        match self {
+        |            SocketFirstPto::Estimate => estimate,
+        |            SocketFirstPto::Handshake(rtt) | SocketFirstPto::LateSample(rtt) =>
+        |                std::cmp::min(estimate, Self::pto_of(rtt)),
+        |            SocketFirstPto::Since { smoothed, var } =>
+        |                std::cmp::min(estimate, smoothed + std::cmp::max(var * 4, GRANULARITY)),
+        |        }
+        |    }
+        |
+        |    // smoothed_rtt + 4 * rttvar after one sample of `rtt`.
+        |    fn pto_of(rtt: Duration) -> Duration {
+        |        rtt * 3
+        |    }
+        |}
+        |
+        |#[enum_dispatch::enum_dispatch]
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        recoveryRs,
+        """
+        |    fn socket_probe_past_cwnd(&mut self);
+        |
+        """.trimMargin(),
+        """
+        |    fn socket_probe_past_cwnd(&mut self);
+        |
+        |    // socket-first-pto-from-handshake: the handshake took `took`, from our first packet to its completion.
+        |    fn socket_handshake_took(&mut self, took: Duration);
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |    rtt_stats: RttStats,
+        |
+        """.trimMargin(),
+        """
+        |    // socket-first-pto-from-handshake
+        |    socket_first_pto: crate::recovery::SocketFirstPto,
+        |
+        |    rtt_stats: RttStats,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |            socket_pto_ceiling: crate::recovery::SocketPtoCeiling::Unset,
+        |
+        """.trimMargin(),
+        """
+        |            socket_pto_ceiling: crate::recovery::SocketPtoCeiling::Unset,
+        |
+        |            socket_first_pto: crate::recovery::SocketFirstPto::Estimate,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        let mut duration = self.pto() * 2_u32.saturating_pow(self.pto_count);
+        |
+        """.trimMargin(),
+        """
+        |        // socket-first-pto-from-handshake
+        |        let mut duration = self.socket_first_pto.pto(self.pto()) *
+        |            2_u32.saturating_pow(self.pto_count);
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |            // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
+        |
+        """.trimMargin(),
+        """
+        |            // socket-first-pto-from-handshake
+        |            self.socket_first_pto = self
+        |                .socket_first_pto
+        |                .sampled(latest_rtt, self.rtt_stats.max_ack_delay);
+        |            // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        epoch.loss_probes = epoch.loss_probes.max(1);
+        |
+        """.trimMargin(),
+        """
+        |        epoch.loss_probes = epoch.loss_probes.max(1);
+        |    }
+        |
+        |    // socket-first-pto-from-handshake
+        |    fn socket_handshake_took(&mut self, took: Duration) {
+        |        self.socket_first_pto = crate::recovery::SocketFirstPto::measured(took, &self.rtt_stats);
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |    rtt_stats: RttStats,
+        |
+        """.trimMargin(),
+        """
+        |    // socket-first-pto-from-handshake
+        |    socket_first_pto: crate::recovery::SocketFirstPto,
+        |
+        |    rtt_stats: RttStats,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |            socket_pto_ceiling: crate::recovery::SocketPtoCeiling::Unset,
+        |
+        """.trimMargin(),
+        """
+        |            socket_pto_ceiling: crate::recovery::SocketPtoCeiling::Unset,
+        |
+        |            socket_first_pto: crate::recovery::SocketFirstPto::Estimate,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        let mut duration = self.pto() * 2_u32.saturating_pow(self.pto_count);
+        |
+        """.trimMargin(),
+        """
+        |        // socket-first-pto-from-handshake
+        |        let mut duration = self.socket_first_pto.pto(self.pto()) *
+        |            2_u32.saturating_pow(self.pto_count);
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |            // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
+        |
+        """.trimMargin(),
+        """
+        |            // socket-first-pto-from-handshake
+        |            self.socket_first_pto = self
+        |                .socket_first_pto
+        |                .sampled(latest_rtt, self.rtt_stats.max_ack_delay);
+        |            // socket-handshake-pto-ceiling-v3: the first sample in the application space after confirmation releases the ceiling.
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        epoch.loss_probes = epoch.loss_probes.max(1);
+        |
+        """.trimMargin(),
+        """
+        |        epoch.loss_probes = epoch.loss_probes.max(1);
+        |    }
+        |
+        |    // socket-first-pto-from-handshake
+        |    fn socket_handshake_took(&mut self, took: Duration) {
+        |        self.socket_first_pto = crate::recovery::SocketFirstPto::measured(took, &self.rtt_stats);
         |
         """.trimMargin(),
     )
