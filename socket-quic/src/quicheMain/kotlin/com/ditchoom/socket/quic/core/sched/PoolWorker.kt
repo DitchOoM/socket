@@ -51,7 +51,7 @@ internal enum class Turned {
 }
 
 /**
- * One thread of a [HandlerPool]: it takes a ready lane, runs at most [HandlerPool.TURN_BUDGET] of its steps, and lets
+ * One thread of a [HandlerPool]: it takes a ready lane, runs at most [HandlerPool.turnSteps] of its steps, and lets
  * it go, or gives it back to its own ring when steps remain. Other threads take from that ring too, so a lane this
  * worker gave back is not held up behind a step of another lane that blocks it. While a step runs, the worker shows
  * which and since when, so a loop's watch can report one that holds the thread too long.
@@ -107,6 +107,35 @@ internal class PoolWorker(
         }
     }
 
+    /**
+     * A loop's thread, after its pass: every lane ready now has one turn. One with steps left, or made ready by a step of
+     * this round, waits for the next, so a pass runs at most a turn's steps of any connection.
+     */
+    fun round(): Turned {
+        turnThread.store(currentThreadId())
+        pool.adoptReady(this)
+        var left = ring.waiting()
+        if (left == 0L) return Turned.NoWork
+        while (left-- > 0L) {
+            when (val lane = ring.take()) {
+                is HandlerLane -> runLane(lane)
+                // The pool stopped in a step of this round: what was left went to the default dispatcher.
+                is ReadyTake.None -> break
+            }
+        }
+        return Turned.Ran
+    }
+
+    /** This worker's thread: every lane in [from] moves to [ring]. */
+    fun adopt(from: LaneRing) {
+        while (true) {
+            when (val lane = from.take()) {
+                is HandlerLane -> ring.push(lane)
+                is ReadyTake.None -> return
+            }
+        }
+    }
+
     /** Runs [lane], which this worker took from a ready queue, until it has no step or the turn's budget is spent. */
     fun runLane(lane: HandlerLane) {
         lane.hold(this)
@@ -118,11 +147,11 @@ internal class PoolWorker(
     private fun runHeld(lane: HandlerLane) {
         var ran = 0
         while (true) {
-            ran += lane.runSteps(run, HandlerPool.TURN_BUDGET - ran)
-            if (ran >= HandlerPool.TURN_BUDGET && lane.hasSteps()) return giveBack(lane)
+            ran += lane.runSteps(run, pool.turnSteps - ran)
+            if (ran >= pool.turnSteps && lane.hasSteps()) return giveBack(lane)
             when (lane.release(this)) {
                 Release.Released -> return
-                Release.Reclaimed -> if (ran >= HandlerPool.TURN_BUDGET) return giveBack(lane)
+                Release.Reclaimed -> if (ran >= pool.turnSteps) return giveBack(lane)
             }
         }
     }

@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -216,6 +217,7 @@ class CoreDispatcherTests {
                     while (true) unread.send.seam.write(bytes(256 * 1024), policy = WritePolicy.Bounded(60.seconds))
                 }
                 cancelled(c, "delay") { delay(60.seconds) }
+                cancelled(c, "yield") { while (true) yield() }
                 cancelled(c, "another dispatcher") { withContext(Dispatchers.Default) { delay(60.seconds) } }
             }
             withContext(c.dispatcher) { repeat(20) { trip(echoed) } }
@@ -263,6 +265,23 @@ class CoreDispatcherTests {
                 trips.await()
             }
             assertEquals(loop, withContext(b.dispatcher) { currentThreadId() })
+        }
+
+    @Test
+    fun aBlockThatNeverPausesHoldsUpNeitherItsOwnConnectionNorAnotherNorADeadline() =
+        run { port ->
+            val busy = connect(port, oneLoop)
+            val quiet = connect(port, oneLoop)
+            val endless = launch(busy.dispatcher) { while (true) yield() }
+            for (c in listOf(busy, quiet)) {
+                withContext(c.dispatcher) {
+                    val s = c.open()
+                    repeat(50) { trip(s) }
+                    delay(10)
+                }
+            }
+            tripOn(quiet)
+            endless.cancelAndJoin()
         }
 
     @Test

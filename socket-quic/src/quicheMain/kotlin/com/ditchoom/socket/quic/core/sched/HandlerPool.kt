@@ -44,6 +44,12 @@ internal class HandlerPool(
     /** What runs a ready lane once no thread of the pool does. */
     private val offPool: (Runnable) -> Unit = { Dispatchers.Default.dispatch(EmptyCoroutineContext, it) },
 ) {
+    /** Steps one turn runs of a lane before the lane goes to the back of a ring. */
+    val turnSteps: Int =
+        when (threads) {
+            is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> TURN_BUDGET
+            is HandlerThreads.OnLoop -> LOOP_TURN_BUDGET
+        }
     private val reports = PoolReports(stallBound, clock, contain)
     private val life = PoolLifeCell()
     private val started = AtomicReference<PoolThreads>(PoolThreads.NotStarted)
@@ -147,6 +153,13 @@ internal class HandlerPool(
         return found
     }
 
+    /** [worker], the only one this pool has: every lane ready now moves to its ring, behind those it gave back. */
+    fun adoptReady(worker: PoolWorker) {
+        if (!anywhere.looksEmpty()) worker.adoptAnywhere(anywhere)
+        val fed = feeds.load()
+        for (i in fed.indices) worker.adopt(fed[i].ring)
+    }
+
     /** Any thread: whether some lane waits in a ready queue, at the moment of reading. */
     fun hasWork(): Boolean {
         if (!anywhere.looksEmpty()) return true
@@ -167,8 +180,11 @@ internal class HandlerPool(
             is PoolLife.Unstarted, is PoolLife.Stopped -> Unit
         }
         return when (threads) {
-            is HandlerThreads.ByLoopCaller -> runReady().let { Turned.NoWork }
-            is HandlerThreads.OnLoop -> runReady()
+            is HandlerThreads.ByLoopCaller -> {
+                while (workers[0].turn() == Turned.Ran) Unit
+                Turned.NoWork
+            }
+            is HandlerThreads.OnLoop -> workers[0].round()
             is HandlerThreads.Own, is HandlerThreads.Driven -> Turned.NoWork
         }
     }
@@ -179,12 +195,6 @@ internal class HandlerPool(
             is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> hasWork()
             is HandlerThreads.Own, is HandlerThreads.Driven -> false
         }
-
-    private fun runReady(): Turned {
-        var ran = Turned.NoWork
-        while (workers[0].turn() == Turned.Ran) ran = Turned.Ran
-        return ran
-    }
 
     /** A worker counts itself parked, or uncounts itself having found work before anyone woke it. */
     fun parked() = parkedCount.incrementAndFetch()
@@ -272,8 +282,11 @@ internal class HandlerPool(
     }
 
     companion object {
-        /** Steps one turn runs of a lane before the lane goes to the back of a ring. */
+        /** [turnSteps] on a thread that runs only lanes. */
         const val TURN_BUDGET = 64
+
+        /** [turnSteps] on a loop's thread: after them it looks at its sockets, its deadlines and its other connections. */
+        const val LOOP_TURN_BUDGET = 256
 
         /** Threads of a server endpoint's pool. */
         const val SERVER_THREADS = 4

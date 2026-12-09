@@ -116,19 +116,23 @@ internal class HandlerLane(
     /** The holder, giving the lane back to the ready queues with its steps still queued. */
     fun unhold() = claim.store(LaneClaim.Ready)
 
-    /** The holder: runs up to [budget] steps through [run], oldest of each source first; returns how many ran. */
+    /**
+     * The holder: runs up to [budget] steps through [run], each source's oldest in turn, so steps that keep resuming their
+     * own lane hold up none from elsewhere; returns how many ran.
+     */
     fun runSteps(
         run: (Runnable, CoroutineContext) -> Unit,
         budget: Int,
     ): Int {
         var ran = 0
         while (ran < budget) {
-            if (fromHolder.takeInto(run) || fromLoop.takeInto(run)) {
-                ran++
-            } else if (fromOthers.looksEmpty()) {
-                return ran
-            } else {
+            val before = ran
+            if (fromHolder.takeInto(run)) ran++
+            if (ran < budget && fromLoop.takeInto(run)) ran++
+            if (!fromOthers.looksEmpty()) {
                 fromOthers.drain(toHolder)
+            } else if (ran == before) {
+                return ran
             }
         }
         return ran

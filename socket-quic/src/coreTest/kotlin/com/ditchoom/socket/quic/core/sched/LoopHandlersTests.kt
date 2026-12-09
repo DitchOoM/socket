@@ -106,4 +106,56 @@ class LoopHandlersTests {
             loop.outbox.end()
             expect("after")
         }
+
+    /** Queues itself again each time it runs. */
+    private class Endless(
+        private val lane: HandlerLane,
+    ) : Runnable {
+        var ran = 0
+
+        override fun run() {
+            ran++
+            lane.dispatch(EmptyCoroutineContext, this)
+        }
+    }
+
+    @Test
+    fun aPassRunsAtMostATurnOfABusyLaneAndEveryOtherReadyLane() =
+        recordedBlocking {
+            val loop = handlers()
+            val busy = Endless(loop.lane())
+            val quiet = loop.lane()
+            loop.outbox.begin()
+            busy.run()
+            loop.outbox.end()
+            assertEquals(1 + HandlerPool.LOOP_TURN_BUDGET, busy.ran, "one turn in one pass")
+            assertEquals(true, loop.outbox.owed(), "the loop passes again at once")
+            repeat(3) { pass ->
+                loop.outbox.begin()
+                quiet.hand("quiet $pass")
+                loop.outbox.end()
+                expect("quiet $pass")
+                assertEquals(1 + (pass + 2) * HandlerPool.LOOP_TURN_BUDGET, busy.ran)
+            }
+        }
+
+    @Test
+    fun aLaneThatKeepsResumingItselfStillRunsTheStepsItsLoopAndOtherThreadsHandIt() =
+        recordedBlocking {
+            val loop = handlers()
+            val lane = loop.lane()
+            lane.dispatch(EmptyCoroutineContext, Endless(lane))
+            repeat(2) {
+                loop.outbox.begin()
+                loop.outbox.end()
+            }
+            loop.outbox.begin()
+            lane.hand("from the loop")
+            loop.outbox.end()
+            expect("from the loop")
+            lane.hand("from elsewhere")
+            loop.outbox.begin()
+            loop.outbox.end()
+            expect("from elsewhere")
+        }
 }
