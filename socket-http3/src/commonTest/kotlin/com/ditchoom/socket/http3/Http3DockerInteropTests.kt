@@ -7,6 +7,7 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -46,7 +47,7 @@ class Http3DockerInteropTests {
 
     private val quicOptions =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
 // the local server uses a self-signed cert; we are testing QPACK, not PKI
             .withIdleTimeout(IdleTimeout.After(20.seconds))
 

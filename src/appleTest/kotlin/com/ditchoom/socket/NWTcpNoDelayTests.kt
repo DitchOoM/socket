@@ -53,7 +53,7 @@ class NWTcpNoDelayTests {
 
             val client =
                 ClientSocket.allocate(
-                    TransportConfig.Default.withIo(IoTuning(tcpNoDelay = true)).withConnectTimeout(5.seconds),
+                    TransportConfig.Default.withIo(IoTuning.Default.withNoDelay()).withConnectTimeout(5.seconds),
                 )
             client.open(
                 server.port(),

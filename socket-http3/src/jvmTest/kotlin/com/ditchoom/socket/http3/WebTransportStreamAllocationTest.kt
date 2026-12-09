@@ -11,6 +11,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
@@ -123,7 +124,7 @@ class WebTransportStreamAllocationTest {
         recordedBlocking {
             withTimeout(60.seconds) {
                 val options =
-                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(30.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(30.seconds))
                 val listener = QuicListener.bind(0, Alpn("w2"), tlsConfig(), options, "127.0.0.1").getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()
                 val serving =

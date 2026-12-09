@@ -12,7 +12,7 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
  *
  * Returns zero-copy socket wrappers for accepted connections.
  */
-actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = NWServerWrapper(config)
+internal actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = NWServerWrapper(config)
 
 internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
     when (this) {

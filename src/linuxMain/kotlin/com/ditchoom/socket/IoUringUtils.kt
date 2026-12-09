@@ -129,11 +129,15 @@ internal fun applySocketOptions(
     sockfd: Int,
     options: IoTuning,
 ) {
-    if (options.tcpNoDelay == true) setTcpNoDelay(sockfd)
-    if (options.reuseAddress == true) setReuseAddr(sockfd)
-    if (options.keepAlive == true) setKeepAlive(sockfd)
-    options.receiveBuffer?.let { setSocketReceiveBuffer(sockfd, it) }
-    options.sendBuffer?.let { setSocketSendBuffer(sockfd, it) }
+    for (option in options.options) {
+        when (option) {
+            TcpOption.NoDelay -> setTcpNoDelay(sockfd)
+            TcpOption.ReuseAddress -> setReuseAddr(sockfd)
+            TcpOption.KeepAlive -> setKeepAlive(sockfd)
+        }
+    }
+    (options.receiveBuffer as? KernelBuffer.Bytes)?.let { setSocketReceiveBuffer(sockfd, it.size) }
+    (options.sendBuffer as? KernelBuffer.Bytes)?.let { setSocketSendBuffer(sockfd, it.size) }
 }
 
 @OptIn(ExperimentalForeignApi::class)

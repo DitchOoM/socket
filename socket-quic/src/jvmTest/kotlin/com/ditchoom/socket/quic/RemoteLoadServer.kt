@@ -31,7 +31,7 @@ fun main(args: Array<String>) {
     val base =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("bench")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.minutes),
             flowControl =
                 FlowControl(

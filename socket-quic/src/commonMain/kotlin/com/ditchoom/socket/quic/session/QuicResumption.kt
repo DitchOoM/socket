@@ -200,7 +200,7 @@ sealed interface QuicEarlyDataOutcome {
 sealed interface QuicEarlyDataRejection {
     /**
      * This endpoint did not enable 0-RTT: a client that offered [QuicResumption.Resume], or a server
-     * without [QuicOptions.enableEarlyData].
+     * without [QuicOptions.earlyData].
      */
     data object NotEnabled : QuicEarlyDataRejection
 

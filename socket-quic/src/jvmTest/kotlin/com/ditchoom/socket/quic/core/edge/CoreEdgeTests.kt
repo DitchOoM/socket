@@ -7,6 +7,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
@@ -47,7 +48,7 @@ class CoreEdgeTests {
     private val options =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
         )
 
@@ -133,7 +134,7 @@ class CoreEdgeTests {
                                     host = "127.0.0.1",
                                     port = server.port,
                                     serverName = "localhost",
-                                    options = options.copy(verifyPeer = true),
+                                    options = options.copy(peerVerification = PeerVerification.Required),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
                                     deadline = ConnectDeadline.after(10.seconds),

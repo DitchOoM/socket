@@ -15,6 +15,8 @@ import com.ditchoom.socket.Resolution
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnect
@@ -26,6 +28,7 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -62,10 +65,10 @@ class EarlyDataAlpnAndLimitVirtualTests {
         bidirectional: Long = 100,
     ) = QuicOptions(
         applicationProtocols = alpn,
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(30.seconds),
-        enablePmtuDiscovery = false,
-        enableEarlyData = true,
+        pmtuDiscovery = PmtuDiscovery.Off,
+        earlyData = ServerEarlyData.Accepted,
         sessionStore = QuicSessionStore.NotKept,
         incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(bidirectional.toUInt())),
     )

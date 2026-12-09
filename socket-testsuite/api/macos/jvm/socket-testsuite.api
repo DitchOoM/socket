@@ -335,8 +335,8 @@ public abstract class com/ditchoom/socket/testsuite/quic/QuicIdleTimeoutTestSuit
 	public final fun idleTimeoutFailsAPendingReadWithTheTypedClose ()V
 	public final fun keepAliveSurvivesManyIdleTimeoutWindows ()V
 	public final fun oneSidedStreamSilenceStarvesTheDefaultReadPolicy ()V
-	public final fun persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline ()V
 	public abstract fun testTlsConfig ()Lcom/ditchoom/socket/quic/QuicTlsConfig;
+	public final fun untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline ()V
 	protected fun wrapTestBody (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

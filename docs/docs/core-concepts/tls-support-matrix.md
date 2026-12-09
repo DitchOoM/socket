@@ -22,12 +22,21 @@ This document details the TLS/SSL support levels across different platforms in t
 ## TLS Configuration
 
 TLS is a setting of the `TransportConfig`, `withTls(TlsConfig)`; the connected socket reports what was negotiated in
-`tls` (`Tls.Negotiated(alpn, version)` or `Tls.None`):
+`tls` (`Tls.Negotiated(alpn, version, resumption)` or `Tls.None`):
 
 ```kotlin
 val socket = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)).orReturn { return it }
 val negotiated = socket.tls as Tls.Negotiated
 ```
+
+`resumption` says whether the handshake resumed an earlier session, and from what:
+
+| Platform | What it reports |
+|----------|-----------------|
+| JVM / Android | `Full`; `Ticket` (TLS 1.3); `Resumed` (TLS 1.2, ticket or session id not told apart); `Unreported` when the session was made in the millisecond the handshake began |
+| Linux (OpenSSL) | `Full`, `Ticket` or `SessionId` |
+| Node.js | `Full`, `Ticket` or `SessionId` |
+| Apple (Network.framework) | `Unreported`: its metadata says nothing of resumption |
 
 ### Available Options
 

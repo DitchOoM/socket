@@ -243,7 +243,7 @@ abstract class PtoProbeTestSuite {
     @Test
     fun anInitialProbeReSendsNoEarlyData() {
         val enableEarlyData: (QuicheConfig) -> Unit = { simEnv().api.configEnableEarlyData(it) }
-        val server = migrationSimOptions().copy(enableEarlyData = true)
+        val server = migrationSimOptions().copy(earlyData = ServerEarlyData.Accepted)
         var session = ByteArray(0)
         eachRecovery(serverOptions = server, configureClient = enableEarlyData) { pair ->
             pair.connected()

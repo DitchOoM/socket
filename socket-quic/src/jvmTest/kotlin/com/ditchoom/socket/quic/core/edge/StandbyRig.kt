@@ -15,6 +15,8 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.RouteSource
@@ -254,9 +256,9 @@ internal const val LOCALHOST_ADDRESS = "127.0.0.1"
 internal val STANDBY_OPTIONS =
     QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(30.seconds),
-        enablePmtuDiscovery = false,
+        pmtuDiscovery = PmtuDiscovery.Off,
         standbyLink = com.ditchoom.socket.quic.StandbyLink.KeepCellularReady,
     )
 

@@ -10,9 +10,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import com.ditchoom.socket.testkit.fault.ByteEdit
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import com.ditchoom.socket.testkit.fault.FaultScheduleCodec
@@ -81,20 +83,10 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            val server = ServerSocket.allocate()
-            val clients = server.bind(port = controlPort, host = controlBindHost)
-            println("[UdpToxiServer] control plane listening on $controlBindHost:${server.port()}")
-            clients.collect { client ->
-                launch {
-                    try {
-                        handle(client, relayScope)
-                    } catch (_: Throwable) {
-                        // Per-connection failure (hangup, malformed request, timeout) is not fatal.
-                    } finally {
-                        runCatching { client.close() }
-                    }
-                }
-            }
+            val server = ServerSocket.bind(controlPort, host = controlBindHost).orReturn { error("[UdpToxiServer] not bound: $it") }
+            println("[UdpToxiServer] control plane listening on $controlBindHost:${server.port}")
+            // A connection's failure (hangup, malformed request, timeout) ends only that connection.
+            server.serve { handle(this, relayScope) }
         }
     }
 

@@ -65,7 +65,7 @@ class QuicImpairedHarnessTests {
     private val quicOptions =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
         )
 

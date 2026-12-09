@@ -44,7 +44,7 @@ fun main(args: Array<String>) {
     val quicOptions =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
             // Advertise RFC 9221 DATAGRAM support so datagram-enabled clients (incl.
             // the Apple group path, issue #109) can round-trip. Stream-only clients

@@ -95,7 +95,8 @@ class NWClientSocketWrapper(
     ): Tls.Negotiated {
         val picked = nw_helper_tls_negotiated_protocol(conn)
         val negotiation = if (picked.isNullOrEmpty()) tls.noneAgreed() else tls.agreedOn(picked)
-        return Tls.Negotiated(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)))
+        // Network.framework's Security metadata says nothing of resumption.
+        return Tls.Negotiated(negotiation, TlsVersion.ofWire(nw_helper_tls_negotiated_version(conn)), TlsResumption.Unreported)
     }
 
     /**
@@ -119,9 +120,9 @@ class NWClientSocketWrapper(
                 use_tls = NSNumber(bool = useTls),
                 verify_certs = NSNumber(bool = verifyCertificates),
                 timeout_seconds = config.connectTimeout.inWholeSeconds.toInt(),
-                // Honor TransportConfig.io.tcpNoDelay like the JVM/Node/Linux paths do.
+                // Honor TcpOption.NoDelay like the JVM/Node/Linux paths do.
                 // null (unset) keeps the platform default (Nagle on).
-                no_delay = NSNumber(bool = config.io.tcpNoDelay == true),
+                no_delay = NSNumber(bool = TcpOption.NoDelay in config.io.options),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
             ) ?: throw SocketIOException("Failed to create NW connection")
         trace.mark("created")

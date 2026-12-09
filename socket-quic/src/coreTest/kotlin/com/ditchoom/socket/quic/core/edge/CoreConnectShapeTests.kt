@@ -9,6 +9,7 @@ import com.ditchoom.socket.NotBound
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
@@ -202,6 +203,6 @@ class CoreConnectShapeTests {
         const val LOOPBACK = "127.0.0.1"
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
-        val options = QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
     }
 }

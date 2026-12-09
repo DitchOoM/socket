@@ -201,7 +201,7 @@ abstract class com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite { // 
     final fun idleTimeoutFailsAPendingReadWithTheTypedClose() // com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite.idleTimeoutFailsAPendingReadWithTheTypedClose|idleTimeoutFailsAPendingReadWithTheTypedClose(){}[0]
     final fun keepAliveSurvivesManyIdleTimeoutWindows() // com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite.keepAliveSurvivesManyIdleTimeoutWindows|keepAliveSurvivesManyIdleTimeoutWindows(){}[0]
     final fun oneSidedStreamSilenceStarvesTheDefaultReadPolicy() // com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite.oneSidedStreamSilenceStarvesTheDefaultReadPolicy|oneSidedStreamSilenceStarvesTheDefaultReadPolicy(){}[0]
-    final fun persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() // com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite.persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline|persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline(){}[0]
+    final fun untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() // com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite.untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline|untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline(){}[0]
     open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.socket.testsuite.quic/QuicIdleTimeoutTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 

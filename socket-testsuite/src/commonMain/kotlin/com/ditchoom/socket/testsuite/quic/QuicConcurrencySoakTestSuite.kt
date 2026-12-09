@@ -4,6 +4,7 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicStream
@@ -51,7 +52,7 @@ abstract class QuicConcurrencySoakTestSuite {
 
     private val options =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner — a soak run that
 // legitimately takes longer under load must not trip an idle timeout mid-transfer.
             .withIdleTimeout(

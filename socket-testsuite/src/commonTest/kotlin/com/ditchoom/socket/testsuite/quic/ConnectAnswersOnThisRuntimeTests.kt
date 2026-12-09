@@ -1,5 +1,6 @@
 package com.ditchoom.socket.testsuite.quic
 
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.connect
@@ -14,7 +15,7 @@ class ConnectAnswersOnThisRuntimeTests {
     @Test
     fun aConnectToAPortNothingServesAnswersAValue() =
         runQuicTest(timeout = 30.seconds) {
-            val options = QuicOptions.Default.withVerifyPeer(false)
+            val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped)
             // Port 9 (discard) answers no QUIC: the connect ends typed, as a refusal or a failure, never by throwing.
             QuicConnection.connect("127.0.0.1", DISCARD_PORT, TEST_ALPN, options, within(2.seconds)) { }
         }

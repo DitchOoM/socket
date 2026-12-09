@@ -8,7 +8,7 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
 /**
  * Linux server socket implementation using io_uring for async accept.
  */
-actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = LinuxServerSocket(config)
+internal actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = LinuxServerSocket(config)
 
 
 internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =

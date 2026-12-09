@@ -9,6 +9,7 @@ import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +34,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 class LoopbackSmokeTest {
     private val serverOpts =
-        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
     private val clientOpts =
-        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
     private val connOpts = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private val tls = QuicTlsConfig(certChainPath = "testcerts/cert.crt", privKeyPath = "testcerts/cert.key")
 

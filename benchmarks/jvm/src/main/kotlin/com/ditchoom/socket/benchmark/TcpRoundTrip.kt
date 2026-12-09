@@ -7,9 +7,11 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +51,7 @@ open class TcpRoundTrip {
     private var ioDeadline: Duration = IO_TIMEOUT
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var server: ServerSocket
+    private lateinit var server: BoundServer
     private lateinit var client: ClientSocket
     private lateinit var request: PlatformBuffer
 
@@ -57,12 +59,9 @@ open class TcpRoundTrip {
     fun setUp() {
         ioDeadline = if (deadline == "infinite") Duration.INFINITE else IO_TIMEOUT
         runBlocking {
-            server = ServerSocket.allocate()
-            val accepted = server.bind(0, "127.0.0.1")
-            serverScope.launch {
-                accepted.collect { peer -> launch { echo(peer) } }
-            }
-            client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            serverScope.launch { server.serve { echo(this) } }
+            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
         request = BufferFactory.Default.allocate(size)
         repeat(size) { request.writeByte('r'.code.toByte()) }

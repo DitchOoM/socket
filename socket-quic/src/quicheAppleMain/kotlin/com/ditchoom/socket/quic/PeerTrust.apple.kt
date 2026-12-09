@@ -23,7 +23,7 @@ internal fun effectiveVerifyPeer(o: QuicOptions): Boolean =
     if (o.serverCertificateHashes.isNotEmpty()) {
         o.certificateHashVerification == CertificateHashVerification.RequireBoth
     } else {
-        o.verifyPeer || o.trustedCaCertificatesPem.isNotEmpty()
+        o.peerVerification == PeerVerification.Required || o.trustedCaCertificatesPem.isNotEmpty()
     }
 
 /**

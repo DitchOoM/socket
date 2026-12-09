@@ -6,6 +6,7 @@ import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.KeepAlivePolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionLife
@@ -51,7 +52,7 @@ import kotlin.time.TimeSource
  *    deadline;
  *  - **keepalive resets the idle timer**: with [QuicOptions.keepAlive] below the idle timeout, an otherwise
  *    idle connection stays alive well past that timeout.
- * It also pins the stream-level read deadline ([QuicOptions.persistentStreams]) as independent of the connection's
+ * It also pins the stream-level read deadline ([QuicOptions.streamReadPolicy]) as independent of the connection's
  * idle timer, and a stalled handshake as a typed connect failure rather than the caller's cancellation.
  *
  * **Determinism.** The idle test asserts the *kind* of end, not a wall-clock value: if the idle timeout never fired,
@@ -66,7 +67,7 @@ abstract class QuicIdleTimeoutTestSuite {
 
     private fun options(idleTimeout: Duration) =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(idleTimeout))
             .withTraceRing("idle-timeout")
 
@@ -134,7 +135,10 @@ abstract class QuicIdleTimeoutTestSuite {
     fun activityKeepsConnectionAlivePastIdleTimeout() =
         runQuicTest(timeout = 50.seconds) {
             wrapTestBody {
-                val opts = options(KEEPALIVE_IDLE).withKeepAlive(KeepAlivePolicy.Every(KEEPALIVE_INTERVAL)).withPersistentStreams(true)
+                val opts =
+                    options(
+                        KEEPALIVE_IDLE,
+                    ).withKeepAlive(KeepAlivePolicy.Every(KEEPALIVE_INTERVAL)).withStreamReadPolicy(ReadPolicy.UntilClosed)
                 assertSurvivesIdle(opts, KEEPALIVE_IDLE, KEEPALIVE_IDLE_WAIT, "keepalive connection never came up live")
             }
         }
@@ -151,7 +155,7 @@ abstract class QuicIdleTimeoutTestSuite {
                 val opts =
                     options(
                         MANY_WINDOWS_IDLE_TIMEOUT,
-                    ).withKeepAlive(KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL)).withPersistentStreams(true)
+                    ).withKeepAlive(KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL)).withStreamReadPolicy(ReadPolicy.UntilClosed)
                 assertSurvivesIdle(
                     opts,
                     MANY_WINDOWS_IDLE_TIMEOUT,
@@ -167,7 +171,7 @@ abstract class QuicIdleTimeoutTestSuite {
      * attempt and still fails, while an intermittent loopback flap clears on a fresh connection. A wrong echo is
      * corruption and fails unretried.
      *
-     * [opts] sets [QuicOptions.persistentStreams], so the server's echo read waits on the connection alone: with the
+     * [opts] sets [QuicOptions.streamReadPolicy], so the server's echo read waits on the connection alone: with the
      * default policy it ends at the fixed 15 s stream deadline, which a scaled [wait] passes, and the server's stream
      * is gone before the final round trip.
      */
@@ -209,13 +213,13 @@ abstract class QuicIdleTimeoutTestSuite {
      * connection stays healthy throughout — its PINGs flow, and its idle timeout is past the silence — but a stream
      * whose peer writes once and then goes silent starves a read with the default policy at its deadline (15 s)
      * regardless of [QuicOptions.idleTimeout] / [QuicOptions.keepAlive], because a PING carries no stream data.
-     * [QuicOptions.persistentStreams] defaults to `false`, so this is the default for every caller.
+     * [QuicOptions.streamReadPolicy] defaults to `false`, so this is the default for every caller.
      */
     @Test
     fun oneSidedStreamSilenceStarvesTheDefaultReadPolicy() =
         runQuicTest(timeout = 45.seconds) {
             wrapTestBody {
-                // persistentStreams unset: the request/response Bounded(15s) shape.
+                // streamReadPolicy unset: the request/response Bounded(15s) shape.
                 val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withKeepAlive(KeepAlivePolicy.Every(STREAM_SILENCE_KEEPALIVE_INTERVAL))
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.serve { handleStreams(::writeOnceThenGoSilent) } }
@@ -259,18 +263,18 @@ abstract class QuicIdleTimeoutTestSuite {
         }
 
     /**
-     * [QuicOptions.persistentStreams] switches every stream's read policy to "wait forever", delegating liveness to the
+     * [QuicOptions.streamReadPolicy] switches every stream's read policy to "wait forever", delegating liveness to the
      * connection's own idle timer. The identical one-sided silence that starves the previous test's read must instead
      * simply wait here, and the peer's second write — sent only after the default 15-second deadline has long passed —
      * must still arrive.
      */
     @Test
-    fun persistentStreamsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() =
+    fun untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() =
         runQuicTest(timeout = 45.seconds) {
             wrapTestBody {
-                // No keepalive, and an idle timeout longer than the silence: the read is held open by persistentStreams
+                // No keepalive, and an idle timeout longer than the silence: the read is held open by streamReadPolicy
                 // alone, and no timer has to run on time (a test process once held for 9.8 s let a 2 s idle timeout fire).
-                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withPersistentStreams(true)
+                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withStreamReadPolicy(ReadPolicy.UntilClosed)
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.serve { handleStreams(::writeTwiceWithLongGap) } }
                     try {
@@ -294,7 +298,7 @@ abstract class QuicIdleTimeoutTestSuite {
                                     val second =
                                         receive.readText().getOrElse {
                                             throw AssertionError(
-                                                "persistentStreams did not hold the read open: $it",
+                                                "streamReadPolicy did not hold the read open: $it",
                                             )
                                         }
                                     assertEquals("bye", second, "wrong payload arrived on the held-open read")

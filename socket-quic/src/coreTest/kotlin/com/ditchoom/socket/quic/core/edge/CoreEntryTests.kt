@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -492,7 +493,7 @@ class CoreEntryTests {
         val clientOptions =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.seconds),
             )
         val serverOptions = clientOptions

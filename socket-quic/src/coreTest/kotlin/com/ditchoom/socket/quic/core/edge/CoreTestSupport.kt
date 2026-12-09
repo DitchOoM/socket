@@ -9,6 +9,7 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
@@ -59,7 +60,7 @@ internal val CORE_TEST_IDLE = 10.seconds
 internal val coreTestOptions =
     QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(CORE_TEST_IDLE),
     )
 

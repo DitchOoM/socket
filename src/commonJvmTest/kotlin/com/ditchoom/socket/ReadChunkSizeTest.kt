@@ -73,7 +73,11 @@ class ReadChunkSizeTest {
         chunk: Int = TransportConfig.Default.io.readBufferSize,
     ) {
         val recorder = SizeRecorder()
-        val config = TransportConfig.Default.withBufferFactory(recorder).withIo(IoTuning(receiveBuffer = 4 shl 20, readBufferSize = chunk))
+        val config =
+            TransportConfig.Default
+                .withBufferFactory(
+                    recorder,
+                ).withIo(IoTuning.Default.withReceiveBuffer(4 shl 20).withReadBufferSize(chunk))
         val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         thread(isDaemon = true, name = "read-chunk-peer") {
             server.accept().use { peer ->

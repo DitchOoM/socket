@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ReceiveCeiling
 import com.ditchoom.socket.quic.core.loop.DatagramClass
@@ -30,7 +31,7 @@ internal fun QuicOptions.sizedBy(size: DatagramSize): QuicOptions =
     when (size) {
         DatagramSize.Probed ->
             copy(
-                enablePmtuDiscovery = true,
+                pmtuDiscovery = PmtuDiscovery.Probing,
                 initialCongestionWindow =
                     when (val window = initialCongestionWindow) {
                         is InitialCongestionWindow.EngineDefault -> InitialCongestionWindow.Packets(PROBED_FIRST_WINDOW_DATAGRAMS)

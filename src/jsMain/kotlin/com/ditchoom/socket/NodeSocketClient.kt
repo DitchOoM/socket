@@ -343,7 +343,7 @@ class NodeClientSocket internal constructor(
         }
         isClosed = false
         this@NodeClientSocket.netSocket = netSocket
-        if (config.io.tcpNoDelay == true) {
+        if (TcpOption.NoDelay in config.io.options) {
             netSocket.setNoDelay(true)
         }
         netSocket.on("data") { data ->
@@ -393,7 +393,7 @@ class NodeClientSocket internal constructor(
 
 /**
  * What [socket]'s completed TLS handshake settled: `alpnProtocol` is the picked name's octets, each as one char,
- * or `false` for none.
+ * or `false` for none; `isSessionReused()` whether it resumed, and `getTLSTicket()` the ticket a TLS 1.2 resumption used.
  */
 private fun nodeHandshake(
     socket: Socket,
@@ -409,5 +409,11 @@ private fun nodeHandshake(
             "TLSv1.3" -> TlsVersion.Tls13
             else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
         }
-    return Tls.Negotiated(negotiation, version)
+    val resumption =
+        when {
+            socket.asDynamic().isSessionReused() != true -> TlsResumption.Full
+            version == TlsVersion.Tls13 || socket.asDynamic().getTLSTicket() != undefined -> TlsResumption.Ticket
+            else -> TlsResumption.SessionId
+        }
+    return Tls.Negotiated(negotiation, version, resumption)
 }

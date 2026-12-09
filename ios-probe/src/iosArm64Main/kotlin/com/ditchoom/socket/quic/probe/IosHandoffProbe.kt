@@ -25,6 +25,7 @@ import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
@@ -461,7 +462,7 @@ object IosHandoffProbe {
         val target = lane.target
         val emit = probe.emit
         val options =
-            QuicOptions.Default.withVerifyPeer(false).withTrace(Tracing.Captured(
+            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withTrace(Tracing.Captured(
                         QuicTraceCapture(
                             captureFor = {
                                 val connection = traceFiles.next(lane)

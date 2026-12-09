@@ -112,9 +112,9 @@ internal class CompareTarget(
                     .withNameResolution(resolution())
                     .withTls(TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
             } else {
-                TransportConfig.Default.withIo(IoTuning(tcpNoDelay = true)).withNameResolution(resolution())
+                TransportConfig.Default.withIo(IoTuning.Default.withNoDelay()).withNameResolution(resolution())
             }
-        return readBufferSize?.let { base.withIo(base.io.copy(readBufferSize = it)) } ?: base
+        return readBufferSize?.let { base.withIo(base.io.withReadBufferSize(it)) } ?: base
     }
 
     companion object {

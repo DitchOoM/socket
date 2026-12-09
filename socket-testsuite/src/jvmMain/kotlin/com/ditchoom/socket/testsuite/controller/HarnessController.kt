@@ -4,12 +4,11 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.allocate
-import kotlinx.coroutines.launch
+import com.ditchoom.socket.bind
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.supervisorScope
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -103,23 +102,10 @@ object HarnessController {
         port: Int,
     ) {
         val manifest = manifestJson()
-        val server = ServerSocket.allocate()
-        val clients = server.bind(port = port, host = bindHost)
-        println("[HarnessController] listening on $bindHost:${server.port()}")
-        supervisorScope {
-            clients.collect { client ->
-                launch {
-                    try {
-                        handle(client, manifest)
-                    } catch (_: Throwable) {
-                        // Per-connection failure (client hangup, malformed request,
-                        // read timeout) is not the controller's problem.
-                    } finally {
-                        runCatching { client.close() }
-                    }
-                }
-            }
-        }
+        val server = ServerSocket.bind(port, host = bindHost).orReturn { error("[HarnessController] not bound: $it") }
+        println("[HarnessController] listening on $bindHost:${server.port}")
+        // A connection's failure (client hangup, malformed request, read timeout) ends only that connection.
+        server.serve { handle(this, manifest) }
     }
 
     private suspend fun handle(

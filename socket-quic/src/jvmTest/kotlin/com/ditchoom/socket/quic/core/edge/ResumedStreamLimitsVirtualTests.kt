@@ -3,6 +3,8 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.StreamOpenPolicy
@@ -26,9 +28,9 @@ class ResumedStreamLimitsVirtualTests {
     private fun options(uni: Long) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
+            pmtuDiscovery = PmtuDiscovery.Off,
             incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
             streamOpenPolicy = StreamOpenPolicy.Bounded(1.hours),
             // The process's own memory, which the default store keeps tickets in: the pair keeps tickets of its own

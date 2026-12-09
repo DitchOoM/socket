@@ -10,8 +10,10 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.JvmTlsHandler
+import com.ditchoom.socket.KernelBuffer
 import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
+import com.ditchoom.socket.TcpOption
 import com.ditchoom.socket.Tls
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
@@ -141,12 +143,16 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      */
     internal val readChunk: Int get() = config.io.readBufferSize
 
-    protected fun applySocketOptions(options: IoTuning) {
-        options.tcpNoDelay?.let { socket.setOption(StandardSocketOptions.TCP_NODELAY, it) }
-        options.reuseAddress?.let { socket.setOption(StandardSocketOptions.SO_REUSEADDR, it) }
-        options.keepAlive?.let { socket.setOption(StandardSocketOptions.SO_KEEPALIVE, it) }
-        options.receiveBuffer?.let { socket.setOption(StandardSocketOptions.SO_RCVBUF, it) }
-        options.sendBuffer?.let { socket.setOption(StandardSocketOptions.SO_SNDBUF, it) }
+    protected fun applySocketOptions(io: IoTuning) {
+        for (option in io.options) {
+            when (option) {
+                TcpOption.NoDelay -> socket.setOption(StandardSocketOptions.TCP_NODELAY, true)
+                TcpOption.ReuseAddress -> socket.setOption(StandardSocketOptions.SO_REUSEADDR, true)
+                TcpOption.KeepAlive -> socket.setOption(StandardSocketOptions.SO_KEEPALIVE, true)
+            }
+        }
+        (io.receiveBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_RCVBUF, it.size) }
+        (io.sendBuffer as? KernelBuffer.Bytes)?.let { socket.setOption(StandardSocketOptions.SO_SNDBUF, it.size) }
     }
 
     private sealed interface CloseState {

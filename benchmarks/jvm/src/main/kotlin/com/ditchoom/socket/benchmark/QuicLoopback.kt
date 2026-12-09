@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
@@ -125,7 +126,7 @@ internal class QuicLoopback : AutoCloseable {
 
         val OPTIONS =
             QuicOptions.Default
-                .withVerifyPeer(false)
+                .withPeerVerification(PeerVerification.Skipped)
 // Longer than any pause JMH takes between iterations of one trial.
                 .withIdleTimeout(IdleTimeout.After(10.minutes))
                 .withMigration(MigrationPolicy.Forbidden)

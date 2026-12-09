@@ -4,12 +4,12 @@
 project (<https://curl.se/docs/caextract.html>). It is embedded into the Apple Kotlin/Native klib by
 the `:socket-quic:generateMozillaCaRoots` Gradle task (which emits `MOZILLA_CA_ROOTS_PEM` into
 `build/generated/mozilla-ca/`) and loaded as the TLS trust anchor set on the **iOS family** when
-`verifyPeer = true` and the caller pins no anchors.
+`peerVerification = PeerVerification.Required` and the caller pins no anchors.
 
 ## Why it exists
 
 iOS (unlike macOS) ships no filesystem CA store, and quiche/BoringSSL's compiled-in default verify
-paths resolve nothing there — so `verifyPeer = true` fails every public-CA handshake (`tlsAlert 48`).
+paths resolve nothing there — so `peerVerification = PeerVerification.Required` fails every public-CA handshake (`tlsAlert 48`).
 macOS keeps using its system store (`/etc/ssl/cert.pem`); only the iOS family loads this bundle.
 See `WithQuicConnection.apple.kt` → `loadAppleSystemCaTrust`.
 

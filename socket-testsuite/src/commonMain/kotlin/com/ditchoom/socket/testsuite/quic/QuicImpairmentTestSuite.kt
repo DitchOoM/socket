@@ -3,6 +3,7 @@ package com.ditchoom.socket.testsuite.quic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
@@ -53,7 +54,7 @@ abstract class QuicImpairmentTestSuite {
 
     private val impairOptions =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
 // Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
 // Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
             .withIdleTimeout(IdleTimeout.After(30.seconds.scaled))

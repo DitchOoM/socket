@@ -8,6 +8,7 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.loop.LoopPort
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnection
@@ -70,7 +71,7 @@ class CoreApplicationCodeTests {
     private fun tracing(probe: Probe) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("app-code")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
             trace =
                 Tracing.Captured(

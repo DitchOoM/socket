@@ -1,6 +1,7 @@
 package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.StreamWrite
@@ -35,7 +36,7 @@ abstract class QuicMalformedPacketTestSuite {
     )
 
     private val options =
-        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     // ---- tests -------------------------------------------------------------------------------------
 

@@ -3,6 +3,8 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandshakePolicy
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
@@ -10,6 +12,7 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.QuicheSendInfo
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.conn.FirstFlight
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.session.QuicResumption
@@ -41,14 +44,14 @@ class CoreReconnectTests {
     private val base =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
+            pmtuDiscovery = PmtuDiscovery.Off,
         )
 
     @Test
     fun aSecondConnectResumesWithNoTicketFromTheAppAndSendsNoZeroRtt() {
-        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()), enableEarlyData = true)
+        val options = base.copy(sessionStore = QuicSessionStore.InMemory(QuicSessionMemory()), earlyData = ServerEarlyData.Accepted)
         VirtualPair.with(options) { pair ->
             ticketOf(pair)
             val from = pair.now()

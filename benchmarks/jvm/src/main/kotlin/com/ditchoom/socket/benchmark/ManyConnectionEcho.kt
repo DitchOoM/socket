@@ -3,8 +3,10 @@ package com.ditchoom.socket.benchmark
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +23,7 @@ import java.util.concurrent.atomic.LongAdder
 import kotlin.concurrent.thread
 
 /**
- * Many connections echoing 64 bytes against this library's server: the server under test is `ServerSocket.allocate`'s
+ * Many connections echoing 64 bytes against this library's server: the server under test is `ServerSocket.bind`'s
  * listener; the load comes from plain NIO client threads that cost the server nothing. Prints throughput, process CPU
  * per operation minus the load generator's, and threads.
  *
@@ -38,34 +40,25 @@ object ManyConnectionEcho {
                 else -> Dispatchers.IO
             }
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val server: ServerSocket = ServerSocket.allocate()
-        val port =
-            runBlocking {
-                val accepted = server.bind(0, "127.0.0.1", 4096)
-                scope.launch {
-                    accepted.collect { peer ->
-                        launch {
+        val server: BoundServer =
+            runBlocking { ServerSocket.bind(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
+        scope.launch {
+            server.serve {
+                val peer = this
+                while (true) {
+                    when (val r = peer.read(kotlin.time.Duration.INFINITE)) {
+                        is ReadResult.Data ->
                             try {
-                                while (true) {
-                                    when (val r = peer.read(kotlin.time.Duration.INFINITE)) {
-                                        is ReadResult.Data ->
-                                            try {
-                                                peer.writeFully(r.buffer, kotlin.time.Duration.INFINITE)
-                                            } finally {
-                                                r.buffer.freeIfNeeded()
-                                            }
-                                        else -> break
-                                    }
-                                }
-                            } catch (_: Exception) {
+                                peer.writeFully(r.buffer, kotlin.time.Duration.INFINITE)
                             } finally {
-                                peer.close()
+                                r.buffer.freeIfNeeded()
                             }
-                        }
+                        else -> break
                     }
                 }
-                server.port()
             }
+        }
+        val port = server.port
         val count = LongAdder()
         val gens = minOf(4, conns)
         val loadThreads =

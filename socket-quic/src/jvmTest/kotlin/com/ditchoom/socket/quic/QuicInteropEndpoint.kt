@@ -137,9 +137,35 @@ private fun runServer(
     val port = System.getenv("PORT")?.toInt() ?: 443
     val streams = InteropStreamLimit.of(System.getenv("SERVER_PARAMS").orEmpty())
     val traces = TraceDirectory.fromEnvironment()
-    val options = traces.serverOptions(interopBaseOptions(streams).copy(enableEarlyData = test == "zerortt" || test == "resumption"))
+    val options =
+        traces.serverOptions(
+            interopBaseOptions(streams).copy(
+                earlyData =
+                    if (test == "zerortt" ||
+                        test == "resumption"
+                    ) {
+                        ServerEarlyData.Accepted
+                    } else {
+                        ServerEarlyData.Refused
+                    },
+            ),
+        )
     val tls = QuicTlsConfig(certChainPath = certs.resolve("cert.pem").path, privKeyPath = certs.resolve("priv.key").path)
-    warmUp(test, interopBaseOptions(streams).copy(enableEarlyData = test == "zerortt" || test == "resumption"), tls, www)
+    warmUp(
+        test,
+        interopBaseOptions(streams).copy(
+            earlyData =
+                if (test == "zerortt" ||
+                    test == "resumption"
+                ) {
+                    ServerEarlyData.Accepted
+                } else {
+                    ServerEarlyData.Refused
+                },
+        ),
+        tls,
+        www,
+    )
     return recordedBlocking(Dispatchers.IO) {
         val serving =
             async {

@@ -10,11 +10,14 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicCloseCircumstance
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.StreamOpenPolicy
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.ConnEnd
@@ -51,9 +54,9 @@ class UniStreamVirtualTests {
         open: StreamOpenPolicy = StreamOpenPolicy.UntilClosed,
     ) = QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(30.seconds),
-        enablePmtuDiscovery = false,
+        pmtuDiscovery = PmtuDiscovery.Off,
         incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
         streamOpenPolicy = open,
     )
@@ -200,7 +203,7 @@ class UniStreamVirtualTests {
     @Test
     fun aClientThatOpenedAUniStreamPastTheReachedServersLimitOfZeroEndsWithTheChangeAndSendsNothing() {
         val tls = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
-        val early = options().copy(enableEarlyData = true, sessionStore = QuicSessionStore.NotKept)
+        val early = options().copy(earlyData = ServerEarlyData.Accepted, sessionStore = QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(early, tls = tls) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
@@ -226,7 +229,7 @@ class UniStreamVirtualTests {
     @Test
     fun theSameEarlyUniStreamToAServerThatAllowsOneIsAnswered() {
         val tls = coreTlsConfig().copy(sessionTicketKeys = QuicSessionTicketKeys.Shared(keyMaterial()))
-        val early = options().copy(enableEarlyData = true, sessionStore = QuicSessionStore.NotKept)
+        val early = options().copy(earlyData = ServerEarlyData.Accepted, sessionStore = QuicSessionStore.NotKept)
         var issued: QuicSessionTicket? = null
         VirtualPair.with(early, tls = tls) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }

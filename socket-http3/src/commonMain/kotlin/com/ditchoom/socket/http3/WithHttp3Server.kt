@@ -34,7 +34,7 @@ class Http3Server internal constructor(
  * [onRequest] as [Http3ServerExchange]s. The listener, and every connection on it, closes when [block] ends.
  *
  * [qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions; 0 (default) is static-only.
- * With [QuicOptions.enableEarlyData], a request that arrived as 0-RTT runs at once when [replaySafety]
+ * With [QuicOptions.earlyData], a request that arrived as 0-RTT runs at once when [replaySafety]
  * says replaying it is harmless, and after the handshake is confirmed otherwise.
  * The server offers the `h3` ALPN; the default host `::` binds both families.
  */

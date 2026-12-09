@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TrustFailure
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.PlatformChainTrust
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
@@ -178,7 +179,7 @@ class CorePeerClosesAtOnceTests {
     @Test
     fun aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce() =
         recordedBlocking {
-            val storeChecks = coreTestOptions.copy(verifyPeer = true)
+            val storeChecks = coreTestOptions.copy(peerVerification = PeerVerification.Required)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
                     // Only where the platform's store checks after the handshake (Apple's SecTrust on iOS, tvOS, watchOS).

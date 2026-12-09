@@ -7,9 +7,12 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.socket.quic.session.QuicResumption
 import com.ditchoom.socket.quic.session.QuicSessionStore
@@ -33,10 +36,10 @@ class ZeroRttLimitsVirtualTests {
     private fun options(uni: Long) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
-            enableEarlyData = true,
+            pmtuDiscovery = PmtuDiscovery.Off,
+            earlyData = ServerEarlyData.Accepted,
             sessionStore = QuicSessionStore.NotKept,
             incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
         )

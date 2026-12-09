@@ -183,7 +183,7 @@ ClientSocket.connect("example.com", 443, config) { readString() }.fold(
 ```
 
 TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every socket says what it carries in `tls`:
-`Tls.Negotiated(alpn, version)` or `Tls.None`.
+`Tls.Negotiated(alpn, version, resumption)` or `Tls.None`.
 
 ## Real-Time Streaming over TLS
 

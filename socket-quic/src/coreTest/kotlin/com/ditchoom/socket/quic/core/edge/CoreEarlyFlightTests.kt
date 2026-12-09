@@ -8,6 +8,7 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicOptions
@@ -16,6 +17,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.testing.platformQuicheApi
@@ -58,7 +60,7 @@ class CoreEarlyFlightTests {
     fun everyStreamTheEarlyBlockWritesArrivesAsEarlyData() =
         recordedBlocking {
             val hold = HandshakeHoldApi(platformQuicheApi())
-            val serverOptions = options.copy(enableEarlyData = true)
+            val serverOptions = options.copy(earlyData = ServerEarlyData.Accepted)
             val listener =
                 CoreListener(
                     coreServe(
@@ -163,7 +165,7 @@ class CoreEarlyFlightTests {
         val options =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.seconds),
                 sessionStore = QuicSessionStore.NotKept,
             )

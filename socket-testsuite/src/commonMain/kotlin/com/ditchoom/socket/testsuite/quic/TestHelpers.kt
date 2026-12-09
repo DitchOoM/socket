@@ -266,8 +266,8 @@ suspend fun awaitUntil(
  * watchosSimulatorArm64).
  *
  * Used by `QuicHarnessIntegrationTests` to select the Apple pinned-trust
- * configuration (verifyPeer = true against the pinned harness CA) instead of the
- * verifyPeer = false the other targets use.
+ * configuration (peerVerification = PeerVerification.Required against the pinned harness CA) instead of the
+ * peerVerification = PeerVerification.Skipped the other targets use.
  */
 expect fun isAppleKNative(): Boolean
 

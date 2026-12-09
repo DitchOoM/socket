@@ -56,6 +56,7 @@ internal class JvmTlsHandler(
         // SSLContext.init in a process reads the platform trust store from disk (default trust
         // managers), the entropy source is read to seed the engine's SecureRandom, and beginHandshake
         // builds the ClientHello (random, session id, key share).
+        val began = System.currentTimeMillis()
         engine =
             withContext(Dispatchers.IO) {
                 engineFor(newClientEngine()).also { it.beginHandshake() }
@@ -75,7 +76,26 @@ internal class JvmTlsHandler(
         } catch (e: java.security.cert.CertPathValidatorException) {
             throw chainRejection(e) ?: e
         }
-        settled = Tls.Negotiated(negotiation(), jsseVersion(engine.session.protocol))
+        val version = jsseVersion(engine.session.protocol)
+        settled = Tls.Negotiated(negotiation(), version, resumption(began, version))
+    }
+
+    /**
+     * Whether the handshake begun at [began] (ms) resumed a session. JSSE and Conscrypt say so nowhere, but a resumed
+     * session keeps the creation time of the one it resumes: made before [began] is resumed, after it is new, and in
+     * the same millisecond cannot be told. TLS 1.3 resumes only from a ticket; under 1.2 the engine does not say which.
+     */
+    private fun resumption(
+        began: Long,
+        version: TlsVersion,
+    ): TlsResumption {
+        val made = engine.session.creationTime
+        return when {
+            made > began -> TlsResumption.Full
+            made == began -> TlsResumption.Unreported
+            version == TlsVersion.Tls13 -> TlsResumption.Ticket
+            else -> TlsResumption.Resumed
+        }
     }
 
     /**

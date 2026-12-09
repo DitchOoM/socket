@@ -11,7 +11,7 @@ actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToSer
         throw UnsupportedOperationException("Sockets are not supported in the browser")
     }
 
-actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket {
+internal actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket {
     if (js("global.window") == null) {
 //        throw UnsupportedOperationException("Not implemented yet")
         return NodeServerSocket(config)

@@ -58,7 +58,7 @@ class NodeCancelledWriteAliasingTests {
                             .withWritePolicy(
                                 WritePolicy.UntilClosed,
                             ).withConnectTimeout(5.seconds)
-                            .withIo(IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER)),
+                            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER)),
                     ).orReturn {
                         error("no connection: $it")
                     }

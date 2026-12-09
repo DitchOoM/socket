@@ -4,6 +4,7 @@ import com.ditchoom.socket.quic.QuicEarlyDataReason
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicRole
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.SessionOffer
 import com.ditchoom.socket.quic.core.life.Life
 import com.ditchoom.socket.quic.core.life.QuicheConnRef
@@ -269,12 +270,12 @@ private enum class Accepting { Never, NotYet, Accepted }
 @Confined
 internal class ServerSession(
     private val q: QuicheConnRef,
-    rule: EarlyDataRule,
+    rule: ServerEarlyData,
 ) {
     private var accepting =
         when (rule) {
-            EarlyDataRule.Refused -> Accepting.Never
-            EarlyDataRule.Accepted -> Accepting.NotYet
+            ServerEarlyData.Refused -> Accepting.Never
+            ServerEarlyData.Accepted -> Accepting.NotYet
         }
 
     /** While the handshake is in progress. */

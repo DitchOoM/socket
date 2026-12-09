@@ -7,9 +7,11 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +47,7 @@ open class TcpBurst {
     var size: Int = 0
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var server: ServerSocket
+    private lateinit var server: BoundServer
     private lateinit var client: ClientSocket
     private val received = AtomicLong()
     private lateinit var messages: Array<PlatformBuffer>
@@ -53,10 +55,9 @@ open class TcpBurst {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = ServerSocket.allocate()
-            val accepted = server.bind(0, "127.0.0.1")
-            serverScope.launch { accepted.collect { peer -> launch { drain(peer) } } }
-            client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            serverScope.launch { server.serve { drain(this) } }
+            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
         messages =
             Array(WRITERS * PER_WRITER) {

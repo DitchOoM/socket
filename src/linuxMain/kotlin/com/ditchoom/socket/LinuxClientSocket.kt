@@ -235,8 +235,20 @@ class LinuxClientSocket internal constructor(
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, hostname, session.context.trustStore, timeout)
         session.handshakeDone(ssl)
-        handshake = Tls.Negotiated(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
+        val version = TlsVersion.ofWire(SSL_version(ssl))
+        handshake = Tls.Negotiated(alpnSettled(), version, resumptionOf(ssl, version))
     }
+
+    /** Whether [ssl]'s completed handshake at [version] resumed a session: TLS 1.3 resumes only from a ticket's PSK. */
+    private fun resumptionOf(
+        ssl: CPointer<SSL>,
+        version: TlsVersion,
+    ): TlsResumption =
+        when {
+            SSL_session_reused(ssl) != 1 -> TlsResumption.Full
+            version == TlsVersion.Tls13 || SSL_SESSION_has_ticket(SSL_get_session(ssl)) == 1 -> TlsResumption.Ticket
+            else -> TlsResumption.SessionId
+        }
 
     /** Why X509 verification refused the chain: [code] is `SSL_get_verify_result`'s `X509_V_ERR_*`. */
     private fun verdictOf(code: Long): ChainVerdict {

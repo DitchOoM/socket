@@ -11,6 +11,7 @@ import com.ditchoom.socket.quic.EncodedSockAddr
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.socket.quic.QuicConnectionIdentity
 import com.ditchoom.socket.quic.QuicOptions
@@ -116,7 +117,7 @@ internal val REPLAY_DEADLINE = 1.hours
 internal fun replayOptions(conditions: Conditions): QuicOptions =
     QuicOptions(
         applicationProtocols = listOf(ALPN),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(conditions.idleTimeout),
         handshakePacing = conditions.handshakePacing,
     )

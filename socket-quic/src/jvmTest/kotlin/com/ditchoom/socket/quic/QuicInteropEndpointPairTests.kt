@@ -73,7 +73,17 @@ class QuicInteropEndpointPairTests {
             val downloads = root.resolve("downloads")
             val files = sizes.mapIndexed { i, size -> "file$i.bin" to Random(i).nextBytes(size) }
             files.forEach { (name, bytes) -> www.resolve(name).writeBytes(bytes) }
-            val options = interopBaseOptions().copy(enableEarlyData = test == "zerortt" || test == "resumption")
+            val options =
+                interopBaseOptions().copy(
+                    earlyData =
+                        if (test == "zerortt" ||
+                            test == "resumption"
+                        ) {
+                            ServerEarlyData.Accepted
+                        } else {
+                            ServerEarlyData.Refused
+                        },
+                )
             val printed = ByteArrayOutputStream()
             val served =
                 serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options) { listener ->

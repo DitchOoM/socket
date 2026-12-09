@@ -6,7 +6,8 @@
 Rewrites imports and qualified names in DIR's Kotlin and Java, package names in its ProGuard rules and manifests, and
 coordinates in its Gradle files. What the map cannot decide is printed as file:line and left alone, and the exit status
 is then 1: a name with no replacement, one that became something else (a type that is now a result's case, an artifact
-that is now several), and a wildcard import of a package something left. Run ktlintFormat (or the IDE's) after it:
+that is now several), a call a `report` row names (an extension whose name another one shares), and a wildcard import
+of a package something left. Run ktlintFormat (or the IDE's) after it:
 import order changes.
 """
 import difflib, os, re, sys
@@ -24,7 +25,7 @@ class Moved(str):
 
 
 def load():
-    names, artifacts, builders, exprs = {}, {}, defaultdict(dict), {}
+    names, artifacts, builders, exprs, reports = {}, {}, defaultdict(dict), {}, {}
     for line in open(MAP, encoding="utf-8"):
         if line.startswith(("#", "kind\t")) or not line.strip():
             continue
@@ -40,9 +41,12 @@ def load():
             builders[m.group(1)][m.group(2)] = method.group(1) if method else Moved(new)
         elif kind == "expr":
             exprs[old] = new
+        elif kind == "report":
+            # ServerSocket.allocate(	ServerSocket.bind(…): text the map cannot rewrite, reported where it is found.
+            reports[old] = new
         elif "<" not in old:
             names[old] = new
-    return names, artifacts, builders, exprs
+    return names, artifacts, builders, exprs, reports
 
 
 def moved(old, new):
@@ -55,7 +59,7 @@ def alternatives(names):
 
 
 def main(root, dry):
-    names, artifacts, builders, exprs = load()
+    names, artifacts, builders, exprs, reports = load()
     expr = re.compile(rf"(?<![\w.])({alternatives(exprs)})(?![\w$])") if exprs else None
     name = re.compile(rf"(?<![\w.])({alternatives(names)})(?![\w$])")
     coordinate = re.compile(rf"({alternatives(a for a in artifacts if ' ' not in a)})(?![\w-])")
@@ -93,6 +97,8 @@ def main(root, dry):
                     manual.append((path, number, f"{old}: " + ("no longer public" if new == "internal" else f"use {new}")))
                     return old
 
+                if kotlin:
+                    manual.extend((path, number, f"{old}: use {new}") for old, new in reports.items() if old in line)
                 if kotlin and (m := star.match(line)):
                     manual.append((path, number, f"{m.group(1)}.*: {left[m.group(1)]} names left this package; import what you use"))
                 line = name.sub(rename, line)

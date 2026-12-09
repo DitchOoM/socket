@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -57,8 +58,8 @@ class CoreDatagramSizeTests {
     @Test
     fun theOptionsAreProbedWhereTheCoreSizesItsDatagrams() {
         val plain = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
-        assertEquals(false, plain.enablePmtuDiscovery)
-        assertEquals(true, plain.sizedBy(DatagramSize.Probed).enablePmtuDiscovery)
+        assertEquals(PmtuDiscovery.Off, plain.pmtuDiscovery)
+        assertEquals(PmtuDiscovery.Probing, plain.sizedBy(DatagramSize.Probed).pmtuDiscovery)
         assertEquals(plain, plain.sizedBy(DatagramSize.Configured))
     }
 

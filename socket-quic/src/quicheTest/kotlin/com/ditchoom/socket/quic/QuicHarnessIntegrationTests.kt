@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.seconds
  * launched directly on the macos-latest runner (no Docker) for the Apple path.
  *
  * TLS trust is platform-specific (see the `applePinnedTrust` field). Non-Apple
- * targets connect with `verifyPeer = false` and accept the peer cert directly
+ * targets connect with `peerVerification = PeerVerification.Skipped` and accept the peer cert directly
  * — we're exercising the QUIC client API surface (handshake, stream open,
  * write+read, multi-stream IDs), not cert validation. The Apple path PINS the
  * harness CA via [QuicOptions.trustedCaCertificatesPem], so quiche's BoringSSL
@@ -49,9 +49,9 @@ import kotlin.time.Duration.Companion.seconds
 class QuicHarnessIntegrationTests {
     private val bufferFactory = BufferFactory.deterministic()
 
-    // Apple runs verifyPeer = true and PINS the harness CA via
+    // Apple runs peerVerification = PeerVerification.Required and PINS the harness CA via
     // trustedCaCertificatesPem, so quiche validates the chain against ca.crt as
-    // the sole anchor. Other targets keep verifyPeer = false and accept the
+    // the sole anchor. Other targets keep peerVerification = PeerVerification.Skipped and accept the
     // self-signed peer cert directly. No platform forces the asymmetry; it is
     // kept because it exercises the pinning path on a real target.
     private val applePinnedTrust = isAppleKNative()
@@ -60,7 +60,7 @@ class QuicHarnessIntegrationTests {
             // ALPN must match what QuicEchoTestServer advertises — see
             // QuicEchoTestServer.kt's `applicationProtocols = listOf(ApplicationProtocol("test"))`.
             applicationProtocols = listOf(ApplicationProtocol(QuicHarnessConfig.alpn)),
-            verifyPeer = applePinnedTrust,
+            peerVerification = if (applePinnedTrust) PeerVerification.Required else PeerVerification.Skipped,
             // Pin the harness CA on Apple (no-op elsewhere). caCertPem is null when
             // the cert matrix wasn't generated — then Apple falls back to default
             // trust and gracefully SKIPs below rather than failing the build.

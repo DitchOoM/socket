@@ -249,17 +249,11 @@ ClientSocket.connect(host, port) {
 The same APIs work for servers:
 
 ```kotlin
-val server = ServerSocket.allocate()
-val clients = server.bind(port = 9000)
-
-clients.collect { client ->
-    launch {
-        client.readFlowLines().collect { line ->
-            client.writeString("Echo: $line\n")
-        }
-        client.close()
+ServerSocket.bind(9000) {
+    serve {
+        readFlowLines().collect { line -> writeString("Echo: $line\n") }
     }
-}
+}.orReturn { return it }
 ```
 
 ## What You Get for Free

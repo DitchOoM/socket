@@ -357,7 +357,7 @@ class DeviceHandoffProbe {
             val options =
                 QuicOptions(
                     applicationProtocols = listOf(ApplicationProtocol("test")),
-                    verifyPeer = false,
+                    peerVerification = PeerVerification.Skipped,
                     trace =
                         Tracing.Captured(
                             QuicTraceCapture(

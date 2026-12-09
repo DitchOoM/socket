@@ -6,21 +6,49 @@ package com.ditchoom.socket
  *
  * ```
  * when (val t = socket.tls) {
- *     is Tls.Negotiated -> log("TLS ${t.version}, ALPN ${t.alpn}")
+ *     is Tls.Negotiated -> log("TLS ${t.version}, ALPN ${t.alpn}, resumption ${t.resumption}")
  *     Tls.None -> log("plaintext")
  * }
  * ```
  */
 sealed interface Tls {
-    /** The handshake settled [alpn], the answer to the config's offer, and the protocol [version]. */
+    /**
+     * The handshake settled [alpn], the answer to the config's offer, and the protocol [version]; [resumption] says whether
+     * it resumed an earlier session, and from what, as far as the platform tells.
+     */
     @ConsistentCopyVisibility
     data class Negotiated internal constructor(
         val alpn: ProtocolNegotiation,
         val version: TlsVersion,
+        val resumption: TlsResumption,
     ) : Tls
 
     /** No TLS: the connection is plaintext. */
     data object None : Tls
+}
+
+/**
+ * Whether a client's TLS handshake resumed a session an earlier connection made, and from what. Resuming skips the
+ * server's certificate and a round of key exchange; the session was checked when it was made.
+ */
+sealed interface TlsResumption {
+    /** A full handshake: no earlier session was resumed. */
+    data object Full : TlsResumption
+
+    /** Resumed from a ticket the server issued: a TLS 1.3 pre-shared key (RFC 8446 §2.2), or a TLS 1.2 ticket (RFC 5077). */
+    data object Ticket : TlsResumption
+
+    /** Resumed from a session id the server kept (TLS 1.2 and earlier, RFC 5246 §7.3). */
+    data object SessionId : TlsResumption
+
+    /** Resumed; the platform does not say whether from a ticket or a session id: JSSE under TLS 1.2. */
+    data object Resumed : TlsResumption
+
+    /**
+     * The platform does not say whether the handshake resumed: Network.framework on Apple, or JSSE when the session it
+     * settled on was made in the same millisecond the handshake began.
+     */
+    data object Unreported : TlsResumption
 }
 
 /** How the client's ALPN offer ([TlsConfig.applicationProtocols]) was answered (RFC 7301). */

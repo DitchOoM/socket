@@ -26,7 +26,7 @@ interface ServerSocket {
  * to every socket this server accepts (read/write policy, buffer factory, I/O tuning), so accepted
  * connections obey the same contract as client connections. Mirrors [ClientSocket.allocate].
  */
-expect fun ServerSocket.Companion.allocate(config: TransportConfig = TransportConfig.Default): ServerSocket
+internal expect fun ServerSocket.Companion.allocate(config: TransportConfig = TransportConfig.Default): ServerSocket
 
 /**
  * A TCP server bound to [port], from [ServerSocket.Companion.bind]. Every call suspends, never blocks a thread, and is

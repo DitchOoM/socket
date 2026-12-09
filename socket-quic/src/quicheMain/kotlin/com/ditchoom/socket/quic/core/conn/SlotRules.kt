@@ -5,6 +5,7 @@ import com.ditchoom.socket.loop.Span
 import com.ditchoom.socket.loop.since
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicAppErrorCode
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.life.CloseChoice
 import com.ditchoom.socket.quic.core.life.DrainUntil
 import com.ditchoom.socket.quic.core.time.WaitResolution
@@ -25,7 +26,7 @@ internal sealed interface PacingRule {
 }
 
 /** Whether a server accepts a resuming client's 0-RTT. A client's offer is its own connection's. */
-internal enum class EarlyDataRule { Refused, Accepted }
+internal enum class ServerEarlyData { Refused, Accepted }
 
 /**
  * When a connection writes the ACK quiche owes. Every turn writes at most one: quiche puts an ACK in the first packet a
@@ -169,7 +170,7 @@ internal class SlotRules(
     val close: CloseChoice,
     val datagrams: DatagramRule = DatagramRule.Off,
     val keepAlive: KeepAliveRule = KeepAliveRule.Off,
-    val earlyData: EarlyDataRule = EarlyDataRule.Refused,
+    val earlyData: ServerEarlyData = ServerEarlyData.Refused,
     /** The code our side of a stream is reset with when a write that ends it stops part way. */
     val writeCut: QuicAppErrorCode = QuicAppErrorCode(0L),
 ) {
@@ -197,7 +198,7 @@ internal class SlotRules(
             close: CloseChoice,
             datagrams: DatagramRule = DatagramRule.Off,
             keepAlive: KeepAliveRule = KeepAliveRule.Off,
-            earlyData: EarlyDataRule = EarlyDataRule.Refused,
+            earlyData: ServerEarlyData = ServerEarlyData.Refused,
             ack: AckRule = AckRule.UntilPassEnds,
             mismatch: MismatchResponse = MismatchResponse.Unpaced,
             writeCut: QuicAppErrorCode = QuicAppErrorCode(0L),

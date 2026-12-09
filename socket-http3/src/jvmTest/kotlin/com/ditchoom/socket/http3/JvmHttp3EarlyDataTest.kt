@@ -14,6 +14,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
@@ -21,6 +22,7 @@ import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.SendEnd
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.bind
 import com.ditchoom.socket.quic.connect
@@ -149,7 +151,7 @@ class JvmHttp3EarlyDataTest {
                 }
             val channel = HandshakeDropChannel(socket)
             val handled = Channel<Handled>(Channel.UNLIMITED)
-            val serverOptions = clientOptions.withEnableEarlyData(true).forHttp3Server()
+            val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
             val listener = QuicListener.bind(channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
             try {
                 val serving =
@@ -180,7 +182,7 @@ class JvmHttp3EarlyDataTest {
 
     private val clientOptions =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(10.seconds))
             .withMigration(MigrationPolicy.Manual)
 

@@ -1,5 +1,6 @@
 package com.ditchoom.socket.quic
 
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.session.QuicResumption
 import com.ditchoom.socket.quic.session.QuicSessionStore
@@ -188,32 +189,15 @@ class QuicOptions internal constructor(
      */
     val keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     /**
-     * Read deadline policy for every stream this connection opens or accepts (the stream's `readPolicy`,
-     * which a read that names no policy uses). Defaults to
-     * `false`: each stream's read is bounded to a fixed 15-second deadline per call — the
-     * request/response shape.
+     * How long a read on any stream of this connection waits (the stream's `readPolicy`, which a read that names no
+     * policy uses): [ReadPolicy.Bounded] to 15 seconds a call by default, the request/response shape.
      *
-     * Set `true` for a **persistent** stream: one carrying a long-lived, continuously-framed protocol
-     * (an MQTT-style session, a hand-rolled heartbeat channel) where data legitimately arrives at
-     * irregular intervals and the stream has no natural "response" to bound a read by. Under the
-     * `false` default such a stream's `read()` throws
-     * [kotlinx.coroutines.TimeoutCancellationException] after 15 seconds of *stream-level* silence —
-     * even while the connection itself is perfectly healthy. [idleTimeout] and [keepAlive]
-     * govern the QUIC *connection*'s idle timer, which a keepalive PING resets indefinitely, but
-     * neither one touches this per-stream read bound: a PING carries no stream data, so it never
-     * counts as activity on any individual stream. The visible symptom is a connection that tears
-     * itself down and redials on a fixed ~15s cadence regardless of [idleTimeout] /
-     * [keepAlive] — indistinguishable, from the outside, from the connection idle-timing out
-     * early.
-     *
-     * `true` switches every stream's *read* policy to "wait forever" instead, delegating liveness
-     * entirely to the connection's own [idleTimeout] / [keepAlive]. The *write* deadline is
-     * unaffected either way — still bounded to 15 seconds per call, matching the precedent already
-     * set by the WebTransport streams (`socket-http3`): a write that cannot drain (the peer stopped
-     * reading, flow control never reopens) is a real condition worth surfacing as an error, unlike a
-     * read simply waiting for the next message on an otherwise-idle persistent stream.
+     * A persistent stream (an MQTT-style session, a heartbeat channel) where data arrives at irregular intervals wants
+     * [ReadPolicy.UntilClosed], leaving liveness to [idleTimeout] / [keepAlive]: a keepalive PING carries no stream
+     * data, so under the bound such a stream's read fails after 15 seconds of its own silence while the connection is
+     * healthy. Writes stay bounded to 15 seconds a call either way: a write that cannot drain is a real condition.
      */
-    val persistentStreams: Boolean = false,
+    val streamReadPolicy: ReadPolicy = ReadPolicy.Bounded(DEFAULT_STREAM_DEADLINE),
     /**
      * What [QuicConnection.openStream] / [QuicConnection.openSendStream] do when the peer's stream limit
      * (`initial_max_streams`, then its latest MAX_STREAMS) is reached — see [StreamOpenPolicy].
@@ -299,8 +283,8 @@ class QuicOptions internal constructor(
      * spare pool of every client that connects, so there is no reason to lower it below 4.
      */
     val activeConnectionIdLimit: Long = 8,
-    /** Verify the peer's TLS certificate. */
-    val verifyPeer: Boolean = true,
+    /** Whether the peer's certificate chain is verified: [PeerVerification.Required] by default. */
+    val peerVerification: PeerVerification = PeerVerification.Required,
     /**
      * Trusted CA certificates (PEM, one `-----BEGIN CERTIFICATE-----` block per entry)
      * to pin as the accepted trust anchors instead of the default roots.
@@ -312,7 +296,7 @@ class QuicOptions internal constructor(
      * quiche's BoringSSL, and the anchors are loaded into it via
      * `quiche_config_load_verify_locations_from_file`. Each anchor must be a CA certificate
      * (`basicConstraints` `CA:TRUE`). Supplying anchors forces peer verification on (overriding
-     * [verifyPeer] = false), so validation is real chain evaluation against the pinned anchors —
+     * [PeerVerification.Skipped]), so validation is real chain evaluation against the pinned anchors —
      * not a bypass.
      *
      * Empty (the default) verifies against the default roots: the JVM trust store (`cacerts`, or
@@ -361,23 +345,23 @@ class QuicOptions internal constructor(
      * additionally require the chain to validate (native-only, defense in depth for CA-issued leaves).
      */
     val certificateHashVerification: CertificateHashVerification = CertificateHashVerification.HashOnly,
-    /** Enable Path MTU Discovery. */
-    val enablePmtuDiscovery: Boolean = false,
+    /** Whether the path MTU is probed above [maxUdpPayloadSize]: [PmtuDiscovery.Off] by default. */
+    val pmtuDiscovery: PmtuDiscovery = PmtuDiscovery.Off,
     /**
-     * **Server-side**: accept 0-RTT from resuming clients, and issue session tickets that permit it
+     * **Server-side**: [ServerEarlyData.Accepted] accepts 0-RTT from resuming clients, and issue session tickets that permit it
      * (RFC 9001 §4.6.1). 0-RTT data can be replayed (RFC 8446 §8, RFC 9001 §9.2): a stream the client
      * opens early is [QuicStreamOrigin.Early], and its reads wait for the handshake to be confirmed
      * unless the handler marks it [replay-safe][QuicReceiveStream.markReplaySafe]. A datagram the client sends
      * as 0-RTT reaches no receive until the handshake completed, and none of a handshake that never does.
      * The handler itself starts once 0-RTT is accepted, so work it does before reading can run for a
      * replayed handshake too. It starts with the client's certificate the resumed session carries, the
-     * one [verifyPeer] checked when the session's ticket was issued.
+     * one [peerVerification] checked when the session's ticket was issued.
      *
      * Ignored for the client role, which asks for 0-RTT per connection through [resumption].
      */
-    val enableEarlyData: Boolean = false,
-    /** Enable GREASE (Generate Random Extensions And Sustain Extensibility). */
-    val enableGrease: Boolean = true,
+    val earlyData: ServerEarlyData = ServerEarlyData.Refused,
+    /** Whether GREASE values are sent (RFC 8701, RFC 9287): [Grease.Sent] by default. */
+    val grease: Grease = Grease.Sent,
     /** Whether the connection carries unreliable datagrams (RFC 9221). [DatagramSupport.Disabled] by default. */
     val datagrams: DatagramSupport = DatagramSupport.Disabled,
     /**
@@ -414,7 +398,7 @@ class QuicOptions internal constructor(
      */
     val serverCertVerifiers: List<ServerCertVerifier> = emptyList(),
     /**
-     * **Client-side, iOS/tvOS/watchOS**: where the trust anchors come from when [verifyPeer] is on and
+     * **Client-side, iOS/tvOS/watchOS**: where the trust anchors come from when [peerVerification] is on and
      * [trustedCaCertificatesPem] pins none. Defaults to the device's own trust store
      * ([AppleTrustSource.SystemTrustStore], via Security.framework). Ignored on every other platform.
      */
@@ -447,7 +431,7 @@ class QuicOptions internal constructor(
         pacing: Pacing = this.pacing,
         idleTimeout: IdleTimeout = this.idleTimeout,
         keepAlive: KeepAlivePolicy = this.keepAlive,
-        persistentStreams: Boolean = this.persistentStreams,
+        streamReadPolicy: ReadPolicy = this.streamReadPolicy,
         streamOpenPolicy: StreamOpenPolicy = this.streamOpenPolicy,
         closeLinger: QuicCloseLinger = this.closeLinger,
         maxUdpPayloadSize: Int = this.maxUdpPayloadSize,
@@ -455,13 +439,13 @@ class QuicOptions internal constructor(
         migration: MigrationPolicy = this.migration,
         networkMonitor: NetworkMonitorSource = this.networkMonitor,
         activeConnectionIdLimit: Long = this.activeConnectionIdLimit,
-        verifyPeer: Boolean = this.verifyPeer,
+        peerVerification: PeerVerification = this.peerVerification,
         trustedCaCertificatesPem: List<String> = this.trustedCaCertificatesPem,
         serverCertificateHashes: List<CertificateHash> = this.serverCertificateHashes,
         certificateHashVerification: CertificateHashVerification = this.certificateHashVerification,
-        enablePmtuDiscovery: Boolean = this.enablePmtuDiscovery,
-        enableEarlyData: Boolean = this.enableEarlyData,
-        enableGrease: Boolean = this.enableGrease,
+        pmtuDiscovery: PmtuDiscovery = this.pmtuDiscovery,
+        earlyData: ServerEarlyData = this.earlyData,
+        grease: Grease = this.grease,
         datagrams: DatagramSupport = this.datagrams,
         trace: Tracing = this.trace,
         resumption: QuicResumption = this.resumption,
@@ -482,7 +466,7 @@ class QuicOptions internal constructor(
             pacing = pacing,
             idleTimeout = idleTimeout,
             keepAlive = keepAlive,
-            persistentStreams = persistentStreams,
+            streamReadPolicy = streamReadPolicy,
             streamOpenPolicy = streamOpenPolicy,
             closeLinger = closeLinger,
             maxUdpPayloadSize = maxUdpPayloadSize,
@@ -490,13 +474,13 @@ class QuicOptions internal constructor(
             migration = migration,
             networkMonitor = networkMonitor,
             activeConnectionIdLimit = activeConnectionIdLimit,
-            verifyPeer = verifyPeer,
+            peerVerification = peerVerification,
             trustedCaCertificatesPem = trustedCaCertificatesPem,
             serverCertificateHashes = serverCertificateHashes,
             certificateHashVerification = certificateHashVerification,
-            enablePmtuDiscovery = enablePmtuDiscovery,
-            enableEarlyData = enableEarlyData,
-            enableGrease = enableGrease,
+            pmtuDiscovery = pmtuDiscovery,
+            earlyData = earlyData,
+            grease = grease,
             datagrams = datagrams,
             trace = trace,
             resumption = resumption,
@@ -526,8 +510,8 @@ class QuicOptions internal constructor(
     /** This value with [keepAlive]. */
     fun withKeepAlive(keepAlive: KeepAlivePolicy): QuicOptions = copy(keepAlive = keepAlive)
 
-    /** This value with [persistentStreams]. */
-    fun withPersistentStreams(persistentStreams: Boolean): QuicOptions = copy(persistentStreams = persistentStreams)
+    /** This value with [streamReadPolicy]. */
+    fun withStreamReadPolicy(streamReadPolicy: ReadPolicy): QuicOptions = copy(streamReadPolicy = streamReadPolicy)
 
     /** This value with [streamOpenPolicy]. */
     fun withStreamOpenPolicy(streamOpenPolicy: StreamOpenPolicy): QuicOptions = copy(streamOpenPolicy = streamOpenPolicy)
@@ -551,8 +535,8 @@ class QuicOptions internal constructor(
     /** This value with [activeConnectionIdLimit]. */
     fun withActiveConnectionIdLimit(activeConnectionIdLimit: Long): QuicOptions = copy(activeConnectionIdLimit = activeConnectionIdLimit)
 
-    /** This value with [verifyPeer]. */
-    fun withVerifyPeer(verifyPeer: Boolean): QuicOptions = copy(verifyPeer = verifyPeer)
+    /** This value with [peerVerification]. */
+    fun withPeerVerification(peerVerification: PeerVerification): QuicOptions = copy(peerVerification = peerVerification)
 
     /** This value with [trustedCaCertificatesPem]. */
     fun withTrustedCaCertificatesPem(trustedCaCertificatesPem: List<String>): QuicOptions =
@@ -566,14 +550,14 @@ class QuicOptions internal constructor(
     fun withCertificateHashVerification(certificateHashVerification: CertificateHashVerification): QuicOptions =
         copy(certificateHashVerification = certificateHashVerification)
 
-    /** This value with [enablePmtuDiscovery]. */
-    fun withEnablePmtuDiscovery(enablePmtuDiscovery: Boolean): QuicOptions = copy(enablePmtuDiscovery = enablePmtuDiscovery)
+    /** This value with [pmtuDiscovery]. */
+    fun withPmtuDiscovery(pmtuDiscovery: PmtuDiscovery): QuicOptions = copy(pmtuDiscovery = pmtuDiscovery)
 
-    /** This value with [enableEarlyData]. */
-    fun withEnableEarlyData(enableEarlyData: Boolean): QuicOptions = copy(enableEarlyData = enableEarlyData)
+    /** This value with [earlyData]. */
+    fun withEarlyData(earlyData: ServerEarlyData): QuicOptions = copy(earlyData = earlyData)
 
-    /** This value with [enableGrease]. */
-    fun withEnableGrease(enableGrease: Boolean): QuicOptions = copy(enableGrease = enableGrease)
+    /** This value with [grease]. */
+    fun withGrease(grease: Grease): QuicOptions = copy(grease = grease)
 
     /** This value with [datagrams]. */
     fun withDatagrams(datagrams: DatagramSupport): QuicOptions = copy(datagrams = datagrams)
@@ -620,7 +604,7 @@ class QuicOptions internal constructor(
             pacing == other.pacing &&
             idleTimeout == other.idleTimeout &&
             keepAlive == other.keepAlive &&
-            persistentStreams == other.persistentStreams &&
+            streamReadPolicy == other.streamReadPolicy &&
             streamOpenPolicy == other.streamOpenPolicy &&
             closeLinger == other.closeLinger &&
             maxUdpPayloadSize == other.maxUdpPayloadSize &&
@@ -628,13 +612,13 @@ class QuicOptions internal constructor(
             migration == other.migration &&
             networkMonitor == other.networkMonitor &&
             activeConnectionIdLimit == other.activeConnectionIdLimit &&
-            verifyPeer == other.verifyPeer &&
+            peerVerification == other.peerVerification &&
             trustedCaCertificatesPem == other.trustedCaCertificatesPem &&
             serverCertificateHashes == other.serverCertificateHashes &&
             certificateHashVerification == other.certificateHashVerification &&
-            enablePmtuDiscovery == other.enablePmtuDiscovery &&
-            enableEarlyData == other.enableEarlyData &&
-            enableGrease == other.enableGrease &&
+            pmtuDiscovery == other.pmtuDiscovery &&
+            earlyData == other.earlyData &&
+            grease == other.grease &&
             datagrams == other.datagrams &&
             trace == other.trace &&
             resumption == other.resumption &&
@@ -656,7 +640,7 @@ class QuicOptions internal constructor(
         h = 31 * h + pacing.hashCode()
         h = 31 * h + idleTimeout.hashCode()
         h = 31 * h + keepAlive.hashCode()
-        h = 31 * h + persistentStreams.hashCode()
+        h = 31 * h + streamReadPolicy.hashCode()
         h = 31 * h + streamOpenPolicy.hashCode()
         h = 31 * h + closeLinger.hashCode()
         h = 31 * h + maxUdpPayloadSize.hashCode()
@@ -664,13 +648,13 @@ class QuicOptions internal constructor(
         h = 31 * h + migration.hashCode()
         h = 31 * h + networkMonitor.hashCode()
         h = 31 * h + activeConnectionIdLimit.hashCode()
-        h = 31 * h + verifyPeer.hashCode()
+        h = 31 * h + peerVerification.hashCode()
         h = 31 * h + trustedCaCertificatesPem.hashCode()
         h = 31 * h + serverCertificateHashes.hashCode()
         h = 31 * h + certificateHashVerification.hashCode()
-        h = 31 * h + enablePmtuDiscovery.hashCode()
-        h = 31 * h + enableEarlyData.hashCode()
-        h = 31 * h + enableGrease.hashCode()
+        h = 31 * h + pmtuDiscovery.hashCode()
+        h = 31 * h + earlyData.hashCode()
+        h = 31 * h + grease.hashCode()
         h = 31 * h + datagrams.hashCode()
         h = 31 * h + trace.hashCode()
         h = 31 * h + resumption.hashCode()
@@ -694,7 +678,7 @@ class QuicOptions internal constructor(
             "pacing=$pacing, " +
             "idleTimeout=$idleTimeout, " +
             "keepAlive=$keepAlive, " +
-            "persistentStreams=$persistentStreams, " +
+            "streamReadPolicy=$streamReadPolicy, " +
             "streamOpenPolicy=$streamOpenPolicy, " +
             "closeLinger=$closeLinger, " +
             "maxUdpPayloadSize=$maxUdpPayloadSize, " +
@@ -702,13 +686,13 @@ class QuicOptions internal constructor(
             "migration=$migration, " +
             "networkMonitor=$networkMonitor, " +
             "activeConnectionIdLimit=$activeConnectionIdLimit, " +
-            "verifyPeer=$verifyPeer, " +
+            "peerVerification=$peerVerification, " +
             "trustedCaCertificatesPem=$trustedCaCertificatesPem, " +
             "serverCertificateHashes=$serverCertificateHashes, " +
             "certificateHashVerification=$certificateHashVerification, " +
-            "enablePmtuDiscovery=$enablePmtuDiscovery, " +
-            "enableEarlyData=$enableEarlyData, " +
-            "enableGrease=$enableGrease, " +
+            "pmtuDiscovery=$pmtuDiscovery, " +
+            "earlyData=$earlyData, " +
+            "grease=$grease, " +
             "datagrams=$datagrams, " +
             "trace=$trace, " +
             "resumption=$resumption, " +
@@ -747,3 +731,6 @@ private fun keepAliveWithin(
             }
     }
 }
+
+/** The per-call deadline of a request/response-shaped stream: [QuicOptions.streamReadPolicy]'s default, and every stream write's. */
+internal val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds

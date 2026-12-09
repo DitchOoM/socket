@@ -15,6 +15,7 @@ import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicOptions
@@ -84,7 +85,8 @@ abstract class ServerCertVerifierTestSuite {
 
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
-    private fun options() = QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+    private fun options() =
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     @Test
     fun theVerifierSeesTheWholeChainLeafFirst() =
@@ -176,7 +178,7 @@ abstract class ServerCertVerifierTestSuite {
                         // verifyPeer on, default anchors: the self-signed test chain is not trusted, and a verifier that
                         // would trust anything must not get the chance to say so.
                         val additive =
-                            options().withVerifyPeer(true).withServerCertVerifiers(
+                            options().withPeerVerification(PeerVerification.Required).withServerCertVerifiers(
                                 listOf(
                                     ServerCertVerifier {
                                         consulted = true

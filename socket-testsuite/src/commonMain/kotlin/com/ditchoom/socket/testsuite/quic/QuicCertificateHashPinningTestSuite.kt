@@ -9,6 +9,7 @@ import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.quic.CertificateHashVerification
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -91,7 +92,8 @@ abstract class QuicCertificateHashPinningTestSuite {
     private val memberName: String?
         get() = this::class.simpleName
 
-    private fun options() = QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+    private fun options() =
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
     private fun wrongHash(): CertificateHash {

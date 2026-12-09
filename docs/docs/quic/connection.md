@@ -200,7 +200,7 @@ allocates a managed `ByteArray`, and `BufferFactory.managed()` is heap everywher
 
 ## Server Certificate Trust
 
-With `verifyPeer = true` (the default) a client validates the server's chain against the platform's
+With `peerVerification = PeerVerification.Required` (the default) a client validates the server's chain against the platform's
 anchors: the JVM trust store (`cacerts`, or `AndroidCAStore` on Android), the system CA bundle on
 Linux, `/etc/ssl/cert.pem` on macOS. On **iOS, tvOS and watchOS** the device's own trust store decides,
 through Security.framework (`SecTrustEvaluateWithError` with an SSL policy for the server name), so
@@ -223,7 +223,7 @@ val options = QuicOptions.Default.withServerCertVerifiers(
 )
 ```
 
-Verifiers are **additive**. With `verifyPeer` on, they are consulted only for a chain the platform
+Verifiers are **additive**. With `PeerVerification.Required` (the default), they are consulted only for a chain the platform
 already accepted, so they can narrow trust but never widen it. The first rejection ends the
 connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.

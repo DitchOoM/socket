@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NettyQuicEchoServer
 import com.ditchoom.socket.quic.PathDelayRelay
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.ScopedReadResult
@@ -304,7 +305,7 @@ class CoreNettyServerMoveTests {
         val CLIENT_OPTIONS =
             QuicOptions(
                 applicationProtocols = listOf(ALPN),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(30.seconds),
                 activeConnectionIdLimit = CLIENT_ID_LIMIT,
             )

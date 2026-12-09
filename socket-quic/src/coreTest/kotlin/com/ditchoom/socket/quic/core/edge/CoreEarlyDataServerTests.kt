@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.HandshakeHold
 import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnection
@@ -25,6 +26,7 @@ import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.SendEnd
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -77,12 +79,12 @@ class CoreEarlyDataServerTests {
     private val clientOptions =
         QuicOptions(
             applicationProtocols = listOf(PROTOCOL),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,
         )
 
-    private val serverOptions = clientOptions.copy(enableEarlyData = true)
+    private val serverOptions = clientOptions.copy(earlyData = ServerEarlyData.Accepted)
 
     /** What the server handler saw on one connection. */
     private data class Seen(

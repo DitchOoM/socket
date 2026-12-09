@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.socket.ApplicationProtocol
@@ -139,14 +140,14 @@ internal class InteropUrl(
 internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit.Standard) =
     QuicOptions(
         applicationProtocols = listOf(HQ),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(30.seconds),
         // The runner's loss and corruption tests stretch a handshake over many PTOs: only the idle timeout ends one on the
         // server, as the runner's own endpoints do; the client bounds its own ([interopClientOptions]).
         handshakePolicy = HandshakePolicy.UntilClosed,
         // A stream read waits as long as the connection lives: the connection's idle timeout, not a
         // per-read bound, decides when a peer has gone quiet, so a slow but live transfer is not failed.
-        persistentStreams = true,
+        streamReadPolicy = ReadPolicy.UntilClosed,
         // The interop transfers are up to 10 MB per file and thousands of streams per connection; the
         // stream limit is raised as streams finish (`multiplexing` requires the initial one to be at most
         // 1000). A client that writes each request in one stream_send and ignores a partial write (quiche's
