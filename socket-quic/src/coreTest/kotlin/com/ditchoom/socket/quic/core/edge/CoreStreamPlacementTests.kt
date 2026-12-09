@@ -33,9 +33,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.concurrent.atomics.update
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,11 +56,8 @@ import kotlin.time.TimeSource
 class CoreStreamPlacementTests {
     private val loops = LoopSet(1, stack = testNetStack)
 
-    /** Each served message's place, in the order served: 'L' on the server's loop, 'W' off it. */
-    private val served = StringBuilder()
-
-    /** The same, of each stream apart. */
-    private val servedOf = HashMap<Long, StringBuilder>()
+    /** Each served message's place, in the order served and of each stream apart: 'L' on the server's loop, 'W' off it. */
+    private val served = AtomicReference(Served("", emptyMap()))
 
     @AfterTest
     fun closeLoops() = loops.close()
@@ -118,10 +117,7 @@ class CoreStreamPlacementTests {
             }
             if (command == SPIN) spin()
             val place = if (onTheServersLoop()) 'L' else 'W'
-            synchronized(served) {
-                served.append(place)
-                servedOf.getOrPut(stream.id.id) { StringBuilder() }.append(place)
-            }
+            served.update { it.with(stream.id.id, place) }
             serving.decrementAndFetch()
             stream.send.seam.write(message, policy = WRITE)
         }
@@ -163,13 +159,10 @@ class CoreStreamPlacementTests {
         val s = connection.open()
         repeat(WARM_UP) { s.trip(it) }
         s.send.finish()
-        synchronized(served) {
-            served.clear()
-            servedOf.clear()
-        }
+        served.store(Served("", emptyMap()))
     }
 
-    private fun servedNow(): String = synchronized(served) { served.toString() }
+    private fun servedNow(): String = served.load().all
 
     @Test
     fun aStreamsHandlerStartsOnItsConnectionsLoop() =
@@ -224,7 +217,9 @@ class CoreStreamPlacementTests {
                 busy.trip(3 + it)
                 quiet.trip(1 + it)
             }
-            val (busySteps, quietSteps) = synchronized(served) { "${servedOf[busy.id.id]}" to "${servedOf[quiet.id.id]}" }
+            val now = served.load()
+            val busySteps = now.of[busy.id.id].orEmpty()
+            val quietSteps = now.of[quiet.id.id].orEmpty()
             assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
             assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
         }
@@ -283,4 +278,15 @@ private fun PlatformBuffer.getInt(at: Int): Int {
     val value = readInt()
     position(was)
     return value
+}
+
+/** The places messages were served at, in order: all of them, and each stream's. */
+private class Served(
+    val all: String,
+    val of: Map<Long, String>,
+) {
+    fun with(
+        stream: Long,
+        place: Char,
+    ) = Served(all + place, of + (stream to (of[stream].orEmpty() + place)))
 }
