@@ -564,6 +564,9 @@ fun downloadQuicheSource(
     // A stateless reset is read against the token of every peer id in use, not only the handshake's. Idempotent, fails
     // loudly on drift OR on an upstream fix. See the KDoc.
     patchQuicheStatelessResetOnEveryUsedId(sourceDir)
+    // A PTO re-sends stream data ahead of a session ticket, the longest waiting first, in two probes. Applied after every
+    // patch of the recovery's probes. Idempotent, fails loudly on drift. See the KDoc.
+    patchQuichePtoProbes(sourceDir)
 
     // Name the patch set this tree now carries. The tree outlives the run (CI caches it with a
     // prefix fallback), so a reader that compiles it outside these tasks checks this stamp rather
@@ -6132,6 +6135,659 @@ fun patchQuicheServerReleasesLeftPaths(sourceDir: File) {
         """.trimMargin(),
     )
     logger.lifecycle("Patched quiche source: a server retires the connection id of a validated path its peer left")
+}
+
+/**
+ * A probe timeout (PTO) re-sends stream data first, the data that has waited longest first, in two probes.
+ *
+ * **Why.** quiche re-sent the frames of the one or two OLDEST unacknowledged packets at every PTO. A server whose
+ * HANDSHAKE_DONE and session ticket were lost twice filled every probe with them: the response sent after them was
+ * never sent again and the connection idled out (quic-interop-runner `handshakeloss`, xquic client, run 48196453543).
+ * DATAGRAM frames, which are never re-sent, took probes the same way.
+ *
+ * The edits, in both recovery implementations (BBRv2 runs on one, Reno and CUBIC on the other):
+ *  - `SocketProbes` picks what a probe re-sends. Stream data goes before CRYPTO, tokens and connection ids, whose turn
+ *    comes when no stream data is outstanding and in the second probe of every fourth PTO in a row. A cursor for each
+ *    kind passes over packets whose data a later packet already re-sent, so none keeps another out of the probes.
+ *    HANDSHAKE_DONE still rides every probe ([patchQuicheHandshakeDoneRidesEveryProbe]).
+ *  - a PTO with stream data to re-send sends two probes from its first expiry, and never more (RFC 9002 §6.2.4). What
+ *    fits one datagram is sent in both, so either arriving is enough. A handshake's PTO is as it was: two probes from its
+ *    first expiry raised what a full queue dropped from others' traffic (docs/perf-log.md).
+ *
+ * Congestion control is untouched: it hears of a PTO, and of what the probes put in flight, as before.
+ * Reproduced by `PtoProbeTestSuite`.
+ *
+ * **Idempotent and loud** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuichePtoProbes(sourceDir: File) {
+    val marker = "socket-pto-probes"
+    val src = sourceDir.resolve("quiche/src")
+    val libRs = src.resolve("lib.rs")
+    val recoveryRs = src.resolve("recovery/mod.rs")
+    val legacyRs = src.resolve("recovery/congestion/recovery.rs")
+    val gcongestionRs = src.resolve("recovery/gcongestion/recovery.rs")
+    if (listOf(libRs, recoveryRs, legacyRs, gcongestionRs).any { !it.exists() }) return
+    if (libRs.readText().contains(marker)) return
+
+    fun replaceOnce(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim().lines().first()}` not found exactly once in ${file.relativeTo(src)} — a quiche " +
+                    "bump or another patch moved it. Re-fit patchQuichePtoProbes, and keep PtoProbeTestSuite.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    src.resolve("recovery/socket_probes.rs").writeText(
+        """
+        |// socket-pto-probes: what a PTO's probes re-send, shared by both recovery implementations.
+        |
+        |use crate::frame::Frame;
+        |
+        |/// What a packet number space's next probes re-send.
+        |///
+        |/// Each kind of data is re-sent from the packet sent least recently. A packet below its kind's cursor has been re-sent
+        |/// in a later packet, so the first packet at or past the cursor holds the data that has waited longest, and no packet
+        |/// keeps another's data out of the probes by staying unacknowledged.
+        |#[derive(Debug, Default)]
+        |pub(crate) struct SocketProbes {
+        |    streams_from: u64,
+        |    session_from: u64,
+        |    second: SecondProbe,
+        |}
+        |
+        |/// What the second probe of a PTO re-sends once the first has left with everything queued for it.
+        |#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        |enum SecondProbe {
+        |    #[default]
+        |    Nothing,
+        |    /// The next stream data waiting, or else a copy of the first probe.
+        |    NextOrCopy,
+        |    /// The session data that stream data has kept waiting.
+        |    Session,
+        |}
+        |
+        |/// Stream data, or what the peer can do without for now: a session ticket, a token, spare connection ids. In the
+        |/// Initial and Handshake spaces all data is `Session`.
+        |#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        |enum Kind {
+        |    Streams,
+        |    Session,
+        |}
+        |
+        |impl Kind {
+        |    fn in_packet(self, frames: &[Frame]) -> bool {
+        |        frames.iter().any(|f| match self {
+        |            Kind::Streams => matches!(f, Frame::StreamHeader { .. } | Frame::Stream { .. }),
+        |            Kind::Session => matches!(f, Frame::CryptoHeader { .. } | Frame::Crypto { .. }),
+        |        })
+        |    }
+        |
+        |    fn resends(self, frame: &Frame) -> bool {
+        |        match frame {
+        |            Frame::DatagramHeader { .. } | Frame::Ping { .. } => false,
+        |            Frame::CryptoHeader { .. } |
+        |            Frame::NewToken { .. } |
+        |            Frame::NewConnectionId { .. } => self == Kind::Session,
+        |            Frame::StreamHeader { .. } => self == Kind::Streams,
+        |            _ => true,
+        |        }
+        |    }
+        |}
+        |
+        |impl SocketProbes {
+        |    /// Of every this many PTOs in a row, one re-sends session data beside the stream data.
+        |    const SESSION_TURN: u32 = 4;
+        |
+        |    /// Queues up to `limit` packets' frames for a PTO, the `pto_count`th in a row, and returns whether it is stream data.
+        |    /// `outstanding` is every packet neither acknowledged nor declared lost, oldest first.
+        |    pub(crate) fn on_pto<'a>(
+        |        &mut self, limit: usize, pto_count: u32,
+        |        outstanding: impl Iterator<Item = (u64, &'a [Frame])> + Clone,
+        |        queue: &mut impl Extend<Frame>,
+        |    ) -> bool {
+        |        let session_turn = pto_count > 0 && pto_count % Self::SESSION_TURN == 0;
+        |        let streams = if session_turn { 1 } else { limit };
+        |        for (kind, limit, second) in [
+        |            (
+        |                Kind::Streams,
+        |                streams,
+        |                if session_turn {
+        |                    SecondProbe::Session
+        |                } else {
+        |                    SecondProbe::NextOrCopy
+        |                },
+        |            ),
+        |            (Kind::Session, limit, SecondProbe::NextOrCopy),
+        |        ] {
+        |            let picked = match self.pick(kind, limit, outstanding.clone(), queue) {
+        |                0 => {
+        |                    // Everything outstanding is below the cursor: begin again.
+        |                    *self.from(kind) = 0;
+        |                    self.pick(kind, limit, outstanding.clone(), queue)
+        |                },
+        |                n => n,
+        |            };
+        |            if picked > 0 {
+        |                self.second = second;
+        |                return kind == Kind::Streams;
+        |            }
+        |        }
+        |        self.second = SecondProbe::Nothing;
+        |        false
+        |    }
+        |
+        |    /// Queues the second probe's frames. `first` is the probe already sent, the newest packet in `outstanding`.
+        |    pub(crate) fn on_second<'a>(
+        |        &mut self, first: u64,
+        |        outstanding: impl Iterator<Item = (u64, &'a [Frame])> + Clone,
+        |        queue: &mut impl Extend<Frame>,
+        |    ) {
+        |        let kinds: &[Kind] = match std::mem::take(&mut self.second) {
+        |            SecondProbe::Nothing => return,
+        |            SecondProbe::NextOrCopy => &[Kind::Streams],
+        |            SecondProbe::Session => &[Kind::Session, Kind::Streams],
+        |        };
+        |        let waiting = outstanding.clone().filter(|(pkt_num, _)| *pkt_num < first);
+        |        for kind in kinds {
+        |            if self.pick(*kind, 1, waiting.clone(), queue) > 0 {
+        |                return;
+        |            }
+        |        }
+        |        let copied = outstanding.filter(|(pkt_num, _)| *pkt_num == first);
+        |        for kind in [Kind::Streams, Kind::Session] {
+        |            if self.pick(kind, 1, copied.clone(), queue) > 0 {
+        |                return;
+        |            }
+        |        }
+        |    }
+        |
+        |    /// Queues the packet that has waited longest, for data re-sent beside another space's probe.
+        |    pub(crate) fn one<'a>(
+        |        &mut self, outstanding: impl Iterator<Item = (u64, &'a [Frame])> + Clone,
+        |        queue: &mut impl Extend<Frame>,
+        |    ) {
+        |        self.on_pto(1, 0, outstanding, queue);
+        |        self.no_second();
+        |    }
+        |
+        |    pub(crate) fn no_second(&mut self) {
+        |        self.second = SecondProbe::Nothing;
+        |    }
+        |
+        |    fn pick<'a>(
+        |        &mut self, kind: Kind, limit: usize,
+        |        outstanding: impl Iterator<Item = (u64, &'a [Frame])>,
+        |        queue: &mut impl Extend<Frame>,
+        |    ) -> usize {
+        |        let from = self.from(kind);
+        |        let start = *from;
+        |        let mut picked = 0;
+        |        for (pkt_num, frames) in outstanding
+        |            .filter(|(pkt_num, frames)| {
+        |                *pkt_num >= start && kind.in_packet(frames)
+        |            })
+        |            .take(limit)
+        |        {
+        |            queue.extend(frames.iter().filter(|f| kind.resends(f)).cloned());
+        |            *from = pkt_num + 1;
+        |            picked += 1;
+        |        }
+        |        picked
+        |    }
+        |
+        |    fn from(&mut self, kind: Kind) -> &mut u64 {
+        |        match kind {
+        |            Kind::Streams => &mut self.streams_from,
+        |            Kind::Session => &mut self.session_from,
+        |        }
+        |    }
+        |}
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        libRs,
+        """
+        |
+        |        // Process lost frames. There might be several paths having lost frames.
+        |
+        """.trimMargin(),
+        """
+        |
+        |        // socket-pto-probes: a PTO's second probe, when the first left nothing waiting to be sent.
+        |        if epoch == packet::Epoch::Application &&
+        |            !is_closing &&
+        |            !self.streams.has_flushable() &&
+        |            !crypto_ctx.crypto_stream.is_flushable()
+        |        {
+        |            let recovery = &mut self.paths.get_mut(send_pid)?.recovery;
+        |            if recovery.loss_probes(epoch) == 1 &&
+        |                !recovery.has_lost_frames(epoch)
+        |            {
+        |                recovery.socket_second_probe(epoch);
+        |            }
+        |        }
+        |
+        |        // Process lost frames. There might be several paths having lost frames.
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        recoveryRs,
+        """
+        |    fn loss_probes(&self, epoch: packet::Epoch) -> usize;
+        |
+        """.trimMargin(),
+        """
+        |    fn loss_probes(&self, epoch: packet::Epoch) -> usize;
+        |
+        |    // socket-pto-probes: the first of a PTO's two probes has left with everything queued: queue the second's.
+        |    fn socket_second_probe(&mut self, epoch: packet::Epoch);
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        recoveryRs,
+        """
+        |mod congestion;
+        |
+        """.trimMargin(),
+        """
+        |mod congestion;
+        |mod socket_probes; // socket-pto-probes
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |    loss_probes: usize,
+        |
+        """.trimMargin(),
+        """
+        |    // socket-pto-probes: what the next probes re-send.
+        |    socket_probes: crate::recovery::socket_probes::SocketProbes,
+        |
+        |    loss_probes: usize,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |    pmtud_lost_packets: SmallVec<[u64; 1]>,
+        |
+        """.trimMargin(),
+        """
+        |    pmtud_lost_packets: SmallVec<[u64; 1]>,
+        |}
+        |
+        |// socket-pto-probes: the packets neither acknowledged nor declared lost that carry data, oldest first.
+        |fn socket_outstanding(
+        |    sent: &VecDeque<SentPacket>,
+        |) -> impl Iterator<Item = (u64, &[frame::Frame])> + Clone {
+        |    sent.iter().filter_map(|p| match &p.status {
+        |        SentStatus::Sent {
+        |            has_data: true,
+        |            frames,
+        |            ..
+        |        } => Some((p.pkt_num, frames.as_slice())),
+        |        _ => None,
+        |    })
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        let oldest = e.sent_packets.iter().find_map(|p| match &p.status {
+        |            SentStatus::Sent { has_data: true, frames, .. } => Some(frames.clone()),
+        |            _ => None,
+        |        });
+        |        if let Some(frames) = oldest {
+        |            e.lost_frames_pto.extend(frames);
+        |        }
+        |
+        """.trimMargin(),
+        """
+        |        e.socket_probes.one(
+        |            socket_outstanding(&e.sent_packets),
+        |            &mut e.lost_frames_pto,
+        |        );
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        self.epochs[epoch].lost_frames_count()
+        |
+        """.trimMargin(),
+        """
+        |        self.epochs[epoch].lost_frames_count()
+        |    }
+        |
+        |    // socket-pto-probes
+        |    fn socket_second_probe(&mut self, epoch: crate::packet::Epoch) {
+        |        let e = &mut self.epochs[epoch];
+        |        if let Some(first) = e.sent_packets.back() {
+        |            e.socket_probes.on_second(
+        |                first.pkt_num,
+        |                socket_outstanding(&e.sent_packets),
+        |                &mut e.lost_frames_pto,
+        |            );
+        |        }
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        let unacked_frames = epoch
+        |            .sent_packets
+        |            .iter()
+        |            .filter_map(|p| {
+        |                if let SentStatus::Sent {
+        |                    has_data: true,
+        |                    frames,
+        |                    ..
+        |                } = &p.status
+        |                {
+        |                    Some(frames)
+        |                } else {
+        |                    None
+        |                }
+        |            })
+        |            .take(MAX_PTO_PROBES_COUNT)
+        |            .flatten()
+        |            .filter(|f| !matches!(f, frame::Frame::DatagramHeader { .. }));
+        |        epoch.lost_frames_pto.extend(unacked_frames.cloned());
+        |
+        """.trimMargin(),
+        """
+        |        epoch.socket_probes.on_pto(
+        |            MAX_PTO_PROBES_COUNT,
+        |            0,
+        |            socket_outstanding(&epoch.sent_packets),
+        |            &mut epoch.lost_frames_pto,
+        |        );
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        let epoch = &mut self.epochs[crate::packet::Epoch::Application];
+        |
+        """.trimMargin(),
+        """
+        |        let epoch = &mut self.epochs[crate::packet::Epoch::Application];
+        |        // socket-pto-probes: not a PTO's second probe.
+        |        if epoch.loss_probes == 0 {
+        |            epoch.socket_probes.no_second();
+        |        }
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        gcongestionRs,
+        """
+        |        let epoch = &mut self.epochs[epoch];
+        |
+        |        epoch.loss_probes = MAX_PTO_PROBES_COUNT.min(self.pto_count as usize);
+        |
+        |        let sent_packets_iter_limit = if !epoch.lost_frames_pto.is_empty() {
+        |            // Skip the search for frames to add to PTO probes if frames
+        |            // added in a prior PTO haven't been processed yet.
+        |            0
+        |        } else {
+        |            usize::MAX
+        |        };
+        |
+        |        // Skip packets that have already been acked or lost, and packets
+        |        // that don't contain either CRYPTO or STREAM frames and only return as
+        |        // many packets as the number of probe packets that will be sent.
+        |        let unacked_frames = epoch
+        |            .sent_packets
+        |            .iter()
+        |            .take(sent_packets_iter_limit)
+        |            .filter_map(|p| {
+        |                if let SentStatus::Sent {
+        |                    has_data: true,
+        |                    frames,
+        |                    ..
+        |                } = &p.status
+        |                {
+        |                    Some(frames)
+        |                } else {
+        |                    None
+        |                }
+        |            })
+        |            .take(epoch.loss_probes)
+        |            .flatten()
+        |            .filter(|f| !matches!(f, frame::Frame::DatagramHeader { .. }));
+        |
+        |        // Retransmit the frames from the oldest sent packets on PTO. However
+        |        // the packets are not actually declared lost (so there is no effect to
+        |        // congestion control), we just reschedule the data they carried.
+        |        //
+        |        // This will also trigger sending an ACK and retransmitting frames like
+        |        // HANDSHAKE_DONE and MAX_DATA / MAX_STREAM_DATA as well, in addition
+        |        // to CRYPTO and STREAM, if the original packet carried them.
+        |        epoch.lost_frames_pto.extend(unacked_frames.cloned());
+        |
+        """.trimMargin(),
+        """
+        |        let socket_application = epoch == crate::packet::Epoch::Application;
+        |        let epoch = &mut self.epochs[epoch];
+        |
+        |        epoch.loss_probes = MAX_PTO_PROBES_COUNT.min(self.pto_count as usize);
+        |
+        |        // socket-pto-probes: skipped while frames queued by an earlier PTO wait to be sent. A PTO with stream data to
+        |        // re-send sends two probes from its first expiry (RFC 9002 §6.2.4).
+        |        if epoch.lost_frames_pto.is_empty() {
+        |            let limit = if socket_application {
+        |                MAX_PTO_PROBES_COUNT
+        |            } else {
+        |                epoch.loss_probes
+        |            };
+        |            let streams = epoch.socket_probes.on_pto(
+        |                limit,
+        |                self.pto_count,
+        |                socket_outstanding(&epoch.sent_packets),
+        |                &mut epoch.lost_frames_pto,
+        |            );
+        |            if streams {
+        |                epoch.loss_probes = MAX_PTO_PROBES_COUNT;
+        |            }
+        |        }
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |    loss_probes: usize,
+        |
+        """.trimMargin(),
+        """
+        |    // socket-pto-probes: what the next probes re-send.
+        |    socket_probes: crate::recovery::socket_probes::SocketProbes,
+        |
+        |    loss_probes: usize,
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |    pmtud_lost_bytes: usize,
+        |
+        """.trimMargin(),
+        """
+        |    pmtud_lost_bytes: usize,
+        |}
+        |
+        |// socket-pto-probes: the packets neither acknowledged nor declared lost that carry data, oldest first.
+        |fn socket_outstanding(
+        |    sent: &VecDeque<Sent>,
+        |) -> impl Iterator<Item = (u64, &[frame::Frame])> + Clone {
+        |    sent.iter()
+        |        .filter(|p| p.has_data && p.time_acked.is_none() && p.time_lost.is_none())
+        |        .map(|p| (p.pkt_num, p.frames.as_slice()))
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        if let Some(p) = e.sent_packets.iter().find(|p| {
+        |            p.has_data && p.time_acked.is_none() && p.time_lost.is_none()
+        |        }) {
+        |            e.lost_frames_pto.extend_from_slice(&p.frames);
+        |        }
+        |
+        """.trimMargin(),
+        """
+        |        e.socket_probes.one(
+        |            socket_outstanding(&e.sent_packets),
+        |            &mut e.lost_frames_pto,
+        |        );
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        self.epochs[epoch].lost_frames_count()
+        |
+        """.trimMargin(),
+        """
+        |        self.epochs[epoch].lost_frames_count()
+        |    }
+        |
+        |    // socket-pto-probes
+        |    fn socket_second_probe(&mut self, epoch: crate::packet::Epoch) {
+        |        let e = &mut self.epochs[epoch];
+        |        if let Some(first) = e.sent_packets.back() {
+        |            e.socket_probes.on_second(
+        |                first.pkt_num,
+        |                socket_outstanding(&e.sent_packets),
+        |                &mut e.lost_frames_pto,
+        |            );
+        |        }
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        let unacked_iter = epoch
+        |            .sent_packets
+        |            .iter()
+        |            .filter(|p| p.has_data && p.time_acked.is_none() && p.time_lost.is_none())
+        |            .take(MAX_PTO_PROBES_COUNT);
+        |        for unacked in unacked_iter {
+        |            epoch.lost_frames_pto.extend_from_slice(&unacked.frames);
+        |        }
+        |
+        """.trimMargin(),
+        """
+        |        epoch.socket_probes.on_pto(
+        |            MAX_PTO_PROBES_COUNT,
+        |            0,
+        |            socket_outstanding(&epoch.sent_packets),
+        |            &mut epoch.lost_frames_pto,
+        |        );
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        let epoch = &mut self.epochs[crate::packet::Epoch::Application];
+        |
+        """.trimMargin(),
+        """
+        |        let epoch = &mut self.epochs[crate::packet::Epoch::Application];
+        |        // socket-pto-probes: not a PTO's second probe.
+        |        if epoch.loss_probes == 0 {
+        |            epoch.socket_probes.no_second();
+        |        }
+        |
+        """.trimMargin(),
+    )
+    replaceOnce(
+        legacyRs,
+        """
+        |        let epoch = &mut self.epochs[epoch];
+        |
+        |        epoch.loss_probes =
+        |            cmp::min(self.pto_count as usize, MAX_PTO_PROBES_COUNT);
+        |
+        |        let sent_packets_iter_limit = if !epoch.lost_frames_pto.is_empty() {
+        |            // Skip the search for frames to add to PTO probes if frames
+        |            // added in a prior PTO haven't been processed yet.
+        |            0
+        |        } else {
+        |            usize::MAX
+        |        };
+        |
+        |        let unacked_iter = epoch.sent_packets
+        |            .iter()
+        |            .take(sent_packets_iter_limit)
+        |            // Skip packets that have already been acked or lost, and packets
+        |            // that don't contain either CRYPTO or STREAM frames.
+        |            .filter(|p| p.has_data && p.time_acked.is_none() && p.time_lost.is_none())
+        |            // Only return as many packets as the number of probe packets that
+        |            // will be sent.
+        |            .take(epoch.loss_probes);
+        |
+        |        // Retransmit the frames from the oldest sent packets on PTO. However
+        |        // the packets are not actually declared lost (so there is no effect to
+        |        // congestion control), we just reschedule the data they carried.
+        |        //
+        |        // This will also trigger sending an ACK and retransmitting frames like
+        |        // HANDSHAKE_DONE and MAX_DATA / MAX_STREAM_DATA as well, in addition
+        |        // to CRYPTO and STREAM, if the original packet carried them.
+        |        for unacked in unacked_iter {
+        |            epoch.lost_frames_pto.extend_from_slice(&unacked.frames);
+        |
+        """.trimMargin(),
+        """
+        |        let socket_application = epoch == crate::packet::Epoch::Application;
+        |        let epoch = &mut self.epochs[epoch];
+        |
+        |        epoch.loss_probes =
+        |            cmp::min(self.pto_count as usize, MAX_PTO_PROBES_COUNT);
+        |
+        |        // socket-pto-probes: skipped while frames queued by an earlier PTO wait to be sent. A PTO with stream data to
+        |        // re-send sends two probes from its first expiry (RFC 9002 §6.2.4).
+        |        if epoch.lost_frames_pto.is_empty() {
+        |            let limit = if socket_application {
+        |                MAX_PTO_PROBES_COUNT
+        |            } else {
+        |                epoch.loss_probes
+        |            };
+        |            let streams = epoch.socket_probes.on_pto(
+        |                limit,
+        |                self.pto_count,
+        |                socket_outstanding(&epoch.sent_packets),
+        |                &mut epoch.lost_frames_pto,
+        |            );
+        |            if streams {
+        |                epoch.loss_probes = MAX_PTO_PROBES_COUNT;
+        |            }
+        |
+        """.trimMargin(),
+    )
 }
 
 /**
