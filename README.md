@@ -27,7 +27,8 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket:<latest-version>")
+    // TCP and its TLS (api-depends on the shared transport base, com.ditchoom:socket)
+    implementation("com.ditchoom:socket-tcp:<latest-version>")
     // Buffer v4 — required (BufferFactory API, deterministic allocation, scatter-gather)
     implementation("com.ditchoom:buffer:4.0.0")
     // Optional: streaming transforms (mapBuffer, asStringFlow, lines)

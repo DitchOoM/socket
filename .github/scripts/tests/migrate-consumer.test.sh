@@ -75,7 +75,7 @@ suspend fun reads(socket: ClientSocket) {
     if (a is ReadResult.Data) a.buffer.freeNativeMemory()
 }
 K
-printf 'implementation("com.ditchoom:socket-quic-default:5.0.0")\nimplementation("com.ditchoom:socket-quic-default-mine:1")\n' > "$tmp/app/build.gradle.kts"
+printf 'implementation("com.ditchoom:socket-quic-default:5.0.0")\nimplementation("com.ditchoom:socket-quic-default-mine:1")\nimplementation("com.ditchoom:socket:4.30.0")\n' > "$tmp/app/build.gradle.kts"
 printf -- '-keep class com.ditchoom.socket.NetworkMonitorInitializer\n' > "$tmp/app/rules.pro"
 cp "$tmp/app/src/A.kt" "$tmp/app/build/A.kt"
 cp -R "$tmp/app/src" "$tmp/before"
@@ -97,6 +97,7 @@ expect "what did not move stays" "$kt" "import com.ditchoom.socket.ClientSocket"
 expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitorOfMine"
 expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic:5.0.0"'
 expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
+expect "TCP left the root artifact" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-tcp:4.30.0"'
 expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"
 expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.socket.ClientSocket.connect (TransportConfig.withTls for TLS)"
 expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"

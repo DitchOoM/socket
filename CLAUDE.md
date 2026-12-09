@@ -50,8 +50,9 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 - `src/commonMain/` - Shared interfaces and `expect` declarations
 - `src/commonJvmMain/` - JVM/Android implementations (shared via custom source set hierarchy)
-- `src/appleNativeImpl/` - Apple platforms using Network.framework via a C cinterop shim (`nw_helpers.h`); there is no Swift in this repo
-- `src/jsMain/` - Node.js `net.Socket` implementation (browser throws `UnsupportedOperationException`)
+- `src/appleNativeImpl/` - Apple platforms: the base's DNS-SD name resolution (`nw_resolve.h`); TCP's `NWConnection` shim (`nw_helpers.h`) is in `socket-tcp/src/nativeInterop`; there is no Swift in this repo
+- `socket-tcp/` - TCP and its TLS: `ClientSocket`/`ServerSocket` allocation, `connect`, `bind`, and the engines below (same source-set layout as the root). The root `socket` module is the shared transport base (`TransportConfig`, failures, observer, byte verbs, name resolution) and has no edge to `socket-tcp`; QUIC has none either
+- `socket-tcp/src/jsMain/` - Node.js `net.Socket` implementation (browser throws `UnsupportedOperationException`)
 
 ### Core Types (in `com.ditchoom.socket`)
 
@@ -70,9 +71,9 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 | Platform | Implementation | Source Set |
 |----------|---------------|------------|
-| JVM | Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
+| JVM | (all rows: `:socket-tcp`) Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
 | Android | Same as JVM: owned selector loops, shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
-| Apple | `NWConnection` via C helpers in `nw_helpers.h` | `appleNativeImpl` |
+| Apple | `NWConnection` via C helpers in `nw_helpers.h` | `socket-tcp` `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
 
 The table above covers TCP in the root module. QUIC (`:socket-quic`) is Cloudflare quiche on **every** platform — including Apple, where the client's UDP datagrams ride `NWConnection` (for path-migration awareness) and the server uses a dual-stack POSIX UDP socket. The engine is in `quicheMain` (with `quicheNativeMain`, `quicheAppleMain`), under the targets that have quiche; `commonMain` is the API every target sees, and tvOS/watchOS/JS/wasmJs answer that there is no QUIC. There is no Network.framework-native QUIC backend (the former `:socket-quic-nw` module was deleted in June 2026).
@@ -100,7 +101,7 @@ The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part o
 
 ### Apple/C Interop
 
-Apple targets use C helper functions in `src/nativeInterop/cinterop/nw_helpers.h` that bridge Network.framework's Objective-C/dispatch APIs to K/N-safe types. The cinterop is configured per-target in `build.gradle.kts` via `configureNWHelpersCinterop()`.
+Apple targets use C helper functions in `socket-tcp/src/nativeInterop/cinterop/nw_helpers.h` that bridge Network.framework's Objective-C/dispatch APIs to K/N-safe types. The cinterop is configured per-target in `build.gradle.kts` via `configureNWHelpersCinterop()` in `socket-tcp/build.gradle.kts` (the base's small DNS-SD resolver has its own cinterop, `NWResolve.def`).
 
 ### TLS/SSL
 
