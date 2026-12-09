@@ -5,9 +5,11 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
@@ -18,6 +20,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
@@ -32,7 +35,10 @@ import com.ditchoom.socket.internal.sansio.finish
 import com.ditchoom.socket.internal.sansio.isPattern
 import com.ditchoom.socket.internal.sansio.pattern
 import com.ditchoom.socket.internal.sansio.send
+import com.ditchoom.socket.sansio.LinkReads
+import com.ditchoom.socket.sansio.LinkWrites
 import com.ditchoom.socket.sansio.MonotonicClock
+import com.ditchoom.socket.sansio.PumpLink
 import com.ditchoom.socket.sansio.pumpSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -275,6 +281,18 @@ class SocketTransportTests {
         }
 
     @Test
+    fun aLinkReaderThatThrowsEndsTheMachineWithThrewHoldingItAndTheRunnerGetsItThrown() =
+        runTestNoTimeSkipping {
+            val bug = IllegalStateException("a bug in the link's reader")
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed = async(Dispatchers.Default) { runCatching { session.runOn(ThrowingReaderTransport(bug)) } }
+            val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a reader's bug is never a clean end")
+            assertSame(bug, linkEnd.cause)
+            assertIs<IllegalStateException>(withTimeout(10.seconds) { closed.await() }.exceptionOrNull())
+        }
+
+    @Test
     fun aLinkTheServerDropsIsDialledAgainAndTheNextOneCarriesTheSession() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server =
@@ -486,3 +504,39 @@ internal class BoundedTransport(
     }
 }
 
+/** A pump over a link whose reader throws [bug]: a bug below the machine, not the network. */
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+private class ThrowingReaderTransport(
+    private val bug: Throwable,
+) : Transport {
+    override val clock: Clock get() = MonotonicClock
+
+    override suspend fun run(session: Driven): Failure =
+        pumpSession(
+            object : PumpLink {
+                override val info: LinkInfo get() = LinkInfo.ByteStream
+
+                override suspend fun read(
+                    into: WriteBuffer,
+                    to: LinkReads,
+                ): Unit = throw bug
+
+                override suspend fun write(
+                    segments: List<ReadBuffer>,
+                    to: LinkWrites,
+                ) = to.written()
+
+                override suspend fun finish(to: LinkWrites) = to.written()
+
+                override fun stop(code: EndCode) = Unit
+
+                override suspend fun abort(code: EndCode) = Unit
+
+                override suspend fun close() = Unit
+            },
+            session,
+            clock,
+            Limits.Default,
+            4096,
+        )
+}
