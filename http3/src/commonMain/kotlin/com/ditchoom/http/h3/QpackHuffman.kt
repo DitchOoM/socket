@@ -62,18 +62,30 @@ internal object QpackHuffman {
     fun encode(
         buffer: WriteBuffer,
         value: CharSequence,
-    ): Unit = Huffman.encode(octets(value), buffer)
+    ) {
+        var acc = 0L
+        var bits = 0
+        forEachUtf8Octet(value) { octet ->
+            val code = Huffman.codeOf(octet)
+            val codeBits = code.toInt() and 31
+            acc = (acc shl codeBits) or (code ushr 5)
+            bits += codeBits
+            while (bits >= 8) {
+                bits -= 8
+                buffer.writeByte((acc ushr bits).toByte())
+            }
+        }
+        Huffman.pad(acc, bits, buffer)
+    }
 
     /**
      * Number of bytes [encode] emits for [value]. Lets the field-section codec choose Huffman only when it
      * is strictly shorter than the raw UTF-8 length.
      */
-    fun huffmanByteLength(value: CharSequence): Int = Huffman.encodedLength(octets(value))
-
-    /** The UTF-8 octets of [value], one per char, as [Huffman] takes them: ASCII, all but the rarest field, is its own. */
-    private fun octets(value: CharSequence): CharSequence {
-        if (value.all { it.code < 0x80 }) return value
-        return buildString { forEachUtf8Octet(value) { append(it.toChar()) } }
+    fun huffmanByteLength(value: CharSequence): Int {
+        var bits = 0L
+        forEachUtf8Octet(value) { bits += Huffman.bitsOf(it) }
+        return ((bits + 7) / 8).toInt()
     }
 
     /**
