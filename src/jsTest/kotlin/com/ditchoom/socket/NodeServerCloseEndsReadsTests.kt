@@ -1,6 +1,7 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.Failure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -9,7 +10,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -24,12 +24,12 @@ class NodeServerCloseEndsReadsTests {
             val server = ServerSocket.allocate()
             val accepted = server.bind()
             val reading = CompletableDeferred<Unit>()
-            val readEnded = CompletableDeferred<Result<ReadResult>>()
+            val readEnded = CompletableDeferred<Result<Failure?>>()
             launch(Dispatchers.Default) {
                 accepted.collect { client ->
                     launch {
                         reading.complete(Unit)
-                        readEnded.complete(runCatching { client.read(Duration.INFINITE) })
+                        readEnded.complete(runCatching { client.read(ReadPolicy.UntilClosed) { it.skip() }.fold({ null }, { it }) })
                     }
                 }
             }
@@ -38,7 +38,7 @@ class NodeServerCloseEndsReadsTests {
             withTimeout(5.seconds) { reading.await() }
             server.close()
             val ended = withTimeout(5.seconds) { readEnded.await() }
-            assertTrue(ended.isFailure || ended.getOrNull() !is ReadResult.Data, "the read ended without data, was $ended")
+            assertTrue(ended.isFailure || ended.getOrNull() != null, "the read ended without data, was $ended")
             client.close()
         }
 

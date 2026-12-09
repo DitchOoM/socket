@@ -1,6 +1,8 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -69,11 +71,15 @@ abstract class ReadVsCloseModel(
     fun read(): String =
         runBlocking {
             try {
-                when (val result = client.read(READ_DEADLINE)) {
-                    is ReadResult.Data -> "Data:" + result.buffer.readString(result.buffer.remaining())
-                    ReadResult.End -> "End"
-                    ReadResult.Reset -> "Reset"
-                }
+                client.read(ReadPolicy.Bounded(READ_DEADLINE)) { "Data:" + it.readString() }.fold({ it }, { why ->
+                    when (why) {
+                        End.PeerFinished -> "End"
+                        is End.PeerReset -> "Reset"
+                        LinkFailures.weClosed -> "Closed"
+                        is DeadlinePassed -> "Hung"
+                        else -> "Lost"
+                    }
+                })
             } catch (e: SocketTimeoutException) {
                 "Hung"
             } catch (e: SocketClosedException.General) {

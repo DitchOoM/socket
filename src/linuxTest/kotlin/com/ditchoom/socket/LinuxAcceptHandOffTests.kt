@@ -1,7 +1,6 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.flow.ReadPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
@@ -143,11 +142,12 @@ class LinuxAcceptHandOffTests {
                 collection.cancel()
                 acceptCompleted.run()
                 stepped.runQueued()
-                val read = runCatching { client.read(2.seconds) }
-                val result = read.getOrElse { fail("delivered=${delivered.value}: the client's read did not end: $it") }
-                if (result is ReadResult.Data) result.buffer.freeIfNeeded()
-                assertEquals(
-                    ReadResult.End,
+                val result =
+                    client
+                        .read(ReadPolicy.Bounded(2.seconds)) { it.skip() }
+                        .fold({ fail("delivered=${delivered.value}: the client's read did not end: data") }, { it })
+                assertEquals<Any>(
+                    com.ditchoom.outcome.End.PeerFinished,
                     result,
                     "delivered=${delivered.value}: the server side of a connection accepted for a cancelled " +
                         "collection must be closed",

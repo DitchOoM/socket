@@ -77,9 +77,6 @@ open class LinuxSocketWrapper : ClientSocket {
     @InternalSocketApi
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
-
     private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }

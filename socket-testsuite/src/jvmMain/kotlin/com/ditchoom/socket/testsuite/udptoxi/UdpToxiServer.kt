@@ -7,8 +7,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
@@ -22,6 +20,7 @@ import com.ditchoom.socket.testkit.fault.ImpairmentEngine
 import com.ditchoom.socket.testkit.fault.UnitDecision
 import com.ditchoom.socket.testsuite.harness.HarnessJson
 import com.ditchoom.socket.testsuite.harness.RelayDirection
+import com.ditchoom.socket.testsuite.harness.readText
 import com.ditchoom.socket.udp.AddressedDatagramChannel
 import com.ditchoom.socket.udp.Datagram
 import com.ditchoom.socket.udp.DatagramChannel
@@ -205,12 +204,11 @@ object UdpToxiServer {
             if (headerEnd >= 0) break
             val chunk =
                 try {
-                    socket.readBuffer(5.seconds)
+                    socket.readText(5.seconds)
                 } catch (_: Throwable) {
                     return null
                 }
-            repeat(chunk.remaining()) { buf.append(chunk.readByte().toInt().toChar()) }
-            chunk.freeIfNeeded()
+            buf.append(chunk)
         }
         val head = buf.substring(0, headerEnd)
         val requestLine = head.substringBefore("\r\n")
@@ -225,14 +223,11 @@ object UdpToxiServer {
         while (body.length < contentLength) {
             val chunk =
                 try {
-                    socket.readBuffer(5.seconds)
+                    socket.readText(5.seconds)
                 } catch (_: Throwable) {
                     return null
                 }
-            val sb = StringBuilder(body)
-            repeat(chunk.remaining()) { sb.append(chunk.readByte().toInt().toChar()) }
-            chunk.freeIfNeeded()
-            body = sb.toString()
+            body += chunk
         }
         return Request(method, path, query, body.substring(0, contentLength.coerceAtMost(body.length)))
     }

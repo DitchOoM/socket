@@ -110,9 +110,6 @@ open class NWSocketWrapper(
     @InternalSocketApi
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
-
     private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     /**

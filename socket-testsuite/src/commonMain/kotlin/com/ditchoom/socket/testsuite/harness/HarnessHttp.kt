@@ -1,8 +1,6 @@
 package com.ditchoom.socket.testsuite.harness
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.data.readBuffer
 import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
@@ -70,12 +68,7 @@ internal suspend fun harnessHttpExchange(
                 val full = StringBuilder()
                 try {
                     while (true) {
-                        val chunk = socket.readBuffer(ioTimeout)
-                        val remaining = chunk.remaining()
-                        repeat(remaining) {
-                            full.append(chunk.readByte().toInt().toChar())
-                        }
-                        chunk.freeIfNeeded()
+                        full.append(socket.readText(ioTimeout))
                     }
                 } catch (_: SocketClosedException) {
                     // peer FIN — full response received

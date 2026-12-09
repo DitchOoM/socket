@@ -1,14 +1,15 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.data.consume
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.orReturn
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -55,23 +56,30 @@ class TlsTruncationTests {
     }
 
     /** The length of the reply's record. */
-    private suspend fun record(): Int = cutAt(Int.MAX_VALUE) { assertIs<ReadResult.Data>(it.read(10.seconds)) }.record
-
-    /** How the deprecated read ended, as text: an end, or the type of what it threw. */
-    private suspend fun ended(client: ClientSocket): String =
-        try {
-            when (val read = client.read(10.seconds)) {
-                is ReadResult.Data -> "${read.buffer.remaining()} more bytes"
-                else -> read.toString()
+    private suspend fun record(): Int =
+        cutAt(Int.MAX_VALUE) {
+            it.read(ReadPolicy.Bounded(10.seconds)) { it.skip() }.orReturn { why ->
+                error("the reply: $why")
             }
-        } catch (e: SocketClosedException.EndUnconfirmed) {
-            "EndUnconfirmed"
-        }
+        }.record
+
+    /** How a read ended, as text: the bytes it had, or the end it came to. */
+    private suspend fun ended(client: ClientSocket): String =
+        client.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }.fold(
+            { "$it more bytes" },
+            { why ->
+                when {
+                    why === End.PeerFinished -> END
+                    why is End.Lost && why.why == LossKind.EndUnconfirmed -> "EndUnconfirmed"
+                    else -> why.toString()
+                }
+            },
+        )
 
     private fun onPlatform(ifTold: String) =
         when (tlsTruncation) {
             TlsTruncation.Reported -> ifTold
-            TlsTruncation.LooksLikeAnEnd -> ReadResult.End.toString()
+            TlsTruncation.LooksLikeAnEnd -> END
         }
 
     @Test
@@ -80,8 +88,8 @@ class TlsTruncationTests {
             if (isRunningInSimulator() || TransportKind.TCP !in networkCapabilities().transports) return@runTestNoTimeSkipping
             val uncut =
                 cutAt(Int.MAX_VALUE) { client ->
-                    assertIs<ReadResult.Data>(client.read(10.seconds))
-                    repeat(2) { assertEquals(ReadResult.End.toString(), ended(client), "close_notify came") }
+                    client.read(ReadPolicy.Bounded(10.seconds)) { it.skip() }.orReturn { why -> error("the reply: $why") }
+                    repeat(2) { assertEquals(END, ended(client), "close_notify came") }
                 }
             val record = uncut.record
             val whole = uncut.seen
@@ -90,10 +98,10 @@ class TlsTruncationTests {
                 val where = "cut at byte $cut of $whole"
                 cutAt(cut) { client ->
                     if (cut >= record) {
-                        val read = assertIs<ReadResult.Data>(client.read(10.seconds), where)
-                        assertEquals(REPLY, read.buffer.readString(read.buffer.remaining()), where)
+                        val read = client.read(ReadPolicy.Bounded(10.seconds)) { it.readString() }.orReturn { why -> error("$where: $why") }
+                        assertEquals(REPLY, read, where)
                     }
-                    val end = if (cut == whole) ReadResult.End.toString() else onPlatform("EndUnconfirmed")
+                    val end = if (cut == whole) END else onPlatform("EndUnconfirmed")
                     repeat(2) { assertEquals(end, ended(client), where) }
                 }
             }
@@ -139,15 +147,18 @@ class TlsTruncationTests {
                 assertEquals<Failure>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
             }
             cutAt(record) { client ->
-                assertIs<ReadResult.Data>(client.read(10.seconds))
+                client.read(ReadPolicy.Bounded(10.seconds)) { it.skip() }.orReturn { why -> error("the reply: $why") }
                 assertEquals(onPlatform("EndUnconfirmed"), ended(client))
                 client.close()
-                val after = runCatching { client.read(10.seconds) }
-                if (tlsTruncation == TlsTruncation.Reported) assertIs<SocketClosedException>(after.exceptionOrNull(), "$after")
+                if (tlsTruncation == TlsTruncation.Reported) {
+                    assertEquals<Failure>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
+                }
             }
         }
 
     private companion object {
+        const val END = "End"
+
         /** One [TextCodec] message. Its size marks its record out among the handshake's. */
         val REPLY = framed("a reply of a size no handshake has..")
     }

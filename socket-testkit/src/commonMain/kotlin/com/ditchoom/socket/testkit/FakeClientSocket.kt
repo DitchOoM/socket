@@ -3,7 +3,6 @@ package com.ditchoom.socket.testkit
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.socket.ClientSocket
@@ -79,9 +78,6 @@ class FakeClientSocket(
     fun resumeSends() = link.resumeSends()
 
     override val isOpen: Boolean get() = open
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = link.read(deadline)
 
     override suspend fun write(
         buffer: ReadBuffer,

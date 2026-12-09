@@ -3,9 +3,8 @@ package com.ditchoom.socket.benchmark.android
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
@@ -13,6 +12,7 @@ import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +20,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.time.Duration
 
 /**
  * A loopback TCP server plus [clients] connections to it. In [Mode.Echo] the server writes every read
@@ -45,21 +44,23 @@ class AndroidTcpLoopback(
     }
 
     private suspend fun serve(peer: ClientSocket) {
+        val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
         try {
             while (true) {
-                when (val r = peer.read(Duration.INFINITE)) {
-                    is ReadResult.Data ->
-                        try {
-                            if (mode == Mode.Echo) {
-                                peer.writeFully(r.buffer, IO_TIMEOUT)
-                            } else {
-                                received.addAndGet(r.buffer.remaining().toLong())
+                peer
+                    .read(ReadPolicy.UntilClosed) { lent ->
+                        if (mode == Mode.Echo) {
+                            while (lent.remaining > 0) {
+                                scratch.resetForWrite()
+                                lent.readInto(scratch)
+                                scratch.resetForRead()
+                                peer.writeFully(scratch, IO_TIMEOUT)
                             }
-                        } finally {
-                            r.buffer.freeIfNeeded()
+                        } else {
+                            received.addAndGet(lent.remaining.toLong())
+                            lent.skip()
                         }
-                    ReadResult.End, ReadResult.Reset -> break
-                }
+                    }.fold({ }, { break })
             }
         } catch (_: Exception) {
             // close() ended the connection.
@@ -84,15 +85,12 @@ internal suspend fun ClientSocket.roundTrip(request: PlatformBuffer): Int {
     writeFully(request, IO_TIMEOUT)
     var got = 0
     while (got < size) {
-        when (val r = read(IO_TIMEOUT)) {
-            is ReadResult.Data ->
-                try {
-                    got += r.buffer.remaining()
-                } finally {
-                    r.buffer.freeIfNeeded()
-                }
-            ReadResult.End, ReadResult.Reset -> error("the echo closed after $got of $size bytes")
-        }
+        got +=
+            read(ReadPolicy.Bounded(IO_TIMEOUT)) {
+                val n = it.remaining
+                it.skip()
+                n
+            }.orReturn { why -> error("the echo closed after $got of $size bytes: $why") }
     }
     return got
 }
@@ -102,3 +100,5 @@ internal fun filledBuffer(size: Int): PlatformBuffer =
         repeat(size) { b.writeByte('r'.code.toByte()) }
         b.resetForRead()
     }
+
+private const val SCRATCH_BYTES = 64 * 1024

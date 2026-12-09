@@ -2554,7 +2554,6 @@ final class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/C
     final fun stallSends(kotlin/Int = ...) // com.ditchoom.socket.testkit/FakeClientSocket.stallSends|stallSends(kotlin.Int){}[0]
     final suspend fun close() // com.ditchoom.socket.testkit/FakeClientSocket.close|close(){}[0]
     final suspend fun localPort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.localPort|localPort(){}[0]
-    final suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket.testkit/FakeClientSocket.read|read(kotlin.time.Duration){}[0]
     final suspend fun remotePort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }

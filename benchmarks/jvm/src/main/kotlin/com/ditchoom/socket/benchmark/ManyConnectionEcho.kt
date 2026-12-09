@@ -1,12 +1,14 @@
 package com.ditchoom.socket.benchmark
 
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.bind
+import com.ditchoom.socket.read
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,16 +47,21 @@ object ManyConnectionEcho {
         scope.launch {
             server.serve {
                 val peer = this
-                while (true) {
-                    when (val r = peer.read(kotlin.time.Duration.INFINITE)) {
-                        is ReadResult.Data ->
-                            try {
-                                peer.writeFully(r.buffer, kotlin.time.Duration.INFINITE)
-                            } finally {
-                                r.buffer.freeIfNeeded()
-                            }
-                        else -> break
+                val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES)
+                try {
+                    while (true) {
+                        peer
+                            .read(ReadPolicy.UntilClosed) { lent ->
+                                while (lent.remaining > 0) {
+                                    scratch.resetForWrite()
+                                    lent.readInto(scratch)
+                                    scratch.resetForRead()
+                                    peer.writeFully(scratch, kotlin.time.Duration.INFINITE)
+                                }
+                            }.fold({ }, { break })
                     }
+                } finally {
+                    scratch.freeNativeMemory()
                 }
             }
         }
@@ -135,3 +142,5 @@ object ManyConnectionEcho {
         }
     }
 }
+
+private const val SCRATCH_BYTES = 64 * 1024

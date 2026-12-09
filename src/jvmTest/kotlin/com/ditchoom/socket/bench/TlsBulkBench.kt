@@ -1,14 +1,14 @@
 package com.ditchoom.socket.bench
 
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.data.consume
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -107,14 +107,8 @@ private suspend fun fetch(
     var bytes = 0L
     var reads = 0L
     while (bytes < total) {
-        when (val r = socket.read(Duration.INFINITE)) {
-            is ReadResult.Data -> {
-                bytes += r.buffer.remaining()
-                reads++
-                r.buffer.freeIfNeeded()
-            }
-            else -> break
-        }
+        bytes += socket.read { it.consume() }.fold({ it }, { break })
+        reads++
     }
     return bytes to reads
 }

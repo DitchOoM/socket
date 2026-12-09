@@ -1,12 +1,12 @@
 package com.ditchoom.socket.testsuite.mainthread
 
-import com.ditchoom.data.readString
 import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -38,7 +38,7 @@ abstract class TlsMainThreadSafetyScenarios(
                             .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
                                 val socket = this
                                 socket.writeString("hello")
-                                socket.readString()
+                                socket.read { it.readString() }.orReturn { error("no reply: $it") }
                             }.orReturn { error("no connection: $it") }
                     }
                     assertOnMainLike("a failed TLS connect")
@@ -48,7 +48,7 @@ abstract class TlsMainThreadSafetyScenarios(
                             val socket = this
                             assertOnMainLike("TLS connect")
                             socket.writeString("hello")
-                            assertEquals("echo:hello", socket.readString())
+                            assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
                             assertOnMainLike("TLS read")
                         }.orReturn { error("no connection: $it") }
                     assertOnMainLike("TLS close")

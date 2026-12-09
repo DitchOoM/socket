@@ -16,8 +16,6 @@ public final class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/s
 	public fun isOpen ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun lose-CiyOTC4 (I)V
-	public fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun reset ()V
 	public final fun resumeReads ()V

@@ -4,7 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.data.consume
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
 import com.ditchoom.socket.internal.seat.sharedSeatReads
 import kotlinx.coroutines.runBlocking
@@ -54,9 +56,7 @@ class ReadChunkSizeTest {
                 sockets.forEach { it.open(server.localPort, "127.0.0.1") }
                 val before = sharedSeatReads.allocated
                 sockets.forEach { socket ->
-                    val read = socket.read(10.seconds)
-                    check(read is ReadResult.Data) { "unexpected $read" }
-                    (read.buffer as PlatformBuffer).freeNativeMemory()
+                    socket.read(ReadPolicy.Bounded(10.seconds)) { it.skip() }.orReturn { why -> error("unexpected $why") }
                 }
                 val allocated = sharedSeatReads.allocated - before + sockets.sumOf { it.ownReadBuffersAllocated }
                 check(allocated <= 1) { "$CONNECTIONS connections reading in turn allocated $allocated read buffers" }
@@ -94,10 +94,7 @@ class ReadChunkSizeTest {
                 socket.open(server.localPort, "127.0.0.1")
                 var got = 0
                 while (got < PAYLOAD) {
-                    val read = socket.read(10.seconds)
-                    check(read is ReadResult.Data) { "unexpected $read" }
-                    got += read.buffer.remaining()
-                    (read.buffer as PlatformBuffer).freeNativeMemory()
+                    got += socket.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }.orReturn { why -> error("unexpected $why") }
                 }
             } finally {
                 socket.close()

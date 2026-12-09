@@ -1,13 +1,10 @@
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.flow.ReadResult
-import kotlin.time.Duration
-
 /**
  * A client socket that can connect to a remote server.
  *
- * A [ClientSocket] **is** a [com.ditchoom.buffer.flow.ByteStream] (via [SocketController]) — there is
- * no separate adapter. Buffer allocation and read/write policy are injected once via [TransportConfig]
+ * A [ClientSocket] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and
+ * writes through [com.ditchoom.buffer.flow.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
  * at [ClientToServerSocket.open] time, not mutated on the socket.
  */
 @OptIn(InternalSocketApi::class)
@@ -15,16 +12,6 @@ interface ClientSocket :
     SocketController,
     ByteIn,
     ByteOut {
-    /** Bytes the caller owns and frees. */
-    @Deprecated("The caller has to free what this answers. Use read { }, readEach { } or receive(decoder) { }, which lend the bytes.")
-    override suspend fun read(deadline: Duration): ReadResult
-
-    /** Bytes the caller owns and frees. */
-    @Deprecated("The caller has to free what this answers. Use read { }, readEach { } or receive(decoder) { }, which lend the bytes.")
-    override suspend fun read(): ReadResult =
-        @Suppress("DEPRECATION")
-        read(readPolicy.toDeadline())
-
     /** The TLS this connection carries: [Tls.Negotiated] once a handshake completed, else [Tls.None]. */
     val tls: Tls
 

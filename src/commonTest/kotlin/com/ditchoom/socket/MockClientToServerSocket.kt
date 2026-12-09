@@ -70,9 +70,6 @@ class MockClientToServerSocket(
     override val scopedReads: ScopedReads get() = reads
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), reads)
 
-    @Suppress("OVERRIDE_DEPRECATION")
-    override suspend fun read(deadline: Duration): ReadResult = reads.owned { readOwned(deadline) }
-
     private suspend fun readOwned(deadline: Duration): ReadResult =
         translateRead {
             if (!open) throw SocketClosedException.General("Mock socket is closed")

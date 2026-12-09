@@ -2,13 +2,13 @@ package com.ditchoom.socket.bench
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.data.consume
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import com.ditchoom.socket.testServerTlsContext
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
@@ -64,13 +64,7 @@ fun main(args: Array<String>) {
                     while (message.hasRemaining()) socket.write(message, Duration.INFINITE)
                     var back = 0
                     while (back < size) {
-                        when (val r = socket.read(Duration.INFINITE)) {
-                            is ReadResult.Data -> {
-                                back += r.buffer.remaining()
-                                r.buffer.freeIfNeeded()
-                            }
-                            else -> error("the echo ended")
-                        }
+                        back += socket.read { it.consume() }.fold({ it }, { error("the echo ended: $it") })
                     }
                 }
                 repeat(warmups) { trip() }

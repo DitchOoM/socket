@@ -3,7 +3,6 @@ package com.ditchoom.socket.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -126,12 +125,9 @@ class FakeClientSocketTests {
         }
 
     @Test
-    @Suppress("DEPRECATION")
-    fun theDeprecatedReadAndWriteWorkToo() =
+    fun aWriteWithADeadlineWorks() =
         runTest {
             val socket = FakeClientSocket()
-            socket.enqueue("xy")
-            assertEquals("xy", assertIs<ReadResult.Data>(socket.read()).buffer.let { it.readString(it.remaining()) })
             socket.write(
                 BufferFactory.Default
                     .allocate(1)

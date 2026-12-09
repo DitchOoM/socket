@@ -32,7 +32,6 @@ import kotlin.time.Duration.Companion.seconds
  * | Assertion (contract §3)                              | Axis | JVM                | Node | Apple | Linux |
  * |------------------------------------------------------|------|--------------------|------|-------|-------|
  * | [boundedReadOfSilentPeerTimesOut]                    | 1    | green              | green| green | green |
- * | [readTimeoutThrowsSocketTimeoutException]            | 3    | green ✅ (was IOException) | green ✅ (was TCE) | green ✅ (was TCE) | green |
  * | [connectionSurvivesReadTimeoutForReading]            | 2    | green ✅ (was destructive) | green| green ✅ (was destructive) | green |
  * | [untilClosedReadOfSilentPeerDoesNotTimeOut]          | opt-out | green           | green| green | green |
  * | [connectionSurvivesReadTimeoutForWriting]            | 2    | green              | green| green | green |
@@ -73,33 +72,6 @@ class ReadTimeoutContractTests {
                 assertTrue(
                     outcome.elapsed < deadline + 3.seconds,
                     "read timed out but far past the deadline (${outcome.elapsed} vs $deadline)",
-                )
-            } finally {
-                client.close()
-                peer.close()
-            }
-        }
-
-    /**
-     * Axis 3 (uniform type): the read-timeout throws [SocketTimeoutException], never a
-     * `SocketIOException` (JVM default) nor a bare kotlinx `TimeoutCancellationException` (Apple/Node).
-     */
-    @Test
-    fun readTimeoutThrowsSocketTimeoutException() =
-        runTestNoTimeSkipping {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val peer = SilentPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
-            try {
-                val outcome = client.readOutcome(deadline, watchdog)
-                assertTrue(
-                    outcome is ReadOutcome.Threw,
-                    "read did not throw on timeout; outcome: $outcome",
-                )
-                assertTrue(
-                    outcome.error is SocketTimeoutException,
-                    "read-timeout surfaced as ${outcome.error::class.simpleName}, not SocketTimeoutException " +
-                        "(RFC Axis 3). Error: ${outcome.error}",
                 )
             } finally {
                 client.close()

@@ -1,11 +1,12 @@
 package consumer.smoke
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.data.readBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.data.writeString
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.connect
+import com.ditchoom.socket.read
 import com.ditchoom.socket.testsuite.harness.withNetworkHarness
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -47,8 +48,7 @@ class HarnessConsumerSmokeTest {
                         val echoed =
                             ClientSocket.connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
                                 socket.writeString(payload, Charset.UTF8, 5.seconds)
-                                val buf = socket.readBuffer(5.seconds)
-                                buf.readString(buf.remaining(), Charset.UTF8)
+                                socket.read(ReadPolicy.Bounded(5.seconds)) { it.readString() }.orReturn { error("no echo: $it") }
                             }.orReturn { error("no connection: $it") }
                         assertTrue(
                             echoed.startsWith(payload),

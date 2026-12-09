@@ -4,9 +4,9 @@ package com.ditchoom.socket.internal.sansio
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.data.readCopyOrNull
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldList
@@ -262,16 +262,11 @@ class H1ServerOverTcpTests {
     ): String {
         val text = StringBuilder()
         while (text.length < count) {
-            when (val r = client.read(Duration.INFINITE)) {
-                is ReadResult.Data -> {
-                    val b = r.buffer
-                    while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
-                    b.freeIfNeeded()
-                    seen.clear()
-                    seen.append(text)
-                }
-                else -> break
-            }
+            val b = client.readCopyOrNull() ?: break
+            while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
+            b.freeIfNeeded()
+            seen.clear()
+            seen.append(text)
         }
         return text.toString()
     }
@@ -279,14 +274,9 @@ class H1ServerOverTcpTests {
     private suspend fun readToEnd(client: ClientSocket): String {
         val text = StringBuilder()
         while (true) {
-            when (val r = client.read(Duration.INFINITE)) {
-                is ReadResult.Data -> {
-                    val b = r.buffer
-                    while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
-                    b.freeIfNeeded()
-                }
-                else -> return text.toString()
-            }
+            val b = client.readCopyOrNull() ?: return text.toString()
+            while (b.hasRemaining()) text.append((b.readByte().toInt() and 0xFF).toChar())
+            b.freeIfNeeded()
         }
     }
 

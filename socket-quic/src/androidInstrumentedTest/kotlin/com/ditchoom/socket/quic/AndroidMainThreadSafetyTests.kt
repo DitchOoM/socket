@@ -34,6 +34,7 @@ import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport
+import com.ditchoom.socket.read
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.DatagramReadResult
 import com.ditchoom.socket.udp.ExperimentalDatagramApi
@@ -108,12 +109,19 @@ class AndroidMainThreadSafetyTests {
         onMainThread {
             val server = ServerSocket.bind(0, host = "localhost").orReturn { error("not bound: $it") }
             val served = CompletableDeferred<Unit>()
-            val echo = launch { server.serve { writeString("echo:" + readString()).also { served.complete(Unit) } } }
+            val echo =
+                launch {
+                    server.serve {
+                        writeString(
+                            "echo:" + read { it.readString() }.orReturn { error("no request: $it") },
+                        ).also { served.complete(Unit) }
+                    }
+                }
             ClientSocket
                 .connect("localhost", server.port) {
                     val socket = this
                     socket.writeString("hello")
-                    assertEquals("echo:hello", socket.readString())
+                    assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
                 }.orReturn { error("no connection: $it") }
             served.await()
             echo.cancelAndJoin()
@@ -129,7 +137,7 @@ class AndroidMainThreadSafetyTests {
                     .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         val socket = this
                         socket.writeString("hello")
-                        assertEquals("echo:hello", socket.readString())
+                        assertEquals("echo:hello", socket.read { it.readString() }.orReturn { error("no reply: $it") })
                     }.orReturn { error("no connection: $it") }
                 // The default config verifies, so it must reject the self-signed peer — after loading the
                 // platform trust store, which is the part that must not happen on the main thread.
@@ -138,7 +146,7 @@ class AndroidMainThreadSafetyTests {
                         .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
                             val socket = this
                             socket.writeString("hello")
-                            socket.readString()
+                            socket.read { it.readString() }.orReturn { error("no reply: $it") }
                         }.orReturn { error("no connection: $it") }
                 }
             }

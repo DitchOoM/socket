@@ -2,7 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.data.writeString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +72,7 @@ class AppleDescriptorReleaseTests {
         Handler { peer ->
             try {
                 try {
-                    peer.read(5.seconds)
+                    peer.read(ReadPolicy.Bounded(5.seconds)) { it.skip() }.fold({ }, { })
                 } catch (_: SocketException) {
                 }
             } finally {
@@ -84,13 +84,11 @@ class AppleDescriptorReleaseTests {
 
     private suspend fun drain(socket: ClientSocket) {
         while (true) {
-            val result =
-                try {
-                    socket.read(5.seconds)
-                } catch (_: SocketException) {
-                    return
-                }
-            if (result !is ReadResult.Data) return
+            try {
+                socket.read(ReadPolicy.Bounded(5.seconds)) { it.skip() }.fold({ }, { return })
+            } catch (_: SocketException) {
+                return
+            }
         }
     }
 
@@ -230,7 +228,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("peer sends then closes, client reads data, drops", collectWhileSettling = true) {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
-                    socket.read(5.seconds)
+                    socket.read(ReadPolicy.Bounded(5.seconds)) { it.skip() }.fold({ }, { })
                 }
             }
         }
@@ -304,10 +302,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("read times out, close") {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
-                    try {
-                        socket.read(20.milliseconds)
-                    } catch (_: SocketTimeoutException) {
-                    }
+                    socket.read(ReadPolicy.Bounded(20.milliseconds)) { it.skip() }.fold({ }, { })
                     socket.close()
                 }
             }
@@ -355,7 +350,7 @@ class AppleDescriptorReleaseTests {
                 assertReleased("close races pending read") {
                     val socket = ClientSocket.allocate()
                     socket.open(port, "127.0.0.1")
-                    val reading = async(Dispatchers.Default) { runCatching { socket.read(5.seconds) } }
+                    val reading = async(Dispatchers.Default) { socket.read(ReadPolicy.Bounded(5.seconds)) { it.skip() } }
                     yield()
                     launch(Dispatchers.Default) { socket.close() }
                     reading.await()

@@ -5,11 +5,8 @@ package com.ditchoom.socket.internal.seat
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.SocketClosedException
-import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.LoopStopped
@@ -32,7 +29,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNotSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -117,21 +113,6 @@ class SeatCloseTests {
             socket.close()
             val kept = chunks.given.filter { it.filled }.single()
             assertEquals(1, kept.frees.get(), "the bytes TLS kept outlived the socket")
-        }
-
-    /**
-     * An accepted connection speaks no TLS even when its config names some, so its reads reach the caller, who frees them
-     * into the pool: they carry the pool's handle. A raw one's free would free the pool's storage.
-     */
-    @Test
-    fun anAcceptedConnectionsReadsCarryAPoolHandleWhateverItsTlsConfig(): Unit =
-        runBlocking(Dispatchers.Default) {
-            val socket = SeatServerToClientSocket(client, TransportConfig.Default.withTls(TlsConfig.Insecure))
-            peer.write(ByteBuffer.wrap(byteArrayOf(1)))
-            val read = assertIs<ReadResult.Data>(socket.read(Duration.INFINITE)).buffer as PlatformBuffer
-            assertNotSame(read, read.unwrapFully(), "a read handed its caller a raw pool buffer")
-            read.freeNativeMemory()
-            socket.close()
         }
 
     /** Holds the loop in a task until the returned latch opens; returns once the loop is held. */

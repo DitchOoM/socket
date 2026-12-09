@@ -239,8 +239,6 @@ public final class com/ditchoom/socket/ChainVerdict {
 public abstract interface class com/ditchoom/socket/ClientSocket : com/ditchoom/socket/ByteIn, com/ditchoom/socket/ByteOut, com/ditchoom/socket/SocketController {
 	public static final field Companion Lcom/ditchoom/socket/ClientSocket$Companion;
 	public abstract fun getTls ()Lcom/ditchoom/socket/Tls;
-	public fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun read-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/ClientSocket$Companion {
@@ -262,7 +260,6 @@ public abstract interface class com/ditchoom/socket/ClientToServerSocket : com/d
 public final class com/ditchoom/socket/ClientToServerSocket$DefaultImpls {
 	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/ClientToServerSocket;)I
 	public static synthetic fun open$default (Lcom/ditchoom/socket/ClientToServerSocket;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static fun read (Lcom/ditchoom/socket/ClientToServerSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun write-egxuoLU (Lcom/ditchoom/socket/ClientToServerSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-OVV_2m0 (Lcom/ditchoom/socket/ClientToServerSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-egxuoLU (Lcom/ditchoom/socket/ClientToServerSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1271,13 +1268,13 @@ public final class com/ditchoom/socket/SocketConnectionException$Refused : com/d
 	public fun getReason ()Lcom/ditchoom/socket/ConnectionFailureReason;
 }
 
-public abstract interface class com/ditchoom/socket/SocketController : com/ditchoom/buffer/flow/ByteStream {
+public abstract interface class com/ditchoom/socket/SocketController : com/ditchoom/buffer/flow/ByteSink {
 	public abstract fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun remotePort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/SocketController$DefaultImpls {
-	public static fun read (Lcom/ditchoom/socket/SocketController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun close (Lcom/ditchoom/socket/SocketController;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun write-egxuoLU (Lcom/ditchoom/socket/SocketController;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-OVV_2m0 (Lcom/ditchoom/socket/SocketController;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-egxuoLU (Lcom/ditchoom/socket/SocketController;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1348,7 +1345,7 @@ public final class com/ditchoom/socket/SocketWriteStalledException : com/ditchoo
 }
 
 public final class com/ditchoom/socket/SuspendingSocketInputStream {
-	public synthetic fun <init> (JLcom/ditchoom/buffer/flow/ByteSource;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLcom/ditchoom/socket/ByteIn;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun readBuffer (Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readBuffer$default (Lcom/ditchoom/socket/SuspendingSocketInputStream;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readByte (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1767,7 +1764,6 @@ public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditch
 	public fun isOpen ()Z
 	protected final fun isSocketInitialized ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
 	public fun toString ()Ljava/lang/String;

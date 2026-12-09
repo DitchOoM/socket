@@ -3,7 +3,9 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.data.consume
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.internal.seat.SeatClientToServerSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,14 +87,14 @@ class NioFullDuplexTests {
             try {
                 val socket = SeatClientToServerSocket(TransportConfig.Default)
                 runBlocking { socket.connectTo(peer.port) }
-                val read = scope.async { socket.read(30.seconds) }
+                val read = scope.async { socket.read(ReadPolicy.Bounded(30.seconds)) { it.consume() } }
                 Thread.sleep(200) // the read is parked on OP_READ before the write starts
                 runBlocking { socket.write(payload(1, 1), 5.seconds) }
                 assertTrue(clientWrote.await(5, TimeUnit.SECONDS), "the peer never received the client's byte")
                 val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
                 assertNotNull(result, "the parked read did not complete within 5s of the peer's reply")
                 val data = result.getOrThrow()
-                assertTrue(data is ReadResult.Data && data.buffer.remaining() == 1, "the parked read returned $data, not the peer's byte")
+                assertEquals(1, data.fold({ it }, { null }), "the parked read returned $data, not the peer's byte")
                 runBlocking { socket.close() }
             } finally {
                 scope.cancel()
@@ -125,12 +127,12 @@ class NioFullDuplexTests {
                     scope.async {
                         var got = 0L
                         while (got < total) {
-                            val r = socket.read(10.seconds)
-                            assertTrue(r is ReadResult.Data, "read $got/$total ended as $r")
-                            val n = r.buffer.remaining()
+                            val n =
+                                socket.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }.orReturn { why ->
+                                    error("read $got/$total ended as $why")
+                                }
                             assertTrue(n > 0, "a spurious empty read after $got/$total bytes")
                             got += n
-                            (r.buffer as PlatformBuffer).freeNativeMemory()
                         }
                         got
                     }
@@ -162,13 +164,13 @@ class NioFullDuplexTests {
                 try {
                     val socket = SeatClientToServerSocket(TransportConfig.Default)
                     runBlocking { socket.connectTo(peer.port) }
-                    val read = scope.async { socket.read(30.seconds) }
+                    val read = scope.async { socket.read(ReadPolicy.Bounded(30.seconds)) { it.consume() } }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)
                     runBlocking { socket.write(payload(1, 1), 5.seconds) }
                     val result = runBlocking { withTimeoutOrNull(5.seconds) { runCatching { read.await() } } }
                     assertNotNull(result, "round $round: the parked read was never woken")
                     val data = result.getOrThrow()
-                    assertTrue(data is ReadResult.Data && data.buffer.remaining() == 1, "round $round: read returned $data")
+                    assertEquals(1, data.fold({ it }, { null }), "round $round: read returned $data")
                     runBlocking { socket.close() }
                 } finally {
                     scope.cancel()
