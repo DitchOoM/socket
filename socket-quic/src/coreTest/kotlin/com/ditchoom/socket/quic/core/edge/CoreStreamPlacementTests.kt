@@ -16,6 +16,8 @@ import com.ditchoom.socket.quic.core.observe.OpStage
 import com.ditchoom.socket.quic.core.observe.StreamSide
 import com.ditchoom.socket.quic.core.observe.records
 import com.ditchoom.socket.quic.core.observe.said
+import com.ditchoom.socket.quic.core.sched.ConnSteer
+import com.ditchoom.socket.quic.core.sched.CrowdWord
 import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.sched.StreamSteer
 import com.ditchoom.socket.quic.core.testing.currentThreadName
@@ -164,6 +166,20 @@ class CoreStreamPlacementTests {
 
     private fun servedNow(): String = served.load().all
 
+    /** Where the server's side of the connection has its placed streams together, and how often they left the loop. */
+    private suspend fun together(): CrowdWord = serverSide.await().handlers.together()
+
+    /** Echoes on a stream of its own until the connection's streams are together on the loop: answers that state. */
+    private suspend fun settled(connection: QuicConnection): CrowdWord {
+        val s = connection.open()
+        var seq = 0
+        while (true) {
+            val now = together()
+            if (now.side == StreamSide.Loop) return now.also { s.send.finish() }
+            s.trip(seq++)
+        }
+    }
+
     @Test
     fun aStreamsHandlerStartsOnItsConnectionsLoop() =
         run { c ->
@@ -185,6 +201,12 @@ class CoreStreamPlacementTests {
             assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
         }
 
+    /**
+     * A saturated loop moves every stream of the connection to the workers together ([ConnSteer]), the quiet one too: on a
+     * runner short of CPU the warm-up's echoes alone can saturate it. So the claim is shown on a run whose connection's
+     * streams stayed on the loop together from before the quiet stream opened to its last step, which [together] counts;
+     * a run whose loop saturated is run again, with new streams.
+     */
     @Test
     fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
         run(handler = { _, stream ->
@@ -205,23 +227,37 @@ class CoreStreamPlacementTests {
                 }
             }
         }) { c ->
-            val busy = c.open()
-            val quiet = c.open()
-            busy.trip(0, WITH_SIBLING)
-            quiet.trip(0)
-            busy.trip(1, SPIN)
-            busy.trip(2, SPIN)
-            // The loop's windows that the long steps filled pass: a loop that stays saturated moves every stream.
-            delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
-            repeat(30) {
-                busy.trip(3 + it)
-                quiet.trip(1 + it)
+            val saturated = ArrayList<String>()
+            while (true) {
+                val before = settled(c)
+                served.store(Served("", emptyMap()))
+                val busy = c.open()
+                val quiet = c.open()
+                busy.trip(0, WITH_SIBLING)
+                quiet.trip(0)
+                busy.trip(1, SPIN)
+                busy.trip(2, SPIN)
+                // The loop's windows that the long steps filled pass: a loop that stays saturated moves every stream.
+                delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
+                repeat(30) {
+                    busy.trip(3 + it)
+                    quiet.trip(1 + it)
+                }
+                val after = together()
+                busy.send.finish()
+                quiet.send.finish()
+                val now = served.load()
+                val busySteps = now.of[busy.id.id].orEmpty()
+                val quietSteps = now.of[quiet.id.id].orEmpty()
+                assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
+                if (after.outings != before.outings) {
+                    saturated += quietSteps
+                    if (saturated.size < SATURATED_RUNS) continue
+                    fail("the loop saturated on every run, moving the connection's streams together: $saturated")
+                }
+                assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
+                break
             }
-            val now = served.load()
-            val busySteps = now.of[busy.id.id].orEmpty()
-            val quietSteps = now.of[quiet.id.id].orEmpty()
-            assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
-            assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
         }
 
     @Test
@@ -269,6 +305,9 @@ class CoreStreamPlacementTests {
         const val ECHO = 0
         const val SPIN = 1
         const val WITH_SIBLING = 2
+
+        /** Runs whose loop saturated before the claim is given up on: each is a runner too short of CPU for it. */
+        const val SATURATED_RUNS = 5
     }
 }
 

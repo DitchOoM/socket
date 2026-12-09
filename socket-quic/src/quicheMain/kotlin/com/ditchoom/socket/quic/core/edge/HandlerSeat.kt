@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.quic.core.conn.OpLog
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.sched.ConnSteer
+import com.ditchoom.socket.quic.core.sched.CrowdWord
 import com.ditchoom.socket.quic.core.sched.Entered
 import com.ditchoom.socket.quic.core.sched.HandlerHome
 import com.ditchoom.socket.quic.core.sched.HandlerLane
@@ -210,6 +211,16 @@ internal class HandlerSeat(
         when (home.pool.enter()) {
             Entered.Entered -> offLoop(handlerLane()).dispatch(HandlerSite.Offering, OfferStep(offered, home.pool))
             Entered.Refused -> Unit
+        }
+
+    /**
+     * Any thread, reading no window: where the connection's placed streams are together, and how often they left the loop
+     * together. A connection with none placed yet is on the loop and never left it.
+     */
+    fun together(): CrowdWord =
+        when (val made = seat.load().workers) {
+            is WorkersLane.Made -> made.crowd.now()
+            is WorkersLane.Unmade -> CrowdWord.ON_THE_LOOP
         }
 
     /** A use that entered the pool ended. */
