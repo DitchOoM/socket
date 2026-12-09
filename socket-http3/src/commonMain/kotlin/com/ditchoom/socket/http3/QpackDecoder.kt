@@ -45,7 +45,7 @@ import kotlinx.coroutines.sync.withLock
  * One instance per connection; [maxCapacity] is the `SETTINGS_QPACK_MAX_TABLE_CAPACITY` *we* advertise
  * (the ceiling the peer's encoder must respect).
  */
-class QpackDecoder internal constructor(
+internal class QpackDecoder(
     maxCapacity: Long,
     private val decoderStream: QpackDecoderStream,
     // The most a field section may decode to (RFC 9114 §4.2.2), checked field by field while it decodes.

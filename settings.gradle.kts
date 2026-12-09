@@ -93,6 +93,7 @@ include(":http")
 include(":http-ksp")
 include(":http-json")
 include(":http2")
+include(":http3")
 include(":socket-testkit")
 include(":socket-testsuite")
 include(":socket-quic-sim")
@@ -148,7 +149,7 @@ gradle.afterProject {
 }
 
 // -Psocket.skipNativeMetadata=true: a Kotlin/Native link-and-test invocation never needs the intermediate-source-set
-// metadata of the project graph, but `:socket-http3:kspCommonMainKotlinMetadata` resolves every dependency's metadata
+// metadata of the project graph, but `:http3:kspCommonMainKotlinMetadata` resolves every dependency's metadata
 // variant (allMetadataJar), which drags in compile{Native,Apple,Ios,...}MainKotlinMetadata, commonizeCInterop and
 // commonizeNativeDistribution of every module, and through them the cinterop of ALL Apple targets (run 47971926143:
 // 17 minutes of a 49-minute iOS-simulator link). KSP reads only the commonMain klibs, so those tasks are excluded by

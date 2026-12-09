@@ -57,7 +57,7 @@ import kotlinx.coroutines.sync.withLock
  * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking); [emit] writes an
  * encoder-stream instruction on our QPACK encoder uni stream.
  */
-class QpackEncoder(
+internal class QpackEncoder(
     peerMaxCapacity: Long,
     private val peerMaxBlockedStreams: Long = 0,
     private val emit: suspend (QpackEncoderInstruction) -> Unit,

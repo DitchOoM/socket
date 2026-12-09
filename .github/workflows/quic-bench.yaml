@@ -26,6 +26,7 @@ on:
     paths:
       - 'src/**'
       - 'socket-quic/**'
+      - 'http3/src/**'
       - 'socket-http3/src/**'
       - 'socket-udp/src/**'
       - 'benchmarks/jvm/**'

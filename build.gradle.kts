@@ -46,7 +46,7 @@ val isRunningOnGithub = System.getenv("GITHUB_REPOSITORY")?.isNotBlank() == true
 val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"
 // Kotlin/Native targets: Apple targets are declared on a macOS host, Linux targets on a Linux host.
 // `-PappleTargets=false` / `-PlinuxTargets=false` leave a family out for an invocation that builds only
-// JVM code: a JVM compile that reads commonMain metadata (:socket-http3's KSP codecs) otherwise pulls
+// JVM code: a JVM compile that reads commonMain metadata (:http3's KSP codecs) otherwise pulls
 // that family's cinterops, the commonizer and the K/N toolchain into its graph. Every module reads both
 // properties the same way, so project dependencies always agree on the target set.
 val appleTargets =

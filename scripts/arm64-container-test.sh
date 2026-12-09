@@ -36,7 +36,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODULES=("${@:-}")
-[ -z "${MODULES[*]}" ] && MODULES=(socket-quic socket-http3 socket-webtransport)
+[ -z "${MODULES[*]}" ] && MODULES=(socket-quic http3 socket-http3 socket-webtransport)
 
 REMOTE_REPO="${REMOTE_REPO:-$ROOT}"
 ARM64_IMAGE="${ARM64_IMAGE:-docker.io/library/ubuntu:24.04}"

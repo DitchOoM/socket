@@ -1,3 +1,5 @@
+@file:OptIn(InternalHttpApi::class)
+
 package com.ditchoom.socket.benchmark
 
 import com.ditchoom.buffer.BufferFactory
@@ -5,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.VarIntCodec

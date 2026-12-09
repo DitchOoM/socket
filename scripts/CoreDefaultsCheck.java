@@ -218,6 +218,14 @@ public class CoreDefaultsCheck {
             String path = Path.of(root).relativize(file).toString().replace('\\', '/');
             findings.addAll(checkSansIo(path, Files.readString(file)));
         }
+        List<Path> http3 = mainSources(Path.of(root), "http3");
+        if (http3.isEmpty()) {
+            System.err.println("CoreDefaultsCheck: no http3 production source found under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        for (Path file : http3) {
+            findings.addAll(checkHttp3(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
+        }
         findings.forEach(System.out::println);
         if (all) {
             Map<String, Integer> perRule = new TreeMap<>();
@@ -1989,18 +1997,37 @@ public class CoreDefaultsCheck {
     /** Every Kotlin production source of the sans-io modules. */
     static List<Path> sansIoScope(Path root) throws IOException {
         List<Path> out = new ArrayList<>();
-        for (String module : SANS_IO_MODULES.stream().sorted().toList()) {
-            Path src = root.resolve(module).resolve("src");
-            if (!Files.isDirectory(src)) continue;
-            try (Stream<Path> sets = Files.list(src)) {
-                for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).sorted().toList()) {
-                    try (Stream<Path> walk = Files.walk(set)) {
-                        walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(out::add);
-                    }
+        for (String module : SANS_IO_MODULES.stream().sorted().toList()) out.addAll(mainSources(root, module));
+        return out;
+    }
+
+    /** Every Kotlin production source of one module. */
+    static List<Path> mainSources(Path root, String module) throws IOException {
+        List<Path> out = new ArrayList<>();
+        Path src = root.resolve(module).resolve("src");
+        if (!Files.isDirectory(src)) return out;
+        try (Stream<Path> sets = Files.list(src)) {
+            for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).sorted().toList()) {
+                try (Stream<Path> walk = Files.walk(set)) {
+                    walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(out::add);
                 }
             }
         }
         return out;
+    }
+
+    /**
+     * http3 is pure, and kotlinx-coroutines is on its compile classpath (buffer-codec brings it): no source names it. The
+     * rest of [checkSansIo] does not apply: its data classes and nullables are the published HTTP/3 violations.
+     */
+    static List<Finding> checkHttp3(String path, String source) {
+        List<Finding> findings = new ArrayList<>();
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (COROUTINES.matcher(code[i]).find()) findings.add(new Finding(path, i + 1, "http3-coroutines", raw[i]));
+        }
+        return findings;
     }
 
     /** The seven defaults and the contract's own rules on one sans-io source; [path] is relative to the repository root. */
@@ -2038,6 +2065,11 @@ public class CoreDefaultsCheck {
                 System.err.println("SELFTEST: a planted sans-io " + entry.getValue() + " was not caught: " + entry.getKey());
                 failures++;
             }
+        }
+        if (checkHttp3("http3/src/commonMain/kotlin/A.kt", "import kotlinx.coroutines.sync.Mutex\n").size() != 1
+            || !checkHttp3("http3/src/commonMain/kotlin/A.kt", "// kotlinx.coroutines\ndata object B\n").isEmpty()) {
+            System.err.println("SELFTEST: http3-coroutines must catch an import of kotlinx.coroutines and nothing else");
+            failures++;
         }
         List<Finding> httpData = checkSansIo("http1/src/commonMain/kotlin/com/ditchoom/http/h1/D.kt", "public data class Head(val a: Int)\n");
         if (httpData.stream().noneMatch(f -> f.rule().equals("sansio-data-class"))) {

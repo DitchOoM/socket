@@ -44,7 +44,7 @@ import kotlinx.coroutines.sync.withLock
  * exactly one place: a test double overrides [write] to record and therefore exercises the *real*
  * rule, instead of reimplementing it and agreeing with itself.
  */
-abstract class QpackDecoderStream {
+internal abstract class QpackDecoderStream {
     private val lock = Mutex()
 
     /**
@@ -130,7 +130,7 @@ abstract class QpackDecoderStream {
  * Typed rather than a `Boolean` so the reason survives to whoever reads the code next: the two
  * not-sent cases have opposite consequences, and only one of them is benign.
  */
-sealed interface DecoderStreamWrite {
+internal sealed interface DecoderStreamWrite {
     /** The bytes are on the stream. The accounting may advance. */
     data object Sent : DecoderStreamWrite
 

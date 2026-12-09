@@ -1002,8 +1002,8 @@ jobs:
       # that had NEVER run in CI on any module. Validated green locally (root +
       # socket-quic + socket-http3). Browser (jsBrowserTest/wasmJsBrowserTest)
       # still stays out — it needs a headless Chrome the Linux runner lacks.
-      # :socket-http3 is a pure-Kotlin HTTP/3 layer on :socket-quic. Its deterministic
-      # codec/connection suite + the in-process loopback run on jvm, jsNode, and linuxX64
+      # :socket-http3 is a pure-Kotlin HTTP/3 layer on :socket-quic (its frames and QPACK are :http3). Its deterministic
+      # connection suite + the in-process loopback run on jvm, jsNode, and linuxX64
       # (the live interop GET self-skips when the endpoint is unreachable). Wiring these
       # here keeps the published socket-http3 artifact gatekept by CI — otherwise the module
       # would publish (root publishToMavenLocal includes it) but go entirely unvalidated,
@@ -1217,6 +1217,7 @@ jobs:
             :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
             :http-ksp:test :http-ksp:ktlintCheck \
             :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
+            :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck :http3:verifyNoCoroutines \
             -PquicEchoAllArches=true \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
@@ -1705,8 +1706,8 @@ jobs:
       # artifact upload below, this gives complete signal per run.
       #
       # -PlinuxTargets=false: this lane builds and runs JVM code only, so no module declares the
-      # Linux K/N targets. With them declared, :socket-http3's KSP codec generation (which runs on
-      # commonMain METADATA, and which socket-http3:compileKotlinJvm depends on) resolves every
+      # Linux K/N targets. With them declared, :http3's KSP codec generation (which runs on
+      # commonMain METADATA, and which http3:compileKotlinJvm depends on) resolves every
       # dependency's metadata artifact, whose linuxMain/nativeMain parts need every Linux cinterop,
       # commonizeCInterop, commonizeNativeDistribution and a K/N toolchain download (this job restores
       # no ~/.konan), all ahead of the first test. The host's quiche .so + JNI shim are host tasks, not
@@ -2200,7 +2201,7 @@ jobs:
           .github/scripts/gradle-retry.sh \
             :jvmTest :network-monitor:jvmTest :socket-network:jvmTest \
             :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest \
-            :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest \
+            :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest \
             -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64 \
             -PquicEchoAllArches=true -PlinuxTargets=false \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee /tmp/gradle-jdk21.log
@@ -2219,7 +2220,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          expected=":jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest"
+          expected=":jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest :socket-testsuite:jvmTest :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest"
           grep -E 'TEST LAUNCHER ' /tmp/gradle-jdk21.log | sed -E 's/^[0-9TZ:.-]* *//' | sort -u
           for t in $expected; do
             if ! grep -qE "TEST LAUNCHER ${t}: JDK 21[.0-9+]*" /tmp/gradle-jdk21.log; then
