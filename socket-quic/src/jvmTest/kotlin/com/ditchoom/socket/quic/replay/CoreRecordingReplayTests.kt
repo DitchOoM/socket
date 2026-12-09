@@ -699,15 +699,45 @@ class CoreRecordingReplayTests {
                 "the client recorded its write",
             )
             val run = runOf(recorded)
-            val write = run.client.actions.indexOfFirst { it is EndAction.StreamWritten && it.offered == PAYLOAD }
-            val carried =
-                run.client.actions
-                    .drop(write)
-                    .filterIsInstance<EndAction.Wrote>()
-                    .first()
-            assertTrue(carried.length >= DATA, "the next datagram the client wrote carried the payload: $carried")
+            assertTheWritesPassCarriesIt(run)
             assertFollowedWholeTwice(run)
         }
+
+    /**
+     * A kept CI recording (macOS JDK 21 JNI, slow to write) whose client's Handshake PTO fell due in the pass that took its
+     * write: that pass's first datagram is the Handshake probe alone, and its second carries the write beside it
+     * (`patchQuicheClientHandshakeProbes`).
+     */
+    @Test
+    fun aWriteTakenInAHandshakeProbesPassIsCarriedByThatPass() =
+        replayTest("aWriteTakenInAHandshakeProbesPassIsCarriedByThatPass") {
+            val run = runOf(Recorded(keptRecording("$PTO_PASS.client.trace"), keptRecording("$PTO_PASS.server.trace"), 1))
+            val pass = assertTheWritesPassCarriesIt(run)
+            assertTrue(run.client.actions.any { it is EndAction.TimerRan }, "the client ran its timeout")
+            assertEquals(listOf(PacketKind.Handshake), pass.first().shape, "the pass's first datagram is the probe alone")
+            assertFollowedWholeTwice(run)
+        }
+
+    /**
+     * Asserts that a datagram of the client's pass that took the application's write, up to that pass's end, carries the
+     * write ([carriesPayload]'s rule: no handshake datagram does): the recording holds the write where the driver handed it
+     * to quiche. That pass may write a probe first, when a timeout fell due in it. Answers the pass's datagrams.
+     */
+    private fun assertTheWritesPassCarriesIt(run: RecordedRun): List<EndAction.Wrote> {
+        val actions = run.client.actions
+        val write = actions.indexOfFirst { it is EndAction.StreamWritten && it.offered == PAYLOAD }
+        assertTrue(write >= 0, "the client's run holds its write")
+        val pass =
+            actions
+                .drop(write + 1)
+                .takeWhile { it !is EndAction.Drained }
+                .filterIsInstance<EndAction.Wrote>()
+        assertTrue(
+            pass.any { PacketKind.OneRtt in it.shape && PacketKind.Initial !in it.shape && it.length >= DATA },
+            "a datagram of the pass that took the write carried it: $pass",
+        )
+        return pass
+    }
 
     /**
      * Kept recordings of clients that never ran quiche's timeout: each read the server's next datagrams late, and what
@@ -931,6 +961,9 @@ class CoreRecordingReplayTests {
         /** A datagram this long carries the payload; acknowledgements are far shorter, and the handshake's come first. */
         const val DATA = 500
         const val PAYLOAD = 600
+
+        /** The kept recording of [aWriteTakenInAHandshakeProbesPassIsCarriedByThatPass]. */
+        const val PTO_PASS = "write-in-a-handshake-pto-pass"
 
         const val NANOS_PER_MILLI = 1_000_000L
 
