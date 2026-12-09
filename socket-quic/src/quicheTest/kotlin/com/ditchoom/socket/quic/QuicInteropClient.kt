@@ -404,8 +404,13 @@ private fun requestOf(
 /** `GET ` and `\r\n` around the path. */
 private const val REQUEST_FRAME = 6
 
-/** Bytes of response bodies received so far, across every stream of one connection. */
-internal class ReceivedBytes {
+/**
+ * Bytes of response bodies received so far, across every stream of one connection. Each stream's reader is held at
+ * [pace] after each chunk: never with [ReadPace.Free], at each move's threshold until the move is made with [MovePace].
+ */
+internal class ReceivedBytes(
+    private val pace: ReadPace = ReadPace.Free,
+) {
     private val total = AtomicLong(0L)
 
     fun add(count: Int) {
@@ -413,6 +418,19 @@ internal class ReceivedBytes {
     }
 
     fun total(): Long = total.load()
+
+    /** A reader's turn after a chunk: returns once every threshold the bytes so far crossed is moved past. */
+    suspend fun paced() = pace.reached(total())
+}
+
+/** Where a reader of a response waits, given the bytes received so far. */
+internal sealed interface ReadPace {
+    suspend fun reached(total: Long)
+
+    /** Nowhere: the reader reads on. */
+    object Free : ReadPace {
+        override suspend fun reached(total: Long) = Unit
+    }
 }
 
 /** The connection's statistics and whether it is open, each line prefixed with [tag]. */
@@ -422,6 +440,23 @@ internal suspend fun printConnectionState(
 ) {
     println("$tag life ${connection.life()}")
     println("$tag stats ${connection.stats()}")
+}
+
+/** Reads [stream] into [out] to its end, taking [received]'s pace after each chunk; answers why the reads ended. */
+private suspend fun readAll(
+    stream: QuicReceiveStream,
+    out: InteropDownload,
+    received: ReceivedBytes,
+): ScopedRead.NoData {
+    while (true) {
+        stream.seam
+            .read { bytes ->
+                val count = bytes.remaining()
+                out.write(bytes.readByteArray(count))
+                received.add(count)
+            }.fold({ }, { return it })
+        received.paced()
+    }
 }
 
 internal suspend fun QuicConnection.downloadAll(
@@ -473,11 +508,7 @@ private suspend fun receive(
     val out = downloads.create(url)
     val end =
         try {
-            stream.seam.readEach { bytes ->
-                val count = bytes.remaining()
-                out.write(bytes.readByteArray(count))
-                received.add(count)
-            }
+            readAll(stream, out, received)
         } finally {
             out.close()
         }

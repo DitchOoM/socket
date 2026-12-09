@@ -9,7 +9,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.orReturn
 
 /**
  * [IoUringManager] releases the ring when its count of open sockets reaches zero, so the count must move
@@ -33,7 +32,11 @@ class IoUringSocketCountTests {
                 val withServer = IoUringManager.activeSockets
                 val opened =
                     runCatching {
-                        openOrThrow("127.0.0.1", server.port(), (TransportConfig.Default.withConnectTimeout(5.seconds)).withTls(TlsConfig.Default))
+                        openOrThrow(
+                            "127.0.0.1",
+                            server.port(),
+                            (TransportConfig.Default.withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                        )
                     }
                 opened.getOrNull()?.close()
                 assertTrue(opened.isFailure, "a TLS handshake with a server that hangs up must fail")

@@ -276,7 +276,9 @@ class LinuxDirectTcpTests {
     fun aReaderCancelledAtItsYieldHasTakenNothingItDoesNotReturn() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val total = 100 * 1024
-            withPair(TransportConfig.Default.withConnectTimeout(5.seconds).withIo(IoTuning.Default.withReadBufferSize(1024))) { client, peer ->
+            withPair(
+                TransportConfig.Default.withConnectTimeout(5.seconds).withIo(IoTuning.Default.withReadBufferSize(1024)),
+            ) { client, peer ->
                 val data = BufferFactory.Default.allocate(total)
                 for (i in 0 until total) data.writeByte((i % 251).toByte())
                 data.resetForRead()

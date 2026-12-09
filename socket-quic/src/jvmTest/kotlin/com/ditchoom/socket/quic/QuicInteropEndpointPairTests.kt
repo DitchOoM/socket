@@ -54,11 +54,12 @@ class QuicInteropEndpointPairTests {
     @Test
     fun theMigratingTransferMakesEveryMove() {
         val out = pair("transfer", sizes = listOf(10_000_000, 10_000_000), params = "migrate=active")
-        // As the gate reads it: at least one move, and every move made. Loopback outruns the later moves' thresholds.
+        // The readers hold at each move's threshold, 1.5 MB apart, until the move is made: 20 MB passes all six, however
+        // fast loopback carries them. The gate reads it as at least one move, and every move made.
         val summary = out.lineSequence().single { it.startsWith("MIGRATION-SUMMARY") }
         val attempted = Regex("attempted=(\\d+)").find(summary)!!.groupValues[1].toInt()
         val succeeded = Regex("succeeded=(\\d+)").find(summary)!!.groupValues[1].toInt()
-        assertTrue(attempted > 0 && succeeded == attempted, "moves: $out")
+        assertTrue(attempted == 6 && succeeded == attempted, "moves: $out")
     }
 
     /** Serves files of [sizes] and runs the client's [test] against them; answers what the client printed. */

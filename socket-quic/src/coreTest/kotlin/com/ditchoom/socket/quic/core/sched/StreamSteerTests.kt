@@ -153,6 +153,38 @@ class StreamSteerTests {
     }
 
     @Test
+    fun aStreamMovedByItsOwnLongStepsLeavesTheConnectionsOtherStreamsOnTheLoop() {
+        val busy = steer()
+        val quiet = steer()
+        close()
+        assertEquals(StreamSide.Workers, busy.longTwice())
+        repeat(20) {
+            close()
+            assertEquals(StreamSide.Loop, quiet.stepped(MICRO), "the quiet stream followed the busy one")
+            busy.stepped(MICRO)
+        }
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd), "a new stream started where the busy one went")
+        assertEquals(0, crowd.now().outings, "one stream's move moved the connection's streams together")
+    }
+
+    @Test
+    fun eachTimeTheConnectionsStreamsLeaveTheLoopTogetherIsCountedOnce() {
+        val streams = List(2) { steer() }
+        assertEquals(CrowdWord.ON_THE_LOOP.side, crowd.now().side)
+        repeat(3) { outing ->
+            close(busy = StreamSteer.SATURATED_PERMILLE)
+            repeat(3) { streams.forEach { it.stepped(MICRO) } }
+            assertEquals(StreamSide.Workers, crowd.now().side)
+            assertEquals(outing + 1, crowd.now().outings, "an outing is counted when the streams leave, once")
+            while (crowd.now().side == StreamSide.Workers) {
+                close()
+                streams.forEach { it.stepped(MICRO) }
+            }
+            assertEquals(outing + 1, crowd.now().outings, "a return is not an outing")
+        }
+    }
+
+    @Test
     fun aNewStreamStartsWhereItsConnectionsStreamsAre() {
         assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd))
         close(busy = StreamSteer.SATURATED_PERMILLE)

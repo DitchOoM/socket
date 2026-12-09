@@ -25,7 +25,7 @@ import kotlin.jvm.JvmInline
 internal class ConnSteer(
     private val load: LoopLoad,
 ) {
-    private val word = AtomicLong(CrowdWord.of(StreamSide.Loop, load.window().number, calm = 0, needShift = 0).packed)
+    private val word = AtomicLong(CrowdWord.of(StreamSide.Loop, load.window().number, calm = 0, needShift = 0, outings = 0).packed)
 
     /** The side the connection's streams are on together, after [now], the loop's last window. */
     fun side(now: LoopWindow): StreamSide {
@@ -38,9 +38,15 @@ internal class ConnSteer(
 
     /** Where a new stream of the connection starts. */
     fun side(): StreamSide = side(load.window())
+
+    /** Any thread, reading no window: the side and the count of outings now, both from one word. */
+    fun now(): CrowdWord = CrowdWord(word.load())
 }
 
-/** A [ConnSteer]'s state: the side, the last window seen, calm windows since, and how many a return needs (a power of two). */
+/**
+ * A [ConnSteer]'s state: the side, the last window seen, calm windows since, how many a return needs (a power of two), and
+ * how many times the streams left the loop together.
+ */
 @JvmInline
 internal value class CrowdWord(
     val packed: Long,
@@ -49,6 +55,9 @@ internal value class CrowdWord(
     private val number: Long get() = (packed ushr NUMBER_SHIFT) and NUMBER_MASK
     private val calm: Int get() = ((packed ushr CALM_SHIFT) and CALM_MASK).toInt()
     private val needShift: Int get() = ((packed ushr NEED_SHIFT) and NEED_MASK).toInt()
+
+    /** How many times the connection's streams left the loop together, wrapping: compared only for change. */
+    val outings: Int get() = ((packed ushr OUTINGS_SHIFT) and OUTINGS_MASK).toInt()
 
     fun after(now: LoopWindow): CrowdWord {
         val closed = (now.number and NUMBER_MASK) != number
@@ -65,15 +74,15 @@ internal value class CrowdWord(
         return when (side) {
             StreamSide.Loop ->
                 if (now.sustainedBusyPermille >= StreamSteer.SATURATED_PERMILLE) {
-                    of(StreamSide.Workers, now.number, 0, needShift)
+                    of(StreamSide.Workers, now.number, 0, needShift, outings + 1)
                 } else {
-                    of(StreamSide.Loop, now.number, calmNow, needShift)
+                    of(StreamSide.Loop, now.number, calmNow, needShift, outings)
                 }
             StreamSide.Workers ->
                 if (calmNow >= need) {
-                    of(StreamSide.Loop, now.number, 0, minOf(needShift + 1, MAX_NEED_SHIFT))
+                    of(StreamSide.Loop, now.number, 0, minOf(needShift + 1, MAX_NEED_SHIFT), outings)
                 } else {
-                    of(StreamSide.Workers, now.number, calmNow, needShift)
+                    of(StreamSide.Workers, now.number, calmNow, needShift, outings)
                 }
         }
     }
@@ -86,6 +95,11 @@ internal value class CrowdWord(
         private const val CALM_MASK = 0x1FFFL
         private const val NUMBER_SHIFT = 18
         private const val NUMBER_MASK = (1L shl 30) - 1
+        private const val OUTINGS_SHIFT = 48
+        private const val OUTINGS_MASK = 0x7FFFL
+
+        /** On the loop, never having left it. */
+        val ON_THE_LOOP = of(StreamSide.Loop, number = 0L, calm = 0, needShift = 0, outings = 0)
 
         /** [StreamSteer.MAX_NEED] is [StreamSteer.FIRST_NEED] doubled this many times. */
         private const val MAX_NEED_SHIFT = 10
@@ -95,12 +109,14 @@ internal value class CrowdWord(
             number: Long,
             calm: Int,
             needShift: Int,
+            outings: Int,
         ): CrowdWord =
             CrowdWord(
                 (if (side == StreamSide.Loop) 0L else SIDE) or
                     (needShift.toLong() shl NEED_SHIFT) or
                     (calm.toLong() shl CALM_SHIFT) or
-                    ((number and NUMBER_MASK) shl NUMBER_SHIFT),
+                    ((number and NUMBER_MASK) shl NUMBER_SHIFT) or
+                    ((outings.toLong() and OUTINGS_MASK) shl OUTINGS_SHIFT),
             )
     }
 }
