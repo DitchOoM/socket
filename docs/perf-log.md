@@ -13,6 +13,35 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: a suspending send or receive costs 72 B a call over the continuation, from its Outcome return (no library code to change)
+
+A chat shape (one producer sends a 64 B message over a `SendStream`, one consumer receives over a `ReceiveStream`, both really
+suspend until the link completes them) allocated about 420 B a message on a phone with the interfaces as they are and about 195 B
+with a `CallResult` return. `ChatShapeAllocationTest` rebuilds it on the JVM, one thread, the link stepped by hand, min of 8 rounds,
+the same under C2 and `-XX:TieredStopAtLevel=1`; JFR allocation samples attribute every byte. Only `BodyStream` implements the
+interfaces in this repository, and it already waits without allocating; every byte below is in what an implementer writes or in the
+interface's return shape.
+
+    Perf: B/call, send / receive / both a message, Outcome streams over suspendCancellableCoroutine 120 / 120-152 / 272;
+          the same returning CallResult 48 / 48-80 / 96-128; Outcome over one held continuation 72 / 72-104 / 144-176;
+          CallResult send over one held continuation 0; Outcome with the link resuming one shared box 104 / 136 / 240.
+    Rig: Apple silicon Mac, JDK 25 Zulu, one thread, 50,000 messages a round, 8 rounds; base 77cb3f339
+
+| Object | Bytes | Allocated at | Whose |
+|---|---|---|---|
+| `CancellableContinuationImpl` | 48 | `suspendCancellableCoroutine` in `send` / `receive` | implementer; a held `Continuation` (as `BodyStream` and quic's `Hand`) has none |
+| `OutcomeSend$send$1` (the suspend function's frame) | 56 | entry of `send` / `receive` | the Outcome return: a value class cannot be a tail call, so each call needs its frame; a class (`CallResult`) is a tail call, 0 B |
+| `Outcome.box-impl` | 16 | the link's `resumeWith(Result.success(outcome))` | the accepted box; resuming with one pre-boxed shared `Outcome.Ok` removes it (104 against 120) |
+| suspend lambda `{ }` of `receive(block)` | 32 | the caller, every call (C1; C2 only when `receive` is not inlined) | the interface's `suspend (T) -> R` parameter |
+
+Nothing in the library's code produces these, so nothing was removed and there is no old-vs-new timing to take; the test pins today's
+numbers so a change in the compiler or the interface shows. Owner question, with data: returning a class instead of the `Outcome`
+value class from `SendStream.send`, `ReceiveStream.receive` and `finish` is the one change that takes a held-continuation send to
+0 B (72 B a call, 144 B a message, saved) and a cancellable one to 48 B; it is an API change. Without it, a resuming link that
+hands one shared boxed `Outcome.Ok` saves 16 B a call. Rejected: a cast after an `Any?`-typed intrinsic and a `suspend` helper
+that tail-calls (both keep the frame, the cast is itself the work after the suspension). Not measured: ART's numbers (the phone
+showed about 112 B a call), JNI/FFM, a real network link.
+
 ## 2026-12-09: the connect block's NonCancellable close costs 1.3 KB a connect (kept, gated)
 
 `ClientSocket.connect(host, port) { … }` closes in `finally` under `withContext(NonCancellable)`, so a cancel that lands during the
