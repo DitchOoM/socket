@@ -180,33 +180,60 @@ class CoreStreamPlacementTests {
         }
     }
 
+    /**
+     * A saturated loop moves every stream of the connection to the workers together ([ConnSteer]), the quiet ones too: on a
+     * runner short of CPU the warm-up's echoes alone can saturate it, and then a claim about where steps ran is about the
+     * runner. So [claim] is shown on a run whose connection's streams stayed on the loop together from before it opened its
+     * streams to its last step, which [together] counts; a run whose loop saturated (its claim held or not) is run again,
+     * with new streams, and [SATURATED_RUNS] of them fail naming the saturation.
+     */
+    private suspend fun onACalmLoop(
+        connection: QuicConnection,
+        claim: suspend () -> Unit,
+    ) {
+        val saturated = ArrayList<String>()
+        while (true) {
+            val before = settled(connection)
+            served.store(Served("", emptyMap()))
+            val broken = runCatching { claim() }.exceptionOrNull()
+            if (together().outings == before.outings) {
+                if (broken != null) throw broken
+                return
+            }
+            saturated += servedNow()
+            if (saturated.size >=
+                SATURATED_RUNS
+            ) {
+                fail("the loop saturated on every run, moving the connection's streams together: $saturated")
+            }
+        }
+    }
+
     @Test
     fun aStreamsHandlerStartsOnItsConnectionsLoop() =
         run { c ->
-            val s = c.open()
-            repeat(50) { s.trip(it) }
-            assertEquals("L".repeat(50), servedNow())
+            onACalmLoop(c) {
+                val s = c.open()
+                repeat(50) { s.trip(it) }
+                assertEquals("L".repeat(50), servedNow())
+            }
         }
 
     @Test
     fun aStreamWhoseStepRunsLongMovesToTheWorkersAndKeepsItsOrder() =
         run { c ->
-            val s = c.open()
-            repeat(20) { s.trip(it) }
-            s.trip(20, SPIN)
-            s.trip(21, SPIN)
-            repeat(20) { s.trip(22 + it) }
-            val seen = servedNow()
-            assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
-            assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
+            onACalmLoop(c) {
+                val s = c.open()
+                repeat(20) { s.trip(it) }
+                s.trip(20, SPIN)
+                s.trip(21, SPIN)
+                repeat(20) { s.trip(22 + it) }
+                val seen = servedNow()
+                assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
+                assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
+            }
         }
 
-    /**
-     * A saturated loop moves every stream of the connection to the workers together ([ConnSteer]), the quiet one too: on a
-     * runner short of CPU the warm-up's echoes alone can saturate it. So the claim is shown on a run whose connection's
-     * streams stayed on the loop together from before the quiet stream opened to its last step, which [together] counts;
-     * a run whose loop saturated is run again, with new streams.
-     */
     @Test
     fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
         run(handler = { _, stream ->
@@ -227,10 +254,7 @@ class CoreStreamPlacementTests {
                 }
             }
         }) { c ->
-            val saturated = ArrayList<String>()
-            while (true) {
-                val before = settled(c)
-                served.store(Served("", emptyMap()))
+            onACalmLoop(c) {
                 val busy = c.open()
                 val quiet = c.open()
                 busy.trip(0, WITH_SIBLING)
@@ -243,20 +267,13 @@ class CoreStreamPlacementTests {
                     busy.trip(3 + it)
                     quiet.trip(1 + it)
                 }
-                val after = together()
                 busy.send.finish()
                 quiet.send.finish()
                 val now = served.load()
                 val busySteps = now.of[busy.id.id].orEmpty()
                 val quietSteps = now.of[quiet.id.id].orEmpty()
                 assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
-                if (after.outings != before.outings) {
-                    saturated += quietSteps
-                    if (saturated.size < SATURATED_RUNS) continue
-                    fail("the loop saturated on every run, moving the connection's streams together: $saturated")
-                }
                 assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
-                break
             }
         }
 
@@ -280,21 +297,23 @@ class CoreStreamPlacementTests {
     @Test
     fun theConnectionsTrailRecordsAHeldStepAndAMove() =
         run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c ->
-            val s = c.open()
-            s.trip(0, SPIN)
-            s.trip(1, SPIN)
-            s.trip(2)
-            val stages =
-                serverSide
-                    .await()
-                    .ops.trail
-                    .records()
-                    .filter { it.mark.kind == OpKind.Handler && it.stream == s.id.id }
-            val held = stages.mapNotNull { it.stage as? OpStage.Held }
-            assertEquals(2, held.size, "each long step was recorded held: ${stages.map { it.stage.said() }}")
-            assertTrue(held.all { it.on == StreamSide.Loop && it.nanos >= 1_000_000L }, stages.map { it.stage.said() }.toString())
-            val moved = stages.mapNotNull { it.stage as? OpStage.Moved }
-            assertEquals(listOf(StreamSide.Workers), moved.map { it.to }, "the move was recorded: ${stages.map { it.stage.said() }}")
+            onACalmLoop(c) {
+                val s = c.open()
+                s.trip(0, SPIN)
+                s.trip(1, SPIN)
+                s.trip(2)
+                val stages =
+                    serverSide
+                        .await()
+                        .ops.trail
+                        .records()
+                        .filter { it.mark.kind == OpKind.Handler && it.stream == s.id.id }
+                val held = stages.mapNotNull { it.stage as? OpStage.Held }
+                assertEquals(2, held.size, "each long step was recorded held: ${stages.map { it.stage.said() }}")
+                assertTrue(held.all { it.on == StreamSide.Loop && it.nanos >= 1_000_000L }, stages.map { it.stage.said() }.toString())
+                val moved = stages.mapNotNull { it.stage as? OpStage.Moved }
+                assertEquals(listOf(StreamSide.Workers), moved.map { it.to }, "the move was recorded: ${stages.map { it.stage.said() }}")
+            }
         }
 
     private companion object {
