@@ -528,6 +528,7 @@ public final class com/ditchoom/sansio/Seq {
 public final class com/ditchoom/sansio/Session {
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;)V
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;)V
+	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;Lcom/ditchoom/sansio/SessionStateSink;)V
 	public final fun abandon-ZAfn7t0 (J)I
 	public final fun close-VtjQ1oo (JLcom/ditchoom/outcome/EndCode;)V
 	public final fun endedWith ()Lcom/ditchoom/outcome/Failure;
@@ -604,6 +605,15 @@ public final class com/ditchoom/sansio/SessionState$Waiting : com/ditchoom/sansi
 	public final fun getLast ()Lcom/ditchoom/outcome/Failure;
 	public final fun getRetryIn-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/SessionStateSink {
+	public static final field Companion Lcom/ditchoom/sansio/SessionStateSink$Companion;
+	public abstract fun entered (Lcom/ditchoom/sansio/SessionState;)V
+}
+
+public final class com/ditchoom/sansio/SessionStateSink$Companion {
+	public final fun getNone ()Lcom/ditchoom/sansio/SessionStateSink;
 }
 
 public abstract interface class com/ditchoom/sansio/SessionUnavailable : com/ditchoom/outcome/Unavailable {

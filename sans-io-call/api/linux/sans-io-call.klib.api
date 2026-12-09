@@ -161,13 +161,13 @@ final class com.ditchoom.sansio.call/RetryPolicyOutOfRange : kotlin/IllegalArgum
         final fun <get-setting>(): com.ditchoom.sansio.call/RetrySetting // com.ditchoom.sansio.call/RetryPolicyOutOfRange.setting.<get-setting>|<get-setting>(){}[0]
 }
 
-final class com.ditchoom.sansio.call/SessionStates : com.ditchoom.sansio/Observer { // com.ditchoom.sansio.call/SessionStates|null[0]
+final class com.ditchoom.sansio.call/SessionStates : com.ditchoom.sansio/SessionStateSink { // com.ditchoom.sansio.call/SessionStates|null[0]
     constructor <init>() // com.ditchoom.sansio.call/SessionStates.<init>|<init>(){}[0]
 
     final val state // com.ditchoom.sansio.call/SessionStates.state|{}state[0]
         final fun <get-state>(): kotlinx.coroutines.flow/StateFlow<com.ditchoom.sansio/SessionState> // com.ditchoom.sansio.call/SessionStates.state.<get-state>|<get-state>(){}[0]
 
-    final fun seen(com.ditchoom.sansio/Observed) // com.ditchoom.sansio.call/SessionStates.seen|seen(com.ditchoom.sansio.Observed){}[0]
+    final fun entered(com.ditchoom.sansio/SessionState) // com.ditchoom.sansio.call/SessionStates.entered|entered(com.ditchoom.sansio.SessionState){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/SessionStates.toString|toString(){}[0]
 }
 
@@ -272,5 +272,6 @@ final object com.ditchoom.sansio.call/RetryBudgetSpent : com.ditchoom.sansio.cal
     final fun toString(): kotlin/String // com.ditchoom.sansio.call/RetryBudgetSpent.toString|toString(){}[0]
 }
 
+final fun com.ditchoom.sansio.call/Session(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio.call/SessionStates, com.ditchoom.sansio/Observer = ...): com.ditchoom.sansio/Session // com.ditchoom.sansio.call/Session|Session(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.call.SessionStates;com.ditchoom.sansio.Observer){}[0]
 final fun com.ditchoom.sansio.call/Session(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio/Observer): com.ditchoom.sansio/Session // com.ditchoom.sansio.call/Session|Session(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.Observer){}[0]
 final fun com.ditchoom.sansio.call/retry(com.ditchoom.sansio.call/RetryPolicy, com.ditchoom.sansio/Clock): com.ditchoom.sansio.call/Interceptor // com.ditchoom.sansio.call/retry|retry(com.ditchoom.sansio.call.RetryPolicy;com.ditchoom.sansio.Clock){}[0]

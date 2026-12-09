@@ -79,13 +79,14 @@ public class Session internal constructor(
     public val limits: Limits,
     private val reconnect: Reconnect,
     private val watch: Watch,
+    private val states: SessionStateSink,
     pause: Interleave,
 ) {
     public constructor(
         machines: MachineFactory,
         limits: Limits,
         reconnect: Reconnect,
-    ) : this(machines, limits, reconnect, Watch.Off, Interleave.None)
+    ) : this(machines, limits, reconnect, Watch.Off, SessionStateSink.None, Interleave.None)
 
     /**
      * As the other constructor, and [observer] sees every lifecycle change as [SessionChanged], delivered by a job
@@ -97,7 +98,20 @@ public class Session internal constructor(
         reconnect: Reconnect,
         observer: Observer,
         drains: DrainStart,
-    ) : this(machines, limits, reconnect, Watch.of(observer, drains), Interleave.None)
+    ) : this(machines, limits, reconnect, Watch.of(observer, drains), SessionStateSink.None, Interleave.None)
+
+    /**
+     * As the observing constructor, and [states] is told each state at the transition itself, on the lane, before the
+     * observer is offered it: what `states` holds is never behind the session. `sans-io-call`'s `SessionStates`.
+     */
+    public constructor(
+        machines: MachineFactory,
+        limits: Limits,
+        reconnect: Reconnect,
+        observer: Observer,
+        drains: DrainStart,
+        states: SessionStateSink,
+    ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None)
 
     /** The number this session's events name it by. */
     private val serial = SessionNumbers.fetchAndIncrement()
@@ -125,8 +139,11 @@ public class Session internal constructor(
     private var closeAt = Long.MAX_VALUE
     private var liveSince = 0L
 
-    /** Tells the observer, when one watches, that the session is now [state]. Lane only. */
-    private fun changed(state: SessionState) = watch.tell { SessionChanged(state, Where.Session("session#$serial")) }
+    /** Tells the state sink, then the observer when one watches, that the session is now [state]. Lane only. */
+    private fun changed(state: SessionState) {
+        states.entered(state)
+        watch.tell { SessionChanged(state, Where.Session("session#$serial")) }
+    }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
 
