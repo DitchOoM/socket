@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.internal.seat.Whose
 import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt
 import java.net.InetSocketAddress
@@ -50,6 +51,6 @@ class TlsResumptionConscryptTests {
         hi.writeString("hi")
         hi.resetForRead()
         client.wrap(hi.unwrapFully() as BaseJvmBuffer, 10.seconds)
-        return client.unwrap(10.seconds).let { it.readString(it.remaining()) }
+        return client.unwrap(10.seconds, Whose.Callers).let { it.readString(it.remaining()) }
     }
 }

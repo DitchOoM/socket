@@ -2,6 +2,7 @@ package com.ditchoom.socket
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.socket.internal.seat.Whose
 import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt
 import java.nio.ByteBuffer
@@ -84,12 +85,13 @@ class TlsRecordsTruncationTests {
                     },
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.managed(),
+                    plaintexts = plaintextsOf(BufferFactory.managed()),
                 )
             val text = StringBuilder()
             val ends = ArrayList<String>()
             while (ends.size < 2) {
                 try {
-                    val read = records.unwrap(Duration.INFINITE)
+                    val read = records.unwrap(Duration.INFINITE, Whose.Callers)
                     if (read.remaining() == 0) {
                         ends += "end"
                     } else {
@@ -184,10 +186,11 @@ class TlsRecordsTruncationTests {
                     },
                     rawWrite = { _, _ -> error("nothing is written here") },
                     bufferFactory = BufferFactory.managed(),
+                    plaintexts = plaintextsOf(BufferFactory.managed()),
                 )
             runBlocking {
                 repeat(2) {
-                    val read = runCatching { records.unwrap(Duration.INFINITE) }
+                    val read = runCatching { records.unwrap(Duration.INFINITE, Whose.Callers) }
                     assertTrue(read.exceptionOrNull() is SSLSocketException, "$engine, read $it: $read")
                 }
             }

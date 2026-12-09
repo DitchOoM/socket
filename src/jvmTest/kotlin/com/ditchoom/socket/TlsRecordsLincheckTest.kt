@@ -82,7 +82,8 @@ abstract class TlsRecordsModel {
 }
 
 class TlsRecordsOrderedModel : TlsRecordsModel() {
-    private val records = TlsRecords(engine, { _, _ -> 0 }, { buffer, _ -> rawWrite(buffer) }, BufferFactory.Default)
+    private val records =
+        TlsRecords(engine, { _, _ -> 0 }, { buffer, _ -> rawWrite(buffer) }, BufferFactory.Default, plaintextsOf(BufferFactory.Default))
 
     override suspend fun send(text: String) {
         records.wrap(plain(text), Duration.INFINITE)

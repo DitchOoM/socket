@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.socket.internal.seat.Whose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.lang.reflect.InvocationTargetException
@@ -33,6 +34,8 @@ internal class JvmTlsHandler(
     private val rawRead: suspend (BaseJvmBuffer, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
     private val bufferFactory: BufferFactory = BufferFactory.Default,
+    /** Where lent reads' plaintext goes ([TlsRecords]): pooled chunks, back in the pool when the read's block is done. */
+    private val plaintexts: ReadBufferSource = ReadBufferSource(TransportConfig.Default.withBufferFactory(bufferFactory)),
     /** Where the sessions are: a reconnect resumes through the context the earlier connection used. */
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
@@ -60,7 +63,7 @@ internal class JvmTlsHandler(
             withContext(Dispatchers.IO) {
                 engineFor(newClientEngine()).also { it.beginHandshake() }
             }
-        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory)
+        records = TlsRecords(engine, rawRead, rawWrite, bufferFactory, plaintexts)
         try {
             doHandshake(timeout)
         } catch (e: javax.net.ssl.SSLHandshakeException) {
@@ -157,8 +160,14 @@ internal class JvmTlsHandler(
         timeout: Duration,
     ): BytesWritten = records.wrap(plainText, timeout)
 
-    /** The next application data, one reader at a time ([TlsRecords.unwrap]). */
-    suspend fun unwrap(timeout: Duration): ReadBuffer = records.unwrap(timeout)
+    /** The next plaintext: lent to a scoped read ([Whose.Librarys]), then [giveBack]; or the owned read's own ([Whose.Callers]). */
+    suspend fun unwrap(
+        timeout: Duration,
+        whose: Whose,
+    ): ReadBuffer = records.unwrap(timeout, whose)
+
+    /** A read's plaintext, done with ([TlsRecords.giveBack]). */
+    fun giveBack(bytes: ReadBuffer) = records.giveBack(bytes)
 
     fun closeOutbound() {
         if (::engine.isInitialized) {

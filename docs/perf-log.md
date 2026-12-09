@@ -13,6 +13,31 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: TLS reads lend a pooled plaintext chunk, and the pump reads through the scoped read (Android h2 over TLS -32% CPU)
+
+`TlsRecords.unwrap` allocated a fresh 16 KiB plaintext buffer per read (2.8 MB a MiB on Android, a fifth of its TLS CPU,
+socket-bench/out/android-tls-download-2026-12-09). A scoped read now gets a raw chunk of the seat's read pool, lent for its
+block and given back (`ChunkReads.giveBack`), as the seat's own read buffers already were; `ByteStreamLink` (every
+`ClientSocket.transport` pump) reads through the scoped `read { }`, so what the pump's chunk has no room for stays in the
+socket's held bytes for the next read instead of a `pending` buffer of its own. The NIO2 transport (Windows) still reads
+through the owned read.
+
+    Perf: realme RMX3933 (Android 16, platform Conscrypt, Caddy on the phone, R8, speed), ms CPU/MiB and MiB/s:
+          h2 over TLS 24.86 -> 16.97 (-32%), 50 -> 66; h1 over TLS (consumer Http) 12.19 -> 9.39 (-23%), 96 -> 118;
+          voluntary context switches/MiB h2 356 -> 213; clear (A/A 24.91 and 12.43, no range overlaps).
+          Mac JVM (JSSE, Caddy on loopback): h1 1.378 -> 1.332 ms/MiB, 1023 -> 1042 MiB/s, heap 278.5 -> 248.7 KB/MiB;
+          h2 15.1 -> 17.6 ms/MiB, A/A 18.2: within noise (the Mac's h2 numbers swing 13-27 with Default-pool hand-offs).
+    Rig: realme 5 interleaved rounds (3 s warm, 10 s measured, 12 s cool-down), Mac Studio JDK 25 5 rounds (4 s warm, 8 s
+         measured), each arm its own process, A/A arm in both; base c07560bf5, new 33b5545d6
+
+Secure arm (owner question: what would a `secure()` wipe on return cost): the same build with `fill(0)` over the whole chunk
+on every give-back, the wipe `SecureBuffer` does on free. realme h1 9.39 -> 10.12 ms/MiB (+8%), 118 -> 110 MiB/s; h2 16.97
+-> 17.04 (noise). Mac h1 1.33 -> 1.82 ms/MiB (+37%), 1042 -> 753 MiB/s. Not adopted: the pool never frees its chunks, so
+`secure()` would wipe nothing here unless the give-back wiped; the scoped block, not a wipe, is what stops a use after return.
+Phone heap allocation (ART bytes allocated, the step-2 round's old and new arms): h1 1398 -> 88.7 KB/MiB, h2 2793 -> 129
+KB/MiB (-94%, -95%). The deprecated owned read takes a pooled buffer with a handle, as a plain owned read does, instead of
+a fresh 16 KiB one; its caller frees it back to the pool. Not measured: Pixel (one run at the end, last entry), Apple, Linux.
+
 ## 2026-12-09: a suspending send or receive costs 72 B a call over the continuation, from its Outcome return (no library code to change)
 
 A chat shape (one producer sends a 64 B message over a `SendStream`, one consumer receives over a `ReceiveStream`, both really

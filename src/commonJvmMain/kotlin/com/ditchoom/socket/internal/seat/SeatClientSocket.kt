@@ -58,8 +58,9 @@ internal abstract class SeatClientSocket(
      * waits.)
      *
      * Under TLS no read buffer leaves the library (TLS copies the ciphertext out and the seat keeps what it did not take),
-     * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A plain seat's
-     * buffers are as its reads need them ([PlainChunks]).
+     * so a TLS seat takes raw buffers, with no pool handle: a take and its give-back allocate nothing. A scoped read's
+     * plaintext is a raw chunk of the same pool, lent and given back the same way. A plain seat's buffers are as its
+     * reads need them ([PlainChunks]).
      */
     protected fun tlsChunks(): ChunkSource = RawChunks(seatReads(), readChunk)
 
@@ -91,7 +92,7 @@ internal abstract class SeatClientSocket(
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
         if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-        tlsHandler?.let { return it.unwrap(deadline) }
+        tlsHandler?.let { return it.unwrap(deadline, Whose.Callers) }
         return readMutex.withLock {
             seat.chunks.readFor(Whose.Callers)
             seat.chunks.owned(awaitBytes(deadline))
@@ -118,7 +119,7 @@ internal abstract class SeatClientSocket(
             offTheAndroidMainThread(onAbandoned = { if (it is ReadResult.Data) late = it.buffer }) {
                 if (!isOpen) throw SocketClosedException.General("Socket is closed.")
                 // TLS's own read, with no call between that would need a frame of its own.
-                translateRead { tlsHandler?.unwrap(deadline) ?: lendable(deadline) }
+                translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }
             }
 
         override fun late(): ReadBuffer = late.also { late = ReadBuffer.EMPTY_BUFFER }
@@ -129,8 +130,14 @@ internal abstract class SeatClientSocket(
                 awaitBytes(deadline)
             }
 
-        override fun giveBack(bytes: ReadBuffer) =
-            if (tlsHandler == null && bytes is PlatformBuffer) seat.chunks.giveBack(bytes) else bytes.freeIfNeeded()
+        override fun giveBack(bytes: ReadBuffer) {
+            val tls = tlsHandler
+            when {
+                tls != null -> tls.giveBack(bytes)
+                bytes is PlatformBuffer -> seat.chunks.giveBack(bytes)
+                else -> bytes.freeIfNeeded()
+            }
+        }
     }
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
