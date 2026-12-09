@@ -1,6 +1,6 @@
 // Klib ABI Dump
 // Targets: [js, linuxArm64, linuxX64, wasmJs]
-// Alias: linux => [linuxArm64, linuxX64]
+// Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
 // - Show declarations: true
@@ -1753,6 +1753,12 @@ final class com.ditchoom.socket.io/NowWrite : com.ditchoom.socket.io/PendingWrit
     final suspend fun await() // com.ditchoom.socket.io/NowWrite.await|await(){}[0]
 }
 
+final class com.ditchoom.socket.io/OneWriteAtATime : com.ditchoom.socket.io/WriteRoute { // com.ditchoom.socket.io/OneWriteAtATime|null[0]
+    constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.buffer.flow/BytesWritten>) // com.ditchoom.socket.io/OneWriteAtATime.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.buffer.flow.BytesWritten>){}[0]
+
+    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration) // com.ditchoom.socket.io/OneWriteAtATime.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+}
+
 final class com.ditchoom.socket.io/OrderedWrites : com.ditchoom.socket.io/WriteRoute { // com.ditchoom.socket.io/OrderedWrites|null[0]
     constructor <init>(kotlin.coroutines/SuspendFunction2<com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration, com.ditchoom.buffer.flow/BytesWritten>) // com.ditchoom.socket.io/OrderedWrites.<init>|<init>(kotlin.coroutines.SuspendFunction2<com.ditchoom.buffer.ReadBuffer,kotlin.time.Duration,com.ditchoom.buffer.flow.BytesWritten>){}[0]
 
@@ -2015,6 +2021,10 @@ final class com.ditchoom.socket/LinkReads : com.ditchoom.socket/ScopedReads { //
         final fun <get-decoded>(): kotlin/Any? // com.ditchoom.socket/LinkReads.decoded.<get-decoded>|<get-decoded>(){}[0]
     final val lent // com.ditchoom.socket/LinkReads.lent|{}lent[0]
         final fun <get-lent>(): com.ditchoom.socket/Lent // com.ditchoom.socket/LinkReads.lent.<get-lent>|<get-lent>(){}[0]
+
+    final var mostUnused // com.ditchoom.socket/LinkReads.mostUnused|{}mostUnused[0]
+        final fun <get-mostUnused>(): kotlin/Int // com.ditchoom.socket/LinkReads.mostUnused.<get-mostUnused>|<get-mostUnused>(){}[0]
+        final fun <set-mostUnused>(kotlin/Int) // com.ditchoom.socket/LinkReads.mostUnused.<set-mostUnused>|<set-mostUnused>(kotlin.Int){}[0]
 
     final fun <#A1: com.ditchoom.buffer.codec/Decoder<*> & com.ditchoom.buffer.codec/FrameDetector> frameNow(#A1, kotlin/Int): kotlin/Any // com.ditchoom.socket/LinkReads.frameNow|frameNow(0:0;kotlin.Int){0§<com.ditchoom.buffer.codec.Decoder<*>&com.ditchoom.buffer.codec.FrameDetector>}[0]
     final fun blockThrew() // com.ditchoom.socket/LinkReads.blockThrew|blockThrew(){}[0]
