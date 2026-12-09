@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.socket.quic.core.conn.OpLog
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.sched.ConnSteer
 import com.ditchoom.socket.quic.core.sched.Entered
 import com.ditchoom.socket.quic.core.sched.HandlerHome
 import com.ditchoom.socket.quic.core.sched.HandlerLane
@@ -22,10 +23,7 @@ import kotlin.coroutines.CoroutineContext
 
 /** What [HandlerSeat.claim] answered. */
 internal sealed interface HandlerClaim {
-    /**
-     * The caller handles the connection's streams on [lane], the pool entered for it, and is resumed from [after], never
-     * a loop's lane unless the handlers' home is the loop; it calls [HandlerSeat.left] after.
-     */
+    /** The caller handles the connection's streams on [lane], the pool entered for it, resumed from [after]; then [HandlerSeat.left]. */
     class Claimed(
         val lane: HandlerLane,
         val after: HandlerLane,
@@ -90,8 +88,10 @@ private sealed class Seat(
 private sealed interface WorkersLane {
     data object Unmade : WorkersLane
 
+    /** With [crowd], where the connection's placed streams are together, off a saturated loop or not. */
     class Made(
         val lane: HandlerLane,
+        val crowd: ConnSteer,
     ) : WorkersLane
 }
 
@@ -161,7 +161,7 @@ internal class HandlerSeat(
             Entered.Entered ->
                 LaneEntry.Entered(
                     when (home) {
-                        is HandlerHome.Auto -> workersLane()
+                        is HandlerHome.Auto -> placed().lane
                         is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> handlerLane()
                     },
                 )
@@ -196,10 +196,10 @@ internal class HandlerSeat(
         ops: OpLog,
         stream: Long,
     ): StreamSeat {
-        val load = loop.load
-        val start = StreamSteer.startOn(load.window())
+        val placed = placed()
+        val start = StreamSteer.startOn(placed.crowd)
         val report = TrailReport(ops, stream)
-        return StreamSeat(dispatcher(), workersLane(), start, StreamSteer(load, start, report), report)
+        return StreamSeat(dispatcher(), placed.lane, start, StreamSteer(loop.load, placed.crowd, start, report), report)
     }
 
     /**
@@ -217,15 +217,15 @@ internal class HandlerSeat(
 
     fun report(observation: HandlerObservation) = home.pool.report(observation)
 
-    /** Any thread: the connection's lane of its endpoint's workers, made at the first call; of two at once, one is kept. */
-    private fun workersLane(): HandlerLane {
+    /** Any thread: the connection's lane of its endpoint's workers and its streams' steer, made at the first call; of two, one is kept. */
+    private fun placed(): WorkersLane.Made {
         while (true) {
             val now = seat.load()
             when (val made = now.workers) {
-                is WorkersLane.Made -> return made.lane
+                is WorkersLane.Made -> return made
                 is WorkersLane.Unmade -> {
-                    val lane = WorkersLane.Made(home.pool.lane(loop.outbox, LaneName(connection.hex)))
-                    if (seat.compareAndSet(now, now.with(now.loop, lane))) return lane.lane
+                    val next = WorkersLane.Made(home.pool.lane(loop.outbox, LaneName(connection.hex)), ConnSteer(loop.load))
+                    if (seat.compareAndSet(now, now.with(now.loop, next))) return next
                 }
             }
         }
@@ -245,7 +245,7 @@ internal class HandlerSeat(
     /** Where the application's own code resumes beside the handlers on [lane]: the workers, where each stream is placed apart. */
     private fun offLoop(lane: HandlerLane): HandlerLane =
         when (home) {
-            is HandlerHome.Auto -> workersLane()
+            is HandlerHome.Auto -> placed().lane
             is HandlerHome.Workers, is HandlerHome.ConnectionLoop -> lane
         }
 

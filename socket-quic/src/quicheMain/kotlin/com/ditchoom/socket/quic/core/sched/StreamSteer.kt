@@ -12,21 +12,27 @@ import com.ditchoom.socket.quic.core.observe.StreamSide
  *
  * - On the loop, a stream goes to the workers after [LONG_STEPS] steps of [LONG_STEP_NANOS] or more; or once its steps took
  *   [HOG_STREAM_NANOS] of the loop's current window while the loop was busier than calm and handler steps took
- *   [HOG_LOOP_PERMILLE] of its last, half of it other streams'; or while
- *   the loop was [SATURATED_PERMILLE] busy two windows running.
- * - On the workers, it comes back after [need] windows in a row in which its steps were short and its loop was
+ *   [HOG_LOOP_PERMILLE] of its last, half of it other streams'.
+ * - On the workers for those, it comes back after [need] windows in a row in which its steps were short and its loop was
  *   calm; each return doubles [need], up to [MAX_NEED], so a load that alternates moves a stream ever more rarely.
+ * - Whatever its own steps, it is on the workers while its connection's streams are, all of them, as [crowd] steers them
+ *   off a saturated loop.
  *
  * Confined to the stream's steps, which never overlap: each runs after the last returned, on whichever thread.
  */
 @Confined
 internal class StreamSteer(
     private val load: LoopLoad,
+    /** Where the connection's streams are together. */
+    private val crowd: ConnSteer,
     start: StreamSide,
     /** Told of each change of the side wanted. */
     private val report: SeatReport = SeatReport.None,
 ) : Steer {
     private var wanted = start
+
+    /** Where the stream's own steps want it, whatever its connection's streams do together. */
+    private var own = StreamSide.Loop
 
     /** The loop window the counts below are of. */
     private var window = load.window().number
@@ -48,15 +54,23 @@ internal class StreamSteer(
         if (nanos > longest) longest = nanos
         if (nanos >= LONG_STEP_NANOS) longSteps++
         // What the stream is moving to counts, not where this step ran: steps queued before a move still run there.
-        val next =
-            when (wanted) {
+        val mine =
+            when (own) {
                 StreamSide.Loop -> if (offLoop(now)) StreamSide.Workers else StreamSide.Loop
                 StreamSide.Workers -> if (calm >= need) StreamSide.Loop else StreamSide.Workers
             }
-        if (next != wanted) {
+        if (mine != own) {
             // Calm windows count from a move: the ones before it were calm on a loop that then was not.
             calm = 0
-            if (next == StreamSide.Loop) need = minOf(MAX_NEED, need * 2)
+            if (mine == StreamSide.Loop) need = minOf(MAX_NEED, need * 2)
+            own = mine
+        }
+        val next =
+            when (crowd.side(now)) {
+                StreamSide.Workers -> StreamSide.Workers
+                StreamSide.Loop -> own
+            }
+        if (next != wanted) {
             wanted = next
             report.moved(next)
         }
@@ -65,7 +79,6 @@ internal class StreamSteer(
 
     private fun offLoop(now: LoopWindow): Boolean =
         longSteps >= LONG_STEPS ||
-            now.sustainedBusyPermille >= SATURATED_PERMILLE ||
             (
                 spent >= HOG_STREAM_NANOS &&
                     now.sustainedBusyPermille >= CALM_LOOP_PERMILLE &&
@@ -91,12 +104,8 @@ internal class StreamSteer(
     }
 
     companion object {
-        /** Where a new stream starts: on its loop, unless that loop is saturated, or busier than calm with handler steps. */
-        fun startOn(window: LoopWindow): StreamSide {
-            val busy = window.sustainedBusyPermille
-            val crowded = busy >= SATURATED_PERMILLE || (busy >= CALM_LOOP_PERMILLE && window.handlerPermille >= HOG_LOOP_PERMILLE)
-            return if (crowded) StreamSide.Workers else StreamSide.Loop
-        }
+        /** Where a new stream starts: where its connection's streams are, all on the workers off a saturated loop; else on the loop. */
+        fun startOn(crowd: ConnSteer): StreamSide = crowd.side()
 
         /** A step this long holds the loop's other connections too long. */
         const val LONG_STEP_NANOS = 2_000_000L
@@ -117,7 +126,7 @@ internal class StreamSteer(
         /** The share of a loop's window in handler steps above which its heaviest streams move. */
         const val HOG_LOOP_PERMILLE = 250
 
-        /** A loop this busy moves every stream that steps on it. */
+        /** A loop this busy two windows running moves every stream of each connection that steps on it ([ConnSteer]). */
         const val SATURATED_PERMILLE = 900
 
         /** A loop under this share busy counts calm. */

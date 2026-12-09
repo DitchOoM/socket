@@ -13,10 +13,12 @@ class StreamSteerTests {
     private val load = LoopLoad()
     private var window = 0L
     private val moves = ArrayList<StreamSide>()
+    private val crowd = ConnSteer(load)
 
     private fun steer(start: StreamSide = StreamSide.Loop) =
         StreamSteer(
             load,
+            crowd,
             start,
             object : SeatReport {
                 override fun moved(to: StreamSide) {
@@ -121,22 +123,43 @@ class StreamSteerTests {
     }
 
     @Test
-    fun aSaturatedLoopMovesTheStreamsThatStepOnIt() {
-        val steer = steer()
+    fun aSaturatedLoopMovesEveryStreamOfTheConnectionAtTheFirstStepOfAny() {
+        val streams = List(3) { steer() }
         close(busy = StreamSteer.SATURATED_PERMILLE)
-        assertEquals(StreamSide.Workers, steer.stepped(MICRO))
+        assertEquals(StreamSide.Workers, streams[0].stepped(MICRO))
+        // The others' first steps since: they go too, without a step of their own on the saturated loop counted.
+        assertEquals(listOf(StreamSide.Workers, StreamSide.Workers), streams.drop(1).map { it.stepped(MICRO) })
     }
 
     @Test
-    fun aNewStreamStartsOnTheWorkersWhileItsLoopIsSaturatedOrCrowdedWithHandlerSteps() {
-        assertEquals(StreamSide.Loop, StreamSteer.startOn(LoopWindow.NONE))
-        assertEquals(StreamSide.Workers, StreamSteer.startOn(LoopWindow.of(1, StreamSteer.SATURATED_PERMILLE, 0)))
-        assertEquals(
-            StreamSide.Workers,
-            StreamSteer.startOn(LoopWindow.of(1, StreamSteer.CALM_LOOP_PERMILLE, StreamSteer.HOG_LOOP_PERMILLE)),
-        )
-        // A loop with time to spare takes a new stream, however much of it handler steps took.
-        assertEquals(StreamSide.Loop, StreamSteer.startOn(LoopWindow.of(1, StreamSteer.CALM_LOOP_PERMILLE - 1, 500)))
+    fun theConnectionsStreamsComeBackTogetherAndEachReturnDoublesTheWait() {
+        val streams = List(3) { steer() }
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        streams.forEach { assertEquals(StreamSide.Workers, it.stepped(MICRO)) }
+        repeat(StreamSteer.FIRST_NEED - 1) {
+            close()
+            streams.forEach { assertEquals(StreamSide.Workers, it.stepped(MICRO), "a stream came back alone") }
+        }
+        close()
+        streams.forEach { assertEquals(StreamSide.Loop, it.stepped(MICRO), "the streams came back apart") }
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        streams.forEach { assertEquals(StreamSide.Workers, it.stepped(MICRO)) }
+        repeat(StreamSteer.FIRST_NEED * 2 - 1) {
+            close()
+            streams.forEach { assertEquals(StreamSide.Workers, it.stepped(MICRO), "the second return did not wait twice as long") }
+        }
+        close()
+        streams.forEach { assertEquals(StreamSide.Loop, it.stepped(MICRO)) }
+    }
+
+    @Test
+    fun aNewStreamStartsWhereItsConnectionsStreamsAre() {
+        assertEquals(StreamSide.Loop, StreamSteer.startOn(crowd))
+        close(busy = StreamSteer.SATURATED_PERMILLE)
+        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd))
+        // A loop with time to spare: the connection's streams stay off it until it has been calm long enough.
+        close(busy = StreamSteer.CALM_LOOP_PERMILLE - 1, handler = 500)
+        assertEquals(StreamSide.Workers, StreamSteer.startOn(crowd))
     }
 
     @Test
