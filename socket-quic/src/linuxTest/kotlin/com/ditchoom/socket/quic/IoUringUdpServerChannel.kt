@@ -5,11 +5,11 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.IoUringManager
-import com.ditchoom.socket.linux.io_uring_prep_recvmsg
-import com.ditchoom.socket.linux.io_uring_prep_sendmsg
-import com.ditchoom.socket.linux.iovec
-import com.ditchoom.socket.linux.msghdr
+import com.ditchoom.socket.udp.IoUringManager
+import com.ditchoom.socket.udp.linux.io_uring_prep_recvmsg
+import com.ditchoom.socket.udp.linux.io_uring_prep_sendmsg
+import com.ditchoom.socket.udp.linux.iovec
+import com.ditchoom.socket.udp.linux.msghdr
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc

@@ -80,7 +80,7 @@ class LinuxQuicAddressMarshallingTest {
                 localLen.value = sizeOf<sockaddr_in>().convert()
 
                 val rc =
-                    com.ditchoom.socket.linux.socket_getsockname(
+                    com.ditchoom.socket.udp.linux.socket_getsockname(
                         fd,
                         localAddr.ptr.reinterpret(),
                         localLen.ptr,

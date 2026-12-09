@@ -114,7 +114,7 @@ fun KotlinNativeTarget.configureNwUdpCinterop() {
 //
 // Phase 2 shipped JVM + Android (NIO DatagramChannel). Phase 3 adds Linux io_uring + Apple
 // Network.framework native actuals. Node dgram and the QUIC cutover land in later phases.
-// The io_uring engine: the one source in root's src/linuxIoUringShared (tests:
+// The io_uring engine: the one source in the root project's src/linuxIoUringShared (tests:
 // src/linuxIoUringSharedTest), copied into this module's package, because two klibs declaring the
 // same internal name cannot link into one binary. The package rewrite also selects this module's
 // cinterop.
@@ -124,10 +124,19 @@ fun Sync.ioUringCopy(
 ) {
     from(rootProject.file(source))
     into(layout.buildDirectory.dir(target))
-    filter { line -> line.replace("com.ditchoom.socket.iouring", "com.ditchoom.socket.udp") }
+    filter { line ->
+        line
+            .replace("com.ditchoom.socket.iouring", "com.ditchoom.socket.udp")
+            // Public, so :socket-quic's Linux test relays (IoUringUdpChannel) submit on the engine this module ships.
+            .replace("internal object IoUringManager", "object IoUringManager")
+    }
 }
 val generateIoUring by tasks.registering(Sync::class) {
     ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
+    val manager = destinationDir.resolve("IoUringManager.kt")
+    doLast {
+        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :socket-quic's tests" }
+    }
 }
 val generateIoUringTest by tasks.registering(Sync::class) {
     ioUringCopy("src/linuxIoUringSharedTest", "generated/ioUringTest/kotlin")

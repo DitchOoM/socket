@@ -160,7 +160,7 @@ class LinuxQuicSmokeTest {
             val localAddrLen = alloc<kotlinx.cinterop.UIntVar>()
             localAddrLen.value = kotlinx.cinterop.sizeOf<sockaddr_in>().convert()
             val gs =
-                com.ditchoom.socket.linux
+                com.ditchoom.socket.udp.linux
                     .socket_getsockname(fd, localAddr.ptr.reinterpret(), localAddrLen.ptr)
             assertTrue(gs == 0, "socket_getsockname returned $gs")
             val localFamily = localAddr.sin_family.toInt()
