@@ -9,7 +9,7 @@ import com.ditchoom.socket.candidatesFor
 import com.ditchoom.socket.connectRace
 import com.ditchoom.socket.internal.nio.util.openSocketChannel
 import com.ditchoom.socket.loop.InternalSocketLoopApi
-import com.ditchoom.socket.offTheAndroidMainThread
+import com.ditchoom.socket.tcp.offTheAndroidMainThread
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
 import java.net.InetSocketAddress

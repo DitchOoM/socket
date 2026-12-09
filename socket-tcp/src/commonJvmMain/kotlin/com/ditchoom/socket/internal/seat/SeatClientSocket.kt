@@ -25,9 +25,9 @@ import com.ditchoom.socket.io.OrderedWrites
 import com.ditchoom.socket.io.WriteRoute
 import com.ditchoom.socket.io.stalled
 import com.ditchoom.socket.nio.ByteBufferClientSocket
-import com.ditchoom.socket.offTheAndroidMainThread
-import com.ditchoom.socket.onAndroidMainThread
-import com.ditchoom.socket.translateRead
+import com.ditchoom.socket.tcp.offTheAndroidMainThread
+import com.ditchoom.socket.tcp.onAndroidMainThread
+import com.ditchoom.socket.tcp.translateRead
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

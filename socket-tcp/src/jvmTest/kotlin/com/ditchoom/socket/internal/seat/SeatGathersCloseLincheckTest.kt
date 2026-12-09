@@ -66,7 +66,10 @@ abstract class SeatGathersCloseModel {
     /** Takes everything on even calls and one byte on odd ones; fails once closed. */
     private val socket =
         Writev { sources, count ->
-            if (closed) throw com.ditchoom.socket.wrapJvmException(IOException("closed"))
+            if (closed) {
+                throw com.ditchoom.socket.tcp
+                    .wrapJvmException(IOException("closed"))
+            }
             var left = if (calls.getAndIncrement() % 2 == 0) Long.MAX_VALUE else 1L
             var taken = 0L
             for (i in 0 until count) {

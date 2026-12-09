@@ -7,13 +7,13 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.allocate
-import com.ditchoom.socket.bind
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.BoundServer
+import com.ditchoom.socket.tcp.allocate
+import com.ditchoom.socket.tcp.bind
+import com.ditchoom.socket.tcp.connect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

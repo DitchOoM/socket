@@ -12,7 +12,7 @@ import com.ditchoom.socket.internal.nio.util.blockingClose
 import com.ditchoom.socket.loop.ChannelLoop
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.SocketRef
-import com.ditchoom.socket.wrapJvmException
+import com.ditchoom.socket.tcp.wrapJvmException
 import java.io.IOException
 import java.net.SocketAddress
 import java.nio.ByteBuffer

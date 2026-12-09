@@ -98,3 +98,5 @@ flow	file	socket-udp	com.ditchoom.buffer.flow	MemoryDatagram.kt	com.ditchoom.soc
 flow	file	socket-udp	com.ditchoom.buffer.flow	SocketAddressTests.kt	com.ditchoom.socket.udp
 flow	file	socket-udp	com.ditchoom.buffer.flow	DatagramValueClassAllocationTest.kt	com.ditchoom.socket.udp
 flow	file	socket-udp	com.ditchoom.buffer.flow	SocketAddressAllocationTest.kt	com.ditchoom.socket.udp
+tcp	package	socket-tcp	com.ditchoom.socket	*	com.ditchoom.socket.tcp
+tcp	package	socket-tcp	com.ditchoom.socket.sansio	*	com.ditchoom.socket.tcp.sansio

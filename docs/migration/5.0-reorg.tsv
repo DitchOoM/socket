@@ -277,10 +277,10 @@ facade	com.ditchoom.socket.quic.PeerCertificateKt	com.ditchoom.socket.quic.trust
 type	com.ditchoom.socket.transport.Liveness	com.ditchoom.socket.Liveness
 member	com.ditchoom.socket.io.leaseSlotCount	com.ditchoom.socket.leaseSlotCount
 member	com.ditchoom.socket.io.openLeaseCount	com.ditchoom.socket.openLeaseCount
-member	com.ditchoom.socket.sansio.transport	com.ditchoom.socket.transport
+member	com.ditchoom.socket.sansio.transport	com.ditchoom.socket.tcp.transport
 facade	com.ditchoom.socket.io.LeasesKt	com.ditchoom.socket.LeasesKt
-facade	com.ditchoom.socket.sansio.AcceptedTransportKt	com.ditchoom.socket.AcceptedTransportKt
-facade	com.ditchoom.socket.sansio.SocketTransportKt	com.ditchoom.socket.SocketTransportKt
+facade	com.ditchoom.socket.sansio.AcceptedTransportKt	com.ditchoom.socket.tcp.AcceptedTransportKt
+facade	com.ditchoom.socket.sansio.SocketTransportKt	com.ditchoom.socket.tcp.SocketTransportKt
 type	com.ditchoom.socket.http3.codec.CriticalStreamType	com.ditchoom.http.h3.CriticalStreamType
 type	com.ditchoom.socket.http3.codec.DecoderStreamWrite	internal
 type	com.ditchoom.socket.http3.codec.Http3ErrorCode	com.ditchoom.http.h3.Http3ErrorCode
@@ -404,7 +404,7 @@ member	com.ditchoom.http.h2.H2Loss.Settings	com.ditchoom.outcome.LossKind.Handsh
 member	com.ditchoom.socket.quic.QuicLoss.LoopFailed	com.ditchoom.outcome.End.Threw
 member	com.ditchoom.socket.quic.QuicLoss.ProcessingFailed	com.ditchoom.outcome.End.Threw
 member	com.ditchoom.socket.quic.QuicLoss.CallerFailed	com.ditchoom.outcome.End.Threw
-member	com.ditchoom.socket.connectTls	com.ditchoom.socket.connect (host, port, config.withTls(tls)); answers Outcome
+member	com.ditchoom.socket.connectTls	com.ditchoom.socket.tcp.connect (host, port, config.withTls(tls)); answers Outcome
 type	com.ditchoom.socket.TlsClientSocket	com.ditchoom.socket.ClientSocket (its tls is Tls.Negotiated)
 type	com.ditchoom.socket.TlsHandshake	com.ditchoom.socket.Tls.Negotiated (applicationProtocol is alpn)
 member	com.ditchoom.socket.TlsClientSocket.handshake	com.ditchoom.socket.ClientSocket.tls
@@ -513,3 +513,37 @@ report	.readFlow(	readEach { } on a ClientSocket, copying inside the block what 
 report	.readFlowString(	readEach { it.readString() } on a ClientSocket
 report	.readFlowLines(	receiveEach(LineCodec) { } on a ClientSocket
 report	SuspendingSocketInputStream(	SuspendingSocketInputStream(timeout, byteIn): its source is a ByteIn (a ClientSocket) now, built on read { }
+type	com.ditchoom.socket.BoundServer	com.ditchoom.socket.tcp.BoundServer
+type	com.ditchoom.socket.IpAddress	com.ditchoom.socket.tcp.IpAddress
+type	com.ditchoom.socket.LinuxClientSocket	com.ditchoom.socket.tcp.LinuxClientSocket
+type	com.ditchoom.socket.LinuxServerSocket	com.ditchoom.socket.tcp.LinuxServerSocket
+type	com.ditchoom.socket.LinuxSocketWrapper	com.ditchoom.socket.tcp.LinuxSocketWrapper
+type	com.ditchoom.socket.NWClientSocketWrapper	com.ditchoom.socket.tcp.NWClientSocketWrapper
+type	com.ditchoom.socket.NWServerWrapper	com.ditchoom.socket.tcp.NWServerWrapper
+type	com.ditchoom.socket.NWSocketWrapper	com.ditchoom.socket.tcp.NWSocketWrapper
+type	com.ditchoom.socket.Net	com.ditchoom.socket.tcp.Net
+type	com.ditchoom.socket.NetworkCapabilities	com.ditchoom.socket.tcp.NetworkCapabilities
+type	com.ditchoom.socket.NodeClientSocket	com.ditchoom.socket.tcp.NodeClientSocket
+type	com.ditchoom.socket.NodeServerSocket	com.ditchoom.socket.tcp.NodeServerSocket
+type	com.ditchoom.socket.NodeSocket	com.ditchoom.socket.tcp.NodeSocket
+type	com.ditchoom.socket.OnRead	com.ditchoom.socket.tcp.OnRead
+type	com.ditchoom.socket.Options	com.ditchoom.socket.tcp.Options
+type	com.ditchoom.socket.Server	com.ditchoom.socket.tcp.Server
+type	com.ditchoom.socket.Socket	com.ditchoom.socket.tcp.Socket
+type	com.ditchoom.socket.SocketDataRead	com.ditchoom.socket.tcp.SocketDataRead
+type	com.ditchoom.socket.SuspendingSocketInputStream	com.ditchoom.socket.tcp.SuspendingSocketInputStream
+type	com.ditchoom.socket.TransportKind	com.ditchoom.socket.tcp.TransportKind
+member	com.ditchoom.socket.allocate	com.ditchoom.socket.tcp.allocate
+member	com.ditchoom.socket.bind	com.ditchoom.socket.tcp.bind
+member	com.ditchoom.socket.connect	com.ditchoom.socket.tcp.connect
+member	com.ditchoom.socket.listenSuspend	com.ditchoom.socket.tcp.listenSuspend
+member	com.ditchoom.socket.networkCapabilities	com.ditchoom.socket.tcp.networkCapabilities
+member	com.ditchoom.socket.write	com.ditchoom.socket.tcp.write
+facade	com.ditchoom.socket.BindKt	com.ditchoom.socket.tcp.BindKt
+facade	com.ditchoom.socket.ClientSocketAllocateKt	com.ditchoom.socket.tcp.ClientSocketAllocateKt
+facade	com.ditchoom.socket.ConnectKt	com.ditchoom.socket.tcp.ConnectKt
+facade	com.ditchoom.socket.GetNetworkCapabilitiesKt	com.ditchoom.socket.tcp.GetNetworkCapabilitiesKt
+facade	com.ditchoom.socket.NetworkCapabilitiesKt	com.ditchoom.socket.tcp.NetworkCapabilitiesKt
+facade	com.ditchoom.socket.NodeServerSocketKt	com.ditchoom.socket.tcp.NodeServerSocketKt
+facade	com.ditchoom.socket.NodeSocketExtensionsKt	com.ditchoom.socket.tcp.NodeSocketExtensionsKt
+facade	com.ditchoom.socket.SocketKt	com.ditchoom.socket.tcp.SocketKt

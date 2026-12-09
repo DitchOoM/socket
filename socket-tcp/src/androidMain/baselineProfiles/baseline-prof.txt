@@ -87,10 +87,10 @@ HSPLcom/ditchoom/socket/ServerSocket$Companion;-><clinit>()V
 HSPLcom/ditchoom/socket/ServerSocket$Companion;-><init>()V
 HSPLcom/ditchoom/socket/ServerSocket;-><clinit>()V
 HSPLcom/ditchoom/socket/ServerSocket;->bind$default(Lcom/ditchoom/socket/ServerSocket;ILjava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-HSPLcom/ditchoom/socket/SocketKt;-><clinit>()V
-HSPLcom/ditchoom/socket/SocketKt;->allocate$default(Lcom/ditchoom/socket/ServerSocket$Companion;Lcom/ditchoom/socket/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/socket/ServerSocket;
-HSPLcom/ditchoom/socket/SocketKt;->allocate(Lcom/ditchoom/socket/ClientSocket$Companion;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ClientToServerSocket;
-HSPLcom/ditchoom/socket/SocketKt;->allocate(Lcom/ditchoom/socket/ServerSocket$Companion;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ServerSocket;
+HSPLcom/ditchoom/socket/tcp/SocketKt;-><clinit>()V
+HSPLcom/ditchoom/socket/tcp/SocketKt;->allocate$default(Lcom/ditchoom/socket/ServerSocket$Companion;Lcom/ditchoom/socket/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/socket/ServerSocket;
+HSPLcom/ditchoom/socket/tcp/SocketKt;->allocate(Lcom/ditchoom/socket/ClientSocket$Companion;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ClientToServerSocket;
+HSPLcom/ditchoom/socket/tcp/SocketKt;->allocate(Lcom/ditchoom/socket/ServerSocket$Companion;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ServerSocket;
 HSPLcom/ditchoom/socket/TransportConfig$Companion;-><init>()V
 HSPLcom/ditchoom/socket/TransportConfig$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 HSPLcom/ditchoom/socket/TransportConfig;-><clinit>()V
@@ -112,7 +112,7 @@ HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->effectiveReadBufferSize(I)I
 HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->getConfig()Lcom/ditchoom/socket/TransportConfig;
 HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->getReadBufferSource()Lcom/ditchoom/socket/ReadBufferSource;
 HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->getSocket()Ljava/nio/channels/NetworkChannel;
-HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->getTlsHandler$com_ditchoom_socket_release()Lcom/ditchoom/socket/JvmTlsHandler;
+HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->getTlsHandler$com_ditchoom_socket_release()Lcom/ditchoom/socket/tcp/JvmTlsHandler;
 HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->isOpen()Z
 HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->isSocketInitialized()Z
 HSPLcom/ditchoom/socket/nio/ByteBufferClientSocket;->readBufferSource_delegate$lambda$0(Lcom/ditchoom/socket/nio/ByteBufferClientSocket;)Lcom/ditchoom/socket/ReadBufferSource;
@@ -161,7 +161,7 @@ Lcom/ditchoom/socket/SocketClosedException$EndOfStream;
 Lcom/ditchoom/socket/SocketClosedException;
 Lcom/ditchoom/socket/SocketController;
 Lcom/ditchoom/socket/SocketException;
-Lcom/ditchoom/socket/SocketKt;
+Lcom/ditchoom/socket/tcp/SocketKt;
 Lcom/ditchoom/socket/SocketTimeoutException;
 Lcom/ditchoom/socket/TlsConfig;
 Lcom/ditchoom/socket/TransportConfig$Companion;

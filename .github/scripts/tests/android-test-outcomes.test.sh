@@ -69,7 +69,7 @@ check "a missing journal yields nothing" "0" "$(failed_adb_commands missing-jour
 
 # Tracked paths as `git ls-files` prints them: the root project's test, a module with sources and
 # resources, a Java-only module, and a module whose test set holds only resources.
-tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/socket/LoopbackEchoInstrumentedTest.kt
+tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/socket/tcp/LoopbackEchoInstrumentedTest.kt
 socket-quic/src/androidInstrumentedTest/AndroidManifest.xml
 socket-quic/src/androidInstrumentedTest/kotlin/com/ditchoom/socket/quic/AndroidQuicTests.kt
 socket-quic/src/androidInstrumentedTest/resources/certs/cert.crt

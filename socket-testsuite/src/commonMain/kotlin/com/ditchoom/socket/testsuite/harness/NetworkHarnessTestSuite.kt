@@ -17,7 +17,6 @@ import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
@@ -26,6 +25,7 @@ import com.ditchoom.socket.quic.StreamWrite
 import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.tcp.connect
 import com.ditchoom.socket.testsuite.quic.TEST_ALPN
 import com.ditchoom.socket.testsuite.quic.runQuicTest
 import com.ditchoom.socket.testsuite.quic.scaled

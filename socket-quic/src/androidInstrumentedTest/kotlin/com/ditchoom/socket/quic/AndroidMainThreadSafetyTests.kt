@@ -27,14 +27,14 @@ import com.ditchoom.socket.HostResolver
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.allocate
-import com.ditchoom.socket.bind
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.allocate
+import com.ditchoom.socket.tcp.bind
+import com.ditchoom.socket.tcp.connect
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.DatagramReadResult
 import com.ditchoom.socket.udp.ExperimentalDatagramApi

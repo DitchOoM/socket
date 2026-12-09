@@ -13,11 +13,11 @@ import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
-import com.ditchoom.socket.bind
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
 import com.ditchoom.socket.send
+import com.ditchoom.socket.tcp.bind
+import com.ditchoom.socket.tcp.connect
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel

@@ -3,11 +3,11 @@ package com.ditchoom.socket.benchmark
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.bind
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.BoundServer
+import com.ditchoom.socket.tcp.bind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

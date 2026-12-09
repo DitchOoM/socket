@@ -103,7 +103,7 @@ sed -e 's#repo\.maven\.apache\.org: nodename nor servname provided, or not known
 
 # A test asserting on a DNS failure of its own host, failing: a real answer.
 cat >"$fixtures/test-dns-failure" <<'EOF'
-com.ditchoom.socket.ExceptionIntegrationTests > dnsFailure_producesSocketUnknownHostException FAILED
+com.ditchoom.socket.tcp.ExceptionIntegrationTests > dnsFailure_producesSocketUnknownHostException FAILED
     java.net.UnknownHostException: this-host-does-not-exist.invalid: nodename nor servname provided, or not known
 FAILURE: Build failed with an exception.
 * What went wrong:

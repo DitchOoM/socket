@@ -1,0 +1,60 @@
+package com.ditchoom.socket.tcp
+
+import com.ditchoom.outcome.Failure
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.Tls
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.Untrusted
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/** What this socket's TLS handshake settled; fails the test on a plaintext socket. */
+internal val ClientSocket.negotiated: Tls.Negotiated
+    get() = tls as? Tls.Negotiated ?: fail("expected a TLS connection, got $tls")
+
+/** Why connecting to [host]:[port] with [config] made no connection; fails the test when it connected. */
+internal suspend fun dialFailure(
+    host: String,
+    port: Int,
+    config: TransportConfig = TransportConfig.Default,
+): Failure =
+    ClientSocket.connect(host, port, config).fold({
+        it.close()
+        fail("connected to $host:$port")
+    }, { it })
+
+/** [why] is a TLS handshake that failed: the certificate ([Untrusted]), or the handshake itself. */
+internal fun assertTlsRefused(why: Failure) {
+    when (why) {
+        is Untrusted -> Unit
+        is Unreachable ->
+            assertTrue(
+                why.why is ConnectionFailureReason.TlsBadCertificate ||
+                    why.why is ConnectionFailureReason.TlsHandshake ||
+                    why.why is ConnectionFailureReason.TlsProtocolMismatch,
+                "not a TLS refusal: $why",
+            )
+        else -> fail("not a TLS refusal: $why")
+    }
+}
+
+/**
+ * The socket a raw `allocate` + `open` made, throwing what the platform threw: for tests of how a platform maps its own
+ * failures, below the Outcome a connect answers.
+ */
+internal suspend fun openOrThrow(
+    host: String,
+    port: Int,
+    config: TransportConfig = TransportConfig.Default,
+): ClientSocket {
+    val socket = ClientSocket.allocate(config)
+    try {
+        socket.open(port, host)
+    } catch (e: Throwable) {
+        socket.close()
+        throw e
+    }
+    return socket
+}

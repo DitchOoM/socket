@@ -11,11 +11,11 @@ import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.TransportKind
-import com.ditchoom.socket.connect
-import com.ditchoom.socket.networkCapabilities
-import com.ditchoom.socket.nonDrainingPeerIsReliable
-import com.ditchoom.socket.runTestNoTimeSkipping
+import com.ditchoom.socket.tcp.TransportKind
+import com.ditchoom.socket.tcp.connect
+import com.ditchoom.socket.tcp.networkCapabilities
+import com.ditchoom.socket.tcp.nonDrainingPeerIsReliable
+import com.ditchoom.socket.tcp.runTestNoTimeSkipping
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertFalse

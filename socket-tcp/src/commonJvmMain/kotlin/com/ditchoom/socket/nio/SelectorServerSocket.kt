@@ -13,8 +13,8 @@ import com.ditchoom.socket.loop.ChannelLoopGroup
 import com.ditchoom.socket.loop.InternalSocketLoopApi
 import com.ditchoom.socket.loop.Readiness
 import com.ditchoom.socket.loop.edge.ReadinessSeat
-import com.ditchoom.socket.offTheAndroidMainThread
-import com.ditchoom.socket.wrapJvmException
+import com.ditchoom.socket.tcp.offTheAndroidMainThread
+import com.ditchoom.socket.tcp.wrapJvmException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext

@@ -8,7 +8,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.transport
+import com.ditchoom.socket.tcp.transport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

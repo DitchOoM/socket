@@ -6,10 +6,10 @@ import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
-import com.ditchoom.socket.harnessHost
-import com.ditchoom.socket.isHarnessAvailable
-import com.ditchoom.socket.runTestNoTimeSkipping
+import com.ditchoom.socket.tcp.connect
+import com.ditchoom.socket.tcp.harnessHost
+import com.ditchoom.socket.tcp.isHarnessAvailable
+import com.ditchoom.socket.tcp.runTestNoTimeSkipping
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test

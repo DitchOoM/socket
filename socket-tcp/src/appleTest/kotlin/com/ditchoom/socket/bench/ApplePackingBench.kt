@@ -7,9 +7,9 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.allocate
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.allocate
+import com.ditchoom.socket.tcp.connect
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped

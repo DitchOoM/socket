@@ -5,8 +5,8 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.connect
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore

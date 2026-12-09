@@ -11,7 +11,6 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.IoTuning
-import com.ditchoom.socket.JvmTlsHandler
 import com.ditchoom.socket.KernelBuffer
 import com.ditchoom.socket.ReadBufferSource
 import com.ditchoom.socket.SocketClosedException
@@ -19,12 +18,13 @@ import com.ditchoom.socket.TcpOption
 import com.ditchoom.socket.Tls
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.WriteShutdown
 import com.ditchoom.socket.internal.nio.util.aClose
 import com.ditchoom.socket.internal.nio.util.localAddressOrNull
 import com.ditchoom.socket.internal.nio.util.shutdownOutputNow
 import com.ditchoom.socket.internal.seat.sharedSeatReads
-import com.ditchoom.socket.offTheAndroidMainThread
+import com.ditchoom.socket.tcp.JvmTlsHandler
+import com.ditchoom.socket.tcp.WriteShutdown
+import com.ditchoom.socket.tcp.offTheAndroidMainThread
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel

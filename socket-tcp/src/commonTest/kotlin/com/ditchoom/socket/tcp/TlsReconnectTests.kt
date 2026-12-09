@@ -1,0 +1,186 @@
+package com.ditchoom.socket.tcp
+
+import com.ditchoom.data.readString
+import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ClientToServerSocket
+import com.ditchoom.socket.IpFamily
+import com.ditchoom.socket.NameResolution
+import com.ditchoom.socket.ProtocolNegotiation
+import com.ditchoom.socket.Resolution
+import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.Tls
+import com.ditchoom.socket.TlsConfig
+import com.ditchoom.socket.TlsResumption
+import com.ditchoom.socket.TlsVersion
+import com.ditchoom.socket.TransportConfig
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Reconnecting to a TLS server resumes the session, and only to the same port under the same trust: resuming skips the
+ * certificate. The evidence is the server's own ([startSessionTlsServer]).
+ */
+class TlsReconnectTests {
+    private val resumed = if (reconnectsOver(TlsVersion.Tls13) == Reconnects.NotResumed) TlsVersion.Tls12 else TlsVersion.Tls13
+
+    @Test
+    fun reconnectingResumesOnTls13() = reconnectingResumes(TlsVersion.Tls13)
+
+    @Test
+    fun reconnectingResumesOnTls12() = reconnectingResumes(TlsVersion.Tls12)
+
+    private fun reconnectingResumes(version: TlsVersion) =
+        sessionTest(version) { server ->
+            val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
+            when (reconnectsOver(version)) {
+                Reconnects.Resumed -> assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Resumed), seen)
+                Reconnects.ResumedEverySecondTime ->
+                    assertEquals(
+                        listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full),
+                        seen,
+                    )
+                // Connecting is all that is asked: an OS release that starts to resume is no failure.
+                Reconnects.NotResumed -> Unit
+            }
+        }
+
+    @Test
+    fun theClientSaysWhatTheServerSawOnTls13() = theClientSaysWhatTheServerSaw(TlsVersion.Tls13)
+
+    @Test
+    fun theClientSaysWhatTheServerSawOnTls12() = theClientSaysWhatTheServerSaw(TlsVersion.Tls12)
+
+    /** [Tls.Negotiated.resumption] never contradicts the server: a full handshake is [TlsResumption.Full], a resumed one is not. */
+    private fun theClientSaysWhatTheServerSaw(version: TlsVersion) =
+        sessionTest(version) { server ->
+            repeat(3) {
+                val (seen, resumption) = resumptionWith(server.port)
+                val agrees =
+                    when (resumption) {
+                        TlsResumption.Unreported -> true
+                        TlsResumption.Full -> seen == HandshakeSeen.Full
+                        // TLS 1.3 resumes only from a ticket (RFC 8446 §2.2).
+                        TlsResumption.Ticket -> seen == HandshakeSeen.Resumed
+                        TlsResumption.SessionId, TlsResumption.Resumed -> seen == HandshakeSeen.Resumed && version == TlsVersion.Tls12
+                    }
+                assertTrue(agrees, "connection ${it + 1}: the server saw $seen, the client said $resumption")
+            }
+        }
+
+    /** The protocols offered are no part of a session (RFC 8446 section 4.2.10 ties them to 0-RTT only). */
+    @Test
+    fun aResumedConnectionNegotiatesItsOwnProtocol() =
+        sessionTest(resumed, listOf("h2", "http/1.1")) { server ->
+            val seen =
+                listOf(ApplicationProtocol.H2, ApplicationProtocol.Http11).map {
+                    handshakeWith(server.port, TlsConfig.Insecure.withApplicationProtocols(listOf(it)))
+                }
+            assertEquals(
+                listOf(
+                    HandshakeSeen.Full to ProtocolNegotiation.Agreed(ApplicationProtocol.H2),
+                    HandshakeSeen.Resumed to ProtocolNegotiation.Agreed(ApplicationProtocol.Http11),
+                ),
+                seen,
+            )
+        }
+
+    @Test
+    fun aSessionIsNotOfferedToAnotherPortOnTls13() = aSessionIsNotOfferedToAnotherPort(TlsVersion.Tls13)
+
+    @Test
+    fun aSessionIsNotOfferedToAnotherPortOnTls12() = aSessionIsNotOfferedToAnotherPort(TlsVersion.Tls12)
+
+    private fun aSessionIsNotOfferedToAnotherPort(version: TlsVersion) =
+        sessionTest(version) { server ->
+            handshakeWith(server.port, TlsConfig.Insecure)
+            assertEquals(HandshakeSeen.Full, handshakeWith(server.otherPort, TlsConfig.Insecure).first)
+        }
+
+    @Test
+    fun anUncheckedSessionIsNotResumedByAConnectionThatChecksOnTls13() = anUncheckedSessionIsNotResumed(TlsVersion.Tls13)
+
+    @Test
+    fun anUncheckedSessionIsNotResumedByAConnectionThatChecksOnTls12() = anUncheckedSessionIsNotResumed(TlsVersion.Tls12)
+
+    private fun anUncheckedSessionIsNotResumed(version: TlsVersion) =
+        sessionTest(version) { server ->
+            handshakeWith(server.port, TlsConfig.Insecure)
+            assertTlsRefused(
+                dialFailure("127.0.0.1", server.port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)),
+            )
+        }
+
+    private fun sessionTest(
+        version: TlsVersion,
+        alpn: List<String> = emptyList(),
+        block: suspend (SessionTlsServer) -> Unit,
+    ) = runTestNoTimeSkipping(timeout = 60.seconds) {
+        if (isRunningInSimulator()) return@runTestNoTimeSkipping
+        val server = startSessionTlsServer(version, alpn)
+        try {
+            block(server)
+        } finally {
+            server.close()
+        }
+    }
+}
+
+/** Connects, says hi, and answers what the server saw (its tickets come before its first byte) and the protocol agreed on. */
+internal suspend fun handshakeWith(
+    port: Int,
+    tls: TlsConfig,
+): Pair<HandshakeSeen, ProtocolNegotiation> =
+    ClientSocket
+        .connect("127.0.0.1", port, (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(tls)) {
+            val socket = this
+            socket.writeString("hi")
+            HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
+        }.orReturn { error("no connection: $it") }
+
+/** What the server saw of a connection to [port], and what the client says of it. */
+private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption> =
+    ClientSocket
+        .connect("127.0.0.1", port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)) {
+            writeString("hi")
+            HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
+        }.orReturn { error("no connection: $it") }
+
+/** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
+internal suspend fun ClientToServerSocket.handshakeAs(
+    host: String,
+    port: Int,
+): HandshakeSeen =
+    try {
+        open(port, host)
+        writeString("hi")
+        HandshakeSeen.valueOf(readString(deadline = 10.seconds))
+    } finally {
+        close()
+    }
+
+internal fun anyNameIsLoopback(tls: TlsConfig) =
+    TransportConfig.Default.withConnectTimeout(10.seconds).withTls(tls).withNameResolution(
+        NameResolution.Via {
+            Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4)))
+        },
+    )
+
+/** A self-signed root that issued nothing a test server presents. */
+internal val UNRELATED_ROOT_PEM =
+    """
+    -----BEGIN CERTIFICATE-----
+    MIIBXjCCAQSgAwIBAgIUCheJiyuV6cy79Qs+M8Ku5J2ax5EwCgYIKoZIzj0EAwIw
+    FDESMBAGA1UEAwwJdW5yZWxhdGVkMCAXDTI2MTIwODIzMzEzMVoYDzIxMjYxMTE0
+    MjMzMTMxWjAUMRIwEAYDVQQDDAl1bnJlbGF0ZWQwWTATBgcqhkjOPQIBBggqhkjO
+    PQMBBwNCAAS1p2AvJ4Syof+jS9OCeajpIro7rbP7ri9N1RtXZA6KIxxfIxmyciwT
+    4dNcgx9INz8ss68cuFIH8BBzMEGGFgjRozIwMDAdBgNVHQ4EFgQUIXi1eKOegCJI
+    C2fVifId18jZ9dgwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiB9
+    vbLhccB4zrI/wGNi6yLMtVspnWqT/l/nxC2tGC/z3wIhAO27Gay2lq46uFhnDQPW
+    8ehPg4ZcYCkKy79EFp4B0GY9
+    -----END CERTIFICATE-----
+    """.trimIndent()

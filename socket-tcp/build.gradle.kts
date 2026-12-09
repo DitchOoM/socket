@@ -579,7 +579,7 @@ afterEvaluate {
         classpath = jvmTestTask.classpath
         filter {
             includeTestsMatching("com.ditchoom.socket.internal.seat.*AllocationTest")
-            includeTestsMatching("com.ditchoom.socket.TlsRecordsAllocationTest")
+            includeTestsMatching("com.ditchoom.socket.tcp.TlsRecordsAllocationTest")
             includeTestsMatching("com.ditchoom.socket.internal.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
             includeTestsMatching(
                 "com.ditchoom.socket.internal.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames",

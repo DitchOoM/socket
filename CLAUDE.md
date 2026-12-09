@@ -34,7 +34,7 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 ./gradlew ktlintFormat           # auto-fix
 
 # Run a single test class (JVM example)
-./gradlew jvmTest --tests "com.ditchoom.socket.SimpleSocketTests"
+./gradlew jvmTest --tests "com.ditchoom.socket.tcp.SimpleSocketTests"
 
 # Publish to local Maven
 ./gradlew publishToMavenLocal

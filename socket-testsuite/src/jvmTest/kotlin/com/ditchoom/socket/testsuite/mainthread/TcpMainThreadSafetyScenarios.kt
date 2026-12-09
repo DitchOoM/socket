@@ -4,9 +4,9 @@ import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.bind
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.bind
+import com.ditchoom.socket.tcp.connect
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch

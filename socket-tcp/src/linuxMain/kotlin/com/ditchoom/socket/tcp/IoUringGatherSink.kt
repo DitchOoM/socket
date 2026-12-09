@@ -1,0 +1,266 @@
+package com.ditchoom.socket.tcp
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.UnsafeMemory
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.managedMemoryAccess
+import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.socket.SocketClosedException
+import com.ditchoom.socket.io.CancelledCaller
+import com.ditchoom.socket.io.GatherSink
+import com.ditchoom.socket.io.PackingWriter
+import com.ditchoom.socket.io.PendingWrite
+import com.ditchoom.socket.linux.*
+import com.ditchoom.socket.send
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.Pinned
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pin
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.toCPointer
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import platform.posix.EAGAIN
+import platform.posix.EINTR
+import platform.posix.errno
+
+/** Gathers one caller sends before the ring takes the rest: it never writes for others without bound. */
+internal const val INLINE_GATHERS = 16
+
+/**
+ * A [PackingWriter]'s gathers through io_uring: ONE `sendmsg` naming every write's bytes in place (zero-copy for
+ * native and managed buffers). The kernel may take fewer bytes than named; the writer sends the rest next. Positions
+ * are not moved here: the caller moves its own on success.
+ *
+ * A gather first tries the socket directly ([gather]); one the socket will not take now runs as a coroutine started
+ * on the calling thread and resumed on [Dispatchers.Default], never on the poller. A cancelled caller whose bytes
+ * are in flight closes the socket ([closeLink]) and leaves only once the gather is over ([cancelledCaller]): the kernel may
+ * still be reading that caller's memory, which the caller frees or reuses as soon as it returns.
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal class IoUringGatherSink(
+    private val descriptor: SocketDescriptor,
+    private val closeLink: () -> Unit,
+) : GatherSink {
+    lateinit var writer: PackingWriter
+
+    /**
+     * The queue's new owner sends at once: non-blocking `send`/`sendmsg` on this thread, and, while each gather empties,
+     * the writes that queued meanwhile, for at most [INLINE_GATHERS] gathers. Only a full send buffer (EAGAIN or a
+     * short send), or that budget, hands the staged gather to io_uring ([ringGather]); a lone write costs one system
+     * call and no coroutine. The descriptor is held ([SocketDescriptor.withOpenNow]) across each system call.
+     */
+    override fun gather(
+        first: PendingWrite,
+        count: Int,
+    ) {
+        val next =
+            try {
+                descriptor.withOpenNow { fd -> sendInline(fd) }
+            } catch (e: Throwable) {
+                // Closed before the first send: the owner fails what it holds and owes.
+                writer.gatherFailed(e)
+                return
+            }
+        if (next == Inline.NeedsRing) ringGather(writer.stagedFirst, writer.stagedCount)
+    }
+
+    private enum class Inline {
+        /** The queue went idle or the gather failed: the next write owns the writer, touch nothing. */
+        Done,
+
+        /** The staged gather still owes bytes the socket would not take now: wait for it through io_uring. */
+        NeedsRing,
+    }
+
+    private fun sendInline(fd: Int): Inline {
+        var left = INLINE_GATHERS
+        while (left-- > 0) {
+            val first = writer.stagedFirst
+            val count = writer.stagedCount
+            val asked = unsentOf(first, count)
+            val sent = sendNow(fd, first, count)
+            if (sent == -EAGAIN) return Inline.NeedsRing
+            if (sent < 0) {
+                val failure = mapErrnoToException(-sent, "sendmsg")
+                if (failure is SocketClosedException) closeLink()
+                writer.gatherFailed(failure)
+                return Inline.Done
+            }
+            if (!writer.advance(sent.toLong())) return Inline.Done
+            // A short send means the send buffer is full: the rest waits for writability, not for another syscall.
+            if (sent < asked || sent == 0) return Inline.NeedsRing
+        }
+        return Inline.NeedsRing
+    }
+
+    private fun unsentOf(
+        first: PendingWrite,
+        count: Int,
+    ): Long {
+        var w = first
+        var total = 0L
+        for (i in 0 until count) {
+            total += w.unsent
+            if (i + 1 < count) w = w.nextInBatch!!
+        }
+        return total
+    }
+
+    /** Bytes sent, or `-errno` (EAGAIN when the socket takes nothing now). EINTR is retried. */
+    private fun sendNow(
+        fd: Int,
+        first: PendingWrite,
+        count: Int,
+    ): Int {
+        if (count == 1) {
+            val b = first.buffer
+            val length = first.unsent
+            val native = b.nativeMemoryAccess
+            val managed = b.managedMemoryAccess
+            if (native != null) {
+                return sendLoneNow(fd, (native.nativeAddress + first.unsentFrom).toCPointer<ByteVar>()!!, length)
+            }
+            if (managed != null) {
+                return managed.backingArray.usePinned {
+                    sendLoneNow(fd, it.addressOf(managed.arrayOffset + first.unsentFrom), length)
+                }
+            }
+        }
+        return withVectors(first, count) { message -> sendmsgNow(fd, message.ptr) }
+    }
+
+    private fun sendmsgNow(
+        fd: Int,
+        message: CPointer<msghdr>,
+    ): Int {
+        while (true) {
+            val n = platform.posix.sendmsg(fd, message.reinterpret(), SEND_FLAGS).toInt()
+            if (n >= 0) return n
+            val e = errno
+            if (e != EINTR) return -e
+        }
+    }
+
+    private fun sendLoneNow(
+        fd: Int,
+        base: CPointer<ByteVar>,
+        length: Int,
+    ): Int {
+        while (true) {
+            val n = platform.posix.send(fd, base, length.convert(), SEND_FLAGS).toInt()
+            if (n >= 0) return n
+            val e = errno
+            if (e != EINTR) return -e
+        }
+    }
+
+    /** A gather that waits for the socket: one coroutine, `sendmsg` through io_uring, resumed on [Dispatchers.Default]. */
+    private fun ringGather(
+        first: PendingWrite,
+        count: Int,
+    ) {
+        gathers.launch(start = CoroutineStart.UNDISPATCHED) {
+            val sent =
+                try {
+                    descriptor.withOpen { fd -> sendGathered(fd, first, count) }
+                } catch (e: Throwable) {
+                    writer.gatherFailed(e)
+                    return@launch
+                }
+            if (sent < 0) {
+                val failure = mapErrnoToException(-sent, "sendmsg")
+                if (failure is SocketClosedException) closeLink()
+                writer.gatherFailed(failure)
+                return@launch
+            }
+            writer.gatherDone(sent.toLong())
+        }
+    }
+
+    private suspend fun sendGathered(
+        fd: Int,
+        first: PendingWrite,
+        count: Int,
+    ): Int =
+        withVectors(first, count) { message ->
+            descriptor.submit(fd, SocketDescriptor.Lane.Write, null) { sqe, open ->
+                io_uring_prep_sendmsg(sqe, open, message.ptr, MSG_NOSIGNAL.convert())
+            }
+        }
+
+    /** Names the bytes of the [count] writes from [first] in place (pinned or staged for the call) as one `msghdr`. */
+    private inline fun <R> withVectors(
+        first: PendingWrite,
+        count: Int,
+        block: (msghdr) -> R,
+    ): R =
+        memScoped {
+            val vectors = allocArray<iovec>(count)
+            val pinned = arrayOfNulls<Pinned<ByteArray>>(count)
+            val staged = arrayOfNulls<PlatformBuffer>(count)
+            try {
+                var w = first
+                for (i in 0 until count) {
+                    val b = w.buffer
+                    val length = w.unsent
+                    val native = b.nativeMemoryAccess
+                    val managed = b.managedMemoryAccess
+                    val base: COpaquePointer =
+                        when {
+                            native != null -> (native.nativeAddress + w.unsentFrom).toCPointer<ByteVar>()!!
+                            managed != null -> {
+                                val pin = managed.backingArray.pin()
+                                pinned[i] = pin
+                                pin.addressOf(managed.arrayOffset + w.unsentFrom)
+                            }
+                            else -> {
+                                // Neither (a slice or composite buffer): stage it, read by index, source unmoved.
+                                val scratch = BufferFactory.deterministic().allocate(length)
+                                staged[i] = scratch
+                                val address = scratch.nativeMemoryAccess!!.nativeAddress
+                                val start = w.unsentFrom
+                                for (k in 0 until length) UnsafeMemory.putByte(address + k, b[start + k])
+                                address.toCPointer<ByteVar>()!!
+                            }
+                        }
+                    vectors[i].iov_base = base
+                    vectors[i].iov_len = length.convert()
+                    if (i + 1 < count) w = w.nextInBatch!!
+                }
+                val message = alloc<msghdr>()
+                message.msg_iov = vectors
+                message.msg_iovlen = count.convert()
+                block(message)
+            } finally {
+                pinned.forEach { it?.unpin() }
+                staged.forEach { it?.freeNativeMemory() }
+            }
+        }
+
+    override fun takenCancelled() = closeLink()
+
+    /** The ring's `sendmsg` and the inline `send` read the caller's memory in place: the caller leaves when they are over. */
+    override val cancelledCaller: CancelledCaller get() = CancelledCaller.WaitsForTheGather
+
+    private companion object {
+        const val SEND_FLAGS = MSG_NOSIGNAL or MSG_DONTWAIT
+
+        /** Gathers belong to no caller: a cancelled caller must not cancel the gather that carries others' bytes. */
+        val gathers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+}

@@ -11,8 +11,8 @@ import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.allocate
-import com.ditchoom.socket.bind
+import com.ditchoom.socket.tcp.allocate
+import com.ditchoom.socket.tcp.bind
 import com.ditchoom.socket.testkit.fault.ByteEdit
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import com.ditchoom.socket.testkit.fault.FaultScheduleCodec

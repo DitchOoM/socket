@@ -6,7 +6,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
+import com.ditchoom.socket.tcp.connect
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

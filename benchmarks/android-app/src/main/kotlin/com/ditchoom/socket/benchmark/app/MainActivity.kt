@@ -18,9 +18,6 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.allocate
-import com.ditchoom.socket.bind
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
@@ -42,6 +39,9 @@ import com.ditchoom.socket.quic.send
 import com.ditchoom.socket.read
 import com.ditchoom.socket.readEach
 import com.ditchoom.socket.send
+import com.ditchoom.socket.tcp.allocate
+import com.ditchoom.socket.tcp.bind
+import com.ditchoom.socket.tcp.connect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch

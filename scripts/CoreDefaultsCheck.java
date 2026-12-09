@@ -1331,16 +1331,6 @@ public class CoreDefaultsCheck {
     }
 
     /**
-     * The root module and :socket-tcp keep one package between them (owner, 12-09: TCP moved out of the root module with its package
-     * names unchanged, so `import com.ditchoom.socket.ClientSocket` still works): the transport base and the TCP engines of one API.
-     */
-    static final Set<String> SHARED_WITH_TCP = Set.of("com.ditchoom.socket", "com.ditchoom.socket.sansio");
-
-    static boolean sharedWithTcp(String pkg, String owner, String module) {
-        return SHARED_WITH_TCP.contains(pkg) && Set.of(owner, module).equals(Set.of("the root module", "socket-tcp"));
-    }
-
-    /**
      * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
      */
@@ -1356,7 +1346,7 @@ public class CoreDefaultsCheck {
             int line = 1 + (int) code.substring(0, named.start()).chars().filter(c -> c == '\n').count();
             String module = source.path().startsWith("src/") ? "the root module" : source.path().substring(0, source.path().indexOf('/'));
             String owner = owners.putIfAbsent(pkg, module);
-            if (owner != null && !owner.equals(module) && !sharedWithTcp(pkg, owner, module)) {
+            if (owner != null && !owner.equals(module)) {
                 out.add(new Finding(source.path(), line, "package", pkg + " is also a package of " + owner));
             }
             if (!HIDDEN_PACKAGE.matcher(pkg).find()) continue;
@@ -1373,7 +1363,7 @@ public class CoreDefaultsCheck {
     static int selfTestPackage() {
         int failures = 0;
         String in = "src/commonMain/kotlin/A.kt";
-        String hidden = "package com.ditchoom.socket.io\n";
+        String hidden = "package com.ditchoom.socket.internal.io\n";
         List<List<Source>> planted = List.of(
             List.of(new Source(in, hidden + "class Open")),
             List.of(new Source(in, hidden + "fun interface Open {\n}")),
@@ -1386,7 +1376,9 @@ public class CoreDefaultsCheck {
                 new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
             List.of(new Source("socket-trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.trace\nclass A"),
                 new Source("socket-testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.socket.trace\nclass B")),
-            List.of(new Source(in, "package com.ditchoom.socket.io\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket.io\nclass Other")));
+            List.of(new Source(in, "package com.ditchoom.socket.io\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket.io\nclass Other")),
+            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
+            List.of(new Source(in, "package com.ditchoom.socket.sansio\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket.sansio\nclass Other")));
         for (List<Source> sources : planted) {
             if (rulePackage(sources).stream().noneMatch(f -> f.rule().equals("package"))) {
                 System.err.println("SELFTEST: rule package missed " + sources);
@@ -1398,7 +1390,6 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, hidden + "/**\nclass InAComment\n*/\ninternal sealed interface Hidden\n@Suppress(\"x\") internal expect fun f(): Int")),
             List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket.internals\nclass Open")),
-            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")),
             List.of(new Source("socket-quic/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.quic\nclass A"),
                 new Source("socket-quic-sim/src/main/kotlin/B.kt", "package com.ditchoom.socket.quic\nclass B")));

@@ -8,10 +8,10 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.TransportKind
-import com.ditchoom.socket.connect
-import com.ditchoom.socket.networkCapabilities
-import com.ditchoom.socket.runTestNoTimeSkipping
+import com.ditchoom.socket.tcp.TransportKind
+import com.ditchoom.socket.tcp.connect
+import com.ditchoom.socket.tcp.networkCapabilities
+import com.ditchoom.socket.tcp.runTestNoTimeSkipping
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals

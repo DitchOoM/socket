@@ -5,7 +5,7 @@ import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
-import com.ditchoom.socket.bind
+import com.ditchoom.socket.tcp.bind
 import com.ditchoom.socket.testsuite.harness.readText
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds

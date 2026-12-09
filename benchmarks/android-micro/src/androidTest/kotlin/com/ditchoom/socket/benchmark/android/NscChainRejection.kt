@@ -22,8 +22,8 @@ import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.Untrusted
-import com.ditchoom.socket.connect
-import com.ditchoom.socket.transport
+import com.ditchoom.socket.tcp.connect
+import com.ditchoom.socket.tcp.transport
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue

@@ -2,8 +2,9 @@
 """Moves Kotlin packages: the 5.0 reorganisation's step R5, driven by packages.tsv beside this file.
 
   move-packages.py STEP...      apply these steps of packages.tsv to the checkout (git mv + rewrite)
-  move-packages.py --public     print the public names every step moved, as rows of docs/migration/5.0-reorg.tsv
-                                (run on the tree BEFORE the steps)
+  move-packages.py --public [STEP...]
+                                print the public names every step (or the STEPs) moved, as rows of
+                                docs/migration/5.0-reorg.tsv (run on the tree BEFORE the steps)
 
 A step's rows say which files move (`package` = every file of a module in that package, `file` = one file name of a
 module in that package) and which single declarations are cut out of a file that stays (`decl`). For every file that
@@ -256,9 +257,10 @@ def qualified(table, files):
 
 
 def main():
-    if sys.argv[1:] == ["--public"]:
-        files, table = plan([r for r in load(None) if r[0] != "decl"])
-        decl = {(m, p, w.split(":")[1]): n for k, m, p, w, n, _ in load(None) if k == "decl"}
+    if sys.argv[1:2] == ["--public"]:
+        only = set(sys.argv[2:]) or None
+        files, table = plan([r for r in load(only) if r[0] != "decl"])
+        decl = {(m, p, w.split(":")[1]): n for k, m, p, w, n, _ in load(only) if k == "decl"}
         rows = set()
         for f in files:
             if f.new != f.pkg and not f.test and any(d.callable and d.vis == "public" for d in f.decls):

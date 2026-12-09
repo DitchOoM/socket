@@ -1,7 +1,7 @@
 package com.ditchoom.socket.internal.nio.util
 
-import com.ditchoom.socket.WriteShutdown
-import com.ditchoom.socket.wrapJvmException
+import com.ditchoom.socket.tcp.WriteShutdown
+import com.ditchoom.socket.tcp.wrapJvmException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext

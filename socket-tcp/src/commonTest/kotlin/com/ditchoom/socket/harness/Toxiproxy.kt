@@ -7,8 +7,8 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.SocketClosedException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
-import com.ditchoom.socket.harnessHost
+import com.ditchoom.socket.tcp.connect
+import com.ditchoom.socket.tcp.harnessHost
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -72,7 +72,7 @@ internal object Toxiproxy {
     }
 
     /**
-     * TCP probe of the API port — mirrors [com.ditchoom.socket.isHarnessAvailable]
+     * TCP probe of the API port — mirrors [com.ditchoom.socket.tcp.isHarnessAvailable]
      * but for toxiproxy. Returns `false` on any failure (including the harness
      * being completely down), so callers can early-return in test bodies.
      */

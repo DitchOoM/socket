@@ -2,9 +2,9 @@
 
 package com.ditchoom.socket.internal.nio.util
 
-import com.ditchoom.socket.WithinDeadline
-import com.ditchoom.socket.withinDeadline
-import com.ditchoom.socket.wrapJvmException
+import com.ditchoom.socket.tcp.WithinDeadline
+import com.ditchoom.socket.tcp.withinDeadline
+import com.ditchoom.socket.tcp.wrapJvmException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.isActive

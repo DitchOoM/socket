@@ -3,6 +3,7 @@ package fp.app
 import com.ditchoom.buffer.*
 import com.ditchoom.network.*
 import com.ditchoom.socket.*
+import com.ditchoom.socket.tcp.*
 import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {

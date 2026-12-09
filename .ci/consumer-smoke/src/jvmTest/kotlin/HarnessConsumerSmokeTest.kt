@@ -3,10 +3,11 @@ package consumer.smoke
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.data.writeString
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.connect
 import com.ditchoom.socket.read
+import com.ditchoom.socket.tcp.connect
 import com.ditchoom.socket.testsuite.harness.withNetworkHarness
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -15,7 +16,6 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.outcome.orReturn
 
 /**
  * W7 (RFC_DETERMINISTIC_SIMULATION §8): drive the container harness through the PUBLISHED

@@ -1,6 +1,6 @@
 package com.ditchoom.socket.internal.nio.util
 
-import com.ditchoom.socket.wrapJvmException
+import com.ditchoom.socket.tcp.wrapJvmException
 import java.net.SocketAddress
 import java.nio.channels.SocketChannel
 import kotlin.coroutines.resume
