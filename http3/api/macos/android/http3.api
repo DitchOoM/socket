@@ -1213,6 +1213,7 @@ public final class com/ditchoom/http/h3/Http3Violation$WebTransportStreamSignalO
 
 public final class com/ditchoom/http/h3/Http3ViolationKt {
 	public static final fun getWireType (Lcom/ditchoom/http/h3/Http3Frame;)J
+	public static final fun isMalformedInput (Ljava/lang/Throwable;)Z
 }
 
 public final class com/ditchoom/http/h3/InsertCount : java/lang/Comparable {
