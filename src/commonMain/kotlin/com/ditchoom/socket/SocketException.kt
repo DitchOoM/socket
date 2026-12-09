@@ -91,7 +91,7 @@ abstract class SocketClosedException(
      * JVM, Android and Linux tell. Apple's Network.framework and Node do not: there it reads as a clean end, so over TLS
      * too, data that only a close ends cannot be known whole.
      */
-    class EndUnconfirmed internal constructor() : SocketClosedException("The connection ended without TLS close_notify")
+    class EndUnconfirmed @InternalSocketApi constructor() : SocketClosedException("The connection ended without TLS close_notify")
 }
 
 // ──────────────────────────────────────────────────────────────────────

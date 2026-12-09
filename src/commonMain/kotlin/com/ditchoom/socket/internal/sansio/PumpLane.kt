@@ -75,7 +75,8 @@ internal class WroteAfterFinished : IllegalStateException()
  * The sans-io contract's Spin rule, broken by `Next.Reoffer`: asked again after a re-offer that read no byte and was
  * handed no mark, with [unread] bytes unread. The violation the lane ends with. A bug in the machine.
  */
-internal class ReofferSpin(
+@InternalSocketApi
+class ReofferSpin(
     val unread: Int,
 ) : Spin("SansIo/Spin/ReofferSpin(unread=$unread)")
 
@@ -89,7 +90,8 @@ internal class HoldSpin(
 ) : Spin("SansIo/Spin/HoldSpin(rounds=$rounds, unread=$unread)")
 
 /** A machine of ours broke the sans-io contract's Spin rule: the link ends as after a violation, so nothing redials it. */
-internal sealed class Spin(
+@InternalSocketApi
+sealed class Spin(
     override val path: String,
 ) : End.Violated {
     override val code: WireCode get() = NoWireCode

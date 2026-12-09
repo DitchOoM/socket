@@ -1,9 +1,5 @@
 package com.ditchoom.socket
 
-val isNodeJs = nodeJs()
-
-private fun nodeJs(): Boolean = js("global.window") == null
-
 actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket =
     if (js("global.window") == null) {
         NodeClientSocket(config)

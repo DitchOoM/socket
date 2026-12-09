@@ -123,6 +123,8 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
+                // FakeNetworkTests drive the connect and bind verbs over a FakeNetwork.
+                implementation(project(":socket-tcp"))
             }
         }
     }

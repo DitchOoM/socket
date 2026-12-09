@@ -12,7 +12,8 @@ import com.ditchoom.socket.internal.io.Staging
 import com.ditchoom.socket.internal.io.WriteRoute
 
 /** The [ScopedSends] of a link that writes one buffer after another through [route]. */
-internal class LinkSends(
+@InternalSocketApi
+class LinkSends(
     private val route: WriteRoute,
     private val reads: LinkReads,
 ) : ScopedSends() {
@@ -76,7 +77,8 @@ internal class LinkSends(
 
 /** The scoped sends of a link that writes through [route]. */
 @Suppress("ktlint:standard:function-naming")
-internal fun ScopedSends(
+@InternalSocketApi
+fun ScopedSends(
     route: WriteRoute,
     reads: LinkReads,
 ): LinkSends = LinkSends(route, reads)

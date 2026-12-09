@@ -1,5 +1,6 @@
 package com.ditchoom.socket.internal.io
 
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ByteSinkStalledException
 import com.ditchoom.buffer.flow.BytesWritten
@@ -9,7 +10,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
 
 /** How a link's scoped sends reach it: every call's bytes whole, from any number of callers. */
-internal interface WriteRoute {
+@InternalSocketApi
+interface WriteRoute {
     /**
      * Writes all of [bytes] without waiting and answers [Unit], answers the [Throwable] the link's write failed with, or
      * answers a [NowWrite] that took [bytes] and finishes by itself, or [NotNow] with none of them taken.
@@ -24,7 +26,8 @@ internal interface WriteRoute {
 }
 
 /** A link whose own [write] takes a buffer whole and orders its callers. */
-internal class OrderedWrites(
+@InternalSocketApi
+class OrderedWrites(
     private val write: suspend (ReadBuffer, Duration) -> BytesWritten,
 ) : WriteRoute {
     override suspend fun write(
@@ -51,4 +54,5 @@ internal class OneWriteAtATime(
 }
 
 /** A link that took none of [bytes], and has not failed. */
-internal fun stalled(bytes: ReadBuffer) = SocketWriteStalledException(ByteSinkStalledException(accepted = 0, pending = bytes.remaining()))
+@InternalSocketApi
+fun stalled(bytes: ReadBuffer) = SocketWriteStalledException(ByteSinkStalledException(accepted = 0, pending = bytes.remaining()))

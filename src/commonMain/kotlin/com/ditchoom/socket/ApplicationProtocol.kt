@@ -25,7 +25,8 @@ value class ApplicationProtocol(
      * [name]'s UTF-8 octets, each as the char of the same value: the form JSSE (ISO-8859-1 by default),
      * Conscrypt and Node's `alpnProtocol` give a name in. The same as [name] when it is ASCII.
      */
-    internal fun octetString(): String {
+    @InternalSocketApi
+    fun octetString(): String {
         if (name.all { it.code < 0x80 }) return name
         val octets = StringBuilder(this.octets)
         var i = 0

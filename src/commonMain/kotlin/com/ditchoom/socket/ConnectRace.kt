@@ -1,3 +1,6 @@
+@file:OptIn(InternalSocketApi::class)
+
+
 package com.ditchoom.socket
 
 import kotlinx.coroutines.CompletableDeferred

@@ -1,12 +1,14 @@
 package com.ditchoom.socket.internal.io
 
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import kotlin.time.Duration
 
 /** What a link's scoped reads take their bytes from: one caller at a time. */
-internal interface ChunkReads {
+@InternalSocketApi
+interface ChunkReads {
     /**
      * The next bytes without waiting: a [ReadBuffer] of them, the [Throwable] the link's read ended with, or [NotNow],
      * after which [next] is called. As one reference, not a sealed result, so a read that finds bytes allocates nothing.
@@ -24,10 +26,12 @@ internal interface ChunkReads {
 }
 
 /** A read or a send cannot finish without waiting. */
-internal object NotNow
+@InternalSocketApi
+object NotNow
 
 /** The bytes a link's owned read ([read]) answers, freed once read. */
-internal class OwnedChunks(
+@InternalSocketApi
+class OwnedChunks(
     private val read: suspend (Duration) -> ReadResult,
 ) : ChunkReads {
     override suspend fun next(deadline: Duration): ReadResult = read(deadline)

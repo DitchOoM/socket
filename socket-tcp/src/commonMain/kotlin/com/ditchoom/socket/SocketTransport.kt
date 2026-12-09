@@ -147,31 +147,3 @@ internal class ByteStreamLink(
 
 /** The [End] a scoped read's [failure] is: with no deadline it is always one. */
 private fun endOf(failure: Failure): End = failure as? End ?: End.Threw(IllegalStateException("a read with no deadline failed: $failure"))
-
-/**
- * Why a dial that threw [e] made no link. Only a socket's own failure (a [ConnectionFailure], or any other I/O failure,
- * [PlatformIOException]) is the network's; anything else thrown is a bug here: `End.Threw` holding it.
- */
-internal fun dialEnd(e: Throwable): Failure =
-    when {
-        // A certificate that is not trusted is its own leaf: the one dial failure that is never worth another try.
-        e is ServerCertificateRejectedException -> Untrusted(TrustFailure.Chain(e.rejection))
-        e is CertificateHashPinningException -> Untrusted(TrustFailure.Pin(e.failure))
-        e is SSLSocketException && e.reason == ConnectionFailureReason.TlsBadCertificate ->
-            Untrusted(TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
-        e is ConnectionFailure -> Unreachable(e.reason)
-        e is PlatformIOException -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
-        else -> End.Threw(e)
-    }
-
-/**
- * How a link that threw [e] while open ended. Only an I/O failure ([PlatformIOException]) is the link's; anything else
- * thrown is a bug here: `End.Threw` holding it.
- */
-internal fun linkEnd(e: Throwable): End =
-    when (e) {
-        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> End.PeerReset(EndCode.None)
-        is SocketClosedException.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
-        is PlatformIOException -> End.Lost(LossKind.Other)
-        else -> End.Threw(e)
-    }

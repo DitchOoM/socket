@@ -109,7 +109,7 @@ kotlin {
         // The generated client end to end: KSP runs :http-ksp over the test APIs; a real TCP socket reaches a JDK
         // HTTP/1.1 server. JVM only: the generator's output is plain common Kotlin, compiled here for one target.
         jvmTest.dependencies {
-            implementation(project(":"))
+            implementation(project(":socket-tcp"))
         }
     }
 }

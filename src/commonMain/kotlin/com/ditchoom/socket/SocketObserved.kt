@@ -96,7 +96,7 @@ data class ConnectFailed internal constructor(
 
 /** A server accepted the connection [at], from the peer's [remotePort]. */
 @ConsistentCopyVisibility
-data class Accepted internal constructor(
+data class Accepted @InternalSocketApi constructor(
     val remotePort: Int,
     override val at: Where,
 ) : SocketObserved {
@@ -185,7 +185,7 @@ sealed interface ConnectPhase {
 
     /** The name resolved to [addresses]. */
     @ConsistentCopyVisibility
-    data class Resolve internal constructor(
+    data class Resolve @InternalSocketApi constructor(
         val host: String,
         val addresses: List<ResolvedAddress>,
         override val startedAt: Instant,
@@ -196,7 +196,7 @@ sealed interface ConnectPhase {
 
     /** One attempt at [address]:[port], which came to [result]. A QUIC attempt is its handshake. */
     @ConsistentCopyVisibility
-    data class Attempt internal constructor(
+    data class Attempt @InternalSocketApi constructor(
         val address: ResolvedAddress,
         val port: Int,
         val result: AttemptResult,
@@ -231,13 +231,13 @@ sealed interface ConnectPhase {
 sealed interface PhaseKind {
     /** Resolving [host]. */
     @ConsistentCopyVisibility
-    data class Resolve internal constructor(
+    data class Resolve @InternalSocketApi constructor(
         val host: String,
     ) : PhaseKind
 
     /** An attempt at [address]:[port]. */
     @ConsistentCopyVisibility
-    data class Attempt internal constructor(
+    data class Attempt @InternalSocketApi constructor(
         val address: ResolvedAddress,
         val port: Int,
     ) : PhaseKind
@@ -262,7 +262,7 @@ sealed interface AttemptResult {
 }
 
 /** The bytes a connection carried over its life: [bytesIn] read from the peer, [bytesOut] handed to it. */
-class LinkTotals internal constructor(
+class LinkTotals @InternalSocketApi constructor(
     val bytesIn: Long,
     val bytesOut: Long,
 ) {

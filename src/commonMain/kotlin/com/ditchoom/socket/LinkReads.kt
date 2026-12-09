@@ -32,7 +32,8 @@ import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 /** The [ScopedReads] of a link that answers one buffer after another: what a read left is kept here, and joined by copy. */
-internal class LinkReads(
+@InternalSocketApi
+class LinkReads(
     private val source: ChunkReads,
     private val leases: LeaseTable = Leases,
     /** The most bytes held for a block that uses none of them. */
@@ -54,7 +55,8 @@ internal class LinkReads(
         private set
 
     /** Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. */
-    internal fun observe(
+    @InternalSocketApi
+    fun observe(
         watch: Watch,
         at: Where.Link,
     ) {
@@ -63,7 +65,8 @@ internal class LinkReads(
     }
 
     /** The link's handler threw [cause]: its end is [End.Threw], told now, before the close that follows. */
-    internal fun threw(cause: Throwable) {
+    @InternalSocketApi
+    fun threw(cause: Throwable) {
         val counted = tally
         if (counted is LinkTally.On) counted.told(End.Threw(cause))
     }
@@ -169,7 +172,8 @@ internal class LinkReads(
      *
      * @throws ReadInProgress while a scoped read, its block included, has the turn.
      */
-    internal suspend inline fun owned(read: () -> ReadResult): ReadResult =
+    @InternalSocketApi
+    suspend inline fun owned(read: () -> ReadResult): ReadResult =
         when (val kept = kept()) {
             is Kept.Answer -> kept.read
             Kept.None -> read()
@@ -185,7 +189,8 @@ internal class LinkReads(
         return bytes
     }
 
-    internal sealed interface Kept {
+    @InternalSocketApi
+    sealed interface Kept {
         data object None : Kept
 
         class Answer(
@@ -193,6 +198,7 @@ internal class LinkReads(
         ) : Kept
     }
 
+    @PublishedApi
     internal fun kept(): Kept =
         when (turn.now) {
             ReadTurn.State.Reading -> throw ReadInProgress()
@@ -401,7 +407,8 @@ internal sealed class LinkTally {
 
 /** The scoped reads of a link that answers [source]'s buffers. */
 @Suppress("ktlint:standard:function-naming")
-internal fun ScopedReads(
+@InternalSocketApi
+fun ScopedReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
     unreadBound: Int = DEFAULT_MAX_FRAME_BYTES,

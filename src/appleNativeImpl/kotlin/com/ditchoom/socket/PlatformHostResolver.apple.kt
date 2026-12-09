@@ -2,8 +2,8 @@
 
 package com.ditchoom.socket
 
-import com.ditchoom.socket.nwhelpers.nw_helper_resolve_cancel
-import com.ditchoom.socket.nwhelpers.nw_helper_resolve_start
+import com.ditchoom.socket.nwresolve.nw_helper_resolve_cancel
+import com.ditchoom.socket.nwresolve.nw_helper_resolve_start
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume

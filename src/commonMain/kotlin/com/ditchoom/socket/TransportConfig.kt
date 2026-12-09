@@ -71,10 +71,13 @@ class TransportConfig private constructor(
     val watch: Watch,
     /** When a dispatcher step counts as held and is reported as [StepHeld]; [SlowStep.Over] 100 ms by default. */
     val slowStep: SlowStep,
-    private val reach: Reach,
+    /** Where this configuration's connects and binds get their sockets ([withNetwork]); the transport module reads it. */
+    @property:InternalSocketApi
+    val reach: Reach,
 ) {
     /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
-    private sealed interface Reach {
+    @InternalSocketApi
+    sealed interface Reach {
         object Os : Reach
 
         class Through(
@@ -196,18 +199,6 @@ class TransportConfig private constructor(
      * `FakeNetwork`, in place of the operating system's.
      */
     fun withNetwork(network: SocketNetwork): TransportConfig = with(reach = Reach.Through(network))
-
-    internal fun allocateClient(): ClientToServerSocket =
-        when (val r = reach) {
-            Reach.Os -> ClientSocket.allocate(this)
-            is Reach.Through -> r.network.allocateClient(this)
-        }
-
-    internal fun allocateServer(): ServerSocket =
-        when (val r = reach) {
-            Reach.Os -> ServerSocket.allocate(this)
-            is Reach.Through -> r.network.allocateServer(this)
-        }
 
     /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is

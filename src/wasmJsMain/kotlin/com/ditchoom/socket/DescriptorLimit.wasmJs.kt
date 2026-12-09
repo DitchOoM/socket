@@ -1,7 +1,8 @@
 package com.ditchoom.socket
 
 /** A browser has no descriptor limit to read. */
-internal actual fun readDescriptorLimit(): DescriptorLimit = DescriptorLimit.Unreadable
+@InternalSocketApi
+actual fun readDescriptorLimit(): DescriptorLimit = DescriptorLimit.Unreadable
 
 // A browser reports no errno.
 internal actual fun platformEmfile(): Int = NO_ERRNO

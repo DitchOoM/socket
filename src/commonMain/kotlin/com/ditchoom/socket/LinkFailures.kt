@@ -7,7 +7,8 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 
 /** The failures every link shares, made once: answering one allocates nothing. */
-internal object LinkFailures {
+@InternalSocketApi
+object LinkFailures {
     /** A deadline passed; the bytes that arrived meanwhile, if any, wait for the next read. */
     val deadline = DeadlinePassed(0)
     val peerReset = End.PeerReset(EndCode.None)

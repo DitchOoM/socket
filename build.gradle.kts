@@ -11,9 +11,6 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     alias(libs.plugins.dokka)
-    // Version pinned in settings.gradle.kts (pluginManagement resolutionStrategy → boringsslPluginVersion,
-    // default 0.0.6). The plugin resolves from the Gradle Plugin Portal.
-    id("com.ditchoom.boringssl.provision")
     signing
 }
 
@@ -21,27 +18,11 @@ apply(from = "gradle/setup.gradle.kts")
 
 group = "com.ditchoom"
 
-// Canonical BoringSSL owner bundle (commit 44b3df6f, quiche 0.29.2 / boring-sys 4.22.0 ABI), consumed
-// via the boringssl-kmp provision plugin. Defaults resolve the published stable: the checksum-pinned
-// linux bundle from the v0.0.6 GitHub Release (baked-in SHA-256, no TOFU) and the :boringssl-canonical
-// OWNER klib from Maven Central. Every value is overridable via -P for local dev against an unreleased
-// candidate (-PboringsslLocalBundle at :boringssl-build/build/dist, -PboringsslBundleVersion, etc.).
-val boringsslBundleVersion = providers.gradleProperty("boringsslBundleVersion").getOrElse("0.0.6")
-val boringsslLocalBundle = providers.gradleProperty("boringsslLocalBundle").orNull
-// Version of the canonical :boringssl-canonical OWNER klib whose single libcrypto.a/libssl.a every
-// EXTERNAL-mode socket linux cinterop links against (api dep on linuxMain). Overridable via -P.
+// Version of the canonical :boringssl-canonical OWNER klib: the single libcrypto.a/libssl.a every linux K/N final link
+// embeds (api dep on linuxMain, so :socket-tcp and :socket-quic get it through this module). Overridable via -P. The
+// BoringSSL headers :socket-tcp's TLS cinterop compiles against are provisioned there (boringssl-kmp provision plugin).
 val boringsslOwnerVersion = providers.gradleProperty("boringsslOwnerVersion").getOrElse("0.0.6")
 
-boringssl {
-    version = boringsslBundleVersion
-    // -PboringsslLocalBundle=<dir> points at a :boringssl-build build/dist holding
-    // boringssl-<version>-<triple>.tar.gz(+.sha256). Relative paths resolve against rootDir; absolute
-    // paths are used as-is. Left unset → the plugin falls back to its baked checksums + release fetch.
-    boringsslLocalBundle?.let { p ->
-        val f = file(p)
-        localDist = if (f.isAbsolute) f else rootDir.resolve(p)
-    }
-}
 val isRunningOnGithub = System.getenv("GITHUB_REPOSITORY")?.isNotBlank() == true
 val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"
 // Kotlin/Native targets: Apple targets are declared on a macOS host, Linux targets on a Linux host.
@@ -144,16 +125,6 @@ repositories {
         }
     }
     mavenCentral()
-}
-
-// Configure cinterop for NW helpers (C bridge for dispatch_data_t → NSData, connection creation, WS support)
-fun KotlinNativeTarget.configureNWHelpersCinterop() {
-    compilations["main"].cinterops {
-        create("NWHelpers") {
-            defFile("src/nativeInterop/cinterop/NWHelpers.def")
-            includeDirs("src/nativeInterop/cinterop")
-        }
-    }
 }
 
 // BoringSSL now comes from the canonical boringssl-kmp bundle via the provision plugin
@@ -333,119 +304,25 @@ fun createBuildLiburingTask(arch: String): TaskProvider<Task> {
 val buildLiburingX64 = createBuildLiburingTask("x64")
 val buildLiburingArm64 = createBuildLiburingTask("arm64")
 
-// Configure cinterop for Linux targets with BoringSSL (or OpenSSL fallback) and liburing
-// Requires: sudo apt install build-essential cmake
-// For ARM64 cross-compilation: sudo apt install gcc-aarch64-linux-gnu
-fun KotlinNativeTarget.configureLinuxCinterop(arch: String) {
-    // BoringSSL headers come from the canonical bundle via the provision plugin. No archive is
-    // embedded here (EXTERNAL mode): the :boringssl-canonical owner klib is the single archive owner.
-    // boringsslDir(triple) returns <cache>/<version>/<triple>/{include,lib}.
-    val boringsslDir = boringssl.boringsslDir(if (arch == "x64") "linuxX64" else "linuxArm64")
-    val boringsslIncDir = boringsslDir.resolve("include")
-    val liburingDir = projectDir.resolve("libs/liburing/linux-$arch")
-    val liburingLibDir = liburingDir.resolve("lib")
-    val liburingIncludeDir = liburingDir.resolve("include")
-    val buildLiburingTask = if (arch == "x64") buildLiburingX64 else buildLiburingArm64
-
-    // System include paths for standard headers (not liburing - we build that ourselves)
-    val systemIncludeDirs =
-        if (arch == "x64") {
-            listOf("/usr/include", "/usr/include/x86_64-linux-gnu")
-        } else {
-            // ARM64 cross-compilation from x64
-            val crossRoot = "/usr/aarch64-linux-gnu"
-            val crossInclude = "/usr/include/aarch64-linux-gnu"
-            when {
-                File(crossRoot).exists() -> listOf("$crossRoot/include")
-                File(crossInclude).exists() -> listOf(crossInclude)
-                else -> listOf("/usr/include/aarch64-linux-gnu")
-            }
-        }
-
-    // Generate .def file with library paths for static libraries
-    val generatedDefFile = projectDir.resolve("build/generated/cinterop/LinuxSockets-$arch.def")
-
-    val generateDefTask =
-        tasks.register("generateLinuxSocketsDef${arch.replaceFirstChar { it.uppercase() }}") {
-            inputs.file("src/nativeInterop/cinterop/LinuxSockets.def")
-            outputs.file(generatedDefFile)
-            doLast {
-                val baseDefContent = file("src/nativeInterop/cinterop/LinuxSockets.def").readText()
-                // Add libraryPaths and staticLibraries directives
-                // getentropy is referenced by OpenSSL but requires glibc 2.25+. Since io_uring
-                // requires Linux 5.1+ (which ships glibc 2.29+), getentropy is available at runtime.
-                // Use --unresolved-symbols=ignore-in-object-files to allow linking.
-                val modifiedContent =
-                    baseDefContent.replace(
-                        "linkerOpts.linux = -lssl -lcrypto -luring -lpthread -ldl",
-                        """libraryPaths.linux = ${liburingLibDir.absolutePath}
-staticLibraries.linux = liburing.a
-linkerOpts.linux = -lpthread -ldl --unresolved-symbols=ignore-in-object-files""",
-                    )
-                generatedDefFile.parentFile.mkdirs()
-                generatedDefFile.writeText(modifiedContent)
-            }
-        }
-
+// The Apple name resolution (DNS-SD, no thread waits for an answer), the one Network.framework piece QUIC and TCP share.
+fun KotlinNativeTarget.configureNWResolveCinterop() {
     compilations["main"].cinterops {
-        create("LinuxSockets") {
-            defFile(generatedDefFile)
-            // Include: system headers, our built liburing headers, and BoringSSL/OpenSSL headers
-            // BoringSSL headers FIRST — must shadow system OpenSSL headers
-            // to avoid cinterop picking up system's SSL_ctrl macro
-            val allIncludes =
-                listOf(boringsslIncDir.absolutePath) +
-                    liburingIncludeDir.absolutePath +
-                    systemIncludeDirs
-            includeDirs(*allIncludes.toTypedArray())
-
-            tasks.named(interopProcessingTaskName) {
-                dependsOn(generateDefTask)
-                dependsOn(buildLiburingTask)
-            }
+        create("NWResolve") {
+            defFile("src/nativeInterop/cinterop/NWResolve.def")
+            includeDirs("src/nativeInterop/cinterop")
         }
     }
-    // No binaries.all linkerOpts block here: the old -L...boringssl -lssl -lcrypto was a SECOND
-    // BoringSSL owner (duplicate-symbol hazard). BoringSSL symbols now resolve from the single
-    // :boringssl-canonical owner klib (added as `api` to linuxMain). liburing.a stays embedded via the
-    // cinterop def (staticLibraries.linux = liburing.a) and the pthread/dl floor rides the def's
-    // linkerOpts.linux, so both still propagate to the final link.
-}
-
-// The io_uring engine: one source, src/linuxIoUringShared (tests: src/linuxIoUringSharedTest), also
-// compiled by :socket-udp. Each module takes its own copy in its own package, because two klibs
-// declaring the same internal name cannot link into one binary. The package rewrite also selects the
-// module's own cinterop. This module's IoUringManager is public: :socket-quic submits through it.
-fun Sync.ioUringCopy(
-    source: String,
-    target: String,
-) {
-    from(file(source))
-    into(layout.buildDirectory.dir(target))
-    filter { line ->
-        line
-            .replace("com.ditchoom.socket.iouring", "com.ditchoom.socket")
-            .replace("internal object IoUringManager", "object IoUringManager")
-    }
-}
-val generateIoUring by tasks.registering(Sync::class) {
-    ioUringCopy("src/linuxIoUringShared", "generated/ioUring/kotlin")
-    val manager = destinationDir.resolve("IoUringManager.kt")
-    doLast {
-        check("\nobject IoUringManager {" in manager.readText()) { "IoUringManager was not made public for :socket-quic" }
-    }
-}
-val generateIoUringTest by tasks.registering(Sync::class) {
-    ioUringCopy("src/linuxIoUringSharedTest", "generated/ioUringTest/kotlin")
 }
 
 kotlin {
     // Ensure consistent JDK version across all developer machines and CI
     jvmToolchain(25)
 
-    // connect and bind answer an Outcome a caller must read (Connect.kt, Bind.kt are @MustUseReturnValues).
+    // Every Outcome a transport answers is one a caller must read (TransportConfig's verbs, ConnectRace).
     compilerOptions {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
+        // The seams this module exposes to its own transport modules are used by its own byte-verb engine.
+        optIn.add("com.ditchoom.socket.InternalSocketApi")
     }
 
     androidTarget {
@@ -458,65 +335,7 @@ kotlin {
         // :socket keeps none and does not depend on it; socket-network's `TransportConfig.withNetworkMonitor()` is how a session hears it.
     }
     js {
-        browser {
-            testTask {
-                // The base TCP socket has no raw-socket surface in a browser:
-                // Socket.kt's browser actuals throw UnsupportedOperationException
-                // ("Sockets are not supported in the browser"). These suites spin up
-                // real TCP echo servers and/or connect over TCP (and the Node-specific
-                // error-mapping suites exercise Node internals), so they can only run
-                // under Node. They stay green in jsNodeTest; the WebSocket/WebTransport
-                // surface is what the browser actually provides (networkCapabilities()).
-                listOf(
-                    "ClientCancellationTests",
-                    "DataIntegrityTests",
-                    "ErrorHandlingTests",
-                    "ExceptionIntegrationTests",
-                    "NodeBufferPoolTests",
-                    "PartialBufferWriteTests",
-                    "ResourceCleanupTests",
-                    "ServerCancellationTests",
-                    "SimpleSocketTests",
-                    "WrapNodeErrorTests",
-                    // Spins up a TCP echo server and connects through the resolver seam.
-                    "HostResolverTests",
-                    // Spins up a TCP echo server to prove a cancelled handler still closes its socket.
-                    "AcceptedSocketScopeTests",
-                    // The read-timeout contract suite spins up an in-process TCP SilentPeer, so it too
-                    // can only run under Node (note the `.harness.` subpackage — the prefix below still
-                    // resolves to its fully-qualified name).
-                    "harness.ReadTimeoutContractTests",
-                    // The write-timeout contract suite spins up an in-process TCP NonDrainingPeer, and the
-                    // Node backpressure suite drives a raw `net.createServer` — both are Node-only
-                    // (`net` has no browser surface; the contract suite early-returns via
-                    // nonDrainingPeerIsReliable()=false, but exclude it for parity with the read suite).
-                    "harness.WriteTimeoutContractTests",
-                    "NodeWriteBackpressureTests",
-                    // Spins up a TCP server and a raw Node `net` peer.
-                    "ReadEndsTruthfullyTests",
-                    // Spins up a TCP server and dials it from a stranger and a client.
-                    "AcceptLogTests",
-                    // Spins up a TCP server and writes a foreign ReadBuffer to it.
-                    "ForeignReadBufferWriteTests",
-                    // These two bind TCP listeners / dial TCP; the range check beside them runs everywhere.
-                    "RefusedPortTests.noEphemeralListenerIsHandedTheRefusedPort",
-                    "RefusedPortTests.aConnectToTheRefusedPortFailsFast",
-                    // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
-                    "SocketTransportTests",
-                    // Serves HTTP/1.1 over accepted TCP connections and dials them.
-                    "internal.sansio.H1ServerOverTcpTests",
-                    "NodeServerCloseEndsReadsTests",
-                    // Serves TLS over a Node `tls` server and connects to it.
-                    "TlsAlpnTests",
-                    "TlsReconnectTests",
-                    "NodeTlsReconnectTests",
-                    // Ends one direction of loopback TCP and TLS connections and reads on.
-                    "HalfCloseTests",
-                    // Pumps a session over loopback TCP.
-                    "internal.sansio.ReofferPumpTests",
-                ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
-            }
-        }
+        browser()
         nodejs {
             testTask {
                 useMocha {
@@ -530,45 +349,31 @@ kotlin {
         nodejs()
     }
 
-    // Apple targets with Network.framework zero-copy socket implementation
+    // Apple targets: no network code here, only the pieces every Apple target shares (name resolution, errors).
     if (appleTargets) {
-        // macOS
-        macosArm64 { configureNWHelpersCinterop() }
-
-        // iOS
-        iosArm64 { configureNWHelpersCinterop() }
-        iosSimulatorArm64 { configureNWHelpersCinterop() }
-
-        // tvOS
-        tvosArm64 { configureNWHelpersCinterop() }
-        tvosSimulatorArm64 { configureNWHelpersCinterop() }
-
+        macosArm64 { configureNWResolveCinterop() }
+        iosArm64 { configureNWResolveCinterop() }
+        iosSimulatorArm64 { configureNWResolveCinterop() }
+        tvosArm64 { configureNWResolveCinterop() }
+        tvosSimulatorArm64 { configureNWResolveCinterop() }
         // watchOS (watchosArm32 not supported by buffer library)
-        watchosDeviceArm64 { configureNWHelpersCinterop() }
-        watchosSimulatorArm64 { configureNWHelpersCinterop() }
+        watchosDeviceArm64 { configureNWResolveCinterop() }
+        watchosSimulatorArm64 { configureNWResolveCinterop() }
     }
 
-    // Linux targets with io_uring async I/O and statically-linked OpenSSL
     // NOTE: Kotlin/Native doesn't have a prebuilt compiler for linux-aarch64,
     // so ARM64 must be cross-compiled from x64. Both targets are always registered
     // on Linux x64 for proper source set resolution.
     if (linuxTargets) {
-        // x64 target - always available on Linux x64
-        linuxX64 {
-            configureLinuxCinterop("x64")
-        }
-
-        linuxArm64 {
-            configureLinuxCinterop("arm64")
-        }
+        linuxX64()
+        linuxArm64()
     }
 
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
             implementation(libs.buffer)
-            // The sans-io contract the transports implement: `ClientSocket.transport(…)` is a sans-io `Transport`, and
-            // the receive-chunk pool lends its chunks as `Kept`.
+            // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
             // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
             api(project(":outcome"))
@@ -579,83 +384,42 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.coroutines.test)
-            // Tier-A fault-injection vocabulary (FaultSchedule/ImpairmentEngine). testkit does
-            // api(project(":")), so this is a test→testkit→main chain, not a cycle (main has no
-            // back-edge to test). RFC_UNIFIED_NETWORK_TEST_HARNESS.md §3: TCP Tier-A builds on testkit.
+            // Test -> testkit -> main chain, not a cycle (main has no back-edge to test).
             implementation(project(":socket-testkit"))
-            // The sans-io test kit: the pump is driven by sessions over real loopback sockets.
+            // The sans-io test kit: the pump is driven by sessions over a link.
             implementation(project(":sans-io-testkit"))
-            // The HTTP/1.1 server machine runs on accepted connections through the pump (H1ServerOverTcpTests).
-            implementation(project(":http1"))
         }
         jsMain.dependencies {
             implementation(libs.kotlin.js)
-        }
-        jsTest.dependencies {
-            implementation(kotlin("test-js"))
-            implementation(npm("tcp-port-used", "1.0.2"))
-        }
-        val androidInstrumentedTest by getting {
-            dependencies {
-                implementation(kotlin("test"))
-                implementation(libs.kotlinx.coroutines.test)
-                implementation("androidx.test:runner:1.7.0")
-                implementation("androidx.test.ext:junit:1.3.0")
-                // NetworkMonitorRecorder + TraceSink: the device capture lane records a real
-                // AndroidNetworkMonitor's emissions as v1 trace lines, which get committed as a fixture
-                // and replayed hermetically on every platform (see AndroidNetworkMonitorTraceCapture).
-                // Same test→testkit→main chain commonTest already uses, not a cycle.
-                implementation(project(":socket-testkit"))
-            }
         }
         val androidUnitTest by getting {
             dependencies {
                 implementation(kotlin("test"))
             }
         }
-        // The TCP seat's loop-side logic (read state, gathers, deadlines, send cost), written once for the targets that run an
-        // owned loop: JVM, Android and Linux. Not commonMain: Apple and the JS targets have no such loop. Its OS seam
-        // (ChannelRead, Writev, ThreadMark) has one actual per target: NIO in commonJvmMain, none yet on Linux.
-        val seatShared by creating {
-            dependsOn(commonMain.get())
-            // The owned loop the seat runs on (JVM and Android: NIO's selector; Linux: epoll).
-            dependencies { implementation(project(":socket-loop")) }
-        }
+        // JVM and Android share one source set; the default hierarchy template has no such intermediate.
         val commonJvmMain by creating {
-            dependsOn(seatShared)
+            dependsOn(commonMain.get())
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
         // Tests for the resolvers that block a thread (JVM, Linux, Apple), shared by those test source sets.
         val blockingResolverTestDir = file("src/blockingResolverTest/kotlin")
-        // The seat logic's tests that need no thread, socket or JVM: they run wherever the seat does (JVM, Android, Linux).
-        val seatSharedTest by creating {
-            dependsOn(commonTest.get())
-        }
         val commonJvmTest by creating {
-            dependsOn(seatSharedTest)
+            dependsOn(commonTest.get())
             kotlin.srcDir(blockingResolverTestDir)
         }
         jvmTest.get().dependsOn(commonJvmTest)
         jvmTest.dependencies {
-            implementation(libs.kotlinx.coroutines.debug)
             implementation(libs.lincheck)
-            // Android's SSLEngine (Conscrypt, BoringSSL) on the JVM: the TLS read path is checked against both engines.
-            implementation(libs.conscrypt.openjdk.uber)
         }
         androidUnitTest.dependsOn(commonJvmTest)
-        androidUnitTest.dependencies {
-            implementation(libs.kotlinx.coroutines.debug)
-        }
 
         // Add shared Apple implementation to all Apple target source sets.
         // Cannot use appleMain directly because compileAppleMainKotlinMetadata
-        // can't resolve Apple-specific types (NSDataBuffer, NSData, etc.) from dependencies.
-        // POSIX code every native target shares (getaddrinfo), added per leaf for the same reason
-        // appleNativeImpl is.
+        // can't resolve Apple-specific types from dependencies.
+        // POSIX code every native target shares (getaddrinfo), added per leaf for the same reason.
         val posixNativeImplDir = file("src/posixNativeImpl/kotlin")
-        // POSIX tests every native target shares (setrlimit), added to appleTest and linuxTest.
-        val posixNativeTestDir = file("src/posixNativeTest/kotlin")
         if (appleTargets) {
             val appleNativeImplDir = file("src/appleNativeImpl/kotlin")
             listOf(
@@ -671,28 +435,21 @@ kotlin {
                 findByName(sourceSetName)?.kotlin?.srcDir(posixNativeImplDir)
             }
             findByName("appleTest")?.kotlin?.srcDir(blockingResolverTestDir)
-            findByName("appleTest")?.kotlin?.srcDir(posixNativeTestDir)
         }
 
-        // Linux implementation uses standard KMP hierarchy:
-        // src/linuxMain is automatically shared by linuxX64 and linuxArm64.
+        // Linux standard KMP hierarchy: src/linuxMain is shared by linuxX64 and linuxArm64.
         // The canonical BoringSSL owner klib is added as `api` here so it (a) contributes the SINGLE
         // embedded libcrypto.a/libssl.a to every linux K/N final link, and (b) propagates transitively
-        // to downstream modules that depend on project(":") (e.g. :socket-quic).
+        // to downstream modules that depend on project(":") (:socket-tcp, :socket-quic).
         if (linuxTargets) {
             val linuxMain by getting {
-                dependsOn(seatShared)
                 kotlin.srcDir(posixNativeImplDir)
-                kotlin.srcDir(generateIoUring)
                 dependencies {
                     api("com.ditchoom.boringssl:boringssl-canonical:$boringsslOwnerVersion")
                 }
             }
             named("linuxTest") {
-                dependsOn(seatSharedTest)
-                kotlin.srcDir(generateIoUringTest)
                 kotlin.srcDir(blockingResolverTestDir)
-                kotlin.srcDir(posixNativeTestDir)
             }
         }
     }
@@ -1439,22 +1196,15 @@ val generateHarnessConfig by tasks.registering {
     }
 }
 
-kotlin.sourceSets.named("commonTest") {
-    kotlin.srcDir(generateHarnessConfig.map { harnessGeneratedDir })
-}
-
-// Test helpers that commonTest AND androidInstrumentedTest both need. The Android plugin builds the
-// instrumented test outside the commonTest tree, so it cannot see commonTest's sources; a shared srcDir
-// keeps one internal copy, unpublished (socket-testkit is a published artifact, and these are not API).
-val acceptedSocketScopeDir = layout.projectDirectory.dir("src/acceptedSocketScope/kotlin")
-kotlin.sourceSets.named("commonTest") { kotlin.srcDir(acceptedSocketScopeDir) }
-kotlin.sourceSets.named("androidInstrumentedTest") { kotlin.srcDir(acceptedSocketScopeDir) }
+// :socket-tcp's commonTest compiles the generated object (its build script adds this task's output directory).
 
 // The random model of the byte verbs, which QUIC streams' tests (:socket-quic) run too.
 kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/scopedIoModel/kotlin")) }
 
-tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
-    dependsOn(generateHarnessConfig)
+// Test helpers the byte-verb tests of this module and of :socket-tcp both use (read-helpers, scripted links, a frame machine).
+kotlin.sourceSets.named("commonTest") { kotlin.srcDir(layout.projectDirectory.dir("src/commonTestSupport/kotlin")) }
+
+listOf(project(":"), project(":socket-tcp")).forEach { module -> module.tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
     // Gradle's console formatter walks an exception's cause chain but never its suppressed exceptions;
     // printStackTrace prints both. kotlinx-coroutines-test's UncaughtExceptionsBeforeTest carries the
     // leaker's stack only as a suppressed exception.
@@ -1488,6 +1238,7 @@ tasks.withType<org.gradle.api.tasks.testing.AbstractTestTask>().configureEach {
             }
         },
     )
+}
 }
 
 // Every module's test failures print their assertion message and trace. Gradle's default SHORT format logs
@@ -1996,7 +1747,7 @@ val harnessDown by tasks.registering {
 // special-case needed; on Windows CI the harnessUp task is a documented no-op
 // and the tests skip cleanly through isHarnessAvailable().
 listOf("jvmTest", "linuxX64Test", "jsNodeTest").forEach { name ->
-    tasks.matching { it.name == name }.configureEach {
+    project(":socket-tcp").tasks.matching { it.name == name }.configureEach {
         dependsOn(harnessUp)
         finalizedBy(harnessDown)
     }

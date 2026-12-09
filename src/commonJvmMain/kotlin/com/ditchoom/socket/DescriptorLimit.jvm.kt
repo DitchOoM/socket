@@ -7,7 +7,8 @@ import java.io.File
  * `/proc/self/limits` (Android, which has no `java.lang.management`; reading it needs a descriptor, so a process at
  * its limit reads [DescriptorLimit.Unreadable]).
  */
-internal actual fun readDescriptorLimit(): DescriptorLimit =
+@InternalSocketApi
+actual fun readDescriptorLimit(): DescriptorLimit =
     try {
         managementLimit() ?: procLimit() ?: DescriptorLimit.Unreadable
     } catch (_: Exception) {

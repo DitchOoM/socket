@@ -22,6 +22,7 @@ socket-quic-natives-macos-arm64
 socket-quic-natives-macos-x64
 socket-quic-natives-windows-x64
 socket-quic-trace-tools
+socket-tcp
 socket-testkit
 socket-testsuite
 socket-trace

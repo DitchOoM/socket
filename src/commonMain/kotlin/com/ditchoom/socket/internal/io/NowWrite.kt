@@ -1,5 +1,6 @@
 package com.ditchoom.socket.internal.io
 
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -20,7 +21,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * caller's write before then, and must not find this one in use twice.
  */
 @OptIn(ExperimentalAtomicApi::class)
-internal class NowWrite(
+@InternalSocketApi
+class NowWrite(
     private val writer: PackingWriter,
     private val resume: WriterResume,
 ) : PendingWrite() {

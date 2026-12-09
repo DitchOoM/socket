@@ -75,7 +75,8 @@ fun descriptorErrnoOf(errno: Int): DescriptorErrno =
 fun descriptorExhaustion(table: DescriptorTable): DescriptorExhaustion = DescriptorExhaustion(table, readDescriptorLimit())
 
 /** `RLIMIT_NOFILE`'s soft limit, read without opening a descriptor where the platform allows. */
-internal expect fun readDescriptorLimit(): DescriptorLimit
+@InternalSocketApi
+expect fun readDescriptorLimit(): DescriptorLimit
 
 /** This platform's `EMFILE`; a number no errno takes where the platform has none. */
 internal expect fun platformEmfile(): Int

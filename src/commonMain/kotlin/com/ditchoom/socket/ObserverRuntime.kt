@@ -33,7 +33,8 @@ import kotlin.time.TimeSource
  * throws is not caught: it fails that one job and goes, with its own stack, to the uncaught route of the thread it was
  * delivered on ([uncaughtOnThisThread]), never to a coroutine handler that might keep it.
  */
-internal object ObserverDrains : DrainStart {
+@InternalSocketApi
+object ObserverDrains : DrainStart {
     private val scope =
         CoroutineScope(
             SupervisorJob() + Dispatchers.Default + CoroutineName("observer") +

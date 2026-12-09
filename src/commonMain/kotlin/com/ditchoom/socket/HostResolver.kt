@@ -100,7 +100,8 @@ fun happyEyeballsOrder(candidates: List<ResolvedAddress>): List<ResolvedAddress>
 }
 
 /** A platform resolver's raw records as an answer: interleaved, or [Resolution.NoAddress] when there are none. */
-internal fun resolvedInOrder(
+@InternalSocketApi
+fun resolvedInOrder(
     records: List<ResolvedAddress>,
     host: String,
 ): Resolution = if (records.isEmpty()) Resolution.NoAddress(host) else Resolution.Resolved(happyEyeballsOrder(records))

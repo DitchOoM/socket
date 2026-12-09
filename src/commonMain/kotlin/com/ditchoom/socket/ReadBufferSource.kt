@@ -50,14 +50,17 @@ class ReadBufferSource(
      * never with `freeNativeMemory()`, which would free its storage instead.
      */
     @OptIn(RawPoolApi::class)
-    internal fun takeRaw(minSize: Int): PlatformBuffer = pool.acquireRaw(poolFriendlySize(minSize))
+    @InternalSocketApi
+    fun takeRaw(minSize: Int): PlatformBuffer = pool.acquireRaw(poolFriendlySize(minSize))
 
     /** Returns a buffer from [takeRaw], once; the caller must not touch it after. */
     @OptIn(RawPoolApi::class)
-    internal fun giveBackRaw(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
+    @InternalSocketApi
+    fun giveBackRaw(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
 
     /** Buffers this source has had to allocate: what reusing them saved shows as a count that stops growing. */
-    internal val allocated: Long get() = pool.stats().poolMisses
+    @InternalSocketApi
+    val allocated: Long get() = pool.stats().poolMisses
 
     internal companion object {
         private const val MAX_POWER_OF_TWO = 1 shl 30

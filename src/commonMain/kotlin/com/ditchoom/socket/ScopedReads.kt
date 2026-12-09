@@ -53,7 +53,8 @@ abstract class ScopedReads internal constructor() {
     abstract fun frameDone()
 
     /** This side closed the link: reads from now answer it, and what is held goes back once no block uses it. */
-    internal open fun close() = Unit
+    @InternalSocketApi
+    open fun close() = Unit
 
     fun isNotNow(taken: Any): Boolean = taken === NotNow
 }

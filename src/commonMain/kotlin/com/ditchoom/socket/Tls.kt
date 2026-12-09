@@ -17,7 +17,7 @@ sealed interface Tls {
      * it resumed an earlier session, and from what, as far as the platform tells.
      */
     @ConsistentCopyVisibility
-    data class Negotiated internal constructor(
+    data class Negotiated @InternalSocketApi constructor(
         val alpn: ProtocolNegotiation,
         val version: TlsVersion,
         val resumption: TlsResumption,
@@ -81,8 +81,9 @@ enum class TlsVersion(
     Tls13(0x0304),
     ;
 
-    internal companion object {
+    companion object {
         /** The version whose wire code is [wire]; a code no TLS version has fails the handshake. */
+        @InternalSocketApi
         fun ofWire(wire: Int): TlsVersion =
             entries.firstOrNull { it.wire == wire }
                 ?: throw SSLProtocolException("The handshake settled on wire version 0x${wire.toString(16)}, which is not TLS")
@@ -90,14 +91,16 @@ enum class TlsVersion(
 }
 
 /** The answer to this config's offer when the server picked none. */
-internal fun TlsConfig.noneAgreed(): ProtocolNegotiation =
+@InternalSocketApi
+fun TlsConfig.noneAgreed(): ProtocolNegotiation =
     if (applicationProtocols.isEmpty()) ProtocolNegotiation.NotOffered else ProtocolNegotiation.NotNegotiated
 
 /**
  * The answer to this config's offer when the server picked [picked], a name in the form [naming] gives an offered
  * protocol; a name that was not offered fails the handshake.
  */
-internal fun TlsConfig.agreedOn(
+@InternalSocketApi
+fun TlsConfig.agreedOn(
     picked: String,
     naming: (ApplicationProtocol) -> String = ApplicationProtocol::name,
 ): ProtocolNegotiation.Agreed =

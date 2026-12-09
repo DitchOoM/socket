@@ -101,6 +101,8 @@ kotlin {
             // sidecar below. This widens nothing in practice — every platform that runs these suites
             // already resolves :socket-udp transitively through the quiche backend.
             api(project(":socket-udp"))
+            // The harness suites dial and serve TCP (the toxiproxy client, the controller), and run TCP conformance scenarios.
+            api(project(":socket-tcp"))
             api(libs.buffer)
             api(libs.buffer.flow)
             api(libs.kotlinx.coroutines.core)
