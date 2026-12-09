@@ -1,7 +1,7 @@
 package com.ditchoom.socket.internal.io
 
-import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.InternalSocketApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

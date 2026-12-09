@@ -74,7 +74,6 @@ class MemoryLink(
     private val reads = Reads()
 
     @InternalSocketApi
-
     val linkReads = ScopedReads(reads, unreadBound = maxFrameBytes)
 
     val scopedReads: ScopedReads get() = linkReads

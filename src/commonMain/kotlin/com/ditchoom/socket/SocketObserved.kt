@@ -96,14 +96,16 @@ data class ConnectFailed internal constructor(
 
 /** A server accepted the connection [at], from the peer's [remotePort]. */
 @ConsistentCopyVisibility
-data class Accepted @InternalSocketApi constructor(
-    val remotePort: Int,
-    override val at: Where,
-) : SocketObserved {
-    override val level: Level get() = Level.Info
+data class Accepted
+    @InternalSocketApi
+    constructor(
+        val remotePort: Int,
+        override val at: Where,
+    ) : SocketObserved {
+        override val level: Level get() = Level.Info
 
-    override fun toString(): String = "$level $at Accepted(remotePort=$remotePort)"
-}
+        override fun toString(): String = "$level $at Accepted(remotePort=$remotePort)"
+    }
 
 /**
  * The connection ended with [end], the one every waiter on it got, after [lifetime] and [totals]. Its level is the
@@ -185,27 +187,31 @@ sealed interface ConnectPhase {
 
     /** The name resolved to [addresses]. */
     @ConsistentCopyVisibility
-    data class Resolve @InternalSocketApi constructor(
-        val host: String,
-        val addresses: List<ResolvedAddress>,
-        override val startedAt: Instant,
-        override val took: Duration,
-    ) : ConnectPhase {
-        override fun toString(): String = "Resolve($took, ${addresses.size} addresses)"
-    }
+    data class Resolve
+        @InternalSocketApi
+        constructor(
+            val host: String,
+            val addresses: List<ResolvedAddress>,
+            override val startedAt: Instant,
+            override val took: Duration,
+        ) : ConnectPhase {
+            override fun toString(): String = "Resolve($took, ${addresses.size} addresses)"
+        }
 
     /** One attempt at [address]:[port], which came to [result]. A QUIC attempt is its handshake. */
     @ConsistentCopyVisibility
-    data class Attempt @InternalSocketApi constructor(
-        val address: ResolvedAddress,
-        val port: Int,
-        val result: AttemptResult,
-        override val startedAt: Instant,
-        override val took: Duration,
-    ) : ConnectPhase {
-        override fun toString(): String =
-            "Attempt(${if (address.family == IpFamily.V6) "[${address.ip}]" else address.ip}:$port, $took, $result)"
-    }
+    data class Attempt
+        @InternalSocketApi
+        constructor(
+            val address: ResolvedAddress,
+            val port: Int,
+            val result: AttemptResult,
+            override val startedAt: Instant,
+            override val took: Duration,
+        ) : ConnectPhase {
+            override fun toString(): String =
+                "Attempt(${if (address.family == IpFamily.V6) "[${address.ip}]" else address.ip}:$port, $took, $result)"
+        }
 
     /** The TLS handshake over the connected socket settled [negotiated]. */
     @ConsistentCopyVisibility
@@ -231,16 +237,20 @@ sealed interface ConnectPhase {
 sealed interface PhaseKind {
     /** Resolving [host]. */
     @ConsistentCopyVisibility
-    data class Resolve @InternalSocketApi constructor(
-        val host: String,
-    ) : PhaseKind
+    data class Resolve
+        @InternalSocketApi
+        constructor(
+            val host: String,
+        ) : PhaseKind
 
     /** An attempt at [address]:[port]. */
     @ConsistentCopyVisibility
-    data class Attempt @InternalSocketApi constructor(
-        val address: ResolvedAddress,
-        val port: Int,
-    ) : PhaseKind
+    data class Attempt
+        @InternalSocketApi
+        constructor(
+            val address: ResolvedAddress,
+            val port: Int,
+        ) : PhaseKind
 
     /** The TLS handshake. */
     data object Tls : PhaseKind
@@ -262,16 +272,18 @@ sealed interface AttemptResult {
 }
 
 /** The bytes a connection carried over its life: [bytesIn] read from the peer, [bytesOut] handed to it. */
-class LinkTotals @InternalSocketApi constructor(
-    val bytesIn: Long,
-    val bytesOut: Long,
-) {
-    override fun equals(other: Any?): Boolean = other is LinkTotals && other.bytesIn == bytesIn && other.bytesOut == bytesOut
+class LinkTotals
+    @InternalSocketApi
+    constructor(
+        val bytesIn: Long,
+        val bytesOut: Long,
+    ) {
+        override fun equals(other: Any?): Boolean = other is LinkTotals && other.bytesIn == bytesIn && other.bytesOut == bytesOut
 
-    override fun hashCode(): Int = 31 * bytesIn.hashCode() + bytesOut.hashCode()
+        override fun hashCode(): Int = 31 * bytesIn.hashCode() + bytesOut.hashCode()
 
-    override fun toString(): String = "in=$bytesIn out=$bytesOut"
-}
+        override fun toString(): String = "in=$bytesIn out=$bytesOut"
+    }
 
 /** What a [StillWaiting] waits on. An open set: later releases may add kinds. */
 @JvmInline

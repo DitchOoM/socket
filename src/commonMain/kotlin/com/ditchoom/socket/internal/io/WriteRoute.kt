@@ -1,9 +1,9 @@
 package com.ditchoom.socket.internal.io
 
-import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ByteSinkStalledException
 import com.ditchoom.buffer.flow.BytesWritten
+import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.SocketWriteStalledException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

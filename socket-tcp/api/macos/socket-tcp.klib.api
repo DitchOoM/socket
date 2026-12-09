@@ -1,0 +1,286 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Alias: apple => [iosArm64, iosSimulatorArm64, macosArm64, tvosArm64, tvosSimulatorArm64, watchosDeviceArm64, watchosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:socket-tcp>
+final enum class com.ditchoom.socket/TransportKind : kotlin/Enum<com.ditchoom.socket/TransportKind> { // com.ditchoom.socket/TransportKind|null[0]
+    enum entry QUIC // com.ditchoom.socket/TransportKind.QUIC|null[0]
+    enum entry TCP // com.ditchoom.socket/TransportKind.TCP|null[0]
+    enum entry WEB_SOCKET // com.ditchoom.socket/TransportKind.WEB_SOCKET|null[0]
+    enum entry WEB_TRANSPORT // com.ditchoom.socket/TransportKind.WEB_TRANSPORT|null[0]
+
+    final val entries // com.ditchoom.socket/TransportKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.socket/TransportKind> // com.ditchoom.socket/TransportKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.socket/TransportKind // com.ditchoom.socket/TransportKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.socket/TransportKind> // com.ditchoom.socket/TransportKind.values|values#static(){}[0]
+}
+
+abstract interface com.ditchoom.socket/BoundServer { // com.ditchoom.socket/BoundServer|null[0]
+    abstract val port // com.ditchoom.socket/BoundServer.port|{}port[0]
+        abstract fun <get-port>(): kotlin/Int // com.ditchoom.socket/BoundServer.port.<get-port>|<get-port>(){}[0]
+
+    abstract suspend fun close() // com.ditchoom.socket/BoundServer.close|close(){}[0]
+    abstract suspend fun serve(kotlin.coroutines/SuspendFunction1<com.ditchoom.socket/ClientSocket, kotlin/Unit>) // com.ditchoom.socket/BoundServer.serve|serve(kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.ClientSocket,kotlin.Unit>){}[0]
+}
+
+final class <#A: kotlin/Any?> com.ditchoom.socket/SocketDataRead { // com.ditchoom.socket/SocketDataRead|null[0]
+    constructor <init>(#A, kotlin/Int) // com.ditchoom.socket/SocketDataRead.<init>|<init>(1:0;kotlin.Int){}[0]
+
+    final val bytesRead // com.ditchoom.socket/SocketDataRead.bytesRead|{}bytesRead[0]
+        final fun <get-bytesRead>(): kotlin/Int // com.ditchoom.socket/SocketDataRead.bytesRead.<get-bytesRead>|<get-bytesRead>(){}[0]
+    final val result // com.ditchoom.socket/SocketDataRead.result|{}result[0]
+        final fun <get-result>(): #A // com.ditchoom.socket/SocketDataRead.result.<get-result>|<get-result>(){}[0]
+
+    final fun component1(): #A // com.ditchoom.socket/SocketDataRead.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.ditchoom.socket/SocketDataRead.component2|component2(){}[0]
+    final fun copy(#A = ..., kotlin/Int = ...): com.ditchoom.socket/SocketDataRead<#A> // com.ditchoom.socket/SocketDataRead.copy|copy(1:0;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/SocketDataRead.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/SocketDataRead.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/SocketDataRead.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/NetworkCapabilities { // com.ditchoom.socket/NetworkCapabilities|null[0]
+    constructor <init>(kotlin.collections/Set<com.ditchoom.socket/TransportKind>) // com.ditchoom.socket/NetworkCapabilities.<init>|<init>(kotlin.collections.Set<com.ditchoom.socket.TransportKind>){}[0]
+
+    final val transports // com.ditchoom.socket/NetworkCapabilities.transports|{}transports[0]
+        final fun <get-transports>(): kotlin.collections/Set<com.ditchoom.socket/TransportKind> // com.ditchoom.socket/NetworkCapabilities.transports.<get-transports>|<get-transports>(){}[0]
+
+    final fun component1(): kotlin.collections/Set<com.ditchoom.socket/TransportKind> // com.ditchoom.socket/NetworkCapabilities.component1|component1(){}[0]
+    final fun copy(kotlin.collections/Set<com.ditchoom.socket/TransportKind> = ...): com.ditchoom.socket/NetworkCapabilities // com.ditchoom.socket/NetworkCapabilities.copy|copy(kotlin.collections.Set<com.ditchoom.socket.TransportKind>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/NetworkCapabilities.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/NetworkCapabilities.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/NetworkCapabilities.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/SuspendingSocketInputStream { // com.ditchoom.socket/SuspendingSocketInputStream|null[0]
+    constructor <init>(kotlin.time/Duration, com.ditchoom.socket/ByteIn) // com.ditchoom.socket/SuspendingSocketInputStream.<init>|<init>(kotlin.time.Duration;com.ditchoom.socket.ByteIn){}[0]
+
+    final suspend fun readBuffer(kotlin/Int? = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket/SuspendingSocketInputStream.readBuffer|readBuffer(kotlin.Int?){}[0]
+    final suspend fun readByte(): kotlin/Byte // com.ditchoom.socket/SuspendingSocketInputStream.readByte|readByte(){}[0]
+    final suspend fun readUnsignedByte(): kotlin/UByte // com.ditchoom.socket/SuspendingSocketInputStream.readUnsignedByte|readUnsignedByte(){}[0]
+}
+
+final fun (com.ditchoom.socket/ClientSocket).com.ditchoom.socket/transport(com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket/transport|transport@com.ditchoom.socket.ClientSocket(com.ditchoom.socket.TransportConfig){}[0]
+final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/allocate(com.ditchoom.socket/TransportConfig = ...): com.ditchoom.socket/ClientToServerSocket // com.ditchoom.socket/allocate|allocate@com.ditchoom.socket.ClientSocket.Companion(com.ditchoom.socket.TransportConfig){}[0]
+final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/transport(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket/transport|transport@com.ditchoom.socket.ClientSocket.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig){}[0]
+final fun com.ditchoom.socket/networkCapabilities(): com.ditchoom.socket/NetworkCapabilities // com.ditchoom.socket/networkCapabilities|networkCapabilities(){}[0]
+final suspend fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/connect(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket/ClientSocket> // com.ditchoom.socket/connect|connect@com.ditchoom.socket.ClientSocket.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig){}[0]
+final suspend fun (com.ditchoom.socket/ServerSocket.Companion).com.ditchoom.socket/bind(kotlin/Int, com.ditchoom.socket/TransportConfig = ..., kotlin/String? = ..., kotlin/Int = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket/BoundServer> // com.ditchoom.socket/bind|bind@com.ditchoom.socket.ServerSocket.Companion(kotlin.Int;com.ditchoom.socket.TransportConfig;kotlin.String?;kotlin.Int){}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/connect(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket/ClientSocket, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket/connect|connect@com.ditchoom.socket.ClientSocket.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.ClientSocket,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket/ServerSocket.Companion).com.ditchoom.socket/bind(kotlin/Int, com.ditchoom.socket/TransportConfig = ..., kotlin/String? = ..., kotlin/Int = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket/BoundServer, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket/bind|bind@com.ditchoom.socket.ServerSocket.Companion(kotlin.Int;com.ditchoom.socket.TransportConfig;kotlin.String?;kotlin.Int;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.BoundServer,0:0>){0§<kotlin.Any?>}[0]
+
+// Targets: [apple]
+final class com.ditchoom.socket/NWClientSocketWrapper : com.ditchoom.socket/ClientToServerSocket, com.ditchoom.socket/NWSocketWrapper { // com.ditchoom.socket/NWClientSocketWrapper|null[0]
+    constructor <init>(com.ditchoom.socket/TransportConfig = ...) // com.ditchoom.socket/NWClientSocketWrapper.<init>|<init>(com.ditchoom.socket.TransportConfig){}[0]
+
+    final val tls // com.ditchoom.socket/NWClientSocketWrapper.tls|{}tls[0]
+        final fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket/NWClientSocketWrapper.tls.<get-tls>|<get-tls>(){}[0]
+
+    final suspend fun open(kotlin/Int, kotlin/String?) // com.ditchoom.socket/NWClientSocketWrapper.open|open(kotlin.Int;kotlin.String?){}[0]
+}
+
+// Targets: [apple]
+final class com.ditchoom.socket/NWServerWrapper : com.ditchoom.socket/ServerSocket, com.ditchoom.socket/ServerSocketDiagnostics { // com.ditchoom.socket/NWServerWrapper|null[0]
+    constructor <init>(com.ditchoom.socket/TransportConfig = ...) // com.ditchoom.socket/NWServerWrapper.<init>|<init>(com.ditchoom.socket.TransportConfig){}[0]
+
+    final fun diagnostics(): kotlin/String // com.ditchoom.socket/NWServerWrapper.diagnostics|diagnostics(){}[0]
+    final fun isListening(): kotlin/Boolean // com.ditchoom.socket/NWServerWrapper.isListening|isListening(){}[0]
+    final fun port(): kotlin/Int // com.ditchoom.socket/NWServerWrapper.port|port(){}[0]
+    final suspend fun bind(kotlin/Int, kotlin/String?, kotlin/Int): kotlinx.coroutines.flow/Flow<com.ditchoom.socket/ClientSocket> // com.ditchoom.socket/NWServerWrapper.bind|bind(kotlin.Int;kotlin.String?;kotlin.Int){}[0]
+    final suspend fun close() // com.ditchoom.socket/NWServerWrapper.close|close(){}[0]
+}
+
+// Targets: [apple]
+open class com.ditchoom.socket/NWSocketWrapper : com.ditchoom.socket/ClientSocket { // com.ditchoom.socket/NWSocketWrapper|null[0]
+    constructor <init>(com.ditchoom.socket/TransportConfig = ...) // com.ditchoom.socket/NWSocketWrapper.<init>|<init>(com.ditchoom.socket.TransportConfig){}[0]
+
+    open val isOpen // com.ditchoom.socket/NWSocketWrapper.isOpen|{}isOpen[0]
+        open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket/NWSocketWrapper.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    open val maxFrameBytes // com.ditchoom.socket/NWSocketWrapper.maxFrameBytes|{}maxFrameBytes[0]
+        open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/NWSocketWrapper.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
+    open val readPolicy // com.ditchoom.socket/NWSocketWrapper.readPolicy|{}readPolicy[0]
+        open fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/NWSocketWrapper.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    open val scopedReads // com.ditchoom.socket/NWSocketWrapper.scopedReads|{}scopedReads[0]
+        open fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket/NWSocketWrapper.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    open val scopedSends // com.ditchoom.socket/NWSocketWrapper.scopedSends|{}scopedSends[0]
+        open fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket/NWSocketWrapper.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    open val tls // com.ditchoom.socket/NWSocketWrapper.tls|{}tls[0]
+        open fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket/NWSocketWrapper.tls.<get-tls>|<get-tls>(){}[0]
+    open val writePolicy // com.ditchoom.socket/NWSocketWrapper.writePolicy|{}writePolicy[0]
+        open fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket/NWSocketWrapper.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+
+    open suspend fun close() // com.ditchoom.socket/NWSocketWrapper.close|close(){}[0]
+    open suspend fun localPort(): kotlin/Int // com.ditchoom.socket/NWSocketWrapper.localPort|localPort(){}[0]
+    open suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/NWSocketWrapper.remotePort|remotePort(){}[0]
+    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/NWSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+
+    final object Companion { // com.ditchoom.socket/NWSocketWrapper.Companion|null[0]
+        final fun mapSocketException(kotlin/Int, kotlin/String?, kotlin/String? = ..., kotlin/Int = ...): com.ditchoom.socket/SocketException // com.ditchoom.socket/NWSocketWrapper.Companion.mapSocketException|mapSocketException(kotlin.Int;kotlin.String?;kotlin.String?;kotlin.Int){}[0]
+    }
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/IpAddress { // com.ditchoom.socket/IpAddress|null[0]
+    constructor <init>() // com.ditchoom.socket/IpAddress.<init>|<init>(){}[0]
+
+    final val address // com.ditchoom.socket/IpAddress.address|{}address[0]
+        final fun <get-address>(): kotlin/String // com.ditchoom.socket/IpAddress.address.<get-address>|<get-address>(){}[0]
+    final val family // com.ditchoom.socket/IpAddress.family|{}family[0]
+        final fun <get-family>(): kotlin/String // com.ditchoom.socket/IpAddress.family.<get-family>|<get-family>(){}[0]
+    final val port // com.ditchoom.socket/IpAddress.port|{}port[0]
+        final fun <get-port>(): kotlin/Int // com.ditchoom.socket/IpAddress.port.<get-port>|<get-port>(){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/Net { // com.ditchoom.socket/Net|null[0]
+    constructor <init>() // com.ditchoom.socket/Net.<init>|<init>(){}[0]
+
+    final object Companion { // com.ditchoom.socket/Net.Companion|null[0]
+        final fun connect(com.ditchoom.socket/Options, kotlin/Function0<kotlin/Unit>): com.ditchoom.socket/Socket // com.ditchoom.socket/Net.Companion.connect|connect(com.ditchoom.socket.Options;kotlin.Function0<kotlin.Unit>){}[0]
+        final fun createServer(kotlin/Function1<com.ditchoom.socket/Socket, kotlin/Unit> = ...): com.ditchoom.socket/Server // com.ditchoom.socket/Net.Companion.createServer|createServer(kotlin.Function1<com.ditchoom.socket.Socket,kotlin.Unit>){}[0]
+    }
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/NodeClientSocket : com.ditchoom.socket/ClientToServerSocket, com.ditchoom.socket/NodeSocket { // com.ditchoom.socket/NodeClientSocket|null[0]
+    constructor <init>(com.ditchoom.socket/TransportConfig = ...) // com.ditchoom.socket/NodeClientSocket.<init>|<init>(com.ditchoom.socket.TransportConfig){}[0]
+
+    final val tls // com.ditchoom.socket/NodeClientSocket.tls|{}tls[0]
+        final fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket/NodeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
+
+    final fun int8ArrayOf(kotlin/Any): org.khronos.webgl/Int8Array // com.ditchoom.socket/NodeClientSocket.int8ArrayOf|int8ArrayOf(kotlin.Any){}[0]
+    final suspend fun open(kotlin/Int, kotlin/String?) // com.ditchoom.socket/NodeClientSocket.open|open(kotlin.Int;kotlin.String?){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/NodeServerSocket : com.ditchoom.socket/ServerSocket { // com.ditchoom.socket/NodeServerSocket|null[0]
+    constructor <init>(com.ditchoom.socket/TransportConfig = ...) // com.ditchoom.socket/NodeServerSocket.<init>|<init>(com.ditchoom.socket.TransportConfig){}[0]
+
+    final fun int8ArrayOf(kotlin/Any): org.khronos.webgl/Int8Array // com.ditchoom.socket/NodeServerSocket.int8ArrayOf|int8ArrayOf(kotlin.Any){}[0]
+    final fun isListening(): kotlin/Boolean // com.ditchoom.socket/NodeServerSocket.isListening|isListening(){}[0]
+    final fun port(): kotlin/Int // com.ditchoom.socket/NodeServerSocket.port|port(){}[0]
+    final suspend fun bind(kotlin/Int, kotlin/String?, kotlin/Int): kotlinx.coroutines.flow/Flow<com.ditchoom.socket/ClientSocket> // com.ditchoom.socket/NodeServerSocket.bind|bind(kotlin.Int;kotlin.String?;kotlin.Int){}[0]
+    final suspend fun close() // com.ditchoom.socket/NodeServerSocket.close|close(){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/OnRead { // com.ditchoom.socket/OnRead|null[0]
+    constructor <init>(kotlin/Function0<org.khronos.webgl/Uint8Array>? = ..., kotlin/Function2<kotlin/Int, org.khronos.webgl/Uint8Array, kotlin/Boolean>? = ...) // com.ditchoom.socket/OnRead.<init>|<init>(kotlin.Function0<org.khronos.webgl.Uint8Array>?;kotlin.Function2<kotlin.Int,org.khronos.webgl.Uint8Array,kotlin.Boolean>?){}[0]
+
+    final var buffer // com.ditchoom.socket/OnRead.buffer|{}buffer[0]
+        final fun <get-buffer>(): kotlin/Function0<org.khronos.webgl/Uint8Array>? // com.ditchoom.socket/OnRead.buffer.<get-buffer>|<get-buffer>(){}[0]
+        final fun <set-buffer>(kotlin/Function0<org.khronos.webgl/Uint8Array>?) // com.ditchoom.socket/OnRead.buffer.<set-buffer>|<set-buffer>(kotlin.Function0<org.khronos.webgl.Uint8Array>?){}[0]
+    final var callback // com.ditchoom.socket/OnRead.callback|{}callback[0]
+        final fun <get-callback>(): kotlin/Function2<kotlin/Int, org.khronos.webgl/Uint8Array, kotlin/Boolean>? // com.ditchoom.socket/OnRead.callback.<get-callback>|<get-callback>(){}[0]
+        final fun <set-callback>(kotlin/Function2<kotlin/Int, org.khronos.webgl/Uint8Array, kotlin/Boolean>?) // com.ditchoom.socket/OnRead.callback.<set-callback>|<set-callback>(kotlin.Function2<kotlin.Int,org.khronos.webgl.Uint8Array,kotlin.Boolean>?){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/Options { // com.ditchoom.socket/Options|null[0]
+    constructor <init>(kotlin/Int, kotlin/String? = ..., com.ditchoom.socket/OnRead? = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Array<kotlin/String>? = ..., kotlin/Array<kotlin/String>? = ...) // com.ditchoom.socket/Options.<init>|<init>(kotlin.Int;kotlin.String?;com.ditchoom.socket.OnRead?;kotlin.Boolean;kotlin.String?;kotlin.Array<kotlin.String>?;kotlin.Array<kotlin.String>?){}[0]
+
+    final val alpnProtocols // com.ditchoom.socket/Options.alpnProtocols|{}alpnProtocols[0]
+        final fun <get-alpnProtocols>(): kotlin/Array<kotlin/String>? // com.ditchoom.socket/Options.alpnProtocols.<get-alpnProtocols>|<get-alpnProtocols>(){}[0]
+    final val ca // com.ditchoom.socket/Options.ca|{}ca[0]
+        final fun <get-ca>(): kotlin/Array<kotlin/String>? // com.ditchoom.socket/Options.ca.<get-ca>|<get-ca>(){}[0]
+    final val host // com.ditchoom.socket/Options.host|{}host[0]
+        final fun <get-host>(): kotlin/String? // com.ditchoom.socket/Options.host.<get-host>|<get-host>(){}[0]
+    final val onread // com.ditchoom.socket/Options.onread|{}onread[0]
+        final fun <get-onread>(): com.ditchoom.socket/OnRead? // com.ditchoom.socket/Options.onread.<get-onread>|<get-onread>(){}[0]
+    final val port // com.ditchoom.socket/Options.port|{}port[0]
+        final fun <get-port>(): kotlin/Int // com.ditchoom.socket/Options.port.<get-port>|<get-port>(){}[0]
+    final val rejectUnauthorized // com.ditchoom.socket/Options.rejectUnauthorized|{}rejectUnauthorized[0]
+        final fun <get-rejectUnauthorized>(): kotlin/Boolean // com.ditchoom.socket/Options.rejectUnauthorized.<get-rejectUnauthorized>|<get-rejectUnauthorized>(){}[0]
+    final val servername // com.ditchoom.socket/Options.servername|{}servername[0]
+        final fun <get-servername>(): kotlin/String? // com.ditchoom.socket/Options.servername.<get-servername>|<get-servername>(){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/Server { // com.ditchoom.socket/Server|null[0]
+    constructor <init>() // com.ditchoom.socket/Server.<init>|<init>(){}[0]
+
+    final var listening // com.ditchoom.socket/Server.listening|{}listening[0]
+        final fun <get-listening>(): kotlin/Boolean // com.ditchoom.socket/Server.listening.<get-listening>|<get-listening>(){}[0]
+        final fun <set-listening>(kotlin/Boolean) // com.ditchoom.socket/Server.listening.<set-listening>|<set-listening>(kotlin.Boolean){}[0]
+    final var maxConnections // com.ditchoom.socket/Server.maxConnections|{}maxConnections[0]
+        final fun <get-maxConnections>(): kotlin/Int // com.ditchoom.socket/Server.maxConnections.<get-maxConnections>|<get-maxConnections>(){}[0]
+        final fun <set-maxConnections>(kotlin/Int) // com.ditchoom.socket/Server.maxConnections.<set-maxConnections>|<set-maxConnections>(kotlin.Int){}[0]
+
+    final fun <#A1: kotlin/Any?> on(kotlin/String, kotlin/Function1<#A1, kotlin/Unit>) // com.ditchoom.socket/Server.on|on(kotlin.String;kotlin.Function1<0:0,kotlin.Unit>){0§<kotlin.Any?>}[0]
+    final fun address(): com.ditchoom.socket/IpAddress? // com.ditchoom.socket/Server.address|address(){}[0]
+    final fun close(kotlin/Function0<kotlin/Unit>): com.ditchoom.socket/Server // com.ditchoom.socket/Server.close|close(kotlin.Function0<kotlin.Unit>){}[0]
+    final fun getConnections(kotlin/Function2<kotlin/Any, kotlin/Int, kotlin/Unit>): com.ditchoom.socket/Server // com.ditchoom.socket/Server.getConnections|getConnections(kotlin.Function2<kotlin.Any,kotlin.Int,kotlin.Unit>){}[0]
+    final fun listen(kotlin/Int = ..., kotlin/String = ..., kotlin/Int = ..., kotlin/Function0<kotlin/Unit> = ...): com.ditchoom.socket/Server // com.ditchoom.socket/Server.listen|listen(kotlin.Int;kotlin.String;kotlin.Int;kotlin.Function0<kotlin.Unit>){}[0]
+    final fun on(kotlin/String, kotlin/Function0<kotlin/Unit>) // com.ditchoom.socket/Server.on|on(kotlin.String;kotlin.Function0<kotlin.Unit>){}[0]
+    final fun removeAllListeners(): com.ditchoom.socket/Server // com.ditchoom.socket/Server.removeAllListeners|removeAllListeners(){}[0]
+    final fun removeAllListeners(kotlin/String): com.ditchoom.socket/Server // com.ditchoom.socket/Server.removeAllListeners|removeAllListeners(kotlin.String){}[0]
+    final fun unref(): com.ditchoom.socket/Server // com.ditchoom.socket/Server.unref|unref(){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.socket/Socket { // com.ditchoom.socket/Socket|null[0]
+    constructor <init>() // com.ditchoom.socket/Socket.<init>|<init>(){}[0]
+
+    final var localPort // com.ditchoom.socket/Socket.localPort|{}localPort[0]
+        final fun <get-localPort>(): kotlin/Int // com.ditchoom.socket/Socket.localPort.<get-localPort>|<get-localPort>(){}[0]
+        final fun <set-localPort>(kotlin/Int) // com.ditchoom.socket/Socket.localPort.<set-localPort>|<set-localPort>(kotlin.Int){}[0]
+    final var remoteAddress // com.ditchoom.socket/Socket.remoteAddress|{}remoteAddress[0]
+        final fun <get-remoteAddress>(): kotlin/String? // com.ditchoom.socket/Socket.remoteAddress.<get-remoteAddress>|<get-remoteAddress>(){}[0]
+        final fun <set-remoteAddress>(kotlin/String?) // com.ditchoom.socket/Socket.remoteAddress.<set-remoteAddress>|<set-remoteAddress>(kotlin.String?){}[0]
+    final var remotePort // com.ditchoom.socket/Socket.remotePort|{}remotePort[0]
+        final fun <get-remotePort>(): kotlin/Int // com.ditchoom.socket/Socket.remotePort.<get-remotePort>|<get-remotePort>(){}[0]
+        final fun <set-remotePort>(kotlin/Int) // com.ditchoom.socket/Socket.remotePort.<set-remotePort>|<set-remotePort>(kotlin.Int){}[0]
+
+    final fun destroy(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.destroy|destroy(){}[0]
+    final fun end(kotlin/Function0<kotlin/Unit>): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.end|end(kotlin.Function0<kotlin.Unit>){}[0]
+    final fun on(kotlin/String, kotlin/Function1<kotlin/Any, kotlin/Unit>) // com.ditchoom.socket/Socket.on|on(kotlin.String;kotlin.Function1<kotlin.Any,kotlin.Unit>){}[0]
+    final fun pause(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.pause|pause(){}[0]
+    final fun removeAllListeners(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.removeAllListeners|removeAllListeners(){}[0]
+    final fun resume(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.resume|resume(){}[0]
+    final fun setNoDelay(kotlin/Boolean = ...): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.setNoDelay|setNoDelay(kotlin.Boolean){}[0]
+    final fun setTimeout(kotlin/Int, kotlin/Function0<kotlin/Unit>? = ...): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.setTimeout|setTimeout(kotlin.Int;kotlin.Function0<kotlin.Unit>?){}[0]
+    final fun unref(): com.ditchoom.socket/Socket // com.ditchoom.socket/Socket.unref|unref(){}[0]
+    final fun write(org.khronos.webgl/Uint8Array, kotlin/Function0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.socket/Socket.write|write(org.khronos.webgl.Uint8Array;kotlin.Function0<kotlin.Unit>){}[0]
+}
+
+// Targets: [js]
+open class com.ditchoom.socket/NodeSocket : com.ditchoom.socket/ClientSocket { // com.ditchoom.socket/NodeSocket|null[0]
+    constructor <init>(com.ditchoom.socket/TransportConfig = ...) // com.ditchoom.socket/NodeSocket.<init>|<init>(com.ditchoom.socket.TransportConfig){}[0]
+
+    final val config // com.ditchoom.socket/NodeSocket.config|{}config[0]
+        final fun <get-config>(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/NodeSocket.config.<get-config>|<get-config>(){}[0]
+    open val isOpen // com.ditchoom.socket/NodeSocket.isOpen|{}isOpen[0]
+        open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket/NodeSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    open val maxFrameBytes // com.ditchoom.socket/NodeSocket.maxFrameBytes|{}maxFrameBytes[0]
+        open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/NodeSocket.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
+    open val readPolicy // com.ditchoom.socket/NodeSocket.readPolicy|{}readPolicy[0]
+        open fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/NodeSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+    open val scopedReads // com.ditchoom.socket/NodeSocket.scopedReads|{}scopedReads[0]
+        open fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket/NodeSocket.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    open val scopedSends // com.ditchoom.socket/NodeSocket.scopedSends|{}scopedSends[0]
+        open fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket/NodeSocket.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    open val tls // com.ditchoom.socket/NodeSocket.tls|{}tls[0]
+        open fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket/NodeSocket.tls.<get-tls>|<get-tls>(){}[0]
+    open val writePolicy // com.ditchoom.socket/NodeSocket.writePolicy|{}writePolicy[0]
+        open fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket/NodeSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+
+    final fun cleanSocket(com.ditchoom.socket/Socket) // com.ditchoom.socket/NodeSocket.cleanSocket|cleanSocket(com.ditchoom.socket.Socket){}[0]
+    open suspend fun close() // com.ditchoom.socket/NodeSocket.close|close(){}[0]
+    open suspend fun localPort(): kotlin/Int // com.ditchoom.socket/NodeSocket.localPort|localPort(){}[0]
+    open suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/NodeSocket.remotePort|remotePort(){}[0]
+    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket/NodeSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+}
+
+// Targets: [js]
+final suspend fun (com.ditchoom.socket/Server).com.ditchoom.socket/listenSuspend(kotlin/Int, kotlin/String?, kotlin/Int) // com.ditchoom.socket/listenSuspend|listenSuspend@com.ditchoom.socket.Server(kotlin.Int;kotlin.String?;kotlin.Int){}[0]
+
+// Targets: [js]
+final suspend fun (com.ditchoom.socket/Socket).com.ditchoom.socket/write(org.khronos.webgl/Uint8Array) // com.ditchoom.socket/write|write@com.ditchoom.socket.Socket(org.khronos.webgl.Uint8Array){}[0]
+
+// Targets: [js]
+final suspend fun com.ditchoom.socket/connect(kotlin/Boolean, com.ditchoom.socket/Options, kotlin.time/Duration? = ...): com.ditchoom.socket/Socket // com.ditchoom.socket/connect|connect(kotlin.Boolean;com.ditchoom.socket.Options;kotlin.time.Duration?){}[0]

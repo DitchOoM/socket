@@ -1,6 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
-import java.util.concurrent.Callable
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -16,7 +15,6 @@ plugins {
 // :socket-tcp -- TCP and its TLS on every platform: the owned selector loops (JVM, Android), Network.framework (Apple),
 // Node `net` (JS) and io_uring (Linux). The shared transport types QUIC also uses (TransportConfig, the failure types,
 // the observer, the byte verbs) stay in the root :socket module, which holds no network code and never depends on this one.
-
 
 val boringsslBundleVersion = providers.gradleProperty("boringsslBundleVersion").getOrElse("0.0.6")
 val boringsslLocalBundle = providers.gradleProperty("boringsslLocalBundle").orNull
@@ -462,7 +460,6 @@ android {
     }
 }
 
-
 val publishedGroupId: String by project
 val libraryName: String by project
 val artifactName: String by project
@@ -605,7 +602,13 @@ kotlin.sourceSets.named("commonTest") { kotlin.srcDir(rootProject.layout.project
 // The harness endpoints the root project generates from test-harness/harness.env (`:generateHarnessConfig`).
 val rootHarnessConfig = rootProject.tasks.named("generateHarnessConfig")
 kotlin.sourceSets.named("commonTest") {
-    kotlin.srcDir(rootHarnessConfig.map { rootProject.layout.buildDirectory.dir("generated/harness/commonTest").get() })
+    kotlin.srcDir(
+        rootHarnessConfig.map {
+            rootProject.layout.buildDirectory
+                .dir("generated/harness/commonTest")
+                .get()
+        },
+    )
     // The random model of the byte verbs (TextCodec, bytesOf), which :socket's and :socket-quic's tests run too.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("src/scopedIoModel/kotlin"))
 }

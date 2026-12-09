@@ -17,11 +17,13 @@ sealed interface Tls {
      * it resumed an earlier session, and from what, as far as the platform tells.
      */
     @ConsistentCopyVisibility
-    data class Negotiated @InternalSocketApi constructor(
-        val alpn: ProtocolNegotiation,
-        val version: TlsVersion,
-        val resumption: TlsResumption,
-    ) : Tls
+    data class Negotiated
+        @InternalSocketApi
+        constructor(
+            val alpn: ProtocolNegotiation,
+            val version: TlsVersion,
+            val resumption: TlsResumption,
+        ) : Tls
 
     /** No TLS: the connection is plaintext. */
     data object None : Tls

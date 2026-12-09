@@ -1,9 +1,9 @@
 package com.ditchoom.socket.internal.io
 
-import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.InternalSocketApi
 import kotlin.time.Duration
 
 /** What a link's scoped reads take their bytes from: one caller at a time. */

@@ -1,7 +1,7 @@
 package com.ditchoom.socket.internal.io
 
-import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.socket.InternalSocketApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -464,7 +464,6 @@ abstract class PendingWrite : QueueTop() {
     val unsentFrom: Int get() = start + sent
 
     @InternalSocketApi
-
     val unsent: Int get() = total - sent
 
     private var start = 0
@@ -485,7 +484,6 @@ abstract class PendingWrite : QueueTop() {
     private val state = AtomicInt(QUEUED)
 
     @InternalSocketApi
-
     val isTaken: Boolean get() = state.load() == TAKEN
 
     /** Whether the caller waiting on this write was cancelled: a queued write is then skipped, never taken. */
@@ -506,7 +504,6 @@ abstract class PendingWrite : QueueTop() {
     internal fun take(): Boolean = state.compareAndSet(QUEUED, TAKEN)
 
     @InternalSocketApi
-
     fun cancel(): Boolean = state.compareAndSet(QUEUED, CANCELLED)
 
     /** Taken into a gather that never started: skipped as a cancelled queued write is, its bytes never touched. */
