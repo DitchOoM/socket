@@ -360,7 +360,7 @@ type	com.ditchoom.buffer.flow.Addressed	internal
 type	com.ditchoom.buffer.flow.DatagramMux	internal
 member	com.ditchoom.buffer.flow.typedAddressed	internal
 member	com.ditchoom.buffer.flow.typedSend	internal
-type	com.ditchoom.socket.transport.TcpTransport	com.ditchoom.socket.ClientSocket.connect (connectTls for TLS)
+type	com.ditchoom.socket.transport.TcpTransport	com.ditchoom.socket.ClientSocket.connect (TransportConfig.withTls for TLS)
 type	com.ditchoom.socket.transport.Transport	com.ditchoom.sansio.Transport (a session's link) or ClientSocket.connect (a ByteStream)
 type	com.ditchoom.socket.transport.ReconnectingConnection	com.ditchoom.sansio.Reconnect
 type	com.ditchoom.socket.ReconnectionClassifier	com.ditchoom.sansio.ReconnectDecide
@@ -400,3 +400,24 @@ type	com.ditchoom.sansio.Failure	com.ditchoom.outcome.Failure
 artifact	com.ditchoom:sans-io (alpha05 End and Failure types)	com.ditchoom:outcome, api next to com.ditchoom:sans-io
 member	com.ditchoom.socket.quic.QuicLoss.HandshakeTimeout	com.ditchoom.outcome.LossKind.HandshakeUnanswered
 member	com.ditchoom.http.h2.H2Loss.Settings	com.ditchoom.outcome.LossKind.HandshakeUnanswered
+member	com.ditchoom.socket.connectTls	com.ditchoom.socket.connect (host, port, config.withTls(tls)); answers Outcome
+type	com.ditchoom.socket.TlsClientSocket	com.ditchoom.socket.ClientSocket (its tls is Tls.Negotiated)
+type	com.ditchoom.socket.TlsHandshake	com.ditchoom.socket.Tls.Negotiated (applicationProtocol is alpn)
+member	com.ditchoom.socket.TlsClientSocket.handshake	com.ditchoom.socket.ClientSocket.tls
+member	com.ditchoom.socket.TransportConfig.Companion.tlsDefault	com.ditchoom.socket.TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)
+member	com.ditchoom.socket.TransportConfig.Companion.tlsInsecure	com.ditchoom.socket.TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)
+member	com.ditchoom.socket.TransportConfig.tls	com.ditchoom.socket.TransportConfig.withTls
+member	com.ditchoom.socket.TransportConfig.copy	com.ditchoom.socket.TransportConfig.with… (one per setting)
+expr	TransportConfig.LOW_LATENCY	TransportConfig.Default.withNoDelay()
+builder	com.ditchoom.socket.TransportConfig(bufferFactory = )	TransportConfig.Default.withBufferFactory()
+builder	com.ditchoom.socket.TransportConfig(readPolicy = )	TransportConfig.Default.withReadPolicy()
+builder	com.ditchoom.socket.TransportConfig(writePolicy = )	TransportConfig.Default.withWritePolicy()
+builder	com.ditchoom.socket.TransportConfig(connectTimeout = )	TransportConfig.Default.withConnectTimeout()
+builder	com.ditchoom.socket.TransportConfig(tls = )	TransportConfig.Default.withTls()
+builder	com.ditchoom.socket.TransportConfig(io = )	TransportConfig.Default.withIo()
+builder	com.ditchoom.socket.TransportConfig(nameResolution = )	TransportConfig.Default.withNameResolution()
+builder	com.ditchoom.socket.TransportConfig(connectPacing = )	TransportConfig.Default.withConnectPacing()
+builder	com.ditchoom.socket.TransportConfig(heldBytes = )	TransportConfig.Default.withHeldBytes()
+member	com.ditchoom.socket.ClientSocket.Companion.connect(port, hostname, config)	com.ditchoom.socket.ClientSocket.Companion.connect(host, port, config): Outcome<ClientSocket>; the block form's receiver is the socket
+member	com.ditchoom.socket.ClientSocket.Companion.transport(port, hostname, config)	com.ditchoom.socket.ClientSocket.Companion.transport(host, port, config)
+member	com.ditchoom.socket.network.withNetworkMonitor (on Transport)	com.ditchoom.socket.network.withNetworkMonitor (on TransportConfig)
