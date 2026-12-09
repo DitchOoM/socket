@@ -40,6 +40,21 @@ class StreamVerbsModelTests {
             assertEquals(Streams.TAKES.toSet(), taken.keys, "every way was taken: $taken")
         }
 
+    /**
+     * Lanes open streams concurrently, so the server can see a later-opened stream first: the kit pairs a client
+     * stream with the server end of the same id, never with whichever arrived next (the API 29 emulator run where
+     * three lanes read each other's bytes).
+     */
+    @Test
+    fun aStreamIsPairedWithTheServerEndOfItsOwnId() =
+        bothEnds { ends ->
+            val first = ends.opened()
+            val second = ends.opened()
+            // Asked for in the other order than they were opened, as two lanes can: each gets its own id's end.
+            assertEquals(second.id, ends.farEndOf(second).id, "the server end of the second stream")
+            assertEquals(first.id, ends.farEndOf(first).id, "the server end of the first stream")
+        }
+
     private class Streams(
         near: QuicStream,
         private val far: QuicStream,

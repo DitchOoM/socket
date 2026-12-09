@@ -6,6 +6,7 @@ import com.ditchoom.socket.bytesOf
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.read
@@ -13,7 +14,8 @@ import com.ditchoom.socket.send
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -22,16 +24,44 @@ import kotlin.time.Duration.Companion.seconds
 internal class BothEnds(
     val client: QuicConnection,
     val server: QuicConnection,
-    private val arrivals: Channel<QuicStream>,
+    private val arrivals: Arrivals,
 ) {
-    /** A stream at the client's end and at the server's, opened by a byte the server took. */
+    /**
+     * A stream at the client's end and at the server's, opened by a byte the server took. The server's end is the one
+     * with the client's stream id: callers open streams concurrently, and arrival order is not open order.
+     */
     suspend fun stream(): Pair<QuicStream, QuicStream> {
+        val near = opened()
+        return near to farEndOf(near)
+    }
+
+    /** A client stream, opened by a byte sent on it. */
+    suspend fun opened(): QuicStream {
         val near = client.openStream().getOrElse { throw AssertionError("not opened: $it") }
         near.send.send(bytesOf("!")).fold({ }, { throw AssertionError("not sent: $it") })
-        val far = arrivals.receive()
-        far.receive.read { it.readByte() }.fold({ }, { throw AssertionError("no byte: $it") })
-        return near to far
+        return near
     }
+
+    /** The server's end of [near], its opening byte taken. */
+    suspend fun farEndOf(near: QuicStream): QuicStream {
+        val far = arrivals.of(near.id)
+        far.receive.read { it.readByte() }.fold({ }, { throw AssertionError("no byte: $it") })
+        return far
+    }
+}
+
+/** The server's streams by id, each awaited by the client end that opened it. */
+internal class Arrivals {
+    private val lock = Mutex()
+    private val slots = mutableMapOf<QuicStreamId, CompletableDeferred<QuicStream>>()
+
+    private suspend fun slot(id: QuicStreamId) = lock.withLock { slots.getOrPut(id) { CompletableDeferred() } }
+
+    suspend fun arrived(stream: QuicStream) {
+        slot(stream.id).complete(stream)
+    }
+
+    suspend fun of(id: QuicStreamId): QuicStream = slot(id).await()
 }
 
 private val MANY_STREAMS = coreTestOptions.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))
@@ -41,14 +71,14 @@ internal fun bothEnds(
     limit: Duration = 30.seconds,
     body: suspend CoroutineScope.(BothEnds) -> Unit,
 ) = recordedBlocking {
-    val arrivals = Channel<QuicStream>(Channel.UNLIMITED)
+    val arrivals = Arrivals()
     val over = CompletableDeferred<Unit>()
     val served = CompletableDeferred<QuicConnection>()
     withCoreServer(options = MANY_STREAMS, onConnection = { core ->
         val connection = core.public()
         served.complete(connection)
         connection.handleStreams { incoming ->
-            arrivals.send(incoming as QuicStream)
+            arrivals.arrived(incoming as QuicStream)
             over.await()
         }
     }) { server ->
