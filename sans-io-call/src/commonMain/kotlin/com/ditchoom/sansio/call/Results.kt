@@ -4,7 +4,6 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * One call's answer as an [Interceptor] sees it: a value of type [T], or the [Failure] that says why there is none. The
@@ -82,26 +81,3 @@ public sealed interface CallUnavailable : Unavailable
 public object RetryBudgetSpent : CallUnavailable {
     override fun toString(): String = "Failure/Unavailable/Call/RetryBudgetSpent"
 }
-
-/**
- * User code handling the call threw [cause]: never an outcome of the network, so not a [Failure]. Never a
- * cancellation, which is how a coroutine stops.
- *
- * @throws CancellationIsNotAFailure when [cause] is a [CancellationException].
- */
-@ExperimentalSansIoApi
-public class HandlerFailed(
-    public val cause: Throwable,
-) {
-    init {
-        if (cause is CancellationException) throw CancellationIsNotAFailure(cause)
-    }
-
-    override fun toString(): String = "HandlerFailed($cause)"
-}
-
-/** A [HandlerFailed] was asked to carry [cancellation]: cancellation propagates. */
-@ExperimentalSansIoApi
-public class CancellationIsNotAFailure(
-    public val cancellation: CancellationException,
-) : IllegalArgumentException()

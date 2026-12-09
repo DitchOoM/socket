@@ -6,4 +6,20 @@
 // - Show declarations: true
 
 // Library unique name: <com.ditchoom:socket-network>
+sealed interface com.ditchoom.socket.network/NetworkObserved : com.ditchoom.sansio/Observed // com.ditchoom.socket.network/NetworkObserved|null[0]
+
+final class com.ditchoom.socket.network/NetworkChanged : com.ditchoom.socket.network/NetworkObserved { // com.ditchoom.socket.network/NetworkChanged|null[0]
+    final val at // com.ditchoom.socket.network/NetworkChanged.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket.network/NetworkChanged.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket.network/NetworkChanged.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket.network/NetworkChanged.level.<get-level>|<get-level>(){}[0]
+    final val state // com.ditchoom.socket.network/NetworkChanged.state|{}state[0]
+        final fun <get-state>(): com.ditchoom.network/NetworkState // com.ditchoom.socket.network/NetworkChanged.state.<get-state>|<get-state>(){}[0]
+
+    final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.socket.network/NetworkChanged.component1|component1(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.network/NetworkChanged.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.network/NetworkChanged.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.network/NetworkChanged.toString|toString(){}[0]
+}
+
 final fun (com.ditchoom.socket/TransportConfig).com.ditchoom.socket.network/withNetworkMonitor(kotlin.coroutines/SuspendFunction0<com.ditchoom.network/NetworkMonitor> = ...): com.ditchoom.socket/TransportConfig // com.ditchoom.socket.network/withNetworkMonitor|withNetworkMonitor@com.ditchoom.socket.TransportConfig(kotlin.coroutines.SuspendFunction0<com.ditchoom.network.NetworkMonitor>){}[0]

@@ -23,6 +23,8 @@ import com.ditchoom.socket.sansio.transport
 import com.ditchoom.socket.transport.TcpTransport
 import com.ditchoom.socket.transport.FallbackTransport
 import com.ditchoom.sansio.End
+import com.ditchoom.sansio.SessionWatch
+import com.ditchoom.sansio.call.HandlerFailed
 
 val x: com.ditchoom.socket.testkit.trace.TraceSink = TODO()
 val notOurs = com.ditchoom.socket.NetworkMonitorOfMine
@@ -89,6 +91,8 @@ expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.soc
 expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"
 expect "a name with no replacement is reported" "$out" "A.kt:8: by hand: com.ditchoom.socket.quic.QuicheApi: no longer public"
 expect "a wildcard import is reported" "$out" "A.kt:7: by hand: com.ditchoom.socket.quic.*:"
+expect "SessionWatch is an Observer told SessionChanged" "$out" "A.kt:14: by hand: com.ditchoom.sansio.SessionWatch: use com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged"
+expect "HandlerFailed is an Ended event" "$out" "A.kt:15: by hand: com.ditchoom.sansio.call.HandlerFailed: use com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw"
 c=$(cat "$tmp/app/src/C.kt")
 expect "connect takes host first and answers an Outcome" "$c" 'ClientSocket.connect("example.com", port, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn { error("no connection: $it") }'
 expect "named endpoint arguments, the lambda's parameter is the receiver" "$c" 'ClientSocket.connect("h", 7000) { val socket = this; socket.close() }.orReturn'

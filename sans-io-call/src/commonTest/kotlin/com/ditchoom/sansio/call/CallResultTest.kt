@@ -4,10 +4,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 
@@ -65,13 +63,5 @@ class CallResultTest {
         assertSame(CallResult.ok(Unit), CallResult.ok(Unit), "a success of Unit is shared")
         assertEquals("CallResult.ok(a)", CallResult.ok("a").toString())
         assertEquals("CallResult.failed($busy)", CallResult.failed(busy).toString())
-    }
-
-    @Test
-    fun aHandlerFailureCarriesTheThrowableButNeverACancellation() {
-        val boom = IllegalStateException("boom")
-        assertSame(boom, HandlerFailed(boom).cause)
-        val cancel = CancellationException("stop")
-        assertSame(cancel, assertFailsWith<CancellationIsNotAFailure> { HandlerFailed(cancel) }.cancellation)
     }
 }

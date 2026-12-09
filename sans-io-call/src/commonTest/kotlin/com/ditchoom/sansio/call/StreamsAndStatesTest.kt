@@ -8,20 +8,30 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.SessionState
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.sansio.testkit.startOn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
 
 class StreamsAndStatesTest {
     /** A machine that says nothing: only the session's states matter here. */
@@ -139,7 +149,8 @@ class StreamsAndStatesTest {
         val transport = VirtualTransport(clock)
         val states = SessionStates()
         assertSame(SessionState.Idle, states.state.value)
-        val session = Session(Quiet(), Limits.Default, Reconnect.Never, states)
+        // Delivered inline here, so each step is checked at once; the runtime's delivery is the next test's.
+        val session = Session(Quiet(), Limits.Default, Reconnect.Never, states, DrainStart { it.drain() })
         session.startOn(transport)
         assertIs<SessionState.Connecting>(states.state.value)
         transport.open()
@@ -147,4 +158,26 @@ class StreamsAndStatesTest {
         transport.link.end(End.Lost(LossKind.Other))
         assertIs<SessionState.Closed>(states.state.value)
     }
+
+    @Test
+    fun anObservedSessionIsToldOffItsLane_inOrder() =
+        runTest {
+            val clock = VirtualClock()
+            val transport = VirtualTransport(clock)
+            val states = SessionStates()
+            val seen = Channel<SessionState>(Channel.UNLIMITED)
+            val session =
+                Session(Quiet(), Limits.Default, Reconnect.Never, states + Observer { if (it is SessionChanged) seen.trySend(it.state) })
+            session.startOn(transport)
+            transport.open()
+            transport.link.end(End.Lost(LossKind.Other))
+            withContext(Dispatchers.Default) {
+                withTimeout(10.seconds) {
+                    assertIs<SessionState.Connecting>(seen.receive())
+                    assertIs<SessionState.Live>(seen.receive())
+                    assertIs<SessionState.Closed>(seen.receive())
+                    states.state.first { it is SessionState.Closed }
+                }
+            }
+        }
 }

@@ -52,17 +52,6 @@ public sealed interface SessionState {
     }
 }
 
-/** Sees every [SessionState] change of one session, in order, on its lane. Lane code: must not block. */
-@ExperimentalSansIoApi
-public fun interface SessionWatch {
-    public fun changed(state: SessionState)
-
-    public companion object {
-        /** Sees nothing. */
-        public val None: SessionWatch = SessionWatch { }
-    }
-}
-
 /** The name of one rung of a chain of transports, set by the transport in its [LinkInfo]. */
 @ExperimentalSansIoApi
 @JvmInline
