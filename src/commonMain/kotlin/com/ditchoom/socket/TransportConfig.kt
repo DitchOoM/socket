@@ -45,6 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  * - [maxFrameBytes]: the most unread bytes a read keeps, and the largest message `receive` takes, unless the call names its
  *   own bound. 4 MiB by default. Separate from [heldBytes], which holds a sans-io session back.
  * - [observer]: who is told what its connections do ([withObserver]); [slowStep]: when a dispatcher step is reported held.
+ * - [withNetwork]: a test's [SocketNetwork] in place of the operating system's; every connect and bind in this module reads it.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `socket-network`'s
  *   `withNetworkMonitor()` sets it. A one-off connect never reads it.
  */
@@ -70,7 +71,17 @@ class TransportConfig private constructor(
     val watch: Watch,
     /** When a dispatcher step counts as held and is reported as [StepHeld]; [SlowStep.Over] 100 ms by default. */
     val slowStep: SlowStep,
+    private val reach: Reach,
 ) {
+    /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
+    private sealed interface Reach {
+        object Os : Reach
+
+        class Through(
+            val network: SocketNetwork,
+        ) : Reach
+    }
+
     /** Plaintext, or the TLS a connect completes. */
     private sealed interface Security {
         object Plain : Security
@@ -95,6 +106,7 @@ class TransportConfig private constructor(
         observer: Observer = this.observer,
         watch: Watch = this.watch,
         slowStep: SlowStep = this.slowStep,
+        reach: Reach = this.reach,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -111,6 +123,7 @@ class TransportConfig private constructor(
             observer,
             watch,
             slowStep,
+            reach,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -179,6 +192,24 @@ class TransportConfig private constructor(
     fun withSlowStep(slowStep: SlowStep): TransportConfig = with(slowStep = slowStep)
 
     /**
+     * This configuration with every connect and bind made on [network], a test's [SocketNetwork] such as `:socket-testkit`'s
+     * `FakeNetwork`, in place of the operating system's.
+     */
+    fun withNetwork(network: SocketNetwork): TransportConfig = with(reach = Reach.Through(network))
+
+    internal fun allocateClient(): ClientToServerSocket =
+        when (val r = reach) {
+            Reach.Os -> ClientSocket.allocate(this)
+            is Reach.Through -> r.network.allocateClient(this)
+        }
+
+    internal fun allocateServer(): ServerSocket =
+        when (val r = reach) {
+            Reach.Os -> ServerSocket.allocate(this)
+            is Reach.Through -> r.network.allocateServer(this)
+        }
+
+    /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
      * its own `tls`.
      */
@@ -203,7 +234,14 @@ class TransportConfig private constructor(
             redialHints == other.redialHints &&
             maxFrameBytes == other.maxFrameBytes &&
             observer == other.observer &&
-            slowStep == other.slowStep
+            slowStep == other.slowStep &&
+            reachKey() == other.reachKey()
+
+    private fun reachKey(): Any =
+        when (val r = reach) {
+            Reach.Os -> Reach.Os
+            is Reach.Through -> r.network
+        }
 
     override fun hashCode(): Int {
         var h = bufferFactory.hashCode()
@@ -218,14 +256,15 @@ class TransportConfig private constructor(
         h = 31 * h + redialHints.hashCode()
         h = 31 * h + maxFrameBytes
         h = 31 * h + observer.hashCode()
-        return 31 * h + slowStep.hashCode()
+        h = 31 * h + slowStep.hashCode()
+        return 31 * h + reachKey().hashCode()
     }
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
             "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
-            "observer=$observer, slowStep=$slowStep)"
+            "observer=$observer, slowStep=$slowStep, reach=${reachKey()})"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -248,6 +287,7 @@ class TransportConfig private constructor(
                 observer = Observer.None,
                 watch = Watch.Off,
                 slowStep = SlowStep.Over(100.milliseconds),
+                reach = Reach.Os,
             )
     }
 }

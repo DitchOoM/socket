@@ -33,6 +33,8 @@ import kotlin.time.Duration
 class MemoryLink(
     /** The most unread bytes a read keeps, and the largest message `receive` takes by default. */
     val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    /** Told of each send as it is made, in order: a copy the callee keeps, which is how a test network carries bytes to a peer. */
+    private val onSent: (ReadBuffer) -> Unit = {},
 ) {
     /** What the peer's side does, in the order the test scripted it. */
     private sealed interface Step {
@@ -295,8 +297,9 @@ class MemoryLink(
         copy.resetForRead()
         while (true) {
             val was = outgoing.load()
-            if (outgoing.compareAndSet(was, was + copy)) return
+            if (outgoing.compareAndSet(was, was + copy)) break
         }
+        onSent(copy)
     }
 
     private companion object {

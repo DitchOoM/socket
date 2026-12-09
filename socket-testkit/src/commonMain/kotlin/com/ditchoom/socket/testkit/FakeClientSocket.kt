@@ -31,11 +31,16 @@ import kotlin.time.Duration
  * [stallSends] holds them. Closing the socket ends a read or send that waits, as it does a real one.
  */
 @OptIn(InternalSocketApi::class)
-class FakeClientSocket(
-    override val readPolicy: ReadPolicy = ReadPolicy.UntilClosed,
-    override val writePolicy: WritePolicy = WritePolicy.UntilClosed,
+open class FakeClientSocket internal constructor(
+    final override val readPolicy: ReadPolicy,
+    final override val writePolicy: WritePolicy,
+    private val link: MemoryLink,
 ) : ClientSocket {
-    private val link = MemoryLink()
+    constructor(
+        readPolicy: ReadPolicy = ReadPolicy.UntilClosed,
+        writePolicy: WritePolicy = WritePolicy.UntilClosed,
+    ) : this(readPolicy, writePolicy, MemoryLink())
+
     private var open = true
 
     /** Plaintext: a fake carries no TLS. */

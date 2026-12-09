@@ -101,6 +101,19 @@ class ScriptedNetworkMonitor(
         }
     }
 
+    /**
+     * Moves the monitor to [state] now, as one more platform observation: how a test network changes it on a call instead of
+     * on a script's clock.
+     *
+     * @throws IllegalArgumentException when the script's capability could not have produced [state].
+     */
+    fun set(state: NetworkState) {
+        require(script.capability.resolution.permits(state)) {
+            "state $state is not producible by a monitor declaring ${script.capability.resolution}"
+        }
+        observationRelay.recordAfterGap(state, 0)
+    }
+
     /** Convenience: [launch][CoroutineScope.launch]es [play] in [scope] and returns the [Job]. */
     fun playIn(scope: CoroutineScope): Job = scope.launch { play() }
 

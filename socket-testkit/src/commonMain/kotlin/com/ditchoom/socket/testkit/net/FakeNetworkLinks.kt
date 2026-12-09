@@ -1,0 +1,219 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.testkit.net
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ClientToServerSocket
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.MemoryLink
+import com.ditchoom.socket.ServerSocket
+import com.ditchoom.socket.SocketConnectionException
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.testkit.FakeClientSocket
+import com.ditchoom.socket.testkit.fault.ImpairmentEngine
+import com.ditchoom.socket.testkit.fault.UnitDecision
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+
+/** What a stream's sender hands the crossing: bytes it sent, or its close. */
+private sealed interface Crossing {
+    val sentAt: Duration
+
+    class Bytes(
+        val bytes: ReadBuffer,
+        override val sentAt: Duration,
+    ) : Crossing
+
+    class Close(
+        override val sentAt: Duration,
+    ) : Crossing
+}
+
+/** Bytes written on a socket before it has a peer: nothing carries them. */
+internal class Wire {
+    val leg = AtomicReference<Leg?>(null)
+}
+
+/**
+ * One direction of a stream: crossings leave in the order they were sent and arrive in that order, each after the path's
+ * delay, a dropped one after the retransmission timeout and everything behind it after that.
+ */
+internal class Leg(
+    private val net: FakeNetwork,
+    private val to: NetSocket,
+    private val whole: Link,
+) {
+    private val queue = Channel<Crossing>(Channel.UNLIMITED)
+    private val job: Job = net.scope.launch { run() }
+
+    fun carry(bytes: ReadBuffer) {
+        queue.trySend(Crossing.Bytes(bytes, net.now()))
+    }
+
+    fun close() {
+        queue.trySend(Crossing.Close(net.now()))
+    }
+
+    fun cancel() {
+        job.cancel()
+        queue.close()
+    }
+
+    private suspend fun run() {
+        var path = net.path()
+        var engine = ImpairmentEngine(path.faults)
+        var arrivedAt = Duration.ZERO
+        for (crossing in queue) {
+            val current = net.path()
+            if (current !== path) {
+                path = current
+                engine = ImpairmentEngine(path.faults)
+            }
+            var extra = Duration.ZERO
+            if (crossing is Crossing.Bytes) {
+                if (engine.terminatesAt(engine.nextExpectedIndex)) {
+                    whole.reset()
+                    return
+                }
+                extra =
+                    when (val fate = engine.decide()) {
+                        UnitDecision.Dropped -> path.retransmit
+                        is UnitDecision.Delivered -> fate.copies.first().afterDelay
+                    }
+            }
+            val due = maxOf(arrivedAt, crossing.sentAt + path.oneWay + extra)
+            val wait = due - net.now()
+            if (wait > Duration.ZERO) delay(wait)
+            net.awaitConnected()
+            arrivedAt = maxOf(due, net.now())
+            when (crossing) {
+                is Crossing.Bytes -> to.enqueue(crossing.bytes)
+                is Crossing.Close -> to.finish()
+            }
+        }
+    }
+}
+
+/** A stream between two sockets: its two legs, and what ends it for both. */
+internal class Link(
+    net: FakeNetwork,
+    private val client: NetSocket,
+    private val server: NetSocket,
+    val from: String,
+    val to: String,
+) {
+    private val up = Leg(net, server, this)
+    private val down = Leg(net, client, this)
+
+    private val live = AtomicReference(true)
+
+    init {
+        client.wire.leg.store(up)
+        server.wire.leg.store(down)
+    }
+
+    val isLive: Boolean get() = live.load()
+
+    /** The path lost the stream for [kind]: both ends read and send `Lost`, and what was crossing is gone. */
+    fun sever(kind: LossKind) {
+        if (!live.compareAndSet(expectedValue = true, newValue = false)) return
+        up.cancel()
+        down.cancel()
+        client.lose(kind)
+        server.lose(kind)
+    }
+
+    /** The stream was reset, as a path fault says: both ends read `PeerReset` and sends fail. */
+    fun reset() {
+        if (!live.compareAndSet(expectedValue = true, newValue = false)) return
+        up.cancel()
+        down.cancel()
+        client.reset()
+        server.reset()
+    }
+}
+
+/** One end of a stream, a socket whose peer is another socket of the same [FakeNetwork]. */
+internal class NetSocket private constructor(
+    private val config: TransportConfig,
+    private val net: FakeNetwork,
+    internal val wire: Wire,
+) : FakeClientSocket(config.readPolicy, config.writePolicy, MemoryLink { wire.leg.load()?.carry(it) }),
+    ClientToServerSocket {
+    constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
+
+    var local: Int = 0
+    var remote: Int = 0
+
+    override suspend fun open(
+        port: Int,
+        hostname: String?,
+    ) {
+        val from = currentHost()
+        net.dial(this, from, hostname ?: from, port, config)
+    }
+
+    override suspend fun close() {
+        super<FakeClientSocket>.close()
+        wire.leg.load()?.close()
+    }
+
+    override suspend fun localPort(): Int = local
+
+    override suspend fun remotePort(): Int = remote
+}
+
+internal class Listener(
+    val accepted: Channel<ClientSocket>,
+)
+
+/** A server of the [FakeNetwork]: the host that binds is the host a connect names. */
+internal class NetServer(
+    private val config: TransportConfig,
+    private val net: FakeNetwork,
+) : ServerSocket {
+    private var listener: Listener? = null
+    private var host: String = ANONYMOUS_HOST
+    private var at: Int = -1
+
+    override suspend fun bind(
+        port: Int,
+        host: String?,
+        backlog: Int,
+    ): Flow<ClientSocket> {
+        val here = currentHost()
+        val chosen = if (port <= 0) net.ephemeralPort() else port
+        val made = Listener(Channel(Channel.UNLIMITED))
+        if (!net.bound(here, chosen, made)) {
+            throw SocketConnectionException.Other(
+                ConnectionFailureReason.Unknown("address in use"),
+                "$here:$chosen is already bound on the fake network.",
+            )
+        }
+        listener = made
+        this.host = here
+        at = chosen
+        return made.accepted.receiveAsFlow()
+    }
+
+    override fun isListening(): Boolean = listener != null
+
+    override fun port(): Int = at
+
+    override suspend fun close() {
+        val made = listener ?: return
+        listener = null
+        net.unbound(host, at)
+        made.accepted.close()
+    }
+}

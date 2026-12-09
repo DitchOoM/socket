@@ -53,7 +53,7 @@ private suspend fun dial(
     port: Int,
     config: TransportConfig,
 ): Outcome<ClientSocket> {
-    val socket = ClientSocket.allocate(config)
+    val socket = config.allocateClient()
     try {
         socket.open(port, host)
     } catch (e: Throwable) {
