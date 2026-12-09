@@ -167,9 +167,10 @@ class PlacementAllocationTests {
         const val STEP_GATE = 1.0
 
         /**
-         * A stream's seat (32 B) and its word (24), its steer (64), its trail's report (32), the placement (16) and the
-         * handler's context with the seat (24): 192 B, measured 200 (JDK 25, 2026-12-09).
+         * A stream's seat (40 B), its dispatch word (24) and its end count (24), apart so each writer keeps its own line;
+         * its steer (64), its trail's report (32), the placement (16) and the handler's context with the seat (24): 224 B,
+         * measured 240 (JDK 25, 2026-12-09).
          */
-        const val SEAT_GATE = 224
+        const val SEAT_GATE = 256
     }
 }
