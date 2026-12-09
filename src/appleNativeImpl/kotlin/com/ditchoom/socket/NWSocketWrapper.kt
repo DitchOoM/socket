@@ -259,7 +259,7 @@ open class NWSocketWrapper(
      * stream context; plain TCP sends its FIN in every case. The header documents a "write close" for all of them.
      */
     internal suspend fun shutdownWrite(): WriteShutdown {
-        if (config.handshakeTls != null) return WriteShutdown.Unsupported
+        if (config.tls != null) return WriteShutdown.Unsupported
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
         val sent = CompletableDeferred<Unit>()

@@ -86,7 +86,7 @@ class LinuxClientSocket internal constructor(
     ) {
         val timeout = config.connectTimeout
         val host = hostname ?: "localhost"
-        val tlsConfig = config.handshakeTls
+        val tlsConfig = config.tls
         this.currentTlsConfig = tlsConfig ?: TlsConfig.Default
 
         try {

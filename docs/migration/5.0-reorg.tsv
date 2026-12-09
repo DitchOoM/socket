@@ -406,7 +406,6 @@ type	com.ditchoom.socket.TlsHandshake	com.ditchoom.socket.Tls.Negotiated (applic
 member	com.ditchoom.socket.TlsClientSocket.handshake	com.ditchoom.socket.ClientSocket.tls
 member	com.ditchoom.socket.TransportConfig.Companion.tlsDefault	com.ditchoom.socket.TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)
 member	com.ditchoom.socket.TransportConfig.Companion.tlsInsecure	com.ditchoom.socket.TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)
-member	com.ditchoom.socket.TransportConfig.tls	com.ditchoom.socket.TransportConfig.withTls
 member	com.ditchoom.socket.TransportConfig.copy	com.ditchoom.socket.TransportConfig.with… (one per setting)
 expr	TransportConfig.LOW_LATENCY	TransportConfig.Default.withNoDelay()
 builder	com.ditchoom.socket.TransportConfig(bufferFactory = )	TransportConfig.Default.withBufferFactory()

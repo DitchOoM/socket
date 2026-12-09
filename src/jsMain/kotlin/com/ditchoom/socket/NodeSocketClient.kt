@@ -294,7 +294,7 @@ class NodeClientSocket internal constructor(
         port: Int,
         hostname: String?,
     ) {
-        val tls = config.handshakeTls
+        val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         val host = hostname ?: "localhost"

@@ -1527,6 +1527,7 @@ public final class com/ditchoom/socket/TransportConfig {
 	public final fun getNameResolution ()Lcom/ditchoom/socket/NameResolution;
 	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public final fun getRedialHints ()Lcom/ditchoom/socket/RedialHints;
+	public final fun getTls ()Lcom/ditchoom/socket/TlsConfig;
 	public final fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

@@ -1674,6 +1674,8 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
         final fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/TransportConfig.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val redialHints // com.ditchoom.socket/TransportConfig.redialHints|{}redialHints[0]
         final fun <get-redialHints>(): com.ditchoom.socket/RedialHints // com.ditchoom.socket/TransportConfig.redialHints.<get-redialHints>|<get-redialHints>(){}[0]
+    final val tls // com.ditchoom.socket/TransportConfig.tls|{}tls[0]
+        final fun <get-tls>(): com.ditchoom.socket/TlsConfig? // com.ditchoom.socket/TransportConfig.tls.<get-tls>|<get-tls>(){}[0]
     final val writePolicy // com.ditchoom.socket/TransportConfig.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket/TransportConfig.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 

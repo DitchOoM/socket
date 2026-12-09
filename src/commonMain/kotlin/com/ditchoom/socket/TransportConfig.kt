@@ -127,8 +127,11 @@ class TransportConfig private constructor(
     @ExperimentalSansIoApi
     fun withRedialHints(hints: RedialHints): TransportConfig = with(redialHints = hints)
 
-    /** The TLS a connect completes, or null for plaintext; platform sockets read this. */
-    internal val handshakeTls: TlsConfig?
+    /**
+     * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
+     * its own `tls`.
+     */
+    val tls: TlsConfig?
         get() =
             when (val now = security) {
                 Security.Plain -> null
@@ -141,7 +144,7 @@ class TransportConfig private constructor(
             readPolicy == other.readPolicy &&
             writePolicy == other.writePolicy &&
             connectTimeout == other.connectTimeout &&
-            handshakeTls == other.handshakeTls &&
+            tls == other.tls &&
             io == other.io &&
             nameResolution == other.nameResolution &&
             connectPacing == other.connectPacing &&
@@ -153,7 +156,7 @@ class TransportConfig private constructor(
         h = 31 * h + readPolicy.hashCode()
         h = 31 * h + writePolicy.hashCode()
         h = 31 * h + connectTimeout.hashCode()
-        h = 31 * h + handshakeTls.hashCode()
+        h = 31 * h + tls.hashCode()
         h = 31 * h + io.hashCode()
         h = 31 * h + nameResolution.hashCode()
         h = 31 * h + connectPacing.hashCode()
@@ -163,7 +166,7 @@ class TransportConfig private constructor(
 
     override fun toString(): String =
         "TransportConfig(readPolicy=$readPolicy, writePolicy=$writePolicy, connectTimeout=$connectTimeout, " +
-            "tls=${handshakeTls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
+            "tls=${tls ?: "none"}, io=$io, nameResolution=$nameResolution, connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints)"
 
     companion object {
