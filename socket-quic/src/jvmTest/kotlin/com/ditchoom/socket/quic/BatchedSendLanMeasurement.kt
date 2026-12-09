@@ -322,7 +322,7 @@ class BatchedSendLanMeasurement {
         val options =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("bench")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.minutes),
                 migration = MigrationPolicy.Forbidden,
                 flowControl =

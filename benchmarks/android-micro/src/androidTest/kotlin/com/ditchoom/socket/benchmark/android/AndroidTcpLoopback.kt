@@ -7,9 +7,11 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.socket.BoundServer
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,17 +34,13 @@ class AndroidTcpLoopback(
 
     val received = AtomicLong()
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val server: ServerSocket
+    private val server: BoundServer
     val clients: List<ClientSocket>
 
     init {
-        server = ServerSocket.allocate()
-        val port =
-            runBlocking {
-                val accepted = server.bind(0, "127.0.0.1")
-                serverScope.launch { accepted.collect { peer -> launch { serve(peer) } } }
-                server.port()
-            }
+        server = runBlocking { ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") } }
+        serverScope.launch { server.serve { serve(this) } }
+        val port = server.port
         this.clients = runBlocking { List(clients) { ClientSocket.connect("127.0.0.1", port).orReturn { error("no connection: $it") } } }
     }
 

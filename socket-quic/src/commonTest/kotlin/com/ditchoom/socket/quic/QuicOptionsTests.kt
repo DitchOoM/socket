@@ -21,7 +21,7 @@ class QuicOptionsTests {
         kotlin.test.assertEquals(listOf(ApplicationProtocol.H3), options.applicationProtocols)
         kotlin.test.assertEquals(10_485_760, options.flowControl.initialMaxData)
         kotlin.test.assertEquals(1350, options.maxUdpPayloadSize)
-        kotlin.test.assertTrue(options.verifyPeer)
+        kotlin.test.assertEquals(PeerVerification.Required, options.peerVerification)
     }
 
     @Test
@@ -179,14 +179,14 @@ class QuicOptionsTests {
                 maxUdpPayloadSize = 1400,
                 migration = MigrationPolicy.Forbidden,
                 networkMonitor = NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
             )
         val copy = original.copy(idleTimeout = IdleTimeout.After(60.seconds))
         kotlin.test.assertEquals(5_000_000, copy.flowControl.initialMaxData)
         kotlin.test.assertEquals(1400, copy.maxUdpPayloadSize)
         kotlin.test.assertEquals(MigrationPolicy.Forbidden, copy.migration)
         kotlin.test.assertEquals(NetworkMonitorSource.Supplied(NetworkMonitor.AlwaysAvailable), copy.networkMonitor)
-        kotlin.test.assertFalse(copy.verifyPeer)
+        kotlin.test.assertEquals(PeerVerification.Skipped, copy.peerVerification)
         kotlin.test.assertEquals<IdleTimeout>(IdleTimeout.After(60.seconds), copy.idleTimeout)
     }
 

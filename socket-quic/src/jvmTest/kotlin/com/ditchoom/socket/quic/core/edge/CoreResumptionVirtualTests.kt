@@ -8,6 +8,8 @@ import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicOptions
@@ -15,6 +17,7 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.replay.conditions.REPLAY_DEADLINE
 import com.ditchoom.socket.quic.session.QuicEarlyDataOutcome
@@ -47,10 +50,10 @@ class CoreResumptionVirtualTests {
     private val options =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
-            enableEarlyData = true,
+            pmtuDiscovery = PmtuDiscovery.Off,
+            earlyData = ServerEarlyData.Accepted,
             // Each test offers the tickets it means to: a fresh connection here is one that offers none.
             sessionStore = QuicSessionStore.NotKept,
         )
@@ -104,7 +107,7 @@ class CoreResumptionVirtualTests {
         VirtualPair.with(options, tls = tls) { pair -> issued = ticketOf(pair) }
         val ticket = assertNotNull(issued)
         // The same key, so the ticket still resumes; early data off, so its 0-RTT is declined.
-        VirtualPair.with(options.copy(enableEarlyData = false), tls = tls) { pair ->
+        VirtualPair.with(options.copy(earlyData = ServerEarlyData.Refused), tls = tls) { pair ->
             val serving = serve(pair, ReplaySafety.MarkedSafe)
             val sentFrom = pair.now()
             val resumed = timedRequest(pair, early(ticket))

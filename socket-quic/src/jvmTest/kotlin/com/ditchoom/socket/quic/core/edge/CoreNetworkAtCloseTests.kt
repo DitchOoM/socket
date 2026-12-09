@@ -10,6 +10,8 @@ import com.ditchoom.network.ObservationSequence
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NetworkAtClose
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnectionLife
 import com.ditchoom.socket.quic.QuicError
@@ -45,9 +47,9 @@ class CoreNetworkAtCloseTests {
     private val options =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
+            pmtuDiscovery = PmtuDiscovery.Off,
         )
     private val wifi = NetworkId.Link(NetworkKind.Wifi, 1L)
 

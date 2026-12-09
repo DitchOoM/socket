@@ -2,6 +2,7 @@ package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicListener
@@ -32,7 +33,7 @@ abstract class QuicServerLifecycleTestSuite {
     protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
 
     protected val testQuicOptions =
-        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     @Test
     fun serverCloseReturnsWithinTwoSeconds() =
@@ -82,9 +83,8 @@ abstract class QuicServerLifecycleTestSuite {
             wrapTestBody {
                 val opts =
                     QuicOptions.Default
-                        .withVerifyPeer(
-                            false,
-                        ).withIdleTimeout(IdleTimeout.After(3.seconds))
+                        .withPeerVerification(PeerVerification.Skipped)
+                        .withIdleTimeout(IdleTimeout.After(3.seconds))
                         .withIncomingStreams(IncomingStreams.Accept())
                 withListener(testTlsConfig(), opts) { listener ->
                     val accepted = CompletableDeferred<Unit>()

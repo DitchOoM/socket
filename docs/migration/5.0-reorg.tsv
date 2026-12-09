@@ -411,6 +411,27 @@ member	com.ditchoom.socket.TransportConfig.Companion.tlsDefault	com.ditchoom.soc
 member	com.ditchoom.socket.TransportConfig.Companion.tlsInsecure	com.ditchoom.socket.TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)
 member	com.ditchoom.socket.TransportConfig.copy	com.ditchoom.socket.TransportConfig.with… (one per setting)
 expr	TransportConfig.LOW_LATENCY	TransportConfig.Default.withNoDelay()
+expr	TlsConfig.DEFAULT	TlsConfig.Default
+expr	TlsConfig.INSECURE	TlsConfig.Insecure
+report	ServerSocket.allocate(	ServerSocket.bind(port, host) { serve { } }, or the long-lived ServerSocket.bind(port, host) answering a BoundServer
+builder	com.ditchoom.socket.IoTuning(tcpNoDelay = )	IoTuning.Default.withNoDelay() for true; off is the default
+builder	com.ditchoom.socket.IoTuning(keepAlive = )	IoTuning.Default.withKeepAlive() for true; off is the default
+builder	com.ditchoom.socket.IoTuning(reuseAddress = )	IoTuning.Default.withReuseAddress() for true; off is the default
+builder	com.ditchoom.socket.IoTuning(receiveBuffer = )	IoTuning.Default.withReceiveBuffer()
+builder	com.ditchoom.socket.IoTuning(sendBuffer = )	IoTuning.Default.withSendBuffer()
+builder	com.ditchoom.socket.IoTuning(readBufferSize = )	IoTuning.Default.withReadBufferSize()
+builder	com.ditchoom.socket.IoTuning(ioQueueDepth = )	nothing: no engine read it
+builder	com.ditchoom.socket.IoTuning(ioQueueRetries = )	nothing: no engine read it
+builder	com.ditchoom.socket.IoTuning(ioRetryDelay = )	nothing: no engine read it
+builder	com.ditchoom.socket.IoTuning(defaultBufferSize = )	nothing: no engine read it
+member	com.ditchoom.socket.IoTuning.copy	com.ditchoom.socket.IoTuning.with… (one per setting)
+member	com.ditchoom.socket.IoTuning.tcpNoDelay	com.ditchoom.socket.IoTuning.options (TcpOption.NoDelay in options)
+member	com.ditchoom.socket.IoTuning.keepAlive	com.ditchoom.socket.IoTuning.options (TcpOption.KeepAlive in options)
+member	com.ditchoom.socket.IoTuning.reuseAddress	com.ditchoom.socket.IoTuning.options (TcpOption.ReuseAddress in options)
+member	com.ditchoom.socket.IoTuning.ioQueueDepth	internal
+member	com.ditchoom.socket.IoTuning.ioQueueRetries	internal
+member	com.ditchoom.socket.IoTuning.ioRetryDelay	internal
+member	com.ditchoom.socket.IoTuning.defaultBufferSize	internal
 builder	com.ditchoom.socket.TransportConfig(bufferFactory = )	TransportConfig.Default.withBufferFactory()
 builder	com.ditchoom.socket.TransportConfig(readPolicy = )	TransportConfig.Default.withReadPolicy()
 builder	com.ditchoom.socket.TransportConfig(writePolicy = )	TransportConfig.Default.withWritePolicy()
@@ -429,7 +450,7 @@ builder	com.ditchoom.socket.quic.QuicOptions(congestionControl = )	QuicOptions.D
 builder	com.ditchoom.socket.quic.QuicOptions(pacing = )	QuicOptions.Default.withPacing()
 builder	com.ditchoom.socket.quic.QuicOptions(idleTimeout = )	QuicOptions.Default.withIdleTimeout()
 builder	com.ditchoom.socket.quic.QuicOptions(keepAlive = )	QuicOptions.Default.withKeepAlive()
-builder	com.ditchoom.socket.quic.QuicOptions(persistentStreams = )	QuicOptions.Default.withPersistentStreams()
+builder	com.ditchoom.socket.quic.QuicOptions(persistentStreams = )	QuicOptions.Default.withStreamReadPolicy(ReadPolicy.UntilClosed) for true; false is the default
 builder	com.ditchoom.socket.quic.QuicOptions(streamOpenPolicy = )	QuicOptions.Default.withStreamOpenPolicy()
 builder	com.ditchoom.socket.quic.QuicOptions(closeLinger = )	QuicOptions.Default.withCloseLinger()
 builder	com.ditchoom.socket.quic.QuicOptions(maxUdpPayloadSize = )	QuicOptions.Default.withMaxUdpPayloadSize()
@@ -437,13 +458,13 @@ builder	com.ditchoom.socket.quic.QuicOptions(initialCongestionWindow = )	QuicOpt
 builder	com.ditchoom.socket.quic.QuicOptions(migration = )	QuicOptions.Default.withMigration()
 builder	com.ditchoom.socket.quic.QuicOptions(networkMonitor = )	QuicOptions.Default.withNetworkMonitor()
 builder	com.ditchoom.socket.quic.QuicOptions(activeConnectionIdLimit = )	QuicOptions.Default.withActiveConnectionIdLimit()
-builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicOptions.Default.withVerifyPeer()
+builder	com.ditchoom.socket.quic.QuicOptions(verifyPeer = )	QuicOptions.Default.withPeerVerification(PeerVerification.Skipped) for false; true is the default
 builder	com.ditchoom.socket.quic.QuicOptions(trustedCaCertificatesPem = )	QuicOptions.Default.withTrustedCaCertificatesPem()
 builder	com.ditchoom.socket.quic.QuicOptions(serverCertificateHashes = )	QuicOptions.Default.withServerCertificateHashes()
 builder	com.ditchoom.socket.quic.QuicOptions(certificateHashVerification = )	QuicOptions.Default.withCertificateHashVerification()
-builder	com.ditchoom.socket.quic.QuicOptions(enablePmtuDiscovery = )	QuicOptions.Default.withEnablePmtuDiscovery()
-builder	com.ditchoom.socket.quic.QuicOptions(enableEarlyData = )	QuicOptions.Default.withEnableEarlyData()
-builder	com.ditchoom.socket.quic.QuicOptions(enableGrease = )	QuicOptions.Default.withEnableGrease()
+builder	com.ditchoom.socket.quic.QuicOptions(enablePmtuDiscovery = )	QuicOptions.Default.withPmtuDiscovery(PmtuDiscovery.Probing) for true; false is the default
+builder	com.ditchoom.socket.quic.QuicOptions(enableEarlyData = )	QuicOptions.Default.withEarlyData(ServerEarlyData.Accepted) for true; false is the default
+builder	com.ditchoom.socket.quic.QuicOptions(enableGrease = )	QuicOptions.Default.withGrease(Grease.Omitted) for false; true is the default
 builder	com.ditchoom.socket.quic.QuicOptions(datagrams = )	QuicOptions.Default.withDatagrams()
 builder	com.ditchoom.socket.quic.QuicOptions(trace = )	QuicOptions.Default.withTrace()
 builder	com.ditchoom.socket.quic.QuicOptions(resumption = )	QuicOptions.Default.withResumption()
@@ -456,13 +477,24 @@ builder	com.ditchoom.socket.quic.QuicOptions(udpBatching = )	QuicOptions.Default
 builder	com.ditchoom.socket.quic.QuicOptions(sessionStore = )	QuicOptions.Default.withSessionStore()
 builder	com.ditchoom.socket.quic.QuicOptions(incomingStreams = )	QuicOptions.Default.withIncomingStreams()
 builder	com.ditchoom.socket.quic.QuicOptions(abortCodes = )	QuicOptions.Default.withAbortCodes()
+report	.withPersistentStreams(	.withStreamReadPolicy(ReadPolicy.UntilClosed) (com.ditchoom.buffer.flow.ReadPolicy) for true
+report	.withVerifyPeer(	.withPeerVerification(PeerVerification.Skipped) for false, PeerVerification.Required for true
+report	.withEnablePmtuDiscovery(	.withPmtuDiscovery(PmtuDiscovery.Probing) for true, PmtuDiscovery.Off for false
+report	.withEnableEarlyData(	.withEarlyData(ServerEarlyData.Accepted) for true, ServerEarlyData.Refused for false
+report	.withEnableGrease(	.withGrease(Grease.Omitted) for false, Grease.Sent for true
+report	.verifyPeer	.peerVerification, a PeerVerification (Required or Skipped)
+report	.persistentStreams	.streamReadPolicy, a ReadPolicy
+report	.enablePmtuDiscovery	.pmtuDiscovery, a PmtuDiscovery (Off or Probing)
+report	.enableEarlyData	.earlyData, a ServerEarlyData (Refused or Accepted)
+report	.enableGrease	.grease, a Grease (Sent or Omitted)
 member	com.ditchoom.socket.quic.QuicOptions.copy	com.ditchoom.socket.quic.QuicOptions.with… (one per setting)
 member	com.ditchoom.socket.quic.QuicOptions.applicationProtocols	com.ditchoom.socket.quic.Alpn (an argument of connect and bind)
 type	com.ditchoom.socket.quic.InvalidQuicOption.NoApplicationProtocol	(deleted: an Alpn is never empty)
 member	com.ditchoom.socket.quic.connectQuic	com.ditchoom.socket.quic.QuicConnection.Companion.connect (host, port, Alpn, options, config): Outcome<QuicConnection>
 member	com.ditchoom.socket.quic.serveQuic	com.ditchoom.socket.quic.QuicListener.Companion.bind (port, Alpn, tls, options, host): Outcome<QuicListener>
-type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is QuicNotConnected; the race is not carried)
-type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is QuicNotBound)
+type	com.ditchoom.socket.quic.QuicConnect	com.ditchoom.outcome.Outcome (Refused is QuicRejected; Failed is Untrusted, NoCommonProtocol, EarlyDataRefused or Unreachable, the leaves TCP answers; the race is not carried)
+type	com.ditchoom.socket.quic.QuicServe	com.ditchoom.outcome.Outcome (Refused is QuicRejected, Failed is NotBound, as TCP's)
+type	com.ditchoom.socket.quic.ServerCertificateRefusal	com.ditchoom.socket.TrustFailure (Pin and Chain as before; Alerted when the TLS library refused the chain itself)
 member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
 member	com.ditchoom.socket.http3.withHttp3Connection	com.ditchoom.socket.http3.withHttp3Connection (answers Outcome<R>; no timeout: TransportConfig.withConnectTimeout)
 member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.socket.http3.withHttp3Server (answers Outcome<R>; always offers h3)

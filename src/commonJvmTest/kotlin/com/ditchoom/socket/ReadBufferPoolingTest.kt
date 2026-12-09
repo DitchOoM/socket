@@ -164,7 +164,7 @@ class ReadBufferPoolingTest {
                 TransportConfig.Default
                     .withBufferFactory(
                         recorder,
-                    ).withIo(IoTuning(receiveBuffer = soRcvBuf, readBufferSize = overrideSize))
+                    ).withIo(IoTuning.Default.withReceiveBuffer(soRcvBuf).withReadBufferSize(overrideSize))
             val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
             try {
                 repeat(5) {

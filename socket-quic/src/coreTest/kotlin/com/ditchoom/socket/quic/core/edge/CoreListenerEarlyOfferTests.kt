@@ -11,6 +11,7 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.HandshakeHoldApi
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -19,6 +20,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.SendEnd
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -60,7 +62,7 @@ class CoreListenerEarlyOfferTests {
     private val clientOptions =
         QuicOptions(
             applicationProtocols = listOf(PROTOCOL),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
             migration = MigrationPolicy.Manual,
         )
@@ -117,7 +119,7 @@ class CoreListenerEarlyOfferTests {
             mismatch = MismatchResponse.Fail,
             bind = loopbackV4(),
             tls = platformTlsConfig(),
-            options = clientOptions.copy(enableEarlyData = true),
+            options = clientOptions.copy(earlyData = ServerEarlyData.Accepted),
             factory = BufferFactory.network(),
             api = hold,
             stack = testNetStack,

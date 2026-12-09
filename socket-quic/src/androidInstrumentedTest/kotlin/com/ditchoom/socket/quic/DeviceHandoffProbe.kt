@@ -357,7 +357,7 @@ class DeviceHandoffProbe {
             val options =
                 QuicOptions(
                     applicationProtocols = listOf(ApplicationProtocol("test")),
-                    verifyPeer = false,
+                    peerVerification = PeerVerification.Skipped,
                     trace =
                         Tracing.Captured(
                             QuicTraceCapture(
@@ -1084,6 +1084,7 @@ private fun connectFailure(connect: QuicConnect.NotConnected): ConnectFailure =
                 QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
                 else -> ConnectFailure.Threw(connect.end::class.simpleName ?: "QuicConnectionEnd")
             }
+        QuicConnect.NameNotFound -> ConnectFailure.UnresolvedRoute
         is QuicConnect.Refused -> ConnectFailure.Threw("Refused(${connect.refusal})")
     }
 

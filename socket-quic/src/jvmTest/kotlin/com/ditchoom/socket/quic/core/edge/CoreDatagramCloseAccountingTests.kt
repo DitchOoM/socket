@@ -8,6 +8,8 @@ import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicConnectionStats
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -30,9 +32,9 @@ class CoreDatagramCloseAccountingTests {
     private fun options(datagrams: DatagramOptions) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
+            pmtuDiscovery = PmtuDiscovery.Off,
             datagrams = DatagramSupport.Enabled(datagrams),
         )
 

@@ -18,6 +18,8 @@ import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicConnectionStats
@@ -49,9 +51,9 @@ class CoreDatagramSendTests {
     private fun options(datagrams: DatagramOptions) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
+            pmtuDiscovery = PmtuDiscovery.Off,
             datagrams = DatagramSupport.Enabled(datagrams),
         )
 

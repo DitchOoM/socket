@@ -8,6 +8,7 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicPacketOpener
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.SystemEntropy
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.core.demux.ResetKey
@@ -87,7 +88,7 @@ class CoreResumedResetTokenTests {
                 val first =
                     coreTestOptions.copy(
                         sessionStore = store,
-                        enableEarlyData = zeroRtt,
+                        earlyData = if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused,
                         trace =
                             Tracing.Captured(
                                 QuicTraceCapture(captureFor = { QuicConnectionCapture(sink) }, qlog = QlogDeclaration.NotBudgeted),
@@ -95,7 +96,7 @@ class CoreResumedResetTokenTests {
                     )
                 var port = 0
                 var ticket: QuicSessionTicket? = null
-                val served = coreTestOptions.copy(enableEarlyData = zeroRtt)
+                val served = coreTestOptions.copy(earlyData = if (zeroRtt) ServerEarlyData.Accepted else ServerEarlyData.Refused)
                 withCoreEchoServer(config = ServerConfig(statelessReset = key), options = served) { server ->
                     port = server.port
                     val client = connectCore(server.port, options = first)
@@ -137,7 +138,7 @@ class CoreResumedResetTokenTests {
                     val second =
                         if (zeroRtt) {
                             coreTestOptions.copy(
-                                enableEarlyData = true,
+                                earlyData = ServerEarlyData.Accepted,
                                 sessionStore = QuicSessionStore.NotKept,
                                 resumption = QuicResumption.ResumeWithEarlyData(checkNotNull(ticket)) {},
                             )

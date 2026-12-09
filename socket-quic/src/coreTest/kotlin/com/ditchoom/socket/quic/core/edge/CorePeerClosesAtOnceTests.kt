@@ -5,6 +5,8 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ServerCertificateRejection
+import com.ditchoom.socket.TrustFailure
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.PlatformChainTrust
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
@@ -12,7 +14,6 @@ import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicFullHandshakeReason
 import com.ditchoom.socket.quic.QuicResumptionOutcome
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.testNetStack
 import com.ditchoom.socket.quic.network
@@ -77,7 +78,7 @@ class CorePeerClosesAtOnceTests {
             mint().use { served ->
                 val refusing = ServerCertVerifier { ServerCertVerdict.Rejected("not ours") }
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                    assertIs<ServerCertificateRefusal.Chain>(
+                    assertIs<TrustFailure.Chain>(
                         refusedBy {
                             connectCore(port, loops = loops, options = coreTestOptions.copy(serverCertVerifiers = listOf(refusing)))
                         },
@@ -92,7 +93,7 @@ class CorePeerClosesAtOnceTests {
             mint().use { pinned ->
                 mint().use { served ->
                     withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
-                        assertIs<ServerCertificateRefusal.Pin>(
+                        assertIs<TrustFailure.Pin>(
                             refusedBy {
                                 connectCore(
                                     port,
@@ -131,7 +132,7 @@ class CorePeerClosesAtOnceTests {
                                 )
                             }
                             is ServerCertVerdict.Rejected ->
-                                assertIs<ServerCertificateRefusal.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
+                                assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
                         }
                     }
                 }
@@ -167,7 +168,7 @@ class CorePeerClosesAtOnceTests {
                     it.acceptStream()
                     streams.incrementAndFetch()
                 }) { port ->
-                    assertIs<ServerCertificateRefusal.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
+                    assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = options) })
                     delay(CLOSE_LANDS)
                     assertFalse(ran, "the early-data block never ran against a server that failed its check")
                     assertEquals(0, streams.load(), "the server never saw a stream")
@@ -178,7 +179,7 @@ class CorePeerClosesAtOnceTests {
     @Test
     fun aServerThePlatformStoreRefusesAfterTheHandshakeFailsTheConnectWhenItClosedAtOnce() =
         recordedBlocking {
-            val storeChecks = coreTestOptions.copy(verifyPeer = true)
+            val storeChecks = coreTestOptions.copy(peerVerification = PeerVerification.Required)
             val store =
                 when (val trust = platformChainTrust(storeChecks)) {
                     // Only where the platform's store checks after the handshake (Apple's SecTrust on iOS, tvOS, watchOS).
@@ -189,7 +190,7 @@ class CorePeerClosesAtOnceTests {
                 withMintedCoreServer(served, onConnection = { it.close(QuicError.ApplicationError(APP_CODE)) }) { port ->
                     val refused =
                         try {
-                            assertIs<ServerCertificateRefusal.Chain>(refusedBy { connectCore(port, loops = loops, options = storeChecks) })
+                            assertIs<TrustFailure.Chain>(refusedBy { connectCore(port, loops = loops, options = storeChecks) })
                         } catch (failed: AssertionError) {
                             throw AssertionError("${failed.message}; ${storeAlone(store, served)}", failed)
                         }

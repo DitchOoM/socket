@@ -28,6 +28,7 @@ import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
@@ -37,9 +38,10 @@ import com.ditchoom.socket.testkit.flight.recordedBlocking
 import com.ditchoom.socket.udp.DatagramReadResult
 import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import com.ditchoom.socket.udp.UdpSocket
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -82,7 +84,11 @@ import kotlin.time.Duration.Companion.seconds
 @RunWith(AndroidJUnit4::class)
 class AndroidMainThreadSafetyTests {
     private val h3Options =
-        QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3), verifyPeer = false, idleTimeout = IdleTimeout.After(10.seconds))
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol.H3),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(10.seconds),
+        )
     private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig
 
@@ -100,21 +106,17 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun tcpServerBindAcceptAndClientRoundTrip() =
         onMainThread {
-            val server = ServerSocket.allocate()
-            val accepted = server.bind(host = "localhost")
-            val echo =
-                launch {
-                    val peer = accepted.first()
-                    peer.writeString("echo:" + peer.readString())
-                    peer.close()
-                }
+            val server = ServerSocket.bind(0, host = "localhost").orReturn { error("not bound: $it") }
+            val served = CompletableDeferred<Unit>()
+            val echo = launch { server.serve { writeString("echo:" + readString()).also { served.complete(Unit) } } }
             ClientSocket
-                .connect("localhost", server.port()) {
+                .connect("localhost", server.port) {
                     val socket = this
                     socket.writeString("hello")
                     assertEquals("echo:hello", socket.readString())
                 }.orReturn { error("no connection: $it") }
-            echo.join()
+            served.await()
+            echo.cancelAndJoin()
             server.close()
         }
 

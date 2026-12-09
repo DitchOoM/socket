@@ -12,9 +12,11 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicConnection
@@ -25,7 +27,6 @@ import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicHandshakeFacts
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -99,7 +100,7 @@ abstract class QuicServerTestSuite {
 
     val testQuicOptions =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(10.seconds))
             .withTraceRing("server-suite")
 
@@ -207,7 +208,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val serverOptions =
-                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
                 withListener(testTlsConfig(), serverOptions, alpn = Alpn(PROTO_A, listOf(PROTO_B))) { listener ->
                     val serving =
                         launch {
@@ -247,7 +248,7 @@ abstract class QuicServerTestSuite {
         host: String = "localhost",
     ): Pair<String, ApplicationProtocol> {
         val clientOptions =
-            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
         return withConnection(host, port, clientOptions, timeout = 10.seconds, alpn = Alpn(alpn)) { connection ->
             pingOn(connection) to connection.handshake.applicationProtocol
         }
@@ -290,7 +291,7 @@ abstract class QuicServerTestSuite {
                     }
 
                 val serverOptions =
-                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
                 val listener =
                     QuicListener.bind(mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
                         throw AssertionError("not served: $it")
@@ -345,7 +346,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 val options =
-                    QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+                    QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
                 withListener(testTlsConfig(), options, host = "127.0.0.1", alpn = Alpn("client-shared")) { listener ->
                     val serving = launch { listener.serve { handleStreams { s -> replyTagged(s, "quic") } } }
 
@@ -806,7 +807,7 @@ abstract class QuicServerTestSuite {
                                 blockRan =
                                     true
                             }
-                        assertIs<QuicNotConnected>(
+                        assertIs<Untrusted>(
                             connect.failure(),
                             "a server whose chain the pinned anchor does not sign must not connect",
                         )

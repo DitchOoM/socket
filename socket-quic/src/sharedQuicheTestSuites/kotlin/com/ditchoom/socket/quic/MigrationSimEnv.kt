@@ -47,7 +47,7 @@ internal fun migrationSimOptions(
 ): QuicOptions =
     QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("migsim")),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = idleTimeout,
         keepAlive = keepAlive,
         migration = migration,

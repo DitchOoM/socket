@@ -5,6 +5,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.network.NetworkMonitor
+import com.ditchoom.socket.quic.Grease
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicOptions
@@ -117,7 +118,7 @@ private const val NOT_V4 = 0x1_0000_0000L
  * peer allowed to grease it sends short-header packets whose first byte lands in the DTLS and STUN ranges, which no
  * demultiplexer can classify (RFC 9443 section 3).
  */
-internal fun QuicOptions.onLentChannel(): QuicOptions = if (enableGrease) copy(enableGrease = false) else this
+internal fun QuicOptions.onLentChannel(): QuicOptions = if (grease == Grease.Sent) copy(grease = Grease.Omitted) else this
 
 /** The options a connection on [this] ride runs with: on a lent channel, as [onLentChannel] says. */
 internal fun ClientRide.optionsFor(options: QuicOptions): QuicOptions =

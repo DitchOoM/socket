@@ -15,6 +15,7 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.InternalQuicApi
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
@@ -108,9 +109,8 @@ internal class AndroidQuicLoopback : AutoCloseable {
 
         val OPTIONS =
             QuicOptions.Default
-                .withVerifyPeer(
-                    false,
-                ).withIdleTimeout(IdleTimeout.After(10.minutes))
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(IdleTimeout.After(10.minutes))
                 .withMigration(MigrationPolicy.Forbidden)
                 .withFlowControl(
                     FlowControl(

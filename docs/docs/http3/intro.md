@@ -45,7 +45,7 @@ val (status, text) = withHttp3Connection("example.com", port = 443) {
     } finally {
         response.close()                           // release the response reader
     }
-}.orReturn { why -> return log("no connection: $why") }   // QuicRejected, QuicNotConnected
+}.orReturn { why -> return log("no connection: $why") }   // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 ```
 
 For large or streamed responses, pull DATA frames one at a time with `response.nextBodyChunk()`

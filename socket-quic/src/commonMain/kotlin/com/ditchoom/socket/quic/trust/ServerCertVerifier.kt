@@ -11,9 +11,9 @@ import kotlin.time.Instant
  * A client's own check of the server's certificate chain, run once the handshake completes and before the
  * connection is handed to the caller. Set through [QuicOptions.serverCertVerifiers].
  *
- * Additive: with [QuicOptions.verifyPeer] on, the platform validates the chain first and a verifier only
+ * Additive: with [QuicOptions.peerVerification] on, the platform validates the chain first and a verifier only
  * sees a chain it accepted, so a verifier can narrow trust (pin a key, require an intermediate) but never
- * widen it. With [QuicOptions.verifyPeer] off, the verifiers are the only check.
+ * widen it. With [QuicOptions.peerVerification] off, the verifiers are the only check.
  *
  * A rejection throws [ServerCertificateRejectedException]. A resumed connection presents no certificate,
  * so verifiers are not consulted for it.
@@ -48,7 +48,7 @@ sealed interface ServerCertVerdict {
 }
 
 /**
- * Where an iOS, tvOS or watchOS client gets its trust anchors when [QuicOptions.verifyPeer] is on and
+ * Where an iOS, tvOS or watchOS client gets its trust anchors when [QuicOptions.peerVerification] is on and
  * [QuicOptions.trustedCaCertificatesPem] pins none. Other platforms ignore it.
  */
 sealed interface AppleTrustSource {

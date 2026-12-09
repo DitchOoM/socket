@@ -21,11 +21,13 @@ import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
+import com.ditchoom.socket.bind
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
@@ -88,10 +90,9 @@ class MainActivity : Activity() {
 
     private suspend fun workload() =
         coroutineScope {
-            val tcpServer = ServerSocket.allocate()
-            val accepted = tcpServer.bind(0, "127.0.0.1")
-            val tcpEcho = launch { accepted.collect { peer -> launch { echo(peer) } } }
-            val client = ClientSocket.connect("127.0.0.1", tcpServer.port()).orReturn { error("no connection: $it") }
+            val tcpServer = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val tcpEcho = launch { tcpServer.serve { echo(this) } }
+            val client = ClientSocket.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
@@ -256,9 +257,8 @@ class MainActivity : Activity() {
         val BENCH_ALPN = Alpn("bench")
         val OPTIONS =
             QuicOptions.Default
-                .withVerifyPeer(
-                    false,
-                ).withIdleTimeout(
+                .withPeerVerification(PeerVerification.Skipped)
+                .withIdleTimeout(
                     IdleTimeout.After(30.seconds),
                 ).withMigration(MigrationPolicy.Forbidden)
                 .withIncomingStreams(IncomingStreams.Accept(bidirectional = QuicStreamLimit(1_000u)))

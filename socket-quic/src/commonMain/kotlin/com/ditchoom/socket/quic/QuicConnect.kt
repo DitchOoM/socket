@@ -4,20 +4,28 @@ package com.ditchoom.socket.quic
 
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.socket.ConnectionDsl
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.NoCommonProtocol
+import com.ditchoom.socket.NotBound
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.udp.AddressedDatagramChannel
 import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlin.time.Duration
 
 /**
  * Connects to [host]:[port] offering [alpn], racing every address the name resolves to (RFC 8305), and answers the
- * connection once its handshake completed, or why there is none: [QuicRejected] before any socket opened,
- * [QuicNotConnected] with how the last attempt ended. Only a cancellation raises. Suspends, never blocks a thread, and
+ * connection once its handshake completed, or why there is none, in the leaves a TCP connect answers: [QuicRejected]
+ * before any socket opened (an option this platform cannot honour); [Untrusted] (the server's certificate);
+ * [NoCommonProtocol] (the server took none of [alpn]); [EarlyDataRefused]; or [Unreachable] (no such name, no route,
+ * refused, no answer in time, a handshake that failed). Only a cancellation raises. Suspends, never blocks a thread, and
  * is safe from a main thread.
  *
  * The connection is the caller's to [close][QuicConnection.close]. [TransportConfig.connectTimeout] of [config] bounds
  * the whole connect: resolving the name, its setup and every candidate's handshake; past it the connect answers
- * [QuicNotConnected] with [QuicConnectionEnd.TimedOut.Handshake]. The peer may open streams as
+ * [Unreachable] with [ConnectionFailureReason.Timeout]. The peer may open streams as
  * [QuicOptions.incomingStreams] says: none by default on a client.
  */
 suspend fun QuicConnection.Companion.connect(
@@ -34,7 +42,7 @@ suspend fun QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<QuicConnection> = connectQuic(peer, options.offering(alpn), config, config.connectTimeout).answer()
+): Outcome<QuicConnection> = connectQuic(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
 
 /**
  * [connect], then [block] with the connection as its receiver. When [block] ends, streams opened in the plain form that
@@ -58,7 +66,7 @@ suspend fun <R> QuicConnection.Companion.connect(
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     block: @ConnectionDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectQuic(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer()
+): Outcome<R> = connectQuic(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer(alpn)
 
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
@@ -76,11 +84,11 @@ suspend fun QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
-): Outcome<QuicConnection> = connectQuic(channel, peer, serverName, options.offering(alpn), timeout).answer()
+): Outcome<QuicConnection> = connectQuic(channel, peer, serverName, options.offering(alpn), timeout).answer(alpn)
 
 /**
  * Binds a QUIC server on [host]:[port] offering [alpn] with the certificate of [tls], and answers the listener, or why
- * nothing is served: [QuicRejected] before any socket opened, [QuicNotBound] when the socket could not be opened. The
+ * nothing is served: [QuicRejected] before any socket opened, [NotBound] when the socket could not be opened. The
  * default host `::` binds both families: IPv4 clients reach it at their mapped addresses. The listener is the caller's
  * to [close][QuicListener.close]. Port 0 takes an ephemeral port; [QuicListener.port] says which. The peer may open
  * streams as [QuicOptions.incomingStreams] says: both kinds by default on a server.
@@ -118,16 +126,18 @@ suspend fun QuicListener.Companion.bind(
 
 private fun QuicOptions.offering(alpn: Alpn): QuicOptions = copy(applicationProtocols = alpn.protocols)
 
-private fun <T> QuicConnect<T>.answer(): Outcome<T> =
+@OptIn(InternalSocketApi::class)
+private fun <T> QuicConnect<T>.answer(alpn: Alpn): Outcome<T> =
     when (this) {
         is QuicConnect.Connected -> Outcome.ok(value)
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
-        is QuicConnect.Failed -> Outcome.failed(QuicNotConnected(end))
+        QuicConnect.NameNotFound -> Outcome.failed(Unreachable(ConnectionFailureReason.UnknownHost))
+        is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols))
     }
 
 private fun <T> QuicServe<T>.answer(port: Int): Outcome<T> =
     when (this) {
         is QuicServe.Serving -> Outcome.ok(value)
         is QuicServe.Refused -> Outcome.failed(QuicRejected(refusal))
-        is QuicServe.Failed -> Outcome.failed(QuicNotBound(port, fault))
+        is QuicServe.Failed -> Outcome.failed(fault.notBound(port))
     }

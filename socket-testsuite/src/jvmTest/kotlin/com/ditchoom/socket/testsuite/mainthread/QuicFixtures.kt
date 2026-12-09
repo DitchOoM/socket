@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
@@ -26,7 +27,7 @@ internal object QuicFixtures {
     val alpn = Alpn("main-like")
 
     val options =
-        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     fun tlsConfig() = QuicTlsConfig(certChainPath = resourcePath("certs/cert.crt"), privKeyPath = resourcePath("certs/cert.key"))
 

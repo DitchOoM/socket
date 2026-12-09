@@ -1,8 +1,8 @@
 package com.ditchoom.socket.testsuite.quic
 
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.Tracing
 import com.ditchoom.socket.quic.connect
@@ -168,11 +168,10 @@ internal suspend fun withLiveQuicConnection(
                     }
                 }
             val why = connected.fold({ return }, { it })
-            when ((why as? QuicNotConnected)?.end) {
-                // The handshake's own bound ran out: the same wedge, before any byte moved.
-                is QuicConnectionEnd.TimedOut.Handshake -> lastWedge = why
-                // The connect's bound ran out before it sent anything: a loaded host, retried the same.
-                is QuicConnectionEnd.Lifecycle.NeverSent -> lastWedge = why
+            when ((why as? Unreachable)?.why) {
+                // The handshake's own bound ran out, or the connect's before it sent anything (a loaded host): the same
+                // wedge, before any byte moved, retried the same.
+                ConnectionFailureReason.Timeout -> lastWedge = why
                 else -> throw AssertionError("$reason: $why")
             }
         } catch (e: RetryConnectionException) {
@@ -267,8 +266,8 @@ suspend fun awaitUntil(
  * watchosSimulatorArm64).
  *
  * Used by `QuicHarnessIntegrationTests` to select the Apple pinned-trust
- * configuration (verifyPeer = true against the pinned harness CA) instead of the
- * verifyPeer = false the other targets use.
+ * configuration (peerVerification = PeerVerification.Required against the pinned harness CA) instead of the
+ * peerVerification = PeerVerification.Skipped the other targets use.
  */
 expect fun isAppleKNative(): Boolean
 

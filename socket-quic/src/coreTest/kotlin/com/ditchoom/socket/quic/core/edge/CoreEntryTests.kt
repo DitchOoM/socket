@@ -8,12 +8,14 @@ import com.ditchoom.socket.CertificateHashPinningFailure
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.MigrationPolicy
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicAccept
 import com.ditchoom.socket.quic.QuicAppErrorCode
@@ -36,7 +38,6 @@ import com.ditchoom.socket.quic.QuicSocketFault
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.SendEnd
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.StandbyLink
 import com.ditchoom.socket.quic.StreamOpen
 import com.ditchoom.socket.quic.StreamOpenPolicy
@@ -375,7 +376,7 @@ class CoreEntryTests {
                             assertIs<QuicConnect.Failed>(connect(port, clientOptions.copy(serverCertificateHashes = listOf(pinned.hash))))
                         val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "the check refused the server")
                         assertIs<CertificateHashPinningFailure.HashMismatch>(
-                            assertIs<ServerCertificateRefusal.Pin>(refused.refusal).failure,
+                            assertIs<TrustFailure.Pin>(refused.refusal).failure,
                         )
                         assertEquals<QuicError>(
                             QuicError.CryptoError(ALERT_BAD_CERTIFICATE),
@@ -492,7 +493,7 @@ class CoreEntryTests {
         val clientOptions =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.seconds),
             )
         val serverOptions = clientOptions

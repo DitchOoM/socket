@@ -92,11 +92,5 @@ class TlsConfig private constructor(
                 allowSelfSigned = true,
                 applicationProtocols = emptyList(),
             )
-
-        @Deprecated("Renamed", ReplaceWith("TlsConfig.Default"))
-        val DEFAULT: TlsConfig get() = Default
-
-        @Deprecated("Renamed", ReplaceWith("TlsConfig.Insecure"))
-        val INSECURE: TlsConfig get() = Insecure
     }
 }

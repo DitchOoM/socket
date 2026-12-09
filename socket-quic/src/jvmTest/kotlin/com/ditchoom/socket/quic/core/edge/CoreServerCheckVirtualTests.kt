@@ -7,6 +7,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -17,6 +19,7 @@ import com.ditchoom.socket.quic.QuicheApi
 import com.ditchoom.socket.quic.QuicheConn
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.SendEnd
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.conn.Offer
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.replay.conditions.REPLAY_DEADLINE
@@ -48,10 +51,10 @@ class CoreServerCheckVirtualTests {
     private fun options(verdict: ServerCertVerdict) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(30.seconds),
-            enablePmtuDiscovery = false,
-            enableEarlyData = true,
+            pmtuDiscovery = PmtuDiscovery.Off,
+            earlyData = ServerEarlyData.Accepted,
             sessionStore = QuicSessionStore.NotKept,
             serverCertVerifiers = listOf(RecordingVerifier(verdict)),
         )

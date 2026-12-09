@@ -71,7 +71,7 @@ QuicConnection.connect("example.com", 443, Alpn("myproto")) {
         stream.receive.read { it.readString() }
             .fold({ response -> response }, { why -> "no response: $why" })
     }
-}.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected or QuicNotConnected */ })
+}.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected, Untrusted, NoCommonProtocol, Unreachable */ })
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
 QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
@@ -80,7 +80,7 @@ QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPat
             // … echo, etc. …
         }
     }
-}.orReturn { why -> return log("not serving: $why") }   // QuicNotBound(port, fault), QuicRejected
+}.orReturn { why -> return log("not serving: $why") }   // NotBound(port, why), QuicRejected
 ```
 
 Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `socket-quic-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
@@ -183,7 +183,7 @@ ClientSocket.connect("example.com", 443, config) { readString() }.fold(
 ```
 
 TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every socket says what it carries in `tls`:
-`Tls.Negotiated(alpn, version)` or `Tls.None`.
+`Tls.Negotiated(alpn, version, resumption)` or `Tls.None`.
 
 ## Real-Time Streaming over TLS
 

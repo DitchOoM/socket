@@ -5,19 +5,17 @@ package com.ditchoom.socket.testsuite.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.socket.CertificateHashPinningFailure
+import com.ditchoom.socket.TrustFailure
+import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.quic.CertificateHashVerification
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicError
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.ServerCertificateConstraintSupport
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connect
 import com.ditchoom.socket.quic.peerCertificates
-import com.ditchoom.socket.quic.quicError
 import com.ditchoom.socket.quic.serverCertificateConstraintSupport
 import com.ditchoom.socket.quic.trust.CertificateHash
 import com.ditchoom.socket.quic.trust.PeerCertificate
@@ -40,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  * quiche-backend verifier end-to-end against a real loopback server: handshake (with `verify_peer` off under the
  * default [CertificateHashVerification.HashOnly]), then the post-handshake `quiche_conn_peer_cert` read → SHA-256 →
  * compare → (once matched) the W3C constraint check (validity ≤ 14 days, currently valid, ECDSA P-256). A refused
- * server is [com.ditchoom.socket.quic.QuicNotConnected] with [QuicConnectionEnd.Refused.ServerCertificate] naming the pin's own reason.
+ * server is [Untrusted] with [TrustFailure.Pin] naming the pin's own reason.
  *
  * Same 3-tier shape as the other suites: this commonMain abstract drives the tests against the build's
  * generated fixture matrix; per-platform subclasses resolve a fixture's TLS config + the expected pin
@@ -94,7 +92,8 @@ abstract class QuicCertificateHashPinningTestSuite {
     private val memberName: String?
         get() = this::class.simpleName
 
-    private fun options() = QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+    private fun options() =
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /** A pin that does NOT match the server's leaf (32 zero bytes) — must be rejected. */
     private fun wrongHash(): CertificateHash {
@@ -130,8 +129,8 @@ abstract class QuicCertificateHashPinningTestSuite {
         }
 
     /**
-     * Pinning a non-matching hash refuses the server: the connect answers [com.ditchoom.socket.quic.QuicNotConnected] with the
-     * [QuicConnectionEnd.Refused.ServerCertificate] with the HashMismatch it was, and the caller's block never runs.
+     * Pinning a non-matching hash refuses the server: the connect answers [Untrusted] with a
+     * [TrustFailure.Pin] carrying the HashMismatch it was, and the caller's block never runs.
      */
     @Test
     fun rejectsWrongLeafHash() =
@@ -241,10 +240,8 @@ abstract class QuicCertificateHashPinningTestSuite {
     ) {
         var blockRan = false
         val connect = QuicConnection.connect("127.0.0.1", port, TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
-        val failed = assertIs<QuicNotConnected>(connect.failure(), "$case must refuse the server")
-        val refused = assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "$case: the end says why the server was refused")
-        expected(assertIs<ServerCertificateRefusal.Pin>(refused.refusal, "$case: refused by its pin").failure)
-        assertEquals(QuicError.CryptoError(42), refused.quicError, "$case: the server is told with bad_certificate")
+        val refused = assertIs<Untrusted>(connect.failure(), "$case must refuse the server")
+        expected(assertIs<TrustFailure.Pin>(refused.why, "$case: refused by its pin").failure)
         assertEquals(false, blockRan, "$case: a refused server is never handed to the caller")
     }
 

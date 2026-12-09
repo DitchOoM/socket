@@ -13,6 +13,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicCandidateLoss
 import com.ditchoom.socket.quic.QuicCandidateRace
 import com.ditchoom.socket.quic.QuicCloseChoice
@@ -24,6 +25,7 @@ import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
@@ -192,7 +194,7 @@ class CoreCandidateRaceTests {
     @OptIn(ExperimentalAtomicApi::class)
     fun anEarlyDataBlockRunsOncePerCandidateTheRaceReaches() =
         recordedBlocking {
-            val early = options.copy(enableEarlyData = true)
+            val early = options.copy(earlyData = ServerEarlyData.Accepted)
             serving(early) { listener ->
                 val job = launch { listener.hold() }
                 val ticket = firstTicket(listener.port, early)
@@ -266,7 +268,7 @@ class CoreCandidateRaceTests {
         val options =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.seconds),
                 migration = MigrationPolicy.Manual,
             )

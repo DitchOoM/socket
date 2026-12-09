@@ -59,7 +59,7 @@ class WriteTimeoutContractTests {
 
     private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private fun clientIo() = IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER)
+    private fun clientIo() = IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER)
 
     private fun boundedConfig() =
         TransportConfig.Default

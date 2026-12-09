@@ -187,7 +187,7 @@ private suspend fun answered(connect: suspend () -> QuicConnect<CoreQuicConnecti
     } catch (refused: QuicRefusedException) {
         QuicConnect.Refused(refused.refusal)
     } catch (unknown: SocketUnknownHostException) {
-        QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath)
+        QuicConnect.NameNotFound
     } catch (unrouted: UnresolvedRouteSourceException) {
         QuicConnect.Failed(unroutedEnd(unrouted.reason))
     } catch (unpinned: PinnedRadioUnavailableException) {

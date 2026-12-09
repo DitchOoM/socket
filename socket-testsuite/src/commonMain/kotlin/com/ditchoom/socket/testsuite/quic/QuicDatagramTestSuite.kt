@@ -14,6 +14,7 @@ import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NeverThis
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
@@ -48,7 +49,7 @@ abstract class QuicDatagramTestSuite {
 
     /** Datagrams disabled — the default. */
     private val noDgramOptions =
-        QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
 
     /** Datagrams enabled on both ends. */
     private val dgramOptions = noDgramOptions.withDatagrams(DatagramSupport.Enabled())

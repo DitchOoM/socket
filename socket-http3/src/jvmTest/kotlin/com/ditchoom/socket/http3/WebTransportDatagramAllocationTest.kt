@@ -12,6 +12,7 @@ import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicDatagramBatch
@@ -153,9 +154,8 @@ class WebTransportDatagramAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions.Default
-                        .withVerifyPeer(
-                            false,
-                        ).withIdleTimeout(IdleTimeout.After(30.seconds))
+                        .withPeerVerification(PeerVerification.Skipped)
+                        .withIdleTimeout(IdleTimeout.After(30.seconds))
                         .withDatagrams(DatagramSupport.Enabled())
                 val listener = QuicListener.bind(0, Alpn("w1"), tlsConfig(), options, "127.0.0.1").getOrElse { fail("not serving: $it") }
                 val done = CompletableDeferred<Unit>()

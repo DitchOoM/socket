@@ -10,6 +10,7 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.PathKey
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -20,6 +21,7 @@ import com.ditchoom.socket.quic.QuicResumptionOutcome
 import com.ditchoom.socket.quic.QuicSendStream
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.DatagramClass
 import com.ditchoom.socket.quic.core.loop.LoopSet
@@ -774,9 +776,9 @@ class LeverMeasurement {
         val options =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("bench")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.minutes),
-                enableEarlyData = true,
+                earlyData = ServerEarlyData.Accepted,
                 flowControl =
                     FlowControl(
                         initialMaxData = 64L * MIB,

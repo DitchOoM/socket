@@ -6,6 +6,8 @@ import com.ditchoom.socket.quic.DatagramOptions
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.core.observe.OpKind
 import com.ditchoom.socket.quic.core.observe.OpOutcome
@@ -47,9 +49,9 @@ class DatagramOpTrailTests {
         val options =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(30.seconds),
-                enablePmtuDiscovery = false,
+                pmtuDiscovery = PmtuDiscovery.Off,
                 datagrams = DatagramSupport.Enabled(DatagramOptions(sendQueueLen = 8)),
             )
     }

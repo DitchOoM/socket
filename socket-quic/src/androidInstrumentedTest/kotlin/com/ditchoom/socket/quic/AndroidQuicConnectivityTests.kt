@@ -44,7 +44,7 @@ class AndroidQuicConnectivityTests {
     private val testQuicOptions =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
         )
 

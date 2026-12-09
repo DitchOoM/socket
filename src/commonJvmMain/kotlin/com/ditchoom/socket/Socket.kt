@@ -7,7 +7,7 @@ import com.ditchoom.socket.nio.SelectorServerSocket
 // The JVM and Android transport is the owned selector loops (`internal/seat`) on every OS: clients and servers.
 actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket = SeatClientToServerSocket(config)
 
-actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = SelectorServerSocket(config)
+internal actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = SelectorServerSocket(config)
 
 internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
     when (this) {

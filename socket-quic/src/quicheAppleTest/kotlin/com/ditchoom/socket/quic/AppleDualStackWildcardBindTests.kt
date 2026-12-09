@@ -68,7 +68,7 @@ class AppleDualStackWildcardBindTests {
         val OPTIONS =
             QuicOptions(
                 applicationProtocols = listOf(ApplicationProtocol("test")),
-                verifyPeer = false,
+                peerVerification = PeerVerification.Skipped,
                 idleTimeout = IdleTimeout.After(10.seconds),
             )
     }

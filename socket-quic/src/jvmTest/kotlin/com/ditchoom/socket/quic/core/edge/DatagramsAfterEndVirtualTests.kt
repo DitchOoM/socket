@@ -13,6 +13,8 @@ import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.DatagramSupport
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicDatagramBatch
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -46,9 +48,9 @@ class DatagramsAfterEndVirtualTests {
     private fun options(idle: IdleTimeout = IdleTimeout.After(30.seconds)) =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = idle,
-            enablePmtuDiscovery = false,
+            pmtuDiscovery = PmtuDiscovery.Off,
             datagrams = DatagramSupport.Enabled(DatagramOptions(recvQueueLen = QUEUE, sendQueueLen = SEND_QUEUE)),
         )
 

@@ -142,8 +142,8 @@ sealed interface QuicResumption {
      * under the limits the server now grants and paced by its flow control, when the server kept the
      * protocol, the stream limits the bytes need and its datagram size; it frees the copy once the
      * server accepted 0-RTT or the replay is handed over. When the server changed what they relied on,
-     * nothing is replayed and the connect answers [com.ditchoom.socket.quic.QuicNotConnected] with
-     * [QuicConnectionEnd.Refused.EarlyData], whose [QuicEarlyDataChange] says what changed.
+     * nothing is replayed and the connect answers [com.ditchoom.socket.quic.EarlyDataRefused],
+     * whose [QuicEarlyDataChange] says what changed.
      * [QuicHandshakeFacts.resumption] says which happened.
      *
      * ## ⚠️ One connect is not one attempt
@@ -200,7 +200,7 @@ sealed interface QuicEarlyDataOutcome {
 sealed interface QuicEarlyDataRejection {
     /**
      * This endpoint did not enable 0-RTT: a client that offered [QuicResumption.Resume], or a server
-     * without [QuicOptions.enableEarlyData].
+     * without [QuicOptions.earlyData].
      */
     data object NotEnabled : QuicEarlyDataRejection
 

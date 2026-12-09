@@ -7,6 +7,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.CertificateHashPinningException
 import com.ditchoom.socket.ServerCertificateRejectedException
+import com.ditchoom.socket.TrustFailure
 import kotlin.time.Clock
 
 /** Where this platform checks a run-to-completion client's server chain against a trust store, for [options]. */
@@ -64,7 +65,7 @@ internal suspend fun verifyServerAfterHandshake(
 internal sealed interface CheckClose {
     /** The check refused the server, for [refusal]: the connection ends with it, and the server is told its TLS alert. */
     class Refused(
-        val refusal: ServerCertificateRefusal,
+        val refusal: TrustFailure,
     ) : CheckClose
 
     /** The check outlasted the handshake's budget: the handshake ends past its deadline. */
@@ -77,8 +78,8 @@ internal sealed interface CheckClose {
 /** The close [refused] calls for, the check's own verdict: its refusal with the reason it gave, its bound, or neither. */
 internal fun checkCloseOf(refused: Throwable): CheckClose =
     when (refused) {
-        is CertificateHashPinningException -> CheckClose.Refused(ServerCertificateRefusal.Pin(refused.failure))
-        is ServerCertificateRejectedException -> CheckClose.Refused(ServerCertificateRefusal.Chain(refused.rejection))
+        is CertificateHashPinningException -> CheckClose.Refused(TrustFailure.Pin(refused.failure))
+        is ServerCertificateRejectedException -> CheckClose.Refused(TrustFailure.Chain(refused.rejection))
         is ServerCheckOutlastedHandshake -> CheckClose.Overdue
         else -> CheckClose.Abandoned
     }

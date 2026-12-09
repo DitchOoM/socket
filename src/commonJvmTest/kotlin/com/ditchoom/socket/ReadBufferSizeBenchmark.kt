@@ -82,7 +82,10 @@ class ReadBufferSizeBenchmark {
         val elapsed =
             runBlocking {
                 val config =
-                    TransportConfig.Default.withBufferFactory(counting).withIo(IoTuning(tcpNoDelay = true, readBufferSize = readBufferSize))
+                    TransportConfig.Default
+                        .withBufferFactory(
+                            counting,
+                        ).withIo(IoTuning.Default.withNoDelay().withReadBufferSize(readBufferSize))
                 val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
                 val mark = TimeSource.Monotonic.markNow()
                 try {

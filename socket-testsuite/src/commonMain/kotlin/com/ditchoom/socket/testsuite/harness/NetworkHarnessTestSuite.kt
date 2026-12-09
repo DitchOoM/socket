@@ -21,6 +21,7 @@ import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.StreamWrite
@@ -188,7 +189,7 @@ abstract class NetworkHarnessTestSuite {
 
     /**
      * The [NetworkHarnessScope.quicEcho] accessor resolves the QUIC/UDP echo server and a stream round-trips.
-     * `verifyPeer = false` accepts the harness's self-signed peer cert directly — this exercises the QUIC client API
+     * `peerVerification = PeerVerification.Skipped` accepts the harness's self-signed peer cert directly — this exercises the QUIC client API
      * surface, not cert validation.
      *
      * Skip-safe: no `quic-echo` scenario (e.g. a fixture without the UDP server) → the block no-ops. Where the harness
@@ -217,7 +218,10 @@ abstract class NetworkHarnessTestSuite {
                             ep.host,
                             ep.port,
                             TEST_ALPN,
-                            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds)),
+                            QuicOptions.Default
+                                .withPeerVerification(
+                                    PeerVerification.Skipped,
+                                ).withIdleTimeout(IdleTimeout.After(10.seconds)),
                             within(10.seconds.scaled),
                         ) {
                             val connection = this

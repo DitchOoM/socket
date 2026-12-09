@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicReceiveStream
 import com.ditchoom.socket.quic.QuicSendStream
@@ -60,7 +61,7 @@ abstract class QuicLargePayloadTestSuite {
 
     private val options =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(30.seconds))
             .withFlowControl(
                 FlowControl(

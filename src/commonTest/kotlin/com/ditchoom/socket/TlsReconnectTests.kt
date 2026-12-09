@@ -5,6 +5,7 @@ import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -32,6 +33,29 @@ class TlsReconnectTests {
                     )
                 // Connecting is all that is asked: an OS release that starts to resume is no failure.
                 Reconnects.NotResumed -> Unit
+            }
+        }
+
+    @Test
+    fun theClientSaysWhatTheServerSawOnTls13() = theClientSaysWhatTheServerSaw(TlsVersion.Tls13)
+
+    @Test
+    fun theClientSaysWhatTheServerSawOnTls12() = theClientSaysWhatTheServerSaw(TlsVersion.Tls12)
+
+    /** [Tls.Negotiated.resumption] never contradicts the server: a full handshake is [TlsResumption.Full], a resumed one is not. */
+    private fun theClientSaysWhatTheServerSaw(version: TlsVersion) =
+        sessionTest(version) { server ->
+            repeat(3) {
+                val (seen, resumption) = resumptionWith(server.port)
+                val agrees =
+                    when (resumption) {
+                        TlsResumption.Unreported -> true
+                        TlsResumption.Full -> seen == HandshakeSeen.Full
+                        // TLS 1.3 resumes only from a ticket (RFC 8446 §2.2).
+                        TlsResumption.Ticket -> seen == HandshakeSeen.Resumed
+                        TlsResumption.SessionId, TlsResumption.Resumed -> seen == HandshakeSeen.Resumed && version == TlsVersion.Tls12
+                    }
+                assertTrue(agrees, "connection ${it + 1}: the server saw $seen, the client said $resumption")
             }
         }
 
@@ -103,6 +127,14 @@ internal suspend fun handshakeWith(
             val socket = this
             socket.writeString("hi")
             HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
+        }.orReturn { error("no connection: $it") }
+
+/** What the server saw of a connection to [port], and what the client says of it. */
+private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption> =
+    ClientSocket
+        .connect("127.0.0.1", port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)) {
+            writeString("hi")
+            HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
         }.orReturn { error("no connection: $it") }
 
 /** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */

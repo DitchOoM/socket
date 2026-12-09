@@ -4,6 +4,7 @@ package com.ditchoom.socket.quic.session
 
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.CertificateHashVerification
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.trust.AppleTrustSource
 import com.ditchoom.socket.quic.trust.CertificateHash
@@ -94,7 +95,7 @@ class QuicSessionKey private constructor(
     private val trust: Trust,
 ) {
     private data class Trust(
-        val verifyPeer: Boolean,
+        val peerVerification: PeerVerification,
         val anchors: List<String>,
         val hashes: List<CertificateHash>,
         val hashVerification: CertificateHashVerification,
@@ -125,7 +126,7 @@ class QuicSessionKey private constructor(
                 port,
                 options.applicationProtocols,
                 Trust(
-                    options.verifyPeer,
+                    options.peerVerification,
                     options.trustedCaCertificatesPem,
                     options.serverCertificateHashes,
                     options.certificateHashVerification,

@@ -3,15 +3,16 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.NoCommonProtocol
+import com.ditchoom.socket.NotBound
+import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
-import com.ditchoom.socket.quic.QuicConnectionEnd
-import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicListener
-import com.ditchoom.socket.quic.QuicNotBound
-import com.ditchoom.socket.quic.QuicNotConnected
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.bind
@@ -102,8 +103,8 @@ class CoreConnectShapeTests {
     fun aBlockAnsweringAFailureIsTheBlocksValueNotTheConnectsFailure() =
         recordedBlocking {
             bound { port ->
-                val own = QuicNotConnected(QuicConnectionEnd.Network.NoUsablePath)
-                val answer: Outcome<QuicNotConnected> = QuicConnection.connect(LOOPBACK, port, ALPN, options) { own }
+                val own = Unreachable(ConnectionFailureReason.Refused)
+                val answer: Outcome<Unreachable> = QuicConnection.connect(LOOPBACK, port, ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }
         }
@@ -119,14 +120,13 @@ class CoreConnectShapeTests {
         }
 
     @Test
-    fun anAlpnTheServerDoesNotOfferIsNotConnectedWithTheTlsAlert() =
+    fun anAlpnTheServerDoesNotOfferIsNoCommonProtocol() =
         recordedBlocking {
             bound { port ->
                 var ran = false
                 val why = QuicConnection.connect(LOOPBACK, port, Alpn("other"), options) { ran = true }.fold({ fail("connected") }, { it })
                 assertFalse(ran, "the block runs only on a connection")
-                val end = assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(assertIs<QuicNotConnected>(why).end)
-                assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
+                assertEquals(listOf(ApplicationProtocol("other")), assertIs<NoCommonProtocol>(why).offered)
             }
         }
 
@@ -146,7 +146,7 @@ class CoreConnectShapeTests {
                         ) { ran = true }
                         .fold({ fail("bound twice") }, { it })
                 assertFalse(ran)
-                assertEquals(port, assertIs<QuicNotBound>(why).port)
+                assertEquals(port, assertIs<NotBound>(why).port)
             }
         }
 
@@ -201,9 +201,8 @@ class CoreConnectShapeTests {
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
-        const val ALERT_NO_APPLICATION_PROTOCOL = 120
         val ALPN = Alpn("test")
         val WAIT = 10.seconds
-        val options = QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds))
+        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
     }
 }

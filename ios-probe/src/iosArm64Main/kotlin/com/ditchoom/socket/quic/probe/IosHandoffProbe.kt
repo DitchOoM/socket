@@ -11,8 +11,13 @@ import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.InternalQuicApi
@@ -20,9 +25,12 @@ import com.ditchoom.socket.quic.KeepAlivePolicy
 import com.ditchoom.socket.quic.MigrationPolicy
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicPeer
+import com.ditchoom.socket.quic.QuicRejected
 import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.ScopedRead
 import com.ditchoom.socket.quic.StreamWrite
@@ -120,12 +128,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.socket.quic.Alpn
-import com.ditchoom.outcome.Failure
-import com.ditchoom.socket.quic.QuicNotConnected
-import com.ditchoom.socket.quic.QuicRejected
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.socket.quic.QuicConnection
 
 /**
  * The iOS half of the real-handoff rig — the Apple counterpart of `DeviceHandoffProbe`.
@@ -460,7 +462,7 @@ object IosHandoffProbe {
         val target = lane.target
         val emit = probe.emit
         val options =
-            QuicOptions.Default.withVerifyPeer(false).withTrace(Tracing.Captured(
+            QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withTrace(Tracing.Captured(
                         QuicTraceCapture(
                             captureFor = {
                                 val connection = traceFiles.next(lane)
@@ -963,10 +965,10 @@ private fun diskFree(): DiskFree {
 /** Why a connect that never completed its handshake failed; no usable route is named, anything else by its type. */
 private fun connectFailure(why: Failure): ConnectFailure =
     when (why) {
-        is QuicNotConnected ->
-            when (why.end) {
-                QuicConnectionEnd.Network.NoUsablePath -> ConnectFailure.UnresolvedRoute
-                else -> ConnectFailure.Threw(why.end::class.simpleName ?: "QuicConnectionEnd")
+        is Unreachable ->
+            when (why.why) {
+                ConnectionFailureReason.NetworkUnreachable, ConnectionFailureReason.UnknownHost -> ConnectFailure.UnresolvedRoute
+                else -> ConnectFailure.Threw(why.why.toString())
             }
         is QuicRejected -> ConnectFailure.Threw("Refused(${why.refusal})")
         else -> ConnectFailure.Threw(why.toString())

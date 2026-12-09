@@ -14,6 +14,7 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.Alpn
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicOptions
@@ -128,18 +129,16 @@ abstract class Http3LoopbackTestSuite {
     // end stopped first.
     private val serverQuicOptions =
         QuicOptions.Default
-            .withVerifyPeer(
-                false,
-            ).withIdleTimeout(
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(
                 IdleTimeout.After(10.seconds.scaled),
             ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)))
             .forHttp3Server()
 
     private val clientQuicOptions =
         QuicOptions.Default
-            .withVerifyPeer(
-                false,
-            ).withIdleTimeout(
+            .withPeerVerification(PeerVerification.Skipped)
+            .withIdleTimeout(
                 IdleTimeout.After(10.seconds.scaled),
             ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)))
             .forHttp3Client()
@@ -1268,7 +1267,7 @@ abstract class Http3LoopbackTestSuite {
             wrapTestBody {
                 val serverOptions =
                     QuicOptions.Default
-                        .withVerifyPeer(false)
+                        .withPeerVerification(PeerVerification.Skipped)
                         .withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
                         .forHttp3Server()
 
@@ -1325,7 +1324,10 @@ abstract class Http3LoopbackTestSuite {
 
                         // Raw QUIC client → the raw-echo route on the SAME port.
                         val rawOptions =
-                            QuicOptions.Default.withVerifyPeer(false).withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
+                            QuicOptions.Default
+                                .withPeerVerification(
+                                    PeerVerification.Skipped,
+                                ).withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
                         val rawResult =
                             QuicConnection
                                 .connect(

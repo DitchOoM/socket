@@ -45,7 +45,7 @@ class QuicPublicEndpointInteropTests {
     private val quicOptions =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol.H3),
-            verifyPeer = true, // exercise real CT-logged cert validation, the production path
+            peerVerification = PeerVerification.Required, // exercise real CT-logged cert validation, the production path
             idleTimeout = IdleTimeout.After(10.seconds),
             // An h3 client lets the server open its control and QPACK streams (RFC 9114 §6.2); www.google.com closes the
             // handshake of one that does not with PROTOCOL_VIOLATION, blaming the CRYPTO frame.
@@ -101,7 +101,8 @@ class QuicPublicEndpointInteropTests {
                             println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                         }
                         // Unreachable / no UDP egress / endpoint down — skip, log.
-                        is QuicConnect.Refused -> println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
+                        is QuicConnect.Refused, QuicConnect.NameNotFound ->
+                            println("[QuicPublicEndpointInteropTests] public QUIC SKIP $host:$port — $connect")
                     }
                 }
                 if (connected == 0) {

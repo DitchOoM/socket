@@ -3,13 +3,13 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.IpFamily
 import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicEndpoint
 import com.ditchoom.socket.quic.QuicListener
 import com.ditchoom.socket.quic.QuicPeer
 import com.ditchoom.socket.quic.QuicServe
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.connectQuicOnCore
 import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.serveQuicOnCore
@@ -45,7 +45,7 @@ class CoreRefusedServerTicketTests {
             val cache = RecordingCache()
             val connect = connectWith(cache, ServerCertVerdict.Rejected("not our server"))
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
-            assertIs<ServerCertificateRefusal.Chain>(assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end).refusal)
+            assertIs<TrustFailure.Chain>(assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end).refusal)
             assertNull(withTimeoutOrNull(SETTLE) { cache.kept.receive() }, "a refused server's ticket was kept")
         }
 

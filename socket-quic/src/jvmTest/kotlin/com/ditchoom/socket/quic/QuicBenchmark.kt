@@ -53,7 +53,7 @@ fun main(args: Array<String>) {
     val options =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("bench")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(60.seconds),
             migration = MigrationPolicy.Forbidden,
             flowControl =

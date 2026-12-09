@@ -73,7 +73,7 @@ fun main(args: Array<String>) {
     val caller: CoroutineDispatcher = if (count) callerCounting else callerCounting.inner
     val http =
         Http(
-            ClientSocket.transport(host, port, TransportConfig.Default.withIo(IoTuning(tcpNoDelay = true))),
+            ClientSocket.transport(host, port, TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
             Authority(if (':' in host) "[$host]:$port" else "$host:$port"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pool),

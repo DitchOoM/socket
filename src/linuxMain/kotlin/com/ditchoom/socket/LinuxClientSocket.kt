@@ -235,8 +235,20 @@ class LinuxClientSocket internal constructor(
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, hostname, session.context.trustStore, timeout)
         session.handshakeDone(ssl)
-        handshake = Tls.Negotiated(alpnSettled(), TlsVersion.ofWire(SSL_version(ssl)))
+        val version = TlsVersion.ofWire(SSL_version(ssl))
+        handshake = Tls.Negotiated(alpnSettled(), version, resumptionOf(ssl, version))
     }
+
+    /** Whether [ssl]'s completed handshake at [version] resumed a session: TLS 1.3 resumes only from a ticket's PSK. */
+    private fun resumptionOf(
+        ssl: CPointer<SSL>,
+        version: TlsVersion,
+    ): TlsResumption =
+        when {
+            SSL_session_reused(ssl) != 1 -> TlsResumption.Full
+            version == TlsVersion.Tls13 || SSL_SESSION_has_ticket(SSL_get_session(ssl)) == 1 -> TlsResumption.Ticket
+            else -> TlsResumption.SessionId
+        }
 
     /** Why X509 verification refused the chain: [code] is `SSL_get_verify_result`'s `X509_V_ERR_*`. */
     private fun verdictOf(code: Long): ChainVerdict {
@@ -348,8 +360,12 @@ class LinuxClientSocket internal constructor(
                         val detail = getOpenSSLError()
                         throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
                     }
+                    // A verify result says something only once verification ran on a chain the server presented. A
+                    // peer that sent none (a plaintext server answering the ClientHello) leaves it at
+                    // X509_V_ERR_INVALID_CALL: nothing was verified, so the handshake failed; it was not refused.
                     val verify = SSL_get_verify_result(ssl)
-                    if (verify != X509_V_OK.convert<Long>()) {
+                    val refused = verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>()
+                    if (refused) {
                         val rejection =
                             ServerCertificateRejection.ChainNotVerified(
                                 serverName = hostname,

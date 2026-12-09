@@ -1,11 +1,9 @@
 package com.ditchoom.socket
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 interface ServerSocket {
     suspend fun bind(
@@ -28,7 +26,7 @@ interface ServerSocket {
  * to every socket this server accepts (read/write policy, buffer factory, I/O tuning), so accepted
  * connections obey the same contract as client connections. Mirrors [ClientSocket.allocate].
  */
-expect fun ServerSocket.Companion.allocate(config: TransportConfig = TransportConfig.Default): ServerSocket
+internal expect fun ServerSocket.Companion.allocate(config: TransportConfig = TransportConfig.Default): ServerSocket
 
 /**
  * A TCP server bound to [port], from [ServerSocket.Companion.bind]. Every call suspends, never blocks a thread, and is
@@ -68,7 +66,8 @@ internal class SocketServer(
                         // The handler's own throw ends its connection (End.Threw), never the server. Observers, when they
                         // land, are told it here.
                     } finally {
-                        withContext(NonCancellable) { socket.close() }
+                        // A close finishes under a cancel on every platform (CloseUnderCancellationTests).
+                        socket.close()
                     }
                 }
             }

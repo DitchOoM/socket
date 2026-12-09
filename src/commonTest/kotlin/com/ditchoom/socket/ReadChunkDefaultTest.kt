@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 class ReadChunkDefaultTest {
     @Test
     fun theDefaultReadChunkIs64KiB() {
-        assertEquals(64 * 1024, IoTuning().readBufferSize)
+        assertEquals(64 * 1024, IoTuning.Default.readBufferSize)
         assertEquals(64 * 1024, TransportConfig.Default.io.readBufferSize)
     }
 }

@@ -11,7 +11,6 @@ import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -107,7 +106,7 @@ class TransportConfig private constructor(
     fun withIo(io: IoTuning): TransportConfig = with(io = io)
 
     /** This configuration with TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
-    fun withNoDelay(): TransportConfig = with(io = io.copy(tcpNoDelay = true))
+    fun withNoDelay(): TransportConfig = with(io = io.withNoDelay())
 
     fun withNameResolution(resolution: NameResolution): TransportConfig = with(nameResolution = resolution)
 
@@ -181,7 +180,7 @@ class TransportConfig private constructor(
                 writePolicy = WritePolicy.UntilClosed,
                 connectTimeout = 15.seconds,
                 security = Security.Plain,
-                io = IoTuning(),
+                io = IoTuning.Default,
                 nameResolution = NameResolution.Platform,
                 connectPacing = ConnectPacing.Staggered.RECOMMENDED,
                 heldBytes = DEFAULT_HELD_BYTES,
@@ -220,39 +219,95 @@ fun interface RedialHints {
 }
 
 /**
- * Platform I/O tuning + TCP socket options, injected rather than read from a process-global object.
+ * A connection's TCP options and read size: [Default], changed by the `with` functions, each answering a new value.
  *
- * TCP knobs ([tcpNoDelay], [keepAlive], buffer sizes) and io_uring knobs ([ioQueueDepth] …) and
- * the codec encode-sizing fallback ([defaultBufferSize]) all live here, threaded through
- * [TransportConfig] rather than mutated on a process-global object.
+ * ```
+ * TransportConfig.Default.withIo(IoTuning.Default.withNoDelay().withReceiveBuffer(4 shl 20))
+ * ```
  */
-data class IoTuning(
-    /** TCP socket option (ex-SocketOptions): disable Nagle's algorithm for low-latency sends. */
-    val tcpNoDelay: Boolean? = null,
-    /** Enable SO_REUSEADDR. */
-    val reuseAddress: Boolean? = null,
-    /** Enable TCP keep-alive. */
-    val keepAlive: Boolean? = null,
-    /** SO_RCVBUF size in bytes. */
-    val receiveBuffer: Int? = null,
-    /** SO_SNDBUF size in bytes. */
-    val sendBuffer: Int? = null,
-    /** io_uring knob (ex-PlatformSocketConfig): size of the I/O submission queue (Linux SQ/CQ depth). */
-    val ioQueueDepth: Int = 1024,
-    /** Maximum retries when the I/O queue is full. */
-    val ioQueueRetries: Int = 10,
-    /** Base delay between retries when the I/O queue is full (exponential backoff). */
-    val ioRetryDelay: Duration = 1.milliseconds,
+class IoTuning private constructor(
+    /** The TCP options turned on; every other is left as the platform has it (off). */
+    val options: Set<TcpOption>,
+    /** SO_RCVBUF: the kernel's receive window for the socket. */
+    val receiveBuffer: KernelBuffer,
+    /** SO_SNDBUF: the kernel's send buffer for the socket. */
+    val sendBuffer: KernelBuffer,
     /**
      * Read buffer size in bytes, 64 KiB by default: the most one read takes, and what a connection waiting on a read
      * holds (io_uring holds it while it waits; the JVM's owned loop only while bytes are being read). Never
      * SO_RCVBUF, which is the kernel's window and reached 2 MB a socket on Android. Measured 12-07: 16 KiB cut bulk
      * reads from 1438 to 405 MiB/s (4x the completions per byte), so it is not the default.
      */
-    val readBufferSize: Int = 64 * 1024,
-    /**
-     * Codec encode-sizing fallback (ex-ConnectionOptions.defaultBufferSize): allocation size for the
-     * codec send path when [com.ditchoom.buffer.codec.WireSize.Unknown] is reported (variable-length).
-     */
-    val defaultBufferSize: Int = 8192,
-)
+    val readBufferSize: Int,
+) {
+    private fun with(
+        options: Set<TcpOption> = this.options,
+        receiveBuffer: KernelBuffer = this.receiveBuffer,
+        sendBuffer: KernelBuffer = this.sendBuffer,
+        readBufferSize: Int = this.readBufferSize,
+    ): IoTuning = IoTuning(options, receiveBuffer, sendBuffer, readBufferSize)
+
+    /** TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
+    fun withNoDelay(): IoTuning = with(options = options + TcpOption.NoDelay)
+
+    /** SO_KEEPALIVE on: the kernel probes an idle connection. */
+    fun withKeepAlive(): IoTuning = with(options = options + TcpOption.KeepAlive)
+
+    /** SO_REUSEADDR on. */
+    fun withReuseAddress(): IoTuning = with(options = options + TcpOption.ReuseAddress)
+
+    /** SO_RCVBUF of [bytes]. */
+    fun withReceiveBuffer(bytes: Int): IoTuning = with(receiveBuffer = KernelBuffer.Bytes(bytes))
+
+    /** SO_SNDBUF of [bytes]. */
+    fun withSendBuffer(bytes: Int): IoTuning = with(sendBuffer = KernelBuffer.Bytes(bytes))
+
+    /** Reads of at most [bytes] ([readBufferSize]). */
+    fun withReadBufferSize(bytes: Int): IoTuning = with(readBufferSize = bytes)
+
+    override fun equals(other: Any?): Boolean =
+        other is IoTuning &&
+            options == other.options &&
+            receiveBuffer == other.receiveBuffer &&
+            sendBuffer == other.sendBuffer &&
+            readBufferSize == other.readBufferSize
+
+    override fun hashCode(): Int {
+        var h = options.hashCode()
+        h = 31 * h + receiveBuffer.hashCode()
+        h = 31 * h + sendBuffer.hashCode()
+        return 31 * h + readBufferSize
+    }
+
+    override fun toString(): String =
+        "IoTuning(options=$options, receiveBuffer=$receiveBuffer, sendBuffer=$sendBuffer, readBufferSize=$readBufferSize)"
+
+    companion object {
+        /** No TCP option turned on, the kernel's own buffer sizes, reads of at most 64 KiB. */
+        val Default: IoTuning = IoTuning(emptySet(), KernelBuffer.System, KernelBuffer.System, 64 * 1024)
+    }
+}
+
+/** A TCP socket option [IoTuning] can turn on. */
+enum class TcpOption {
+    /** TCP_NODELAY: Nagle's algorithm off. */
+    NoDelay,
+
+    /** SO_KEEPALIVE. */
+    KeepAlive,
+
+    /** SO_REUSEADDR. */
+    ReuseAddress,
+}
+
+/** The size of a kernel socket buffer: the system's ([System]), or [Bytes]. */
+sealed interface KernelBuffer {
+    /** Left as the system sizes it. */
+    data object System : KernelBuffer
+
+    /** Set to [size] bytes; the kernel may round or cap it. */
+    @ConsistentCopyVisibility
+    data class Bytes internal constructor(
+        val size: Int,
+    ) : KernelBuffer
+}

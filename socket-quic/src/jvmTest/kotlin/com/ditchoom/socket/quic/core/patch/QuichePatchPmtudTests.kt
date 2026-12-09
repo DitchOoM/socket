@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.patch
 
 import com.ditchoom.socket.quic.DatagramSupport
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicStreamId
 import com.ditchoom.socket.quic.QuichePairByHand
@@ -160,7 +161,7 @@ class QuichePatchPmtudTests {
         }
 
     private fun probed(recovery: CongestionControl): QuicOptions =
-        migrationSimOptions().copy(congestionControl = recovery, enablePmtuDiscovery = true)
+        migrationSimOptions().copy(congestionControl = recovery, pmtuDiscovery = PmtuDiscovery.Probing)
 
     private suspend fun staged(
         options: QuicOptions,

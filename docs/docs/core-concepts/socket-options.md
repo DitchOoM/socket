@@ -20,17 +20,17 @@ TransportConfig.Default.withTls(TlsConfig.Insecure)
 
 ## TCP knobs
 
-The socket-level options live in `IoTuning`, set with `withIo`:
+The socket-level options live in `IoTuning`, set with `withIo`. Start from `IoTuning.Default` (no option on, the
+kernel's buffer sizes, reads of at most 64 KiB):
 
 ```kotlin
 val config =
     TransportConfig.Default.withIo(
-        IoTuning(
-            tcpNoDelay = true,       // low-latency, disable batching
-            keepAlive = true,        // detect dead connections
-            receiveBuffer = 65536,   // 64KB receive buffer
-            sendBuffer = 65536,      // 64KB send buffer
-        ),
+        IoTuning.Default
+            .withNoDelay()               // low-latency, disable batching
+            .withKeepAlive()             // detect dead connections
+            .withReceiveBuffer(65536)    // 64KB receive buffer
+            .withSendBuffer(65536),      // 64KB send buffer
     )
 
 val socket = ClientSocket.connect("example.com", 80, config).orReturn { return it }
@@ -38,21 +38,25 @@ val socket = ClientSocket.connect("example.com", 80, config).orReturn { return i
 
 ## Option Details
 
-### `tcpNoDelay`
+### `withNoDelay()` (`TcpOption.NoDelay`)
 
-Disables Nagle's algorithm. When `true`, small packets are sent immediately without waiting to batch them. Use for latency-sensitive protocols (e.g., interactive sessions, real-time messaging).
+Disables Nagle's algorithm: small packets are sent immediately without waiting to batch them. Use for latency-sensitive protocols (e.g., interactive sessions, real-time messaging). `TransportConfig.withNoDelay()` is the same.
 
-### `reuseAddress`
+### `withReuseAddress()` (`TcpOption.ReuseAddress`)
 
 Allows binding to an address that is in `TIME_WAIT` state. Useful for servers that need to restart quickly.
 
-### `keepAlive`
+### `withKeepAlive()` (`TcpOption.KeepAlive`)
 
 Enables TCP keep-alive probes. The OS will periodically send probes on idle connections to detect if the remote peer is still reachable.
 
-### `receiveBuffer` / `sendBuffer`
+### `withReceiveBuffer(bytes)` / `withSendBuffer(bytes)`
 
-Sets the OS-level socket buffer sizes. Larger buffers can improve throughput for high-bandwidth connections but use more memory.
+Sets the OS-level socket buffer sizes (`KernelBuffer.Bytes`); left alone they are `KernelBuffer.System`. Larger buffers can improve throughput for high-bandwidth connections but use more memory.
+
+### `withReadBufferSize(bytes)`
+
+The most one read takes, 64 KiB by default.
 
 ### `tls`
 

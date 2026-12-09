@@ -15,9 +15,9 @@ import com.ditchoom.socket.quic.QuicCloseLinger
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicRole
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.conn.AgeBound
 import com.ditchoom.socket.quic.core.conn.DatagramRule
-import com.ditchoom.socket.quic.core.conn.EarlyDataRule
 import com.ditchoom.socket.quic.core.conn.HandshakeBound
 import com.ditchoom.socket.quic.core.conn.HandshakeRule
 import com.ditchoom.socket.quic.core.conn.KeepAliveRule
@@ -123,9 +123,8 @@ internal fun keepAliveRuleOf(options: QuicOptions): KeepAliveRule =
         is KeepAlivePolicy.Every -> KeepAliveRule.Every(keepAlive.interval.inWholeNanoseconds)
     }
 
-/** Whether a server accepts 0-RTT, from [QuicOptions.enableEarlyData]. */
-internal fun earlyDataRuleOf(options: QuicOptions): EarlyDataRule =
-    if (options.enableEarlyData) EarlyDataRule.Accepted else EarlyDataRule.Refused
+/** Whether a server accepts 0-RTT, from [QuicOptions.earlyData]. */
+internal fun earlyDataRuleOf(options: QuicOptions): ServerEarlyData = options.earlyData
 
 /** The link class of a network the monitor identified; a VPN, another kind or no identity is [LinkClass.Unknown]. */
 internal fun linkClassOf(id: NetworkId): LinkClass =

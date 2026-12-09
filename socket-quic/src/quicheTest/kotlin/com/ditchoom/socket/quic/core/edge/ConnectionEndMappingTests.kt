@@ -3,6 +3,7 @@ package com.ditchoom.socket.quic.core.edge
 import com.ditchoom.socket.LocalStall
 import com.ditchoom.socket.NetworkAccess
 import com.ditchoom.socket.ServerCertificateRejection
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.quic.LinkClass
 import com.ditchoom.socket.quic.QuicAccessDenial
 import com.ditchoom.socket.quic.QuicAccessRemedy
@@ -17,7 +18,6 @@ import com.ditchoom.socket.quic.QuicPreSendHold
 import com.ditchoom.socket.quic.QuicRttSample
 import com.ditchoom.socket.quic.QuicSendRefusal
 import com.ditchoom.socket.quic.QuicSocketFault
-import com.ditchoom.socket.quic.ServerCertificateRefusal
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.HandshakeProgress
 import com.ditchoom.socket.quic.core.life.HandshakeReached
@@ -74,7 +74,7 @@ class ConnectionEndMappingTests {
             ConnEnd.HandshakeSendRefused(progress, SendRefusal.PermissionDenied),
             ConnEnd.AccessDenied(QuicAccessDenial.AndroidPermissionNotHeld),
             ConnEnd.EarlyDataRejected(QuicEarlyDataRejection.DeclinedByPeer, QuicEarlyDataChange.UnidirectionalStreams(4, 1, 2)),
-            ConnEnd.ServerCertificateRefused(ServerCertificateRefusal.Chain(ServerCertificateRejection.RejectedByVerifier("not our key"))),
+            ConnEnd.ServerCertificateRefused(TrustFailure.Chain(ServerCertificateRejection.RejectedByVerifier("not our key"))),
             ConnEnd.ByPeerApplication(QuicAppErrorCode(7)),
             ConnEnd.NeverSent(10.seconds, QuicPreSendHold.SetupQueued(9.seconds)),
         )

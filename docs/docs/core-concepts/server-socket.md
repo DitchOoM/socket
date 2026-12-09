@@ -15,83 +15,29 @@ ServerSocket.bind(7000) {
 }.orReturn { return it }
 ```
 
-## Lower level: allocate and bind
+## Long-lived servers
 
-`ServerSocket.allocate()` and `bind()` emit accepted connections as a `Flow<ClientToServerSocket>`:
-
-```kotlin
-val server = ServerSocket.allocate()
-val clients: Flow<ClientToServerSocket> = server.bind()
-
-launch {
-    clients.collect { client ->
-        // Handle each connected client
-        val message = client.readString()
-        client.writeString("Echo: $message")
-        client.close()
-    }
-}
-```
-
-## Binding Options
+Without a block, `bind` answers the `BoundServer` for you to close:
 
 ```kotlin
-val server = ServerSocket.allocate()
-val clients = server.bind(
-    port = 8080,     // specific port, or use default for OS-assigned
-    backlog = 128,   // max pending connections
-)
-```
-
-## Server State
-
-```kotlin
-val isListening: Boolean = server.isListening()
-val port: Int = server.port() // -1 if not bound
-```
-
-## Closing
-
-```kotlin
+val server = ServerSocket.bind(8080, backlog = 128).orReturn { return it }
+val serving = launch { server.serve { writeString("Echo: ${readString()}") } }
+println("listening on ${server.port}")
+// ...
+serving.cancel()
 server.close() // stops accepting new connections
 ```
 
-## Echo Server
-
-```kotlin
-val server = ServerSocket.allocate()
-val clients = server.bind()
-
-launch {
-    clients.collect { client ->
-        val data = client.readString()
-        client.writeString(data)
-        client.close()
-    }
-}
-
-// Test with a client
-val client = ClientSocket.connect("localhost", server.port()).orReturn { return it }
-client.writeString("Hello!")
-assertEquals("Hello!", client.readString())
-client.close()
-server.close()
-```
+`port = 0` asks the OS for a free port; `server.port` is the one it picked.
 
 ## Streaming Echo Server
 
 An echo server that streams lines back to each client:
 
 ```kotlin
-val server = ServerSocket.allocate()
-val clients = server.bind(port = 9000)
-
-clients.collect { client ->
-    launch {
-        client.readFlowLines().collect { line ->
-            client.writeString("Echo: $line\n")
-        }
-        client.close()
+ServerSocket.bind(9000) {
+    serve {
+        readFlowLines().collect { line -> writeString("Echo: $line\n") }
     }
-}
+}.orReturn { return it }
 ```

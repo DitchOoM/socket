@@ -29,7 +29,7 @@ class NodeWriteBackpressureTests {
             .withWritePolicy(
                 policy,
             ).withConnectTimeout(5.seconds)
-            .withIo(IoTuning(sendBuffer = NonDrainingPeer.SMALL_SOCKET_BUFFER))
+            .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER))
 
     /** Starts a raw `net` server that never reads its accepted sockets; returns it with its bound port. */
     private suspend fun startPausedPeer(): Pair<Server, Int> {

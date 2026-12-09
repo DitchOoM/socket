@@ -20,6 +20,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerCertificateRejection
+import com.ditchoom.socket.TrustFailure
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.transport
@@ -74,7 +75,10 @@ class NscChainRejection {
                     }, { it })
             }
         assertTrue("connected to an untrusted server", refused is Untrusted)
-        assertTrue("$refused", (refused as Untrusted).why is ServerCertificateRejection.ChainNotVerified)
+        assertTrue(
+            "$refused",
+            ((refused as Untrusted).why as? TrustFailure.Chain)?.rejection is ServerCertificateRejection.ChainNotVerified,
+        )
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.DefaultBufferTier
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.NativeFootprintMeter
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.QuicOptions
@@ -48,7 +49,7 @@ class CoreStreamReadMemorySoakTests {
     private val options =
         QuicOptions(
             applicationProtocols = listOf(ApplicationProtocol("test")),
-            verifyPeer = false,
+            peerVerification = PeerVerification.Skipped,
             // Longer than the whole soak, so a slow runner cannot idle the connection out mid-measurement.
             idleTimeout = IdleTimeout.After(5.minutes),
         )

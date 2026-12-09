@@ -20,6 +20,7 @@ import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.asEnd
+import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.read
 import com.ditchoom.socket.sansio.LinkReads
@@ -58,7 +59,7 @@ private class QuicStreamTransport(
             { stream -> pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES) },
             { why ->
                 when (why) {
-                    is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(why.end)
+                    is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(connection.handshake.applicationProtocol, why.end)
                     StreamOpen.NotOpened.DeadlinePassed -> QuicStreamRefused(why)
                 }
             },
@@ -159,10 +160,16 @@ internal class QuicStreamRefused(
     override fun toString(): String = "Failure/Unavailable/Quic/StreamRefused($why)"
 }
 
-/** How a run ends when its connection ended with [end]: one that was never made may be made by a later dial. */
-internal fun connectionEnd(end: QuicConnectionEnd): Failure =
+/**
+ * How a run on a connection that agreed on [agreed] ends when the connection ended with [end]: one that was never made may
+ * be made by a later dial.
+ */
+internal fun connectionEnd(
+    agreed: ApplicationProtocol,
+    end: QuicConnectionEnd,
+): Failure =
     when (end) {
-        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> QuicNotConnected(end)
+        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> end.dialFailure(listOf(agreed))
         else -> end.asEnd()
     }
 

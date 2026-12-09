@@ -9,6 +9,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.IncomingStreams
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.PmtuDiscovery
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.QuicConnectionEnd
@@ -19,6 +21,7 @@ import com.ditchoom.socket.quic.QuicStream
 import com.ditchoom.socket.quic.QuicStreamLimit
 import com.ditchoom.socket.quic.QuicStreamOrigin
 import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.ServerEarlyData
 import com.ditchoom.socket.quic.core.conn.HandshakeFate
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.quic.session.QuicEarlyDataChange
@@ -49,10 +52,10 @@ class EarlyDataReplayVirtualTests {
         uni: Long = 100,
     ) = QuicOptions(
         applicationProtocols = listOf(ApplicationProtocol("test")),
-        verifyPeer = false,
+        peerVerification = PeerVerification.Skipped,
         idleTimeout = IdleTimeout.After(30.seconds),
-        enablePmtuDiscovery = false,
-        enableEarlyData = early,
+        pmtuDiscovery = PmtuDiscovery.Off,
+        earlyData = if (early) ServerEarlyData.Accepted else ServerEarlyData.Refused,
         sessionStore = QuicSessionStore.NotKept,
         incomingStreams = IncomingStreams.Accept(unidirectional = QuicStreamLimit(uni.toUInt())),
     )

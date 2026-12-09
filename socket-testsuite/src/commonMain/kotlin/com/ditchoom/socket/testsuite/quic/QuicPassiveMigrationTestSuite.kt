@@ -2,6 +2,7 @@ package com.ditchoom.socket.testsuite.quic
 
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
 import com.ditchoom.socket.quic.QuicOptions
 import com.ditchoom.socket.quic.QuicTlsConfig
 import com.ditchoom.socket.quic.StreamWrite
@@ -38,7 +39,7 @@ abstract class QuicPassiveMigrationTestSuite {
 
     private val testQuicOptions =
         QuicOptions.Default
-            .withVerifyPeer(false)
+            .withPeerVerification(PeerVerification.Skipped)
             .withIdleTimeout(IdleTimeout.After(10.seconds))
             .withTraceRing("passive-migration")
 

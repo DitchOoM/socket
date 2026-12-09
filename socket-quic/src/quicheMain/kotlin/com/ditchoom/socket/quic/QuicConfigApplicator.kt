@@ -6,8 +6,6 @@ import com.ditchoom.socket.quic.session.QuicResumption
 import com.ditchoom.socket.quic.tuning.CongestionControl
 import com.ditchoom.socket.quic.tuning.InitialCongestionWindow
 import com.ditchoom.socket.quic.tuning.Pacing
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Platform-neutral bindings for quiche config calls.
@@ -93,20 +91,15 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
     if (options.serverCertificateHashes.isNotEmpty()) {
         options.certificateHashVerification == CertificateHashVerification.RequireBoth
     } else {
-        options.verifyPeer || options.trustedCaCertificatesPem.isNotEmpty()
+        options.peerVerification == PeerVerification.Required || options.trustedCaCertificatesPem.isNotEmpty()
     }
 
-/**
- * The [ReadPolicy] every stream on a connection built from [options] gets — the single source of
- * truth every connection build site threads from. See
- * [QuicOptions.persistentStreams].
- */
-internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy =
-    if (options.persistentStreams) ReadPolicy.UntilClosed else ReadPolicy.Bounded(DEFAULT_STREAM_DEADLINE)
+/** The [ReadPolicy] every stream on a connection built from [options] gets: [QuicOptions.streamReadPolicy]. */
+internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy = options.streamReadPolicy
 
 /**
- * The [WritePolicy] every stream on a connection built from [options] gets. Deliberately NOT gated on
- * [QuicOptions.persistentStreams] — matching [WritePolicy]'s own doc ("an infinite write is rarely
+ * The [WritePolicy] every stream on a connection built from [options] gets. Deliberately NOT following
+ * [QuicOptions.streamReadPolicy] — matching [WritePolicy]'s own doc ("an infinite write is rarely
  * wanted") and the precedent already set by the WebTransport streams
  * (`socket-http3`'s `WebTransportStreams.kt`), which keep `writePolicy = Bounded` even though their
  * `readPolicy` is [ReadPolicy.UntilClosed]: a write that cannot drain — the peer stopped reading, flow
@@ -116,7 +109,7 @@ internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy =
 internal fun resolveStreamWritePolicy(options: QuicOptions): WritePolicy = WritePolicy.Bounded(DEFAULT_STREAM_DEADLINE)
 
 /**
- * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.enableEarlyData]
+ * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.earlyData]
  * says so; a client offers it only on a connection whose [QuicOptions.resumption] carries early data —
  * never implicitly, since 0-RTT data can be replayed (RFC 8446 §8).
  */
@@ -125,7 +118,7 @@ internal fun earlyDataEnabled(
     role: QuicRole,
 ): Boolean =
     when (role) {
-        QuicRole.Server -> options.enableEarlyData
+        QuicRole.Server -> options.earlyData == ServerEarlyData.Accepted
         QuicRole.Client ->
             when (options.resumption) {
                 QuicResumption.None, is QuicResumption.Resume -> false
@@ -230,9 +223,9 @@ internal fun applyQuicOptions(
         }
     }
 
-    calls.discoverPmtu(options.enablePmtuDiscovery)
+    calls.discoverPmtu(options.pmtuDiscovery == PmtuDiscovery.Probing)
     if (earlyDataEnabled(options, role)) calls.enableEarlyData()
-    calls.grease(options.enableGrease)
+    calls.grease(options.grease == Grease.Sent)
 
     // Unreliable datagrams (RFC 9221) — only when explicitly enabled.
     when (val datagrams = options.datagrams) {
@@ -264,6 +257,3 @@ internal fun quicheIdleTimeoutMillis(idleTimeout: IdleTimeout): Long =
         is IdleTimeout.After -> idleTimeout.duration.inWholeMilliseconds
         is IdleTimeout.Never -> 0L
     }
-
-/** The per-call deadline of a request/response-shaped stream (`QuicOptions.persistentStreams = false`). */
-internal val DEFAULT_STREAM_DEADLINE: Duration = 15.seconds
