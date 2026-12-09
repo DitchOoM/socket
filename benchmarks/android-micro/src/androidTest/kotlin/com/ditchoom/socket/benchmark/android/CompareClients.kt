@@ -54,7 +54,7 @@ import com.ditchoom.socket.ResolvedAddress
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.http3.Http3Connection
-import com.ditchoom.socket.http3.codec.Http3Request
+import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.quic.QuicConnect
 import com.ditchoom.socket.quic.QuicOptions

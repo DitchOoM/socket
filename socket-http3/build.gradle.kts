@@ -4,7 +4,6 @@ import java.util.concurrent.Callable
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.library)
-    alias(libs.plugins.ksp)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
@@ -32,8 +31,8 @@ repositories {
     mavenCentral()
 }
 
-// HTTP/3 layer on top of :socket-quic — the frame + QPACK codecs, the stream reader,
-// and the Http3Connection client. Pure Kotlin (no platform actuals of its own); it
+// HTTP/3 on :socket-quic: the stream reader, the Http3Connection client, the server and WebTransport, over :http3's
+// frames and QPACK. Pure Kotlin (no platform actuals of its own); it
 // rides on :socket-quic's multiplatform QuicConnection and its streams.
 //
 // Targets mirror :socket-quic's host-gated matrix exactly: because commonMain
@@ -117,9 +116,15 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         // HTTP/3 and WebTransport read and write streams through the QUIC stream seam.
-        all { languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi") }
+        // The frame and QPACK codecs are the HTTP family's own (:http3).
+        all {
+            languageSettings.optIn("com.ditchoom.socket.quic.InternalQuicApi")
+            languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
+            languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
+        }
         commonMain.dependencies {
             api(project(":socket-quic"))
+            api(project(":http3"))
             api(libs.buffer)
             api(libs.buffer.flow)
             api(libs.buffer.codec)
@@ -133,6 +138,7 @@ kotlin {
             // browserInterop pattern in :socket-webtransport. The other commonTest files that use
             // HandwrittenHttp3FrameCodec still see it here (same compilation).
             kotlin.srcDir("src/loopbackShared/kotlin")
+            kotlin.srcDir("../http3/src/handwrittenCodec/kotlin")
             // The fake streams the send rig needs, shared the same way.
             kotlin.srcDir("src/seamFakes/kotlin")
             dependencies {
@@ -171,6 +177,7 @@ kotlin {
         // AndroidJUnit runner are explicit because androidInstrumentedTest does NOT dependsOn commonTest.
         val androidInstrumentedTest by getting {
             kotlin.srcDir("src/loopbackShared/kotlin")
+            kotlin.srcDir("../http3/src/handwrittenCodec/kotlin")
             kotlin.srcDir("src/seamFakes/kotlin")
             // The allocation gates on ART, counted by ART's allocation counter; run alone (see testInstrumentationRunnerArguments).
             kotlin.srcDir("src/allocationGateTest/kotlin")
@@ -324,48 +331,6 @@ ktlint {
     }
 }
 
-// KSP-for-main: run the buffer-codec processor once on the common metadata compilation so the
-// generated declarative codecs land in commonMain and every target compilation sees the same
-// symbols (the KSP2 common-multiplatform shape; per-target runs would scatter sources). Mirrors
-// buffer's own buffer-codec-test wiring.
-dependencies {
-    add("kspCommonMainMetadata", libs.buffer.codec.processor)
-    add("kspCommonMainMetadata", libs.buffer.codec)
-}
-
-kotlin.sourceSets.named("commonMain") {
-    kotlin.srcDir("build/generated/ksp/metadata/commonMain/kotlin")
-}
-
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach {
-    if (name != "kspCommonMainKotlinMetadata") {
-        dependsOn("kspCommonMainKotlinMetadata")
-    }
-}
-
-// The per-target KSP tasks (kspKotlinJvm, kspDebugKotlinAndroid, kspKotlinMacosArm64, ...) also read that commonMain
-// srcDir. Since KSP 2.3.13 they are no longer KotlinCompilationTasks, so the block above misses them and Gradle 9.9 fails
-// the build on the implicit dependency. Order them after the common metadata run explicitly.
-tasks
-    .matching { it.name.startsWith("ksp") && it.name.contains("Kotlin") && it.name != "kspCommonMainKotlinMetadata" }
-    .configureEach { dependsOn("kspCommonMainKotlinMetadata") }
-
-// Publishing tasks (`sourcesJar`, per-target `<target>SourcesJar`, and the Dokka-backed
-// `javadocJar`) package commonMain sources, which now include the KSP-generated srcDir — so they
-// read `kspCommonMainKotlinMetadata`'s output and Gradle reports the same implicit-dependency
-// validation error at publish time. Match by name (type-agnostic: the KMP source Jars are the base
-// `jvm.tasks.Jar`, which `withType<bundling.Jar>` misses) like the ktlint wiring above.
-// (buffer-codec-test doesn't need this: it isn't a published module, so it has no source Jars.)
-tasks
-    .matching {
-        it.name == "sourcesJar" ||
-            it.name.endsWith("SourcesJar") ||
-            it.name == "javadocJar" ||
-            it.name.endsWith("JavadocJar")
-    }.configureEach {
-        dependsOn("kspCommonMainKotlinMetadata")
-    }
-
 // --- Coverage-guided fuzzing (Jazzer) ----------------------------------------
 // `http3CodecFuzz` drives Http3CodecFuzzer (src/jvmTest) — the hand-rolled HTTP/3 + QPACK *decoder*,
 // the module's real RFC-9114/9204 risk surface — under Jazzer/libFuzzer. The code under test is pure
@@ -383,6 +348,9 @@ val http3JazzerConfig =
         isCanBeResolved = true
     }
 dependencies { add("jazzer", libs.jazzer) }
+
+/** This module and the codecs it runs on (:http3, :http-core): Jazzer separates patterns as a classpath. */
+val http3FuzzedPackages = listOf("com.ditchoom.socket.http3.**", "com.ditchoom.http.**").joinToString(File.pathSeparator)
 
 val http3FuzzCorpusDir = projectDir.resolve("fuzz/corpus/http3-codec")
 val http3FuzzWorkDir = layout.buildDirectory.dir("fuzz/http3-codec")
@@ -425,7 +393,7 @@ tasks.register<JavaExec>("http3CodecFuzz") {
         val work = workDir.get().asFile
         listOf(
             "--target_class=com.ditchoom.socket.http3.fuzz.Http3CodecFuzzer",
-            "--instrumentation_includes=com.ditchoom.socket.http3.**",
+            "--instrumentation_includes=$http3FuzzedPackages",
             "-print_final_stats=1",
             "-artifact_prefix=${work.absolutePath}/",
             "-max_total_time=${maxSeconds.get()}",
@@ -475,7 +443,7 @@ tasks.register<JavaExec>("wtCapsuleFuzz") {
         val work = workDir.get().asFile
         listOf(
             "--target_class=com.ditchoom.socket.http3.fuzz.WebTransportCapsuleFuzzer",
-            "--instrumentation_includes=com.ditchoom.socket.http3.**",
+            "--instrumentation_includes=$http3FuzzedPackages",
             "-print_final_stats=1",
             "-artifact_prefix=${work.absolutePath}/",
             "-max_total_time=${maxSeconds.get()}",
@@ -525,7 +493,7 @@ tasks.register<JavaExec>("http3RoundTripFuzz") {
         val work = workDir.get().asFile
         listOf(
             "--target_class=com.ditchoom.socket.http3.fuzz.Http3RoundTripFuzzer",
-            "--instrumentation_includes=com.ditchoom.socket.http3.**",
+            "--instrumentation_includes=$http3FuzzedPackages",
             "-print_final_stats=1",
             "-artifact_prefix=${work.absolutePath}/",
             "-max_total_time=${maxSeconds.get()}",

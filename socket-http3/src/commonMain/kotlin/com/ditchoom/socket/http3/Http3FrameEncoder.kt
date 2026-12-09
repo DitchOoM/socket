@@ -6,11 +6,11 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.Http3FrameType
-import com.ditchoom.socket.http3.codec.Http3StreamType
-import com.ditchoom.socket.http3.codec.VarIntCodec
-import com.ditchoom.socket.http3.codec.wireType
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.Http3FrameType
+import com.ditchoom.http.h3.Http3StreamType
+import com.ditchoom.http.h3.VarIntCodec
+import com.ditchoom.http.h3.wireType
 import com.ditchoom.socket.quic.RangeWriter
 import com.ditchoom.socket.quic.SizedEncoder
 

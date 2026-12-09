@@ -11,12 +11,12 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.socket.http3.Http3StreamReader
+import com.ditchoom.socket.http3.QpackDecoder
 import com.ditchoom.socket.http3.QpackInstructionReader
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3StreamId
-import com.ditchoom.socket.http3.codec.QpackDecoder
-import com.ditchoom.socket.http3.codec.RecordingQpackDecoderStream
+import com.ditchoom.socket.http3.RecordingQpackDecoderStream
 import com.ditchoom.socket.http3.decoderInstructionsOver
 import com.ditchoom.socket.http3.encoderInstructionsOver
 import com.ditchoom.socket.http3.frameReaderOver

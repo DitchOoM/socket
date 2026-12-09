@@ -5,12 +5,11 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.h3.HandwrittenHttp3FrameCodec
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.QpackFieldSectionCodec
+import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.HandwrittenHttp3FrameCodec
-import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
-import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.quic.QuicSendStream

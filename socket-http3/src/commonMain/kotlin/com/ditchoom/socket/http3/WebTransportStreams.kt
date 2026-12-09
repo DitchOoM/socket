@@ -10,8 +10,6 @@ import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.http3.codec.WebTransportAppErrorCode
-import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NeverThis

@@ -693,7 +693,7 @@ jobs:
   # macOS consumes: no JVM compile input holds the checkout path, the OS or the JDK vendor; socket-quic's build keeps it so
   # (the harness CA is found from the working directory, the java21 friend paths ride a task property). Measured across
   # OSes (Linux arm64 container, Zulu 25.0.5, /work/src -> macOS, Zulu 25.0.4, another path): every Kotlin JVM compile,
-  # the JVM KSP tasks and the test compile hit (32 of 37). The 5 KSP *metadata* tasks of socket-quic and socket-http3 do
+  # the JVM KSP tasks and the test compile hit (32 of 37). The 5 KSP *metadata* tasks of socket-quic and http3 do
   # not: their inputs are per-host metadata klibs of the dependencies. They run in the leg (seconds).
   # A leg that finds no artifact (or an entry that does not match) compiles for itself, as it always did.
   jvm-compile:
@@ -861,8 +861,8 @@ jobs:
       # budget below. The test step reruns the same tasks and finds them up to date.
       #
       # -PappleTargets=false: this lane builds and runs JVM code only, so no module declares the
-      # Apple K/N targets. With them declared, :socket-http3's KSP codec generation (which runs on
-      # commonMain METADATA, and which socket-http3:compileKotlinJvm depends on) resolves every
+      # Apple K/N targets. With them declared, :http3's KSP codec generation (which runs on
+      # commonMain METADATA, and which http3:compileKotlinJvm depends on) resolves every
       # dependency's metadata artifact — and a project's metadata artifact carries all of its shared
       # source sets, so the graph grew by every Apple cinterop, commonizeCInterop,
       # commonizeNativeDistribution and a K/N toolchain download (this job restores no ~/.konan),

@@ -15,6 +15,8 @@ dependencies {
 }
 ```
 
+Its frames and QPACK, which need no QUIC, are in `http3`; `socket-http3` brings it in.
+
 A JVM (not Android) also needs QUIC's library for its host: see
 [On a JVM, add the host's library](../quic/intro.md#on-a-jvm-add-the-hosts-library).
 

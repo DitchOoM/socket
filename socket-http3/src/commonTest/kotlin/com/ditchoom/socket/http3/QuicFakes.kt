@@ -13,9 +13,9 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.DatagramReceive
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.FrameSlot

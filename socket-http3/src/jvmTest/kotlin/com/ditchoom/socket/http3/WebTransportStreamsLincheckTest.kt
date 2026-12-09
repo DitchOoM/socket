@@ -45,7 +45,7 @@ class WebTransportStreamSetLincheckTest {
     fun anEndedSessionResetEveryStreamOnce() {
         if (session.state() !is SessionState.Ended) return
         for (peer in streams.load()) {
-            val resets = peer.did.count { it == EndpointDid.Reset(com.ditchoom.socket.http3.codec.WebTransportWire.WT_SESSION_GONE) }
+            val resets = peer.did.count { it == EndpointDid.Reset(com.ditchoom.socket.http3.WebTransportWire.WT_SESSION_GONE) }
             check(resets == 1) { "a stream of an ended session was reset $resets times" }
         }
     }

@@ -9,8 +9,8 @@ import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.QpackFieldSectionCodec
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

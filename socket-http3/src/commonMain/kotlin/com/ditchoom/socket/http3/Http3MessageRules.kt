@@ -1,10 +1,10 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.Http3Fault
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.qpackEntrySize
+import com.ditchoom.http.h3.Http3Fault
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.qpackEntrySize
 
 /**
  * What a message's `content-length` says about its content (RFC 9114 §4.1.2): nothing, or an exact byte count.

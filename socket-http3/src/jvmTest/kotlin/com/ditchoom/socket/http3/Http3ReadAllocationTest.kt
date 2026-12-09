@@ -11,8 +11,8 @@ import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3Frame
 import com.ditchoom.socket.quic.FrameSlot
 import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.QuicAppErrorCode

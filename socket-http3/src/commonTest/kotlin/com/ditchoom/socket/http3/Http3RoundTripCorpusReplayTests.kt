@@ -1,6 +1,5 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.Http3FuzzGenerators
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.test.Test
 
