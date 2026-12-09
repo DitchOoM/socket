@@ -24,5 +24,7 @@ internal fun opEvent(
         is OpStage.Resumed -> op("RESUMED", stage.on.name, 0L)
         is OpStage.Completed -> op("COMPLETED", stage.outcome.name, stage.value)
         is OpStage.Ended -> op("ENDED", stage.why.name, 0L)
+        is OpStage.Held -> op("HELD", stage.on.name, stage.nanos)
+        is OpStage.Moved -> op("MOVED", stage.to.name, 0L)
     }
 }

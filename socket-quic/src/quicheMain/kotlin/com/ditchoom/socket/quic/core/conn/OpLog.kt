@@ -10,6 +10,7 @@ import com.ditchoom.socket.quic.core.observe.OpOutcome
 import com.ditchoom.socket.quic.core.observe.OpPlace
 import com.ditchoom.socket.quic.core.observe.OpTrail
 import com.ditchoom.socket.quic.core.observe.Published
+import com.ditchoom.socket.quic.core.observe.StreamSide
 import com.ditchoom.socket.quic.core.observe.TraceSection
 import com.ditchoom.socket.quic.core.observe.threadRole
 import com.ditchoom.socket.quic.core.observe.traced
@@ -110,4 +111,19 @@ internal class OpLog(
         stream: Long,
         why: OpEndWhy,
     ) = trail.put(trail.claim(), now(), FlightKind.OpEnd, mark, why.ordinal, stream, 0L)
+
+    /** A step of the handler [mark] of [stream] held its thread, [on] its loop or its workers, for [nanos]. */
+    fun handlerHeld(
+        mark: OpMark,
+        stream: Long,
+        on: StreamSide,
+        nanos: Long,
+    ) = trail.put(trail.claim(), now(), FlightKind.HandlerHeld, mark, on.ordinal, stream, nanos)
+
+    /** The handler [mark] of [stream] moved [to] its loop or its workers. */
+    fun handlerMoved(
+        mark: OpMark,
+        stream: Long,
+        to: StreamSide,
+    ) = trail.put(trail.claim(), now(), FlightKind.HandlerMoved, mark, to.ordinal, stream, 0L)
 }

@@ -200,7 +200,10 @@ internal class PoolWorker(
     }
 
     /** This worker's thread: the step it runs turns to code of [site]. */
-    fun stepTurnsTo(site: HandlerSite) = pool.reports.stepTurnsTo(this, site)
+    fun stepTurnsTo(site: HandlerSite): Long = pool.reports.stepTurnsTo(this, site)
+
+    /** This worker's thread: when its running step, or the part of it under its current site, began. */
+    fun stepBegan(): Long = stepBegan.load()
 
     /** Any thread: the lane this worker holds now, if any. */
     fun holding(): ReadyTake = holding.load()

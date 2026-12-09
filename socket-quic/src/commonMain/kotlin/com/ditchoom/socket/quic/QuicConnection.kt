@@ -70,14 +70,20 @@ interface QuicConnection {
 
     /**
      * Runs [handler] once for every stream the peer opens, placed by the library, and returns how the connection ended
-     * once it has and every handler has returned. Handlers of one connection never run at the same time.
+     * once it has and every handler has returned. One stream's handler, with the coroutines it launches, runs one step at a
+     * time and in order. The handlers of different streams may run at the same time: each starts on the connection's
+     * thread, and the library moves one whose steps run long, or crowd that thread, to its worker threads, and back once
+     * it is calm. State a connection's handlers share must be synchronized.
+     *
+     * A handler that runs in a dispatcher of its own stays there: in `withContext(connection.dispatcher)` on the
+     * connection's thread, never moved; in any other dispatcher off it.
      *
      * When [handler] returns, the stream is completed as [openStream]'s block form completes it; when it throws, the
      * stream is reset with [QuicAbortCodes.handlerFailed], and the other streams and the connection go on. Once the
      * connection ends no stream call waits, and each handler runs to its own return.
      *
-     * Because a connection's handlers take turns, one that blocks its thread holds up the connection's other streams
-     * until it returns: blocking work goes in `withContext(Dispatchers.IO)`, which lets them run meanwhile.
+     * A handler that blocks its thread holds up whatever else runs there until the library moves it: blocking work goes
+     * in `withContext(Dispatchers.IO)`.
      *
      * @throws QuicStreamsAlreadyHandledException when another call is handling this connection's streams.
      */

@@ -98,7 +98,7 @@ internal suspend fun connectCore(
     tokens: ClientTokens = ClientTokens.NotKept,
     timeout: Duration = 10.seconds,
     routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
-    handlers: HandlerChoice = HandlerChoice.Workers,
+    handlers: HandlerChoice = HandlerChoice.Auto,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
 ): CoreClient =
     coreConnect(

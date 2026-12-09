@@ -14,7 +14,7 @@ import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.CoroutineContext
 
-/** Who holds a lane. Only the holder runs its steps, so one connection's handlers never run at the same time. */
+/** Who holds a lane. Only the holder runs its steps, so a lane's steps never run at the same time. */
 internal sealed interface LaneClaim {
     /** Nobody. Whoever queues a step next claims it, after the step is queued. */
     data object Idle : LaneClaim
@@ -161,6 +161,13 @@ internal class HandlerLane(
             is LaneClaim.Idle, is LaneClaim.Ready -> Unit
         }
     }
+
+    /** As [stepTurnsTo], answering how long the part of the step before took. */
+    fun timedTurnTo(site: HandlerSite): Long =
+        when (val now = claim.load()) {
+            is LaneClaim.Held -> now.worker.stepTurnsTo(site)
+            is LaneClaim.Idle, is LaneClaim.Ready -> 0L
+        }
 
     private fun heldHere(): Boolean =
         when (val now = claim.load()) {

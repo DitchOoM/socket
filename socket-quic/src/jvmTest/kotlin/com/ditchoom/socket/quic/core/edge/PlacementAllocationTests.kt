@@ -1,0 +1,176 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.socket.quic.QuicError
+import com.ditchoom.socket.quic.ScopedReadResult
+import com.ditchoom.socket.quic.core.demux.SERVER_LOOP_THREAD
+import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import com.ditchoom.socket.testsuite.quic.skipOnMissingNativeLib
+import java.lang.management.ManagementFactory
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What placing each stream's handler apart costs, against the same handler on its connection's loop: a stream the library
+ * places makes its seat, its steer and its trail's report once, and nothing for each step after. Both run the handler on
+ * the server's loop thread, so that thread's exact allocation counter reads the handler's own costs and the placement's.
+ */
+class PlacementAllocationTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun aPlacedHandlersStepsAllocateNothingMoreThanOnTheLoop() {
+        val onLoop = loopBytesPerEcho(HandlerChoice.ConnectionLoop)
+        val placed = loopBytesPerEcho(HandlerChoice.Auto)
+        println("[placement allocation] echo: loop home %.2f B/echo, placed %.2f B/echo".format(onLoop, placed))
+        assertTrue(placed <= onLoop + STEP_GATE, "a placed handler's echo allocated %.2f B, the loop's own %.2f B".format(placed, onLoop))
+    }
+
+    @Test
+    fun placingAStreamCostsItsSeatOnce() {
+        val onLoop = loopBytesPerStream(HandlerChoice.ConnectionLoop)
+        val placed = loopBytesPerStream(HandlerChoice.Auto)
+        println("[placement allocation] stream: loop home %.0f B/stream, placed %.0f B/stream".format(onLoop, placed))
+        assertTrue(
+            placed <= onLoop + SEAT_GATE,
+            "placing a stream allocated %.0f B more than its loop's home (gate %d)".format(placed - onLoop, SEAT_GATE),
+        )
+    }
+
+    /** The server loop thread's bytes per 64-byte echo on one stream, its handler placed by [choice]. */
+    private fun loopBytesPerEcho(choice: HandlerChoice): Double {
+        var perEcho = Double.NaN
+        recordedBlocking {
+            skipOnMissingNativeLib(PlacementAllocationTests::class) {
+                withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
+                    connection.handleStreams { stream ->
+                        while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
+                        stream.close()
+                    }
+                }) { server ->
+                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                    val stream = client.connection.openStream()
+                    val payload =
+                        BufferFactory.network().allocate(ECHO_BYTES).apply {
+                            repeat(ECHO_BYTES) { writeByte(it.toByte()) }
+                            resetForRead()
+                        }
+
+                    suspend fun echo() {
+                        payload.position(0)
+                        stream.write(payload, 10.seconds)
+                        var received = 0
+                        while (received < ECHO_BYTES) {
+                            val read = stream.read(10.seconds)
+                            if (read !is ReadResult.Data) fail("the echo ended early: $read")
+                            received += read.buffer.remaining()
+                            read.buffer.freeIfNeeded()
+                        }
+                    }
+                    repeat(WARM_UP) { echo() }
+                    val loop = serverLoop()
+                    // The least of a few rounds: a class loaded or a method compiled once lands in one round, not all.
+                    perEcho =
+                        List(ROUNDS) {
+                            val before = threads.getThreadAllocatedBytes(loop)
+                            repeat(ECHOES / ROUNDS) { echo() }
+                            (threads.getThreadAllocatedBytes(loop) - before).toDouble() / (ECHOES / ROUNDS)
+                        }.min()
+                    client.connection.close(QuicError.NoError)
+                }
+            }
+        }
+        return perEcho
+    }
+
+    /** The server loop thread's bytes per stream whose handler, placed by [choice], reads its one byte and closes. */
+    private fun loopBytesPerStream(choice: HandlerChoice): Double {
+        var perStream = Double.NaN
+        recordedBlocking {
+            skipOnMissingNativeLib(PlacementAllocationTests::class) {
+                val handled = AtomicLong()
+                withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
+                    connection.handleStreams { stream ->
+                        when (val read = stream.read(10.seconds)) {
+                            is ReadResult.Data -> read.buffer.freeIfNeeded()
+                            ReadResult.End, ReadResult.Reset -> Unit
+                        }
+                        stream.close()
+                        handled.incrementAndGet()
+                    }
+                }) { server ->
+                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                    val payload = BufferFactory.network().allocate(1).apply { writeByte(1) }
+
+                    suspend fun oneStream() {
+                        val target = handled.get() + 1
+                        val stream = client.connection.openStream()
+                        payload.position(0)
+                        stream.write(payload, 10.seconds)
+                        stream.close()
+                        when (val awaited = awaitCount(handled, target, 15.seconds)) {
+                            is CountAwaited.Reached -> Unit
+                            is CountAwaited.NotReached ->
+                                fail(
+                                    "the handler of stream ${stream.streamId} did not return within ${awaited.waited}",
+                                )
+                        }
+                    }
+                    repeat(WARM_UP) { oneStream() }
+                    val loop = serverLoop()
+                    perStream =
+                        List(ROUNDS) {
+                            val before = threads.getThreadAllocatedBytes(loop)
+                            repeat(STREAMS / ROUNDS) { oneStream() }
+                            (threads.getThreadAllocatedBytes(loop) - before).toDouble() / (STREAMS / ROUNDS)
+                        }.min()
+                    client.connection.close(QuicError.NoError)
+                }
+            }
+        }
+        return perStream
+    }
+
+    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+
+    private fun serverLoop(): Long =
+        Thread
+            .getAllStackTraces()
+            .keys
+            .first { it.name == SERVER_LOOP_THREAD }
+            .id
+
+    private companion object {
+        const val ECHO_BYTES = 64
+        const val WARM_UP = 2_000
+        const val ECHOES = 20_000
+        const val STREAMS = 5_000
+        const val ROUNDS = 5
+
+        /** A placed step allocates nothing: the bound is the counters' own jitter. */
+        const val STEP_GATE = 1.0
+
+        /**
+         * A stream's seat (40 B), its dispatch word (24) and its end count (24), apart so each writer keeps its own line;
+         * its steer (64), its trail's report (32), the placement (16) and the handler's context with the seat (24): 224 B,
+         * measured 240 (JDK 25, 2026-12-09).
+         */
+        const val SEAT_GATE = 256
+    }
+}

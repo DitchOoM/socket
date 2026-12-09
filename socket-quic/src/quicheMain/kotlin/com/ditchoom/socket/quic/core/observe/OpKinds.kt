@@ -18,6 +18,9 @@ internal enum class OpKind(
     DatagramReceive("datagram receive", OpTarget.Connection),
     DatagramBatch("datagram batch", OpTarget.Connection),
     Close("close", OpTarget.Connection),
+
+    /** A stream's handler, which the library places: no call of the application's, but where its steps ran. */
+    Handler("handler", OpTarget.Stream),
 }
 
 /** Where a submitted operation went. */
@@ -42,6 +45,9 @@ internal enum class OpPlace(
     /** It never reached the connection: the caller met what answered it at once, such as another read still out. */
     Refused("refused at once"),
 }
+
+/** The threads a stream's handler steps run on: its connection's loop, or its endpoint's workers. */
+internal enum class StreamSide { Loop, Workers }
 
 /** The kind of thread a stage ran on. */
 internal enum class OpThread(

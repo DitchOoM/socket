@@ -59,6 +59,110 @@ round trip slower and the extra ACKs cost nothing measurable.
 Not measured: Linux, Android, a real link. Getting both needs the ACK to be merged across back-to-back passes, which is the ACK-hold
 question (AckRule.AcrossTurns), not a read-path change. Branches a6/ack-count and a6/ack-count-middle hold both.
 
+## 2026-12-09: each stream's handler starts on its connection's loop and moves to the workers when it runs long or crowds the loop
+
+`HandlerChoice.Auto` is the new default. A stream's handler starts on the connection's loop. It moves to the endpoint's workers after
+two steps of 2 ms or more with no calm window between them. It also moves when its steps take 1/32 of a 10 ms window on a loop more
+than 60% busy whose handler steps take 25%. Finally, it moves while the loop is 90% busy two windows running. It comes back after
+4 calm windows in a row, then 8, 16 and so on up to 4096. A move waits until none of the stream's steps is queued, and it costs one
+handoff. The old default was `Workers`; `ConnectionLoop` was opt-in.
+
+Base is `Workers` (the old default) and `Loop` (the old opt-in); new is `Auto`. Each cell shows the median of 3 rounds, with the
+range in brackets.
+
+| Cell | Linux x86 desktop, 4+4 pinned cores, ::1: workers / loop / **auto** | Apple silicon desktop: workers / loop / **auto** |
+|---|---|---|
+| rr1 p50 µs | 88.4 / 60.0 / **59.8** (-32%, clear) | 87.8 / 57.0 / **55.8** (-36%, noise: spread 47-115) |
+| m64 ops/s | 232k / 295k / **231k** (noise) | 82k / 83k / **84k** (noise) |
+| m1000 ops/s | 375k / 358k / **370k** (noise) | 81k / 83k / **80k** (noise) |
+| bulk64 MiB/s, server CPU µs/op | 742, 144 / 670, 149 / **725, 203** (throughput noise; **CPU +41%, clear**) | 1032, 137 / 1024, 129 / **1004, 155** (throughput noise; **CPU +14%, clear**) |
+| c100 ops/s (one server loop) | 156k / 115k / **162k** (+4% on workers, +41% on loop, clear) | 43k / 45k / **42k** (noise) |
+| fair ops/s, p50 µs | 348k, 1354 / 316k, 1658 / **348k, 1365** (noise) | 84k, 4460 / 81k, 7091 / **79k, 7389** (noise; p50 spread 3.9-7.4 ms on workers) |
+| dl 64 KiB MiB/s | 500 / 717 / **490** (noise; the loop's +43% is not taken) | 650 / 620 / **551** (noise: 538-713) |
+| fairspin (16 streams spinning 20 µs, 100 quiet), quiet p50 µs | 148 / 460 / **119** (-20%, clear) | 1612 / 1850 / **1642** (noise) |
+
+With auto placement on one server loop, c100 and fair get back all of the loop's deficit. c100 went from 115k on the loop to 162k
+(workers: 156k), and fair from 316k to 348k (workers: 348k). Sharding is not needed to recover those -30%.
+
+**Second round (6228146e6, 7ccd8642f).** The first version's open costs were all found and removed:
+
+- **bulk64's server CPU (+41% / +14%) was the JIT.** Per-thread CPU over 3 runs on the Linux desktop shows the split:
+
+  | Server threads, ticks | Workers | Auto |
+  |---|---|---|
+  | Connection loops and handlers | 214 / 198 (A/A) | 206 |
+  | C2 compiler | 216 / 189 | 267 |
+
+  There was no deoptimization loop: the deopt counts were equal (59-89 per run), and the C2 compile count on the Mac was too (353
+  against 355). Auto runs both the loop path and the workers path inside the cell's 0.37 s on a fresh JVM. After four warm
+  passes (bulk64w) the server CPU is within A/A.
+- **A connection split across both sides cost more than either side alone.** Stream by stream, a saturated loop sent some of a
+  connection's streams away while the rest stayed, and each came back on its own count of calm windows. On the Linux desktop the
+  1000-stream cell made 1141 moves and 1000 returns per run.
+
+  | Phone, 1000 streams | msg/s | CPU µs/op |
+  |---|---|---|
+  | Split by auto | 23.9k | 127 |
+  | All on the workers | 27.2k | 111 |
+  | All on the loop | 28.5k | 95 |
+
+  A saturated loop now moves all of a connection's streams at once, and they come back together (`ConnSteer`, one word per
+  connection).
+- **The seat's word moved between threads twice a step.** The loop added each dispatch to it and a worker subtracted each step's
+  end. Dispatches now add to the word, and step ends store into a count of their own. On the Linux desktop m1000's server CPU
+  went from 3.97 to 3.78 µs/op (A/A 3.77 / 3.78). Placing a stream costs 240 B instead of 200.
+
+Final, workers / workers (A/A) / **auto**, medians of 4 rounds (Linux desktop) and 3 rounds (Apple silicon desktop):
+
+| Cell | Linux desktop, ::1 | Apple silicon desktop |
+|---|---|---|
+| rr1 p50 µs | 87.8 / 88.1 / **62.8** (-29%, clear) | 56.8 / 58.5 / **45.5** (-20%, clear) |
+| rr1 server CPU µs/op | 56.4 / 60.3 / **36.9** (-35%, clear) | 42.2 / 44.1 / **32.2** (-24%, clear) |
+| m64, m1000, fair, dl, bulk64w ops/s and CPU | within A/A | within A/A |
+| bulk64 MiB/s, server CPU µs/op | 706, 164 / 741, 165 / **725, 179** (ranges overlap) | 1080, 145 / 1067, 141 / **1067, 155** (ranges overlap) |
+| c100 ops/s (one server loop) | 162k / 161k / **163k** (loop: 115k) | 51.7k / 52.9k / **48.5k** (ranges overlap; 42-55k across runs) |
+| fairspin quiet p50 µs | 149 / - / **123** (-18%, clear) | 1631 / - / **1636** |
+
+Phone (realme, server and client in one process, 5 reps; base / **auto**):
+
+| Cell | Base | Auto |
+|---|---|---|
+| rr1 p50 | 847 µs | **451 µs (-47%, clear)** |
+| rr1 CPU | 1055 µs/op | **663 µs/op (-37%, clear)** |
+| bulk64 | 147.3 MiB/s | **147.0 MiB/s** |
+| m1000 msg/s | 27.2k | **26.4k (-3%)** |
+| m1000 CPU | 109 µs/op | **114 µs/op (+5%)** |
+
+The m1000 ranges overlap, but this phone's A/A on 12-08 was within 1%, so a small cost is likely there. The phone's loop alone
+does that cell better than its workers (28.5k against 26.6k on 12-08), but the Linux desktop's workers beat its loop (374k against
+350k), and a saturated loop moves the connection to the workers on both.
+
+m64 and dl stay at the workers' numbers and do not get the loop's gains (Linux desktop +30% and +9%). In those cells the loop is
+saturated and its handler share is high (m64 moved at 663‰), as it is in the cells the workers win (c100 at 355‰, fair at 551‰,
+m1000 at 512‰). Neither busy share nor handler share separates them, so no rule from the loop's windows could take those gains
+without losing c100.
+
+**Rejected:** saturation moves a stream only when handler steps took 25% of the loop's last window. One alternating 2-round A/B on
+the Linux desktop found no clear change:
+
+| Cell | Committed rule | Rejected variant |
+|---|---|---|
+| m64 | 270k | 247k |
+| fair | 355k | 345k |
+| dl | 477 | 528 |
+| bulk64 server CPU µs/op | 170 | 182 |
+| c100 | 165k | 164k |
+
+Every pair of ranges overlaps. The loop's handler share is low in every cell (0-160‰), so that bound does not separate the cells
+the loop wins (m64, dl) from the one it loses (c100). Also rejected earlier in this work: a bytes rule, because bulk ran better on
+the loop on Linux; and one long step as a reason to move, because a collection pause alone moved a stream.
+
+Not measured: a real Wi-Fi link.
+
+Rig: Linux x86 desktop (server and client pinned to 4 cores each) over ::1, and an Apple silicon desktop over loopback; JDK 25, 3-5
+interleaved rounds with an A/A arm, bench-guard and bench-window; Android phone (realme), in-process, release build compiled for
+speed; base ed8e2ccae, new 28e052ae7, then 7ccd8642f.
+
 ## 2026-12-08: QPACK's encoder evicts only what the peer has acknowledged (RFC 9204 2.1.1)
 
 An insertion, a Duplicate or a lower capacity that would evict an entry not yet acknowledged is not made: the field is a literal, and a

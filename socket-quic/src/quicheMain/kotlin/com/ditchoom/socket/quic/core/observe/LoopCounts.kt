@@ -9,6 +9,9 @@ internal class LoopCounts {
     val load = LoopLoad()
     private var windowPassNanos = 0L
     private var windowNanos = 0L
+    private var windowStepNanos = 0L
+    private var windows = 0L
+    private var busyBefore = 0
 
     var passes = 0L
         private set
@@ -49,9 +52,18 @@ internal class LoopCounts {
         waitNanos += nanos
         windowNanos += nanos
         if (windowNanos < LOAD_WINDOW_NANOS) return
-        load.publish((windowPassNanos * PER_MILLE / windowNanos).toInt())
+        windows++
+        val busy = (windowPassNanos * PER_MILLE / windowNanos).toInt()
+        load.publish(LoopWindow.of(windows, busy, (windowStepNanos * PER_MILLE / windowNanos).toInt(), busyBefore))
+        busyBefore = busy
         windowPassNanos = 0L
         windowNanos = 0L
+        windowStepNanos = 0L
+    }
+
+    /** A handler step ran on the loop's thread for [nanos], inside a pass. */
+    fun stepRan(nanos: Long) {
+        windowStepNanos += nanos
     }
 
     fun passed() {

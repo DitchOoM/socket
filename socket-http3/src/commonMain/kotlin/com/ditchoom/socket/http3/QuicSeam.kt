@@ -74,7 +74,8 @@ internal class QuicLink(
 
     /**
      * Runs [handler] for every stream the peer opens, and returns how the connection ended once it has and every
-     * handler has returned. Handlers of one connection interleave at their suspensions; they never run at once.
+     * handler has returned. One stream's handler runs one step at a time; the handlers of different streams may run at
+     * the same time, so state they share must be synchronized (see [QuicConnection.handleStreams]).
      */
     suspend fun handleStreams(handler: suspend (H3Stream) -> Unit): QuicConnectionEnd =
         connection.handleStreams { incoming -> handler(H3Stream.incoming(incoming, pool, config)) }

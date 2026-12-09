@@ -6,6 +6,7 @@ import com.ditchoom.socket.quic.QuicCloseException
 import com.ditchoom.socket.quic.core.life.ConnEnd
 import com.ditchoom.socket.quic.core.life.Tier
 import com.ditchoom.socket.quic.core.life.Tiers
+import com.ditchoom.socket.quic.core.observe.StreamSide
 import com.ditchoom.socket.quic.core.sched.HandlerLane
 import com.ditchoom.socket.quic.core.sched.HandlerObservation
 import com.ditchoom.socket.quic.core.sched.HandlerSite
@@ -65,12 +66,15 @@ internal suspend fun <S> CoreConnection.handleStreams(
         is HandlerClaim.Refused -> withContext(Dispatchers.Default) { StreamsHandled.Ended(edge.closed.await().end) }
         is HandlerClaim.Claimed ->
             try {
-                withContext(claimed.lane + HandlerSite.Accepting) {
-                    supervisorScope {
-                        val acceptor = Acceptor(this@handleStreams, claimed.lane, resetCode, handler, this)
-                        while (acceptor.acceptOne(shape) == Accepting.More) Unit
+                // The caller is resumed from [HandlerClaim.Claimed.after]: the acceptor's lane may be the loop's.
+                withContext(claimed.after) {
+                    withContext(claimed.lane + HandlerSite.Accepting) {
+                        supervisorScope {
+                            val acceptor = Acceptor(this@handleStreams, claimed.lane, resetCode, handler, this)
+                            while (acceptor.acceptOne(shape) == Accepting.More) Unit
+                        }
+                        StreamsHandled.Ended(edge.closed.await().end)
                     }
-                    StreamsHandled.Ended(edge.closed.await().end)
                 }
             } finally {
                 handlers.left()
@@ -106,8 +110,25 @@ private suspend inline fun <S> Acceptor<S>.acceptOne(shape: (IncomingStream) -> 
         // Started at once, on this thread and this step: the handler's coroutine is made here, on the pool.
         val site = HandlerSite.Stream(incoming.id.id)
         lane.stepTurnsTo(site)
-        handlers.launch(site, CoroutineStart.UNDISPATCHED) { serve(this, incoming, stream) }
-        lane.stepTurnsTo(HandlerSite.Accepting)
+        when (val placed = connection.handlers.placing(connection.ops, incoming.id.id)) {
+            // A stream placed apart starts on the loop at once, timed as its first step; one placed on the workers goes there.
+            is Placement.Seated ->
+                when (placed.seat.side()) {
+                    StreamSide.Loop -> {
+                        handlers.launch(site + placed.seat, CoroutineStart.UNDISPATCHED) { serve(this, incoming, stream) }
+                        placed.seat.firstStepped(lane.timedTurnTo(HandlerSite.Accepting))
+                    }
+                    StreamSide.Workers -> {
+                        handlers.launch(site + placed.seat) { serve(this, incoming, stream) }
+                        lane.stepTurnsTo(HandlerSite.Accepting)
+                    }
+                }
+            // The acceptor's scope runs on the acceptor's lane: the handler is started there, as the acceptor's own step.
+            is Placement.OnLane -> {
+                handlers.launch(site, CoroutineStart.UNDISPATCHED) { serve(this, incoming, stream) }
+                lane.stepTurnsTo(HandlerSite.Accepting)
+            }
+        }
         Accepting.More
     }
 

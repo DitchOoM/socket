@@ -199,7 +199,7 @@ internal class CoreQuicConnection(
         when (val entry = core.handlers.enter()) {
             is LaneEntry.Entered ->
                 try {
-                    withContext(entry.lane + HandlerSite.Unnamed) { block() }
+                    withContext(core.handlers.placingBlock(entry.lane, core.ops) + HandlerSite.Unnamed) { block() }
                 } finally {
                     core.handlers.left()
                 }

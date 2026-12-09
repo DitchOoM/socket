@@ -552,6 +552,10 @@ public class CoreDefaultsCheck {
         // Where a listener's siblings are watched and read, and whether the host still has an address: a test fakes each.
         SEAMS.put("SiblingHome", "udp");
         SEAMS.put("HostAddresses", "udp");
+        // Where a placed stream's steps should run, which a model checker drives with a steer that wants a move every step.
+        SEAMS.put("Steer", "sched");
+        // What a stream's seat tells of its handler: the connection's trail in production, a list in the steer's tests.
+        SEAMS.put("SeatReport", "sched");
     }
 
     /** Value classes that live outside core (QuicheHandles.kt, StreamRecvStep.kt, DeadlineQueue.kt). */

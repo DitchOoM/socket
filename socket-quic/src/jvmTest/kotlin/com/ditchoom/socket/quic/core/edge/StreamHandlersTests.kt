@@ -10,8 +10,10 @@ import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.conn.MismatchResponse
+import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.demux.loopbackV4
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.sched.HandlerObservation
 import com.ditchoom.socket.quic.core.sched.HandlerSite
 import com.ditchoom.socket.quic.core.sched.PoolLife
@@ -49,13 +51,13 @@ class StreamHandlersTests {
     private val rules = listOf(SendRule.ByLoop, SendRule.InPlace)
 
     @Test
-    fun handlersRunOnThePoolAndTheCallReturnsTheEndOnceTheConnectionEnds() =
+    fun handlersOnTheWorkersRunOnThePoolAndTheCallReturnsTheEndOnceTheConnectionEnds() =
         recordedBlocking {
             skipOnMissingNativeLib(StreamHandlersTests::class) {
                 for (rule in rules) {
                     val threads = ConcurrentHashMap.newKeySet<String>()
                     val handled = CompletableDeferred<StreamsHandled>()
-                    withCoreServer(sends = rule, onConnection = { connection ->
+                    withCoreServer(sends = rule, config = ServerConfig(handlers = HandlerChoice.Workers), onConnection = { connection ->
                         handled.complete(
                             connection.handleStreams { stream ->
                                 threads.add(Thread.currentThread().name)

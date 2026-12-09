@@ -1,0 +1,292 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicStream
+import com.ditchoom.socket.quic.core.demux.ServerConfig
+import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.observe.LoopCounts
+import com.ditchoom.socket.quic.core.observe.OpKind
+import com.ditchoom.socket.quic.core.observe.OpStage
+import com.ditchoom.socket.quic.core.observe.StreamSide
+import com.ditchoom.socket.quic.core.observe.records
+import com.ditchoom.socket.quic.core.observe.said
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
+import com.ditchoom.socket.quic.core.sched.StreamSteer
+import com.ditchoom.socket.quic.core.testing.currentThreadName
+import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.getOrElse
+import com.ditchoom.socket.quic.network
+import com.ditchoom.socket.quic.read
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.concurrent.atomics.update
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * Where the library places a server's stream handlers by default: each starts on its connection's loop and moves to the
+ * workers when a step runs long, one stream at a time; its steps keep their order and never overlap across a move; a
+ * handler that runs in a dispatcher of its own is pinned there.
+ */
+class CoreStreamPlacementTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    /** Each served message's place, in the order served and of each stream apart: 'L' on the server's loop, 'W' off it. */
+    private val served = AtomicReference(Served("", emptyMap()))
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    /** The server's side of the connection, once it is offered. */
+    private val serverSide = CompletableDeferred<CoreConnection>()
+
+    private fun run(
+        handler: suspend (QuicConnection, QuicStream) -> Unit = { _, s -> serve(s) },
+        config: ServerConfig = ServerConfig(handlers = HandlerChoice.Auto),
+        body: suspend CoroutineScope.(QuicConnection) -> Unit,
+    ) = recordedBlocking {
+        withCoreServer(
+            config = config,
+            onConnection = { core ->
+                serverSide.complete(core)
+                val connection = core.public()
+                connection.handleStreams { handler(connection, it as QuicStream) }
+            },
+        ) { server ->
+            withTimeout(60.seconds) {
+                val connection = connectCore(server.port, loops = loops, factory = BufferFactory.network()).connection.public()
+                warmUp(connection)
+                body(connection)
+            }
+        }
+    }
+
+    /**
+     * Serves 8-byte messages until the stream ends: each is a sequence number and a command, and is answered as it came.
+     * Command [SPIN] holds the step that serves it for longer than a step may hold the loop.
+     */
+    private suspend fun serve(
+        stream: QuicStream,
+        /** The steps of this stream's handler running now: never more than one. */
+        serving: AtomicInt = AtomicInt(0),
+        /** Told the first message's command, as it is served. */
+        first: (Int) -> Unit = { },
+    ) {
+        var firstSeen = false
+        val message = BufferFactory.network().allocate(MESSAGE)
+        while (true) {
+            message.resetForWrite()
+            while (message.position() < MESSAGE) {
+                val more =
+                    stream.receive.seam
+                        .read(READ) { message.write(it) }
+                        .fold({ true }, { false })
+                if (!more) return stream.send.finish().let { }
+            }
+            message.resetForRead()
+            if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
+            val command = message.getInt(4)
+            if (!firstSeen) {
+                firstSeen = true
+                first(command)
+            }
+            if (command == SPIN) spin()
+            val place = if (onTheServersLoop()) 'L' else 'W'
+            served.update { it.with(stream.id.id, place) }
+            serving.decrementAndFetch()
+            stream.send.seam.write(message, policy = WRITE)
+        }
+    }
+
+    private fun spin() {
+        val until = TimeSource.Monotonic.markNow() + (StreamSteer.LONG_STEP_NANOS * 3 / 2).nanoseconds
+        while (until.hasNotPassedNow()) Unit
+    }
+
+    private fun onTheServersLoop(): Boolean = currentThreadName().startsWith(SERVER_THREAD) && !currentThreadName().contains("handler")
+
+    private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
+
+    /** Sends message [seq] with [command] and waits for it to come back whole and unchanged. */
+    private suspend fun QuicStream.trip(
+        seq: Int,
+        command: Int = ECHO,
+    ) {
+        val out =
+            BufferFactory.network().allocate(MESSAGE).apply {
+                writeInt(seq)
+                writeInt(command)
+                resetForRead()
+            }
+        send.seam.write(out, policy = WRITE)
+        val back = BufferFactory.network().allocate(MESSAGE)
+        while (back.position() < MESSAGE) {
+            receive.seam.read(READ) { back.write(it) }.fold({ }, { fail("the stream ended: $it") })
+        }
+        assertEquals(seq, back.getInt(0), "messages came back in the order sent")
+    }
+
+    /**
+     * A first stream's worth of echoes, so what the process does once (loading classes, compiling) is done before a test's
+     * own streams: a first step that loads classes can run long enough to move its stream.
+     */
+    private suspend fun warmUp(connection: QuicConnection) {
+        val s = connection.open()
+        repeat(WARM_UP) { s.trip(it) }
+        s.send.finish()
+        served.store(Served("", emptyMap()))
+    }
+
+    private fun servedNow(): String = served.load().all
+
+    @Test
+    fun aStreamsHandlerStartsOnItsConnectionsLoop() =
+        run { c ->
+            val s = c.open()
+            repeat(50) { s.trip(it) }
+            assertEquals("L".repeat(50), servedNow())
+        }
+
+    @Test
+    fun aStreamWhoseStepRunsLongMovesToTheWorkersAndKeepsItsOrder() =
+        run { c ->
+            val s = c.open()
+            repeat(20) { s.trip(it) }
+            s.trip(20, SPIN)
+            s.trip(21, SPIN)
+            repeat(20) { s.trip(22 + it) }
+            val seen = servedNow()
+            assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
+            assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
+        }
+
+    @Test
+    fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
+        run(handler = { _, stream ->
+            val serving = AtomicInt(0)
+            coroutineScope {
+                serve(stream, serving) { command ->
+                    // The busy stream's handler has a second coroutine: it moves with the stream, and never runs beside
+                    // its sibling. Paced, so its steps interleave with the sibling's without saturating the loop.
+                    if (command == WITH_SIBLING) {
+                        launch {
+                            repeat(300) {
+                                if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
+                                serving.decrementAndFetch()
+                                delay(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }) { c ->
+            val busy = c.open()
+            val quiet = c.open()
+            busy.trip(0, WITH_SIBLING)
+            quiet.trip(0)
+            busy.trip(1, SPIN)
+            busy.trip(2, SPIN)
+            // The loop's windows that the long steps filled pass: a loop that stays saturated moves every stream.
+            delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
+            repeat(30) {
+                busy.trip(3 + it)
+                quiet.trip(1 + it)
+            }
+            val now = served.load()
+            val busySteps = now.of[busy.id.id].orEmpty()
+            val quietSteps = now.of[quiet.id.id].orEmpty()
+            assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
+            assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
+        }
+
+    @Test
+    fun aHandlerInTheConnectionsDispatcherIsPinnedToTheLoop() =
+        run(handler = { connection, stream -> withContext(connection.dispatcher) { serve(stream) } }) { c ->
+            val s = c.open()
+            repeat(10) { s.trip(it, SPIN) }
+            repeat(10) { s.trip(10 + it) }
+            assertEquals("L".repeat(20), servedNow(), "long steps did not move a handler pinned to the loop")
+        }
+
+    @Test
+    fun aHandlerInADispatcherOfItsOwnIsPinnedOffTheLoop() =
+        run(handler = { _, stream -> withContext(Dispatchers.Default) { serve(stream) } }) { c ->
+            val s = c.open()
+            repeat(20) { s.trip(it) }
+            assertEquals("W".repeat(20), servedNow(), "short steps did not bring a handler pinned off the loop to it")
+        }
+
+    @Test
+    fun theConnectionsTrailRecordsAHeldStepAndAMove() =
+        run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c ->
+            val s = c.open()
+            s.trip(0, SPIN)
+            s.trip(1, SPIN)
+            s.trip(2)
+            val stages =
+                serverSide
+                    .await()
+                    .ops.trail
+                    .records()
+                    .filter { it.mark.kind == OpKind.Handler && it.stream == s.id.id }
+            val held = stages.mapNotNull { it.stage as? OpStage.Held }
+            assertEquals(2, held.size, "each long step was recorded held: ${stages.map { it.stage.said() }}")
+            assertTrue(held.all { it.on == StreamSide.Loop && it.nanos >= 1_000_000L }, stages.map { it.stage.said() }.toString())
+            val moved = stages.mapNotNull { it.stage as? OpStage.Moved }
+            assertEquals(listOf(StreamSide.Workers), moved.map { it.to }, "the move was recorded: ${stages.map { it.stage.said() }}")
+        }
+
+    private companion object {
+        val READ = ReadPolicy.Bounded(20.seconds)
+        val WRITE = WritePolicy.Bounded(20.seconds)
+        const val MESSAGE = 8
+        const val WARM_UP = 2_000
+        const val ECHO = 0
+        const val SPIN = 1
+        const val WITH_SIBLING = 2
+    }
+}
+
+private fun PlatformBuffer.getInt(at: Int): Int {
+    val was = position()
+    position(at)
+    val value = readInt()
+    position(was)
+    return value
+}
+
+/** The places messages were served at, in order: all of them, and each stream's. */
+private class Served(
+    val all: String,
+    val of: Map<Long, String>,
+) {
+    fun with(
+        stream: Long,
+        place: Char,
+    ) = Served(all + place, of + (stream to (of[stream].orEmpty() + place)))
+}

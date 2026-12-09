@@ -8,7 +8,9 @@ import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicError
 import com.ditchoom.socket.quic.ScopedReadResult
 import com.ditchoom.socket.quic.core.demux.SERVER_LOOP_THREAD
+import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.loop.LoopSet
+import com.ditchoom.socket.quic.core.sched.HandlerChoice
 import com.ditchoom.socket.quic.core.sched.HandlerHome
 import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerThreads
@@ -48,6 +50,9 @@ import kotlin.time.Duration.Companion.seconds
  * measurement.
  */
 class HandlerAllocationTests {
+    /** These gates measure the workers' pool: the server's handlers run there, as a stream placed off its loop does. */
+    private val workers = ServerConfig(handlers = HandlerChoice.Workers)
+
     private val loops = LoopSet(1, stack = testNetStack)
 
     @AfterTest
@@ -125,7 +130,7 @@ class HandlerAllocationTests {
     fun theLoopAllocatesNothingToResumeAHandlerPerEcho() =
         recordedBlocking {
             skipOnMissingNativeLib(HandlerAllocationTests::class) {
-                withCoreServer(onConnection = { connection ->
+                withCoreServer(config = workers, onConnection = { connection ->
                     connection.handleStreams { stream ->
                         while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
                         stream.close()
@@ -187,7 +192,7 @@ class HandlerAllocationTests {
     ) = recordedBlocking {
         skipOnMissingNativeLib(HandlerAllocationTests::class) {
             val handled = AtomicLong()
-            withCoreServer(onConnection = { connection -> onConnection(connection, handled) }) { server ->
+            withCoreServer(config = workers, onConnection = { connection -> onConnection(connection, handled) }) { server ->
                 val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
                 val payload = BufferFactory.network().allocate(1).apply { writeByte(1) }
 
