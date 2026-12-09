@@ -3,22 +3,21 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.Http3Setting
+import com.ditchoom.http.h3.Http3SettingId
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3StreamType
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.InsertCount
+import com.ditchoom.http.h3.QpackDecoderInstruction
+import com.ditchoom.http.h3.QpackDecoderInstructionCodec
+import com.ditchoom.http.h3.QpackEncoderInstruction
+import com.ditchoom.http.h3.QpackEncoderInstructionCodec
+import com.ditchoom.http.h3.QpackFieldSectionPrefix
+import com.ditchoom.http.h3.QpackPrefixedInteger
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
-import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.Http3Request
-import com.ditchoom.socket.http3.codec.Http3Setting
-import com.ditchoom.socket.http3.codec.Http3SettingId
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3StreamType
-import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.InsertCount
-import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
-import com.ditchoom.socket.http3.codec.QpackDecoderInstructionCodec
-import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
-import com.ditchoom.socket.http3.codec.QpackEncoderInstructionCodec
-import com.ditchoom.socket.http3.codec.QpackFieldSectionPrefix
-import com.ditchoom.socket.http3.codec.QpackPrefixedInteger
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.coroutineScope
@@ -114,7 +113,7 @@ class Http3BlockedSectionTests {
             assertEquals(Http3Violation.StreamResetByPeer(0x10c), failure.violation)
             assertTrue(
                 QpackDecoderInstruction.StreamCancellation(
-                    com.ditchoom.socket.http3.codec
+                    com.ditchoom.http.h3
                         .Http3StreamId(0),
                 ) in
                     decoderInstructions(decoderSink.written),

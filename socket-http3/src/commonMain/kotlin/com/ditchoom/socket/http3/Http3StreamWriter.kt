@@ -1,13 +1,12 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
-import com.ditchoom.socket.http3.codec.QpackDecoderInstructionEncoder
-import com.ditchoom.socket.http3.codec.QpackDecoderStream
-import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
-import com.ditchoom.socket.http3.codec.QpackEncoderInstructionEncoder
-import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.QpackDecoderInstruction
+import com.ditchoom.http.h3.QpackDecoderInstructionEncoder
+import com.ditchoom.http.h3.QpackEncoderInstruction
+import com.ditchoom.http.h3.QpackEncoderInstructionEncoder
+import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.socket.quic.SendEnd
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

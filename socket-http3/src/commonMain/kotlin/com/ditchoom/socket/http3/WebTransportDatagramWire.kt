@@ -1,7 +1,7 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.http.h3.Http3ErrorCode
 
 // The HTTP/3 Datagram framing of WebTransport (RFC 9297 §2.1, draft-ietf-webtrans-http3-17 §4.5): a QUIC DATAGRAM is the
 // session's Quarter Stream ID as a varint, then the application's payload unmodified.

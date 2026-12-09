@@ -5,10 +5,9 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
-import com.ditchoom.socket.http3.codec.Http3FrameType
-import com.ditchoom.socket.http3.codec.VarIntCodec
-import com.ditchoom.socket.http3.codec.WebTransportWire
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3FrameType
+import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NotNow

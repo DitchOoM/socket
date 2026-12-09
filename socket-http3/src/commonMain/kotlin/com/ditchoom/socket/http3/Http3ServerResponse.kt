@@ -2,8 +2,8 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.socket.quic.SendEnd
 
 /**

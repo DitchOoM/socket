@@ -2,11 +2,10 @@
 
 package com.ditchoom.socket.http3
 
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicStreamId
 import kotlinx.coroutines.Deferred

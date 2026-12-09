@@ -2,8 +2,8 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.ReadAtLeast

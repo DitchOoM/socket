@@ -8,7 +8,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
-import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicStreamId

@@ -14,7 +14,7 @@ import com.ditchoom.network.open
 import com.ditchoom.network.shared
 import com.ditchoom.socket.ApplicationProtocol
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3Request
+import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.quic.IdleTimeout
 import com.ditchoom.socket.quic.QuicOptions

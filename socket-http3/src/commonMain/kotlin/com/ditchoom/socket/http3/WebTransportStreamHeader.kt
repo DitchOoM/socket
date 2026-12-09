@@ -5,7 +5,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.socket.quic.SizedEncoder
 
 // A stream this side opens in a session starts with its header (draft-ietf-webtrans-http3-17 §4.2, §4.3): the stream's

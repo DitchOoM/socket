@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.StreamOpen
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt

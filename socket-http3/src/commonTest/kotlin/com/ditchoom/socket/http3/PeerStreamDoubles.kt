@@ -10,7 +10,7 @@ import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.PoolStats
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
 import kotlinx.coroutines.awaitCancellation

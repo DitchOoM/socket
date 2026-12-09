@@ -13,8 +13,8 @@ import com.ditchoom.buffer.flow.Resettable
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3ErrorCode
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NeverThis
 import com.ditchoom.socket.quic.NextFrame

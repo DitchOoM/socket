@@ -11,9 +11,9 @@ import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.http.h3.QpackDecoderInstruction
+import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.QpackDecoderInstruction
-import com.ditchoom.socket.http3.codec.QpackEncoderInstruction
 import com.ditchoom.socket.quic.QuicFrameFailure
 
 // What a receive makes of the bytes a test double holds, as the core's receive does: the doubles that stand for a QUIC

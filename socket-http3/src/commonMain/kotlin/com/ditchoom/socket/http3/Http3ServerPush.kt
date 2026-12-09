@@ -1,7 +1,7 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.QpackHeaderField
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.QpackHeaderField
 
 /**
  * The request a server *promised* it would push (RFC 9114 §4.6 / §7.2.5), decoded from a

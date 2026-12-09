@@ -7,11 +7,10 @@ import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.Http3Setting
+import com.ditchoom.http.h3.Http3SettingId
+import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3Request
-import com.ditchoom.socket.http3.codec.Http3Setting
-import com.ditchoom.socket.http3.codec.Http3SettingId
-import com.ditchoom.socket.http3.codec.Http3StreamException
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow

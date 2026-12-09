@@ -30,7 +30,7 @@ import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.allocate
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.connectTls
-import com.ditchoom.socket.http3.codec.Http3Request
+import com.ditchoom.socket.http3.Http3Request
 import com.ditchoom.socket.http3.withHttp3Connection
 import com.ditchoom.socket.http3.withHttp3Server
 import com.ditchoom.socket.quic.trust.PeerCertificateSupport

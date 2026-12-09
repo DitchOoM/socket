@@ -7,7 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.socket.http3.codec.VarIntCodec
+import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.socket.quic.Bytes
 import com.ditchoom.socket.quic.DatagramSend
 import com.ditchoom.socket.quic.Gone

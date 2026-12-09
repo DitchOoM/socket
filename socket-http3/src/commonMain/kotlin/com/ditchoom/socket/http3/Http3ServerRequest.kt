@@ -3,13 +3,13 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.socket.http3.codec.Http3Frame
-import com.ditchoom.socket.http3.codec.Http3FrameContext
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.QpackHeaderField
-import com.ditchoom.socket.http3.codec.rejectIfReservedHttp2Frame
-import com.ditchoom.socket.http3.codec.wireType
+import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.Http3FrameContext
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
+import com.ditchoom.http.h3.wireType
 import kotlin.time.Duration
 
 /**

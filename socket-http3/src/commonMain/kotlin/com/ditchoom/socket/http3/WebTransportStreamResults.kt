@@ -1,7 +1,6 @@
 package com.ditchoom.socket.http3
 
 import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.socket.http3.codec.WebTransportStreamCode
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NotNow
 import com.ditchoom.socket.quic.QuicFrameFailure

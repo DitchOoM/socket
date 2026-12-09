@@ -1,6 +1,6 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.Http3StreamId
+import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.socket.quic.QuicAppErrorCode
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicStreamReadError
@@ -9,7 +9,7 @@ import kotlin.time.Duration
 /**
  * A QUIC operation HTTP/3 made for the caller did not complete, as [failure] says: the connection ended, the peer
  * stopped a stream, or a deadline passed. An HTTP/3 protocol violation is an
- * [Http3StreamException][com.ditchoom.socket.http3.codec.Http3StreamException] instead.
+ * [Http3StreamException][com.ditchoom.http.h3.Http3StreamException] instead.
  */
 class Http3TransportException(
     val failure: Http3TransportFailure,

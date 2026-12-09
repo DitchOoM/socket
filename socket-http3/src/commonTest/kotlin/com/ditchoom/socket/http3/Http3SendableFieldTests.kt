@@ -1,11 +1,10 @@
 package com.ditchoom.socket.http3
 
+import com.ditchoom.http.h3.Http3Fault
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.codec.Http3Fault
-import com.ditchoom.socket.http3.codec.Http3Request
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.QpackHeaderField
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope

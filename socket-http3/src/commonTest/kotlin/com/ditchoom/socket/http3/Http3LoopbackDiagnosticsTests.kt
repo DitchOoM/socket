@@ -1,9 +1,9 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3StreamId
-import com.ditchoom.socket.http3.codec.Http3Violation
-import com.ditchoom.socket.http3.codec.InsertCountDelta
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3StreamId
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.InsertCountDelta
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse

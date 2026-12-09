@@ -14,9 +14,6 @@ import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.stream.StreamProcessor
-import com.ditchoom.socket.http3.codec.WebTransportAppErrorCode
-import com.ditchoom.socket.http3.codec.WebTransportStreamCode
-import com.ditchoom.socket.http3.codec.WebTransportWire
 import com.ditchoom.socket.quic.Gone
 import com.ditchoom.socket.quic.NextFrame
 import com.ditchoom.socket.quic.NotNow

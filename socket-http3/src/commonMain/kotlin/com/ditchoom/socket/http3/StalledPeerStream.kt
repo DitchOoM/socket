@@ -1,7 +1,7 @@
 package com.ditchoom.socket.http3
 
-import com.ditchoom.socket.http3.codec.Http3StreamException
-import com.ditchoom.socket.http3.codec.Http3Violation
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3Violation
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
 
