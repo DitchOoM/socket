@@ -360,3 +360,36 @@ type	com.ditchoom.buffer.flow.Addressed	internal
 type	com.ditchoom.buffer.flow.DatagramMux	internal
 member	com.ditchoom.buffer.flow.typedAddressed	internal
 member	com.ditchoom.buffer.flow.typedSend	internal
+type	com.ditchoom.socket.transport.TcpTransport	com.ditchoom.socket.ClientSocket.connect (connectTls for TLS)
+type	com.ditchoom.socket.transport.Transport	com.ditchoom.sansio.Transport (a session's link) or ClientSocket.connect (a ByteStream)
+type	com.ditchoom.socket.transport.ReconnectingConnection	com.ditchoom.sansio.Reconnect
+type	com.ditchoom.socket.ReconnectionClassifier	com.ditchoom.sansio.ReconnectDecide
+type	com.ditchoom.socket.DefaultReconnectionClassifier	com.ditchoom.sansio.Reconnect
+type	com.ditchoom.socket.ReconnectDecision	com.ditchoom.sansio.ReconnectDecision
+type	com.ditchoom.socket.transport.OverflowPolicy	com.ditchoom.sansio.Overflow
+type	com.ditchoom.socket.ConnectionState	internal
+type	com.ditchoom.socket.OutboundQueueFullException	internal
+type	com.ditchoom.socket.TransportsExhausted	internal
+type	com.ditchoom.socket.transport.CacheScope	internal
+type	com.ditchoom.socket.transport.CapabilityCache	internal
+type	com.ditchoom.socket.transport.CodecConnection	internal
+type	com.ditchoom.socket.transport.CodecReceiver	internal
+type	com.ditchoom.socket.transport.CodecSender	internal
+type	com.ditchoom.socket.transport.DefaultFallbackPolicy	internal
+type	com.ditchoom.socket.transport.DefaultTransportChainKt	internal
+type	com.ditchoom.socket.transport.FallbackPolicy	internal
+type	com.ditchoom.socket.transport.FallbackTransport	internal
+type	com.ditchoom.socket.transport.FallbackVerdict	internal
+type	com.ditchoom.socket.transport.InMemoryCapabilityCache	internal
+type	com.ditchoom.socket.transport.MemoryByteStream	internal
+type	com.ditchoom.socket.transport.MemoryTransport	internal
+type	com.ditchoom.socket.transport.MultiplexingTransport	internal
+type	com.ditchoom.socket.transport.MuxIdentified	internal
+type	com.ditchoom.socket.transport.NoOpCapabilityCache	internal
+type	com.ditchoom.socket.transport.SessionOwningByteStream	internal
+type	com.ditchoom.socket.transport.SessionTransport	internal
+type	com.ditchoom.socket.transport.SessionTransportKt	internal
+type	com.ditchoom.socket.transport.TransportFailure	internal
+type	com.ditchoom.socket.transport.TransportFamily	internal
+type	com.ditchoom.socket.transport.TransportSet	internal
+type	com.ditchoom.socket.transport.TypedMuxView	internal
