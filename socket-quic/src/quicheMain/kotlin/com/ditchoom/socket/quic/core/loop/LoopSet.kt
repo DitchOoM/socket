@@ -68,8 +68,8 @@ internal class LoopSet(
     private val sends: SendRule = sendRuleOfThisRuntime,
     /** The largest datagram each loop's buffers hold: a connection on this set sends and receives no larger. */
     val datagrams: DatagramClass = DatagramClass.Standard,
-    /** A handler step that holds a thread of the set's pool longer than this is reported, and only reported. */
-    handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
+    /** A handler step that holds a thread of the set's pool, or one of its loops', longer than this is reported, and only reported. */
+    private val handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** Starts a loop's thread. */
     private val starter: (Loop, String) -> LoopStart = ::startLoop,
     /** Which loop takes a new connection. */
@@ -223,6 +223,7 @@ internal class LoopSet(
                         hold.founding.release(end)
                     },
                 time = QuicheTime.of(api, clock),
+                handlerStallBound = handlerStallBound,
             )
         val running =
             RunningLoop(

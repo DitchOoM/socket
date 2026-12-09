@@ -17,7 +17,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.concurrent.atomics.incrementAndFetch
-import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -43,14 +42,15 @@ internal class HandlerPool(
     private val starter: (Runnable) -> Unit = { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) },
     /** What runs a ready lane once no thread of the pool does. */
     private val offPool: (Runnable) -> Unit = { Dispatchers.Default.dispatch(EmptyCoroutineContext, it) },
+    /** Starts looking at the step a loop's pool runs, from off its thread. */
+    watchSteps: (LoopStepWatch) -> Unit = LoopStepWatch::lookOnDefault,
 ) {
     /** Steps one turn runs of a lane before the lane goes to the back of a ring. */
-    val turnSteps: Int =
-        when (threads) {
-            is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> TURN_BUDGET
-            is HandlerThreads.OnLoop -> LOOP_TURN_BUDGET
-        }
-    private val reports = PoolReports(stallBound, clock, contain)
+    val turnSteps: Int = turnStepsOf(threads)
+
+    /** What the pool saw, and how its steps are run: timed, contained and reported. */
+    val reports = PoolReports(stallBound, clock, contain, sinkOf(threads, name))
+    private val stepWatch = LoopStepWatch(stallBound, watchSteps) { lookAtSteps() }
     private val life = PoolLifeCell()
     private val started = AtomicReference<PoolThreads>(PoolThreads.NotStarted)
     private val workers = Array(workersOf(threads)) { PoolWorker(this) }
@@ -84,6 +84,11 @@ internal class HandlerPool(
     /** Any thread: the pool's life, and its threads that started and have not ended. */
     fun life(): PoolLife = life.load()
 
+    private fun lookAtSteps(): Look {
+        reports.watch(workers)
+        return if (runsOffPool()) Look.Last else Look.Again
+    }
+
     fun liveThreads(): Int = liveThreads.load()
 
     /** Whether what is ready runs off the pool's threads: after a stop, or when none of them could start. */
@@ -102,13 +107,6 @@ internal class HandlerPool(
 
     /** A worker, for a test that drives a [HandlerThreads.Driven] pool. */
     fun worker(index: Int): PoolWorker = workers[index]
-
-    /** [worker] runs one step of a lane it holds: timed, contained and reported (see [PoolReports.runStep]). */
-    fun runStep(
-        worker: PoolWorker,
-        block: Runnable,
-        context: CoroutineContext,
-    ) = reports.runStep(worker, block, context)
 
     /** A thread other than the lane's loop in a pass claimed [lane] ready. */
     fun placeFromAnywhere(lane: HandlerLane) {
@@ -184,7 +182,10 @@ internal class HandlerPool(
                 while (workers[0].turn() == Turned.Ran) Unit
                 Turned.NoWork
             }
-            is HandlerThreads.OnLoop -> workers[0].round()
+            is HandlerThreads.OnLoop -> {
+                stepWatch.begin()
+                workers[0].round()
+            }
             is HandlerThreads.Own, is HandlerThreads.Driven -> Turned.NoWork
         }
     }

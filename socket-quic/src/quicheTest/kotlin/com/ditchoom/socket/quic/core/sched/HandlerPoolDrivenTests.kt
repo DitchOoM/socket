@@ -44,7 +44,7 @@ class HandlerPoolDrivenTests {
     private val outbox = loop.outbox
     private val worker = pool.worker(0)
     private val ran = ArrayList<String>()
-    private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.runStep(worker, block, context) }
+    private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.reports.runStep(worker, block, context) }
 
     private fun step(name: String) = Runnable { ran.add(name) }
 

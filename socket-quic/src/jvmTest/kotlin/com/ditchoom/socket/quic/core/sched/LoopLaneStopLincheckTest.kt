@@ -29,13 +29,13 @@ abstract class LoopLaneStopModel(
 
     private val life = AtomicInteger()
     private val pool =
-        HandlerPool(HandlerThreads.OnLoop(Runnable { }), "lincheck", ::testContained, offPool = {
-            if (stops ==
-                Stops.AsTheLoopDoes
-            ) {
-                it.run()
-            }
-        })
+        HandlerPool(
+            HandlerThreads.OnLoop(Runnable { }),
+            "lincheck",
+            ::testContained,
+            offPool = { if (stops == Stops.AsTheLoopDoes) it.run() },
+            watchSteps = { },
+        )
     private val outbox = HandlerOutbox()
     private val lane = pool.lane(outbox, QuicSessionId("lane"))
     private val queued = AtomicInteger()

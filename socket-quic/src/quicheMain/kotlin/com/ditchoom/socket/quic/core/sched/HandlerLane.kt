@@ -156,6 +156,14 @@ internal class HandlerLane(
     /** Any thread: who holds the lane now. */
     fun claimNow(): LaneClaim = claim.load()
 
+    /** A step of this lane: it runs code of [site] from here, as reports name it. */
+    fun stepTurnsTo(site: HandlerSite) {
+        when (val now = claim.load()) {
+            is LaneClaim.Held -> now.worker.stepTurnsTo(site)
+            is LaneClaim.Idle, is LaneClaim.Ready -> Unit
+        }
+    }
+
     private fun heldHere(): Boolean =
         when (val now = claim.load()) {
             is LaneClaim.Held -> now.worker.onThisThread()

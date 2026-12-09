@@ -81,7 +81,7 @@ internal class PoolWorker(
     /** The step last reported stalled, so each step is reported once, by its watch or by its return. */
     private val reported = AtomicReference<Reported>(Reported.None)
     private val adopt: (ReadyLink) -> Unit = { ring.push(it.lane) }
-    private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.runStep(this, block, context) }
+    private val run: (Runnable, CoroutineContext) -> Unit = { block, context -> pool.reports.runStep(this, block, context) }
 
     /** The pool thread's body: turns until the pool runs its lanes off its threads and no lane is ready. */
     fun runOn(handle: PoolThread) {
@@ -165,11 +165,18 @@ internal class PoolWorker(
         stepContext.store(context)
     }
 
-    /** This worker's thread: the step returned. */
-    fun stepEnded() = stepContext.store(HandlerSite.NoStep)
+    /** This worker's thread, at [now]: the step returned, and is reported once if it held the thread over [bound]. */
+    fun stepReturned(
+        now: Long,
+        bound: Long,
+        reports: PoolReports,
+    ) {
+        watch(now, bound, reports)
+        stepContext.store(HandlerSite.NoStep)
+    }
 
     /** Whether the step that began at [began] is reported now: true for the first caller only. */
-    fun firstReportOf(began: Long): Boolean {
+    private fun firstReportOf(began: Long): Boolean {
         val seen = reported.load()
         if (seen is Reported.Began && seen.began == began) return false
         return reported.compareAndSet(seen, Reported.Began(began))
@@ -192,6 +199,9 @@ internal class PoolWorker(
             is ReadyTake.None -> Unit
         }
     }
+
+    /** This worker's thread: the step it runs turns to code of [site]. */
+    fun stepTurnsTo(site: HandlerSite) = pool.reports.stepTurnsTo(this, site)
 
     /** Any thread: the lane this worker holds now, if any. */
     fun holding(): ReadyTake = holding.load()

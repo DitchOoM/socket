@@ -68,5 +68,15 @@ internal sealed interface HandlerObservation {
     ) : HandlerObservation
 }
 
+/** [site]'s code, as a report names it. */
+internal fun described(site: HandlerSite): String =
+    when (site) {
+        is HandlerSite.Stream -> "the handler of stream ${site.stream.id}"
+        is HandlerSite.Accepting -> "the acceptor of streams"
+        is HandlerSite.Offering -> "the offer of the connection"
+        is HandlerSite.Unnamed -> "a block on the connection's dispatcher"
+        is HandlerSite.NoStep -> "no step"
+    }
+
 /** The site of the coroutine [context] belongs to. */
 internal fun siteOf(context: CoroutineContext): HandlerSite = context[HandlerSite] ?: HandlerSite.Unnamed

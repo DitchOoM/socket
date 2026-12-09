@@ -36,6 +36,25 @@ internal fun workersOf(threads: HandlerThreads): Int =
         is HandlerThreads.ByLoopCaller, is HandlerThreads.OnLoop -> 1
     }
 
+/** The steps one turn of a lane runs on [threads]. */
+internal fun turnStepsOf(threads: HandlerThreads): Int =
+    when (threads) {
+        is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> HandlerPool.TURN_BUDGET
+        is HandlerThreads.OnLoop -> HandlerPool.LOOP_TURN_BUDGET
+    }
+
+/** Where what a pool named [name] on [threads] observes goes at first: nowhere, or, for a loop's own, to flight evidence. */
+internal fun sinkOf(
+    threads: HandlerThreads,
+    name: String,
+): (HandlerObservation) -> Unit =
+    when (threads) {
+        is HandlerThreads.Own, is HandlerThreads.Driven, is HandlerThreads.ByLoopCaller -> NOWHERE
+        is HandlerThreads.OnLoop -> keepBlocked(name)
+    }
+
+private val NOWHERE: (HandlerObservation) -> Unit = { }
+
 /** How many connections run handlers on a pool. Made only from [None] by adding and removing, so it is never negative. */
 @JvmInline
 internal value class Uses private constructor(

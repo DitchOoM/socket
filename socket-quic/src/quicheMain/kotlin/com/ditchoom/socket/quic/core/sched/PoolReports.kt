@@ -23,9 +23,11 @@ internal class PoolReports(
     stallBound: Duration,
     private val clock: LoopClock,
     private val contain: (Runnable) -> Caught,
+    /** Where observations go until [observe] says otherwise. */
+    first: (HandlerObservation) -> Unit,
 ) {
     private val boundNanos = stallBound.inWholeNanoseconds
-    private val sink = AtomicReference<(HandlerObservation) -> Unit>(IGNORE)
+    private val sink = AtomicReference(first)
 
     /** Any thread: every later observation goes to [to]. */
     fun observe(to: (HandlerObservation) -> Unit) = sink.store(to)
@@ -44,20 +46,22 @@ internal class PoolReports(
         block: Runnable,
         context: CoroutineContext,
     ) {
-        val began = clock.now().value
-        worker.stepBegins(began, context)
+        worker.stepBegins(clock.now().value, context)
         when (val caught = contain(block)) {
             is Caught.Clean -> Unit
             is Caught.Threw -> stepThrew(worker, context, caught.thrown)
         }
-        worker.stepEnded()
-        val held = clock.now().value - began
-        if (held > boundNanos && worker.firstReportOf(began)) {
-            when (val lane = worker.holding()) {
-                is HandlerLane -> report(HandlerObservation.Stalled(lane.connection, siteOf(context), held, boundNanos))
-                is ReadyTake.None -> Unit
-            }
-        }
+        worker.stepReturned(clock.now().value, boundNanos, this)
+    }
+
+    /** [worker]'s running step turns to code of [site]: what it ran until now is timed by itself, under its own site. */
+    fun stepTurnsTo(
+        worker: PoolWorker,
+        site: HandlerSite,
+    ) {
+        val now = clock.now().value
+        worker.stepReturned(now, boundNanos, this)
+        worker.stepBegins(now, site)
     }
 
     /** The stall watch over [workers]: each running step held over the bound is reported once. */
@@ -79,9 +83,5 @@ internal class PoolReports(
             Tier.Connection -> Unit
             Tier.Process -> reportOnThisThread(thrown.throwable)
         }
-    }
-
-    private companion object {
-        val IGNORE: (HandlerObservation) -> Unit = { }
     }
 }
