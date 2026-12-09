@@ -6,12 +6,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ClientToServerSocket
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
 import com.ditchoom.socket.MemoryLink
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.testkit.FakeClientSocket
 import com.ditchoom.socket.testkit.fault.ImpairmentEngine
 import com.ditchoom.socket.testkit.fault.UnitDecision

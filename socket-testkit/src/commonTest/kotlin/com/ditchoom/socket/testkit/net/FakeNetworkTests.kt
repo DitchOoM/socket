@@ -173,7 +173,10 @@ class FakeNetworkTests {
             assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why(ClientSocket.connect("quiet.test", 1, config))).why)
 
             net.unknown("typo.test")
-            assertEquals(ConnectionFailureReason.UnknownHost, assertIs<Unreachable>(why(ClientSocket.connect("typo.test", 7000, config))).why)
+            assertEquals(
+                ConnectionFailureReason.UnknownHost,
+                assertIs<Unreachable>(why(ClientSocket.connect("typo.test", 7000, config))).why,
+            )
 
             net.untrusted("chat.test")
             assertIs<Untrusted>(why(ClientSocket.connect("chat.test", 7000, config)))

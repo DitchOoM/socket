@@ -16,11 +16,11 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.socket.ClientToServerSocket
 import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.SSLHandshakeFailedException
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.SocketConnectionException
 import com.ditchoom.socket.SocketNetwork
 import com.ditchoom.socket.SocketUnknownHostException
-import com.ditchoom.socket.SSLHandshakeFailedException
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.testkit.fault.FaultSchedule
 import kotlinx.coroutines.CoroutineScope
@@ -92,7 +92,7 @@ class FakeNetwork(
     val monitor: NetworkMonitor get() = scripted
 
     private val route = AtomicReference<Path>(Path.Default)
-    private val hosts = AtomicReference<Set<String>>(emptySet())
+    private val hosts = AtomicReference<Map<String, String>>(emptyMap())
     private val faults = AtomicReference<Dial>(Dial.None)
     private val attempts = AtomicReference<Map<String, Int>>(emptyMap())
     private val linksUp = AtomicReference<List<Link>>(emptyList())
@@ -121,7 +121,7 @@ class FakeNetwork(
         name: String,
         start: CoroutineScope.() -> Unit,
     ) {
-        update(hosts) { it + name }
+        register(name)
         CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + HostName(name)).start()
         test.testScheduler.runCurrent()
     }
@@ -183,8 +183,24 @@ class FakeNetwork(
     /** Undoes [refuse], [noAnswer], [unknown] and [untrusted] for [host]. */
     fun restore(host: String) = update(faults) { it.restoring(host) }
 
+    /** The IPv4 address of [host], a stable literal made when the host first appeared: what datagram code that wants an address dials. */
+    fun addressOf(host: String): String = hosts.load()[host] ?: throw NoSuchElementException("no host $host on the fake network")
+
+    /** The host at [address], the inverse of [addressOf]. */
+    fun hostAt(address: String): String =
+        hosts
+            .load()
+            .entries
+            .firstOrNull { it.value == address }
+            ?.key ?: throw NoSuchElementException("no host at $address")
+
     /** How many connects to [host] were attempted, whatever became of them. */
     fun dials(host: String): Int = attempts.load()[host] ?: 0
+
+    /** How many datagrams were sent over [udp] ports, and how many of those the network lost (faults, partition, offline). */
+    val datagramsSent: Int get() = datagrams.sent.load()
+
+    val datagramsLost: Int get() = datagrams.lost.load()
 
     /** How many streams are up now. */
     val liveLinks: Int get() = linksUp.load().count { it.isLive }
@@ -194,7 +210,7 @@ class FakeNetwork(
         host: String,
         port: Int = 0,
     ): FakeDatagramPort {
-        update(hosts) { it + host }
+        register(host)
         return datagrams.bind(host, port)
     }
 
@@ -216,7 +232,7 @@ class FakeNetwork(
             if (monitor.state.value !is NetworkState.Up) {
                 throw SocketConnectionException.NetworkUnreachable("The fake network is offline.")
             }
-            if (host !in hosts.load() || dialing.hides(host)) throw SocketUnknownHostException(host)
+            if (host !in hosts.load().keys || dialing.hides(host)) throw SocketUnknownHostException(host)
             if (dialing.silences(host)) awaitForever()
             awaitConnected()
             val oneWay = path().oneWay
@@ -224,7 +240,11 @@ class FakeNetwork(
             val listener = ports.load()[Address(host, port)]
             if (listener == null || dialing.refuses(host, port)) throw SocketConnectionException.Refused(host, port)
             if (dialing.distrusts(host)) {
-                throw SSLHandshakeFailedException("The certificate of $host is not trusted.", null, ConnectionFailureReason.TlsBadCertificate)
+                throw SSLHandshakeFailedException(
+                    "The certificate of $host is not trusted.",
+                    null,
+                    ConnectionFailureReason.TlsBadCertificate,
+                )
             }
             val server = NetSocket(config, this@FakeNetwork)
             val link = Link(this@FakeNetwork, client, server, from, host)
@@ -255,6 +275,27 @@ class FakeNetwork(
     ) = update(ports) { it - Address(host, port) }
 
     internal fun ephemeralPort(): Int = nextEphemeral.fetchAndIncrement()
+
+    private fun register(name: String) {
+        while (true) {
+            val was = hosts.load()
+            if (name in was) return
+            if (hosts.compareAndSet(was, was + (name to "10.20.0.${was.size + 1}"))) return
+        }
+    }
+
+    internal fun nameOf(hostOrAddress: String): String =
+        if (hostOrAddress in
+            hosts.load()
+        ) {
+            hostOrAddress
+        } else {
+            hosts
+                .load()
+                .entries
+                .firstOrNull { it.value == hostOrAddress }
+                ?.key ?: hostOrAddress
+        }
 
     private fun severAll() {
         for (link in linksUp.load()) link.sever(LossKind.NetworkGone)
@@ -324,12 +365,12 @@ internal class Dial private constructor(
 
     fun distrusting(host: String) = Dial(refused, silent, hidden, distrusted + host)
 
-    fun restoring(host: String) =
-        Dial(refused.filterTo(HashSet()) { it.host != host }, silent - host, hidden - host, distrusted - host)
+    fun restoring(host: String) = Dial(refused.filterTo(HashSet()) { it.host != host }, silent - host, hidden - host, distrusted - host)
 
     fun refuses(
         host: String,
-        port: Int) = Address(host, port) in refused
+        port: Int,
+    ) = Address(host, port) in refused
 
     fun silences(host: String) = host in silent
 

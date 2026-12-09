@@ -11,8 +11,10 @@ import com.ditchoom.socket.testkit.fault.UnitDecision
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.time.Duration
 
 /** A datagram that arrived: who sent it ([fromHost], [fromPort]) and what it carried, [payload], for the receiver to keep. */
@@ -36,7 +38,7 @@ class FakeDatagramPort internal constructor(
 ) {
     private val shaping = AtomicReference(Shaping(net.path(), ImpairmentEngine(net.path().faults)))
 
-    /** Sends a copy of [payload] (its position is left as it was) to [toHost]:[toPort]. */
+    /** Sends a copy of [payload] (its position is left as it was) to [toHost], a host's name or its [FakeNetwork.addressOf], at [toPort]. */
     fun send(
         payload: ReadBuffer,
         toHost: String,
@@ -45,14 +47,18 @@ class FakeDatagramPort internal constructor(
         val copy = copyOf(payload)
         val path = net.path()
         val engine = engineFor(path)
-        if (net.isPartitioned || net.monitor.state.value !is NetworkState.Up) return
+        net.datagrams.sent.incrementAndFetch()
+        if (net.isPartitioned || net.monitor.state.value !is NetworkState.Up) {
+            net.datagrams.lost.incrementAndFetch()
+            return
+        }
         when (val fate = engine.decide()) {
-            UnitDecision.Dropped -> Unit
+            UnitDecision.Dropped -> net.datagrams.lost.incrementAndFetch()
             is UnitDecision.Delivered ->
                 for ((index, delivery) in fate.copies.withIndex()) {
                     val bytes = if (index == 0) copy else copyOf(copy)
                     for (edit in delivery.edits) flip(bytes, edit.offset, edit.flipMask)
-                    arrive(bytes, toHost, toPort, path.oneWay + delivery.afterDelay)
+                    arrive(bytes, net.nameOf(toHost), toPort, path.oneWay + delivery.afterDelay)
                 }
         }
     }
@@ -84,6 +90,8 @@ class FakeDatagramPort internal constructor(
             if (after > Duration.ZERO) delay(after)
             if (!net.isPartitioned && net.monitor.state.value is NetworkState.Up) {
                 net.datagrams.deliver(toHost, toPort, FakeDatagram(host, port, bytes))
+            } else {
+                net.datagrams.lost.incrementAndFetch()
             }
         }
     }
@@ -120,6 +128,8 @@ internal class DatagramFabric(
     private val net: FakeNetwork,
 ) {
     private val bound = AtomicReference<Map<Address, Channel<FakeDatagram>>>(emptyMap())
+    val sent = AtomicInt(0)
+    val lost = AtomicInt(0)
 
     fun bind(
         host: String,
