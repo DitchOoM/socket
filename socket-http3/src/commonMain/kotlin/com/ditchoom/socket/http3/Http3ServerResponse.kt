@@ -123,7 +123,9 @@ class Http3ServerExchange internal constructor(
      * **concurrently** on the push stream, so pushing several resources doesn't block the main response.
      *
      * [authority] and [scheme] default to the originating request's. The pushed [respond] writes a
-     * normal response (`send` or streaming); the framework FINs the push stream when it returns.
+     * normal response (`send` or streaming); the framework FINs the push stream when it returns. When it
+     * throws, that push alone ends: its stream is reset with `H3_INTERNAL_ERROR`, and the connection and
+     * this request go on.
      */
     suspend fun push(
         path: String,
