@@ -40,7 +40,11 @@ class AppleTlsChainRejectionTests {
                             (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
                         ),
                     )
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.why, "${refused.why}")
+                val chain =
+                    assertIs<ServerCertificateRejection.ChainNotVerified>(
+                        assertIs<TrustFailure.Chain>(refused.why, "${refused.why}").rejection,
+                        "${refused.why}",
+                    )
                 assertEquals("localhost", chain.serverName)
                 // Network.framework reports an untrusted self-signed root as errSSLBadCert, which names no finer fault.
                 val status = assertIs<PlatformVerifyError.SecTrust>(chain.verdict.platformError, chain.description)

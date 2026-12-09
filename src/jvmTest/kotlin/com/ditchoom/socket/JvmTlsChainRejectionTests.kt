@@ -33,7 +33,11 @@ class JvmTlsChainRejectionTests {
                             (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
                         ),
                     )
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.why, "${refused.why}")
+                val chain =
+                    assertIs<ServerCertificateRejection.ChainNotVerified>(
+                        assertIs<TrustFailure.Chain>(refused.why, "${refused.why}").rejection,
+                        "${refused.why}",
+                    )
                 assertEquals("127.0.0.1", chain.serverName)
                 assertEquals(ChainFault.UntrustedIssuer, chain.verdict.fault, chain.description)
                 assertIs<PlatformVerifyError.CertPath>(chain.verdict.platformError, chain.description)
@@ -66,7 +70,11 @@ class JvmTlsChainRejectionTests {
                             (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
                         ),
                     )
-                val chain = assertIs<ServerCertificateRejection.ChainNotVerified>(refused.why, "${refused.why}")
+                val chain =
+                    assertIs<ServerCertificateRejection.ChainNotVerified>(
+                        assertIs<TrustFailure.Chain>(refused.why, "${refused.why}").rejection,
+                        "${refused.why}",
+                    )
                 assertEquals(ChainFault.Expired, chain.verdict.fault, chain.description)
                 val store = assertIs<TrustStoreUsed.KeyStoreFile>(chain.trustStore, chain.trustStore.description)
                 assertEquals(pki.trustStore.path, store.file)
