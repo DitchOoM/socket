@@ -176,6 +176,8 @@ abstract interface com.ditchoom.socket/ByteIn { // com.ditchoom.socket/ByteIn|nu
         abstract fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/ByteIn.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     abstract val scopedReads // com.ditchoom.socket/ByteIn.scopedReads|{}scopedReads[0]
         abstract fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket/ByteIn.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    open val maxFrameBytes // com.ditchoom.socket/ByteIn.maxFrameBytes|{}maxFrameBytes[0]
+        open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/ByteIn.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
 }
 
 abstract interface com.ditchoom.socket/ByteOut { // com.ditchoom.socket/ByteOut|null[0]
@@ -1341,7 +1343,7 @@ sealed interface com.ditchoom.socket/TrustStoreUsed { // com.ditchoom.socket/Tru
 }
 
 abstract class <#A: kotlin/Any> com.ditchoom.socket/InPlaceReads : com.ditchoom.socket/ScopedReads { // com.ditchoom.socket/InPlaceReads|null[0]
-    constructor <init>() // com.ditchoom.socket/InPlaceReads.<init>|<init>(){}[0]
+    constructor <init>(kotlin/Int = ...) // com.ditchoom.socket/InPlaceReads.<init>|<init>(kotlin.Int){}[0]
 
     abstract val mostBytes // com.ditchoom.socket/InPlaceReads.mostBytes|{}mostBytes[0]
         abstract fun <get-mostBytes>(): kotlin/Int // com.ditchoom.socket/InPlaceReads.mostBytes.<get-mostBytes>|<get-mostBytes>(){}[0]
@@ -1528,8 +1530,10 @@ final class com.ditchoom.socket/LentAfterScope : kotlin/IllegalStateException { 
 }
 
 final class com.ditchoom.socket/MemoryLink { // com.ditchoom.socket/MemoryLink|null[0]
-    constructor <init>() // com.ditchoom.socket/MemoryLink.<init>|<init>(){}[0]
+    constructor <init>(kotlin/Int = ...) // com.ditchoom.socket/MemoryLink.<init>|<init>(kotlin.Int){}[0]
 
+    final val maxFrameBytes // com.ditchoom.socket/MemoryLink.maxFrameBytes|{}maxFrameBytes[0]
+        final fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/MemoryLink.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     final val scopedReads // com.ditchoom.socket/MemoryLink.scopedReads|{}scopedReads[0]
         final fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket/MemoryLink.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     final val scopedSends // com.ditchoom.socket/MemoryLink.scopedSends|{}scopedSends[0]
@@ -1758,6 +1762,8 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
         final fun <get-heldBytes>(): kotlin/Long // com.ditchoom.socket/TransportConfig.heldBytes.<get-heldBytes>|<get-heldBytes>(){}[0]
     final val io // com.ditchoom.socket/TransportConfig.io|{}io[0]
         final fun <get-io>(): com.ditchoom.socket/IoTuning // com.ditchoom.socket/TransportConfig.io.<get-io>|<get-io>(){}[0]
+    final val maxFrameBytes // com.ditchoom.socket/TransportConfig.maxFrameBytes|{}maxFrameBytes[0]
+        final fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/TransportConfig.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     final val nameResolution // com.ditchoom.socket/TransportConfig.nameResolution|{}nameResolution[0]
         final fun <get-nameResolution>(): com.ditchoom.socket/NameResolution // com.ditchoom.socket/TransportConfig.nameResolution.<get-nameResolution>|<get-nameResolution>(){}[0]
     final val readPolicy // com.ditchoom.socket/TransportConfig.readPolicy|{}readPolicy[0]
@@ -1777,6 +1783,7 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
     final fun withConnectTimeout(kotlin.time/Duration): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withConnectTimeout|withConnectTimeout(kotlin.time.Duration){}[0]
     final fun withHeldBytes(kotlin/Long): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withHeldBytes|withHeldBytes(kotlin.Long){}[0]
     final fun withIo(com.ditchoom.socket/IoTuning): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withIo|withIo(com.ditchoom.socket.IoTuning){}[0]
+    final fun withMaxFrameBytes(kotlin/Int): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withMaxFrameBytes|withMaxFrameBytes(kotlin.Int){}[0]
     final fun withNameResolution(com.ditchoom.socket/NameResolution): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNameResolution|withNameResolution(com.ditchoom.socket.NameResolution){}[0]
     final fun withNoDelay(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNoDelay|withNoDelay(){}[0]
     final fun withReadPolicy(com.ditchoom.buffer.flow/ReadPolicy): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withReadPolicy|withReadPolicy(com.ditchoom.buffer.flow.ReadPolicy){}[0]
@@ -1981,6 +1988,8 @@ open class com.ditchoom.socket/NWSocketWrapper : com.ditchoom.socket/ClientSocke
 
     open val isOpen // com.ditchoom.socket/NWSocketWrapper.isOpen|{}isOpen[0]
         open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket/NWSocketWrapper.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    open val maxFrameBytes // com.ditchoom.socket/NWSocketWrapper.maxFrameBytes|{}maxFrameBytes[0]
+        open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/NWSocketWrapper.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     open val readPolicy // com.ditchoom.socket/NWSocketWrapper.readPolicy|{}readPolicy[0]
         open fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/NWSocketWrapper.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     open val scopedReads // com.ditchoom.socket/NWSocketWrapper.scopedReads|{}scopedReads[0]
@@ -2135,6 +2144,8 @@ open class com.ditchoom.socket/NodeSocket : com.ditchoom.socket/ClientSocket { /
         final fun <get-config>(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/NodeSocket.config.<get-config>|<get-config>(){}[0]
     open val isOpen // com.ditchoom.socket/NodeSocket.isOpen|{}isOpen[0]
         open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket/NodeSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    open val maxFrameBytes // com.ditchoom.socket/NodeSocket.maxFrameBytes|{}maxFrameBytes[0]
+        open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/NodeSocket.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     open val readPolicy // com.ditchoom.socket/NodeSocket.readPolicy|{}readPolicy[0]
         open fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/NodeSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     open val scopedReads // com.ditchoom.socket/NodeSocket.scopedReads|{}scopedReads[0]

@@ -55,19 +55,21 @@ open class LinuxSocketWrapper : ClientSocket {
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val maxFrameBytes: Int get() = config.maxFrameBytes
 
     override val writePolicy: WritePolicy get() = config.writePolicy
 
     /** Apply a [TransportConfig] to a server-accepted socket. */
     internal fun configure(config: TransportConfig) {
         this.config = config
+        linkReads.mostUnused = config.maxFrameBytes
     }
 
     override suspend fun localPort(): Int = descriptor.withOpenNowOr(-1, ::getLocalPort)
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned))
+    private val linkReads = ScopedReads(OwnedChunks(::readOwned), unreadBound = config.maxFrameBytes)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

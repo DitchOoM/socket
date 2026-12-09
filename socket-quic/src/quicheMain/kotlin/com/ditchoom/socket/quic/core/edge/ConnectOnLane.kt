@@ -76,6 +76,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     access: AccessGuard,
     radios: RadioSource,
     handlers: HandlerChoice,
+    maxFrameBytes: Int,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
@@ -178,6 +179,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         pin = pin.socketPin(),
                         sight = sight,
                         handlers = handlers,
+                        maxFrameBytes = maxFrameBytes,
                     ),
                     peerSockAddr,
                     localSockAddr,

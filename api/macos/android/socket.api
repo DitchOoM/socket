@@ -80,8 +80,13 @@ public abstract interface class com/ditchoom/socket/BoundServer {
 }
 
 public abstract interface class com/ditchoom/socket/ByteIn {
+	public fun getMaxFrameBytes ()I
 	public abstract fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public abstract fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
+}
+
+public final class com/ditchoom/socket/ByteIn$DefaultImpls {
+	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/ByteIn;)I
 }
 
 public final class com/ditchoom/socket/ByteInVerbsKt {
@@ -242,6 +247,7 @@ public final class com/ditchoom/socket/ClientSocket$Companion {
 }
 
 public final class com/ditchoom/socket/ClientSocket$DefaultImpls {
+	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/ClientSocket;)I
 	public static fun read (Lcom/ditchoom/socket/ClientSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun write-egxuoLU (Lcom/ditchoom/socket/ClientSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-OVV_2m0 (Lcom/ditchoom/socket/ClientSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -254,6 +260,7 @@ public abstract interface class com/ditchoom/socket/ClientToServerSocket : com/d
 }
 
 public final class com/ditchoom/socket/ClientToServerSocket$DefaultImpls {
+	public static fun getMaxFrameBytes (Lcom/ditchoom/socket/ClientToServerSocket;)I
 	public static synthetic fun open$default (Lcom/ditchoom/socket/ClientToServerSocket;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun read (Lcom/ditchoom/socket/ClientToServerSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun write-egxuoLU (Lcom/ditchoom/socket/ClientToServerSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -528,6 +535,8 @@ public final class com/ditchoom/socket/HostResolverKt {
 
 public abstract class com/ditchoom/socket/InPlaceReads : com/ditchoom/socket/ScopedReads {
 	protected fun <init> ()V
+	protected fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	protected abstract fun ask-8Mi8wO0 (IJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun blockThrew ()V
 	protected final fun endedByUs (Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/outcome/End;
@@ -735,10 +744,13 @@ public final class com/ditchoom/socket/LocalStallKt {
 
 public final class com/ditchoom/socket/MemoryLink {
 	public fun <init> ()V
+	public fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close ()V
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
+	public final fun getMaxFrameBytes ()I
 	public final fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
 	public final fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
@@ -1583,6 +1595,7 @@ public final class com/ditchoom/socket/TransportConfig {
 	public final fun getConnectTimeout-UwyO8pc ()J
 	public final fun getHeldBytes ()J
 	public final fun getIo ()Lcom/ditchoom/socket/IoTuning;
+	public final fun getMaxFrameBytes ()I
 	public final fun getNameResolution ()Lcom/ditchoom/socket/NameResolution;
 	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public final fun getRedialHints ()Lcom/ditchoom/socket/RedialHints;
@@ -1595,6 +1608,7 @@ public final class com/ditchoom/socket/TransportConfig {
 	public final fun withConnectTimeout-LRDsOJo (J)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withHeldBytes (J)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withIo (Lcom/ditchoom/socket/IoTuning;)Lcom/ditchoom/socket/TransportConfig;
+	public final fun withMaxFrameBytes (I)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/socket/NameResolution;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withNoDelay ()Lcom/ditchoom/socket/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/buffer/flow/ReadPolicy;)Lcom/ditchoom/socket/TransportConfig;
@@ -1743,6 +1757,7 @@ public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditch
 	protected final fun applySocketOptions (Lcom/ditchoom/socket/IoTuning;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun getConfig ()Lcom/ditchoom/socket/TransportConfig;
+	public fun getMaxFrameBytes ()I
 	protected final fun getReadBufferSource ()Lcom/ditchoom/socket/ReadBufferSource;
 	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	protected final fun getSocket ()Ljava/nio/channels/NetworkChannel;

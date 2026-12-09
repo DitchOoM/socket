@@ -120,6 +120,7 @@ open class NodeSocket(
     internal var hadTransmissionError = false
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val maxFrameBytes: Int get() = config.maxFrameBytes
     override val writePolicy: WritePolicy get() = config.writePolicy
 
     override val isOpen: Boolean
@@ -129,7 +130,7 @@ open class NodeSocket(
 
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned))
+    private val linkReads = ScopedReads(OwnedChunks(::readOwned), unreadBound = config.maxFrameBytes)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

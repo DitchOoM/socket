@@ -73,6 +73,7 @@ class LinuxClientSocket internal constructor(
     override val isOpen: Boolean get() = descriptor.isOpen
 
     override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val maxFrameBytes: Int get() = config.maxFrameBytes
 
     override val writePolicy: WritePolicy get() = config.writePolicy
 
@@ -408,7 +409,7 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned))
+    private val linkReads = ScopedReads(OwnedChunks(::readOwned), unreadBound = config.maxFrameBytes)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

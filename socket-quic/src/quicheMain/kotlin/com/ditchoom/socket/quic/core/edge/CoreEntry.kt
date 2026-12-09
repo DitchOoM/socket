@@ -66,7 +66,9 @@ internal suspend fun connectOnTheCore(
         QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
             transport,
             close = { late: CoreQuicConnection -> late.close(QuicCloseChoice.Immediate()) },
-            attempt = { endpoint -> connectOne(endpoint, peer.serverName, options, api, deadline, factory, radios, loops) },
+            attempt = { endpoint ->
+                connectOne(endpoint, peer.serverName, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
+            },
         )
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
 }
@@ -81,6 +83,7 @@ private suspend fun connectOne(
     factory: BufferFactory,
     radios: RadioSource,
     loops: Loops,
+    maxFrameBytes: Int,
 ): CoreQuicConnection {
     val client =
         coreConnect(
@@ -95,6 +98,7 @@ private suspend fun connectOne(
             deadline = deadline,
             readPolicy = resolveStreamReadPolicy(options),
             writePolicy = resolveStreamWritePolicy(options),
+            maxFrameBytes = maxFrameBytes,
         )
     var handed = Handed.No
     try {

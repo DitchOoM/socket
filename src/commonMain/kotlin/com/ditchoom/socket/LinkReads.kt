@@ -31,6 +31,8 @@ import kotlin.time.TimeSource
 internal class LinkReads(
     private val source: ChunkReads,
     private val leases: LeaseTable = Leases,
+    /** The most bytes held for a block that uses none of them. */
+    internal var mostUnused: Int = DEFAULT_MAX_FRAME_BYTES,
 ) : ScopedReads() {
     private val stripe = leases.stripe()
 
@@ -184,7 +186,7 @@ internal class LinkReads(
                 unused.lend(held.remaining)
                 return lend()
             }
-            if (unused.needed > MOST_UNUSED) return unreadable(End.Overrun(Limit.HeldBytes, MOST_UNUSED.toLong()))
+            if (unused.needed > mostUnused) return unreadable(End.Overrun(Limit.HeldBytes, mostUnused.toLong()))
             val got = more()
             if (got !== this) return got
         }
@@ -328,11 +330,6 @@ internal class LinkReads(
         val late = source.late()
         if (late.hasRemaining()) held.add(late)
     }
-
-    private companion object {
-        /** The most bytes held for a block that uses none of them. */
-        const val MOST_UNUSED = DEFAULT_MAX_FRAME_BYTES
-    }
 }
 
 /** The scoped reads of a link that answers [source]'s buffers. */
@@ -340,4 +337,5 @@ internal class LinkReads(
 internal fun ScopedReads(
     source: ChunkReads,
     leases: LeaseTable = Leases,
-): LinkReads = LinkReads(source, leases)
+    unreadBound: Int = DEFAULT_MAX_FRAME_BYTES,
+): LinkReads = LinkReads(source, leases, unreadBound)

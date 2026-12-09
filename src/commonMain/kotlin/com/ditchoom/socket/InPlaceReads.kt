@@ -27,7 +27,10 @@ import kotlin.time.TimeSource
  * asked for, are they copied out, joined with what the end still held.
  */
 @InternalSocketApi
-abstract class InPlaceReads<A : Any> protected constructor() : ScopedReads() {
+abstract class InPlaceReads<A : Any> protected constructor(
+    /** The most bytes kept for a block that uses none of them. */
+    private val mostUnused: Int = DEFAULT_MAX_FRAME_BYTES,
+) : ScopedReads() {
     /** Waits at most [wait] until the link has [atLeast] bytes in one piece, or as many as its buffer holds; [settle] reads what this answers. */
     protected abstract suspend fun ask(
         atLeast: Int,
@@ -141,8 +144,8 @@ abstract class InPlaceReads<A : Any> protected constructor() : ScopedReads() {
     ): Any {
         val scope = scoped()
         val need = maxOf(atLeast, scope.needed)
-        if (need > MOST_UNUSED) {
-            if (scope.needed > MOST_UNUSED) return over(End.Overrun(Limit.HeldBytes, MOST_UNUSED.toLong()))
+        if (need > mostUnused) {
+            if (scope.needed > mostUnused) return over(End.Overrun(Limit.HeldBytes, mostUnused.toLong()))
             if (need > mostBytes) return LimitExceeded(Limit.HeldBytes, atLeast.toLong(), mostBytes.toLong())
         }
         // A wait at the end was cancelled part way: the rest is still to come.
@@ -390,10 +393,5 @@ abstract class InPlaceReads<A : Any> protected constructor() : ScopedReads() {
         private val began = TimeSource.Monotonic.markNow()
 
         fun now(): Duration = if (bound.isInfinite()) bound else maxOf(bound - began.elapsedNow(), Duration.ZERO)
-    }
-
-    private companion object {
-        /** The most bytes kept for a block that uses none of them. */
-        const val MOST_UNUSED = DEFAULT_MAX_FRAME_BYTES
     }
 }

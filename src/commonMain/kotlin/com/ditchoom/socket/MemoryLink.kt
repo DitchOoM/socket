@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.outcome.LossKind
@@ -29,7 +30,10 @@ import kotlin.time.Duration
  */
 @InternalSocketApi
 @OptIn(ExperimentalAtomicApi::class)
-class MemoryLink {
+class MemoryLink(
+    /** The most unread bytes a read keeps, and the largest message `receive` takes by default. */
+    val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+) {
     /** What the peer's side does, in the order the test scripted it. */
     private sealed interface Step {
         class Chunk(
@@ -67,7 +71,7 @@ class MemoryLink {
 
     private val reads = Reads()
 
-    internal val linkReads = ScopedReads(reads)
+    internal val linkReads = ScopedReads(reads, unreadBound = maxFrameBytes)
 
     val scopedReads: ScopedReads get() = linkReads
     private val writes = Writes()

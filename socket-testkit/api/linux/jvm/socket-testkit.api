@@ -6,6 +6,7 @@ public final class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/s
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
+	public fun getMaxFrameBytes ()I
 	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;

@@ -2,7 +2,6 @@
 
 package com.ditchoom.socket
 
-import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.flow.ReadPolicy
@@ -28,7 +27,7 @@ import kotlin.contracts.contract
  *
  * The failure is the [End] the link's reads came to, or [com.ditchoom.outcome.DeadlinePassed], after which the link can be
  * read again. Bytes fewer than [atLeast] at the end stay for a read that asks for no more. The [End] is [End.Overrun], for
- * good, once blocks have left 4 MiB and read none of it.
+ * good, once blocks have left [maxFrameBytes] and read none of it.
  *
  * @throws ReadInProgress when another read of this link, its block included, is running.
  */
@@ -87,7 +86,7 @@ suspend inline fun ByteIn.readEach(
  */
 suspend inline fun <T, D, R> ByteIn.receive(
     decoder: D,
-    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    maxFrameBytes: Int = this.maxFrameBytes,
     policy: ReadPolicy = readPolicy,
     block: (T) -> R,
 ): Outcome<R> where D : Decoder<T>, D : FrameDetector {
@@ -119,7 +118,7 @@ suspend inline fun <T, D, R> ByteIn.receive(
  */
 suspend inline fun <T, D> ByteIn.receiveEach(
     decoder: D,
-    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+    maxFrameBytes: Int = this.maxFrameBytes,
     policy: ReadPolicy = ReadPolicy.UntilClosed,
     block: (T) -> Unit,
 ): Failure where D : Decoder<T>, D : FrameDetector {

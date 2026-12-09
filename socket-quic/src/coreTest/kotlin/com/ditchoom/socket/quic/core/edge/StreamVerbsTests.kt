@@ -106,6 +106,18 @@ class StreamVerbsTests {
         }
 
     @Test
+    fun bytesNobodyUsesEndTheReadsAtTheBoundTheConnectionWasConfiguredWith() =
+        bothEnds(maxFrameBytes = BOUND) { ends ->
+            val (near, far) = ends.stream()
+            assertEquals(BOUND, near.receive.maxFrameBytes)
+            val sending = async { far.send.send(big(BIG * 4), SendEnd.Finish) }
+            val end = assertIs<End.Overrun>(near.receive.readEach { })
+            assertEquals(Limit.HeldBytes, end.which)
+            assertEquals(BOUND.toLong(), end.bound)
+            assertIs<End.PeerReset>(sending.await().failed())
+        }
+
+    @Test
     fun theLentBytesAreOverWithTheirBlock() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
@@ -285,6 +297,7 @@ class StreamVerbsTests {
         val CODE: QuicAppErrorCode = QuicAppErrorCode(77)
         val SETTLE = 100.milliseconds
         const val BIG = 2 shl 20
+        const val BOUND = 1 shl 20
         const val CHUNK = 64 shl 10
         const val SENDERS = 6
         const val EACH = 50

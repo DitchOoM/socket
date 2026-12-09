@@ -1,6 +1,7 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.flow.WritePolicy
@@ -71,6 +72,8 @@ internal class CoreConnection(
     internal val hold: ChannelHold = ChannelHold.Owned,
     /** Whether its standby link can be changed while it runs. */
     private val standby: StandbyDoor = StandbyDoor.Shut,
+    /** What its streams keep unread, and the largest message their `receive` takes by default. */
+    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) : CoroutineScope by scope,
     OutboxHost,
     InboxHost {
@@ -125,7 +128,7 @@ internal class CoreConnection(
     }
 
     /** This connection's streams in the core's own shapes: a send half, a receive half, or both. */
-    internal val halves = ConnectionHalves(this, edge, readPolicy, writePolicy)
+    internal val halves = ConnectionHalves(this, edge, readPolicy, writePolicy, maxFrameBytes)
 
     /** The close point is this call's place in the order of work; once it returns, what no read took is freed. */
     suspend fun close(error: QuicError) {
