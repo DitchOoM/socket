@@ -34,10 +34,10 @@ object QuicLoss {
     /** The network refused the handshake's datagrams. */
     val HandshakeSendRefused = LossKind(QUIC or 9)
 
-    /** A defect of the library's loop, of the connection's own processing, or of a caller running it. */
-    val LoopFailed = LossKind(QUIC or 10)
-    val ProcessingFailed = LossKind(QUIC or 11)
-    val CallerFailed = LossKind(QUIC or 12)
+    // QUIC or 10, 11 and 12 were LoopFailed, ProcessingFailed and CallerFailed: our own code threw, now End.Threw holding
+    // what it threw; never reuse the ids.
+
+    /** The owner of the connection's loop stopped it. */
     val LoopStopped = LossKind(QUIC or 13)
 
     /** The server closed before the close it owed this connection was sent. */
@@ -84,9 +84,10 @@ internal fun QuicConnectionEnd.asEnd(): End =
         is QuicConnectionEnd.Refused.ServerCertificate -> End.Lost(QuicLoss.ServerCertificateRefused)
         is QuicConnectionEnd.Refused.EarlyData -> End.Lost(QuicLoss.EarlyDataRefused)
         is QuicConnectionEnd.Refused.HandshakeSend -> End.Lost(QuicLoss.HandshakeSendRefused)
-        is QuicConnectionEnd.OurFailure.Loop -> End.Lost(QuicLoss.LoopFailed)
-        is QuicConnectionEnd.OurFailure.Processing -> End.Lost(QuicLoss.ProcessingFailed)
-        is QuicConnectionEnd.OurFailure.Caller -> End.Lost(QuicLoss.CallerFailed)
+        // Our own code threw: a bug, never a network loss.
+        is QuicConnectionEnd.OurFailure.Loop -> End.Threw(thrown)
+        is QuicConnectionEnd.OurFailure.Processing -> End.Threw(thrown)
+        is QuicConnectionEnd.OurFailure.Caller -> End.Threw(thrown)
         QuicConnectionEnd.OurFailure.LoopStopped -> End.Lost(QuicLoss.LoopStopped)
         QuicConnectionEnd.Lifecycle.ServerClosedUnsettled -> End.Lost(QuicLoss.ServerClosedUnsettled)
         is QuicConnectionEnd.Lifecycle.NeverSent -> End.Lost(QuicLoss.NeverSent)

@@ -40,7 +40,7 @@ import kotlin.time.Duration
  *
  * Reads never time out (`config.readPolicy` is not used: a session's machine owns its deadlines). A dial that fails
  * answers [Unreachable] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
- * reset `End.ByPeer.Reset`. The link's codes are [Unit]: TCP carries none.
+ * reset `End.PeerReset`; our own code throwing, `End.Threw`. The link's codes are [Unit]: TCP carries none.
  */
 @ExperimentalSansIoApi
 fun ClientSocket.Companion.transport(
@@ -161,7 +161,10 @@ internal class ByteStreamLink(
     override suspend fun close() = stream.close()
 }
 
-/** Why a dial that threw [e] made no link. */
+/**
+ * Why a dial that threw [e] made no link. Only a socket's own failure (a [ConnectionFailure], or any other I/O failure,
+ * [PlatformIOException]) is the network's; anything else thrown is a bug here: `End.Threw` holding it.
+ */
 internal fun dialEnd(e: Throwable): Failure =
     when {
         // A certificate that is not trusted is its own leaf: the one dial failure that is never worth another try.
@@ -169,13 +172,18 @@ internal fun dialEnd(e: Throwable): Failure =
         e is SSLSocketException && e.reason == ConnectionFailureReason.TlsBadCertificate ->
             Untrusted(ServerCertificateRejection.RejectedByVerifier(e.message.orEmpty()))
         e is ConnectionFailure -> Unreachable(e.reason)
-        else -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
+        e is PlatformIOException -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
+        else -> End.Threw(e)
     }
 
-/** How a link that threw [e] while open ended. */
+/**
+ * How a link that threw [e] while open ended. Only an I/O failure ([PlatformIOException]) is the link's; anything else
+ * thrown is a bug here: `End.Threw` holding it.
+ */
 internal fun linkEnd(e: Throwable): End =
     when (e) {
         is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> End.PeerReset(EndCode.None)
         is SocketClosedException.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
-        else -> End.Lost(LossKind.Other)
+        is PlatformIOException -> End.Lost(LossKind.Other)
+        else -> End.Threw(e)
     }

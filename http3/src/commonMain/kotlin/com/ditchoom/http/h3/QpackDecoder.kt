@@ -66,8 +66,8 @@ public class QpackDecoder(
      * Reads the encoded field section (RFC 9204 §4.5) that [section] holds.
      *
      * Any failure to decode it (a bad prefix, an out-of-range index, a malformed integer or string, a read past the
-     * section) is a *connection* error of type QPACK_DECOMPRESSION_FAILED (§2.2), raised as the one
-     * [Http3StreamException] whatever the buffer layer or the platform threw.
+     * section: see [isMalformedInput]) is a *connection* error of type QPACK_DECOMPRESSION_FAILED (§2.2), raised as the
+     * one [Http3StreamException]. Anything else thrown is a bug here and is rethrown as it is.
      *
      * A [QpackSectionRead.Blocked] has taken one of the places we advertised for blocked streams, which [unblocked] gives
      * back; one more than those is a connection error (§2.1.2).
@@ -80,6 +80,7 @@ public class QpackDecoder(
             try {
                 QpackFieldSectionPrefix.decode(section, table.maxEntries, table.insertCount)
             } catch (e: Throwable) {
+                if (!isMalformedInput(e)) throw e // our own bug, not the peer's section
                 throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
             }
         if (prefix.requiredInsertCount <= table.insertCount) {
@@ -127,6 +128,7 @@ public class QpackDecoder(
         } catch (e: FieldSectionOverrun) {
             QpackSectionRead.TooLarge(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize), requiredInsertCount)
         } catch (e: Throwable) {
+            if (!isMalformedInput(e)) throw e // our own bug, not the peer's section
             throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
         }
 

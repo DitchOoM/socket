@@ -1,9 +1,13 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.BufferUnderflowException
+import com.ditchoom.buffer.MalformedTextException
+import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Undecodable
 import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Evidence
 import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.cancellation.CancellationException
@@ -18,7 +22,8 @@ public object HttpBusy {
 /**
  * This error body decoded with [decoder], in buffers from [buffers] when it needs any: an API's own error type, read
  * only when the caller asks, inside the block that handles the failure. The bytes are not consumed. [Undecodable] when
- * the codec refuses them, as it may for a body the evidence limits cut short ([Evidence.truncated]).
+ * the codec refuses them, as it may for a body the evidence limits cut short ([Evidence.truncated]); `End.Threw` when it
+ * fails otherwise (see [BodyDecoder.decode]).
  */
 @ExperimentalHttpApi
 public fun <E : Any> Evidence.body(
@@ -33,6 +38,14 @@ public fun <E : Any> Evidence.body(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
-        Outcome.failed(Undecodable(e.toString(), Evidence.None))
+        Outcome.failed(if (refusedContent(e)) Undecodable(e, Evidence.None) else End.Threw(e))
     }
 }
+
+/**
+ * Whether a [BodyDecoder] that threw [e] refused the bytes ([Undecodable]): an [IllegalArgumentException], which
+ * kotlinx-serialization's `SerializationException` and `require` are; a codec's [DecodeException]; [MalformedTextException];
+ * or a read past the content's end, [BufferUnderflowException]. Anything else is a bug in the decoder: `End.Threw`.
+ */
+internal fun refusedContent(e: Throwable): Boolean =
+    e is IllegalArgumentException || e is DecodeException || e is MalformedTextException || e is BufferUnderflowException

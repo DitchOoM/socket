@@ -195,7 +195,7 @@ class HttpCoreTest {
             is Refused -> "refused ${why.status}"
             is HeadTooLarge -> "head ${why.asked} > ${why.allowed}"
             is ContentTooLarge -> "content > ${why.allowed}"
-            is Undecodable -> why.detail
+            is Undecodable -> "${why.cause}"
             is Unsupported -> "${why.version}"
         }
 
@@ -213,7 +213,8 @@ class HttpCoreTest {
         assertEquals("never: head 9 > 8", text(HeadTooLarge(HttpLimit.HeadBytes, 9, 8)))
         assertEquals("never: content > 8", text(ContentTooLarge(8)))
         assertEquals("never: HTTP/1.0", text(Unsupported(HttpVersion.Http10)))
-        assertEquals(256, Undecodable("x".repeat(1_000), Evidence.None).detail.length)
+        val refused = IllegalArgumentException("not JSON")
+        assertEquals("never: $refused", text(Undecodable(refused, Evidence.None)))
         assertEquals("ended: ${End.WeFinished}", text(End.WeFinished))
         assertEquals("Not Found(0x194)", Status.NotFound.describe())
     }
@@ -225,7 +226,7 @@ class HttpCoreTest {
         for (make in listOf<(Evidence) -> Failure>(
             { Refused(Status.NotFound, it) },
             { Later(Status.ServiceUnavailable, RetryHint.Unstated, it) },
-            { Undecodable("bad", it) },
+            { Undecodable(IllegalArgumentException("bad"), it) },
         )) {
             val failed: Outcome<Unit> = Outcome.failed(make(budget.capture(4, 4) { 'a'.code.toByte() }))
             assertEquals(budget.limits.totalBytes - 4, budget.remaining())

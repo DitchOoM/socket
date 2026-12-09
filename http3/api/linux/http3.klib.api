@@ -1754,6 +1754,7 @@ final val com.ditchoom.http.h3/wireType // com.ditchoom.http.h3/wireType|@com.di
     final fun (com.ditchoom.http.h3/Http3Frame).<get-wireType>(): kotlin/Long // com.ditchoom.http.h3/wireType.<get-wireType>|<get-wireType>@com.ditchoom.http.h3.Http3Frame(){}[0]
 
 final fun (com.ditchoom.http.h3/Http3Frame.Unknown).com.ditchoom.http.h3/rejectIfReservedHttp2Frame() // com.ditchoom.http.h3/rejectIfReservedHttp2Frame|rejectIfReservedHttp2Frame@com.ditchoom.http.h3.Http3Frame.Unknown(){}[0]
+final fun com.ditchoom.http.h3/isMalformedInput(kotlin/Throwable): kotlin/Boolean // com.ditchoom.http.h3/isMalformedInput|isMalformedInput(kotlin.Throwable){}[0]
 final fun com.ditchoom.http.h3/qpackEntrySize(kotlin/String, kotlin/String): kotlin/Long // com.ditchoom.http.h3/qpackEntrySize|qpackEntrySize(kotlin.String;kotlin.String){}[0]
 final inline fun com.ditchoom.http.h3/headSize(kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): com.ditchoom.buffer.codec/PeekResult // com.ditchoom.http.h3/headSize|headSize(kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
 final inline fun com.ditchoom.http.h3/varIntAt(kotlin/Int, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Long // com.ditchoom.http.h3/varIntAt|varIntAt(kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]

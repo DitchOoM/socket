@@ -5,11 +5,14 @@ package com.ditchoom.socket
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
@@ -17,6 +20,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecide
@@ -31,7 +35,10 @@ import com.ditchoom.socket.internal.sansio.finish
 import com.ditchoom.socket.internal.sansio.isPattern
 import com.ditchoom.socket.internal.sansio.pattern
 import com.ditchoom.socket.internal.sansio.send
+import com.ditchoom.socket.sansio.LinkReads
+import com.ditchoom.socket.sansio.LinkWrites
 import com.ditchoom.socket.sansio.MonotonicClock
+import com.ditchoom.socket.sansio.PumpLink
 import com.ditchoom.socket.sansio.pumpSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -68,7 +75,17 @@ class SocketTransportTests {
         val handshake = assertIs<Unreachable>(dialEnd(SSLHandshakeFailedException("handshake_failure")))
         assertSame(ConnectionFailureReason.TlsHandshake, handshake.why)
         assertIs<Unavailable>(handshake, "retried as any dial that failed")
-        assertIs<Unreachable>(dialEnd(IllegalStateException("not a socket's")))
+        assertIs<Unreachable>(dialEnd(SocketIOException("an I/O failure while dialing")), "a socket's failure is retried")
+        val bug = IllegalStateException("not a socket's")
+        assertSame(bug, assertIs<End.Threw>(dialEnd(bug), "our own code throwing is never an unreachable peer").cause)
+    }
+
+    @Test
+    fun aLinkThatThrowsASocketFailureIsLostAndOneThatThrowsAnythingElseIsThrew() {
+        assertIs<End.PeerReset>(linkEnd(SocketClosedException.ConnectionReset("reset by peer")))
+        assertEquals(LossKind.Other, assertIs<End.Lost>(linkEnd(SocketIOException("an I/O failure"))).why)
+        val bug = IllegalStateException("a bug below the pump")
+        assertSame(bug, assertIs<End.Threw>(linkEnd(bug), "a bug is never a lost link").cause)
     }
 
     @Test
@@ -261,6 +278,18 @@ class SocketTransportTests {
             assertIs<MachineBug>(withTimeout(10.seconds) { closed.await() }.exceptionOrNull())
             assertEquals("ended $linkEnd", assertFailsWith<IllegalStateException> { session.send(frames, body("late")) }.message)
             server.close()
+        }
+
+    @Test
+    fun aLinkReaderThatThrowsEndsTheMachineWithThrewHoldingItAndTheRunnerGetsItThrown() =
+        runTestNoTimeSkipping {
+            val bug = IllegalStateException("a bug in the link's reader")
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed = async(Dispatchers.Default) { runCatching { session.runOn(ThrowingReaderTransport(bug)) } }
+            val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a reader's bug is never a clean end")
+            assertSame(bug, linkEnd.cause)
+            assertIs<IllegalStateException>(withTimeout(10.seconds) { closed.await() }.exceptionOrNull())
         }
 
     @Test
@@ -473,4 +502,41 @@ internal class BoundedTransport(
         }
         return pumpSession(ByteStreamLink(socket), session, clock, limits, chunkBytes)
     }
+}
+
+/** A pump over a link whose reader throws [bug]: a bug below the machine, not the network. */
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+private class ThrowingReaderTransport(
+    private val bug: Throwable,
+) : Transport {
+    override val clock: Clock get() = MonotonicClock
+
+    override suspend fun run(session: Driven): Failure =
+        pumpSession(
+            object : PumpLink {
+                override val info: LinkInfo get() = LinkInfo.ByteStream
+
+                override suspend fun read(
+                    into: WriteBuffer,
+                    to: LinkReads,
+                ): Unit = throw bug
+
+                override suspend fun write(
+                    segments: List<ReadBuffer>,
+                    to: LinkWrites,
+                ) = to.written()
+
+                override suspend fun finish(to: LinkWrites) = to.written()
+
+                override fun stop(code: EndCode) = Unit
+
+                override suspend fun abort(code: EndCode) = Unit
+
+                override suspend fun close() = Unit
+            },
+            session,
+            clock,
+            Limits.Default,
+            4096,
+        )
 }

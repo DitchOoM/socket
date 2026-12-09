@@ -145,7 +145,8 @@ internal class QpackDecoderDriver(
             decoderStream.cancelStream(streamId)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!alreadyGone(e)) throw e
             // The decoder stream is gone with the connection: there is no encoder left to tell.
         }
     }

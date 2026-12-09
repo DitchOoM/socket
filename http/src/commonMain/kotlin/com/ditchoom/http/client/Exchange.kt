@@ -513,7 +513,7 @@ public class Exchange internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                CallResult.failed(Undecodable(e.toString(), evidence(view, from)))
+                CallResult.failed(if (refusedContent(e)) Undecodable(e, evidence(view, from)) else End.Threw(e))
             }
         } finally {
             r.releaseContent()

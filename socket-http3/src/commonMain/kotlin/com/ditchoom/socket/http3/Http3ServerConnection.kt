@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackStream
+import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.socket.TransportConfig
@@ -425,6 +426,7 @@ class Http3ServerConnection internal constructor(
         } catch (e: Http3StreamException) {
             abortConnection(e)
         } catch (e: Throwable) {
+            if (!isMalformedInput(e) && !alreadyGone(e)) link.endOnOurBug(scope, e) // our own bug, not the peer's control stream
             abortConnection(Http3StreamException(Http3Violation.ControlStreamError(e)))
         }
     }
@@ -536,9 +538,9 @@ class Http3ServerConnection internal constructor(
             link.closeWithError(error.errorCode)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
-            // Connection already torn down (or the platform can't send an app-coded close) — the
-            // violation is still recorded via the latch.
+        } catch (e: Throwable) {
+            if (!alreadyGone(e)) throw e
+            // Connection already torn down — the violation is still recorded via the latch.
         }
     }
 
@@ -594,8 +596,8 @@ class Http3ServerConnection internal constructor(
                     throw e
                 } catch (e: Http3StreamException) {
                     reactToRequestError(stream, e)
-                } catch (_: Throwable) {
-                    // Non-H3 drain failure — best-effort cleanup.
+                } catch (_: Http3TransportException) {
+                    // The stream or the connection ended, or its read deadline passed, under a body nobody reads.
                 }
                 runCatching { response.finish() }
             }
@@ -682,7 +684,8 @@ class Http3ServerConnection internal constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!alreadyGone(e)) throw e
             // Already torn down.
         }
     }
@@ -763,15 +766,21 @@ class Http3ServerConnection internal constructor(
             Http3StreamWriter.writeFrame(requestStream, Http3Frame.PushPromise(pushId, section))
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
             section.freeIfNeeded()
+            if (!alreadyGone(e)) throw e
             return false // request stream already finished/reset — nothing was promised
         }
         section.freeIfNeeded()
 
         scope.launch {
+            val pushStream =
+                try {
+                    link.openUniStream()
+                } catch (e: Http3TransportException) {
+                    return@launch // the connection is gone, or no stream opened in time: nothing was pushed
+                }
             try {
-                val pushStream = link.openUniStream()
                 writePushStreamHeader(pushStream, pushId)
                 val pushResponse =
                     Http3ServerResponse(pushStream) { fields -> encodeSection(fields, pushStream.streamId.toHttp3StreamId()) }
@@ -779,8 +788,13 @@ class Http3ServerConnection internal constructor(
                 pushResponse.finish()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                // The pushed response failed (peer STOP_SENDING, connection gone) — the connection survives.
+            } catch (e: Throwable) {
+                // The client stopped the push or the connection is gone: the connection survives. Anything else (the
+                // app's respond block threw, or our own bug) resets the push stream with H3_INTERNAL_ERROR and fails
+                // the connection's scope with it: whoever serves the connection has it thrown.
+                if (alreadyGone(e)) return@launch
+                pushStream.reset(Http3ErrorCode.INTERNAL_ERROR)
+                throw e
             }
         }
         return true

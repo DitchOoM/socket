@@ -26,6 +26,7 @@ import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackStream
+import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.socket.TransportConfig
@@ -585,10 +586,10 @@ class Http3Connection private constructor(
             val settings =
                 try {
                     peerSettings()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    return@launch // SETTINGS never arrived / connection failed — stay static-only
+                } catch (_: Http3StreamException) {
+                    // SETTINGS never arrived / the connection failed — stay static-only. Our own bug thrown on the
+                    // control stream fails peerSettings with that bug, which the connection's scope already fails with.
+                    return@launch
                 }
             val peerMax = settings.qpackMaxTableCapacity
             if (peerMax <= 0) return@launch
@@ -911,6 +912,11 @@ class Http3Connection private constructor(
         } catch (e: Http3StreamException) {
             abortConnection(e)
         } catch (e: Throwable) {
+            if (!isMalformedInput(e) && !alreadyGone(e)) {
+                // Our own bug, not the peer's control stream: no violation; a waiting peerSettings gets the bug.
+                if (!peerSettingsDeferred.isCompleted) peerSettingsDeferred.completeExceptionally(e)
+                link.endOnOurBug(scope, e)
+            }
             abortConnection(Http3StreamException(Http3Violation.ControlStreamError(e)))
         }
     }
@@ -974,9 +980,9 @@ class Http3Connection private constructor(
             link.closeWithError(error.errorCode)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
-            // Connection already torn down (or the platform can't send an app-coded close) — the
-            // protocol error is still recorded and surfaced to callers.
+        } catch (e: Throwable) {
+            if (!alreadyGone(e)) throw e
+            // Connection already torn down — the protocol error is still recorded and surfaced to callers.
         }
     }
 
@@ -1146,6 +1152,12 @@ class Http3Connection private constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (!isMalformedInput(e) && !alreadyGone(e)) {
+                // Our own bug, not the peer's push stream: the waiting push gets the bug itself, and the stream's
+                // handler throws it (QUIC resets the stream and reports it).
+                entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(e) }
+                throw e
+            }
             val ex = e as? Http3StreamException ?: Http3StreamException(Http3Violation.PushStreamError(e))
             // Past its Push ID a push stream's violation is answered as a request stream's (§4.1, §7.1); a stream that
             // ended inside its header is tolerated (§6.2).
@@ -1206,7 +1218,8 @@ class Http3Connection private constructor(
             writeControlFrame(Http3Frame.CancelPush(pushId))
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            if (!alreadyGone(e)) throw e
             // Connection already gone — the local cancellation below still applies.
         }
         entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)

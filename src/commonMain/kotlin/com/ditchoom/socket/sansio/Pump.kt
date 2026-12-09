@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
@@ -89,6 +90,12 @@ private class Pump(
     /** The time the running timer posts [PumpLane.TIMER] at, or [PumpLane.NEVER]. */
     private var armedAt = PumpLane.NEVER
 
+    /**
+     * What the reader or the writer threw, first: their scope then cancels the lane, which sees only a cancellation. Set
+     * before the throw leaves the child, so the lane's cancellation (which that throw causes) comes after it.
+     */
+    private val childThrew = AtomicReference<Throwable?>(null)
+
     suspend fun run(): End =
         coroutineScope {
             val reader = launch(start = CoroutineStart.UNDISPATCHED) { readLoop() }
@@ -112,7 +119,9 @@ private class Pump(
                 }
                 lane.end
             } catch (e: Throwable) {
-                if (e !is CancellationException) stopped = End.Threw(e)
+                // A bug thrown on the lane, or by the reader or writer (the lane sees that as its scope's cancellation).
+                val threw = if (e is CancellationException) childThrew.load() else e
+                if (threw != null) stopped = End.Threw(threw)
                 throw e
             } finally {
                 timers.coroutineContext[Job]!!.cancel()
@@ -134,23 +143,34 @@ private class Pump(
 
     private fun grantRead(): PumpLane.Grant = starved.ask(readAsk)
 
-    private suspend fun readLoop() {
-        val go = SignalWait(readGo)
-        while (true) {
-            go.await()
-            link.read(lane.readInto, lane.reads)
-            signal.post(PumpLane.READ)
+    private suspend fun readLoop(): Unit =
+        recordingThrows {
+            val go = SignalWait(readGo)
+            while (true) {
+                go.await()
+                link.read(lane.readInto, lane.reads)
+                signal.post(PumpLane.READ)
+            }
         }
-    }
 
-    private suspend fun writeLoop() {
-        val go = SignalWait(writeGo)
-        while (true) {
-            go.await()
-            if (lane.writeIsFinish) link.finish(lane.writes) else link.write(lane.writeSegments, lane.writes)
-            signal.post(PumpLane.WRITTEN)
+    private suspend fun writeLoop(): Unit =
+        recordingThrows {
+            val go = SignalWait(writeGo)
+            while (true) {
+                go.await()
+                if (lane.writeIsFinish) link.finish(lane.writes) else link.write(lane.writeSegments, lane.writes)
+                signal.post(PumpLane.WRITTEN)
+            }
         }
-    }
+
+    /** Runs a child's loop; what it throws (not a cancellation) is kept for the lane's end first, then rethrown. */
+    private inline fun recordingThrows(loop: () -> Unit): Unit =
+        try {
+            loop()
+        } catch (e: Throwable) {
+            if (e !is CancellationException) childThrew.compareAndSet(null, e)
+            throw e
+        }
 
     /** Runs a timer for the machine's wake time when it is earlier than the one running. */
     private fun arm(timers: CoroutineScope) {

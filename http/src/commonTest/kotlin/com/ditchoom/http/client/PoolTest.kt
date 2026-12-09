@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
@@ -585,29 +586,67 @@ class PoolTest {
         }
 
     @Test
-    fun contentTheCodecRefusesIsUndecodableWithWhatItSaidAndTheContent() =
+    fun contentTheCodecRefusesIsUndecodableWithWhatItThrewAndTheContent() =
         runTest {
             val o = Origin()
+            val refused = NotJson()
             val call =
                 async {
                     val ex = o.http.begin(Origin.GET)
                     ex.path("/a")
                     ex.receive<String> { content, _ ->
                         content.readByte()
-                        throw NotJson()
+                        throw refused
                     }
                 }
             runCurrent()
             o.open().feed(Origin.ok("<html>"))
             val seen =
                 call.await().fold({ "ok" }, {
-                    it as Undecodable
-                    "${it.detail}: ${it.evidence.decodeToString()}"
+                    val undecodable = assertIs<Undecodable>(it)
+                    assertSame(refused, undecodable.cause, "the codec's own exception, typed")
+                    undecodable.evidence.decodeToString()
                 })
-            assertEquals("${NotJson()}: <html>", seen)
+            assertEquals("<html>", seen)
         }
 
-    private class NotJson : RuntimeException("not JSON")
+    @Test
+    fun aDecoderThatFailsOtherwiseIsOurBugNotUndecodableContent() =
+        runTest {
+            val o = Origin()
+            val bug = IllegalStateException("a decoder bug")
+            val call =
+                async {
+                    val ex = o.http.begin(Origin.GET)
+                    ex.path("/a")
+                    ex.receive<String> { _, _ -> throw bug }
+                }
+            runCurrent()
+            o.open().feed(Origin.ok("{}"))
+            val threw = assertIs<End.Threw>(call.await().failure(), "a bug in the decoder is never the peer's content")
+            assertSame(bug, threw.cause)
+            assertEquals(0, o.held(), "the content is back")
+        }
+
+    @Test
+    fun anErrorBodyTheCodecRefusesIsUndecodableAndOneThatFailsOtherwiseIsThrew() =
+        runTest {
+            val o = Origin()
+            val a = async { o.get("/a") }
+            runCurrent()
+            o.open().feed("HTTP/1.1 404 Not Found\r\ncontent-length: 7\r\n\r\nmissing")
+            val refused = NotJson()
+            val bug = IllegalStateException("a decoder bug")
+            a.await().fold({ fail("a 404 is not the call's success") }, {
+                val body = (it as Refused).evidence
+                val undecodable = assertIs<Undecodable>(body.body(BodyDecoder<String> { _, _ -> throw refused }, o.http.buffers).failure())
+                assertSame(refused, undecodable.cause)
+                assertSame(bug, assertIs<End.Threw>(body.body(BodyDecoder<String> { _, _ -> throw bug }, o.http.buffers).failure()).cause)
+            })
+        }
+
+    /** How a JSON codec refuses content: kotlinx-serialization's SerializationException is an IllegalArgumentException. */
+    private class NotJson : IllegalArgumentException("not JSON")
 
     /** What a caller writes: no `else`, whichever leaves it names. */
     private fun shown(result: Outcome<String>): String =

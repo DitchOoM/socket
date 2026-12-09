@@ -47,6 +47,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -123,6 +124,23 @@ class QuicStreamTransportTests {
                 connectionEnd(QuicConnectionEnd.TimedOut.Idle(LocalStall.Unsupported)),
                 "an idle timeout is a lost link",
             )
+        }
+
+    @Test
+    fun aConnectionOurOwnCodeThrewOnEndsWithThatThrowableNeverALoss() =
+        transportTest {
+            val planted = IllegalStateException("planted in connection work")
+            val stream = ScriptedStream()
+            val run = start(stream, say = "")
+            stream.arrive(ScopedRead.End.ConnectionEnded(QuicConnectionEnd.OurFailure.Processing(planted)))
+            assertSame(planted, assertIs<End.Threw>(run.end(), "our bug is not a lost link").cause)
+            val loop = IllegalStateException("planted in the loop")
+            assertSame(loop, assertIs<End.Threw>(connectionEnd(QuicConnectionEnd.OurFailure.Loop(loop))).cause)
+            val caller = IllegalStateException("planted in a caller")
+            assertSame(caller, assertIs<End.Threw>(connectionEnd(QuicConnectionEnd.OurFailure.Caller(caller))).cause)
+            // The peer breaking the protocol stays the peer's end.
+            val violated = connectionEnd(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.ProtocolViolation))
+            assertEquals(QuicErrorCode(QuicError.ProtocolViolation), assertIs<End.PeerClosed>(violated).code)
         }
 
     // ── fixture ────────────────────────────────────────────────────────────────────────────────────────────────────

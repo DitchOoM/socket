@@ -1,5 +1,8 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.buffer.BufferUnderflowException
+import com.ditchoom.buffer.MalformedTextException
+import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.http.InternalHttpApi
 import kotlin.time.Duration
 
@@ -591,6 +594,15 @@ public class Http3StreamException(
 ) : Exception(violation.describe(), violation.causeOrNull()) {
     public val errorCode: Long get() = violation.errorCode
 }
+
+/**
+ * Whether [e], thrown while decoding what the peer sent, is the bytes' fault: a codec's [DecodeException], text that is
+ * not UTF-8 ([MalformedTextException]), a read past the bytes' end ([BufferUnderflowException]), or a violation already
+ * named ([Http3StreamException]). Anything else is a bug on our side: rethrown as it is, never reported as the peer's.
+ */
+@InternalHttpApi
+public fun isMalformedInput(e: Throwable): Boolean =
+    e is DecodeException || e is MalformedTextException || e is BufferUnderflowException || e is Http3StreamException
 
 /** The underlying buffer/codec failure a cause-bearing violation wrapped, chained into the exception. */
 private fun Http3Violation.causeOrNull(): Throwable? =
