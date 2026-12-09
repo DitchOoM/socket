@@ -63,3 +63,18 @@ public value class RungName(
         public val Single: RungName = RungName("single")
     }
 }
+
+/**
+ * Told each [SessionState] the moment the session enters it, on the session's lane, before any observer is offered the
+ * event: a holder of the state (a `StateFlow`) is never behind the session. Keep [entered] short and never throwing;
+ * it runs inside the transition.
+ */
+@ExperimentalSansIoApi
+public fun interface SessionStateSink {
+    public fun entered(state: SessionState)
+
+    public companion object {
+        /** Holds nothing. */
+        public val None: SessionStateSink = SessionStateSink { }
+    }
+}

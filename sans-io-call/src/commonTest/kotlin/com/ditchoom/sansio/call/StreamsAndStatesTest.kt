@@ -149,8 +149,23 @@ class StreamsAndStatesTest {
         val transport = VirtualTransport(clock)
         val states = SessionStates()
         assertSame(SessionState.Idle, states.state.value)
-        // Delivered inline here, so each step is checked at once; the runtime's delivery is the next test's.
-        val session = Session(Quiet(), Limits.Default, Reconnect.Never, states, DrainStart { it.drain() })
+        // Synchronous by the session, whatever the drain does.
+        val session = Session(Quiet(), Limits.Default, Reconnect.Never, Observer.None, DrainStart { it.drain() }, states)
+        session.startOn(transport)
+        assertIs<SessionState.Connecting>(states.state.value)
+        transport.open()
+        assertIs<SessionState.Live>(states.state.value)
+        transport.link.end(End.Lost(LossKind.Other))
+        assertIs<SessionState.Closed>(states.state.value)
+    }
+
+    @Test
+    fun sessionStatesIsNeverBehindTheSession_evenWhenTheObserverLaneIsNotDrained() {
+        val clock = VirtualClock()
+        val transport = VirtualTransport(clock)
+        val states = SessionStates()
+        // A stepped drain: nothing is delivered until the test steps it, as a busy Dispatchers.Default would.
+        val session = Session(Quiet(), Limits.Default, Reconnect.Never, Observer.None, DrainStart { }, states)
         session.startOn(transport)
         assertIs<SessionState.Connecting>(states.state.value)
         transport.open()
@@ -167,7 +182,7 @@ class StreamsAndStatesTest {
             val states = SessionStates()
             val seen = Channel<SessionState>(Channel.UNLIMITED)
             val session =
-                Session(Quiet(), Limits.Default, Reconnect.Never, states + Observer { if (it is SessionChanged) seen.trySend(it.state) })
+                Session(Quiet(), Limits.Default, Reconnect.Never, states, Observer { if (it is SessionChanged) seen.trySend(it.state) })
             session.startOn(transport)
             transport.open()
             transport.link.end(End.Lost(LossKind.Other))

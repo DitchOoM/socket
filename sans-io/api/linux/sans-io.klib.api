@@ -36,6 +36,15 @@ abstract fun interface com.ditchoom.sansio/ReconnectDecide { // com.ditchoom.san
     abstract fun decide(com.ditchoom.outcome/Failure, kotlin/Int, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/ReconnectDecision // com.ditchoom.sansio/ReconnectDecide.decide|decide(com.ditchoom.outcome.Failure;kotlin.Int;com.ditchoom.sansio.Nanos){}[0]
 }
 
+abstract fun interface com.ditchoom.sansio/SessionStateSink { // com.ditchoom.sansio/SessionStateSink|null[0]
+    abstract fun entered(com.ditchoom.sansio/SessionState) // com.ditchoom.sansio/SessionStateSink.entered|entered(com.ditchoom.sansio.SessionState){}[0]
+
+    final object Companion { // com.ditchoom.sansio/SessionStateSink.Companion|null[0]
+        final val None // com.ditchoom.sansio/SessionStateSink.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.sansio/SessionStateSink // com.ditchoom.sansio/SessionStateSink.Companion.None.<get-None>|<get-None>(){}[0]
+    }
+}
+
 abstract interface com.ditchoom.sansio/Clock { // com.ditchoom.sansio/Clock|null[0]
     abstract fun now(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio/Clock.now|now(){}[0]
     abstract suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio/Clock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
@@ -506,6 +515,7 @@ final class com.ditchoom.sansio/Redial { // com.ditchoom.sansio/Redial|null[0]
 final class com.ditchoom.sansio/Session { // com.ditchoom.sansio/Session|null[0]
     constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect){}[0]
     constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio/Observer, com.ditchoom.sansio/DrainStart) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.Observer;com.ditchoom.sansio.DrainStart){}[0]
+    constructor <init>(com.ditchoom.sansio/MachineFactory, com.ditchoom.sansio/Limits, com.ditchoom.sansio/Reconnect, com.ditchoom.sansio/Observer, com.ditchoom.sansio/DrainStart, com.ditchoom.sansio/SessionStateSink) // com.ditchoom.sansio/Session.<init>|<init>(com.ditchoom.sansio.MachineFactory;com.ditchoom.sansio.Limits;com.ditchoom.sansio.Reconnect;com.ditchoom.sansio.Observer;com.ditchoom.sansio.DrainStart;com.ditchoom.sansio.SessionStateSink){}[0]
 
     final val driven // com.ditchoom.sansio/Session.driven|{}driven[0]
         final fun <get-driven>(): com.ditchoom.sansio/Driven // com.ditchoom.sansio/Session.driven.<get-driven>|<get-driven>(){}[0]

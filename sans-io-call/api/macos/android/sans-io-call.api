@@ -74,6 +74,8 @@ public final class com/ditchoom/sansio/call/Interceptors$Companion {
 
 public final class com/ditchoom/sansio/call/ObservedSessionKt {
 	public static final fun Session (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Session;
+	public static final fun Session (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/call/SessionStates;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Session;
+	public static synthetic fun Session$default (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/call/SessionStates;Lcom/ditchoom/sansio/Observer;ILjava/lang/Object;)Lcom/ditchoom/sansio/Session;
 }
 
 public abstract interface class com/ditchoom/sansio/call/ReceiveStream {
@@ -218,11 +220,10 @@ public abstract interface class com/ditchoom/sansio/call/SendStream {
 	public abstract fun send-ogkYw7w (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/Observer {
+public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/SessionStateSink {
 	public fun <init> ()V
+	public fun entered (Lcom/ditchoom/sansio/SessionState;)V
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public fun plus (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Observer;
-	public fun seen (Lcom/ditchoom/sansio/Observed;)V
 	public fun toString ()Ljava/lang/String;
 }
 

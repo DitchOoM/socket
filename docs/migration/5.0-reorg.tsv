@@ -499,7 +499,7 @@ type	com.ditchoom.socket.quic.ServerCertificateRefusal	com.ditchoom.socket.Trust
 member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
 member	com.ditchoom.socket.http3.withHttp3Connection	com.ditchoom.socket.http3.withHttp3Connection (answers Outcome<R>; no timeout: TransportConfig.withConnectTimeout)
 member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.socket.http3.withHttp3Server (answers Outcome<R>; always offers h3)
-type	com.ditchoom.sansio.SessionWatch	com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged (or com.ditchoom.sansio.call.SessionStates for a StateFlow)
+type	com.ditchoom.sansio.SessionWatch	com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged (or com.ditchoom.sansio.call.SessionStates, passed to Session(…, states), for a StateFlow never behind the session)
 type	com.ditchoom.sansio.call.HandlerFailed	com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw, told to the config's com.ditchoom.sansio.Observer
 type	com.ditchoom.sansio.call.CancellationIsNotAFailure	internal
 report	.read()	read { bytes -> } on a ClientSocket, which lends the bytes (nothing to free); the owned read() is deleted, copy() inside the block what must outlive it

@@ -19,8 +19,7 @@ import kotlinx.coroutines.launch
  * never on the session's lane.
  *
  * ```
- * val states = SessionStates()
- * val session = Session(MqttMachines(), Limits.Default, Reconnect.Default, observer = log + states)
+ * val session = Session(MqttMachines(), Limits.Default, Reconnect.Default, observer = log)
  * ```
  */
 @ExperimentalSansIoApi
@@ -41,3 +40,23 @@ private object DefaultDrains : DrainStart {
         scope.launch { lane.drain() }
     }
 }
+
+/**
+ * A [Session] whose [states] holds its state synchronously (see [SessionStates]) and whose [observer], if any, sees each
+ * change as `SessionChanged` on [Dispatchers.Default].
+ *
+ * ```
+ * val states = SessionStates()
+ * val session = Session(MqttMachines(), Limits.Default, Reconnect.Default, states)
+ * if (states.state.value is SessionState.Live) { … }   // never stale
+ * ```
+ */
+@ExperimentalSansIoApi
+@Suppress("ktlint:standard:function-naming")
+public fun Session(
+    machines: MachineFactory,
+    limits: Limits,
+    reconnect: Reconnect,
+    states: SessionStates,
+    observer: Observer = Observer.None,
+): Session = Session(machines, limits, reconnect, observer, DefaultDrains, states)
