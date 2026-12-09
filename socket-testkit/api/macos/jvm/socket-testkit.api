@@ -1,17 +1,16 @@
-public final class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/socket/ClientSocket {
-	public fun <init> ()V
+public class com/ditchoom/socket/testkit/FakeClientSocket : com/ditchoom/socket/ClientSocket {
 	public fun <init> (Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;)V
 	public synthetic fun <init> (Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
-	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
+	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public fun getScopedReads ()Lcom/ditchoom/socket/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/socket/ScopedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun getTls ()Lcom/ditchoom/socket/Tls;
-	public fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
+	public final fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
 	public fun isOpen ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun lose-CiyOTC4 (I)V
@@ -1586,6 +1585,48 @@ public final class com/ditchoom/socket/testkit/migration/RunVerdict$Standing : c
 public final class com/ditchoom/socket/testkit/migration/WalkVerdictKt {
 	public static final fun forConnection (Lcom/ditchoom/socket/testkit/migration/PoolRecoveryVerdict;Lcom/ditchoom/socket/testkit/echo/EchoLivenessVerdict;)Lcom/ditchoom/socket/testkit/migration/ConnectionVerdict;
 	public static final fun forRun (Lcom/ditchoom/socket/testkit/migration/PoolRecoveryVerdict;ILcom/ditchoom/socket/testkit/echo/RunLiveness;)Lcom/ditchoom/socket/testkit/migration/RunVerdict;
+}
+
+public final class com/ditchoom/socket/testkit/net/FakeDatagram {
+	public final fun getFromHost ()Ljava/lang/String;
+	public final fun getFromPort ()I
+	public final fun getPayload ()Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public final class com/ditchoom/socket/testkit/net/FakeDatagramPort {
+	public final fun close ()V
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getPort ()I
+	public final fun receive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun send (Lcom/ditchoom/buffer/ReadBuffer;Ljava/lang/String;I)V
+}
+
+public final class com/ditchoom/socket/testkit/net/FakeNetwork : com/ditchoom/socket/SocketNetwork {
+	public fun <init> (Lkotlinx/coroutines/test/TestScope;)V
+	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
+	public fun allocateClient (Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ClientToServerSocket;
+	public fun allocateServer (Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ServerSocket;
+	public final fun changeNetwork ()V
+	public final fun dials (Ljava/lang/String;)I
+	public final fun getDatagramsLost ()I
+	public final fun getDatagramsSent ()I
+	public final fun getLiveLinks ()I
+	public final fun getMonitor ()Lcom/ditchoom/network/NetworkMonitor;
+	public final fun heal ()V
+	public final fun host (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun hostAt (Ljava/lang/String;)Ljava/lang/String;
+	public final fun noAnswer (Ljava/lang/String;)V
+	public final fun offline ()V
+	public final fun online ()V
+	public final fun partition ()V
+	public final fun path-VtjQ1oo (JLcom/ditchoom/socket/testkit/fault/FaultSchedule;)V
+	public static synthetic fun path-VtjQ1oo$default (Lcom/ditchoom/socket/testkit/net/FakeNetwork;JLcom/ditchoom/socket/testkit/fault/FaultSchedule;ILjava/lang/Object;)V
+	public final fun refuse (Ljava/lang/String;I)V
+	public final fun restore (Ljava/lang/String;)V
+	public final fun udp (Ljava/lang/String;I)Lcom/ditchoom/socket/testkit/net/FakeDatagramPort;
+	public static synthetic fun udp$default (Lcom/ditchoom/socket/testkit/net/FakeNetwork;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/socket/testkit/net/FakeDatagramPort;
+	public final fun unknown (Ljava/lang/String;)V
+	public final fun untrusted (Ljava/lang/String;)V
 }
 
 public final class com/ditchoom/socket/testkit/osnet/OsNetWatch {

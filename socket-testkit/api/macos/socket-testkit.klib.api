@@ -2233,6 +2233,58 @@ final class com.ditchoom.socket.testkit.migration/PoolProbeHistory { // com.ditc
     final fun verdict(): com.ditchoom.socket.testkit.migration/PoolRecoveryVerdict // com.ditchoom.socket.testkit.migration/PoolProbeHistory.verdict|verdict(){}[0]
 }
 
+final class com.ditchoom.socket.testkit.net/FakeDatagram { // com.ditchoom.socket.testkit.net/FakeDatagram|null[0]
+    final val fromHost // com.ditchoom.socket.testkit.net/FakeDatagram.fromHost|{}fromHost[0]
+        final fun <get-fromHost>(): kotlin/String // com.ditchoom.socket.testkit.net/FakeDatagram.fromHost.<get-fromHost>|<get-fromHost>(){}[0]
+    final val fromPort // com.ditchoom.socket.testkit.net/FakeDatagram.fromPort|{}fromPort[0]
+        final fun <get-fromPort>(): kotlin/Int // com.ditchoom.socket.testkit.net/FakeDatagram.fromPort.<get-fromPort>|<get-fromPort>(){}[0]
+    final val payload // com.ditchoom.socket.testkit.net/FakeDatagram.payload|{}payload[0]
+        final fun <get-payload>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket.testkit.net/FakeDatagram.payload.<get-payload>|<get-payload>(){}[0]
+}
+
+final class com.ditchoom.socket.testkit.net/FakeDatagramPort { // com.ditchoom.socket.testkit.net/FakeDatagramPort|null[0]
+    final val host // com.ditchoom.socket.testkit.net/FakeDatagramPort.host|{}host[0]
+        final fun <get-host>(): kotlin/String // com.ditchoom.socket.testkit.net/FakeDatagramPort.host.<get-host>|<get-host>(){}[0]
+    final val port // com.ditchoom.socket.testkit.net/FakeDatagramPort.port|{}port[0]
+        final fun <get-port>(): kotlin/Int // com.ditchoom.socket.testkit.net/FakeDatagramPort.port.<get-port>|<get-port>(){}[0]
+
+    final fun close() // com.ditchoom.socket.testkit.net/FakeDatagramPort.close|close(){}[0]
+    final fun send(com.ditchoom.buffer/ReadBuffer, kotlin/String, kotlin/Int) // com.ditchoom.socket.testkit.net/FakeDatagramPort.send|send(com.ditchoom.buffer.ReadBuffer;kotlin.String;kotlin.Int){}[0]
+    final suspend fun receive(): com.ditchoom.socket.testkit.net/FakeDatagram // com.ditchoom.socket.testkit.net/FakeDatagramPort.receive|receive(){}[0]
+}
+
+final class com.ditchoom.socket.testkit.net/FakeNetwork : com.ditchoom.socket/SocketNetwork { // com.ditchoom.socket.testkit.net/FakeNetwork|null[0]
+    constructor <init>(kotlinx.coroutines.test/TestScope) // com.ditchoom.socket.testkit.net/FakeNetwork.<init>|<init>(kotlinx.coroutines.test.TestScope){}[0]
+
+    final val datagramsLost // com.ditchoom.socket.testkit.net/FakeNetwork.datagramsLost|{}datagramsLost[0]
+        final fun <get-datagramsLost>(): kotlin/Int // com.ditchoom.socket.testkit.net/FakeNetwork.datagramsLost.<get-datagramsLost>|<get-datagramsLost>(){}[0]
+    final val datagramsSent // com.ditchoom.socket.testkit.net/FakeNetwork.datagramsSent|{}datagramsSent[0]
+        final fun <get-datagramsSent>(): kotlin/Int // com.ditchoom.socket.testkit.net/FakeNetwork.datagramsSent.<get-datagramsSent>|<get-datagramsSent>(){}[0]
+    final val liveLinks // com.ditchoom.socket.testkit.net/FakeNetwork.liveLinks|{}liveLinks[0]
+        final fun <get-liveLinks>(): kotlin/Int // com.ditchoom.socket.testkit.net/FakeNetwork.liveLinks.<get-liveLinks>|<get-liveLinks>(){}[0]
+    final val monitor // com.ditchoom.socket.testkit.net/FakeNetwork.monitor|{}monitor[0]
+        final fun <get-monitor>(): com.ditchoom.network/NetworkMonitor // com.ditchoom.socket.testkit.net/FakeNetwork.monitor.<get-monitor>|<get-monitor>(){}[0]
+
+    final fun addressOf(kotlin/String): kotlin/String // com.ditchoom.socket.testkit.net/FakeNetwork.addressOf|addressOf(kotlin.String){}[0]
+    final fun allocateClient(com.ditchoom.socket/TransportConfig): com.ditchoom.socket/ClientToServerSocket // com.ditchoom.socket.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.socket.TransportConfig){}[0]
+    final fun allocateServer(com.ditchoom.socket/TransportConfig): com.ditchoom.socket/ServerSocket // com.ditchoom.socket.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.socket.TransportConfig){}[0]
+    final fun changeNetwork() // com.ditchoom.socket.testkit.net/FakeNetwork.changeNetwork|changeNetwork(){}[0]
+    final fun dials(kotlin/String): kotlin/Int // com.ditchoom.socket.testkit.net/FakeNetwork.dials|dials(kotlin.String){}[0]
+    final fun heal() // com.ditchoom.socket.testkit.net/FakeNetwork.heal|heal(){}[0]
+    final fun host(kotlin/String, kotlin/Function1<kotlinx.coroutines/CoroutineScope, kotlin/Unit>) // com.ditchoom.socket.testkit.net/FakeNetwork.host|host(kotlin.String;kotlin.Function1<kotlinx.coroutines.CoroutineScope,kotlin.Unit>){}[0]
+    final fun hostAt(kotlin/String): kotlin/String // com.ditchoom.socket.testkit.net/FakeNetwork.hostAt|hostAt(kotlin.String){}[0]
+    final fun noAnswer(kotlin/String) // com.ditchoom.socket.testkit.net/FakeNetwork.noAnswer|noAnswer(kotlin.String){}[0]
+    final fun offline() // com.ditchoom.socket.testkit.net/FakeNetwork.offline|offline(){}[0]
+    final fun online() // com.ditchoom.socket.testkit.net/FakeNetwork.online|online(){}[0]
+    final fun partition() // com.ditchoom.socket.testkit.net/FakeNetwork.partition|partition(){}[0]
+    final fun path(kotlin.time/Duration = ..., com.ditchoom.socket.testkit.fault/FaultSchedule = ...) // com.ditchoom.socket.testkit.net/FakeNetwork.path|path(kotlin.time.Duration;com.ditchoom.socket.testkit.fault.FaultSchedule){}[0]
+    final fun refuse(kotlin/String, kotlin/Int) // com.ditchoom.socket.testkit.net/FakeNetwork.refuse|refuse(kotlin.String;kotlin.Int){}[0]
+    final fun restore(kotlin/String) // com.ditchoom.socket.testkit.net/FakeNetwork.restore|restore(kotlin.String){}[0]
+    final fun udp(kotlin/String, kotlin/Int = ...): com.ditchoom.socket.testkit.net/FakeDatagramPort // com.ditchoom.socket.testkit.net/FakeNetwork.udp|udp(kotlin.String;kotlin.Int){}[0]
+    final fun unknown(kotlin/String) // com.ditchoom.socket.testkit.net/FakeNetwork.unknown|unknown(kotlin.String){}[0]
+    final fun untrusted(kotlin/String) // com.ditchoom.socket.testkit.net/FakeNetwork.untrusted|untrusted(kotlin.String){}[0]
+}
+
 final class com.ditchoom.socket.testkit.osnet/OsNetWatch { // com.ditchoom.socket.testkit.osnet/OsNetWatch|null[0]
     constructor <init>(com.ditchoom.socket.trace.osnet/OsNetworkSource, kotlin/Function0<kotlin.time/Duration>, kotlin/Function1<kotlin/String, kotlin/Unit>, com.ditchoom.socket.trace/TraceSink, com.ditchoom.socket.testkit.echo/DeviceSignals = ...) // com.ditchoom.socket.testkit.osnet/OsNetWatch.<init>|<init>(com.ditchoom.socket.trace.osnet.OsNetworkSource;kotlin.Function0<kotlin.time.Duration>;kotlin.Function1<kotlin.String,kotlin.Unit>;com.ditchoom.socket.trace.TraceSink;com.ditchoom.socket.testkit.echo.DeviceSignals){}[0]
 
@@ -2524,23 +2576,33 @@ final class com.ditchoom.socket.testkit.walk/WalkTargets { // com.ditchoom.socke
     }
 }
 
-final class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/ClientSocket { // com.ditchoom.socket.testkit/FakeClientSocket|null[0]
+final class com.ditchoom.socket.testkit/NetworkMonitorRecorder { // com.ditchoom.socket.testkit/NetworkMonitorRecorder|null[0]
+    constructor <init>(com.ditchoom.socket.trace/TraceSink, kotlin/Function0<kotlin.time/Duration> = ...) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.<init>|<init>(com.ditchoom.socket.trace.TraceSink;kotlin.Function0<kotlin.time.Duration>){}[0]
+
+    final fun capability(com.ditchoom.network/MonitorCapability) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.capability|capability(com.ditchoom.network.MonitorCapability){}[0]
+    final fun observe(com.ditchoom.network/NetworkMonitor, kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.socket.testkit/NetworkMonitorRecorder.observe|observe(com.ditchoom.network.NetworkMonitor;kotlinx.coroutines.CoroutineScope){}[0]
+    final fun state(com.ditchoom.network/NetworkState) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.state|state(com.ditchoom.network.NetworkState){}[0]
+
+    final object Companion // com.ditchoom.socket.testkit/NetworkMonitorRecorder.Companion|null[0]
+}
+
+open class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/ClientSocket { // com.ditchoom.socket.testkit/FakeClientSocket|null[0]
     constructor <init>(com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ...) // com.ditchoom.socket.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy){}[0]
 
-    final val isOpen // com.ditchoom.socket.testkit/FakeClientSocket.isOpen|{}isOpen[0]
-        final fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket.testkit/FakeClientSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     final val readPolicy // com.ditchoom.socket.testkit/FakeClientSocket.readPolicy|{}readPolicy[0]
         final fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket.testkit/FakeClientSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
-    final val scopedReads // com.ditchoom.socket.testkit/FakeClientSocket.scopedReads|{}scopedReads[0]
-        final fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket.testkit/FakeClientSocket.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
-    final val scopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends|{}scopedSends[0]
-        final fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
     final val sent // com.ditchoom.socket.testkit/FakeClientSocket.sent|{}sent[0]
         final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket.testkit/FakeClientSocket.sent.<get-sent>|<get-sent>(){}[0]
-    final val tls // com.ditchoom.socket.testkit/FakeClientSocket.tls|{}tls[0]
-        final fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket.testkit/FakeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
     final val writePolicy // com.ditchoom.socket.testkit/FakeClientSocket.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket.testkit/FakeClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+    open val isOpen // com.ditchoom.socket.testkit/FakeClientSocket.isOpen|{}isOpen[0]
+        open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.socket.testkit/FakeClientSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
+    open val scopedReads // com.ditchoom.socket.testkit/FakeClientSocket.scopedReads|{}scopedReads[0]
+        open fun <get-scopedReads>(): com.ditchoom.socket/ScopedReads // com.ditchoom.socket.testkit/FakeClientSocket.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
+    open val scopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends|{}scopedSends[0]
+        open fun <get-scopedSends>(): com.ditchoom.socket/ScopedSends // com.ditchoom.socket.testkit/FakeClientSocket.scopedSends.<get-scopedSends>|<get-scopedSends>(){}[0]
+    open val tls // com.ditchoom.socket.testkit/FakeClientSocket.tls|{}tls[0]
+        open fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket.testkit/FakeClientSocket.tls.<get-tls>|<get-tls>(){}[0]
 
     final fun enqueue(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.socket.testkit/FakeClientSocket.enqueue|enqueue(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun enqueue(kotlin/String) // com.ditchoom.socket.testkit/FakeClientSocket.enqueue|enqueue(kotlin.String){}[0]
@@ -2552,21 +2614,11 @@ final class com.ditchoom.socket.testkit/FakeClientSocket : com.ditchoom.socket/C
     final fun sentText(): kotlin/String // com.ditchoom.socket.testkit/FakeClientSocket.sentText|sentText(){}[0]
     final fun stallReads() // com.ditchoom.socket.testkit/FakeClientSocket.stallReads|stallReads(){}[0]
     final fun stallSends(kotlin/Int = ...) // com.ditchoom.socket.testkit/FakeClientSocket.stallSends|stallSends(kotlin.Int){}[0]
-    final suspend fun close() // com.ditchoom.socket.testkit/FakeClientSocket.close|close(){}[0]
-    final suspend fun localPort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.localPort|localPort(){}[0]
-    final suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket.testkit/FakeClientSocket.read|read(kotlin.time.Duration){}[0]
-    final suspend fun remotePort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
-    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
-}
-
-final class com.ditchoom.socket.testkit/NetworkMonitorRecorder { // com.ditchoom.socket.testkit/NetworkMonitorRecorder|null[0]
-    constructor <init>(com.ditchoom.socket.trace/TraceSink, kotlin/Function0<kotlin.time/Duration> = ...) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.<init>|<init>(com.ditchoom.socket.trace.TraceSink;kotlin.Function0<kotlin.time.Duration>){}[0]
-
-    final fun capability(com.ditchoom.network/MonitorCapability) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.capability|capability(com.ditchoom.network.MonitorCapability){}[0]
-    final fun observe(com.ditchoom.network/NetworkMonitor, kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.socket.testkit/NetworkMonitorRecorder.observe|observe(com.ditchoom.network.NetworkMonitor;kotlinx.coroutines.CoroutineScope){}[0]
-    final fun state(com.ditchoom.network/NetworkState) // com.ditchoom.socket.testkit/NetworkMonitorRecorder.state|state(com.ditchoom.network.NetworkState){}[0]
-
-    final object Companion // com.ditchoom.socket.testkit/NetworkMonitorRecorder.Companion|null[0]
+    open suspend fun close() // com.ditchoom.socket.testkit/FakeClientSocket.close|close(){}[0]
+    open suspend fun localPort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.localPort|localPort(){}[0]
+    open suspend fun read(kotlin.time/Duration): com.ditchoom.buffer.flow/ReadResult // com.ditchoom.socket.testkit/FakeClientSocket.read|read(kotlin.time.Duration){}[0]
+    open suspend fun remotePort(): kotlin/Int // com.ditchoom.socket.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
+    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.socket.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 final object com.ditchoom.socket.testkit.echo/EchoCorruption { // com.ditchoom.socket.testkit.echo/EchoCorruption|null[0]

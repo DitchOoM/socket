@@ -587,6 +587,7 @@ final class com.ditchoom.network/ScriptedNetworkMonitor : com.ditchoom.network/N
 
     final fun close() // com.ditchoom.network/ScriptedNetworkMonitor.close|close(){}[0]
     final fun playIn(kotlinx.coroutines/CoroutineScope): kotlinx.coroutines/Job // com.ditchoom.network/ScriptedNetworkMonitor.playIn|playIn(kotlinx.coroutines.CoroutineScope){}[0]
+    final fun set(com.ditchoom.network/NetworkState) // com.ditchoom.network/ScriptedNetworkMonitor.set|set(com.ditchoom.network.NetworkState){}[0]
     final suspend fun play() // com.ditchoom.network/ScriptedNetworkMonitor.play|play(){}[0]
 }
 

@@ -893,5 +893,6 @@ public final class com/ditchoom/network/ScriptedNetworkMonitor : com/ditchoom/ne
 	public fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun play (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun playIn (Lkotlinx/coroutines/CoroutineScope;)Lkotlinx/coroutines/Job;
+	public final fun set (Lcom/ditchoom/network/NetworkState;)V
 }
 

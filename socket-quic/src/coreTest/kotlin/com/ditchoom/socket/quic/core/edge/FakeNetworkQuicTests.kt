@@ -17,11 +17,11 @@ import com.ditchoom.socket.quic.core.testing.platformTlsConfig
 import com.ditchoom.socket.quic.getOrElse
 import com.ditchoom.socket.quic.serveQuicOnCore
 import com.ditchoom.socket.testkit.fault.FaultSchedule
+import com.ditchoom.socket.testkit.flight.recordedTest
 import com.ditchoom.socket.testkit.net.FakeNetwork
 import com.ditchoom.socket.udp.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
 class FakeNetworkQuicTests {
     @Test
     fun aQuicClientAndServerEchoAcrossAPathWhoseDelayIsVirtual() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             val net = FakeNetwork(this)
             net.path(oneWay = 40.milliseconds)
             echoAcross(net)
@@ -50,7 +50,7 @@ class FakeNetworkQuicTests {
 
     @Test
     fun aQuicStreamSurvivesLossOnThePathAndTheNetworkSaysItLostSome() =
-        runTest(timeout = 60.seconds) {
+        recordedTest(timeout = 60.seconds) {
             val net = FakeNetwork(this)
             net.path(oneWay = 20.milliseconds, faults = FaultSchedule { dropEvery(n = 4, offset = 2) })
             echoAcross(net)
