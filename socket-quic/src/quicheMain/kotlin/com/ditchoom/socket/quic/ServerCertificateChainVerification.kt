@@ -8,9 +8,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.socket.ServerCertificateRejectedException
 import com.ditchoom.socket.ServerCertificateRejection
 import com.ditchoom.socket.SystemTrustFailure
+import com.ditchoom.socket.WaitKind
 import com.ditchoom.socket.quic.trust.PeerCertificateChain
 import com.ditchoom.socket.quic.trust.ServerCertVerdict
 import com.ditchoom.socket.quic.trust.ServerCertVerifier
+import com.ditchoom.socket.reportingStall
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -133,10 +135,7 @@ private suspend fun judge(
             is PlatformChainTrust.AfterHandshake ->
                 when (
                     val verdict =
-                        reportingStall(
-                            "the platform trust store's verdict on the server chain",
-                            { "trust=platform store after the handshake, server=$serverName, chain=${chain.size} certificate(s)" },
-                        ) { platformTrust.evaluate(serverName, chain.map { it.slice() }) }
+                        reportingStall(WaitKind.CertificateCheck) { platformTrust.evaluate(serverName, chain.map { it.slice() }) }
                 ) {
                     SystemTrustVerdict.Trusted -> Unit
                     is SystemTrustVerdict.Untrusted ->
