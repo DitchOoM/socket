@@ -10,7 +10,9 @@ import com.ditchoom.socket.quic.core.demux.SERVER_LOOP_THREAD
 import com.ditchoom.socket.quic.core.demux.ServerConfig
 import com.ditchoom.socket.quic.core.loop.LoopSet
 import com.ditchoom.socket.quic.core.sched.HandlerChoice
+import com.ditchoom.socket.quic.core.testing.loopGateOfThisStack
 import com.ditchoom.socket.quic.core.testing.testNetStack
+import com.ditchoom.socket.quic.core.testing.withDescriptorsAbove127
 import com.ditchoom.socket.quic.network
 import com.ditchoom.socket.quic.read
 import com.ditchoom.socket.testkit.flight.recordedBlocking
@@ -58,41 +60,48 @@ class PlacementAllocationTests {
         var perEcho = Double.NaN
         recordedBlocking {
             skipOnMissingNativeLib(PlacementAllocationTests::class) {
-                withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
-                    connection.handleStreams { stream ->
-                        while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
-                        stream.close()
-                    }
-                }) { server ->
-                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
-                    val stream = client.connection.openStream()
-                    val payload =
-                        BufferFactory.network().allocate(ECHO_BYTES).apply {
-                            repeat(ECHO_BYTES) { writeByte(it.toByte()) }
-                            resetForRead()
+                // Its sockets above descriptor 127, as a server's are: the JDK selector then boxes each ready one, on every machine.
+                withDescriptorsAbove127 {
+                    withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
+                        connection.handleStreams { stream ->
+                            while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
+                            stream.close()
                         }
+                    }) { server ->
+                        val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                        val stream = client.connection.openStream()
+                        val payload =
+                            BufferFactory.network().allocate(ECHO_BYTES).apply {
+                                repeat(ECHO_BYTES) { writeByte(it.toByte()) }
+                                resetForRead()
+                            }
 
-                    suspend fun echo() {
-                        payload.position(0)
-                        stream.write(payload, 10.seconds)
-                        var received = 0
-                        while (received < ECHO_BYTES) {
-                            val read = stream.read(10.seconds)
-                            if (read !is ReadResult.Data) fail("the echo ended early: $read")
-                            received += read.buffer.remaining()
-                            read.buffer.freeIfNeeded()
+                        suspend fun echo() {
+                            payload.position(0)
+                            stream.write(payload, 10.seconds)
+                            var received = 0
+                            while (received < ECHO_BYTES) {
+                                val read = stream.read(10.seconds)
+                                if (read !is ReadResult.Data) fail("the echo ended early: $read")
+                                received += read.buffer.remaining()
+                                read.buffer.freeIfNeeded()
+                            }
                         }
+                        repeat(WARM_UP) { echo() }
+                        val loop = serverLoop()
+                        // The least of a few rounds: a class loaded or a method compiled once lands in one round, not all.
+                        perEcho =
+                            List(ROUNDS) {
+                                val before = threads.getThreadAllocatedBytes(loop)
+                                val readableBefore = server.loop.counts.readableWakes
+                                repeat(ECHOES / ROUNDS) { echo() }
+                                val bytes = threads.getThreadAllocatedBytes(loop) - before
+                                // The JDK selector boxes one descriptor per ready socket, in its own call, whatever places the handler.
+                                val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
+                                (bytes - loopGateOfThisStack(0L, boxed)).toDouble() / (ECHOES / ROUNDS)
+                            }.min()
+                        client.connection.close(QuicError.NoError)
                     }
-                    repeat(WARM_UP) { echo() }
-                    val loop = serverLoop()
-                    // The least of a few rounds: a class loaded or a method compiled once lands in one round, not all.
-                    perEcho =
-                        List(ROUNDS) {
-                            val before = threads.getThreadAllocatedBytes(loop)
-                            repeat(ECHOES / ROUNDS) { echo() }
-                            (threads.getThreadAllocatedBytes(loop) - before).toDouble() / (ECHOES / ROUNDS)
-                        }.min()
-                    client.connection.close(QuicError.NoError)
                 }
             }
         }
@@ -105,42 +114,47 @@ class PlacementAllocationTests {
         recordedBlocking {
             skipOnMissingNativeLib(PlacementAllocationTests::class) {
                 val handled = AtomicLong()
-                withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
-                    connection.handleStreams { stream ->
-                        when (val read = stream.read(10.seconds)) {
-                            is ReadResult.Data -> read.buffer.freeIfNeeded()
-                            ReadResult.End, ReadResult.Reset -> Unit
+                withDescriptorsAbove127 {
+                    withCoreServer(config = ServerConfig(handlers = choice), onConnection = { connection ->
+                        connection.handleStreams { stream ->
+                            when (val read = stream.read(10.seconds)) {
+                                is ReadResult.Data -> read.buffer.freeIfNeeded()
+                                ReadResult.End, ReadResult.Reset -> Unit
+                            }
+                            stream.close()
+                            handled.incrementAndGet()
                         }
-                        stream.close()
-                        handled.incrementAndGet()
-                    }
-                }) { server ->
-                    val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
-                    val payload = BufferFactory.network().allocate(1).apply { writeByte(1) }
+                    }) { server ->
+                        val client = connectCore(server.port, loops = loops, factory = BufferFactory.network())
+                        val payload = BufferFactory.network().allocate(1).apply { writeByte(1) }
 
-                    suspend fun oneStream() {
-                        val target = handled.get() + 1
-                        val stream = client.connection.openStream()
-                        payload.position(0)
-                        stream.write(payload, 10.seconds)
-                        stream.close()
-                        when (val awaited = awaitCount(handled, target, 15.seconds)) {
-                            is CountAwaited.Reached -> Unit
-                            is CountAwaited.NotReached ->
-                                fail(
-                                    "the handler of stream ${stream.streamId} did not return within ${awaited.waited}",
-                                )
+                        suspend fun oneStream() {
+                            val target = handled.get() + 1
+                            val stream = client.connection.openStream()
+                            payload.position(0)
+                            stream.write(payload, 10.seconds)
+                            stream.close()
+                            when (val awaited = awaitCount(handled, target, 15.seconds)) {
+                                is CountAwaited.Reached -> Unit
+                                is CountAwaited.NotReached ->
+                                    fail(
+                                        "the handler of stream ${stream.streamId} did not return within ${awaited.waited}",
+                                    )
+                            }
                         }
+                        repeat(WARM_UP) { oneStream() }
+                        val loop = serverLoop()
+                        perStream =
+                            List(ROUNDS) {
+                                val before = threads.getThreadAllocatedBytes(loop)
+                                val readableBefore = server.loop.counts.readableWakes
+                                repeat(STREAMS / ROUNDS) { oneStream() }
+                                val bytes = threads.getThreadAllocatedBytes(loop) - before
+                                val boxed = BOXED_DESCRIPTOR_BYTES * (server.loop.counts.readableWakes - readableBefore)
+                                (bytes - loopGateOfThisStack(0L, boxed)).toDouble() / (STREAMS / ROUNDS)
+                            }.min()
+                        client.connection.close(QuicError.NoError)
                     }
-                    repeat(WARM_UP) { oneStream() }
-                    val loop = serverLoop()
-                    perStream =
-                        List(ROUNDS) {
-                            val before = threads.getThreadAllocatedBytes(loop)
-                            repeat(STREAMS / ROUNDS) { oneStream() }
-                            (threads.getThreadAllocatedBytes(loop) - before).toDouble() / (STREAMS / ROUNDS)
-                        }.min()
-                    client.connection.close(QuicError.NoError)
                 }
             }
         }
@@ -165,6 +179,9 @@ class PlacementAllocationTests {
 
         /** A placed step allocates nothing: the bound is the counters' own jitter. */
         const val STEP_GATE = 1.0
+
+        /** An `Integer` the JDK selector boxes for a ready descriptor: Windows run 48415472304 sampled it as the server loop's only echo-time allocation. */
+        const val BOXED_DESCRIPTOR_BYTES = 16L
 
         /**
          * A stream's seat (40 B), its dispatch word (24) and its end count (24), apart so each writer keeps its own line;
