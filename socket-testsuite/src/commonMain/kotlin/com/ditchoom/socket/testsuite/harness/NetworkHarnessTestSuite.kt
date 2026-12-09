@@ -11,12 +11,13 @@ import com.ditchoom.data.writeString
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.socket.ClientSocket
+import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.SSLSocketException
 import com.ditchoom.socket.SocketClosedException
-import com.ditchoom.socket.SocketTimeoutException
 import com.ditchoom.socket.Tls
 import com.ditchoom.socket.TlsConfig
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.connect
 import com.ditchoom.socket.quic.IdleTimeout
@@ -31,11 +32,11 @@ import com.ditchoom.socket.testsuite.quic.runQuicTest
 import com.ditchoom.socket.testsuite.quic.scaled
 import com.ditchoom.socket.testsuite.quic.within
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.yield
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -306,9 +307,8 @@ abstract class NetworkHarnessTestSuite {
     /**
      * The [NetworkHarnessScope.blackhole] endpoint answers ARP and accepts the SYN, but an egress `tc`
      * filter drops every TCP packet it sends from its port (the SYN-ACK), so the client retransmits
-     * until its connect deadline fires. A deadline expiry is [TimeoutCancellationException] on the JVM
-     * (kotlinx's own, leaked from `withTimeout`) and [SocketTimeoutException] on the backends that map
-     * it; anything else — a completed connect, or `NoRouteToHostException` from a blackhole that has
+     * until its connect deadline fires, which every backend answers as `Unreachable(Timeout)`;
+     * anything else — a completed connect, or `NoRouteToHostException` from a blackhole that has
      * stopped answering ARP, which is what the first CI run of this test found (PR #501) — fails.
      *
      * Skip-safe: the filter needs `NET_ADMIN` + `tc`; absent from the fixture manifest, the block
@@ -325,23 +325,25 @@ abstract class NetworkHarnessTestSuite {
                     }
                     blackhole { ep ->
                         val deadline = 2.seconds.scaled
-                        val expired =
-                            try {
-                                ClientSocket
-                                    .connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(deadline)) {
-                                        // unreachable: the SYN-ACK is dropped, connect times out
-                                    }.orReturn { error("no connection: $it") }
-                                null
-                            } catch (t: TimeoutCancellationException) {
-                                t
-                            } catch (t: SocketTimeoutException) {
-                                t
-                            }
-                        assertNotNull(
-                            expired,
-                            "connect to the blackhole ${ep.host}:${ep.port} completed inside $deadline — " +
-                                "its SYN-ACK was not dropped",
-                        )
+                        // A connect that hits its own deadline answers Unreachable(Timeout); a completed connect, or any
+                        // other failure (NoRouteToHost from a blackhole that stopped answering ARP, PR #501), fails.
+                        ClientSocket
+                            .connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(deadline)) {
+                                // unreachable: the SYN-ACK is dropped, connect times out
+                            }.fold(
+                                ok = {
+                                    fail(
+                                        "connect to the blackhole ${ep.host}:${ep.port} completed inside $deadline: its SYN-ACK was not dropped",
+                                    )
+                                },
+                                no = { why ->
+                                    assertEquals(
+                                        ConnectionFailureReason.Timeout,
+                                        assertIs<Unreachable>(why).why,
+                                        "the blackhole connect failed as $why",
+                                    )
+                                },
+                            )
                     }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — blackholeAccessor test skipped")
