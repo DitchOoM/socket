@@ -25,9 +25,11 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecision
+import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.socket.TransportConfig
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,10 +40,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 
-/** [withNetworkMonitor] on a transport that knows nothing of the network: only its waits change. */
+/** [withNetworkMonitor] on a config: only a session's waits change. */
 class WithNetworkMonitorTests {
     private val wifi: NetworkId = NetworkId.Link(NetworkKind.Wifi, 1)
     private val cellular: NetworkId = NetworkId.Link(NetworkKind.Cellular, 2)
@@ -85,9 +86,10 @@ class WithNetworkMonitorTests {
         override fun verdict(end: Failure): Failure = end
     }
 
-    /** Fails every dial and keeps the default `idle`: a plain backoff. */
-    private class Unaware(
+    /** Fails every dial and waits as [config]'s redial hints say, as a socket transport does. */
+    private class Dialing(
         override val clock: Clock,
+        private val config: TransportConfig,
     ) : Transport {
         val dialsAt = ArrayList<Long>()
 
@@ -96,30 +98,39 @@ class WithNetworkMonitorTests {
             return End.Lost(LossKind.Other)
         }
 
-        override fun toString(): String = "Unaware"
+        override suspend fun idle(
+            until: Nanos,
+            redial: Redial,
+        ) = config.redialHints.idle(clock, until, redial)
     }
 
     private val slow = Reconnect.with { _, _, now -> ReconnectDecision.retryAt(Nanos(now.raw + 30_000_000_000L)) }
 
     @Test
-    fun aTransportThatKnowsNoNetworkRedialsAtOnceWhenTheNetworkChanges() =
+    fun aSessionOnTheConfigRedialsAtOnceWhenTheNetworkChanges() =
         runTest {
             val monitor = ScriptedNetworkMonitor(networkMonitorScript(initialState = onWifi) { after(5.seconds) { state(onCellular) } })
             monitor.playIn(backgroundScope)
-            val inner = Unaware(TestClock(testScheduler))
-            val wrapped = inner.withNetworkMonitor { monitor }
-            backgroundScope.launch { Session(Quiet, Limits.Default, slow).runOn(wrapped) }
+            val transport = Dialing(TestClock(testScheduler), TransportConfig.Default.withNetworkMonitor { monitor })
+            backgroundScope.launch { Session(Quiet, Limits.Default, slow).runOn(transport) }
             advanceTimeBy(20.seconds)
             runCurrent()
-            assertEquals(listOf(0L, 5_000L), inner.dialsAt.take(2), "the path changed at 5 s, the plan said 30 s")
+            assertEquals(listOf(0L, 5_000L), transport.dialsAt.take(2), "the path changed at 5 s, the plan said 30 s")
         }
 
     @Test
-    fun theWrapperIsTheInnerTransportInEveryOtherWay() =
+    fun withoutTheMonitorTheSessionRedialsOnItsPlanAlone() =
         runTest {
-            val inner = Unaware(TestClock(testScheduler))
-            val wrapped = inner.withNetworkMonitor { error("never asked: nothing waited") }
-            assertSame(inner.clock, wrapped.clock)
-            assertEquals("Unaware+NetworkMonitor", wrapped.toString())
+            val transport = Dialing(TestClock(testScheduler), TransportConfig.Default)
+            backgroundScope.launch { Session(Quiet, Limits.Default, slow).runOn(transport) }
+            advanceTimeBy(40.seconds)
+            runCurrent()
+            assertEquals(listOf(0L, 30_000L), transport.dialsAt.take(2))
         }
+
+    @Test
+    fun theMonitorIsNotAskedForUntilASessionWaits() {
+        val config = TransportConfig.Default.withNetworkMonitor { error("never asked: nothing waited") }
+        assertEquals("NetworkMonitor", config.redialHints.toString())
+    }
 }
