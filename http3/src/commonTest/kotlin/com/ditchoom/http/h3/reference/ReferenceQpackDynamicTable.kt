@@ -131,6 +131,40 @@ internal class ReferenceQpackDynamicTable(
         return absolute
     }
 
+    /** Whether [insertIfEvictable] would insert, and nothing changed: for QpackReferenceTests to count what RFC 9204 changed. */
+    fun wouldInsert(
+        name: String,
+        value: String,
+        isEvictable: (Entry) -> Boolean,
+    ): Boolean {
+        val entrySize = qpackEntrySize(name, value)
+        if (entrySize > _capacity) return false
+        var remaining = _size
+        var evictCount = 0
+        while (remaining + entrySize > _capacity) {
+            val candidate = entries[evictCount]
+            if (!isEvictable(candidate)) return false
+            remaining -= candidate.size
+            evictCount++
+        }
+        return true
+    }
+
+    /** Whether lowering [capacity] to [newCapacity] evicts only entries [isEvictable] accepts. */
+    fun canShrinkTo(
+        newCapacity: Long,
+        isEvictable: (Entry) -> Boolean,
+    ): Boolean {
+        var remaining = _size
+        var i = 0
+        while (remaining > newCapacity) {
+            val candidate = entries[i++]
+            if (!isEvictable(candidate)) return false
+            remaining -= candidate.size
+        }
+        return true
+    }
+
     private fun evictToFit(incoming: Long) {
         while (_size + incoming > _capacity && entries.isNotEmpty()) {
             _size -= entries.removeFirst().size

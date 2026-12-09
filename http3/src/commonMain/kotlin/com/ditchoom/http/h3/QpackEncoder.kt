@@ -32,15 +32,18 @@ import com.ditchoom.http.InternalHttpApi
  * it with a `Duplicate` (a cheap encoder-stream index, no value resend) and references the fresh copy, so
  * the old copy stays evictable instead of being pinned by the reference.
  *
- * **Eviction (RFC 9204 §2.1.3).** Inserting into a full table evicts its oldest entries. To stay
- * correct the encoder must never evict an entry an outstanding (un-acknowledged) field section still
- * references — otherwise the peer's decoder, which evicts in lockstep, would fail to resolve that
- * reference. We therefore reference-count: [entryRefCount] tracks, per absolute index, how many
- * emitted-but-unacked sections reference it (plus the section currently being built), and an insert
- * may only evict entries with a zero count ([QpackDynamicTable.insertIfEvictable]). A Section
- * Acknowledgment releases its section's references; a Stream Cancellation releases the stream's. This
- * keeps the table churning as headers evolve (unlike a never-evict table that freezes once full) while
- * preserving the non-blocking invariant.
+ * **Eviction (RFC 9204 §2.1.1).** Inserting into a full table evicts its oldest entries, and an entry is
+ * evictable only once its insertion is acknowledged (it is below the Known Received Count) and no
+ * unacknowledged section references it: the peer's decoder, which evicts in lockstep, could not otherwise
+ * resolve a reference, or would be sent a reference to an entry it has yet to be told of. When an insertion
+ * (a Duplicate included) or a lower capacity would evict an entry that is not evictable, none is made: the
+ * field goes as a literal (or by a reference the table has), and a later one inserts once the peer has
+ * acknowledged. Nothing stays stuck: acknowledgments come with the Insert Count Increments and Section
+ * Acknowledgments the decoder sends, and a peer that sends none is one whose table we may not evict from.
+ * [entryRefCount] counts, per absolute index, the emitted-but-unacked sections that reference it (plus the
+ * section being built); a Section Acknowledgment releases its section's references and a Stream
+ * Cancellation the stream's. Draining (§2.1.1.1) is a preference, not a rule: it keeps room in the table, and
+ * nothing here depends on it.
  *
  * [peerMaxCapacity] is the peer's `SETTINGS_QPACK_MAX_TABLE_CAPACITY`; [peerMaxBlockedStreams] is its
  * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking).
@@ -60,7 +63,16 @@ public class QpackEncoder(
     // Insert Count (to advance the Known Received Count on ack) and the absolute indices it references
     // (to release their entry reference counts on ack/cancel). Sections that reference no dynamic
     // entry (RIC 0) are never recorded — the decoder never acks them.
-    private val outstandingSections = mutableMapOf<Http3StreamId, ArrayDeque<OutstandingSection>>()
+    private val outstandingSections = mutableMapOf<Http3StreamId, StreamSections>()
+
+    // The streams with a section above the Known Received Count, which the peer's decoder may have to wait on (§2.1.2), counted
+    // as the sections come and go and as the count rises, so that asking costs nothing by how many streams are outstanding.
+    // A stream counts once, under the highest Required Insert Count of its sections ([StreamSections.blockingRequired]); the
+    // ring holds, at that count modulo its size, how many counted streams sit there. Only counts above the Known Received Count
+    // are held, all up to the insert count, so the ring grows to hold the distance between the two.
+    private val spare = ArrayDeque<StreamSections>()
+    private var blockedStreamCount = 0
+    private var blockedAt = IntArray(INITIAL_BLOCKED_RING)
 
     // Absolute index → number of outstanding sections referencing it. An entry present here (count ≥ 1)
     // is "pinned": an insert must not evict it (RFC 9204 §2.1.3). Absent ⇒ count 0 ⇒ evictable.
@@ -71,11 +83,21 @@ public class QpackEncoder(
         val referencedAbsolutes: List<Long>,
     )
 
+    private class StreamSections {
+        val sections = ArrayDeque<OutstandingSection>()
+
+        // The highest Required Insert Count of the sections, while it is above the Known Received Count; below it, anything.
+        var blockingRequired = 0L
+    }
+
     /** Current dynamic-table insert count — for tests/diagnostics. */
     public val insertCount: InsertCount get() = table.insertCount
 
     /** How many streams have a section the peer has not acknowledged. */
     public val outstandingStreams: Int get() = outstandingSections.size
+
+    /** How many streams have a section the peer's decoder may have to wait on (§2.1.2): its Required Insert Count is above the Known Received Count. */
+    internal val blockedStreams: Int get() = blockedStreamCount
 
     /**
      * Gives [send] each unsent instruction, oldest first, each done with only once [send] returns: one whose [send] threw
@@ -102,10 +124,13 @@ public class QpackEncoder(
     /**
      * Raise the dynamic table capacity to [capacity] (≤ [peerMaxCapacity]) and tell the peer's decoder
      * via a Set Dynamic Table Capacity instruction (RFC 9204 §4.3.1). Call once after the peer's
-     * SETTINGS are known; a capacity of 0 leaves the encoder static-only.
+     * SETTINGS are known; a capacity of 0 leaves the encoder static-only. A capacity that would evict an entry that is not
+     * evictable (RFC 9204 §2.1.1, §4.3.1) is not set: the table keeps the capacity it has.
      */
     public fun setCapacity(capacity: Long) {
-        if (capacity == 0L || !table.setCapacity(capacity)) return
+        if (capacity == 0L || capacity > table.maxCapacity) return
+        if (capacity < table.capacity && !table.canShrinkTo(capacity) { isEvictable(it.absoluteIndex, emptyList()) }) return
+        if (!table.setCapacity(capacity)) return
         unsent.addLast(QpackEncoderInstruction.SetCapacity(capacity))
     }
 
@@ -147,7 +172,7 @@ public class QpackEncoder(
         if (requiredInsertCount > InsertCount.ZERO) {
             // Commit the pins now that the section is fully built.
             for (absolute in sectionRefs) entryRefCount[absolute] = (entryRefCount[absolute] ?: 0) + 1
-            outstandingSections.getOrPut(streamId) { ArrayDeque() }.addLast(outstanding)
+            addOutstanding(streamId, outstanding)
         }
         return QpackEncodedSection(buffer, streamId, outstanding)
     }
@@ -159,9 +184,10 @@ public class QpackEncoder(
     public fun abandon(section: QpackEncodedSection) {
         val outstanding = section.outstanding
         if (outstanding.requiredInsertCount > InsertCount.ZERO) {
-            val sections = outstandingSections.getValue(section.streamId)
-            check(sections.removeLast() === outstanding) { "a section was encoded on ${section.streamId} since" }
-            if (sections.isEmpty()) outstandingSections.remove(section.streamId)
+            val stream = outstandingSections.getValue(section.streamId)
+            check(stream.sections.removeLast() === outstanding) { "a section was encoded on ${section.streamId} since" }
+            sectionLeft(stream, outstanding)
+            if (stream.sections.isEmpty()) streamDone(section.streamId, stream)
             for (absolute in outstanding.referencedAbsolutes) releaseRef(absolute)
         }
         section.payload.freeIfNeeded()
@@ -237,23 +263,97 @@ public class QpackEncoder(
      */
     private fun canBlockStream(streamId: Http3StreamId): Boolean {
         if (peerMaxBlockedStreams <= 0) return false
-        var blocked = 0
-        var thisStreamAlreadyBlocking = false
-        for ((id, sections) in outstandingSections) {
-            if (sections.any { it.requiredInsertCount > knownReceivedCount }) {
-                blocked++
-                if (id == streamId) thisStreamAlreadyBlocking = true
-            }
-        }
-        return thisStreamAlreadyBlocking || blocked < peerMaxBlockedStreams
+        if (blockedStreamCount < peerMaxBlockedStreams) return true
+        val stream = outstandingSections[streamId] ?: return false
+        return stream.blockingRequired > knownReceivedCount.value
     }
 
-    // Neither the sections out nor the one being built reference it. Asked of empty collections (the usual), it boxes nothing.
-    private fun isUnreferenced(
+    private fun addOutstanding(
+        streamId: Http3StreamId,
+        section: OutstandingSection,
+    ) {
+        val stream = outstandingSections.getOrPut(streamId) { spare.removeLastOrNull() ?: StreamSections() }
+        stream.sections.addLast(section)
+        val required = section.requiredInsertCount.value
+        if (required <= knownReceivedCount.value) return
+        if (stream.blockingRequired > knownReceivedCount.value) {
+            if (required <= stream.blockingRequired) return
+            blockedAt[slot(stream.blockingRequired)]--
+        } else {
+            blockedStreamCount++
+        }
+        stream.blockingRequired = required
+        growBlockedRingFor(required)
+        blockedAt[slot(required)]++
+    }
+
+    // A stream's last section is acknowledged as often as a stream is first used: its state is kept for the next, not made again.
+    private fun streamDone(
+        streamId: Http3StreamId,
+        stream: StreamSections,
+    ) {
+        outstandingSections.remove(streamId)
+        recycle(stream)
+    }
+
+    private fun recycle(stream: StreamSections) {
+        stream.sections.clear()
+        stream.blockingRequired = 0
+        if (spare.size < MAX_SPARE_STREAMS) spare.addLast(stream)
+    }
+
+    /** [section] has left [stream]'s sections (acknowledged, cancelled with the rest, or abandoned): the stream may have stopped blocking, or block on less. */
+    private fun sectionLeft(
+        stream: StreamSections,
+        section: OutstandingSection,
+    ) {
+        val was = stream.blockingRequired
+        if (was <= knownReceivedCount.value || section.requiredInsertCount.value != was) return
+        blockedAt[slot(was)]--
+        var highest = 0L
+        for (remaining in stream.sections) highest = maxOf(highest, remaining.requiredInsertCount.value)
+        stream.blockingRequired = highest
+        if (highest > knownReceivedCount.value) blockedAt[slot(highest)]++ else blockedStreamCount--
+    }
+
+    /** The Known Received Count rises to [count]: the streams that blocked on a count up to it no longer do. */
+    private fun knownReceived(count: InsertCount) {
+        val from = knownReceivedCount.value
+        // Counts held are above the old Known Received Count and no more than a ring's length from it.
+        val to = minOf(count.value, from + blockedAt.size)
+        for (passed in from + 1..to) {
+            val at = slot(passed)
+            blockedStreamCount -= blockedAt[at]
+            blockedAt[at] = 0
+        }
+        knownReceivedCount = count
+    }
+
+    private fun slot(required: Long): Int = (required and (blockedAt.size - 1).toLong()).toInt()
+
+    private fun growBlockedRingFor(required: Long) {
+        val distance = required - knownReceivedCount.value
+        if (distance < blockedAt.size) return
+        var size = blockedAt.size
+        while (size <= distance) size *= 2
+        val grown = IntArray(size)
+        for (held in knownReceivedCount.value + 1..knownReceivedCount.value + blockedAt.size) {
+            grown[(held and (size - 1).toLong()).toInt()] = blockedAt[slot(held)]
+        }
+        blockedAt = grown
+    }
+
+    /**
+     * Whether the entry at [absoluteIndex] may be evicted (RFC 9204 §2.1.1): its insertion is acknowledged (below the Known
+     * Received Count) and neither the sections out nor the one being built reference it. The reference sets, asked when
+     * empty (the usual), box nothing.
+     */
+    private fun isEvictable(
         absoluteIndex: Long,
         sectionRefs: List<Long>,
     ): Boolean =
-        (entryRefCount.isEmpty() || !entryRefCount.containsKey(absoluteIndex)) &&
+        absoluteIndex < knownReceivedCount.value &&
+            (entryRefCount.isEmpty() || !entryRefCount.containsKey(absoluteIndex)) &&
             (sectionRefs.isEmpty() || absoluteIndex !in sectionRefs)
 
     /**
@@ -268,7 +368,7 @@ public class QpackEncoder(
     ): Long? {
         val inserted =
             table.insertIfEvictable(field) { entry ->
-                isUnreferenced(entry.absoluteIndex, sectionRefs)
+                isEvictable(entry.absoluteIndex, sectionRefs)
             } ?: return null
         val staticName = QpackStaticTable.findName(field.name)
         if (staticName != null) {
@@ -299,7 +399,7 @@ public class QpackEncoder(
         val relativeIndex = table.insertCount.value - 1 - absoluteIndex
         val inserted =
             table.insertIfEvictable(entry.field) { e ->
-                isUnreferenced(e.absoluteIndex, sectionRefs)
+                isEvictable(e.absoluteIndex, sectionRefs)
             } ?: return null
         unsent.addLast(QpackEncoderInstruction.Duplicate(relativeIndex))
         return inserted
@@ -321,23 +421,29 @@ public class QpackEncoder(
                 if (instruction.increment <= InsertCountDelta.ZERO || updated > table.insertCount) {
                     throw Http3StreamException(Http3Violation.QpackInsertCountIncrementPastInserts(instruction.increment))
                 }
-                knownReceivedCount = updated
+                knownReceived(updated)
             }
             is QpackDecoderInstruction.SectionAck -> {
-                val sections = outstandingSections[instruction.streamId]
+                val stream = outstandingSections[instruction.streamId]
                 val section =
-                    sections?.removeFirstOrNull()
+                    stream?.sections?.removeFirstOrNull()
                         ?: throw Http3StreamException(
                             Http3Violation.QpackSectionAckWithoutOutstanding(instruction.streamId),
                         )
+                sectionLeft(stream, section)
                 // A stream with nothing outstanding keeps no entry, or every stream ever used would.
-                if (sections.isEmpty()) outstandingSections.remove(instruction.streamId)
+                if (stream.sections.isEmpty()) streamDone(instruction.streamId, stream)
                 for (absolute in section.referencedAbsolutes) releaseRef(absolute)
-                if (section.requiredInsertCount > knownReceivedCount) knownReceivedCount = section.requiredInsertCount
+                if (section.requiredInsertCount > knownReceivedCount) knownReceived(section.requiredInsertCount)
             }
             is QpackDecoderInstruction.StreamCancellation ->
-                outstandingSections.remove(instruction.streamId)?.forEach { section ->
-                    section.referencedAbsolutes.forEach { releaseRef(it) }
+                outstandingSections.remove(instruction.streamId)?.let { stream ->
+                    if (stream.blockingRequired > knownReceivedCount.value) {
+                        blockedAt[slot(stream.blockingRequired)]--
+                        blockedStreamCount--
+                    }
+                    stream.sections.forEach { section -> section.referencedAbsolutes.forEach { releaseRef(it) } }
+                    recycle(stream)
                 }
         }
     }
@@ -346,6 +452,11 @@ public class QpackEncoder(
     private fun releaseRef(absolute: Long) {
         val count = entryRefCount[absolute] ?: return
         if (count <= 1) entryRefCount.remove(absolute) else entryRefCount[absolute] = count - 1
+    }
+
+    private companion object {
+        const val INITIAL_BLOCKED_RING = 16 // a power of two
+        const val MAX_SPARE_STREAMS = 16
     }
 
     // Prefix upper bound: RIC (≤ ~9 bytes for a 63-bit varint at an 8-bit prefix) + Base (≤ ~9).

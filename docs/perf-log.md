@@ -13,6 +13,57 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-08: QPACK's encoder evicts only what the peer has acknowledged (RFC 9204 2.1.1)
+
+An insertion, a Duplicate or a lower capacity that would evict an entry not yet acknowledged is not made: the field is a literal, and a
+later section inserts once the peer has acknowledged. Before, a peer slow to acknowledge was sent insertions that evicted entries it
+had not been told of, and sections that could not use what they were meant to.
+
+| Encoder stream + sections, MB (200 seeds x 300 header sets) | Before | After |
+|---|---|---|
+| table 256, acknowledged every 1 / 8 / 64 sections | 10.5 / 10.3 / 10.4 | **8.9 / 6.6 / 6.1** (-15% / -36% / -41%) |
+| table 1024, every 8 / 64 | 9.0 / 8.6 | **8.1 / 6.2** (-10% / -28%) |
+| table 4096, every 64 | 6.0 | **5.5** (-9%) |
+| the other 12 of 18 (blocked streams allowed; or acknowledged as often as the table turns over) | same | same, byte for byte |
+
+Where it falls back to a literal: never in the benchmark's dynamic rows (each section is acknowledged before the next, the table has
+room), so those bytes are as before. In the old coder's traffic (400 seeds x 60 steps, tables of 0 to 4096 octets) 6816 insertions
+became literals, 5 Duplicates were not made and 605 capacities were not lowered. Those rows' time, in-process JMH, 3 rounds: encode with
+the dynamic table request 310-346 -> 332-338 ns, response 331-354 -> 339-351, non-ASCII 163-170 -> 163-168 (noise).
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds, old built twice as its own control; base df881f8bc. The table of bytes
+is from one run of a seeded generator, not a timing. Not measured: Apple, Android, JS.
+
+## 2026-12-08: QPACK's decoder fails a reference at or beyond the section's Required Insert Count (RFC 9204 2.2.3)
+
+One comparison per dynamic line. Decode rows, ns, in-process JMH, 3 rounds, C2: dynamic table request 248-260 -> 253-256, response
+251-260 -> 255-260, non-ASCII 87-91 -> 86-87; static only 1294-1326 -> 1295-1335, 1030-1069 -> 1056-1059, 429-473 -> 433-437. C1 within
+1-2%. All noise; bytes allocated unchanged.
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, 3 rounds, old built twice as its own control; base df881f8bc.
+
+## 2026-12-08: QPACK's encoder counts its blocked streams instead of walking every stream
+
+Deciding whether a section may block walked every stream with a section out. Now a count is kept.
+
+| One section on each of N streams that have a section out, ns (bytes) | Before | After |
+|---|---|---|
+| C2, N = 16 | 252-260 (597) | **212-216** (592) clear |
+| C2, N = 256 | 1082-1197 (707) | **203-211** (684) clear |
+| C2, N = 4096 | 15413-18253 (660) | **207-214** (684) clear |
+| C1, N = 16 / 256 / 4096 | 871-907 / 4930-5230 / 82099-85381 | **572-582 / 563-570 / 581-590** clear |
+| encode with the dynamic table, C2: request / response / non-ASCII | 310-346 / 331-354 / 163-170 (1140 / 1116 / 628 B) | 339-347 / 336-359 / 167-170 (**1052 / 1028 / 540 B**), noise in time |
+| insert, evict, decode, acknowledge, C2 | 318-337 (972 B) | 318-329 (**884 B**), noise |
+| static only encode, decode, the codec | | within noise; C2 static encode request +1% and response +2% (the build without this change: -1% / +1%) |
+
+The saving in bytes is a stream's state kept for the next stream instead of made again (an `ArrayDeque` and its array).
+Not settled: whether the C2 static encode +2% is real. It runs none of the changed code (no blocked streams are allowed on it), the
+build before this change is level with the old one, and the old build against itself varies by up to 2% (13% on one row); a longer run
+needed alien's bench lane, which another job held.
+
+Rig: Linux x86-64 workstation (WSL2), JDK 25, in-process, 3 rounds x 2 modes (C1 and C2), old built twice as its own control; base
+df881f8bc. Raw: socket-bench/out/qpack-rfc-2026-12-08.
+
 ## 2026-12-08: QPACK's encoder and decoder without coroutines
 
 The table's work no longer suspends per field; a section's insert is told to the peer after the section is made. With it: a match in the

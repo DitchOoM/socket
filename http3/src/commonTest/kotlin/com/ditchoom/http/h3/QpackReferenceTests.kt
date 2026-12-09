@@ -16,6 +16,7 @@ import com.ditchoom.http.h3.reference.ReferenceDecoderStreamWrite
 import com.ditchoom.http.h3.reference.ReferenceQpackDecoder
 import com.ditchoom.http.h3.reference.ReferenceQpackDecoderStream
 import com.ditchoom.http.h3.reference.ReferenceQpackEncoder
+import com.ditchoom.http.h3.reference.RfcChanges
 import com.ditchoom.http.h3.reference.bytes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,6 +70,7 @@ class QpackReferenceTests {
         runTest {
             val met = mutableMapOf<String, Int>()
             val digest = Digest()
+            RfcChanges.reset()
 
             fun met(what: String) {
                 met[what] = (met[what] ?: 0) + 1
@@ -122,7 +124,11 @@ class QpackReferenceTests {
                 }
             }
             for (what in ENCODER_MEETS) assertTrue((met[what] ?: 0) >= 10, "$what: met ${met[what]} times in $met")
-            assertEquals(BYTES_AT_THE_SPLIT, digest.hex, "the bytes of 417f5cb97, its own Huffman table included")
+            // Where RFC 9204 §2.1.1 changed the answer, each way it can: the reference holds to the RFC there, and these are how often.
+            assertTrue(RfcChanges.insertBecameLiteral > 10, "inserts that were literals: ${RfcChanges.insertBecameLiteral}")
+            assertTrue(RfcChanges.duplicateNotMade > 0, "duplicates not made: ${RfcChanges.duplicateNotMade}")
+            assertTrue(RfcChanges.capacityNotLowered > 10, "capacities not lowered: ${RfcChanges.capacityNotLowered}")
+            assertEquals(BYTES_AT_THE_SPLIT, digest.hex, "the bytes of 417f5cb97 but for RFC 9204 §2.1.1 (see RfcChanges)")
         }
 
     // --- the decoder -------------------------------------------------------------------------------------------------
@@ -295,6 +301,7 @@ class QpackReferenceTests {
     fun theDecoderTakesAndRefusesWhatTheReferenceDoes() =
         runTest {
             val met = mutableMapOf<String, Int>()
+            RfcChanges.reset()
 
             fun met(what: String) {
                 met[what] = (met[what] ?: 0) + 1
@@ -384,6 +391,11 @@ class QpackReferenceTests {
                 }
                 reference.end()
             }
+            // Where RFC 9204 §2.2.3 changed the answer: a live entry at or beyond the Required Insert Count, which 417f5cb97 read.
+            assertTrue(
+                RfcChanges.referenceBeyondRequiredInsertCount > 5,
+                "references beyond: ${RfcChanges.referenceBeyondRequiredInsertCount}",
+            )
             for (what in DECODER_MEETS) assertTrue((met[what] ?: 0) >= 10, "$what: met ${met[what]} times in $met")
         }
 
@@ -391,8 +403,8 @@ class QpackReferenceTests {
         const val DECODER_SEEDS = 400
         const val DECODER_STEPS = 50
 
-        // The digest of what 417f5cb97 sent for the same traffic.
-        const val BYTES_AT_THE_SPLIT = "c45604794e14731f"
+        // The digest of what 417f5cb97 sent for the same traffic, but for RFC 9204 §2.1.1 (it was c45604794e14731f before).
+        const val BYTES_AT_THE_SPLIT = "bb437abc0e8acf48"
 
         val ENCODER_MEETS =
             listOf(

@@ -11,6 +11,10 @@ import com.ditchoom.http.InternalHttpApi
  * representations alike. A section that references entries not inserted yet is [QpackSectionRead.Blocked] until
  * [insertCount] reaches its Required Insert Count (§2.2.1); [resume] then finishes it.
  *
+ * A section references only the entries below its Required Insert Count (§2.2.3); one that reaches an entry at or beyond it,
+ * or one evicted, fails (QPACK_DECOMPRESSION_FAILED). A Required Insert Count above what its references need is taken: §2.2.3
+ * lets a decoder refuse it and does not make it.
+ *
  * Does no I/O and waits for nothing: the caller waits, and sends what [QpackAcknowledgments] says. One caller at a time,
  * but for [unblocked].
  *
@@ -113,7 +117,7 @@ public class QpackDecoder(
             val fields =
                 buildList {
                     while (section.hasRemaining()) {
-                        val field = decodeFieldLine(section, base, scratchPool, left)
+                        val field = decodeFieldLine(section, base, requiredInsertCount.value, scratchPool, left)
                         left -= qpackEntrySize(field.name, field.value)
                         if (left < 0) throw FieldSectionOverrun()
                         add(field)
@@ -129,6 +133,7 @@ public class QpackDecoder(
     private fun decodeFieldLine(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         scratchPool: BufferPool?,
         left: Long,
     ): QpackHeaderField {
@@ -137,7 +142,7 @@ public class QpackDecoder(
             // Indexed Field Line (§4.5.2): 1 T index:6 — T=1 static, T=0 dynamic (relative to Base).
             first and 0x80 != 0 -> {
                 val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 6)
-                if (first and 0x40 != 0) staticEntry(buffer, index) else dynamicRelativeToBase(buffer, base, index)
+                if (first and 0x40 != 0) staticEntry(buffer, index) else dynamicRelativeToBase(buffer, base, required, index)
             }
             // Literal with Name Reference (§4.5.4): 0 1 N T nameIndex:4 — T=1 static, T=0 dynamic.
             first and 0x40 != 0 -> {
@@ -146,7 +151,7 @@ public class QpackDecoder(
                     if (first and 0x10 != 0) {
                         staticEntry(buffer, nameIndex).name
                     } else {
-                        dynamicRelativeToBase(buffer, base, nameIndex).name
+                        dynamicRelativeToBase(buffer, base, required, nameIndex).name
                     }
                 QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
@@ -158,12 +163,12 @@ public class QpackDecoder(
             // Indexed Field Line with Post-Base Index (§4.5.3): 0 0 0 1 index:4 — absolute = Base + index.
             first and 0x10 != 0 -> {
                 val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
-                dynamicPostBase(buffer, base, index)
+                dynamicPostBase(buffer, base, required, index)
             }
             // Literal with Post-Base Name Reference (§4.5.5): 0 0 0 0 N nameIndex:3.
             else -> {
                 val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
-                val name = dynamicPostBaseEntry(buffer, base, nameIndex).name
+                val name = dynamicPostBaseEntry(buffer, base, required, nameIndex).name
                 QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
             }
         }
@@ -174,32 +179,37 @@ public class QpackDecoder(
     private fun dynamicRelativeToBase(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         relativeIndex: Long,
-    ): QpackHeaderField = liveEntry(buffer, base - 1 - relativeIndex)
+    ): QpackHeaderField = liveEntry(buffer, base - 1 - relativeIndex, required)
 
     private fun dynamicPostBase(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         postBaseIndex: Long,
-    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex)
+    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex, required)
 
     private fun dynamicPostBaseEntry(
         buffer: ReadBuffer,
         base: Long,
+        required: Long,
         postBaseIndex: Long,
-    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex)
+    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex, required)
 
+    // A section may reference only the entries below its Required Insert Count (RFC 9204 §2.2.3), live or not.
     private fun liveEntry(
         buffer: ReadBuffer,
         absoluteIndex: Long,
+        required: Long,
     ): QpackHeaderField {
         val entry =
-            table.getByAbsolute(absoluteIndex)
+            (if (absoluteIndex < required) table.getByAbsolute(absoluteIndex) else null)
                 ?: throw DecodeException(
                     fieldPath = "QpackFieldSection.dynamicIndex",
                     bufferPosition = buffer.position(),
-                    expected = "a live dynamic-table entry",
-                    actual = "absolute index $absoluteIndex (evicted or never inserted)",
+                    expected = "a live dynamic-table entry below the Required Insert Count $required",
+                    actual = "absolute index $absoluteIndex (evicted, never inserted, or not below it)",
                 )
         return entry.field
     }
