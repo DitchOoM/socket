@@ -92,14 +92,14 @@ class QpackDynamicTableTests {
         t.insert("b", "2") // abs 1
 
         // Victim (abs 0) refused by the predicate ⇒ no insert, table untouched.
-        val refused = t.insertIfEvictable("c", "3") { it.absoluteIndex != 0L }
+        val refused = t.insertIfEvictable(QpackHeaderField("c", "3")) { it.absoluteIndex != 0L }
         assertNull(refused)
         assertEquals(InsertCount(2), t.insertCount, "refused insert does not advance insertCount")
         assertEquals(68L, t.size)
         assertTrue(t.isLive(0), "refused insert evicts nothing")
 
         // Victim allowed ⇒ evicts abs 0 and inserts at abs 2.
-        val accepted = t.insertIfEvictable("c", "3") { true }
+        val accepted = t.insertIfEvictable(QpackHeaderField("c", "3")) { true }
         assertEquals(2L, accepted)
         assertNull(t.getByAbsolute(0), "oldest evicted once allowed")
         assertEquals("c", t.getByAbsolute(2)?.name)
@@ -110,7 +110,7 @@ class QpackDynamicTableTests {
         val t = table(1000)
         t.insert("a", "1")
         // Plenty of room ⇒ predicate must not even be asked (no eviction needed).
-        val abs = t.insertIfEvictable("b", "2") { error("predicate consulted though no eviction was needed") }
+        val abs = t.insertIfEvictable(QpackHeaderField("b", "2")) { error("predicate consulted though no eviction was needed") }
         assertEquals(1L, abs)
         assertTrue(t.isLive(0) && t.isLive(1))
     }
@@ -118,7 +118,7 @@ class QpackDynamicTableTests {
     @Test
     fun insertIfEvictableRejectsEntryLargerThanCapacity() {
         val t = table(40)
-        assertNull(t.insertIfEvictable("name", "a-very-long-value-that-exceeds-capacity") { true })
+        assertNull(t.insertIfEvictable(QpackHeaderField("name", "a-very-long-value-that-exceeds-capacity")) { true })
         assertEquals(InsertCount(0), t.insertCount)
     }
 

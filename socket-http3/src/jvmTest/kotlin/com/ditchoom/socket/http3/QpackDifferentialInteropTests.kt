@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3StreamId
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstructionCodec
 import com.ditchoom.http.h3.QpackHeaderField
@@ -29,10 +30,10 @@ import kotlin.test.assertEquals
  * OUR OWN decoder, so a bug symmetric across both halves hides. ls-qpack cannot be wrong the same way, so
  * this cross-checks BOTH directions the loopback can't isolate, over many randomly-generated header lists:
  *
- *  - [oursEncode_refDecode] — our [QpackEncoder]'s field section + serialized encoder-stream inserts must
+ *  - [oursEncode_refDecode] — our [QpackEncoderDriver]'s field section + serialized encoder-stream inserts must
  *    decode in ls-qpack back to the exact header list (raw, per-section, fuzzed — the existing
  *    [Http3DockerInteropTests] proves this only over a full H3/QUIC connection).
- *  - [refEncode_oursDecode] — ls-qpack's field section + encoder stream must decode in our [QpackDecoder]
+ *  - [refEncode_oursDecode] — ls-qpack's field section + encoder stream must decode in our [QpackDecoderDriver]
  *    back to the exact header list. **This direction has no other coverage** (the loopback and docker
  *    interop both exercise only our encoder against a foreign decoder).
  *
@@ -150,7 +151,7 @@ class QpackDifferentialInteropTests {
         streamId: Long,
     ) {
         val instructions = mutableListOf<QpackEncoderInstruction>()
-        val encoder = QpackEncoder(capacity, blocked) { instructions += it }
+        val encoder = QpackEncoderDriver(capacity, blocked) { instructions += it }
         if (capacity > 0) encoder.setCapacity(capacity)
         val section = encoder.encodeSection(fields, Http3StreamId(streamId), pool())
 
@@ -200,7 +201,7 @@ class QpackDifferentialInteropTests {
             "ref-encode->ours-decode",
             { "cap=$capacity blocked=$blocked stream=$streamId es=${encStream.toHex()} fr=${frame.toHex()} fields=$fields" },
         ) {
-            val decoder = QpackDecoder(capacity, RecordingQpackDecoderStream()) // decoder-stream acks are irrelevant one-shot
+            val decoder = QpackDecoderDriver(QpackDecoder(capacity), RecordingQpackDecoderStream()) // acks go nowhere
             if (encStream.isNotEmpty()) {
                 val buf = bufferOf(encStream)
                 while (buf.hasRemaining()) decoder.applyEncoderInstruction(QpackEncoderInstructionCodec.decode(buf, scratchPool = null))

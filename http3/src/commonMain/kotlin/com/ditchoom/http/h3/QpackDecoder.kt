@@ -1,0 +1,284 @@
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.DecodeException
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.InternalHttpApi
+
+/**
+ * The stateful QPACK **decoder** for one connection (RFC 9204): owns the decoder dynamic table, applies the peer's
+ * encoder-stream instructions to it ([receive]), and decodes encoded field sections ([read]), static and dynamic
+ * representations alike. A section that references entries not inserted yet is [QpackSectionRead.Blocked] until
+ * [insertCount] reaches its Required Insert Count (§2.2.1); [resume] then finishes it.
+ *
+ * Does no I/O and waits for nothing: the caller waits, and sends what [QpackAcknowledgments] says. One caller at a time,
+ * but for [unblocked].
+ *
+ * One instance per connection; [maxCapacity] is the `SETTINGS_QPACK_MAX_TABLE_CAPACITY` *we* advertise
+ * (the ceiling the peer's encoder must respect).
+ */
+@InternalHttpApi
+public class QpackDecoder(
+    maxCapacity: Long,
+    // The most a field section may decode to (RFC 9114 §4.2.2), checked field by field while it decodes.
+    private val maxFieldSectionSize: Long = DEFAULT_MAX_FIELD_SECTION_SIZE,
+    // The SETTINGS_QPACK_BLOCKED_STREAMS we advertised: the most streams that may wait on the encoder stream at once.
+    private val maxBlockedStreams: Long = DEFAULT_MAX_BLOCKED_STREAMS,
+) {
+    private val table = QpackDynamicTable(maxCapacity)
+    private val blocked = QpackBlockedStreams()
+
+    /** Insertions into the table so far (RFC 9204 §3.2.4). */
+    public val insertCount: InsertCount get() = table.insertCount
+
+    /** Streams waiting on the encoder stream now. */
+    public val blockedStreams: Int get() = blocked.count
+
+    /**
+     * Apply one encoder-stream instruction (RFC 9204 §4.3) to the table. Throws [Http3StreamException] with
+     * [Http3ErrorCode.QPACK_ENCODER_STREAM_ERROR] on one that violates the table's invariants (over-capacity, dangling
+     * reference).
+     */
+    public fun receive(instruction: QpackEncoderInstruction) {
+        when (instruction) {
+            is QpackEncoderInstruction.SetCapacity ->
+                if (!table.setCapacity(instruction.capacity)) {
+                    throw Http3StreamException(Http3Violation.QpackSetCapacityExceedsMax(instruction.capacity))
+                }
+            is QpackEncoderInstruction.InsertWithNameRef -> {
+                val name =
+                    if (instruction.isStatic) staticName(instruction.nameIndex) else relativeEntry(instruction.nameIndex).name
+                insertOrThrow(name, instruction.value)
+            }
+            is QpackEncoderInstruction.InsertWithLiteralName -> insertOrThrow(instruction.name, instruction.value)
+            is QpackEncoderInstruction.Duplicate -> {
+                val entry = relativeEntry(instruction.index)
+                insertOrThrow(entry.name, entry.value)
+            }
+        }
+    }
+
+    /**
+     * Reads the encoded field section (RFC 9204 §4.5) that [section] holds.
+     *
+     * Any failure to decode it (a bad prefix, an out-of-range index, a malformed integer or string, a read past the
+     * section) is a *connection* error of type QPACK_DECOMPRESSION_FAILED (§2.2), raised as the one
+     * [Http3StreamException] whatever the buffer layer or the platform threw.
+     *
+     * A [QpackSectionRead.Blocked] has taken one of the places we advertised for blocked streams, which [unblocked] gives
+     * back; one more than those is a connection error (§2.1.2).
+     */
+    public fun read(
+        section: ReadBuffer,
+        scratchPool: BufferPool?,
+    ): QpackSectionRead {
+        val prefix =
+            try {
+                QpackFieldSectionPrefix.decode(section, table.maxEntries, table.insertCount)
+            } catch (e: Throwable) {
+                throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+            }
+        if (prefix.requiredInsertCount <= table.insertCount) {
+            return readLines(section, prefix.requiredInsertCount, prefix.base, scratchPool)
+        }
+        if (!blocked.tryEnter(maxBlockedStreams)) {
+            throw Http3StreamException(Http3Fault.QpackBlockedStreamsExceeded(maxBlockedStreams))
+        }
+        return QpackSectionRead.Blocked(prefix.requiredInsertCount, prefix.base)
+    }
+
+    /** Reads the rest of a section [read] left [waited], now that [insertCount] has reached what it required. */
+    public fun resume(
+        waited: QpackSectionRead.Blocked,
+        section: ReadBuffer,
+        scratchPool: BufferPool?,
+    ): QpackSectionRead.Read {
+        check(waited.requiredInsertCount <= table.insertCount) { "the section still waits for ${waited.requiredInsertCount}" }
+        return readLines(section, waited.requiredInsertCount, waited.base, scratchPool)
+    }
+
+    /** A [QpackSectionRead.Blocked] section's wait ended, however it did: once for each. Safe from any thread. */
+    public fun unblocked() {
+        blocked.leave()
+    }
+
+    private fun readLines(
+        section: ReadBuffer,
+        requiredInsertCount: InsertCount,
+        base: Long,
+        scratchPool: BufferPool?,
+    ): QpackSectionRead.Read =
+        try {
+            var left = maxFieldSectionSize
+            val fields =
+                buildList {
+                    while (section.hasRemaining()) {
+                        val field = decodeFieldLine(section, base, scratchPool, left)
+                        left -= qpackEntrySize(field.name, field.value)
+                        if (left < 0) throw FieldSectionOverrun()
+                        add(field)
+                    }
+                }
+            QpackSectionRead.Fields(fields, requiredInsertCount)
+        } catch (e: FieldSectionOverrun) {
+            QpackSectionRead.TooLarge(Http3Fault.FieldSectionTooLarge(maxFieldSectionSize), requiredInsertCount)
+        } catch (e: Throwable) {
+            throw Http3StreamException(Http3Violation.QpackDecompressionFailed(e))
+        }
+
+    private fun decodeFieldLine(
+        buffer: ReadBuffer,
+        base: Long,
+        scratchPool: BufferPool?,
+        left: Long,
+    ): QpackHeaderField {
+        val first = buffer.readByte().toInt() and 0xFF
+        return when {
+            // Indexed Field Line (§4.5.2): 1 T index:6 — T=1 static, T=0 dynamic (relative to Base).
+            first and 0x80 != 0 -> {
+                val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 6)
+                if (first and 0x40 != 0) staticEntry(buffer, index) else dynamicRelativeToBase(buffer, base, index)
+            }
+            // Literal with Name Reference (§4.5.4): 0 1 N T nameIndex:4 — T=1 static, T=0 dynamic.
+            first and 0x40 != 0 -> {
+                val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
+                val name =
+                    if (first and 0x10 != 0) {
+                        staticEntry(buffer, nameIndex).name
+                    } else {
+                        dynamicRelativeToBase(buffer, base, nameIndex).name
+                    }
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
+            }
+            // Literal with Literal Name (§4.5.6): 0 0 1 N H nameLen:3.
+            first and 0x20 != 0 -> {
+                val name = QpackStringLiteral.readFromFirstByte(buffer, first, prefixBits = 3, "QpackFieldSection.name", scratchPool, left)
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
+            }
+            // Indexed Field Line with Post-Base Index (§4.5.3): 0 0 0 1 index:4 — absolute = Base + index.
+            first and 0x10 != 0 -> {
+                val index = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 4)
+                dynamicPostBase(buffer, base, index)
+            }
+            // Literal with Post-Base Name Reference (§4.5.5): 0 0 0 0 N nameIndex:3.
+            else -> {
+                val nameIndex = QpackPrefixedInteger.decodeFromFirstByte(buffer, first, prefixBits = 3)
+                val name = dynamicPostBaseEntry(buffer, base, nameIndex).name
+                QpackHeaderField(name, QpackStringLiteral.read(buffer, prefixBits = 7, "QpackFieldSection.value", scratchPool, left))
+            }
+        }
+    }
+
+    // --- dynamic-table resolution (field section, relative to Base) ---
+
+    private fun dynamicRelativeToBase(
+        buffer: ReadBuffer,
+        base: Long,
+        relativeIndex: Long,
+    ): QpackHeaderField = liveEntry(buffer, base - 1 - relativeIndex)
+
+    private fun dynamicPostBase(
+        buffer: ReadBuffer,
+        base: Long,
+        postBaseIndex: Long,
+    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex)
+
+    private fun dynamicPostBaseEntry(
+        buffer: ReadBuffer,
+        base: Long,
+        postBaseIndex: Long,
+    ): QpackHeaderField = liveEntry(buffer, base + postBaseIndex)
+
+    private fun liveEntry(
+        buffer: ReadBuffer,
+        absoluteIndex: Long,
+    ): QpackHeaderField {
+        val entry =
+            table.getByAbsolute(absoluteIndex)
+                ?: throw DecodeException(
+                    fieldPath = "QpackFieldSection.dynamicIndex",
+                    bufferPosition = buffer.position(),
+                    expected = "a live dynamic-table entry",
+                    actual = "absolute index $absoluteIndex (evicted or never inserted)",
+                )
+        return entry.field
+    }
+
+    private fun staticEntry(
+        buffer: ReadBuffer,
+        index: Long,
+    ): QpackHeaderField {
+        if (index < 0 || index >= QpackStaticTable.size) {
+            throw DecodeException(
+                fieldPath = "QpackFieldSection.staticIndex",
+                bufferPosition = buffer.position(),
+                expected = "a static-table index in 0..${QpackStaticTable.size - 1}",
+                actual = index.toString(),
+            )
+        }
+        return QpackStaticTable.entry(index.toInt())
+    }
+
+    // --- encoder-instruction helpers (relative to the most recent insert) ---
+
+    /** Resolve an encoder-stream relative index (RFC 9204 §3.2.5): absolute = insertCount - 1 - index. */
+    private fun relativeEntry(relativeIndex: Long): QpackDynamicTable.Entry =
+        table.getByAbsolute(table.insertCount.value - 1 - relativeIndex)
+            ?: throw Http3StreamException(Http3Violation.QpackEncoderRelativeIndexMissing(relativeIndex))
+
+    private fun staticName(index: Long): String {
+        if (index < 0 || index >= QpackStaticTable.size) {
+            throw Http3StreamException(Http3Violation.QpackStaticNameIndexOutOfRange(index))
+        }
+        return QpackStaticTable.entry(index.toInt()).name
+    }
+
+    private fun insertOrThrow(
+        name: String,
+        value: String,
+    ) {
+        if (table.insert(name, value) == null) {
+            throw Http3StreamException(
+                Http3Violation.QpackInsertExceedsCapacity(qpackEntrySize(name, value), table.capacity),
+            )
+        }
+    }
+}
+
+/** What [QpackDecoder.read] made of a field section. */
+@InternalHttpApi
+public sealed interface QpackSectionRead {
+    /**
+     * The insertions the section's references need; zero when it has none. A section with any is outstanding at the
+     * peer's encoder until it is acknowledged or cancelled.
+     */
+    public val requiredInsertCount: InsertCount
+
+    /** The section has been read to its end. */
+    public sealed interface Read : QpackSectionRead
+
+    /** The section's [fields]: to be acknowledged if it has references (RFC 9204 §4.4.1). */
+    @ConsistentCopyVisibility
+    public data class Fields internal constructor(
+        public val fields: List<QpackHeaderField>,
+        override val requiredInsertCount: InsertCount,
+    ) : Read
+
+    /**
+     * The section passed the size we take (RFC 9114 §4.2.2): refused with [violation], not malformed. The table is as the
+     * encoder stream left it, so the connection goes on; cancelled if it has references (RFC 9204 §4.4.2), so the peer can
+     * evict them.
+     */
+    @ConsistentCopyVisibility
+    public data class TooLarge internal constructor(
+        public val violation: Http3Violation,
+        override val requiredInsertCount: InsertCount,
+    ) : Read
+
+    /** The section's lines wait, unread, for insertions the encoder stream has yet to bring: [QpackDecoder.resume]. */
+    @ConsistentCopyVisibility
+    public data class Blocked internal constructor(
+        override val requiredInsertCount: InsertCount,
+        internal val base: Long,
+    ) : QpackSectionRead
+}

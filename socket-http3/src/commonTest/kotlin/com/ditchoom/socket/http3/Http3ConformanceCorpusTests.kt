@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -40,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  * platform (jvm / js / linuxX64 / linuxArm64 / apple).
  *
  * This file holds the **codec-level** cases (the hand-rolled risk surface: [Http3FrameCodec],
- * [Http3StreamReader], [QpackDecoder], [QpackInstructionReader], [validatePeerSettings]). The
+ * [Http3StreamReader], [QpackDecoderDriver], [QpackInstructionReader], [validatePeerSettings]). The
  * **connection-level** counterparts (a peer control stream that violates §7.2.4 / §7.1 over a
  * `FakeQuicConnection`) live in `Http3ConnectionTests`, which already owns that harness.
  *
@@ -213,7 +214,7 @@ class Http3ConformanceCorpusTests {
     fun qpack_malformedFieldSections_areDecompressionFailed() =
         recordedTest {
             for (case in malformedSections) {
-                val decoder = QpackDecoder(maxCapacity = 4096, RecordingQpackDecoderStream()) // RIC=0 sections produce no output
+                val decoder = QpackDecoderDriver(QpackDecoder(4096), RecordingQpackDecoderStream()) // RIC=0 sections produce no output
                 val e =
                     assertFailsWith<Http3StreamException>("expected decode failure for: ${case.label}") {
                         decoder.decodeSection(bufferOf(*case.bytes.toIntArray()), streamId = Http3StreamId(0L), scratchPool = null)
@@ -226,7 +227,7 @@ class Http3ConformanceCorpusTests {
     fun qpack_validStaticSection_decodes() =
         recordedTest {
             // Positive control: RIC=0,Base=0 then an Indexed Field Line, static index 17 = (:method, GET).
-            val decoder = QpackDecoder(maxCapacity = 4096, RecordingQpackDecoderStream())
+            val decoder = QpackDecoderDriver(QpackDecoder(4096), RecordingQpackDecoderStream())
             val fields = decoder.decodeSection(bufferOf(0x00, 0x00, 0xD1), streamId = Http3StreamId(0L), scratchPool = null)
             assertEquals(listOf(QpackHeaderField(":method", "GET")), fields)
         }

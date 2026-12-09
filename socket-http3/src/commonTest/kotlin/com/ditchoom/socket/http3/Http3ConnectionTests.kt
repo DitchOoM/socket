@@ -210,7 +210,7 @@ class Http3ConnectionTests {
      * "healthy", and every later encoder instruction was silently never applied until a HEADERS block
      * referencing an un-inserted entry failed to decode, presenting as the peer sending garbage.
      *
-     * The witness is external and never reads the pump: applying an insert makes [QpackDecoder] report
+     * The witness is external and never reads the pump: applying an insert makes [QpackDecoderDriver] report
      * an Insert Count Increment on **our** decoder stream (§4.4.3), so the bytes the client wrote there
      * say whether the instruction after the silence was applied. [SilentThenSpeakingStream] enforces the
      * deadline the way the real QUIC leaf does, rather than ignoring it as [RecordingByteStream] would.
@@ -1296,7 +1296,7 @@ class Http3ConnectionTests {
             // RFC 9204 §4.2: one QPACK encoder stream per peer; a second instance MUST be a connection
             // error of type H3_STREAM_CREATION_ERROR. Not bookkeeping — each critical stream is read by
             // its own router coroutine, so a second encoder stream puts two of them into
-            // QpackDecoder.applyEncoderInstruction, which is written for a single feeder: the insert
+            // QpackDecoderDriver.applyEncoderInstruction, which is written for a single feeder: the insert
             // count one captured under the table lock can be overtaken before it reports under the
             // acknowledgment lock.
             val connection =

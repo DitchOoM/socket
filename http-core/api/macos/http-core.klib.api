@@ -912,11 +912,14 @@ final object com.ditchoom.http/Huffman { // com.ditchoom.http/Huffman|null[0]
     final const val NO_ROOM // com.ditchoom.http/Huffman.NO_ROOM|{}NO_ROOM[0]
         final fun <get-NO_ROOM>(): kotlin/Int // com.ditchoom.http/Huffman.NO_ROOM.<get-NO_ROOM>|<get-NO_ROOM>(){}[0]
 
+    final fun bitsOf(kotlin/Int): kotlin/Int // com.ditchoom.http/Huffman.bitsOf|bitsOf(kotlin.Int){}[0]
+    final fun codeOf(kotlin/Int): kotlin/Long // com.ditchoom.http/Huffman.codeOf|codeOf(kotlin.Int){}[0]
     final fun decode(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/WriteBuffer): kotlin/Int // com.ditchoom.http/Huffman.decode|decode(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
     final fun encode(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.http/Huffman.encode|encode(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
     final fun encode(kotlin/CharSequence, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.http/Huffman.encode|encode(kotlin.CharSequence;com.ditchoom.buffer.WriteBuffer){}[0]
     final fun encodedLength(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/Huffman.encodedLength|encodedLength(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
     final fun encodedLength(kotlin/CharSequence): kotlin/Int // com.ditchoom.http/Huffman.encodedLength|encodedLength(kotlin.CharSequence){}[0]
+    final fun pad(kotlin/Long, kotlin/Int, com.ditchoom.buffer/WriteBuffer) // com.ditchoom.http/Huffman.pad|pad(kotlin.Long;kotlin.Int;com.ditchoom.buffer.WriteBuffer){}[0]
 }
 
 final object com.ditchoom.http/PrefixedInteger { // com.ditchoom.http/PrefixedInteger|null[0]

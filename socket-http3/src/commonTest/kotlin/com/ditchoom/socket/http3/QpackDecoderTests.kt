@@ -3,15 +3,15 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.http.h3.HandwrittenQpack
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.InsertCount
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
-import com.ditchoom.http.h3.QpackFieldSectionPrefix
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QpackPrefixedInteger
 import com.ditchoom.http.h3.QpackStaticTable
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
@@ -21,21 +21,27 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-/** Stateful [QpackDecoder]: instruction application, dynamic/post-base decode, blocking, acks. */
+/** Stateful [QpackDecoderDriver]: instruction application, dynamic/post-base decode, blocking, acks. */
 class QpackDecoderTests {
     private val emitted = mutableListOf<QpackDecoderInstruction>()
 
-    private fun decoder(maxCapacity: Long = 4096) = QpackDecoder(maxCapacity, RecordingQpackDecoderStream { emitted += it })
+    private fun decoder(maxCapacity: Long = 4096) =
+        QpackDecoderDriver(
+            QpackDecoder(maxCapacity),
+            RecordingQpackDecoderStream {
+                emitted +=
+                    it
+            },
+        )
 
     /** Build an encoded field section: prefix(RIC, base) then [writeLines] writes the representations. */
     private fun section(
         requiredInsertCount: Long,
         base: Long,
-        maxEntries: Long = 4096 / 32,
         writeLines: PlatformBuffer.() -> Unit,
     ): PlatformBuffer {
         val buf = BufferFactory.Default.allocate(256)
-        QpackFieldSectionPrefix.encode(buf, InsertCount(requiredInsertCount), base, maxEntries)
+        HandwrittenQpack.prefix(buf, requiredInsertCount, base)
         buf.writeLines()
         buf.resetForRead()
         return buf
@@ -43,11 +49,11 @@ class QpackDecoderTests {
 
     /** Dynamic Indexed Field Line (§4.5.2, T=0): relative to Base. */
     private fun PlatformBuffer.dynamicIndexed(relativeIndex: Long) =
-        QpackPrefixedInteger.encode(this, relativeIndex, prefixBits = 6, firstByteFlags = 0x80)
+        HandwrittenQpack.integer(this, relativeIndex, prefixBits = 6, flags = 0x80)
 
     /** Indexed Field Line with Post-Base Index (§4.5.3). */
     private fun PlatformBuffer.postBaseIndexed(postBaseIndex: Long) =
-        QpackPrefixedInteger.encode(this, postBaseIndex, prefixBits = 4, firstByteFlags = 0x10)
+        HandwrittenQpack.integer(this, postBaseIndex, prefixBits = 4, flags = 0x10)
 
     @Test
     fun appliesInsertsAndDecodesDynamicIndexedRelativeToBase() =
@@ -115,7 +121,7 @@ class QpackDecoderTests {
             // RIC=0, Base=0, a single static indexed line (index 1 = ":path" "/").
             val buf =
                 section(requiredInsertCount = 0, base = 0) {
-                    QpackPrefixedInteger.encode(this, 1, prefixBits = 6, firstByteFlags = 0xC0)
+                    HandwrittenQpack.integer(this, 1, prefixBits = 6, flags = 0xC0)
                 }
             val fields = d.decodeSection(buf, streamId = Http3StreamId(0L), scratchPool = null)
             assertEquals(QpackStaticTable.entry(1), fields.single())

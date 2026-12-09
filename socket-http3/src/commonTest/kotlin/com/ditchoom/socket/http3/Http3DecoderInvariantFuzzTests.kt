@@ -13,6 +13,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.socket.testkit.flight.recordedTest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -131,8 +132,8 @@ class Http3DecoderInvariantFuzzTests {
                     wire[1] = 0x00
                 }
                 assertTypedOnly("qpackDecodeSection#$i", wire) {
-                    QpackDecoder(
-                        maxCapacity = 0,
+                    QpackDecoderDriver(
+                        QpackDecoder(0),
                         RecordingQpackDecoderStream(),
                     ).decodeSection(bufferOf(wire), streamId = Http3StreamId(0L), scratchPool = null)
                 }

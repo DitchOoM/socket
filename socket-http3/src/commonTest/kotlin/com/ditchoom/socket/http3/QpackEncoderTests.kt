@@ -9,6 +9,7 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.InsertCount
 import com.ditchoom.http.h3.InsertCountDelta
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackHeaderField
@@ -27,7 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * [QpackEncoder] round-trips against a wired [QpackDecoder] — the encoder's instructions feed the
+ * [QpackEncoderDriver] round-trips against a wired [QpackDecoderDriver] — the encoder's instructions feed the
  * decoder and the decoder's acknowledgments feed back, mirroring the two QPACK uni streams in
  * miniature. This is the integration test for the whole dynamic stack (prefix + table + instructions
  * + both stateful halves).
@@ -63,11 +64,11 @@ class QpackEncoderTests {
         /** Log of every encoder-stream instruction emitted, for asserting the encoding strategy. */
         val encoderInstructions = mutableListOf<QpackEncoderInstruction>()
         val encoder =
-            QpackEncoder(maxCapacity, maxBlockedStreams) {
+            QpackEncoderDriver(maxCapacity, maxBlockedStreams) {
                 encoderInstructions += it
                 encoderToDecoder.addLast(it)
             }
-        val decoder = QpackDecoder(maxCapacity, RecordingQpackDecoderStream { decoderToEncoder.addLast(it) })
+        val decoder = QpackDecoderDriver(QpackDecoder(maxCapacity), RecordingQpackDecoderStream { decoderToEncoder.addLast(it) })
 
         suspend fun pump() {
             while (encoderToDecoder.isNotEmpty() || decoderToEncoder.isNotEmpty()) {
@@ -145,8 +146,8 @@ class QpackEncoderTests {
      * encoder has sent").
      *
      * Whether it fired was pure scheduling. The decoder's two decoder-stream emissions come from
-     * different coroutines — the encoder-stream router ([QpackDecoder.applyEncoderInstruction]) and a
-     * per-request decode ([QpackDecoder.decodeSection]) — so both orders were producible:
+     * different coroutines — the encoder-stream router ([QpackDecoderDriver.applyEncoderInstruction]) and a
+     * per-request decode ([QpackDecoderDriver.decodeSection]) — so both orders were producible:
      * increment-then-ack is harmless, because the ack's jump to the Required Insert Count is then a
      * no-op; ack-then-increment is fatal, because the increment adds on top of a count the ack already
      * advanced. Hence a rare dynamic-QPACK-only flake rather than a hard break —
@@ -155,7 +156,7 @@ class QpackEncoderTests {
      *
      * The interleaving is **forced on virtual time, not raced for**: `emit` suspends exactly where a
      * real decoder-stream write would, and the decode is parked on the very insertion the increment is
-     * about, so it resumes *between* the two emissions. The real [QpackEncoder] is the oracle — replay
+     * about, so it resumes *between* the two emissions. The real [QpackEncoderDriver] is the oracle — replay
      * what the decoder actually put on the wire, in that order, and it raises if we ever acknowledged
      * more insertions than were made.
      */
@@ -164,7 +165,7 @@ class QpackEncoderTests {
         recordedTest {
             val decoderStream = ArrayDeque<QpackDecoderInstruction>()
             val encoderStream = ArrayDeque<QpackEncoderInstruction>()
-            val encoder = QpackEncoder(4096, peerMaxBlockedStreams = 4) { encoderStream.addLast(it) }
+            val encoder = QpackEncoderDriver(4096, peerMaxBlockedStreams = 4) { encoderStream.addLast(it) }
             // The yield is where a real write suspends; it is what lets the parked decode resume between
             // the two emissions rather than after both, which is the ordering that used to be fatal.
             // Set while the increment's write is suspended, to prove the decode really was concurrent
@@ -172,8 +173,8 @@ class QpackEncoderTests {
             var decodeInFlightDuringIncrement = false
             lateinit var decode: Job
             val decoder =
-                QpackDecoder(
-                    4096,
+                QpackDecoderDriver(
+                    QpackDecoder(4096),
                     RecordingQpackDecoderStream { instruction ->
                         // Force the losing interleaving: a real decoder-stream write suspends, so let the
                         // increment's write lose the race to the section decode that is about to acknowledge
@@ -224,7 +225,7 @@ class QpackEncoderTests {
      * That single test pins one schedule (one insert, one section, one yield count). The defect it
      * covers is an ordering hazard, so the interesting axis is the schedule itself — here each seed
      * varies how long the increment's write suspends, how many sections are in flight, and therefore how
-     * the decodes and the encoder-stream drain interleave. The real [QpackEncoder] is the oracle in every
+     * the decodes and the encoder-stream drain interleave. The real [QpackEncoderDriver] is the oracle in every
      * case: it raises `QpackInsertCountIncrementPastInserts` the moment the counts disagree.
      *
      * Deterministic despite being randomised — the seed is the loop index and virtual time makes the
@@ -240,10 +241,10 @@ class QpackEncoderTests {
 
                 val decoderStream = ArrayDeque<QpackDecoderInstruction>()
                 val encoderStream = ArrayDeque<QpackEncoderInstruction>()
-                val encoder = QpackEncoder(4096, peerMaxBlockedStreams = 8) { encoderStream.addLast(it) }
+                val encoder = QpackEncoderDriver(4096, peerMaxBlockedStreams = 8) { encoderStream.addLast(it) }
                 val decoder =
-                    QpackDecoder(
-                        4096,
+                    QpackDecoderDriver(
+                        QpackDecoder(4096),
                         RecordingQpackDecoderStream { instruction ->
                             if (instruction is QpackDecoderInstruction.InsertCountIncrement) repeat(yields) { yield() }
                             decoderStream.addLast(instruction)
@@ -517,7 +518,7 @@ class QpackEncoderTests {
     @Test
     fun insertCountIncrementPastInsertsIsDecoderStreamError() =
         recordedTest {
-            val encoder = QpackEncoder(4096) { }
+            val encoder = QpackEncoderDriver(4096) { }
             val e =
                 assertFailsWith<Http3StreamException> {
                     encoder.processDecoderInstruction(QpackDecoderInstruction.InsertCountIncrement(InsertCountDelta(5)))
@@ -528,7 +529,7 @@ class QpackEncoderTests {
     @Test
     fun sectionAckWithNoOutstandingSectionIsDecoderStreamError() =
         recordedTest {
-            val encoder = QpackEncoder(4096) { }
+            val encoder = QpackEncoderDriver(4096) { }
             val e =
                 assertFailsWith<Http3StreamException> {
                     encoder.processDecoderInstruction(QpackDecoderInstruction.SectionAck(Http3StreamId(0L)))

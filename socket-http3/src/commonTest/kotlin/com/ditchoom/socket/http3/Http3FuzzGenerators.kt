@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackHeaderField
@@ -250,8 +251,8 @@ object Http3FuzzGenerators {
     ) {
         private val encoderToDecoder = ArrayDeque<QpackEncoderInstruction>()
         private val decoderToEncoder = ArrayDeque<QpackDecoderInstruction>()
-        internal val encoder = QpackEncoder(capacity, maxBlockedStreams) { encoderToDecoder.addLast(it) }
-        internal val decoder = QpackDecoder(capacity, RecordingQpackDecoderStream { decoderToEncoder.addLast(it) })
+        internal val encoder = QpackEncoderDriver(capacity, maxBlockedStreams) { encoderToDecoder.addLast(it) }
+        internal val decoder = QpackDecoderDriver(QpackDecoder(capacity), RecordingQpackDecoderStream { decoderToEncoder.addLast(it) })
 
         suspend fun pump() {
             while (encoderToDecoder.isNotEmpty() || decoderToEncoder.isNotEmpty()) {
@@ -388,8 +389,8 @@ object Http3FuzzGenerators {
             while (reader.nextFrame() != null) Unit
         }
         tolerate {
-            QpackDecoder(
-                maxCapacity = 0,
+            QpackDecoderDriver(
+                QpackDecoder(0),
                 RecordingQpackDecoderStream(),
             ).decodeSection(buffer(wire), streamId = Http3StreamId(0L), scratchPool = null)
         }

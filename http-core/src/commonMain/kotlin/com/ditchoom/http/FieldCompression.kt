@@ -537,6 +537,8 @@ public object Huffman {
             30,
         )
 
+    private val CODES_AND_LENGTHS = LongArray(256) { (CODES[it].toLong() shl 5) or LENGTHS[it].toLong() }
+
     // Decode table: for each of the 256 internal nodes of the code's tree and each octet, one Int: bits 0-7 the node
     // reached, bits 8-9 how many symbols the octet completed (bits 16-23 the first, 24-31 the second), bit 10 the walk hit
     // EOS. A completed symbol restarts the walk at the root; with codes of 5 bits or more one octet completes at most two.
@@ -698,7 +700,14 @@ public object Huffman {
         pad(acc, bits, out)
     }
 
-    private fun pad(
+    /** How many bits [octet]'s code is. */
+    public fun bitsOf(octet: Int): Int = LENGTHS[octet]
+
+    /** [octet]'s code and, in the low 5 bits, how many bits it is: for text whose octets are made as they are encoded. */
+    public fun codeOf(octet: Int): Long = CODES_AND_LENGTHS[octet]
+
+    /** Writes the last [bits] (fewer than 8) bits of [acc] to [out], padded with ones; nothing when there are none. */
+    public fun pad(
         acc: Long,
         bits: Int,
         out: WriteBuffer,

@@ -16,13 +16,13 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackDecoderInstructionCodec
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstructionCodec
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QpackScratchPoolKey
 import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.socket.TransportConfig
@@ -51,8 +51,8 @@ import kotlin.concurrent.Volatile
  *     frame(s) and FINs the send side ([H3Stream.finish]).
  *
  * With [qpackCapacity] > 0 the server also speaks **dynamic QPACK** (RFC 9204): it advertises the
- * capacity, decodes requests through a [QpackDecoder] fed by the client's encoder stream, and
- * compresses responses through a [QpackEncoder] (sized to the client's advertised table) — so the
+ * capacity, decodes requests through a [QpackDecoderDriver] fed by the client's encoder stream, and
+ * compresses responses through a [QpackEncoderDriver] (sized to the client's advertised table) — so the
  * loopback exercises dynamic QPACK in both directions. With capacity 0 (default) it stays static-only.
  *
  * Intentionally minimal otherwise: no server push, no request validation beyond what the loopback test
@@ -61,7 +61,7 @@ import kotlin.concurrent.Volatile
 internal class Http3LoopbackServer(
     private val config: TransportConfig = TransportConfig(),
     // When > 0 the server advertises that QPACK dynamic-table capacity, decodes requests through a
-    // QpackDecoder, and dynamically compresses responses through a QpackEncoder — making the loopback
+    // QpackDecoderDriver, and dynamically compresses responses through a QpackEncoderDriver — making the loopback
     // exercise dynamic QPACK in BOTH directions. 0 (default) keeps the original static-only behaviour.
     private val qpackCapacity: Long = 0,
     // Server push (RFC 9114 §4.6): the pushes to send for a given request. Each emits a PUSH_PROMISE on
@@ -120,11 +120,11 @@ internal class Http3LoopbackServer(
             override suspend fun write(instruction: QpackDecoderInstruction) = writeQpackDecoderInstruction(instruction)
         }
 
-    private val serverDecoder: QpackDecoder? =
-        if (qpackCapacity > 0) QpackDecoder(qpackCapacity, decoderAcks) else null
+    private val serverDecoder: QpackDecoderDriver? =
+        if (qpackCapacity > 0) QpackDecoderDriver(QpackDecoder(qpackCapacity), decoderAcks) else null
 
     @Volatile
-    private var serverEncoder: QpackEncoder? = null
+    private var serverEncoder: QpackEncoderDriver? = null
     private var qpackEncoderStream: H3Stream? = null
     private var qpackDecoderStream: H3Stream? = null
     private val encoderStreamWriteMutex = Mutex()
@@ -231,7 +231,9 @@ internal class Http3LoopbackServer(
             val clientMax = Http3Settings(first.entries).qpackMaxTableCapacity
             if (clientMax > 0) {
                 serverEncoder =
-                    QpackEncoder(clientMax) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
+                    QpackEncoderDriver(
+                        clientMax,
+                    ) { writeQpackEncoderInstruction(it) }.also { it.setCapacity(minOf(qpackCapacity, clientMax)) }
             }
         }
         // Capture MAX_PUSH_ID so we know whether (and how much) the client lets us push; ignore the rest.
@@ -259,11 +261,7 @@ internal class Http3LoopbackServer(
                 if (decoder != null) {
                     decoder.decodeSection(first.encodedFieldSection, Http3StreamId(stream.streamId.id), pool)
                 } else {
-                    QpackFieldSectionCodec.decode(
-                        first.encodedFieldSection,
-                        com.ditchoom.buffer.codec.DecodeContext.Empty
-                            .with(QpackScratchPoolKey, pool),
-                    )
+                    QpackFieldSectionCodec.decodeReceived(first.encodedFieldSection, pool, Long.MAX_VALUE)
                 }
             // Drain request DATA frames (the body) until the client's FIN ends the stream.
             val body = StringBuilder()

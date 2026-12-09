@@ -3,20 +3,17 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.http.h3.DEFAULT_MAX_BLOCKED_STREAMS
+import com.ditchoom.http.h3.HandwrittenQpack
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
-import com.ditchoom.http.h3.InsertCount
 import com.ditchoom.http.h3.InsertCountDelta
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
-import com.ditchoom.http.h3.QpackFieldSectionPrefix
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QpackPrefixedInteger
 import com.ditchoom.socket.testkit.flight.recordedTest
-import kotlinx.coroutines.awaitCancellation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,8 +27,7 @@ import kotlin.test.assertTrue
 class QpackFieldSectionLimitTests {
     private val emitted = mutableListOf<QpackDecoderInstruction>()
 
-    private fun decoder(limit: Long) =
-        QpackDecoder(4096, RecordingQpackDecoderStream { emitted += it }, limit, DEFAULT_MAX_BLOCKED_STREAMS) { awaitCancellation() }
+    private fun decoder(limit: Long) = QpackDecoderDriver(QpackDecoder(4096, limit), RecordingQpackDecoderStream { emitted += it })
 
     private val big = QpackEncoderInstruction.InsertWithLiteralName("x-big", "v".repeat(100)) // 5 + 100 + 32 = 137
 
@@ -41,14 +37,14 @@ class QpackFieldSectionLimitTests {
         writeLines: PlatformBuffer.() -> Unit,
     ): PlatformBuffer {
         val buf = BufferFactory.Default.allocate(4096)
-        QpackFieldSectionPrefix.encode(buf, InsertCount(requiredInsertCount), base, 4096 / 32)
+        HandwrittenQpack.prefix(buf, requiredInsertCount, base)
         buf.writeLines()
         buf.resetForRead()
         return buf
     }
 
     private fun PlatformBuffer.dynamicIndexed(relativeIndex: Long) =
-        QpackPrefixedInteger.encode(this, relativeIndex, prefixBits = 6, firstByteFlags = 0x80)
+        HandwrittenQpack.integer(this, relativeIndex, prefixBits = 6, flags = 0x80)
 
     private val stream = Http3StreamId(4L)
 
@@ -99,10 +95,10 @@ class QpackFieldSectionLimitTests {
             val d = decoder(limit = 100)
             // RIC 0: a literal-name field whose 3-bit length prefix says 7 + continuation = 2000 name bytes, all present.
             val buf = BufferFactory.Default.allocate(4096)
-            QpackFieldSectionPrefix.encode(buf, InsertCount(0), 0, 4096 / 32)
-            QpackPrefixedInteger.encode(buf, 2000, prefixBits = 3, firstByteFlags = 0x20)
+            HandwrittenQpack.prefix(buf, 0, 0)
+            HandwrittenQpack.integer(buf, 2000, prefixBits = 3, flags = 0x20)
             repeat(2000) { buf.writeByte('n'.code.toByte()) }
-            QpackPrefixedInteger.encode(buf, 1, prefixBits = 7)
+            HandwrittenQpack.integer(buf, 1, prefixBits = 7)
             buf.writeByte('v'.code.toByte())
             buf.resetForRead()
             val refused = assertFailsWith<Http3StreamException> { d.decodeSection(buf, stream, null) }

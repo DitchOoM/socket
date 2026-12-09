@@ -262,11 +262,14 @@ public final class com/ditchoom/http/Huffman {
 	public static final field INSTANCE Lcom/ditchoom/http/Huffman;
 	public static final field INVALID I
 	public static final field NO_ROOM I
+	public final fun bitsOf (I)I
+	public final fun codeOf (I)J
 	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/WriteBuffer;)I
 	public final fun encode (Lcom/ditchoom/buffer/ReadBuffer;IILcom/ditchoom/buffer/WriteBuffer;)V
 	public final fun encode (Ljava/lang/CharSequence;Lcom/ditchoom/buffer/WriteBuffer;)V
 	public final fun encodedLength (Lcom/ditchoom/buffer/ReadBuffer;II)I
 	public final fun encodedLength (Ljava/lang/CharSequence;)I
+	public final fun pad (JILcom/ditchoom/buffer/WriteBuffer;)V
 }
 
 public abstract interface annotation class com/ditchoom/http/InternalHttpApi : java/lang/annotation/Annotation {

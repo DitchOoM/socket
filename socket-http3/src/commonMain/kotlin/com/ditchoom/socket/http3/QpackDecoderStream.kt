@@ -2,6 +2,7 @@ package com.ditchoom.socket.http3
 
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.InsertCount
+import com.ditchoom.http.h3.QpackAcknowledgments
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,15 +25,8 @@ import kotlinx.coroutines.sync.withLock
  *
  * ## The rule this exists to keep
  *
- * A Section Acknowledgment does not only acknowledge its stream — it *implicitly* acknowledges every
- * insertion up to that section's Required Insert Count. So both instructions advance the peer's Known
- * Received Count, and an Insert Count Increment must cover only what is **not already covered that
- * way**: it is a delta against [acknowledgedInsertCount], never a flat one-per-insert.
- *
- * Emitting one per insert regardless double-counts, and the peer is required to kill the connection
- * for it (`QPACK_DECODER_STREAM_ERROR`, 0x202). Whether it fires depends purely on which instruction
- * wins the race — increment-then-ack is harmless, because the ack's jump is then a no-op, but
- * ack-then-increment adds on top of a count the ack already moved.
+ * [QpackAcknowledgments] counts both instructions that advance the peer's Known Received Count, so that neither counts
+ * an insertion the other did. Which of them goes first is a race between a section and the encoder stream.
  *
  * The lock is held across the write on purpose: the count is only correct if the order instructions
  * reach the wire is the order they were accounted for. Computing under a lock and writing outside it
@@ -48,11 +42,10 @@ internal abstract class QpackDecoderStream {
     private val lock = Mutex()
 
     /**
-     * How many of our insertions we have told the peer's encoder about — by either instruction.
-     * Only ever advanced after a write actually reached the wire, which is what [DecoderStreamWrite]
-     * exists to make [write] say rather than imply.
+     * What the peer's encoder has been told of. Only ever advanced after a write actually reached the wire, which is what
+     * [DecoderStreamWrite] exists to make [write] say rather than imply.
      */
-    private var acknowledgedInsertCount = InsertCount.ZERO
+    private val acknowledgments = QpackAcknowledgments()
 
     /**
      * Put one decoder-stream instruction on the wire. Called under the lock, in accounting order.
@@ -61,7 +54,7 @@ internal abstract class QpackDecoderStream {
      * "wrote" from "silently did not". Both subclasses have a path that writes nothing and raises
      * nothing: the client swallows the transport's close exception (the ack is moot
      * once the connection is gone) and the server returns early when its decoder stream is not open
-     * yet. Under a `Unit` contract both of those advance [acknowledgedInsertCount] past instructions
+     * yet. Under a `Unit` contract both of those advance [acknowledgments] past instructions
      * the peer never received, and every later increment is short by that much — silently, since a
      * Known Received Count that lags is not a protocol error, just permanently degraded compression.
      * The connection-gone case is harmless; the not-open-yet case is on a live connection.
@@ -77,7 +70,7 @@ internal abstract class QpackDecoderStream {
         requiredInsertCount: InsertCount,
     ) = withOwnedLock {
         if (write(QpackDecoderInstruction.SectionAck(streamId)) is DecoderStreamWrite.NotSent) return@withOwnedLock
-        if (requiredInsertCount > acknowledgedInsertCount) acknowledgedInsertCount = requiredInsertCount
+        acknowledgments.sent(requiredInsertCount)
     }
 
     /**
@@ -87,18 +80,11 @@ internal abstract class QpackDecoderStream {
      */
     suspend fun reportInsertsUpTo(upTo: InsertCount) =
         withOwnedLock {
-            // [InsertCount.advanceFrom], not `minus`: subtraction is partial, and [upTo] was captured
-            // under a different lock (the decoder's table mutex), so by the time this coroutine holds
-            // this one the acknowledged count may already have passed it — a Section Acknowledgment on
-            // another coroutine is enough. Subtracting first and testing the sign second would let the
-            // peer's traffic decide whether a `require` fires. Null means already covered.
-            val increment = upTo.advanceFrom(acknowledgedInsertCount) ?: return@withOwnedLock
-            if (write(QpackDecoderInstruction.InsertCountIncrement(increment)) is DecoderStreamWrite.NotSent) {
-                return@withOwnedLock
-            }
+            val increment = acknowledgments.incrementTo(upTo) ?: return@withOwnedLock
+            if (write(increment) is DecoderStreamWrite.NotSent) return@withOwnedLock
             // Only after a write that reached the wire: one that did not never reached the peer, so
             // its count did not move.
-            acknowledgedInsertCount = upTo
+            acknowledgments.sent(upTo)
         }
 
     /** Tell the peer's encoder that [streamId]'s outstanding section references are abandoned (§4.4.2). */

@@ -18,7 +18,7 @@ import java.util.stream.Stream;
  *     java scripts/Http3CodecIsolationCheck.java --selftest
  *
  * HTTP/3's frames and field sections are in :http3, which cannot name QUIC: its module does not depend on it. What is
- * left here are the files in [CODEC_FILES], the WebTransport wire and QPACK's connection state, written for any
+ * left here are the files in [CODEC_FILES], the WebTransport wire and QPACK's coroutine drivers, written for any
  * transport. One of them may not mention package `com.ditchoom.socket.quic` (an import or a qualified name), nor any
  * public top-level type declared under that package in :socket-quic, nor any non-private top-level type of a binding
  * file (a main-source file not listed): it would drag the transport in with it. A listed file that does not exist is a
@@ -29,8 +29,8 @@ public class Http3CodecIsolationCheck {
     static final List<String> QUIC_MODULES = List.of("socket-quic");
     static final String QUIC_DIR = "/com/ditchoom/socket/quic/";
     static final Set<String> CODEC_FILES = Set.of(
-        "CriticalStreamGuard.kt", "Http3Request.kt", "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDecoderStream.kt",
-        "QpackEncoder.kt", "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt", "WebTransportFailure.kt",
+        "Http3Request.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
+        "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt", "WebTransportFailure.kt",
         "WebTransportPeerSupport.kt", "WebTransportStreamCode.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
 
     static final Pattern TOP_LEVEL_TYPE = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");

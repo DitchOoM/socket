@@ -1,30 +1,19 @@
-package com.ditchoom.socket.http3
+package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.http.h3.Http3ErrorCode
-import com.ditchoom.http.h3.Http3StreamException
-import com.ditchoom.http.h3.Http3StreamId
-import com.ditchoom.http.h3.Http3Violation
-import com.ditchoom.http.h3.InsertCount
-import com.ditchoom.http.h3.InsertCountDelta
-import com.ditchoom.http.h3.QpackDecoderInstruction
-import com.ditchoom.http.h3.QpackDynamicTable
-import com.ditchoom.http.h3.QpackEncoderInstruction
-import com.ditchoom.http.h3.QpackFieldSectionPrefix
-import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.QpackPrefixedInteger
-import com.ditchoom.http.h3.QpackStaticTable
-import com.ditchoom.http.h3.QpackStringLiteral
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.ditchoom.http.InternalHttpApi
 
 /**
  * The stateful QPACK **encoder** for one connection (RFC 9204): compresses outbound field sections
- * using the static table plus a dynamic table it grows by sending instructions on our QPACK encoder
- * stream ([emit]). Tracks the decoder's acknowledgments ([processDecoderInstruction]) as a Known
+ * using the static table plus a dynamic table it grows with the instructions it asks to be sent on our QPACK
+ * encoder stream ([sendInstructions]). Tracks the decoder's acknowledgments ([receive]) as a Known
  * Received Count so it knows which entries the peer has confirmed.
+ *
+ * Does no I/O and waits for nothing; one caller at a time. An instruction leaves before any instruction made after it,
+ * and before the section it was made with: the caller sends them all between [encodeSection] and sending its section.
  *
  * **Strategy:** a field that hits the static or an *acknowledged* dynamic entry is encoded as an
  * indexed line and never blocks. An unseen field is inserted into the dynamic table; whether *this*
@@ -54,20 +43,18 @@ import kotlinx.coroutines.sync.withLock
  * preserving the non-blocking invariant.
  *
  * [peerMaxCapacity] is the peer's `SETTINGS_QPACK_MAX_TABLE_CAPACITY`; [peerMaxBlockedStreams] is its
- * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking); [emit] writes an
- * encoder-stream instruction on our QPACK encoder uni stream.
+ * `SETTINGS_QPACK_BLOCKED_STREAMS` (0 ⇒ the encoder stays strictly non-blocking).
  */
-internal class QpackEncoder(
+@InternalHttpApi
+public class QpackEncoder(
     peerMaxCapacity: Long,
-    private val peerMaxBlockedStreams: Long = 0,
-    private val emit: suspend (QpackEncoderInstruction) -> Unit,
+    private val peerMaxBlockedStreams: Long,
 ) {
     private val table = QpackDynamicTable(peerMaxCapacity)
     private var knownReceivedCount = InsertCount.ZERO
 
-    // Serializes the stateful encode path: concurrent encodeSection (per-request coroutines) and
-    // processDecoderInstruction (the decoder-stream router) must not interleave on the table/KRC.
-    private val mutex = Mutex()
+    // Instructions the table already reflects and the peer has not been sent, oldest first: at most one section's.
+    private val unsent = ArrayDeque<QpackEncoderInstruction>()
 
     // Per-stream FIFO of sections we've emitted but not yet seen acked: each carries its Required
     // Insert Count (to advance the Known Received Count on ack) and the absolute indices it references
@@ -79,81 +66,114 @@ internal class QpackEncoder(
     // is "pinned": an insert must not evict it (RFC 9204 §2.1.3). Absent ⇒ count 0 ⇒ evictable.
     private val entryRefCount = HashMap<Long, Int>()
 
-    private class OutstandingSection(
+    internal class OutstandingSection(
         val requiredInsertCount: InsertCount,
         val referencedAbsolutes: List<Long>,
     )
 
     /** Current dynamic-table insert count — for tests/diagnostics. */
-    val insertCountValue: InsertCount get() = table.insertCount
+    public val insertCount: InsertCount get() = table.insertCount
 
     /** How many streams have a section the peer has not acknowledged. */
-    internal fun outstandingStreams(): Int = outstandingSections.size
+    public val outstandingStreams: Int get() = outstandingSections.size
+
+    /**
+     * Gives [send] each unsent instruction, oldest first, each done with only once [send] returns: one whose [send] threw
+     * is the next call's first, so the table never holds an entry the peer is not told of.
+     */
+    public inline fun sendInstructions(send: (QpackEncoderInstruction) -> Unit) {
+        while (hasUnsent()) {
+            send(firstUnsent())
+            firstSent()
+        }
+    }
+
+    @PublishedApi
+    internal fun hasUnsent(): Boolean = unsent.isNotEmpty()
+
+    @PublishedApi
+    internal fun firstUnsent(): QpackEncoderInstruction = unsent.first()
+
+    @PublishedApi
+    internal fun firstSent() {
+        unsent.removeFirst()
+    }
 
     /**
      * Raise the dynamic table capacity to [capacity] (≤ [peerMaxCapacity]) and tell the peer's decoder
      * via a Set Dynamic Table Capacity instruction (RFC 9204 §4.3.1). Call once after the peer's
      * SETTINGS are known; a capacity of 0 leaves the encoder static-only.
      */
-    suspend fun setCapacity(capacity: Long) {
-        mutex.withLock {
-            if (capacity == 0L || !table.setCapacity(capacity)) return
-            emit(QpackEncoderInstruction.SetCapacity(capacity))
-        }
+    public fun setCapacity(capacity: Long) {
+        if (capacity == 0L || !table.setCapacity(capacity)) return
+        unsent.addLast(QpackEncoderInstruction.SetCapacity(capacity))
     }
 
     /**
-     * Encode [fields] for [streamId] into a freshly pool-allocated [ReadBuffer] (the HEADERS frame
-     * payload), emitting any dynamic-table insert instructions on the encoder stream first. Field
-     * order is preserved (HTTP semantics). The caller owns the returned buffer (`freeIfNeeded()`).
+     * Encode [fields] for [streamId] into a freshly pool-allocated payload of a HEADERS frame. Field order is preserved
+     * (HTTP semantics). Every instruction made before has been sent; those this makes are to be, before the section is.
      */
-    suspend fun encodeSection(
+    public fun encodeSection(
         fields: List<QpackHeaderField>,
         streamId: Http3StreamId,
         pool: BufferPool,
-    ): ReadBuffer =
-        mutex.withLock {
-            // Absolute indices this section references. Held locally (not yet committed to entryRefCount)
-            // so a throw mid-build leaks no pins; planField also consults it so an insert later in this
-            // same section never evicts an entry an earlier line already referenced.
-            val sectionRefs = ArrayList<Long>()
-            val ops = ArrayList<Op>(fields.size)
-            var maxReferencedAbsolute = -1L
-            // One blocking decision per section: referencing unacknowledged entries makes the whole
-            // section block on the peer's decoder, but every such reference still costs only this one
-            // stream against the peer's blocked-stream budget.
-            val canBlock = canBlockStream(streamId)
-            for (field in fields) {
-                val op = planField(field, sectionRefs, canBlock)
-                if (op is Op.DynamicIndexed) maxReferencedAbsolute = maxOf(maxReferencedAbsolute, op.absoluteIndex)
-                ops += op
-            }
-            val requiredInsertCount = InsertCount(if (maxReferencedAbsolute < 0) 0L else maxReferencedAbsolute + 1)
-            val base = requiredInsertCount.value // all dynamic references are pre-Base (relative)
-
-            val size = prefixUpperBound + ops.sumOf { it.maxSize(base) }
-            val buffer = pool.allocate(size)
-            QpackFieldSectionPrefix.encode(buffer, requiredInsertCount, base, table.maxEntries)
-            for (op in ops) op.encode(buffer, base)
-            buffer.resetForRead()
-
-            if (requiredInsertCount > InsertCount.ZERO) {
-                // Commit the pins now that the section is fully built and will be sent.
-                for (absolute in sectionRefs) entryRefCount[absolute] = (entryRefCount[absolute] ?: 0) + 1
-                outstandingSections
-                    .getOrPut(streamId) { ArrayDeque() }
-                    .addLast(OutstandingSection(requiredInsertCount, sectionRefs))
-            }
-            buffer
+    ): QpackEncodedSection {
+        check(unsent.isEmpty()) { "${unsent.size} instructions of an earlier section are unsent" }
+        // Absolute indices this section references. Held locally (not yet committed to entryRefCount)
+        // so a throw mid-build leaks no pins; planField also consults it so an insert later in this
+        // same section never evicts an entry an earlier line already referenced.
+        val sectionRefs = ArrayList<Long>()
+        val ops = ArrayList<Op>(fields.size)
+        var maxReferencedAbsolute = -1L
+        // One blocking decision per section: referencing unacknowledged entries makes the whole
+        // section block on the peer's decoder, but every such reference still costs only this one
+        // stream against the peer's blocked-stream budget.
+        val canBlock = canBlockStream(streamId)
+        for (field in fields) {
+            val op = planField(field, sectionRefs, canBlock)
+            if (op is Op.DynamicIndexed) maxReferencedAbsolute = maxOf(maxReferencedAbsolute, op.absoluteIndex)
+            ops += op
         }
+        val requiredInsertCount = InsertCount(if (maxReferencedAbsolute < 0) 0L else maxReferencedAbsolute + 1)
+        val base = requiredInsertCount.value // all dynamic references are pre-Base (relative)
+
+        val size = prefixUpperBound + ops.sumOf { it.maxSize(base) }
+        val buffer = pool.allocate(size)
+        QpackFieldSectionPrefix.encode(buffer, requiredInsertCount, base, table.maxEntries)
+        for (op in ops) op.encode(buffer, base)
+        buffer.resetForRead()
+
+        val outstanding = OutstandingSection(requiredInsertCount, sectionRefs)
+        if (requiredInsertCount > InsertCount.ZERO) {
+            // Commit the pins now that the section is fully built.
+            for (absolute in sectionRefs) entryRefCount[absolute] = (entryRefCount[absolute] ?: 0) + 1
+            outstandingSections.getOrPut(streamId) { ArrayDeque() }.addLast(outstanding)
+        }
+        return QpackEncodedSection(buffer, streamId, outstanding)
+    }
 
     /**
-     * Plan one field, performing the dynamic-table insertion (and the encoder-stream emit) as a side
+     * [section], the last one encoded, will not be sent, so the peer will never acknowledge it: releases what it
+     * references, and frees its payload. What it inserted stays, and stays to be sent.
+     */
+    public fun abandon(section: QpackEncodedSection) {
+        val outstanding = section.outstanding
+        if (outstanding.requiredInsertCount > InsertCount.ZERO) {
+            val sections = outstandingSections.getValue(section.streamId)
+            check(sections.removeLast() === outstanding) { "a section was encoded on ${section.streamId} since" }
+            if (sections.isEmpty()) outstandingSections.remove(section.streamId)
+            for (absolute in outstanding.referencedAbsolutes) releaseRef(absolute)
+        }
+        section.payload.freeIfNeeded()
+    }
+
+    /**
+     * Plan one field, performing the dynamic-table insertion (and its encoder-stream instruction) as a side
      * effect when the field is new and there is room. When [canBlock] is true this may reference a
      * just-inserted or otherwise-unacknowledged entry (a blocking reference); otherwise it returns a
      * literal for unacknowledged entries so the section never blocks.
      */
-    private suspend fun planField(
+    private fun planField(
         field: QpackHeaderField,
         sectionRefs: MutableList<Long>,
         canBlock: Boolean,
@@ -166,7 +186,7 @@ internal class QpackEncoder(
             // refresh it via a cheap Duplicate (encoder-stream index, no value resend) and reference the
             // fresh copy, so the old one stays evictable instead of being pinned (RFC 9204 §2.1.3). Only
             // worthwhile with blocked-stream budget, since the fresh copy is unacknowledged.
-            if (canBlock && table.isDraining(dynamicExact) && !table.canInsertWithoutEviction(field.name, field.value)) {
+            if (canBlock && !table.canDuplicateWithoutEviction(dynamicExact) && table.isDraining(dynamicExact)) {
                 val refreshed = tryDuplicate(dynamicExact, sectionRefs)
                 if (refreshed != null) {
                     sectionRefs += refreshed
@@ -228,27 +248,33 @@ internal class QpackEncoder(
         return thisStreamAlreadyBlocking || blocked < peerMaxBlockedStreams
     }
 
+    // Neither the sections out nor the one being built reference it. Asked of empty collections (the usual), it boxes nothing.
+    private fun isUnreferenced(
+        absoluteIndex: Long,
+        sectionRefs: List<Long>,
+    ): Boolean =
+        (entryRefCount.isEmpty() || !entryRefCount.containsKey(absoluteIndex)) &&
+            (sectionRefs.isEmpty() || absoluteIndex !in sectionRefs)
+
     /**
      * Try to add [field] to the dynamic table for future reuse, evicting oldest entries if needed but
      * never one that an outstanding section — or the section currently being built ([sectionRefs]) —
-     * still references. Emits the encoder-stream insert only when the table actually accepted it. Insert
-     * happens BEFORE the emit so our insert count already reflects the entry when the decoder's Insert
-     * Count Increment feeds back (it must never exceed our inserts). Returns the new entry's absolute
+     * still references. Asks for the encoder-stream insert only when the table actually accepted it. Returns the new entry's absolute
      * index, or null if it didn't fit / fitting would evict a still-referenced entry.
      */
-    private suspend fun tryInsertForFutureReuse(
+    private fun tryInsertForFutureReuse(
         field: QpackHeaderField,
         sectionRefs: List<Long>,
     ): Long? {
         val inserted =
-            table.insertIfEvictable(field.name, field.value) { entry ->
-                !entryRefCount.containsKey(entry.absoluteIndex) && entry.absoluteIndex !in sectionRefs
+            table.insertIfEvictable(field) { entry ->
+                isUnreferenced(entry.absoluteIndex, sectionRefs)
             } ?: return null
         val staticName = QpackStaticTable.findName(field.name)
         if (staticName != null) {
-            emit(QpackEncoderInstruction.InsertWithNameRef(staticName.toLong(), isStatic = true, value = field.value))
+            unsent.addLast(QpackEncoderInstruction.InsertWithNameRef(staticName.toLong(), isStatic = true, value = field.value))
         } else {
-            emit(QpackEncoderInstruction.InsertWithLiteralName(field.name, field.value))
+            unsent.addLast(QpackEncoderInstruction.InsertWithLiteralName(field.name, field.value))
         }
         return inserted
     }
@@ -265,17 +291,17 @@ internal class QpackEncoder(
      * the Duplicate is read against the same pre-insert state and the source entry is read before its own
      * duplicate-insert evicts it, so encoder and decoder stay in lockstep.
      */
-    private suspend fun tryDuplicate(
+    private fun tryDuplicate(
         absoluteIndex: Long,
         sectionRefs: List<Long>,
     ): Long? {
         val entry = table.getByAbsolute(absoluteIndex) ?: return null
         val relativeIndex = table.insertCount.value - 1 - absoluteIndex
         val inserted =
-            table.insertIfEvictable(entry.name, entry.value) { e ->
-                !entryRefCount.containsKey(e.absoluteIndex) && e.absoluteIndex !in sectionRefs
+            table.insertIfEvictable(entry.field) { e ->
+                isUnreferenced(e.absoluteIndex, sectionRefs)
             } ?: return null
-        emit(QpackEncoderInstruction.Duplicate(relativeIndex))
+        unsent.addLast(QpackEncoderInstruction.Duplicate(relativeIndex))
         return inserted
     }
 
@@ -284,37 +310,35 @@ internal class QpackEncoder(
      * peer's decoder has processed. Throws [Http3StreamException] with
      * [Http3ErrorCode.QPACK_DECODER_STREAM_ERROR] on an inconsistent acknowledgment.
      */
-    suspend fun processDecoderInstruction(instruction: QpackDecoderInstruction) {
-        mutex.withLock {
-            when (instruction) {
-                // These two branches are why the counts are typed. This one ADDS a delta; the
-                // SectionAck branch below JUMPS to an absolute. With both quantities as bare `Long`s
-                // nothing would stop an absolute being added here or a delta being assigned there.
-                // `plus` is the only operator that accepts a delta, and it returns an InsertCount.
-                is QpackDecoderInstruction.InsertCountIncrement -> {
-                    val updated = knownReceivedCount + instruction.increment
-                    if (instruction.increment <= InsertCountDelta.ZERO || updated > table.insertCount) {
-                        throw Http3StreamException(Http3Violation.QpackInsertCountIncrementPastInserts(instruction.increment))
-                    }
-                    knownReceivedCount = updated
+    public fun receive(instruction: QpackDecoderInstruction) {
+        when (instruction) {
+            // These two branches are why the counts are typed. This one ADDS a delta; the
+            // SectionAck branch below JUMPS to an absolute. With both quantities as bare `Long`s
+            // nothing would stop an absolute being added here or a delta being assigned there.
+            // `plus` is the only operator that accepts a delta, and it returns an InsertCount.
+            is QpackDecoderInstruction.InsertCountIncrement -> {
+                val updated = knownReceivedCount + instruction.increment
+                if (instruction.increment <= InsertCountDelta.ZERO || updated > table.insertCount) {
+                    throw Http3StreamException(Http3Violation.QpackInsertCountIncrementPastInserts(instruction.increment))
                 }
-                is QpackDecoderInstruction.SectionAck -> {
-                    val sections = outstandingSections[instruction.streamId]
-                    val section =
-                        sections?.removeFirstOrNull()
-                            ?: throw Http3StreamException(
-                                Http3Violation.QpackSectionAckWithoutOutstanding(instruction.streamId),
-                            )
-                    // A stream with nothing outstanding keeps no entry, or every stream ever used would.
-                    if (sections.isEmpty()) outstandingSections.remove(instruction.streamId)
-                    for (absolute in section.referencedAbsolutes) releaseRef(absolute)
-                    if (section.requiredInsertCount > knownReceivedCount) knownReceivedCount = section.requiredInsertCount
-                }
-                is QpackDecoderInstruction.StreamCancellation ->
-                    outstandingSections.remove(instruction.streamId)?.forEach { section ->
-                        section.referencedAbsolutes.forEach { releaseRef(it) }
-                    }
+                knownReceivedCount = updated
             }
+            is QpackDecoderInstruction.SectionAck -> {
+                val sections = outstandingSections[instruction.streamId]
+                val section =
+                    sections?.removeFirstOrNull()
+                        ?: throw Http3StreamException(
+                            Http3Violation.QpackSectionAckWithoutOutstanding(instruction.streamId),
+                        )
+                // A stream with nothing outstanding keeps no entry, or every stream ever used would.
+                if (sections.isEmpty()) outstandingSections.remove(instruction.streamId)
+                for (absolute in section.referencedAbsolutes) releaseRef(absolute)
+                if (section.requiredInsertCount > knownReceivedCount) knownReceivedCount = section.requiredInsertCount
+            }
+            is QpackDecoderInstruction.StreamCancellation ->
+                outstandingSections.remove(instruction.streamId)?.forEach { section ->
+                    section.referencedAbsolutes.forEach { releaseRef(it) }
+                }
         }
     }
 
@@ -395,3 +419,11 @@ internal class QpackEncoder(
         }
     }
 }
+
+/** A field section [QpackEncoder.encodeSection] made: [payload] is its HEADERS frame's, the caller's to free. */
+@InternalHttpApi
+public class QpackEncodedSection internal constructor(
+    public val payload: ReadBuffer,
+    internal val streamId: Http3StreamId,
+    internal val outstanding: QpackEncoder.OutstandingSection,
+)

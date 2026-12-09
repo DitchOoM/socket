@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -19,6 +20,7 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackFieldSectionCodec
@@ -128,9 +130,9 @@ internal fun validatePeerSettings(entries: List<Http3Setting>): Http3Settings {
  * and the QUIC connection closes when the block returns.
  *
  * QPACK is fully dynamic (RFC 9204): the client advertises a non-zero `QPACK_MAX_TABLE_CAPACITY` /
- * `QPACK_BLOCKED_STREAMS`, decodes the peer's dynamically-compressed responses via a [QpackDecoder]
+ * `QPACK_BLOCKED_STREAMS`, decodes the peer's dynamically-compressed responses via a [QpackDecoderDriver]
  * fed by the peer's encoder stream (blocking on the Required Insert Count when needed), and — once
- * the peer's SETTINGS reveal a usable table — compresses its own requests via a [QpackEncoder] that
+ * the peer's SETTINGS reveal a usable table — compresses its own requests via a [QpackEncoderDriver] that
  * inserts on the client encoder stream. Acks flow on the client decoder stream. Against a capacity-0
  * peer (or before SETTINGS arrive) the encoder degrades to static/literal, which is always legal.
  *
@@ -238,11 +240,9 @@ class Http3Connection private constructor(
             override suspend fun write(instruction: QpackDecoderInstruction) = writeDecoderInstruction(instruction)
         }
     private val decoder =
-        QpackDecoder(
-            QPACK_MAX_TABLE_CAPACITY,
+        QpackDecoderDriver(
+            QpackDecoder(QPACK_MAX_TABLE_CAPACITY, DEFAULT_MAX_FIELD_SECTION_SIZE, QPACK_BLOCKED_STREAMS),
             decoderAcks,
-            DEFAULT_MAX_FIELD_SECTION_SIZE,
-            QPACK_BLOCKED_STREAMS,
         ) { Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) }
 
     // The peer's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
@@ -251,7 +251,7 @@ class Http3Connection private constructor(
     private var peerFieldSectionLimit: Long = Long.MAX_VALUE
 
     @Volatile
-    private var encoder: QpackEncoder? = null
+    private var encoder: QpackEncoderDriver? = null
     private val encoderStreamWriteMutex = Mutex()
     // No decoderStreamWriteMutex: [decoderAcks] owns that stream's lock, together with the
     // acknowledgment accounting that has to be ordered with its writes.
@@ -593,7 +593,7 @@ class Http3Connection private constructor(
             val peerMax = settings.qpackMaxTableCapacity
             if (peerMax <= 0) return@launch
             val capacity = minOf(QPACK_MAX_TABLE_CAPACITY, peerMax)
-            val newEncoder = QpackEncoder(peerMax, settings.qpackBlockedStreams) { writeEncoderInstruction(it) }
+            val newEncoder = QpackEncoderDriver(peerMax, settings.qpackBlockedStreams) { writeEncoderInstruction(it) }
             try {
                 newEncoder.setCapacity(capacity)
             } catch (_: Http3TransportException) {
@@ -840,7 +840,7 @@ class Http3Connection private constructor(
 
     /**
      * Run a critical QPACK stream reader [body], turning an [Http3StreamException] (the typed QPACK
-     * stream error its [QpackInstructionReader] / [QpackDecoder] raises) into a connection abort. A clean
+     * stream error its [QpackInstructionReader] / [QpackDecoderDriver] raises) into a connection abort. A clean
      * end-of-stream returns normally; cancellation propagates.
      */
     private suspend inline fun readCriticalQpackStream(

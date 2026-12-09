@@ -3,6 +3,7 @@ package com.ditchoom.socket.http3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.http.h3.HandwrittenQpack
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3Setting
@@ -10,13 +11,10 @@ import com.ditchoom.http.h3.Http3SettingId
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3Violation
-import com.ditchoom.http.h3.InsertCount
 import com.ditchoom.http.h3.QpackDecoderInstruction
 import com.ditchoom.http.h3.QpackDecoderInstructionCodec
 import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstructionCodec
-import com.ditchoom.http.h3.QpackFieldSectionPrefix
-import com.ditchoom.http.h3.QpackPrefixedInteger
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicIncomingStream
 import com.ditchoom.socket.testkit.flight.recordedTest
@@ -46,8 +44,8 @@ class Http3BlockedSectionTests {
     /** HEADERS whose one field is dynamic entry 0, which the peer's encoder stream has yet to insert (Required Insert Count 1). */
     private fun blockedHeaders(): List<Int> {
         val section: PlatformBuffer = BufferFactory.Default.allocate(32)
-        QpackFieldSectionPrefix.encode(section, InsertCount(1), 0, 4096 / 32)
-        QpackPrefixedInteger.encode(section, 0, prefixBits = 4, firstByteFlags = 0x10) // post-base index 0
+        HandwrittenQpack.prefix(section, 1, 0)
+        HandwrittenQpack.integer(section, 0, prefixBits = 4, flags = 0x10) // post-base index 0
         section.resetForRead()
         return H3Wire.frame(Http3Frame.Headers(section))
     }
