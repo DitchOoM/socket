@@ -1,6 +1,8 @@
 package com.ditchoom.socket.quic.core.conn
 
 import com.ditchoom.socket.loop.Nanos
+import com.ditchoom.socket.quic.PathChange
+import com.ditchoom.socket.quic.PathFailure
 import com.ditchoom.socket.quic.PathKey
 import com.ditchoom.socket.quic.QuicStatsRead
 import com.ditchoom.socket.quic.QuicheSendInfo
@@ -140,8 +142,14 @@ internal fun ConnParts.stepPaths(now: Nanos): PathStep =
             if (step != PathStep.Steady) slots.ack.mustWrite()
             when (step) {
                 PathStep.Steady, PathStep.NoUsablePath -> Unit
-                PathStep.ProbeFailed -> flight.path(now, PathMark.ProbeFailed)
-                PathStep.Abandoned -> flight.path(now, PathMark.Abandoned)
+                PathStep.ProbeFailed -> {
+                    flight.path(now, PathMark.ProbeFailed)
+                    sink.pathFailed(PathFailure.ValidationFailed)
+                }
+                PathStep.Abandoned -> {
+                    flight.path(now, PathMark.Abandoned)
+                    sink.pathFailed(PathFailure.Abandoned)
+                }
                 PathStep.Challenged -> flight.path(now, PathMark.Challenged)
                 PathStep.Reprobed -> {
                     flight.path(now, PathMark.Reprobed)
@@ -149,6 +157,7 @@ internal fun ConnParts.stepPaths(now: Nanos): PathStep =
                 }
                 PathStep.Migrated -> {
                     flight.path(now, PathMark.Migrated)
+                    sink.pathChanged(PathChange.NetworkSwitched)
                     timer.nudge()
                 }
             }

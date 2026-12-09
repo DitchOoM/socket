@@ -2,6 +2,9 @@
 
 package com.ditchoom.socket.quic.core.edge
 
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
+import com.ditchoom.socket.SlowStep
 import com.ditchoom.socket.quic.core.conn.OpLog
 import com.ditchoom.socket.quic.core.observe.Published
 import com.ditchoom.socket.quic.core.sched.ConnSteer
@@ -13,6 +16,7 @@ import com.ditchoom.socket.quic.core.sched.HandlerPool
 import com.ditchoom.socket.quic.core.sched.HandlerSite
 import com.ditchoom.socket.quic.core.sched.LaneName
 import com.ditchoom.socket.quic.core.sched.LoopHandlers
+import com.ditchoom.socket.quic.core.sched.StepWatch
 import com.ditchoom.socket.quic.core.sched.StreamSeat
 import com.ditchoom.socket.quic.core.sched.StreamSteer
 import com.ditchoom.socket.quic.session.QuicSessionId
@@ -47,57 +51,6 @@ internal sealed interface LaneEntry {
     data object Refused : LaneEntry
 }
 
-/** Whether a connection's lane on its own loop's thread is made yet. */
-private sealed interface LoopLane {
-    data object Unmade : LoopLane
-
-    class Made(
-        val lane: HandlerLane,
-    ) : LoopLane
-}
-
-/**
- * The lanes a connection has: for its handlers, on its loop's thread ([loop]), which may be the same one, and on its
- * endpoint's workers ([workers]) where each stream is placed apart.
- */
-private sealed class Seat(
-    val loop: LoopLane,
-    val workers: WorkersLane,
-) {
-    /** No application code has run on the handlers' lane yet. */
-    class Empty(
-        loop: LoopLane,
-        workers: WorkersLane,
-    ) : Seat(loop, workers)
-
-    class Laned(
-        val lane: HandlerLane,
-        loop: LoopLane,
-        workers: WorkersLane,
-    ) : Seat(loop, workers)
-
-    /** A [handleStreams] call runs. */
-    class Handling(
-        val lane: HandlerLane,
-        loop: LoopLane,
-        workers: WorkersLane,
-    ) : Seat(loop, workers)
-}
-
-/** Whether a connection's lane of its endpoint's workers is made yet, for a home that places each stream. */
-private sealed interface WorkersLane {
-    data object Unmade : WorkersLane
-
-    /** With [crowd], where the connection's placed streams are together, off a saturated loop or not. */
-    class Made(
-        val lane: HandlerLane,
-        val crowd: ConnSteer,
-    ) : WorkersLane
-}
-
-/** Every connection's seat at first, one object for all of them. */
-private val NOTHING_YET = Seat.Empty(LoopLane.Unmade, WorkersLane.Unmade)
-
 /** Where an endpoint's handlers run and the loop its connections are on, from which each connection gets its seat. */
 internal class HandlerSeats(
     private val home: HandlerHome,
@@ -121,6 +74,33 @@ internal class HandlerSeat(
     private val seat = AtomicReference<Seat>(NOTHING_YET)
 
     /**
+     * Any thread: the connection's held steps and handler throws go to [watch]'s observer as about [at]. The seat keeps it
+     * for the lanes it makes from now on; the lanes it has made are handed it once the seat holds it.
+     */
+    fun observe(
+        watch: Watch,
+        at: Where.Link,
+        slowStep: SlowStep,
+    ) {
+        val on = StepWatch.of(watch, at, slowStep)
+        if (on === StepWatch.Off) return
+        while (true) {
+            val now = seat.load()
+            if (!seat.compareAndSet(now, now.with(now.loop, now.workers, on))) continue
+            val loopLane = now.loop
+            if (loopLane is LoopLane.Made) loopLane.lane.watchedBy(on)
+            val workersLane = now.workers
+            if (workersLane is WorkersLane.Made) workersLane.lane.watchedBy(on)
+            when (now) {
+                is Seat.Laned -> now.lane.watchedBy(on)
+                is Seat.Handling -> now.lane.watchedBy(on)
+                is Seat.Empty -> Unit
+            }
+            return
+        }
+    }
+
+    /**
      * Any thread: the connection's one lane on its loop's thread, made at the first call. It runs a step handed to it at any
      * time: after the connection ended too, and on the default dispatcher once the loop stopped.
      */
@@ -130,8 +110,8 @@ internal class HandlerSeat(
             when (val made = now.loop) {
                 is LoopLane.Made -> return made.lane
                 is LoopLane.Unmade -> {
-                    val lane = made.made()
-                    if (seat.compareAndSet(now, now.with(lane, now.workers))) return lane.lane
+                    val lane = made.made(now.steps)
+                    if (seat.compareAndSet(now, now.with(lane, now.workers, now.steps))) return lane.lane
                 }
             }
         }
@@ -146,7 +126,7 @@ internal class HandlerSeat(
                 Entered.Entered -> Unit
                 Entered.Refused -> return HandlerClaim.Refused
             }
-            val next = laned(now) { lane, loop -> Seat.Handling(lane, loop, now.workers) }
+            val next = laned(now) { lane, loop -> Seat.Handling(lane, loop, now.workers, now.steps) }
             if (seat.compareAndSet(now, next)) return HandlerClaim.Claimed(next.lane, offLoop(next.lane))
             home.pool.leave()
         }
@@ -215,7 +195,10 @@ internal class HandlerSeat(
     /** A use that entered the pool ended. */
     fun left() = home.pool.leave()
 
-    fun report(observation: HandlerObservation) = home.pool.report(observation)
+    fun report(observation: HandlerObservation) {
+        home.pool.report(observation)
+        seat.load().steps.reported(observation)
+    }
 
     /** Any thread: the connection's lane of its endpoint's workers and its streams' steer, made at the first call; of two, one is kept. */
     private fun placed(): WorkersLane.Made {
@@ -224,22 +207,24 @@ internal class HandlerSeat(
             when (val made = now.workers) {
                 is WorkersLane.Made -> return made
                 is WorkersLane.Unmade -> {
-                    val next = WorkersLane.Made(home.pool.lane(loop.outbox, LaneName(connection.hex)), ConnSteer(loop.load))
-                    if (seat.compareAndSet(now, now.with(now.loop, next))) return next
+                    val lane = home.pool.lane(loop.outbox, LaneName(connection.hex)).also { it.watchedBy(now.steps) }
+                    val next = WorkersLane.Made(lane, ConnSteer(loop.load))
+                    if (seat.compareAndSet(now, now.with(now.loop, next, now.steps))) return next
                 }
             }
         }
     }
 
-    /** This seat with [loop] and [workers] for its lanes on the loop's thread and on the workers. */
+    /** This seat with [loop], [workers] and [steps] for its lanes on the loop's thread and on the workers, and what they report to. */
     private fun Seat.with(
         loop: LoopLane,
         workers: WorkersLane,
+        steps: StepWatch,
     ): Seat =
         when (this) {
-            is Seat.Empty -> Seat.Empty(loop, workers)
-            is Seat.Laned -> Seat.Laned(lane, loop, workers)
-            is Seat.Handling -> Seat.Handling(lane, loop, workers)
+            is Seat.Empty -> Seat.Empty(loop, workers, steps)
+            is Seat.Laned -> Seat.Laned(lane, loop, workers, steps)
+            is Seat.Handling -> Seat.Handling(lane, loop, workers, steps)
         }
 
     /** Where the application's own code resumes beside the handlers on [lane]: the workers, where each stream is placed apart. */
@@ -255,7 +240,7 @@ internal class HandlerSeat(
                 is Seat.Laned -> return now.lane
                 is Seat.Handling -> return now.lane
                 is Seat.Empty -> {
-                    val next = laned(now) { lane, loop -> Seat.Laned(lane, loop, now.workers) }
+                    val next = laned(now) { lane, loop -> Seat.Laned(lane, loop, now.workers, now.steps) }
                     if (seat.compareAndSet(now, next)) return next.lane
                 }
             }
@@ -272,15 +257,16 @@ internal class HandlerSeat(
             is Seat.Handling -> make(now.lane, now.loop)
             is Seat.Empty ->
                 when (home) {
-                    is HandlerHome.Workers -> make(home.pool.lane(loop.outbox, LaneName(connection.hex)), now.loop)
-                    is HandlerHome.ConnectionLoop, is HandlerHome.Auto -> now.loop.made().let { make(it.lane, it) }
+                    is HandlerHome.Workers ->
+                        make(home.pool.lane(loop.outbox, LaneName(connection.hex)).also { it.watchedBy(now.steps) }, now.loop)
+                    is HandlerHome.ConnectionLoop, is HandlerHome.Auto -> now.loop.made(now.steps).let { make(it.lane, it) }
                 }
         }
 
-    private fun LoopLane.made(): LoopLane.Made =
+    private fun LoopLane.made(steps: StepWatch): LoopLane.Made =
         when (this) {
             is LoopLane.Made -> this
-            is LoopLane.Unmade -> LoopLane.Made(loop.lane(LaneName(connection.hex), ::poolContained))
+            is LoopLane.Unmade -> LoopLane.Made(loop.lane(LaneName(connection.hex), ::poolContained).also { it.watchedBy(steps) })
         }
 }
 

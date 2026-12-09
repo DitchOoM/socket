@@ -130,7 +130,7 @@ open class NodeSocket(
 
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned), unreadBound = config.maxFrameBytes)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), unreadBound = config.maxFrameBytes)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -141,7 +141,10 @@ open class NodeSocket(
     @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
 
-    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { linkReads.counted(readRaw(deadline)) }
+
+    /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
+    private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(timeout: Duration): ReadBuffer {
         val socket =
@@ -301,8 +304,8 @@ class NodeClientSocket internal constructor(
         val host = hostname ?: "localhost"
         val endpoints =
             when (val resolution = config.nameResolution) {
-                NameResolution.Platform -> listOf(host)
-                is NameResolution.Via -> resolution.candidatesFor(host).map { it.ip }
+                NameResolution.Platform -> listOf(NodeEndpoint.Named(host))
+                is NameResolution.Via -> resolution.candidatesFor(host).map { NodeEndpoint.Address(it, port) }
             }
         val netSocket =
             connectRace(
@@ -315,7 +318,7 @@ class NodeClientSocket internal constructor(
                 val options =
                     Options(
                         port = port,
-                        host = endpoint,
+                        host = endpoint.host,
                         onread = null,
                         rejectUnauthorized = rejectUnauthorized,
                         servername = hostname,
@@ -417,4 +420,23 @@ private fun nodeHandshake(
             else -> TlsResumption.SessionId
         }
     return Tls.Negotiated(negotiation, version, resumption)
+}
+
+/** What one attempt of the race dials: a name Node resolves itself, or an address the config's resolver found. */
+@OptIn(InternalSocketApi::class)
+private sealed interface NodeEndpoint {
+    val host: String
+
+    class Named(
+        override val host: String,
+    ) : NodeEndpoint
+
+    /** An address, which an observed connect tells as its own attempt. */
+    class Address(
+        override val dialAddress: ResolvedAddress,
+        override val dialPort: Int,
+    ) : NodeEndpoint,
+        DialTarget {
+        override val host: String get() = dialAddress.ip
+    }
 }

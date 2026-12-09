@@ -1,18 +1,27 @@
 @file:MustUseReturnValues
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.socket.quic
 
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Watch
+import com.ditchoom.socket.ConnectRecorder
 import com.ditchoom.socket.ConnectionDsl
 import com.ditchoom.socket.ConnectionFailureReason
 import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.LinkNames
 import com.ditchoom.socket.NoCommonProtocol
 import com.ditchoom.socket.NotBound
+import com.ditchoom.socket.SlowStep
+import com.ditchoom.socket.SocketEvents
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.Unreachable
 import com.ditchoom.socket.Untrusted
 import com.ditchoom.socket.udp.AddressedDatagramChannel
 import com.ditchoom.socket.udp.ExperimentalDatagramApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
 /**
@@ -42,7 +51,16 @@ suspend fun QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<QuicConnection> = connectQuic(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
+): Outcome<QuicConnection> =
+    when (val watch = config.watch) {
+        Watch.Off -> connectQuic(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
+        is Watch.On -> {
+            val dial = QuicDial(watch, peer, config)
+            dial.answered(withContext(dial.recorder) { connectQuic(peer, options.offering(alpn), config, config.connectTimeout) }, alpn) {
+                dial.connected(it)
+            }
+        }
+    }
 
 /**
  * [connect], then [block] with the connection as its receiver. When [block] ends, streams opened in the plain form that
@@ -66,7 +84,59 @@ suspend fun <R> QuicConnection.Companion.connect(
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     block: @ConnectionDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectQuic(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer(alpn)
+): Outcome<R> =
+    when (val watch = config.watch) {
+        Watch.Off -> connectQuic(peer, options.offering(alpn), config, config.connectTimeout) { it.block() }.answer(alpn)
+        is Watch.On -> {
+            val dial = QuicDial(watch, peer, config)
+            val answer =
+                withContext(dial.recorder) {
+                    connectQuic(peer, options.offering(alpn), config, config.connectTimeout) {
+                        dial.connected(it)
+                        it.block()
+                    }
+                }
+            dial.answered(answer, alpn) {}
+        }
+    }
+
+/** One observed QUIC connect: its phases go to [recorder], its summary and its end to [watch]'s observer. */
+@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+private class QuicDial(
+    private val watch: Watch.On,
+    peer: QuicPeer,
+    private val config: TransportConfig,
+) {
+    val recorder =
+        ConnectRecorder(
+            watch.lane,
+            LinkNames.next("quic"),
+            when (peer) {
+                is QuicPeer.Named -> peer.port
+                is QuicPeer.Candidates -> peer.endpoints.first().port
+            },
+            tlsFollows = false,
+        )
+
+    /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
+    fun connected(connection: QuicConnection) {
+        recorder.handshook()
+        watch.lane.offer(QuicConnected(connection.handshake, recorder.timing(), recorder.at))
+        if (connection is ObservableQuicLink) connection.observe(watch, recorder.at, config.slowStep)
+    }
+
+    /** What the connect answered: a failure is told as [com.ditchoom.socket.ConnectFailed]; [onConnected] sees the value. */
+    inline fun <T> answered(
+        connect: QuicConnect<T>,
+        alpn: Alpn,
+        onConnected: (T) -> Unit,
+    ): Outcome<T> {
+        if (connect is QuicConnect.Connected) onConnected(connect.value)
+        val outcome = connect.answer(alpn)
+        outcome.fold({ }, { recorder.failed(it) })
+        return outcome
+    }
+}
 
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
@@ -99,7 +169,8 @@ suspend fun QuicListener.Companion.bind(
     tls: QuicTlsConfig,
     options: QuicOptions = QuicOptions.Default,
     host: String = ANY_ADDRESS,
-): Outcome<QuicListener> = serveQuic(tls, options.offering(alpn), port, host).answer(port)
+    config: TransportConfig = TransportConfig.Default,
+): Outcome<QuicListener> = serveQuic(tls, options.offering(alpn), port, host).answer(port).observedBy(config)
 
 /** [bind], then [block] with the listener as its receiver; the listener closes when [block] ends. */
 suspend fun <R> QuicListener.Companion.bind(
@@ -108,8 +179,64 @@ suspend fun <R> QuicListener.Companion.bind(
     tls: QuicTlsConfig,
     options: QuicOptions = QuicOptions.Default,
     host: String = ANY_ADDRESS,
+    config: TransportConfig = TransportConfig.Default,
     block: @ConnectionDsl suspend QuicListener.() -> R,
-): Outcome<R> = serveQuic(tls, options.offering(alpn), port, host) { it.block() }.answer(port)
+): Outcome<R> = serveQuic(tls, options.offering(alpn), port, host) { it.observedBy(config).block() }.answer(port)
+
+/** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
+private fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
+    when (config.watch) {
+        Watch.Off -> this
+        is Watch.On -> fold({ Outcome.ok(it.observedBy(config)) }, { Outcome.failed(it) })
+    }
+
+private fun QuicListener.observedBy(config: TransportConfig): QuicListener =
+    when (val watch = config.watch) {
+        Watch.Off -> this
+        is Watch.On -> ObservedListener(this, watch, config.slowStep)
+    }
+
+/** A listener whose every accepted connection is told to [watch]'s observer: [com.ditchoom.socket.Accepted], then its end. */
+private class ObservedListener(
+    private val listener: QuicListener,
+    private val watch: Watch.On,
+    private val slowStep: SlowStep,
+) : QuicListener {
+    override val port: Int get() = listener.port
+
+    override suspend fun accept(): QuicAccept = listener.accept().also { if (it is QuicAccept.Accepted) accepted(it.connection) }
+
+    override suspend fun serve(handler: suspend QuicConnection.() -> Unit) =
+        listener.serve {
+            this@ObservedListener.accepted(this)
+            try {
+                handler()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // The connection ends for its handler's throw: its observer sees End.Threw, and the listener goes on.
+                // One that ended first has had its end told already.
+                if (this is ObservableQuicLink) {
+                    when (val read = stats()) {
+                        is QuicStatsRead.Read -> threw(e, read.stats.bytesReceived, read.stats.bytesSent)
+                        QuicStatsRead.Ended -> Unit
+                    }
+                }
+                throw e
+            }
+        }
+
+    override suspend fun close() = listener.close()
+
+    private fun accepted(connection: QuicConnection) {
+        if (connection !is ObservableQuicLink) return
+        val at = LinkNames.next("quic")
+        watch.lane.offer(SocketEvents.accepted(connection.remotePort, at))
+        connection.observe(watch, at, slowStep)
+    }
+
+    override fun toString(): String = "ObservedListener($listener)"
+}
 
 /**
  * Serves QUIC over [channel], a datagram channel the caller bound and keeps, such as the QUIC branch of a port it shares

@@ -3,7 +3,14 @@ package com.ditchoom.socket.quic
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Watch
 import com.ditchoom.socket.ApplicationProtocol
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.LinkNames
+import com.ditchoom.socket.SlowStep
+import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.tuning.FlowControl
 import com.ditchoom.socket.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +21,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.system.exitProcess
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -67,7 +75,13 @@ fun main(args: Array<String>) {
     val results =
         recordedBlocking(Dispatchers.IO) {
             serveQuic(tls, options, port = 0, host = "127.0.0.1") { listener ->
-                val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(it) } } }
+                val serverJob =
+                    launch {
+                        listener.serve {
+                            observed(this)
+                            handleStreams { sinkOrEcho(it) }
+                        }
+                    }
                 try {
                     val port = listener.port
                     linkedMapOf(
@@ -119,13 +133,28 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
 /** Opens a stream or stops the benchmark: a benchmark has nothing to do on a connection that opens none. */
 private suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
+/** With QUIC_BENCH_OBSERVE set, every connection is told to an observer that keeps nothing: what observing costs. */
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+private val benchWatch: Watch =
+    if (System.getenv("QUIC_BENCH_OBSERVE") != null) TransportConfig.Default.withObserver(Observer { }).watch else Watch.Off
+
+private fun observed(connection: QuicConnection): QuicConnection {
+    val watch = benchWatch
+    if (watch is Watch.On &&
+        connection is ObservableQuicLink
+    ) {
+        connection.observe(watch, LinkNames.next("quic"), SlowStep.Over(100.milliseconds))
+    }
+    return connection
+}
+
 /** Connects to the benchmark server and runs [block]; a benchmark that cannot connect stops. */
 private suspend fun <R> connected(
     port: Int,
     options: QuicOptions,
     block: suspend (QuicConnection) -> R,
 ): R =
-    connectQuic("127.0.0.1", port, options, timeout = CONNECT_TIMEOUT, block = block).getOrElse {
+    connectQuic("127.0.0.1", port, options, timeout = CONNECT_TIMEOUT) { block(observed(it)) }.getOrElse {
         error("the benchmark client did not connect: $it")
     }
 

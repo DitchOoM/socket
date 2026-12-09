@@ -10690,6 +10690,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.socket.loop.InternalSocketLoopApi")
             // The JVM and Android pieces :socket-udp shares with this module (hostOsSockAddrLayout, jvmSendErrorOf, DatagramSocketPin).
             languageSettings.optIn("com.ditchoom.socket.udp.InternalDatagramLoopApi")
+            // The observer seam (Watch, ObserverLane) its connections tell their events through.
+            languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
         }
 
         // The source sets, beside the default template's. The engine's, below the API's of every target:

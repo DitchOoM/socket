@@ -1,5 +1,7 @@
 package com.ditchoom.socket
 
+import kotlinx.coroutines.currentCoroutineContext
+
 /** The IP family of a [ResolvedAddress]. */
 enum class IpFamily {
     V4,
@@ -129,7 +131,15 @@ sealed interface NameResolution {
  * connection builder: quiche is handed a literal endpoint and the name separately, so the name has to
  * become addresses one level above the backend.
  */
+@OptIn(InternalSocketApi::class)
 suspend fun NameResolution.candidatesFor(host: String): List<ResolvedAddress> {
+    val recorder = currentCoroutineContext()[ConnectRecorder]
+    if (recorder == null || isIpLiteral(host)) return resolve(host)
+    val since = recorder.resolving(host)
+    return resolve(host).also { recorder.resolved(host, it, since) }
+}
+
+private suspend fun NameResolution.resolve(host: String): List<ResolvedAddress> {
     val resolver =
         when (this) {
             NameResolution.Platform -> HostResolver.platform()

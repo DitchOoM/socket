@@ -4,7 +4,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.fetchAndIncrement
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -76,22 +78,29 @@ public class Session internal constructor(
     /** The federal limits; [Limits.maxInFlightOps] bounds the places. */
     public val limits: Limits,
     private val reconnect: Reconnect,
-    private val watch: SessionWatch,
+    private val watch: Watch,
     pause: Interleave,
 ) {
     public constructor(
         machines: MachineFactory,
         limits: Limits,
         reconnect: Reconnect,
-    ) : this(machines, limits, reconnect, SessionWatch.None, Interleave.None)
+    ) : this(machines, limits, reconnect, Watch.Off, Interleave.None)
 
-    /** As the other constructor, and [watch] sees every lifecycle change, on the lane. */
+    /**
+     * As the other constructor, and [observer] sees every lifecycle change as [SessionChanged], delivered by a job
+     * [drains] starts (never on the lane). `sans-io-call`'s `Session(…, observer)` passes the coroutine runtime's.
+     */
     public constructor(
         machines: MachineFactory,
         limits: Limits,
         reconnect: Reconnect,
-        watch: SessionWatch,
-    ) : this(machines, limits, reconnect, watch, Interleave.None)
+        observer: Observer,
+        drains: DrainStart,
+    ) : this(machines, limits, reconnect, Watch.of(observer, drains), Interleave.None)
+
+    /** The number this session's events name it by. */
+    private val serial = SessionNumbers.fetchAndIncrement()
 
     internal val table: InFlightTable = InFlightTable(limits.maxInFlightOps, pause)
     private val life = AtomicReference<Life>(Life.Running)
@@ -115,6 +124,9 @@ public class Session internal constructor(
     private var carriers: List<Machine> = emptyList()
     private var closeAt = Long.MAX_VALUE
     private var liveSince = 0L
+
+    /** Tells the observer, when one watches, that the session is now [state]. Lane only. */
+    private fun changed(state: SessionState) = watch.tell { SessionChanged(state, Where.Session("session#$serial")) }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -280,7 +292,7 @@ public class Session internal constructor(
                 is Life.Closing -> return finish(End.WeFinished)
                 Life.Running -> Unit
             }
-            watch.changed(SessionState.Connecting(number))
+            changed(SessionState.Connecting(number))
             redial.spent()
             when (kind) {
                 Dial.Planned -> {
@@ -309,7 +321,7 @@ public class Session internal constructor(
             if (dialed >= dials.size && retryAt - dials[(dialed % dials.size).toInt()] < reconnect.per.inWholeNanoseconds) {
                 return finish(BudgetSpent(end, reconnect.dials, reconnect.per))
             }
-            watch.changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
+            changed(SessionState.Waiting((retryAt - now.raw).nanoseconds, end))
             kind = awaitDial(transport, clock, retryAt, lastHinted)
             number++
             attempt = LinkAttempt.After(number, end)
@@ -387,7 +399,7 @@ public class Session internal constructor(
             if (life.compareAndSet(l, Life.Ended(end))) break
         }
         table.sweep(end)
-        watch.changed(SessionState.Closed(end))
+        changed(SessionState.Closed(end))
         return SessionClosed(end)
     }
 
@@ -412,7 +424,7 @@ public class Session internal constructor(
                 val m = machines.machine(this, attempt)
                 phase = Phase.Up(m)
                 liveSince = now.raw
-                watch.changed(SessionState.Live(p.rung))
+                changed(SessionState.Live(p.rung))
                 m
             }
             else -> throw LinkNotOpen()
@@ -434,7 +446,7 @@ public class Session internal constructor(
         if (l is Life.Closing) {
             if (closeAt == Long.MAX_VALUE) {
                 closeAt = now.raw + l.within.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE - 1 - now.raw)
-                watch.changed(SessionState.Closing(l.within))
+                changed(SessionState.Closing(l.within))
             }
             if (now.raw >= closeAt) return Next.abort(l.code)
         }
@@ -566,3 +578,6 @@ private class Stack(
         now: Nanos,
     ) = bottom.onEnd(end, now)
 }
+
+/** Numbers sessions for their events, process-wide. */
+private val SessionNumbers = AtomicLong(1L)

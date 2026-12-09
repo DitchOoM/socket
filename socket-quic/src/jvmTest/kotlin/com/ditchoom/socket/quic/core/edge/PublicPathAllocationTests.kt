@@ -10,6 +10,14 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Watch
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.LinkNames
+import com.ditchoom.socket.SlowStep
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.ObservableQuicLink
 import com.ditchoom.socket.quic.QuicByteStream
 import com.ditchoom.socket.quic.QuicConnection
 import com.ditchoom.socket.quic.QuicError
@@ -41,6 +49,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -92,9 +101,15 @@ class PublicPathAllocationTests {
     }
 
     @Test
-    fun anEchoOnOneStreamWithTheSuspendReadAndTheQueuedWrite() =
-        measured { port ->
-            val connection = connect(port)
+    fun anEchoOnOneStreamWithTheSuspendReadAndTheQueuedWrite() = echoOnOneStream(Observed.No)
+
+    /** The same echo with an observer on both connections: the observer costs the loop and the caller nothing per echo. */
+    @Test
+    fun anEchoOnOneStreamObservedAllocatesWhatItDoesUnobserved() = echoOnOneStream(Observed.Yes)
+
+    private fun echoOnOneStream(observed: Observed) =
+        measured(observed) { port ->
+            val connection = connect(port, observed)
             val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
             val payload = payloadOf(ECHO)
             val take = Take()
@@ -109,7 +124,7 @@ class PublicPathAllocationTests {
             val from = Counters(Thread.currentThread().id)
             repeat(ECHOES) { one() }
             val row = from.per(ECHOES.toLong())
-            report("echo 64 B on one stream, write then suspend reads of the reply, per echo", row)
+            report("echo 64 B on one stream, write then suspend reads of the reply, per echo$observed", row)
             send.finish()
             row.gate(ECHO_CALLER_GATE, ECHO_LOOP_GATE)
         }
@@ -195,9 +210,15 @@ class PublicPathAllocationTests {
         }
 
     @Test
-    fun aDownloadReadWithTheSuspendRead() =
-        measured { port ->
-            val connection = connect(port)
+    fun aDownloadReadWithTheSuspendRead() = download(Observed.No)
+
+    /** The same download with an observer on both connections. */
+    @Test
+    fun aDownloadReadObservedAllocatesWhatItDoesUnobserved() = download(Observed.Yes)
+
+    private fun download(observed: Observed) =
+        measured(observed) { port ->
+            val connection = connect(port, observed)
             val (send, receive) = connection.openStream().getOrElse { fail("not opened: $it") }
             if (!send.unmoved(byteOf(DOWNLOAD), SendEnd.Finish)) fail("the request was not written")
             val take = Take()
@@ -213,7 +234,7 @@ class PublicPathAllocationTests {
                 reads++
             }
             val row = from.per(reads - warmReads)
-            report("16 MiB one way, per suspend read (${reads - warmReads} reads)", row)
+            report("16 MiB one way, per suspend read (${reads - warmReads} reads)$observed", row)
             row.gate(DOWNLOAD_CALLER_GATE, DOWNLOAD_LOOP_GATE)
         }
 
@@ -481,17 +502,39 @@ class PublicPathAllocationTests {
         receive.read { take.all(it.unguarded()) }.getOrElse { fail("the stream ended after ${take.bytes} B: $it") }
     }
 
-    private fun measured(body: suspend (Int) -> Unit) =
-        recordedBlocking {
-            withDescriptorsAbove127 {
-                skipOnMissingNativeLib(PublicPathAllocationTests::class) {
-                    withCoreServer(onConnection = { serveRawStreams(it) }) { server -> body(server.port) }
-                }
+    private fun measured(
+        observed: Observed = Observed.No,
+        body: suspend (Int) -> Unit,
+    ) = recordedBlocking {
+        withDescriptorsAbove127 {
+            skipOnMissingNativeLib(PublicPathAllocationTests::class) {
+                withCoreServer(onConnection = {
+                    observed.on(it.public())
+                    serveRawStreams(it)
+                }) { server -> body(server.port) }
             }
         }
+    }
 
-    private suspend fun connect(port: Int): QuicConnection =
-        connectCore(port, loops = loops, factory = BufferFactory.network()).connection.public()
+    private suspend fun connect(
+        port: Int,
+        observed: Observed = Observed.No,
+    ): QuicConnection = connectCore(port, loops = loops, factory = BufferFactory.network()).connection.public().also { observed.on(it) }
+
+    /** Whether a test's connections are observed: by an observer that keeps nothing, so only the library's cost is counted. */
+    private enum class Observed(
+        private val label: String,
+    ) {
+        No(""),
+        Yes(", observed"),
+        ;
+
+        fun on(connection: QuicConnection) {
+            if (this == Yes) (connection as ObservableQuicLink).observe(watch, LinkNames.next("quic"), SlowStep.Over(100.milliseconds))
+        }
+
+        override fun toString(): String = label
+    }
 
     /** A stream whose first read is the single byte [DOWNLOAD] gets [TOTAL] bytes back; any other is echoed until its FIN. */
     private suspend fun serveRawStreams(connection: CoreConnection) {
@@ -659,6 +702,9 @@ private suspend fun publicRoundTrip(
 }
 
 /** [native] on the native stack; on the JDK stack (Windows) it also allows the selector's boxed handles. */
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+private val watch = TransportConfig.Default.withObserver(Observer { }).watch as Watch.On
+
 private fun stackLoopGate(native: Double): Double = loopGateOfThisStack(native, native + JDK_BOXED_HANDLES_PER_OP)
 
 /** Sends [bytes] from their start, wherever the last send left them; whether they were all taken. */

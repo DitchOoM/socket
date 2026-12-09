@@ -1,7 +1,11 @@
 package com.ditchoom.socket.quic.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
+import com.ditchoom.socket.SlowStep
 import com.ditchoom.socket.quic.HandshakeRecord
+import com.ditchoom.socket.quic.ObservableQuicLink
 import com.ditchoom.socket.quic.QuicAbortCodes
 import com.ditchoom.socket.quic.QuicCloseChoice
 import com.ditchoom.socket.quic.QuicCloseCircumstance
@@ -80,8 +84,26 @@ internal class CoreQuicConnection(
     private val core: CoreConnection,
     override val handshake: QuicHandshakeFacts,
     private val codes: QuicAbortCodes,
-) : QuicConnection {
+) : QuicConnection,
+    ObservableQuicLink {
     private val streams = PublicStreams(core, codes)
+
+    override val remotePort: Int get() = core.remoteAddress.port
+
+    override fun observe(
+        watch: Watch.On,
+        at: Where.Link,
+        slowStep: SlowStep,
+    ) {
+        core.edge.watch.observe(watch, at)
+        core.handlers.observe(watch, at, slowStep)
+    }
+
+    override fun threw(
+        cause: Throwable,
+        received: Long,
+        sent: Long,
+    ) = core.edge.watch.threw(cause, received, sent)
 
     /** The streams opened in the plain form, which the connection's block cuts when it ends. */
     private val plain = PlainStreams()

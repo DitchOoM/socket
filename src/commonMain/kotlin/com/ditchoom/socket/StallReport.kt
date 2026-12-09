@@ -1,25 +1,27 @@
 package com.ditchoom.socket
 
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Runs [block] once. If it is still running after [STALL_REPORT_AFTER], reports one `[stall]` line
- * naming [waitingOn] and [state]; [block] is never interrupted or restarted.
+ * Runs [block] once. When the connect it is part of is observed and [block] still runs after [STALL_REPORT_AFTER], the
+ * observer is told [StillWaiting] for [what]. With no observer nothing is started, told or printed (a slow step with no
+ * observer is silent). [block] is never interrupted or restarted.
  */
-internal suspend fun <T> reportingStall(
-    waitingOn: String,
-    state: () -> String,
-    report: (String) -> Unit = { println(it) },
+@InternalSocketApi
+suspend fun <T> reportingStall(
+    what: WaitKind,
     block: suspend () -> T,
-): T =
-    coroutineScope {
+): T {
+    val recorder = currentCoroutineContext()[ConnectRecorder] ?: return block()
+    return coroutineScope {
         val watchdog =
             launch {
                 delay(STALL_REPORT_AFTER)
-                report("[stall] still waiting after $STALL_REPORT_AFTER on $waitingOn: ${state()}")
+                recorder.stillWaiting(what, STALL_REPORT_AFTER)
             }
         try {
             block()
@@ -27,5 +29,6 @@ internal suspend fun <T> reportingStall(
             watchdog.cancel()
         }
     }
+}
 
 internal val STALL_REPORT_AFTER = 5.seconds

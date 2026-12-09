@@ -177,7 +177,7 @@ class MemoryLink(
     suspend fun read(deadline: Duration): ReadResult =
         linkReads.owned {
             try {
-                reads.next(deadline)
+                reads.next(deadline).also { if (it is ReadResult.Data) linkReads.counted(it.buffer) }
             } catch (cancelled: CancellationException) {
                 val late = reads.late()
                 if (late.hasRemaining()) linkReads.keep(late)

@@ -133,6 +133,7 @@ abstract fun interface com.ditchoom.socket/Liveness { // com.ditchoom.socket/Liv
 
 abstract fun interface com.ditchoom.socket/RedialHints { // com.ditchoom.socket/RedialHints|null[0]
     abstract suspend fun idle(com.ditchoom.sansio/Clock, com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.socket/RedialHints.idle|idle(com.ditchoom.sansio.Clock;com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
+    open suspend fun idle(com.ditchoom.sansio/Clock, com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial, com.ditchoom.sansio/Watch) // com.ditchoom.socket/RedialHints.idle|idle(com.ditchoom.sansio.Clock;com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial;com.ditchoom.sansio.Watch){}[0]
 
     final object Companion { // com.ditchoom.socket/RedialHints.Companion|null[0]
         final val None // com.ditchoom.socket/RedialHints.Companion.None|{}None[0]
@@ -161,6 +162,16 @@ abstract interface com.ditchoom.socket.sansio/PumpLink { // com.ditchoom.socket.
     abstract suspend fun finish(com.ditchoom.socket.sansio/LinkWrites) // com.ditchoom.socket.sansio/PumpLink.finish|finish(com.ditchoom.socket.sansio.LinkWrites){}[0]
     abstract suspend fun read(com.ditchoom.buffer/WriteBuffer, com.ditchoom.socket.sansio/LinkReads) // com.ditchoom.socket.sansio/PumpLink.read|read(com.ditchoom.buffer.WriteBuffer;com.ditchoom.socket.sansio.LinkReads){}[0]
     abstract suspend fun write(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>, com.ditchoom.socket.sansio/LinkWrites) // com.ditchoom.socket.sansio/PumpLink.write|write(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>;com.ditchoom.socket.sansio.LinkWrites){}[0]
+}
+
+abstract interface com.ditchoom.socket/AttemptLog { // com.ditchoom.socket/AttemptLog|null[0]
+    abstract fun ended(kotlin/Any?, com.ditchoom.socket/AttemptResult) // com.ditchoom.socket/AttemptLog.ended|ended(kotlin.Any?;com.ditchoom.socket.AttemptResult){}[0]
+    abstract fun started(kotlin/Any?) // com.ditchoom.socket/AttemptLog.started|started(kotlin.Any?){}[0]
+
+    final object Off : com.ditchoom.socket/AttemptLog { // com.ditchoom.socket/AttemptLog.Off|null[0]
+        final fun ended(kotlin/Any?, com.ditchoom.socket/AttemptResult) // com.ditchoom.socket/AttemptLog.Off.ended|ended(kotlin.Any?;com.ditchoom.socket.AttemptResult){}[0]
+        final fun started(kotlin/Any?) // com.ditchoom.socket/AttemptLog.Off.started|started(kotlin.Any?){}[0]
+    }
 }
 
 abstract interface com.ditchoom.socket/BoundServer { // com.ditchoom.socket/BoundServer|null[0]
@@ -201,9 +212,23 @@ abstract interface com.ditchoom.socket/ClientToServerSocket : com.ditchoom.socke
     abstract suspend fun open(kotlin/Int, kotlin/String? = ...) // com.ditchoom.socket/ClientToServerSocket.open|open(kotlin.Int;kotlin.String?){}[0]
 }
 
+abstract interface com.ditchoom.socket/ConnectStep : com.ditchoom.sansio/Observed // com.ditchoom.socket/ConnectStep|null[0]
+
+abstract interface com.ditchoom.socket/ConnectSummary : com.ditchoom.sansio/Observed { // com.ditchoom.socket/ConnectSummary|null[0]
+    abstract val timing // com.ditchoom.socket/ConnectSummary.timing|{}timing[0]
+        abstract fun <get-timing>(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket/ConnectSummary.timing.<get-timing>|<get-timing>(){}[0]
+}
+
 abstract interface com.ditchoom.socket/ConnectionFailure { // com.ditchoom.socket/ConnectionFailure|null[0]
     abstract val reason // com.ditchoom.socket/ConnectionFailure.reason|{}reason[0]
         abstract fun <get-reason>(): com.ditchoom.socket/ConnectionFailureReason // com.ditchoom.socket/ConnectionFailure.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+abstract interface com.ditchoom.socket/DialTarget { // com.ditchoom.socket/DialTarget|null[0]
+    abstract val dialAddress // com.ditchoom.socket/DialTarget.dialAddress|{}dialAddress[0]
+        abstract fun <get-dialAddress>(): com.ditchoom.socket/ResolvedAddress // com.ditchoom.socket/DialTarget.dialAddress.<get-dialAddress>|<get-dialAddress>(){}[0]
+    abstract val dialPort // com.ditchoom.socket/DialTarget.dialPort|{}dialPort[0]
+        abstract fun <get-dialPort>(): kotlin/Int // com.ditchoom.socket/DialTarget.dialPort.<get-dialPort>|<get-dialPort>(){}[0]
 }
 
 abstract interface com.ditchoom.socket/ServerSocket { // com.ditchoom.socket/ServerSocket|null[0]
@@ -218,6 +243,30 @@ abstract interface com.ditchoom.socket/ServerSocket { // com.ditchoom.socket/Ser
 abstract interface com.ditchoom.socket/SocketController : com.ditchoom.buffer.flow/ByteStream { // com.ditchoom.socket/SocketController|null[0]
     abstract suspend fun localPort(): kotlin/Int // com.ditchoom.socket/SocketController.localPort|localPort(){}[0]
     abstract suspend fun remotePort(): kotlin/Int // com.ditchoom.socket/SocketController.remotePort|remotePort(){}[0]
+}
+
+sealed interface com.ditchoom.socket/AttemptResult { // com.ditchoom.socket/AttemptResult|null[0]
+    final class Lost : com.ditchoom.socket/AttemptResult { // com.ditchoom.socket/AttemptResult.Lost|null[0]
+        final val failure // com.ditchoom.socket/AttemptResult.Lost.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.socket/AttemptResult.Lost.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.socket/AttemptResult.Lost.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/AttemptResult.Lost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/AttemptResult.Lost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/AttemptResult.Lost.toString|toString(){}[0]
+    }
+
+    final object Cancelled : com.ditchoom.socket/AttemptResult { // com.ditchoom.socket/AttemptResult.Cancelled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/AttemptResult.Cancelled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/AttemptResult.Cancelled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/AttemptResult.Cancelled.toString|toString(){}[0]
+    }
+
+    final object Won : com.ditchoom.socket/AttemptResult { // com.ditchoom.socket/AttemptResult.Won|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/AttemptResult.Won.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/AttemptResult.Won.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/AttemptResult.Won.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.socket/AttemptVerdict { // com.ditchoom.socket/AttemptVerdict|null[0]
@@ -386,6 +435,83 @@ sealed interface com.ditchoom.socket/ConnectPacing { // com.ditchoom.socket/Conn
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectPacing.Simultaneous.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectPacing.Simultaneous.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/ConnectPacing.Simultaneous.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/ConnectPhase { // com.ditchoom.socket/ConnectPhase|null[0]
+    abstract val startedAt // com.ditchoom.socket/ConnectPhase.startedAt|{}startedAt[0]
+        abstract fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+    abstract val took // com.ditchoom.socket/ConnectPhase.took|{}took[0]
+        abstract fun <get-took>(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.took.<get-took>|<get-took>(){}[0]
+
+    final class Attempt : com.ditchoom.socket/ConnectPhase { // com.ditchoom.socket/ConnectPhase.Attempt|null[0]
+        final val address // com.ditchoom.socket/ConnectPhase.Attempt.address|{}address[0]
+            final fun <get-address>(): com.ditchoom.socket/ResolvedAddress // com.ditchoom.socket/ConnectPhase.Attempt.address.<get-address>|<get-address>(){}[0]
+        final val port // com.ditchoom.socket/ConnectPhase.Attempt.port|{}port[0]
+            final fun <get-port>(): kotlin/Int // com.ditchoom.socket/ConnectPhase.Attempt.port.<get-port>|<get-port>(){}[0]
+        final val result // com.ditchoom.socket/ConnectPhase.Attempt.result|{}result[0]
+            final fun <get-result>(): com.ditchoom.socket/AttemptResult // com.ditchoom.socket/ConnectPhase.Attempt.result.<get-result>|<get-result>(){}[0]
+        final val startedAt // com.ditchoom.socket/ConnectPhase.Attempt.startedAt|{}startedAt[0]
+            final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.Attempt.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+        final val took // com.ditchoom.socket/ConnectPhase.Attempt.took|{}took[0]
+            final fun <get-took>(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.Attempt.took.<get-took>|<get-took>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/ResolvedAddress // com.ditchoom.socket/ConnectPhase.Attempt.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket/ConnectPhase.Attempt.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.socket/AttemptResult // com.ditchoom.socket/ConnectPhase.Attempt.component3|component3(){}[0]
+        final fun component4(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.Attempt.component4|component4(){}[0]
+        final fun component5(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.Attempt.component5|component5(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectPhase.Attempt.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectPhase.Attempt.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ConnectPhase.Attempt.toString|toString(){}[0]
+    }
+
+    final class QuicHandshake : com.ditchoom.socket/ConnectPhase { // com.ditchoom.socket/ConnectPhase.QuicHandshake|null[0]
+        final val startedAt // com.ditchoom.socket/ConnectPhase.QuicHandshake.startedAt|{}startedAt[0]
+            final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.QuicHandshake.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+        final val took // com.ditchoom.socket/ConnectPhase.QuicHandshake.took|{}took[0]
+            final fun <get-took>(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.QuicHandshake.took.<get-took>|<get-took>(){}[0]
+
+        final fun component1(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.QuicHandshake.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.QuicHandshake.component2|component2(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectPhase.QuicHandshake.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectPhase.QuicHandshake.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ConnectPhase.QuicHandshake.toString|toString(){}[0]
+    }
+
+    final class Resolve : com.ditchoom.socket/ConnectPhase { // com.ditchoom.socket/ConnectPhase.Resolve|null[0]
+        final val addresses // com.ditchoom.socket/ConnectPhase.Resolve.addresses|{}addresses[0]
+            final fun <get-addresses>(): kotlin.collections/List<com.ditchoom.socket/ResolvedAddress> // com.ditchoom.socket/ConnectPhase.Resolve.addresses.<get-addresses>|<get-addresses>(){}[0]
+        final val host // com.ditchoom.socket/ConnectPhase.Resolve.host|{}host[0]
+            final fun <get-host>(): kotlin/String // com.ditchoom.socket/ConnectPhase.Resolve.host.<get-host>|<get-host>(){}[0]
+        final val startedAt // com.ditchoom.socket/ConnectPhase.Resolve.startedAt|{}startedAt[0]
+            final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.Resolve.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+        final val took // com.ditchoom.socket/ConnectPhase.Resolve.took|{}took[0]
+            final fun <get-took>(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.Resolve.took.<get-took>|<get-took>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/ConnectPhase.Resolve.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<com.ditchoom.socket/ResolvedAddress> // com.ditchoom.socket/ConnectPhase.Resolve.component2|component2(){}[0]
+        final fun component3(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.Resolve.component3|component3(){}[0]
+        final fun component4(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.Resolve.component4|component4(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectPhase.Resolve.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectPhase.Resolve.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ConnectPhase.Resolve.toString|toString(){}[0]
+    }
+
+    final class Tls : com.ditchoom.socket/ConnectPhase { // com.ditchoom.socket/ConnectPhase.Tls|null[0]
+        final val negotiated // com.ditchoom.socket/ConnectPhase.Tls.negotiated|{}negotiated[0]
+            final fun <get-negotiated>(): com.ditchoom.socket/Tls.Negotiated // com.ditchoom.socket/ConnectPhase.Tls.negotiated.<get-negotiated>|<get-negotiated>(){}[0]
+        final val startedAt // com.ditchoom.socket/ConnectPhase.Tls.startedAt|{}startedAt[0]
+            final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.Tls.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+        final val took // com.ditchoom.socket/ConnectPhase.Tls.took|{}took[0]
+            final fun <get-took>(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.Tls.took.<get-took>|<get-took>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/Tls.Negotiated // com.ditchoom.socket/ConnectPhase.Tls.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Instant // com.ditchoom.socket/ConnectPhase.Tls.component2|component2(){}[0]
+        final fun component3(): kotlin.time/Duration // com.ditchoom.socket/ConnectPhase.Tls.component3|component3(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectPhase.Tls.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectPhase.Tls.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/ConnectPhase.Tls.toString|toString(){}[0]
     }
 }
 
@@ -694,6 +820,37 @@ sealed interface com.ditchoom.socket/NameResolution { // com.ditchoom.socket/Nam
     }
 }
 
+sealed interface com.ditchoom.socket/PhaseKind { // com.ditchoom.socket/PhaseKind|null[0]
+    final class Attempt : com.ditchoom.socket/PhaseKind { // com.ditchoom.socket/PhaseKind.Attempt|null[0]
+        final val address // com.ditchoom.socket/PhaseKind.Attempt.address|{}address[0]
+            final fun <get-address>(): com.ditchoom.socket/ResolvedAddress // com.ditchoom.socket/PhaseKind.Attempt.address.<get-address>|<get-address>(){}[0]
+        final val port // com.ditchoom.socket/PhaseKind.Attempt.port|{}port[0]
+            final fun <get-port>(): kotlin/Int // com.ditchoom.socket/PhaseKind.Attempt.port.<get-port>|<get-port>(){}[0]
+
+        final fun component1(): com.ditchoom.socket/ResolvedAddress // com.ditchoom.socket/PhaseKind.Attempt.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // com.ditchoom.socket/PhaseKind.Attempt.component2|component2(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PhaseKind.Attempt.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PhaseKind.Attempt.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PhaseKind.Attempt.toString|toString(){}[0]
+    }
+
+    final class Resolve : com.ditchoom.socket/PhaseKind { // com.ditchoom.socket/PhaseKind.Resolve|null[0]
+        final val host // com.ditchoom.socket/PhaseKind.Resolve.host|{}host[0]
+            final fun <get-host>(): kotlin/String // com.ditchoom.socket/PhaseKind.Resolve.host.<get-host>|<get-host>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.socket/PhaseKind.Resolve.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PhaseKind.Resolve.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PhaseKind.Resolve.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PhaseKind.Resolve.toString|toString(){}[0]
+    }
+
+    final object Tls : com.ditchoom.socket/PhaseKind { // com.ditchoom.socket/PhaseKind.Tls|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PhaseKind.Tls.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/PhaseKind.Tls.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/PhaseKind.Tls.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.socket/PlatformVerifyError { // com.ditchoom.socket/PlatformVerifyError|null[0]
     abstract val description // com.ditchoom.socket/PlatformVerifyError.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.socket/PlatformVerifyError.description.<get-description>|<get-description>(){}[0]
@@ -999,6 +1156,59 @@ sealed interface com.ditchoom.socket/ServerCertificateRejection { // com.ditchoo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ServerCertificateRejection.NoPeerCertificate.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.socket/ServerCertificateRejection.NoPeerCertificate.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.socket/ServerCertificateRejection.NoPeerCertificate.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/SlowStep { // com.ditchoom.socket/SlowStep|null[0]
+    final class Over : com.ditchoom.socket/SlowStep { // com.ditchoom.socket/SlowStep.Over|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.socket/SlowStep.Over.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val bound // com.ditchoom.socket/SlowStep.Over.bound|{}bound[0]
+            final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.socket/SlowStep.Over.bound.<get-bound>|<get-bound>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.socket/SlowStep.Over.component1|component1(){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.socket/SlowStep.Over // com.ditchoom.socket/SlowStep.Over.copy|copy(kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/SlowStep.Over.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/SlowStep.Over.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/SlowStep.Over.toString|toString(){}[0]
+    }
+
+    final object Allowed : com.ditchoom.socket/SlowStep { // com.ditchoom.socket/SlowStep.Allowed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/SlowStep.Allowed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/SlowStep.Allowed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/SlowStep.Allowed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.socket/SocketObserved : com.ditchoom.sansio/Observed // com.ditchoom.socket/SocketObserved|null[0]
+
+sealed interface com.ditchoom.socket/StepSite { // com.ditchoom.socket/StepSite|null[0]
+    final class Stream : com.ditchoom.socket/StepSite { // com.ditchoom.socket/StepSite.Stream|null[0]
+        final val id // com.ditchoom.socket/StepSite.Stream.id|{}id[0]
+            final fun <get-id>(): kotlin/Long // com.ditchoom.socket/StepSite.Stream.id.<get-id>|<get-id>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.socket/StepSite.Stream.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/StepSite.Stream.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/StepSite.Stream.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/StepSite.Stream.toString|toString(){}[0]
+    }
+
+    final object Accepting : com.ditchoom.socket/StepSite { // com.ditchoom.socket/StepSite.Accepting|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/StepSite.Accepting.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/StepSite.Accepting.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/StepSite.Accepting.toString|toString(){}[0]
+    }
+
+    final object Offering : com.ditchoom.socket/StepSite { // com.ditchoom.socket/StepSite.Offering|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/StepSite.Offering.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/StepSite.Offering.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/StepSite.Offering.toString|toString(){}[0]
+    }
+
+    final object Unnamed : com.ditchoom.socket/StepSite { // com.ditchoom.socket/StepSite.Unnamed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/StepSite.Unnamed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.socket/StepSite.Unnamed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.socket/StepSite.Unnamed.toString|toString(){}[0]
     }
 }
 
@@ -1443,6 +1653,21 @@ final class <#A: kotlin/Any?> com.ditchoom.socket/SocketDataRead { // com.ditcho
     final fun toString(): kotlin/String // com.ditchoom.socket/SocketDataRead.toString|toString(){}[0]
 }
 
+final class com.ditchoom.socket/Accepted : com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/Accepted|null[0]
+    final val at // com.ditchoom.socket/Accepted.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/Accepted.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket/Accepted.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/Accepted.level.<get-level>|<get-level>(){}[0]
+    final val remotePort // com.ditchoom.socket/Accepted.remotePort|{}remotePort[0]
+        final fun <get-remotePort>(): kotlin/Int // com.ditchoom.socket/Accepted.remotePort.<get-remotePort>|<get-remotePort>(){}[0]
+
+    final fun component1(): kotlin/Int // com.ditchoom.socket/Accepted.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.socket/Accepted.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/Accepted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/Accepted.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/Accepted.toString|toString(){}[0]
+}
+
 final class com.ditchoom.socket/CertificateHashPinningException : com.ditchoom.socket/SSLSocketException { // com.ditchoom.socket/CertificateHashPinningException|null[0]
     constructor <init>(com.ditchoom.socket/CertificateHashPinningFailure, kotlin/Throwable? = ...) // com.ditchoom.socket/CertificateHashPinningException.<init>|<init>(com.ditchoom.socket.CertificateHashPinningFailure;kotlin.Throwable?){}[0]
 
@@ -1467,6 +1692,74 @@ final class com.ditchoom.socket/ChainVerdict { // com.ditchoom.socket/ChainVerdi
     final fun toString(): kotlin/String // com.ditchoom.socket/ChainVerdict.toString|toString(){}[0]
 }
 
+final class com.ditchoom.socket/ConnectFailed : com.ditchoom.socket/ConnectSummary, com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/ConnectFailed|null[0]
+    final val at // com.ditchoom.socket/ConnectFailed.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/ConnectFailed.at.<get-at>|<get-at>(){}[0]
+    final val failure // com.ditchoom.socket/ConnectFailed.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.socket/ConnectFailed.failure.<get-failure>|<get-failure>(){}[0]
+    final val level // com.ditchoom.socket/ConnectFailed.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/ConnectFailed.level.<get-level>|<get-level>(){}[0]
+    final val timing // com.ditchoom.socket/ConnectFailed.timing|{}timing[0]
+        final fun <get-timing>(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket/ConnectFailed.timing.<get-timing>|<get-timing>(){}[0]
+
+    final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.socket/ConnectFailed.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket/ConnectFailed.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.socket/ConnectFailed.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectFailed.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectFailed.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/ConnectFailed.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/ConnectRecorder : com.ditchoom.socket/AttemptLog, kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.socket/ConnectRecorder|null[0]
+    constructor <init>(com.ditchoom.sansio/ObserverLane, com.ditchoom.sansio/Where.Link, kotlin/Int, kotlin/Boolean) // com.ditchoom.socket/ConnectRecorder.<init>|<init>(com.ditchoom.sansio.ObserverLane;com.ditchoom.sansio.Where.Link;kotlin.Int;kotlin.Boolean){}[0]
+
+    final val at // com.ditchoom.socket/ConnectRecorder.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.socket/ConnectRecorder.at.<get-at>|<get-at>(){}[0]
+
+    final fun connected(com.ditchoom.socket/Tls) // com.ditchoom.socket/ConnectRecorder.connected|connected(com.ditchoom.socket.Tls){}[0]
+    final fun ended(kotlin/Any?, com.ditchoom.socket/AttemptResult) // com.ditchoom.socket/ConnectRecorder.ended|ended(kotlin.Any?;com.ditchoom.socket.AttemptResult){}[0]
+    final fun failed(com.ditchoom.outcome/Failure) // com.ditchoom.socket/ConnectRecorder.failed|failed(com.ditchoom.outcome.Failure){}[0]
+    final fun handshook() // com.ditchoom.socket/ConnectRecorder.handshook|handshook(){}[0]
+    final fun resolved(kotlin/String, kotlin.collections/List<com.ditchoom.socket/ResolvedAddress>, kotlin.time/Duration) // com.ditchoom.socket/ConnectRecorder.resolved|resolved(kotlin.String;kotlin.collections.List<com.ditchoom.socket.ResolvedAddress>;kotlin.time.Duration){}[0]
+    final fun resolving(kotlin/String): kotlin.time/Duration // com.ditchoom.socket/ConnectRecorder.resolving|resolving(kotlin.String){}[0]
+    final fun started(kotlin/Any?) // com.ditchoom.socket/ConnectRecorder.started|started(kotlin.Any?){}[0]
+    final fun stillWaiting(com.ditchoom.socket/WaitKind, kotlin.time/Duration) // com.ditchoom.socket/ConnectRecorder.stillWaiting|stillWaiting(com.ditchoom.socket.WaitKind;kotlin.time.Duration){}[0]
+    final fun timing(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket/ConnectRecorder.timing|timing(){}[0]
+
+    final object Key : kotlin.coroutines/CoroutineContext.Key<com.ditchoom.socket/ConnectRecorder> // com.ditchoom.socket/ConnectRecorder.Key|null[0]
+}
+
+final class com.ditchoom.socket/ConnectTiming { // com.ditchoom.socket/ConnectTiming|null[0]
+    final val phases // com.ditchoom.socket/ConnectTiming.phases|{}phases[0]
+        final fun <get-phases>(): kotlin.collections/List<com.ditchoom.socket/ConnectPhase> // com.ditchoom.socket/ConnectTiming.phases.<get-phases>|<get-phases>(){}[0]
+    final val startedAt // com.ditchoom.socket/ConnectTiming.startedAt|{}startedAt[0]
+        final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/ConnectTiming.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+    final val total // com.ditchoom.socket/ConnectTiming.total|{}total[0]
+        final fun <get-total>(): kotlin.time/Duration // com.ditchoom.socket/ConnectTiming.total.<get-total>|<get-total>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/ConnectTiming.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/ConnectTiming.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/ConnectTiming.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/Connected : com.ditchoom.socket/ConnectSummary, com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/Connected|null[0]
+    final val at // com.ditchoom.socket/Connected.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/Connected.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket/Connected.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/Connected.level.<get-level>|<get-level>(){}[0]
+    final val timing // com.ditchoom.socket/Connected.timing|{}timing[0]
+        final fun <get-timing>(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket/Connected.timing.<get-timing>|<get-timing>(){}[0]
+    final val tls // com.ditchoom.socket/Connected.tls|{}tls[0]
+        final fun <get-tls>(): com.ditchoom.socket/Tls // com.ditchoom.socket/Connected.tls.<get-tls>|<get-tls>(){}[0]
+
+    final fun component1(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket/Connected.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.socket/Tls // com.ditchoom.socket/Connected.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.socket/Connected.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/Connected.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/Connected.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/Connected.toString|toString(){}[0]
+}
+
 final class com.ditchoom.socket/DecodeRejected : com.ditchoom.outcome/Rejected { // com.ditchoom.socket/DecodeRejected|null[0]
     final val thrown // com.ditchoom.socket/DecodeRejected.thrown|{}thrown[0]
         final fun <get-thrown>(): kotlin/Exception // com.ditchoom.socket/DecodeRejected.thrown.<get-thrown>|<get-thrown>(){}[0]
@@ -1475,6 +1768,21 @@ final class com.ditchoom.socket/DecodeRejected : com.ditchoom.outcome/Rejected {
 }
 
 final class com.ditchoom.socket/DecoderFindsNoFrames : kotlin/IllegalStateException // com.ditchoom.socket/DecoderFindsNoFrames|null[0]
+
+final class com.ditchoom.socket/Defect : com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/Defect|null[0]
+    final val at // com.ditchoom.socket/Defect.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/Defect.at.<get-at>|<get-at>(){}[0]
+    final val cause // com.ditchoom.socket/Defect.cause|{}cause[0]
+        final fun <get-cause>(): kotlin/Throwable // com.ditchoom.socket/Defect.cause.<get-cause>|<get-cause>(){}[0]
+    final val level // com.ditchoom.socket/Defect.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/Defect.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): kotlin/Throwable // com.ditchoom.socket/Defect.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.socket/Defect.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/Defect.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/Defect.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/Defect.toString|toString(){}[0]
+}
 
 final class com.ditchoom.socket/DescriptorExhaustion { // com.ditchoom.socket/DescriptorExhaustion|null[0]
     constructor <init>(com.ditchoom.socket/DescriptorTable, com.ditchoom.socket/DescriptorLimit) // com.ditchoom.socket/DescriptorExhaustion.<init>|<init>(com.ditchoom.socket.DescriptorTable;com.ditchoom.socket.DescriptorLimit){}[0]
@@ -1489,6 +1797,27 @@ final class com.ditchoom.socket/DescriptorExhaustion { // com.ditchoom.socket/De
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/DescriptorExhaustion.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket/DescriptorExhaustion.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket/DescriptorExhaustion.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/Ended : com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/Ended|null[0]
+    final val at // com.ditchoom.socket/Ended.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/Ended.at.<get-at>|<get-at>(){}[0]
+    final val end // com.ditchoom.socket/Ended.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.socket/Ended.end.<get-end>|<get-end>(){}[0]
+    final val level // com.ditchoom.socket/Ended.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/Ended.level.<get-level>|<get-level>(){}[0]
+    final val lifetime // com.ditchoom.socket/Ended.lifetime|{}lifetime[0]
+        final fun <get-lifetime>(): kotlin.time/Duration // com.ditchoom.socket/Ended.lifetime.<get-lifetime>|<get-lifetime>(){}[0]
+    final val totals // com.ditchoom.socket/Ended.totals|{}totals[0]
+        final fun <get-totals>(): com.ditchoom.socket/LinkTotals // com.ditchoom.socket/Ended.totals.<get-totals>|<get-totals>(){}[0]
+
+    final fun component1(): com.ditchoom.outcome/End // com.ditchoom.socket/Ended.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.socket/LinkTotals // com.ditchoom.socket/Ended.component2|component2(){}[0]
+    final fun component3(): kotlin.time/Duration // com.ditchoom.socket/Ended.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.sansio/Where // com.ditchoom.socket/Ended.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/Ended.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/Ended.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/Ended.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket/InvalidApplicationProtocolException : kotlin/IllegalArgumentException { // com.ditchoom.socket/InvalidApplicationProtocolException|null[0]
@@ -1527,6 +1856,24 @@ final class com.ditchoom.socket/IoTuning { // com.ditchoom.socket/IoTuning|null[
 final class com.ditchoom.socket/LentAfterScope : kotlin/IllegalStateException { // com.ditchoom.socket/LentAfterScope|null[0]
     final val message // com.ditchoom.socket/LentAfterScope.message|{}message[0]
         final fun <get-message>(): kotlin/String // com.ditchoom.socket/LentAfterScope.message.<get-message>|<get-message>(){}[0]
+}
+
+final class com.ditchoom.socket/LinkEnd { // com.ditchoom.socket/LinkEnd|null[0]
+    constructor <init>() // com.ditchoom.socket/LinkEnd.<init>|<init>(){}[0]
+
+    final fun arm(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.socket/LinkEnd.arm|arm(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
+    final fun end(com.ditchoom.outcome/End, kotlin/Long, kotlin/Long) // com.ditchoom.socket/LinkEnd.end|end(com.ditchoom.outcome.End;kotlin.Long;kotlin.Long){}[0]
+}
+
+final class com.ditchoom.socket/LinkTotals { // com.ditchoom.socket/LinkTotals|null[0]
+    final val bytesIn // com.ditchoom.socket/LinkTotals.bytesIn|{}bytesIn[0]
+        final fun <get-bytesIn>(): kotlin/Long // com.ditchoom.socket/LinkTotals.bytesIn.<get-bytesIn>|<get-bytesIn>(){}[0]
+    final val bytesOut // com.ditchoom.socket/LinkTotals.bytesOut|{}bytesOut[0]
+        final fun <get-bytesOut>(): kotlin/Long // com.ditchoom.socket/LinkTotals.bytesOut.<get-bytesOut>|<get-bytesOut>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/LinkTotals.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/LinkTotals.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/LinkTotals.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket/MemoryLink { // com.ditchoom.socket/MemoryLink|null[0]
@@ -1599,6 +1946,39 @@ final class com.ditchoom.socket/NotBound : com.ditchoom.outcome/Unavailable { //
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/NotBound.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.socket/NotBound.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.socket/NotBound.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/PhaseEnded : com.ditchoom.socket/ConnectStep, com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/PhaseEnded|null[0]
+    final val at // com.ditchoom.socket/PhaseEnded.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/PhaseEnded.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket/PhaseEnded.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/PhaseEnded.level.<get-level>|<get-level>(){}[0]
+    final val phase // com.ditchoom.socket/PhaseEnded.phase|{}phase[0]
+        final fun <get-phase>(): com.ditchoom.socket/ConnectPhase // com.ditchoom.socket/PhaseEnded.phase.<get-phase>|<get-phase>(){}[0]
+
+    final fun component1(): com.ditchoom.socket/ConnectPhase // com.ditchoom.socket/PhaseEnded.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.socket/PhaseEnded.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PhaseEnded.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/PhaseEnded.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/PhaseEnded.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/PhaseStarted : com.ditchoom.socket/ConnectStep, com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/PhaseStarted|null[0]
+    final val at // com.ditchoom.socket/PhaseStarted.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/PhaseStarted.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket/PhaseStarted.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/PhaseStarted.level.<get-level>|<get-level>(){}[0]
+    final val phase // com.ditchoom.socket/PhaseStarted.phase|{}phase[0]
+        final fun <get-phase>(): com.ditchoom.socket/PhaseKind // com.ditchoom.socket/PhaseStarted.phase.<get-phase>|<get-phase>(){}[0]
+    final val startedAt // com.ditchoom.socket/PhaseStarted.startedAt|{}startedAt[0]
+        final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.socket/PhaseStarted.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+
+    final fun component1(): com.ditchoom.socket/PhaseKind // com.ditchoom.socket/PhaseStarted.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Instant // com.ditchoom.socket/PhaseStarted.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.socket/PhaseStarted.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/PhaseStarted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/PhaseStarted.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/PhaseStarted.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket/PresentedCertificate { // com.ditchoom.socket/PresentedCertificate|null[0]
@@ -1715,6 +2095,45 @@ final class com.ditchoom.socket/SocketWriteStalledException : com.ditchoom.socke
         final fun <get-stall>(): com.ditchoom.buffer.flow/ByteSinkStalledException // com.ditchoom.socket/SocketWriteStalledException.stall.<get-stall>|<get-stall>(){}[0]
 }
 
+final class com.ditchoom.socket/StepHeld : com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/StepHeld|null[0]
+    final val at // com.ditchoom.socket/StepHeld.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/StepHeld.at.<get-at>|<get-at>(){}[0]
+    final val bound // com.ditchoom.socket/StepHeld.bound|{}bound[0]
+        final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.socket/StepHeld.bound.<get-bound>|<get-bound>(){}[0]
+    final val held // com.ditchoom.socket/StepHeld.held|{}held[0]
+        final fun <get-held>(): kotlin.time/Duration // com.ditchoom.socket/StepHeld.held.<get-held>|<get-held>(){}[0]
+    final val level // com.ditchoom.socket/StepHeld.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/StepHeld.level.<get-level>|<get-level>(){}[0]
+    final val site // com.ditchoom.socket/StepHeld.site|{}site[0]
+        final fun <get-site>(): com.ditchoom.socket/StepSite // com.ditchoom.socket/StepHeld.site.<get-site>|<get-site>(){}[0]
+
+    final fun component1(): com.ditchoom.socket/StepSite // com.ditchoom.socket/StepHeld.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.socket/StepHeld.component2|component2(){}[0]
+    final fun component3(): kotlin.time/Duration // com.ditchoom.socket/StepHeld.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.sansio/Where // com.ditchoom.socket/StepHeld.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/StepHeld.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/StepHeld.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/StepHeld.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket/StillWaiting : com.ditchoom.socket/SocketObserved { // com.ditchoom.socket/StillWaiting|null[0]
+    final val after // com.ditchoom.socket/StillWaiting.after|{}after[0]
+        final fun <get-after>(): kotlin.time/Duration // com.ditchoom.socket/StillWaiting.after.<get-after>|<get-after>(){}[0]
+    final val at // com.ditchoom.socket/StillWaiting.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket/StillWaiting.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket/StillWaiting.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket/StillWaiting.level.<get-level>|<get-level>(){}[0]
+    final val what // com.ditchoom.socket/StillWaiting.what|{}what[0]
+        final fun <get-what>(): com.ditchoom.socket/WaitKind // com.ditchoom.socket/StillWaiting.what.<get-what>|<get-what>(){}[0]
+
+    final fun component1(): com.ditchoom.socket/WaitKind // com.ditchoom.socket/StillWaiting.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.socket/StillWaiting.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.socket/StillWaiting.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/StillWaiting.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/StillWaiting.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/StillWaiting.toString|toString(){}[0]
+}
+
 final class com.ditchoom.socket/SuspendingSocketInputStream { // com.ditchoom.socket/SuspendingSocketInputStream|null[0]
     constructor <init>(kotlin.time/Duration, com.ditchoom.buffer.flow/ByteSource) // com.ditchoom.socket/SuspendingSocketInputStream.<init>|<init>(kotlin.time.Duration;com.ditchoom.buffer.flow.ByteSource){}[0]
 
@@ -1766,12 +2185,18 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
         final fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.socket/TransportConfig.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     final val nameResolution // com.ditchoom.socket/TransportConfig.nameResolution|{}nameResolution[0]
         final fun <get-nameResolution>(): com.ditchoom.socket/NameResolution // com.ditchoom.socket/TransportConfig.nameResolution.<get-nameResolution>|<get-nameResolution>(){}[0]
+    final val observer // com.ditchoom.socket/TransportConfig.observer|{}observer[0]
+        final fun <get-observer>(): com.ditchoom.sansio/Observer // com.ditchoom.socket/TransportConfig.observer.<get-observer>|<get-observer>(){}[0]
     final val readPolicy // com.ditchoom.socket/TransportConfig.readPolicy|{}readPolicy[0]
         final fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.socket/TransportConfig.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val redialHints // com.ditchoom.socket/TransportConfig.redialHints|{}redialHints[0]
         final fun <get-redialHints>(): com.ditchoom.socket/RedialHints // com.ditchoom.socket/TransportConfig.redialHints.<get-redialHints>|<get-redialHints>(){}[0]
+    final val slowStep // com.ditchoom.socket/TransportConfig.slowStep|{}slowStep[0]
+        final fun <get-slowStep>(): com.ditchoom.socket/SlowStep // com.ditchoom.socket/TransportConfig.slowStep.<get-slowStep>|<get-slowStep>(){}[0]
     final val tls // com.ditchoom.socket/TransportConfig.tls|{}tls[0]
         final fun <get-tls>(): com.ditchoom.socket/TlsConfig? // com.ditchoom.socket/TransportConfig.tls.<get-tls>|<get-tls>(){}[0]
+    final val watch // com.ditchoom.socket/TransportConfig.watch|{}watch[0]
+        final fun <get-watch>(): com.ditchoom.sansio/Watch // com.ditchoom.socket/TransportConfig.watch.<get-watch>|<get-watch>(){}[0]
     final val writePolicy // com.ditchoom.socket/TransportConfig.writePolicy|{}writePolicy[0]
         final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.socket/TransportConfig.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
@@ -1786,8 +2211,10 @@ final class com.ditchoom.socket/TransportConfig { // com.ditchoom.socket/Transpo
     final fun withMaxFrameBytes(kotlin/Int): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withMaxFrameBytes|withMaxFrameBytes(kotlin.Int){}[0]
     final fun withNameResolution(com.ditchoom.socket/NameResolution): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNameResolution|withNameResolution(com.ditchoom.socket.NameResolution){}[0]
     final fun withNoDelay(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withNoDelay|withNoDelay(){}[0]
+    final fun withObserver(com.ditchoom.sansio/Observer): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withObserver|withObserver(com.ditchoom.sansio.Observer){}[0]
     final fun withReadPolicy(com.ditchoom.buffer.flow/ReadPolicy): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withReadPolicy|withReadPolicy(com.ditchoom.buffer.flow.ReadPolicy){}[0]
     final fun withRedialHints(com.ditchoom.socket/RedialHints): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withRedialHints|withRedialHints(com.ditchoom.socket.RedialHints){}[0]
+    final fun withSlowStep(com.ditchoom.socket/SlowStep): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withSlowStep|withSlowStep(com.ditchoom.socket.SlowStep){}[0]
     final fun withTls(com.ditchoom.socket/TlsConfig): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withTls|withTls(com.ditchoom.socket.TlsConfig){}[0]
     final fun withWritePolicy(com.ditchoom.buffer.flow/WritePolicy): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withWritePolicy|withWritePolicy(com.ditchoom.buffer.flow.WritePolicy){}[0]
     final fun withoutTls(): com.ditchoom.socket/TransportConfig // com.ditchoom.socket/TransportConfig.withoutTls|withoutTls(){}[0]
@@ -1873,6 +2300,23 @@ final value class com.ditchoom.socket/Lent { // com.ditchoom.socket/Lent|null[0]
     final fun unguarded(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.socket/Lent.unguarded|unguarded(){}[0]
 }
 
+final value class com.ditchoom.socket/WaitKind { // com.ditchoom.socket/WaitKind|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket/WaitKind.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket/WaitKind.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket/WaitKind.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.socket/WaitKind.Companion|null[0]
+        final val CertificateCheck // com.ditchoom.socket/WaitKind.Companion.CertificateCheck|{}CertificateCheck[0]
+            final fun <get-CertificateCheck>(): com.ditchoom.socket/WaitKind // com.ditchoom.socket/WaitKind.Companion.CertificateCheck.<get-CertificateCheck>|<get-CertificateCheck>(){}[0]
+        final val Close // com.ditchoom.socket/WaitKind.Companion.Close|{}Close[0]
+            final fun <get-Close>(): com.ditchoom.socket/WaitKind // com.ditchoom.socket/WaitKind.Companion.Close.<get-Close>|<get-Close>(){}[0]
+        final val LosingAttemptClose // com.ditchoom.socket/WaitKind.Companion.LosingAttemptClose|{}LosingAttemptClose[0]
+            final fun <get-LosingAttemptClose>(): com.ditchoom.socket/WaitKind // com.ditchoom.socket/WaitKind.Companion.LosingAttemptClose.<get-LosingAttemptClose>|<get-LosingAttemptClose>(){}[0]
+        final val SendRoom // com.ditchoom.socket/WaitKind.Companion.SendRoom|{}SendRoom[0]
+            final fun <get-SendRoom>(): com.ditchoom.socket/WaitKind // com.ditchoom.socket/WaitKind.Companion.SendRoom.<get-SendRoom>|<get-SendRoom>(){}[0]
+    }
+}
+
 sealed class com.ditchoom.socket/SSLSocketException : com.ditchoom.socket/ConnectionFailure, com.ditchoom.socket/SocketException // com.ditchoom.socket/SSLSocketException|null[0]
 
 sealed class com.ditchoom.socket/SocketConnectionException : com.ditchoom.socket/ConnectionFailure, com.ditchoom.socket/SocketException { // com.ditchoom.socket/SocketConnectionException|null[0]
@@ -1928,6 +2372,19 @@ final object com.ditchoom.socket.sansio/MonotonicClock : com.ditchoom.sansio/Clo
     final suspend fun sleepUntil(com.ditchoom.sansio/Nanos) // com.ditchoom.socket.sansio/MonotonicClock.sleepUntil|sleepUntil(com.ditchoom.sansio.Nanos){}[0]
 }
 
+final object com.ditchoom.socket/LinkNames { // com.ditchoom.socket/LinkNames|null[0]
+    final fun next(kotlin/String): com.ditchoom.sansio/Where.Link // com.ditchoom.socket/LinkNames.next|next(kotlin.String){}[0]
+}
+
+final object com.ditchoom.socket/SocketEvents { // com.ditchoom.socket/SocketEvents|null[0]
+    final fun accepted(kotlin/Int, com.ditchoom.sansio/Where): com.ditchoom.sansio/Observed // com.ditchoom.socket/SocketEvents.accepted|accepted(kotlin.Int;com.ditchoom.sansio.Where){}[0]
+    final fun defect(kotlin/Throwable, com.ditchoom.sansio/Where): com.ditchoom.sansio/Observed // com.ditchoom.socket/SocketEvents.defect|defect(kotlin.Throwable;com.ditchoom.sansio.Where){}[0]
+    final fun ended(com.ditchoom.outcome/End, kotlin/Long, kotlin/Long, kotlin.time/Duration, com.ditchoom.sansio/Where): com.ditchoom.sansio/Observed // com.ditchoom.socket/SocketEvents.ended|ended(com.ditchoom.outcome.End;kotlin.Long;kotlin.Long;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
+    final fun lost(com.ditchoom.outcome/Failure): com.ditchoom.socket/AttemptResult // com.ditchoom.socket/SocketEvents.lost|lost(com.ditchoom.outcome.Failure){}[0]
+    final fun stepHeld(com.ditchoom.socket/StepSite, kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.sansio/Where): com.ditchoom.sansio/Observed // com.ditchoom.socket/SocketEvents.stepHeld|stepHeld(com.ditchoom.socket.StepSite;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
+    final fun stream(kotlin/Long): com.ditchoom.socket/StepSite // com.ditchoom.socket/SocketEvents.stream|stream(kotlin.Long){}[0]
+}
+
 final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlow(kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.data/readFlow|readFlow@com.ditchoom.buffer.flow.ByteSource(kotlin.time.Duration){}[0]
 final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlowLines(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.data/readFlowLines|readFlowLines@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final fun (com.ditchoom.buffer.flow/ByteSource).com.ditchoom.data/readFlowString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.data/readFlowString|readFlowString@com.ditchoom.buffer.flow.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
@@ -1936,6 +2393,7 @@ final fun (com.ditchoom.outcome/Failure).com.ditchoom.socket/asLoopEnd(): com.di
 final fun (com.ditchoom.socket/ClientSocket).com.ditchoom.socket/transport(com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket/transport|transport@com.ditchoom.socket.ClientSocket(com.ditchoom.socket.TransportConfig){}[0]
 final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/allocate(com.ditchoom.socket/TransportConfig = ...): com.ditchoom.socket/ClientToServerSocket // com.ditchoom.socket/allocate|allocate@com.ditchoom.socket.ClientSocket.Companion(com.ditchoom.socket.TransportConfig){}[0]
 final fun (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/transport(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig): com.ditchoom.sansio/Transport // com.ditchoom.socket/transport|transport@com.ditchoom.socket.ClientSocket.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig){}[0]
+final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.socket/attemptLog(): com.ditchoom.socket/AttemptLog // com.ditchoom.socket/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
 final fun com.ditchoom.socket/descriptorErrnoOf(kotlin/Int): com.ditchoom.socket/DescriptorErrno // com.ditchoom.socket/descriptorErrnoOf|descriptorErrnoOf(kotlin.Int){}[0]
 final fun com.ditchoom.socket/descriptorExhaustion(com.ditchoom.socket/DescriptorTable): com.ditchoom.socket/DescriptorExhaustion // com.ditchoom.socket/descriptorExhaustion|descriptorExhaustion(com.ditchoom.socket.DescriptorTable){}[0]
 final fun com.ditchoom.socket/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.socket/ResolvedAddress>): kotlin.collections/List<com.ditchoom.socket/ResolvedAddress> // com.ditchoom.socket/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.socket.ResolvedAddress>){}[0]
@@ -1953,6 +2411,7 @@ final suspend fun (com.ditchoom.socket/ServerSocket.Companion).com.ditchoom.sock
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.socket/connectRace(kotlin.collections/List<#A>, com.ditchoom.socket/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.socket/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.socket/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.socket.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.socket.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket/ClientSocket.Companion).com.ditchoom.socket/connect(kotlin/String, kotlin/Int, com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket/ClientSocket, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket/connect|connect@com.ditchoom.socket.ClientSocket.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.ClientSocket,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket/ServerSocket.Companion).com.ditchoom.socket/bind(kotlin/Int, com.ditchoom.socket/TransportConfig = ..., kotlin/String? = ..., kotlin/Int = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket/BoundServer, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket/bind|bind@com.ditchoom.socket.ServerSocket.Companion(kotlin.Int;com.ditchoom.socket.TransportConfig;kotlin.String?;kotlin.Int;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.BoundServer,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.socket/reportingStall(com.ditchoom.socket/WaitKind, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.socket/reportingStall|reportingStall(com.ditchoom.socket.WaitKind;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 final suspend fun com.ditchoom.socket.sansio/pumpSession(com.ditchoom.socket.sansio/PumpLink, com.ditchoom.sansio/Driven, com.ditchoom.sansio/Clock, com.ditchoom.sansio/Limits, kotlin/Int): com.ditchoom.outcome/End // com.ditchoom.socket.sansio/pumpSession|pumpSession(com.ditchoom.socket.sansio.PumpLink;com.ditchoom.sansio.Driven;com.ditchoom.sansio.Clock;com.ditchoom.sansio.Limits;kotlin.Int){}[0]
 final suspend inline fun (com.ditchoom.socket/ByteIn).com.ditchoom.socket/readEach(com.ditchoom.buffer.flow/ReadPolicy = ..., kotlin/Function1<com.ditchoom.socket/Lent, kotlin/Unit>): com.ditchoom.outcome/End // com.ditchoom.socket/readEach|readEach@com.ditchoom.socket.ByteIn(com.ditchoom.buffer.flow.ReadPolicy;kotlin.Function1<com.ditchoom.socket.Lent,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.socket/ByteOut).com.ditchoom.socket/send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.socket/send|send@com.ditchoom.socket.ByteOut(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.flow.WritePolicy){}[0]

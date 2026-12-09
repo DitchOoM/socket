@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.socket.InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.socket.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
@@ -10,8 +12,14 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Watch
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.IoTuning
+import com.ditchoom.socket.LinkNames
+import com.ditchoom.socket.LinkReads
+import com.ditchoom.socket.ObserverDrains
 import com.ditchoom.socket.TextCodec
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.read
@@ -30,9 +38,13 @@ import kotlin.test.assertTrue
 
 /**
  * Bytes a scoped read of bytes that are there, and a send the kernel takes at once, allocate on the calling thread, on a
- * real loopback connection on the owned loop: none. `jvmAllocationC1Test` runs this with C2 off as well.
+ * real loopback connection on the owned loop: none. `jvmAllocationC1Test` runs this with C2 off as well, and
+ * [ObservedScopedIoAllocationTest] with an observer on the link.
  */
-class ScopedIoAllocationTest {
+open class ScopedIoAllocationTest {
+    /** Whether the link counts its bytes for an observer, as a connect with one does. */
+    protected open val observed: Boolean = false
+
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
     private fun withLink(test: suspend (ClientSocket, SocketChannel) -> Unit) =
@@ -43,6 +55,7 @@ class ScopedIoAllocationTest {
                 // Not the default factory itself, whose shared pool's buffers would take a whole round in one read.
                 val config = TransportConfig.Default.withBufferFactory(OwnFactory).withIo(IoTuning.Default.withReadBufferSize(MESSAGE))
                 val link = SeatServerToClientSocket(channel, config)
+                if (observed) (link.scopedReads as LinkReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
                 try {
                     server.accept().use { peer -> test(link, peer) }
                 } finally {
@@ -191,4 +204,15 @@ class ScopedIoAllocationTest {
         const val SEND_FRAME = 16L
         const val RECEIVE_FRAME = 56L
     }
+}
+
+/** [ScopedIoAllocationTest] on an observed link: counting its bytes allocates nothing either. */
+class ObservedScopedIoAllocationTest : ScopedIoAllocationTest() {
+    override val observed: Boolean = true
+}
+
+@OptIn(ExperimentalSansIoApi::class)
+private object ObservedLinks {
+    /** An observer that keeps nothing: only the library's cost is counted. */
+    val watch = Watch.of(Observer { }, ObserverDrains)
 }

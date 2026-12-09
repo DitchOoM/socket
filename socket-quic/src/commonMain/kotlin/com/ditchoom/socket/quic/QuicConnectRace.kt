@@ -1,7 +1,18 @@
+@file:OptIn(InternalSocketApi::class)
+
 package com.ditchoom.socket.quic
 
+import com.ditchoom.outcome.Failure
+import com.ditchoom.socket.AttemptResult
 import com.ditchoom.socket.AttemptVerdict
+import com.ditchoom.socket.ConnectionFailureReason
+import com.ditchoom.socket.DialTarget
+import com.ditchoom.socket.InternalSocketApi
+import com.ditchoom.socket.ResolvedAddress
+import com.ditchoom.socket.SocketEvents
 import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.Unreachable
+import com.ditchoom.socket.attemptLog
 import com.ditchoom.socket.candidatesFor
 import com.ditchoom.socket.connectRace
 import kotlinx.coroutines.currentCoroutineContext
@@ -34,7 +45,18 @@ internal suspend fun <C> QuicPeer.raceCandidates(
     if (candidates.size == 1) {
         // Not a race, and not run as one: a pacer and an exhaustion collector would decide what is decided.
         val only = candidates.single()
-        return QuicRacedConnect(attempt(only), QuicCandidateRace.Unopposed(only))
+        val log = currentCoroutineContext().attemptLog()
+        val slot = Slot(0, only)
+        log.started(slot)
+        val connection =
+            try {
+                attempt(only)
+            } catch (e: Throwable) {
+                log.ended(slot, if (currentCoroutineContext().isActive) SocketEvents.lost(attemptFailure(e)) else AttemptResult.Cancelled)
+                throw e
+            }
+        log.ended(slot, AttemptResult.Won)
+        return QuicRacedConnect(connection, QuicCandidateRace.Unopposed(only))
     }
     return race(candidates, transport, close, attempt)
 }
@@ -114,6 +136,23 @@ private object PeerIdentityAlert {
 
 private fun QuicError.isAboutThePeersIdentity(): Boolean = this is QuicError.CryptoError && tlsAlert in PeerIdentityAlert.codes
 
+/** Candidate [index] of a race, [endpoint], as the connect's attempt log names it. */
+@OptIn(InternalSocketApi::class)
+private data class Slot(
+    val index: Int,
+    val endpoint: QuicEndpoint,
+) : DialTarget {
+    override val dialAddress: ResolvedAddress get() = endpoint.address
+    override val dialPort: Int get() = endpoint.port
+}
+
+/** What a failed attempt that threw [e] is to an observer. */
+private fun attemptFailure(e: Throwable): Failure =
+    when (e) {
+        is QuicCloseException -> e.end.dialFailure(emptyList())
+        else -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
+    }
+
 /** One candidate's attempt, carrying the slot it has to report its own fate into. */
 private class Attempted<C>(
     val index: Int,
@@ -158,14 +197,15 @@ private suspend fun <C> race(
     val fates = MutableList<Fate>(candidates.size) { Fate.NeverAttempted }
     val winner =
         connectRace(
-            candidates = candidates.indices.toList(),
+            candidates = candidates.mapIndexed(::Slot),
             pacing = transport.connectPacing,
             verdict = ::quicConnectVerdict,
             close = { late: Attempted<C> ->
                 fates[late.index] = Fate.ClosedAsLate
                 close(late.connection)
             },
-            attempt = { index ->
+            attempt = { slot ->
+                val index = slot.index
                 try {
                     Attempted(index, attempt(candidates[index]))
                 } catch (e: Throwable) {

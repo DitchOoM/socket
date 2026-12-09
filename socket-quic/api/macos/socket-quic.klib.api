@@ -2917,6 +2917,8 @@ sealed interface com.ditchoom.socket.quic/QuicIncomingStream { // com.ditchoom.s
         abstract fun <get-id>(): com.ditchoom.socket.quic/QuicStreamId // com.ditchoom.socket.quic/QuicIncomingStream.id.<get-id>|<get-id>(){}[0]
 }
 
+sealed interface com.ditchoom.socket.quic/QuicObserved : com.ditchoom.sansio/Observed // com.ditchoom.socket.quic/QuicObserved|null[0]
+
 sealed interface com.ditchoom.socket.quic/QuicPeer { // com.ditchoom.socket.quic/QuicPeer|null[0]
     abstract val serverName // com.ditchoom.socket.quic/QuicPeer.serverName|{}serverName[0]
         abstract fun <get-serverName>(): kotlin/String // com.ditchoom.socket.quic/QuicPeer.serverName.<get-serverName>|<get-serverName>(){}[0]
@@ -4236,6 +4238,36 @@ final class com.ditchoom.socket.quic/NoTrustAnchorsException : kotlin/IllegalSta
         final fun <get-searched>(): kotlin.collections/List<kotlin/String> // com.ditchoom.socket.quic/NoTrustAnchorsException.searched.<get-searched>|<get-searched>(){}[0]
 }
 
+final class com.ditchoom.socket.quic/PathChanged : com.ditchoom.socket.quic/QuicObserved { // com.ditchoom.socket.quic/PathChanged|null[0]
+    final val at // com.ditchoom.socket.quic/PathChanged.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/PathChanged.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket.quic/PathChanged.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket.quic/PathChanged.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.socket.quic/PathChanged.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.socket.quic/PathChange // com.ditchoom.socket.quic/PathChanged.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.socket.quic/PathChange // com.ditchoom.socket.quic/PathChanged.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/PathChanged.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PathChanged.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PathChanged.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/PathChanged.toString|toString(){}[0]
+}
+
+final class com.ditchoom.socket.quic/PathFailed : com.ditchoom.socket.quic/QuicObserved { // com.ditchoom.socket.quic/PathFailed|null[0]
+    final val at // com.ditchoom.socket.quic/PathFailed.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/PathFailed.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.socket.quic/PathFailed.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket.quic/PathFailed.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.socket.quic/PathFailed.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.socket.quic/PathFailure // com.ditchoom.socket.quic/PathFailed.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.socket.quic/PathFailure // com.ditchoom.socket.quic/PathFailed.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/PathFailed.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PathFailed.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PathFailed.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/PathFailed.toString|toString(){}[0]
+}
+
 final class com.ditchoom.socket.quic/PinnedRadioUnavailableException : kotlin/RuntimeException { // com.ditchoom.socket.quic/PinnedRadioUnavailableException|null[0]
     constructor <init>(com.ditchoom.network/NetworkKind.Radio, com.ditchoom.socket.quic/PinnedRadioUnavailable) // com.ditchoom.socket.quic/PinnedRadioUnavailableException.<init>|<init>(com.ditchoom.network.NetworkKind.Radio;com.ditchoom.socket.quic.PinnedRadioUnavailable){}[0]
 
@@ -4270,6 +4302,24 @@ final class com.ditchoom.socket.quic/QuicCloseException : com.ditchoom.socket/So
         final fun <get-end>(): com.ditchoom.socket.quic/QuicConnectionEnd // com.ditchoom.socket.quic/QuicCloseException.end.<get-end>|<get-end>(){}[0]
     final val quicError // com.ditchoom.socket.quic/QuicCloseException.quicError|{}quicError[0]
         final fun <get-quicError>(): com.ditchoom.socket.quic/QuicError // com.ditchoom.socket.quic/QuicCloseException.quicError.<get-quicError>|<get-quicError>(){}[0]
+}
+
+final class com.ditchoom.socket.quic/QuicConnected : com.ditchoom.socket.quic/QuicObserved, com.ditchoom.socket/ConnectSummary { // com.ditchoom.socket.quic/QuicConnected|null[0]
+    final val at // com.ditchoom.socket.quic/QuicConnected.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/QuicConnected.at.<get-at>|<get-at>(){}[0]
+    final val facts // com.ditchoom.socket.quic/QuicConnected.facts|{}facts[0]
+        final fun <get-facts>(): com.ditchoom.socket.quic/QuicHandshakeFacts // com.ditchoom.socket.quic/QuicConnected.facts.<get-facts>|<get-facts>(){}[0]
+    final val level // com.ditchoom.socket.quic/QuicConnected.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket.quic/QuicConnected.level.<get-level>|<get-level>(){}[0]
+    final val timing // com.ditchoom.socket.quic/QuicConnected.timing|{}timing[0]
+        final fun <get-timing>(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket.quic/QuicConnected.timing.<get-timing>|<get-timing>(){}[0]
+
+    final fun component1(): com.ditchoom.socket.quic/QuicHandshakeFacts // com.ditchoom.socket.quic/QuicConnected.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.socket/ConnectTiming // com.ditchoom.socket.quic/QuicConnected.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/QuicConnected.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/QuicConnected.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/QuicConnected.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicConnected.toString|toString(){}[0]
 }
 
 final class com.ditchoom.socket.quic/QuicConnectionIdentity { // com.ditchoom.socket.quic/QuicConnectionIdentity|null[0]
@@ -4601,6 +4651,21 @@ final class com.ditchoom.socket.quic/QuicTlsConfig { // com.ditchoom.socket.quic
     final fun toString(): kotlin/String // com.ditchoom.socket.quic/QuicTlsConfig.toString|toString(){}[0]
 }
 
+final class com.ditchoom.socket.quic/StreamEnded : com.ditchoom.socket.quic/QuicObserved { // com.ditchoom.socket.quic/StreamEnded|null[0]
+    final val at // com.ditchoom.socket.quic/StreamEnded.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/StreamEnded.at.<get-at>|<get-at>(){}[0]
+    final val end // com.ditchoom.socket.quic/StreamEnded.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.socket.quic/StreamEnded.end.<get-end>|<get-end>(){}[0]
+    final val level // com.ditchoom.socket.quic/StreamEnded.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.socket.quic/StreamEnded.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): com.ditchoom.outcome/End // com.ditchoom.socket.quic/StreamEnded.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where // com.ditchoom.socket.quic/StreamEnded.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/StreamEnded.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/StreamEnded.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/StreamEnded.toString|toString(){}[0]
+}
+
 final value class <#A: out kotlin/Any?> com.ditchoom.socket.quic/ScopedRead { // com.ditchoom.socket.quic/ScopedRead|null[0]
     constructor <init>(kotlin/Any?) // com.ditchoom.socket.quic/ScopedRead.<init>|<init>(kotlin.Any?){}[0]
 
@@ -4722,6 +4787,34 @@ final value class <#A: out kotlin/Any?> com.ditchoom.socket.quic/StreamOpen { //
     final object Companion { // com.ditchoom.socket.quic/StreamOpen.Companion|null[0]
         final fun <#A2: kotlin/Any?> opened(#A2): com.ditchoom.socket.quic/StreamOpen<#A2> // com.ditchoom.socket.quic/StreamOpen.Companion.opened|opened(0:0){0§<kotlin.Any?>}[0]
         final fun notOpened(com.ditchoom.socket.quic/StreamOpen.NotOpened): com.ditchoom.socket.quic/StreamOpen<kotlin/Nothing> // com.ditchoom.socket.quic/StreamOpen.Companion.notOpened|notOpened(com.ditchoom.socket.quic.StreamOpen.NotOpened){}[0]
+    }
+}
+
+final value class com.ditchoom.socket.quic/PathChange { // com.ditchoom.socket.quic/PathChange|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PathChange.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PathChange.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/PathChange.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.socket.quic/PathChange.Companion|null[0]
+        final val NetworkSwitched // com.ditchoom.socket.quic/PathChange.Companion.NetworkSwitched|{}NetworkSwitched[0]
+            final fun <get-NetworkSwitched>(): com.ditchoom.socket.quic/PathChange // com.ditchoom.socket.quic/PathChange.Companion.NetworkSwitched.<get-NetworkSwitched>|<get-NetworkSwitched>(){}[0]
+        final val PeerMoved // com.ditchoom.socket.quic/PathChange.Companion.PeerMoved|{}PeerMoved[0]
+            final fun <get-PeerMoved>(): com.ditchoom.socket.quic/PathChange // com.ditchoom.socket.quic/PathChange.Companion.PeerMoved.<get-PeerMoved>|<get-PeerMoved>(){}[0]
+        final val StandbyLink // com.ditchoom.socket.quic/PathChange.Companion.StandbyLink|{}StandbyLink[0]
+            final fun <get-StandbyLink>(): com.ditchoom.socket.quic/PathChange // com.ditchoom.socket.quic/PathChange.Companion.StandbyLink.<get-StandbyLink>|<get-StandbyLink>(){}[0]
+    }
+}
+
+final value class com.ditchoom.socket.quic/PathFailure { // com.ditchoom.socket.quic/PathFailure|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.socket.quic/PathFailure.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.socket.quic/PathFailure.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.socket.quic/PathFailure.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.socket.quic/PathFailure.Companion|null[0]
+        final val Abandoned // com.ditchoom.socket.quic/PathFailure.Companion.Abandoned|{}Abandoned[0]
+            final fun <get-Abandoned>(): com.ditchoom.socket.quic/PathFailure // com.ditchoom.socket.quic/PathFailure.Companion.Abandoned.<get-Abandoned>|<get-Abandoned>(){}[0]
+        final val ValidationFailed // com.ditchoom.socket.quic/PathFailure.Companion.ValidationFailed|{}ValidationFailed[0]
+            final fun <get-ValidationFailed>(): com.ditchoom.socket.quic/PathFailure // com.ditchoom.socket.quic/PathFailure.Companion.ValidationFailed.<get-ValidationFailed>|<get-ValidationFailed>(){}[0]
     }
 }
 
@@ -4863,10 +4956,10 @@ final suspend fun (com.ditchoom.socket.quic/QuicConnection.Companion).com.ditcho
 final suspend fun (com.ditchoom.socket.quic/QuicConnection.Companion).com.ditchoom.socket.quic/connect(com.ditchoom.socket.udp/AddressedDatagramChannel, com.ditchoom.socket.quic/QuicEndpoint, kotlin/String, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicOptions = ..., kotlin.time/Duration = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket.quic/QuicConnection> // com.ditchoom.socket.quic/connect|connect@com.ditchoom.socket.quic.QuicConnection.Companion(com.ditchoom.socket.udp.AddressedDatagramChannel;com.ditchoom.socket.quic.QuicEndpoint;kotlin.String;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicOptions;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.socket.quic/QuicConnection.Companion).com.ditchoom.socket.quic/connect(kotlin/String, kotlin/Int, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket.quic/QuicConnection> // com.ditchoom.socket.quic/connect|connect@com.ditchoom.socket.quic.QuicConnection.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig){}[0]
 final suspend fun (com.ditchoom.socket.quic/QuicListener.Companion).com.ditchoom.socket.quic/bind(com.ditchoom.socket.udp/AddressedDatagramChannel, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicTlsConfig, com.ditchoom.socket.quic/QuicOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket.quic/QuicListener> // com.ditchoom.socket.quic/bind|bind@com.ditchoom.socket.quic.QuicListener.Companion(com.ditchoom.socket.udp.AddressedDatagramChannel;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicTlsConfig;com.ditchoom.socket.quic.QuicOptions){}[0]
-final suspend fun (com.ditchoom.socket.quic/QuicListener.Companion).com.ditchoom.socket.quic/bind(kotlin/Int, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicTlsConfig, com.ditchoom.socket.quic/QuicOptions = ..., kotlin/String = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket.quic/QuicListener> // com.ditchoom.socket.quic/bind|bind@com.ditchoom.socket.quic.QuicListener.Companion(kotlin.Int;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicTlsConfig;com.ditchoom.socket.quic.QuicOptions;kotlin.String){}[0]
+final suspend fun (com.ditchoom.socket.quic/QuicListener.Companion).com.ditchoom.socket.quic/bind(kotlin/Int, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicTlsConfig, com.ditchoom.socket.quic/QuicOptions = ..., kotlin/String = ..., com.ditchoom.socket/TransportConfig = ...): com.ditchoom.outcome/Outcome<com.ditchoom.socket.quic/QuicListener> // com.ditchoom.socket.quic/bind|bind@com.ditchoom.socket.quic.QuicListener.Companion(kotlin.Int;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicTlsConfig;com.ditchoom.socket.quic.QuicOptions;kotlin.String;com.ditchoom.socket.TransportConfig){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicConnection.Companion).com.ditchoom.socket.quic/connect(com.ditchoom.socket.quic/QuicPeer, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.quic/QuicConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket.quic/connect|connect@com.ditchoom.socket.quic.QuicConnection.Companion(com.ditchoom.socket.quic.QuicPeer;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.quic.QuicConnection,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicConnection.Companion).com.ditchoom.socket.quic/connect(kotlin/String, kotlin/Int, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicOptions = ..., com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.quic/QuicConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket.quic/connect|connect@com.ditchoom.socket.quic.QuicConnection.Companion(kotlin.String;kotlin.Int;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicOptions;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.quic.QuicConnection,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicListener.Companion).com.ditchoom.socket.quic/bind(kotlin/Int, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicTlsConfig, com.ditchoom.socket.quic/QuicOptions = ..., kotlin/String = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.quic/QuicListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket.quic/bind|bind@com.ditchoom.socket.quic.QuicListener.Companion(kotlin.Int;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicTlsConfig;com.ditchoom.socket.quic.QuicOptions;kotlin.String;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.quic.QuicListener,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.socket.quic/QuicListener.Companion).com.ditchoom.socket.quic/bind(kotlin/Int, com.ditchoom.socket.quic/Alpn, com.ditchoom.socket.quic/QuicTlsConfig, com.ditchoom.socket.quic/QuicOptions = ..., kotlin/String = ..., com.ditchoom.socket/TransportConfig = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.socket.quic/QuicListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.socket.quic/bind|bind@com.ditchoom.socket.quic.QuicListener.Companion(kotlin.Int;com.ditchoom.socket.quic.Alpn;com.ditchoom.socket.quic.QuicTlsConfig;com.ditchoom.socket.quic.QuicOptions;kotlin.String;com.ditchoom.socket.TransportConfig;kotlin.coroutines.SuspendFunction1<com.ditchoom.socket.quic.QuicListener,0:0>){0§<kotlin.Any?>}[0]
 final suspend inline fun (com.ditchoom.socket.quic/QuicReadSeam).com.ditchoom.socket.quic/readEach(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>): com.ditchoom.socket.quic/ScopedRead.NoData // com.ditchoom.socket.quic/readEach|readEach@com.ditchoom.socket.quic.QuicReadSeam(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>){}[0]
 final suspend inline fun (com.ditchoom.socket.quic/QuicSendStream).com.ditchoom.socket.quic/send(com.ditchoom.buffer/ReadBuffer, com.ditchoom.socket.quic/SendEnd, com.ditchoom.buffer.flow/WritePolicy = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.socket.quic/send|send@com.ditchoom.socket.quic.QuicSendStream(com.ditchoom.buffer.ReadBuffer;com.ditchoom.socket.quic.SendEnd;com.ditchoom.buffer.flow.WritePolicy){}[0]
 final suspend inline fun <#A: kotlin/Any?, #B: kotlin/Any?> (com.ditchoom.socket.quic/QuicReadSeam).com.ditchoom.socket.quic/receive(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, kotlin/Int, com.ditchoom.buffer.flow/ReadPolicy = ..., kotlin/Function1<#A, #B>): com.ditchoom.socket.quic/ScopedRead<#B> // com.ditchoom.socket.quic/receive|receive@com.ditchoom.socket.quic.QuicReadSeam(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;kotlin.Int;com.ditchoom.buffer.flow.ReadPolicy;kotlin.Function1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]

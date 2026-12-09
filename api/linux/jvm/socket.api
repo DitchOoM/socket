@@ -16,6 +16,17 @@ public final class com/ditchoom/data/ByteStreamSugarKt {
 	public static synthetic fun writeString-zkXUZaI$default (Lcom/ditchoom/buffer/flow/ByteSink;Ljava/lang/String;Lcom/ditchoom/buffer/Charset;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/socket/Accepted : com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()I
+	public final fun component2 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRemotePort ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/AcceptedTransportKt {
 	public static final fun transport (Lcom/ditchoom/socket/ClientSocket;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/sansio/Transport;
 }
@@ -42,6 +53,42 @@ public final class com/ditchoom/socket/ApplicationProtocol$Companion {
 	public final fun getH2-RHkhRig ()Ljava/lang/String;
 	public final fun getH3-RHkhRig ()Ljava/lang/String;
 	public final fun getHttp11-RHkhRig ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/AttemptLog {
+	public abstract fun ended (Ljava/lang/Object;Lcom/ditchoom/socket/AttemptResult;)V
+	public abstract fun started (Ljava/lang/Object;)V
+}
+
+public final class com/ditchoom/socket/AttemptLog$Off : com/ditchoom/socket/AttemptLog {
+	public static final field INSTANCE Lcom/ditchoom/socket/AttemptLog$Off;
+	public fun ended (Ljava/lang/Object;Lcom/ditchoom/socket/AttemptResult;)V
+	public fun started (Ljava/lang/Object;)V
+}
+
+public abstract interface class com/ditchoom/socket/AttemptResult {
+}
+
+public final class com/ditchoom/socket/AttemptResult$Cancelled : com/ditchoom/socket/AttemptResult {
+	public static final field INSTANCE Lcom/ditchoom/socket/AttemptResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/AttemptResult$Lost : com/ditchoom/socket/AttemptResult {
+	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/AttemptResult$Won : com/ditchoom/socket/AttemptResult {
+	public static final field INSTANCE Lcom/ditchoom/socket/AttemptResult$Won;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/socket/AttemptVerdict {
@@ -268,6 +315,19 @@ public final class com/ditchoom/socket/ClientToServerSocket$DefaultImpls {
 	public static fun writeGathered-egxuoLU (Lcom/ditchoom/socket/ClientToServerSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/socket/ConnectFailed : com/ditchoom/socket/ConnectSummary, com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
+	public final fun component2 ()Lcom/ditchoom/socket/ConnectTiming;
+	public final fun component3 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun getLevel-al5wPf0 ()I
+	public fun getTiming ()Lcom/ditchoom/socket/ConnectTiming;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/ConnectKt {
 	public static final fun connect (Lcom/ditchoom/socket/ClientSocket$Companion;Ljava/lang/String;ILcom/ditchoom/socket/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun connect (Lcom/ditchoom/socket/ClientSocket$Companion;Ljava/lang/String;ILcom/ditchoom/socket/TransportConfig;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -308,8 +368,112 @@ public final class com/ditchoom/socket/ConnectPacing$Staggered$Companion {
 	public final fun getRECOMMENDED ()Lcom/ditchoom/socket/ConnectPacing$Staggered;
 }
 
+public abstract interface class com/ditchoom/socket/ConnectPhase {
+	public abstract fun getStartedAt ()Lkotlin/time/Instant;
+	public abstract fun getTook-UwyO8pc ()J
+}
+
+public final class com/ditchoom/socket/ConnectPhase$Attempt : com/ditchoom/socket/ConnectPhase {
+	public final fun component1 ()Lcom/ditchoom/socket/ResolvedAddress;
+	public final fun component2 ()I
+	public final fun component3 ()Lcom/ditchoom/socket/AttemptResult;
+	public final fun component4 ()Lkotlin/time/Instant;
+	public final fun component5-UwyO8pc ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/socket/ResolvedAddress;
+	public final fun getPort ()I
+	public final fun getResult ()Lcom/ditchoom/socket/AttemptResult;
+	public fun getStartedAt ()Lkotlin/time/Instant;
+	public fun getTook-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/ConnectPhase$QuicHandshake : com/ditchoom/socket/ConnectPhase {
+	public final fun component1 ()Lkotlin/time/Instant;
+	public final fun component2-UwyO8pc ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getStartedAt ()Lkotlin/time/Instant;
+	public fun getTook-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/ConnectPhase$Resolve : com/ditchoom/socket/ConnectPhase {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lkotlin/time/Instant;
+	public final fun component4-UwyO8pc ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddresses ()Ljava/util/List;
+	public final fun getHost ()Ljava/lang/String;
+	public fun getStartedAt ()Lkotlin/time/Instant;
+	public fun getTook-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/ConnectPhase$Tls : com/ditchoom/socket/ConnectPhase {
+	public final fun component1 ()Lcom/ditchoom/socket/Tls$Negotiated;
+	public final fun component2 ()Lkotlin/time/Instant;
+	public final fun component3-UwyO8pc ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNegotiated ()Lcom/ditchoom/socket/Tls$Negotiated;
+	public fun getStartedAt ()Lkotlin/time/Instant;
+	public fun getTook-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/socket/ConnectRaceKt {
 	public static final fun connectRace (Ljava/util/List;Lcom/ditchoom/socket/ConnectPacing;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/ConnectRecorder : kotlin/coroutines/AbstractCoroutineContextElement, com/ditchoom/socket/AttemptLog {
+	public static final field Key Lcom/ditchoom/socket/ConnectRecorder$Key;
+	public fun <init> (Lcom/ditchoom/sansio/ObserverLane;Lcom/ditchoom/sansio/Where$Link;IZ)V
+	public final fun connected (Lcom/ditchoom/socket/Tls;)V
+	public fun ended (Ljava/lang/Object;Lcom/ditchoom/socket/AttemptResult;)V
+	public final fun failed (Lcom/ditchoom/outcome/Failure;)V
+	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun handshook ()V
+	public final fun resolved-SxA4cEA (Ljava/lang/String;Ljava/util/List;J)V
+	public final fun resolving-5sfh64U (Ljava/lang/String;)J
+	public fun started (Ljava/lang/Object;)V
+	public final fun stillWaiting-hwhT800 (IJ)V
+	public final fun timing ()Lcom/ditchoom/socket/ConnectTiming;
+}
+
+public final class com/ditchoom/socket/ConnectRecorder$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
+public abstract interface class com/ditchoom/socket/ConnectStep : com/ditchoom/sansio/Observed {
+}
+
+public abstract interface class com/ditchoom/socket/ConnectSummary : com/ditchoom/sansio/Observed {
+	public abstract fun getTiming ()Lcom/ditchoom/socket/ConnectTiming;
+}
+
+public final class com/ditchoom/socket/ConnectTiming {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPhases ()Ljava/util/List;
+	public final fun getStartedAt ()Lkotlin/time/Instant;
+	public final fun getTotal-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/Connected : com/ditchoom/socket/ConnectSummary, com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/socket/ConnectTiming;
+	public final fun component2 ()Lcom/ditchoom/socket/Tls;
+	public final fun component3 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public fun getTiming ()Lcom/ditchoom/socket/ConnectTiming;
+	public final fun getTls ()Lcom/ditchoom/socket/Tls;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface annotation class com/ditchoom/socket/ConnectionDsl : java/lang/annotation/Annotation {
@@ -447,6 +611,17 @@ public final class com/ditchoom/socket/DecodeRejected : com/ditchoom/outcome/Rej
 public final class com/ditchoom/socket/DecoderFindsNoFrames : java/lang/IllegalStateException {
 }
 
+public final class com/ditchoom/socket/Defect : com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun component2 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun getLevel-al5wPf0 ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/DescriptorErrno {
 }
 
@@ -517,6 +692,26 @@ public final class com/ditchoom/socket/DescriptorTable : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/socket/DescriptorTable;
 	public static fun values ()[Lcom/ditchoom/socket/DescriptorTable;
+}
+
+public abstract interface class com/ditchoom/socket/DialTarget {
+	public abstract fun getDialAddress ()Lcom/ditchoom/socket/ResolvedAddress;
+	public abstract fun getDialPort ()I
+}
+
+public final class com/ditchoom/socket/Ended : com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/outcome/End;
+	public final fun component2 ()Lcom/ditchoom/socket/LinkTotals;
+	public final fun component3-UwyO8pc ()J
+	public final fun component4 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLifetime-UwyO8pc ()J
+	public final fun getTotals ()Lcom/ditchoom/socket/LinkTotals;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/socket/HostResolver {
@@ -694,6 +889,25 @@ public final class com/ditchoom/socket/LentAfterScope : java/lang/IllegalStateEx
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/LinkEnd {
+	public fun <init> ()V
+	public final fun arm (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
+	public final fun end (Lcom/ditchoom/outcome/End;JJ)V
+}
+
+public final class com/ditchoom/socket/LinkNames {
+	public static final field INSTANCE Lcom/ditchoom/socket/LinkNames;
+	public final fun next (Ljava/lang/String;)Lcom/ditchoom/sansio/Where$Link;
+}
+
+public final class com/ditchoom/socket/LinkTotals {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesIn ()J
+	public final fun getBytesOut ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/socket/Liveness {
 	public abstract fun probe (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -835,6 +1049,62 @@ public final class com/ditchoom/socket/NotBound : com/ditchoom/outcome/Unavailab
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/ObserverRuntimeKt {
+	public static final fun attemptLog (Lkotlin/coroutines/CoroutineContext;)Lcom/ditchoom/socket/AttemptLog;
+}
+
+public final class com/ditchoom/socket/PhaseEnded : com/ditchoom/socket/ConnectStep, com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/socket/ConnectPhase;
+	public final fun component2 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getPhase ()Lcom/ditchoom/socket/ConnectPhase;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/PhaseKind {
+}
+
+public final class com/ditchoom/socket/PhaseKind$Attempt : com/ditchoom/socket/PhaseKind {
+	public final fun component1 ()Lcom/ditchoom/socket/ResolvedAddress;
+	public final fun component2 ()I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ditchoom/socket/ResolvedAddress;
+	public final fun getPort ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/PhaseKind$Resolve : com/ditchoom/socket/PhaseKind {
+	public final fun component1 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHost ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/PhaseKind$Tls : com/ditchoom/socket/PhaseKind {
+	public static final field INSTANCE Lcom/ditchoom/socket/PhaseKind$Tls;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/PhaseStarted : com/ditchoom/socket/ConnectStep, com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/socket/PhaseKind;
+	public final fun component2 ()Lkotlin/time/Instant;
+	public final fun component3 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getPhase ()Lcom/ditchoom/socket/PhaseKind;
+	public final fun getStartedAt ()Lkotlin/time/Instant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/socket/PlatformIOException : java/io/IOException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 }
@@ -965,10 +1235,15 @@ public final class com/ditchoom/socket/ReadInProgress : java/lang/IllegalStateEx
 public abstract interface class com/ditchoom/socket/RedialHints {
 	public static final field Companion Lcom/ditchoom/socket/RedialHints$Companion;
 	public abstract fun idle-1lqvQ-I (Lcom/ditchoom/sansio/Clock;JLcom/ditchoom/sansio/Redial;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun idle-BMggDaY (Lcom/ditchoom/sansio/Clock;JLcom/ditchoom/sansio/Redial;Lcom/ditchoom/sansio/Watch;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/socket/RedialHints$Companion {
 	public final fun getNone ()Lcom/ditchoom/socket/RedialHints;
+}
+
+public final class com/ditchoom/socket/RedialHints$DefaultImpls {
+	public static fun idle-BMggDaY (Lcom/ditchoom/socket/RedialHints;Lcom/ditchoom/sansio/Clock;JLcom/ditchoom/sansio/Redial;Lcom/ditchoom/sansio/Watch;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class com/ditchoom/socket/Resolution {
@@ -1207,6 +1482,27 @@ public final class com/ditchoom/socket/ServerSocket$DefaultImpls {
 	public static synthetic fun bind$default (Lcom/ditchoom/socket/ServerSocket;ILjava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/socket/SlowStep {
+}
+
+public final class com/ditchoom/socket/SlowStep$Allowed : com/ditchoom/socket/SlowStep {
+	public static final field INSTANCE Lcom/ditchoom/socket/SlowStep$Allowed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/SlowStep$Over : com/ditchoom/socket/SlowStep {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/socket/SlowStep$Over;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/socket/SlowStep$Over;JILjava/lang/Object;)Lcom/ditchoom/socket/SlowStep$Over;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBound-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/socket/SocketClosedException : com/ditchoom/socket/SocketException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1296,6 +1592,16 @@ public final class com/ditchoom/socket/SocketDataRead {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/socket/SocketEvents {
+	public static final field INSTANCE Lcom/ditchoom/socket/SocketEvents;
+	public final fun accepted (ILcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Observed;
+	public final fun defect (Ljava/lang/Throwable;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Observed;
+	public final fun ended-zkXUZaI (Lcom/ditchoom/outcome/End;JJJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Observed;
+	public final fun lost (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/socket/AttemptResult;
+	public final fun stepHeld-vLdBGDU (Lcom/ditchoom/socket/StepSite;JJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Observed;
+	public final fun stream (J)Lcom/ditchoom/socket/StepSite;
+}
+
 public abstract class com/ditchoom/socket/SocketException : com/ditchoom/socket/PlatformIOException {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCause ()Ljava/lang/Throwable;
@@ -1312,6 +1618,9 @@ public final class com/ditchoom/socket/SocketIOException : com/ditchoom/socket/S
 public final class com/ditchoom/socket/SocketKt {
 	public static final fun allocate (Lcom/ditchoom/socket/ClientSocket$Companion;Lcom/ditchoom/socket/TransportConfig;)Lcom/ditchoom/socket/ClientToServerSocket;
 	public static synthetic fun allocate$default (Lcom/ditchoom/socket/ClientSocket$Companion;Lcom/ditchoom/socket/TransportConfig;ILjava/lang/Object;)Lcom/ditchoom/socket/ClientToServerSocket;
+}
+
+public abstract interface class com/ditchoom/socket/SocketObserved : com/ditchoom/sansio/Observed {
 }
 
 public final class com/ditchoom/socket/SocketTimeoutException : com/ditchoom/socket/SocketException, com/ditchoom/socket/ConnectionFailure {
@@ -1345,6 +1654,70 @@ public final class com/ditchoom/socket/SocketWriteStalledException : com/ditchoo
 	public final fun getAccepted ()I
 	public final fun getPending ()I
 	public final fun getStall ()Lcom/ditchoom/buffer/flow/ByteSinkStalledException;
+}
+
+public final class com/ditchoom/socket/StallReportKt {
+	public static final fun reportingStall-2Dwy3GU (ILkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/socket/StepHeld : com/ditchoom/socket/SocketObserved {
+	public final fun component1 ()Lcom/ditchoom/socket/StepSite;
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
+	public final fun component4 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBound-UwyO8pc ()J
+	public final fun getHeld-UwyO8pc ()J
+	public fun getLevel-al5wPf0 ()I
+	public final fun getSite ()Lcom/ditchoom/socket/StepSite;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/StepSite {
+}
+
+public final class com/ditchoom/socket/StepSite$Accepting : com/ditchoom/socket/StepSite {
+	public static final field INSTANCE Lcom/ditchoom/socket/StepSite$Accepting;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/StepSite$Offering : com/ditchoom/socket/StepSite {
+	public static final field INSTANCE Lcom/ditchoom/socket/StepSite$Offering;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/StepSite$Stream : com/ditchoom/socket/StepSite {
+	public final fun component1 ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/StepSite$Unnamed : com/ditchoom/socket/StepSite {
+	public static final field INSTANCE Lcom/ditchoom/socket/StepSite$Unnamed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/StillWaiting : com/ditchoom/socket/SocketObserved {
+	public final fun component1-0ySN-Qg ()I
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()Lcom/ditchoom/sansio/Where;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAfter-UwyO8pc ()J
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWhat-0ySN-Qg ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/socket/SuspendingSocketInputStream {
@@ -1597,9 +1970,12 @@ public final class com/ditchoom/socket/TransportConfig {
 	public final fun getIo ()Lcom/ditchoom/socket/IoTuning;
 	public final fun getMaxFrameBytes ()I
 	public final fun getNameResolution ()Lcom/ditchoom/socket/NameResolution;
+	public final fun getObserver ()Lcom/ditchoom/sansio/Observer;
 	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
 	public final fun getRedialHints ()Lcom/ditchoom/socket/RedialHints;
+	public final fun getSlowStep ()Lcom/ditchoom/socket/SlowStep;
 	public final fun getTls ()Lcom/ditchoom/socket/TlsConfig;
+	public final fun getWatch ()Lcom/ditchoom/sansio/Watch;
 	public final fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1611,8 +1987,10 @@ public final class com/ditchoom/socket/TransportConfig {
 	public final fun withMaxFrameBytes (I)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/socket/NameResolution;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withNoDelay ()Lcom/ditchoom/socket/TransportConfig;
+	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/buffer/flow/ReadPolicy;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withRedialHints (Lcom/ditchoom/socket/RedialHints;)Lcom/ditchoom/socket/TransportConfig;
+	public final fun withSlowStep (Lcom/ditchoom/socket/SlowStep;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withTls (Lcom/ditchoom/socket/TlsConfig;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withWritePolicy (Lcom/ditchoom/buffer/flow/WritePolicy;)Lcom/ditchoom/socket/TransportConfig;
 	public final fun withoutTls ()Lcom/ditchoom/socket/TransportConfig;
@@ -1747,6 +2125,26 @@ public final class com/ditchoom/socket/Untrusted : com/ditchoom/outcome/Rejected
 	public final fun getWhy ()Lcom/ditchoom/socket/TrustFailure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/socket/WaitKind {
+	public static final field Companion Lcom/ditchoom/socket/WaitKind$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/socket/WaitKind;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/socket/WaitKind$Companion {
+	public final fun getCertificateCheck-0ySN-Qg ()I
+	public final fun getClose-0ySN-Qg ()I
+	public final fun getLosingAttemptClose-0ySN-Qg ()I
+	public final fun getSendRoom-0ySN-Qg ()I
 }
 
 public abstract class com/ditchoom/socket/nio/ByteBufferClientSocket : com/ditchoom/socket/ClientSocket {

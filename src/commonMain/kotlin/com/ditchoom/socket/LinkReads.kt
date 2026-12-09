@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 
 package com.ditchoom.socket
 
@@ -14,6 +14,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.socket.internal.io.ChunkReads
 import com.ditchoom.socket.internal.io.HeldChunk
 import com.ditchoom.socket.internal.io.HeldFrames
@@ -23,6 +26,7 @@ import com.ditchoom.socket.internal.io.NotNow
 import com.ditchoom.socket.internal.io.ReadTurn
 import com.ditchoom.socket.internal.io.UnusedBytes
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -44,6 +48,25 @@ internal class LinkReads(
 
     @Volatile
     private var ending: Ending = Ending.None
+
+    /** What this link counts for its observer: [LinkTally.Off] unless one watches. Set once, before the link is handed out. */
+    internal var tally: LinkTally = LinkTally.Off
+        private set
+
+    /** Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. */
+    internal fun observe(
+        watch: Watch,
+        at: Where.Link,
+    ) {
+        if (watch !is Watch.On) return
+        tally = LinkTally.On(LinkEnd().also { it.arm(watch, at) })
+    }
+
+    /** The link's handler threw [cause]: its end is [End.Threw], told now, before the close that follows. */
+    internal fun threw(cause: Throwable) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.told(End.Threw(cause))
+    }
 
     /** The lease of the read whose block runs; stale otherwise. */
     private var open = Lent(0)
@@ -110,7 +133,18 @@ internal class LinkReads(
         turn.finish()
     }
 
-    override fun close() = turn.close()
+    override fun close() {
+        turn.close()
+        val counted = tally
+        if (counted is LinkTally.On) {
+            counted.told(
+                when (val seen = ending) {
+                    is Ending.Over -> seen.end
+                    Ending.None -> LinkFailures.weClosed
+                },
+            )
+        }
+    }
 
     /** What a send that threw [thrown] came to: a link its reads already saw lost is closed for that, not by us. */
     internal fun sendFailure(thrown: SocketException): Failure {
@@ -140,6 +174,16 @@ internal class LinkReads(
             is Kept.Answer -> kept.read
             Kept.None -> read()
         }
+
+    /**
+     * [bytes], an owned read's, counted when an observer watches. Called inside the transport's read, after its own
+     * resumption: counting here in [owned] measured +128 B a read under C2, observed or not (the read gains a frame).
+     */
+    internal fun counted(bytes: ReadBuffer): ReadBuffer {
+        val counted = tally
+        if (counted is LinkTally.On) counted.bytesIn.addAndFetch(bytes.remaining().toLong())
+        return bytes
+    }
 
     internal sealed interface Kept {
         data object None : Kept
@@ -260,7 +304,11 @@ internal class LinkReads(
     /** One look at the link: this once there is something new (bytes, or its end in [ending]), else why not, or [NotNow]. */
     private fun more(): Any =
         when (val got = source.now()) {
-            is ReadBuffer -> this.also { held.add(got) }
+            is ReadBuffer ->
+                this.also {
+                    counted(got)
+                    held.add(got)
+                }
             is SocketException -> ended(got.asFailure(ourSide))
             is Throwable -> throw got
             else -> got
@@ -320,7 +368,11 @@ internal class LinkReads(
 
     private fun arrived(read: ReadResult): Any =
         when (read) {
-            is ReadResult.Data -> this.also { held.add(read.buffer) }
+            is ReadResult.Data ->
+                this.also {
+                    counted(read.buffer)
+                    held.add(read.buffer)
+                }
             ReadResult.End -> ended(End.PeerFinished)
             ReadResult.Reset -> ended(LinkFailures.peerReset)
         }
@@ -329,6 +381,21 @@ internal class LinkReads(
     private fun keepLate() {
         val late = source.late()
         if (late.hasRemaining()) held.add(late)
+    }
+}
+
+/** What an observed link counts: nothing ([Off]), or its bytes each way and its [end]. */
+internal sealed class LinkTally {
+    object Off : LinkTally()
+
+    class On(
+        val end: LinkEnd,
+    ) : LinkTally() {
+        val bytesIn = AtomicLong(0L)
+        val bytesOut = AtomicLong(0L)
+
+        /** The link ended with [end]: told once, with the counts so far. */
+        fun told(end: End) = this.end.end(end, bytesIn.load(), bytesOut.load())
     }
 }
 

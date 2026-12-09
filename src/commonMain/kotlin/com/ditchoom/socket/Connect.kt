@@ -1,13 +1,17 @@
 @file:MustUseReturnValues
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.socket
 
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Watch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * Connects to [host]:[port] with [config] (TLS when [TransportConfig.withTls] set it) and answers the socket, which is the
@@ -23,6 +27,31 @@ suspend fun ClientSocket.Companion.connect(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default,
+): Outcome<ClientSocket> =
+    when (val watch = config.watch) {
+        Watch.Off -> dial(host, port, config)
+        is Watch.On -> observedDial(host, port, config, watch)
+    }
+
+/** [dial] with its phases, its summary and its end told to [watch]'s observer. */
+private suspend fun observedDial(
+    host: String,
+    port: Int,
+    config: TransportConfig,
+    watch: Watch.On,
+): Outcome<ClientSocket> {
+    val recorder = ConnectRecorder(watch.lane, LinkNames.next("tcp"), port, config.tls != null)
+    val answer = withContext(recorder) { dial(host, port, config) }
+    val socket = answer.getOrElse { failure -> return answer.also { recorder.failed(failure) } }
+    recorder.connected(socket.tls)
+    socket.scopedReads.let { if (it is LinkReads) it.observe(watch, recorder.at) }
+    return answer
+}
+
+private suspend fun dial(
+    host: String,
+    port: Int,
+    config: TransportConfig,
 ): Outcome<ClientSocket> {
     val socket = ClientSocket.allocate(config)
     try {

@@ -51,19 +51,8 @@ public final class com/ditchoom/sansio/call/CallResult$Ok : com/ditchoom/sansio/
 public abstract interface class com/ditchoom/sansio/call/CallUnavailable : com/ditchoom/outcome/Unavailable {
 }
 
-public final class com/ditchoom/sansio/call/CancellationIsNotAFailure : java/lang/IllegalArgumentException {
-	public fun <init> (Ljava/util/concurrent/CancellationException;)V
-	public final fun getCancellation ()Ljava/util/concurrent/CancellationException;
-}
-
 public abstract interface class com/ditchoom/sansio/call/Handler {
 	public abstract fun handle (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/sansio/call/HandlerFailed {
-	public fun <init> (Ljava/lang/Throwable;)V
-	public final fun getCause ()Ljava/lang/Throwable;
-	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/call/Interceptor {
@@ -81,6 +70,10 @@ public final class com/ditchoom/sansio/call/Interceptors {
 public final class com/ditchoom/sansio/call/Interceptors$Companion {
 	public final fun getNone ()Lcom/ditchoom/sansio/call/Interceptors;
 	public final fun of (Lcom/ditchoom/sansio/call/Interceptor;[Lcom/ditchoom/sansio/call/Interceptor;)Lcom/ditchoom/sansio/call/Interceptors;
+}
+
+public final class com/ditchoom/sansio/call/ObservedSessionKt {
+	public static final fun Session (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Session;
 }
 
 public abstract interface class com/ditchoom/sansio/call/ReceiveStream {
@@ -225,10 +218,11 @@ public abstract interface class com/ditchoom/sansio/call/SendStream {
 	public abstract fun send-ogkYw7w (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/SessionWatch {
+public final class com/ditchoom/sansio/call/SessionStates : com/ditchoom/sansio/Observer {
 	public fun <init> ()V
-	public fun changed (Lcom/ditchoom/sansio/SessionState;)V
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun plus (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Observer;
+	public fun seen (Lcom/ditchoom/sansio/Observed;)V
 	public fun toString ()Ljava/lang/String;
 }
 

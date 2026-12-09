@@ -6,6 +6,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -94,22 +95,30 @@ suspend fun <C, T> connectRace(
  * One attempt per candidate, in order. A cancelled scope leaves at once; a single attempt's own
  * deadline does not.
  */
+@OptIn(InternalSocketApi::class)
 internal suspend fun <C, T> firstReachable(
     candidates: List<C>,
     verdict: (Throwable) -> AttemptVerdict,
     attempt: suspend (C) -> T,
 ): T {
+    val log = currentCoroutineContext().attemptLog()
     val attempts = candidates.iterator()
     while (true) {
         val candidate = attempts.next()
+        log.started(candidate)
         try {
-            return attempt(candidate)
+            return attempt(candidate).also { log.ended(candidate, AttemptResult.Won) }
         } catch (e: Throwable) {
+            log.ended(candidate, lostOrCancelled(e))
             currentCoroutineContext().ensureActive()
             if (verdict(e) is AttemptVerdict.Fatal || !attempts.hasNext()) throw e
         }
     }
 }
+
+/** What an attempt that threw [e] came to: cancelled when its coroutine was, else lost with the dial's failure. */
+private suspend fun lostOrCancelled(e: Throwable): AttemptResult =
+    if (!currentCoroutineContext().isActive) AttemptResult.Cancelled else AttemptResult.Lost(dialEnd(e))
 
 private sealed interface Outcome<out T> {
     data class Connected<T>(
@@ -121,6 +130,7 @@ private sealed interface Outcome<out T> {
     ) : Outcome<Nothing>
 }
 
+@OptIn(InternalSocketApi::class)
 private suspend fun <C, T> staggered(
     candidates: List<C>,
     attemptDelay: Duration,
@@ -129,6 +139,7 @@ private suspend fun <C, T> staggered(
     attempt: suspend (C) -> T,
 ): T =
     coroutineScope {
+        val log = currentCoroutineContext().attemptLog()
         val winner = CompletableDeferred<T>()
         // One slot per attempt, written once by that attempt: nothing here is shared between attempts.
         val outcomes = List(candidates.size) { CompletableDeferred<Outcome<T>>() }
@@ -138,23 +149,25 @@ private suspend fun <C, T> staggered(
         launch {
             for ((index, candidate) in candidates.withIndex()) {
                 launch {
+                    log.started(candidate)
                     val outcome =
                         try {
                             Outcome.Connected(attempt(candidate))
                         } catch (e: Throwable) {
+                            log.ended(candidate, lostOrCancelled(e))
                             currentCoroutineContext().ensureActive()
                             Outcome.Failed(e)
                         }
                     when (outcome) {
                         is Outcome.Connected ->
                             // Decided already, by another attempt or by a fatal failure: this one lost.
-                            if (!winner.complete(outcome.value)) {
+                            if (winner.complete(outcome.value)) {
+                                log.ended(candidate, AttemptResult.Won)
+                            } else {
+                                log.ended(candidate, AttemptResult.Cancelled)
                                 withContext(NonCancellable) {
                                     runCatching {
-                                        reportingStall(
-                                            "close of a losing connect attempt",
-                                            { "candidate=$candidate" },
-                                        ) { close(outcome.value) }
+                                        reportingStall(WaitKind.LosingAttemptClose) { close(outcome.value) }
                                     }
                                 }
                             }

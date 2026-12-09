@@ -102,7 +102,7 @@ open class NWSocketWrapper(
             nw_helper_remote_port(it).toInt()
         } ?: -1
 
-    private val linkReads = ScopedReads(OwnedChunks(::readOwned), unreadBound = config.maxFrameBytes)
+    private val linkReads = ScopedReads(OwnedChunks(::readForScopes), unreadBound = config.maxFrameBytes)
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads
@@ -113,7 +113,10 @@ open class NWSocketWrapper(
     @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun read(deadline: Duration): ReadResult = linkReads.owned { readOwned(deadline) }
 
-    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    private suspend fun readOwned(deadline: Duration): ReadResult = translateRead { linkReads.counted(readRaw(deadline)) }
+
+    /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
+    private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
 
     /**
      * Zero-copy read operation (RFC §3.2 orphaned-read single-flight). Returns a buffer backed by

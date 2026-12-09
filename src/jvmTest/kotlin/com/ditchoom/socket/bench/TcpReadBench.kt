@@ -5,6 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
 import com.ditchoom.socket.ClientSocket
 import com.ditchoom.socket.ServerSocket
 import com.ditchoom.socket.TransportConfig
@@ -28,6 +30,8 @@ import kotlin.time.Duration
  * - `bulk`: `bulk transport MiB MiB/s cpu-ms/MiB reads/MiB B/read` (B/read: every thread's allocation over the reads)
  * - `rtt`: `rtt transport trips p50-us p99-us cpu-us/trip B/trip`
  *
+ * `-Dbench.observe=true` puts an observer on the client's connection.
+ *
  * Args: `host` (`::1` on WSL2), `mode` (`bulk` or `rtt`), MiB per bulk or trips per rtt, warm-up repeats, measured repeats.
  */
 fun main(args: Array<String>) {
@@ -50,6 +54,11 @@ fun main(args: Array<String>) {
         }
     }
 }
+
+/** With -Dbench.observe=true the client is told to an observer that keeps nothing: what observing costs. */
+@OptIn(ExperimentalSansIoApi::class)
+private fun observed(config: TransportConfig): TransportConfig =
+    if (System.getProperty("bench.observe") == "true") config.withObserver(Observer { }) else config
 
 private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
@@ -79,7 +88,7 @@ private suspend fun bulk(
             peer.close()
         }
     }
-    val client = ClientSocket.connect(host, server.port(), TransportConfig.Default).orReturn { error("no connection: $it") }
+    val client = ClientSocket.connect(host, server.port(), observed(TransportConfig.Default)).orReturn { error("no connection: $it") }
     val total = mib.toLong() shl 20
     var got = 0L
     var reads = 0L
@@ -138,7 +147,7 @@ private suspend fun rtt(
             peer.close()
         }
     }
-    val client = ClientSocket.connect(host, server.port(), config).orReturn { error("no connection: $it") }
+    val client = ClientSocket.connect(host, server.port(), observed(config)).orReturn { error("no connection: $it") }
     val request = BufferFactory.Default.allocate(SIZE)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }
     val lat = LongArray(trips)

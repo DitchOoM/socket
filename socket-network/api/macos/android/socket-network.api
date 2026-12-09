@@ -1,3 +1,16 @@
+public final class com/ditchoom/socket/network/NetworkChanged : com/ditchoom/socket/network/NetworkObserved {
+	public final fun component1 ()Lcom/ditchoom/network/NetworkState;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getState ()Lcom/ditchoom/network/NetworkState;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/socket/network/NetworkObserved : com/ditchoom/sansio/Observed {
+}
+
 public final class com/ditchoom/socket/network/WithNetworkMonitorKt {
 	public static final fun withNetworkMonitor (Lcom/ditchoom/socket/TransportConfig;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/socket/TransportConfig;
 	public static synthetic fun withNetworkMonitor$default (Lcom/ditchoom/socket/TransportConfig;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/socket/TransportConfig;

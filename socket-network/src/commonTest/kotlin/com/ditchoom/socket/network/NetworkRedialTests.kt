@@ -17,10 +17,12 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.LinkInfo
@@ -29,6 +31,7 @@ import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.ReconnectDecision
@@ -36,6 +39,7 @@ import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlinx.coroutines.CompletableDeferred
@@ -110,6 +114,7 @@ class NetworkRedialTests {
     private inner class Failing(
         private val clockOf: TestClock,
         private val redials: NetworkRedial,
+        private val watch: Watch,
     ) : Transport {
         val dialsAt = ArrayList<Long>()
         override val clock: Clock get() = clockOf
@@ -122,17 +127,18 @@ class NetworkRedialTests {
         override suspend fun idle(
             until: Nanos,
             redial: Redial,
-        ) = redials.idle(clockOf, until, redial)
+        ) = redials.idle(clockOf, until, redial, watch)
     }
 
     private fun TestScope.runFailing(
         script: NetworkMonitorScript,
         reconnect: Reconnect = Reconnect.Default,
         network: (NetworkMonitor) -> suspend () -> NetworkMonitor = { m -> { m } },
+        watch: Watch = Watch.Off,
     ): Failing {
         val monitor = ScriptedNetworkMonitor(script)
         monitor.playIn(backgroundScope)
-        val transport = Failing(TestClock(testScheduler), NetworkRedial(network(monitor)))
+        val transport = Failing(TestClock(testScheduler), NetworkRedial(network(monitor)), watch)
         backgroundScope.launch { Session(Quiet, Limits.Default, reconnect).runOn(transport) }
         return transport
     }
@@ -183,7 +189,7 @@ class NetworkRedialTests {
         runTest {
             val monitor = ScriptedNetworkMonitor(script { after(5.seconds) { state(onCellular) } })
             monitor.playIn(backgroundScope)
-            val transport = Failing(TestClock(testScheduler), NetworkRedial { monitor })
+            val transport = Failing(TestClock(testScheduler), NetworkRedial { monitor }, Watch.Off)
             val slow = Reconnect.with { _, _, now -> ReconnectDecision.retryAt(Nanos(now.raw + 30_000_000_000L)) }
             repeat(3) { backgroundScope.launch { Session(Quiet, Limits.Default, slow).runOn(transport) } }
             advanceTimeBy(20.seconds)
@@ -205,6 +211,24 @@ class NetworkRedialTests {
             runCurrent()
             val inBurst = t.dialsAt.count { it in 1..5_100 }
             assertTrue(inBurst <= 7, "$inBurst dials in the burst")
+        }
+
+    @Test
+    fun whatTheMonitorSaysWhileASessionWaitsIsToldToTheObserverOnce_perChange() =
+        runTest {
+            val seen = ArrayList<NetworkChanged>()
+            val watch = Watch.of(Observer { if (it is NetworkChanged) seen += it }, DrainStart { it.drain() })
+            runFailing(
+                script {
+                    after(2.seconds) { state(NetworkState.Offline) }
+                    after(1.minutes) { state(onCellular) }
+                },
+                watch = watch,
+            )
+            advanceTimeBy(5.minutes)
+            runCurrent()
+            assertEquals(listOf(onWifi, NetworkState.Offline, onCellular), seen.map { it.state }, "every wait hears the state again")
+            assertEquals(listOf(Level.Info, Level.Warning, Level.Info), seen.map { it.level })
         }
 
     @Test
@@ -279,7 +303,7 @@ class NetworkRedialTests {
                     override suspend fun idle(
                         until: Nanos,
                         redial: Redial,
-                    ) = redials.idle(clock, until, redial)
+                    ) = redials.idle(clock, until, redial, Watch.Off)
 
                     override suspend fun run(session: Driven): Failure = forever.await()
                 }
@@ -364,7 +388,7 @@ class NetworkRedialTests {
                 override suspend fun idle(
                     until: Nanos,
                     redial: Redial,
-                ) = redials.idle(clock, until, redial)
+                ) = redials.idle(clock, until, redial, Watch.Off)
 
                 override suspend fun run(session: Driven): Failure {
                     dials++

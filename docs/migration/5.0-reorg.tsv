@@ -498,3 +498,6 @@ type	com.ditchoom.socket.quic.ServerCertificateRefusal	com.ditchoom.socket.Trust
 member	com.ditchoom.socket.quic.QuicListener.handleConnections	com.ditchoom.socket.quic.QuicListener.serve (the connection is the receiver)
 member	com.ditchoom.socket.http3.withHttp3Connection	com.ditchoom.socket.http3.withHttp3Connection (answers Outcome<R>; no timeout: TransportConfig.withConnectTimeout)
 member	com.ditchoom.socket.http3.withHttp3Server	com.ditchoom.socket.http3.withHttp3Server (answers Outcome<R>; always offers h3)
+type	com.ditchoom.sansio.SessionWatch	com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged (or com.ditchoom.sansio.call.SessionStates for a StateFlow)
+type	com.ditchoom.sansio.call.HandlerFailed	com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw, told to the config's com.ditchoom.sansio.Observer
+type	com.ditchoom.sansio.call.CancellationIsNotAFailure	internal

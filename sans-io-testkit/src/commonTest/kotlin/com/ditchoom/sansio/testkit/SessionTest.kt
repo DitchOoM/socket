@@ -19,6 +19,7 @@ import com.ditchoom.sansio.BudgetSpent
 import com.ditchoom.sansio.Carrier
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.Fallback
 import com.ditchoom.sansio.Inlet
@@ -34,6 +35,8 @@ import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.MixedClocks
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
@@ -47,9 +50,8 @@ import com.ditchoom.sansio.RungName
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionAlreadyRunning
+import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.SessionClosed
-import com.ditchoom.sansio.SessionState
-import com.ditchoom.sansio.SessionWatch
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.Transport
@@ -270,11 +272,13 @@ class SessionTest {
         }
     }
 
-    class States : SessionWatch {
+    /** The session's states as its observer sees them; delivered inline, on the lane, as only a test may. */
+    class States : Observer {
         val seen = ArrayList<String>()
+        val drains = DrainStart { it.drain() }
 
-        override fun changed(state: SessionState) {
-            seen += state.toString()
+        override fun seen(event: Observed) {
+            if (event is SessionChanged) seen += event.state.toString()
         }
     }
 
@@ -303,7 +307,7 @@ class SessionTest {
     private fun session(
         reconnect: Reconnect = everySecond,
         limits: Limits = Limits.Default,
-    ): Session = Session(chats, limits, reconnect, states)
+    ): Session = Session(chats, limits, reconnect, states, states.drains)
 
     private fun Session.send(op: Send): String =
         reserve(op, { "full" }, { "ended $it" }) { seq ->
@@ -718,7 +722,7 @@ class SessionTest {
 
                 override fun verdict(end: Failure): Failure = end
             }
-        val session = Session(throwing, Limits.Default, everySecond, states)
+        val session = Session(throwing, Limits.Default, everySecond, states, states.drains)
         val run = Running(session, transport)
         transport.dial.open(clock).room(0)
         val held = Send(chats, "held")

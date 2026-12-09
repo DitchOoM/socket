@@ -1,0 +1,143 @@
+package com.ditchoom.socket.quic.core.edge
+
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Where
+import com.ditchoom.socket.Accepted
+import com.ditchoom.socket.AttemptResult
+import com.ditchoom.socket.ConnectPhase
+import com.ditchoom.socket.Ended
+import com.ditchoom.socket.PhaseEnded
+import com.ditchoom.socket.PhaseKind
+import com.ditchoom.socket.PhaseStarted
+import com.ditchoom.socket.SlowStep
+import com.ditchoom.socket.StepHeld
+import com.ditchoom.socket.TransportConfig
+import com.ditchoom.socket.quic.Alpn
+import com.ditchoom.socket.quic.IdleTimeout
+import com.ditchoom.socket.quic.PeerVerification
+import com.ditchoom.socket.quic.QuicConnected
+import com.ditchoom.socket.quic.QuicConnection
+import com.ditchoom.socket.quic.QuicListener
+import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.socket.quic.bind
+import com.ditchoom.socket.quic.connect
+import com.ditchoom.socket.quic.core.testing.platformTlsConfig
+import com.ditchoom.socket.testkit.flight.recordedBlocking
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** What a QUIC connect, its end and a listener's handler tell the observer of their config, in order. */
+class QuicObserverEventsTests {
+    private class Seen {
+        val events = Channel<Observed>(Channel.UNLIMITED)
+        val observer = Observer { events.trySend(it) }
+
+        suspend fun next(): Observed = withTimeout(WAIT) { events.receive() }
+
+        suspend inline fun <reified T : Observed> expect(): T = assertIs<T>(next())
+
+        /** The next [T], passing over what comes before it. */
+        suspend inline fun <reified T : Observed> firstOf(): T {
+            while (true) {
+                val event = next()
+                if (event is T) return event
+            }
+        }
+    }
+
+    @Test
+    fun aConnectTellsItsAttempt_thenItsHandshakeSummary_thenItsEnd() =
+        recordedBlocking {
+            val seen = Seen()
+            QuicListener
+                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                    val serving = launch { serve { awaitEnd() } }
+                    QuicConnection
+                        .connect(LOOPBACK, port, ALPN, options, TransportConfig.Default.withObserver(seen.observer)) { }
+                        .orReturn { fail("not connected: $it") }
+                    val started = seen.expect<PhaseStarted>()
+                    assertIs<PhaseKind.Attempt>(started.phase, "an address literal has no resolve phase")
+                    val attempt = assertIs<ConnectPhase.Attempt>(seen.expect<PhaseEnded>().phase)
+                    assertSame(AttemptResult.Won, attempt.result)
+                    // The handshake is the winning attempt's own: no start of its own, its end as the attempt won.
+                    val handshake = assertIs<ConnectPhase.QuicHandshake>(seen.expect<PhaseEnded>().phase)
+                    val connected = seen.expect<QuicConnected>()
+                    assertEquals(listOf(attempt, handshake), connected.timing.phases)
+                    val ended = seen.expect<Ended>()
+                    assertIs<End.WeClosed>(ended.end, "the block returned: we closed")
+                    assertTrue(ended.totals.bytesIn > 0 && ended.totals.bytesOut > 0, "the handshake alone moves bytes: ${ended.totals}")
+                    assertEquals(connected.at, ended.at)
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    @Test
+    fun aHandlerThatThrowsEndsItsConnectionWithThrew() =
+        recordedBlocking {
+            val seen = Seen()
+            val bug = IllegalStateException("handler bug")
+            QuicListener
+                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.withObserver(seen.observer)) {
+                    val serving = launch { serve { throw bug } }
+                    val thrownOn = QuicConnection.connect(LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                    withTimeout(WAIT) { thrownOn.awaitEnd() }
+                    val accepted = seen.expect<Accepted>()
+                    val ended = seen.expect<Ended>()
+                    assertSame(bug, assertIs<End.Threw>(ended.end).cause)
+                    assertEquals(accepted.at, ended.at)
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    @Test
+    fun aStreamHandlerStepThatHoldsItsThreadPastTheBound_isToldAsHeld() =
+        recordedBlocking {
+            val seen = Seen()
+            val config = TransportConfig.Default.withObserver(seen.observer).withSlowStep(SlowStep.Over(20.milliseconds))
+            QuicListener
+                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK, config) {
+                    val serving =
+                        launch {
+                            serve {
+                                // Spinning on purpose: the stream's step holds its pool thread, as a slow handler would.
+                                handleStreams {
+                                    val begun = TimeSource.Monotonic.markNow()
+                                    while (begun.elapsedNow() < 60.milliseconds) Unit
+                                }
+                            }
+                        }
+                    QuicConnection
+                        .connect(LOOPBACK, port, ALPN, options) {
+                            openStream().orFail().send.finishOrFail()
+                            awaitEnd()
+                        }.orReturn { fail("not connected: $it") }
+                    val accepted = seen.expect<Accepted>()
+                    // The stream's step and the connection's end race: the held step is told before or after the end.
+                    val held = seen.firstOf<StepHeld>()
+                    assertEquals(20.milliseconds, held.bound)
+                    assertTrue(held.held >= 60.milliseconds, "held ${held.held}")
+                    assertEquals(accepted.at, assertIs<Where.Stream>(held.at).link)
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    private companion object {
+        const val LOOPBACK = "127.0.0.1"
+        val ALPN = Alpn("test")
+        val WAIT = 10.seconds
+        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+    }
+}

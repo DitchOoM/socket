@@ -7,6 +7,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -15,6 +16,7 @@ import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
+import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
@@ -24,7 +26,7 @@ import com.ditchoom.sansio.ReconnectDecide
 import com.ditchoom.sansio.ReconnectDecision
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
-import com.ditchoom.sansio.SessionWatch
+import com.ditchoom.sansio.SessionChanged
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Want
 import kotlin.test.Test
@@ -143,7 +145,13 @@ class VirtualTransportTest {
         )
 
     private fun session(limits: Limits = Limits.Default): Session =
-        Session(greeters, limits, everySecond, SessionWatch { states += it.toString() })
+        Session(
+            greeters,
+            limits,
+            everySecond,
+            Observer { if (it is SessionChanged) states += it.state.toString() },
+            DrainStart { it.drain() },
+        )
 
     private fun Session.say(op: Say): String =
         reserve(op, { "full" }, { "ended" }) { seq ->
