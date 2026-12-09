@@ -360,8 +360,12 @@ class LinuxClientSocket internal constructor(
                         val detail = getOpenSSLError()
                         throw NoApplicationProtocolException(currentTlsConfig.applicationProtocols, Exception(detail))
                     }
+                    // A verify result says something only once verification ran on a chain the server presented. A
+                    // peer that sent none (a plaintext server answering the ClientHello) leaves it at
+                    // X509_V_ERR_INVALID_CALL: nothing was verified, so the handshake failed; it was not refused.
                     val verify = SSL_get_verify_result(ssl)
-                    if (verify != X509_V_OK.convert<Long>()) {
+                    val refused = verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>()
+                    if (refused) {
                         val rejection =
                             ServerCertificateRejection.ChainNotVerified(
                                 serverName = hostname,
