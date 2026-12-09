@@ -25,6 +25,7 @@ import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.wireType
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicStreamOrigin
@@ -65,6 +66,9 @@ class Http3ServerConnection internal constructor(
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     // Whether client streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
+    // Where a push whose body threw is reported, with its push id, after its stream is reset: the push's own end, as
+    // the QUIC core reports a stream handler that threw (HandlerObservation.Failed) on a sink that is nowhere by default.
+    private val pushThrew: (pushId: Long, end: End.Threw) -> Unit = { _, _ -> },
 ) {
     private val pool = link.pool
 
@@ -737,7 +741,7 @@ class Http3ServerConnection internal constructor(
      * child coroutine: this returns as soon as the promise is on the wire, so a handler can push several
      * resources and write its main response without blocking on the pushed bodies. The push-write
      * inherits the connection scope, so it is cancelled if the connection closes first; a failure on it
-     * never takes the connection down. [QpackEncoderDriver.encodeSection] is internally serialized, so the
+     * never takes the connection down: a body that throws resets only its push stream, with H3_INTERNAL_ERROR. [QpackEncoderDriver.encodeSection] is internally serialized, so the
      * concurrent push bodies and the main response share the dynamic encoder safely.
      */
     private suspend fun pushResource(
@@ -789,12 +793,13 @@ class Http3ServerConnection internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // The client stopped the push or the connection is gone: the connection survives. Anything else (the
-                // app's respond block threw, or our own bug) resets the push stream with H3_INTERNAL_ERROR and fails
-                // the connection's scope with it: whoever serves the connection has it thrown.
+                // The client stopped the push or the connection is gone: nothing to report. Anything else (the app's
+                // respond block threw, or our own bug writing it) ends this push alone, as a stream handler's throw ends
+                // its stream alone: the push stream is reset with H3_INTERNAL_ERROR, the push is reported as End.Threw,
+                // and the connection and the request that pushed it go on.
                 if (alreadyGone(e)) return@launch
                 pushStream.reset(Http3ErrorCode.INTERNAL_ERROR)
-                throw e
+                pushThrew(pushId, End.Threw(e))
             }
         }
         return true

@@ -27,6 +27,7 @@ import com.ditchoom.http.h3.QpackEncoderInstruction
 import com.ditchoom.http.h3.QpackEncoderInstructionCodec
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.outcome.End
 import com.ditchoom.socket.TransportConfig
 import com.ditchoom.socket.quic.QuicConnectionEnd
 import com.ditchoom.socket.quic.QuicError
@@ -548,7 +549,97 @@ class Http3ServerConnectionTests {
             assertFalse(scope.closeErrorCode.isCompleted, "MAX_PUSH_ID from the client is legal on its control stream")
         }
 
+    // === Server push (RFC 9114 §4.6) =========================================
+
+    @Test
+    fun push_respondThatThrows_resetsOnlyThatPushWithInternalError_andIsReportedAsThrew(): TestResult =
+        recordedTest {
+            // The app's push body is its own unit, as a stream handler is: its throw resets that push stream with
+            // H3_INTERNAL_ERROR and is reported, and the connection and the request that pushed it go on.
+            val bug = IllegalStateException("the app's push body failed")
+            val pushed = RecordingByteStream()
+            val request = RecordingByteStream(listOf(dataChunk(frameBytes(requestHeadersFrame())), ReadResult.End))
+            val controlBytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8))
+            val incoming =
+                flow {
+                    emit(peerStream(2, OpenCriticalStream(controlBytes, openFor = 1.seconds)))
+                    delay(100.milliseconds) // the client's MAX_PUSH_ID is read before the request that pushes
+                    emit(peerStream(0, request))
+                }
+            val outgoing = ArrayDeque(listOf<QuicSendStream>(FakeSend(3, RecordingByteStream()), FakeSend(15, pushed)))
+            val fake = FakeQuicConnection(outgoing, incoming)
+            val reported = mutableListOf<Pair<Long, End.Threw>>()
+            var promised: Boolean? = null
+            val thrown =
+                runCatching {
+                    coroutineScope {
+                        Http3ServerConnection(
+                            this,
+                            QuicLink(fake, TransportConfig()),
+                            TransportConfig(),
+                            0,
+                            onRequest = {
+                                promised = push("/pushed.css") { throw bug }
+                                response.send(200)
+                            },
+                            pushThrew = { pushId, threw -> reported += pushId to threw },
+                        ).serve()
+                    }
+                }.exceptionOrNull()
+            assertEquals(null, thrown, "a push body's throw must not fail whoever serves the connection")
+            assertEquals(true, promised, "sanity: the push was promised")
+            assertEquals(Http3ErrorCode.INTERNAL_ERROR, pushed.resetCode, "the push stream alone is reset")
+            assertFalse(fake.closeErrorCode.isCompleted, "the connection is not closed for one push")
+            assertTrue(request.finished, "the request that pushed is answered and finished")
+            val (pushId, threw) = reported.single()
+            assertEquals(0L, pushId)
+            assertTrue(threw.cause === bug || threw.cause.cause === bug, "the push's end holds what it threw: ${threw.cause}")
+        }
+
     // === Request stream framing (RFC 9114 §4.1 / §7.1 / §9) =================
+
+    @Test
+    fun request_malformedMessage_whoseResetFailsOtherThanGone_surfacesThatFailure(): TestResult =
+        recordedTest {
+            // reactToRequestError's reset is best effort only against a stream or connection already gone. A malformed
+            // request (no :method, H3_MESSAGE_ERROR, stream-scoped) whose reset fails any other way is our bug: it must
+            // reach whoever serves the stream, not be swallowed.
+            val bug = IllegalStateException("the stream's send side was released twice")
+            val headers =
+                Http3Frame.Headers(
+                    encodedFieldSection(
+                        listOf(
+                            QpackHeaderField(":scheme", "https"),
+                            QpackHeaderField(":authority", "h.test"),
+                            QpackHeaderField(":path", "/"),
+                        ),
+                    ),
+                )
+            val request = ResetThrows(RecordingByteStream(listOf(dataChunk(frameBytes(headers)), ReadResult.End)), bug)
+            val fake = FakeQuicConnection(serverOutgoing(), listOf(peerStream(0, request)))
+            val thrown =
+                runCatching {
+                    coroutineScope { serverOver(this, fake, TransportConfig(), 0) { response.send(200) }.serve() }
+                }.exceptionOrNull()
+            assertNotNull(thrown, "a reset that failed with our own bug must not be swallowed")
+            assertTrue(thrown === bug || thrown.cause === bug, "the bug itself: $thrown")
+            assertEquals(Http3ErrorCode.MESSAGE_ERROR, request.resetAsked, "sanity: the stream-scoped MESSAGE_ERROR reset was tried")
+        }
+
+    /** A peer stream whose RESET_STREAM fails with [bug]: a reset that is neither done nor the stream already gone. */
+    private class ResetThrows(
+        inner: RecordingByteStream,
+        private val bug: Throwable,
+    ) : ByteStream by inner,
+        PeerSees {
+        var resetAsked: Long? = null
+            private set
+
+        override fun reset(code: Long) {
+            resetAsked = code
+            throw bug
+        }
+    }
 
     @Test
     fun request_reservedHttp2FrameBeforeHeaders_isFrameUnexpected(): TestResult =
