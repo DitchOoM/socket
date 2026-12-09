@@ -13,6 +13,16 @@ Say what was not measured. No host names, addresses or serial numbers.
 Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one QUIC connection, client and server in separate
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
+## 2026-12-09: TransportConfig.withNetwork (FakeNetwork), connect + 64 B echo + close
+
+Perf: TCP connect + 64 B echo + close, wall 138.8 -> 137.1 us (A/A 137.8), cpu 213.9 -> 217.1 us (A/A 209.1), per connection; within noise
+(the new arm's range 134.7-266.1 us wall lies inside the A/A arms' 134.0-176.0 and the base's, whose slow rounds were load bursts).
+Rig: Apple silicon desktop Mac, loopback, JDK 25, 3 arms (base shape, new, base again as A/A) interleaved, order rotated each round,
+8 rounds x 1500 connections after 300 warm-up, 6 s between arms so ports leave TIME_WAIT; base 4f2c393f2 shape, new a6/assemble.
+The base arm is the old dial() written out (ClientSocket.allocate(config) + open + close) in the same JVM; the new arm is
+ClientSocket.connect, which adds one `when` on the config's private reach in front of allocate and the observer's Watch.Off `when`.
+Not measured: Linux, Android, a connect through a FakeNetwork (a test-only path). Raw rounds: socket-bench/out/fake-network-connect-ab-2026-12-09/.
+
 ## 2026-12-09: the Observer (connect phases, ends with totals, path and step events), off and on
 
 Perf: TCP bulk 8124 -> 8227 MiB/s (observed 7525), 0.27 -> 0.26 cpu-ms/MiB (observed 0.29), 441.8 -> 441.0 B/read (observed
