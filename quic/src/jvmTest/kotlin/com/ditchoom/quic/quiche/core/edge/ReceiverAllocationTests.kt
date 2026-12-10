@@ -312,13 +312,13 @@ class ReceiverAllocationTests {
         const val WAIT_SECONDS = 120L
 
         // Gates, a little over what JDK 21 on macOS measured: 0 B on every thread for the echo and the download; per new
-        // stream 1,611 B on the caller (its open of the stream most of it), 75 B on the lane and 40 B on the loop.
+        // stream 1,584 B on the caller (its open of the stream most of it), 48 B on the lane and 16 B on the loop.
         const val CALLER_GATE = 8.0
         const val ECHO_LANE_GATE = 8.0
         const val ECHO_LOOP_GATE = 8.0
         const val DOWNLOAD_LANE_GATE = 8.0
         const val DOWNLOAD_LOOP_GATE = 8.0
-        const val NEW_CALLER_GATE = 1_700.0
+        const val NEW_CALLER_GATE = 1_596.0
         const val NEW_LANE_GATE = 80.0
         const val NEW_LOOP_GATE = 44.0
 
