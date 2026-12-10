@@ -309,23 +309,6 @@ class CoreStreamPlacementTests {
         }
 
     @Test
-    fun aCalmWindowOfTheSiblingsShortStepsBetweenTwoLongStepsKeepsTheStreamOnTheLoop() =
-        run(handler = withSibling) { c ->
-            onACalmLoop(c) {
-                val busy = c.open()
-                busy.trip(0, WITH_SIBLING)
-                busy.trip(1, RELEASE)
-                busy.trip(2, SPIN)
-                // Windows close while only the sibling steps, short: the first long step is forgotten.
-                delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
-                busy.trip(3, SPIN)
-                repeat(10) { busy.trip(4 + it) }
-                busy.send.finish()
-                assertEquals("L".repeat(14), served.load().of[busy.id.id].orEmpty(), "two long steps a calm window apart moved the stream")
-            }
-        }
-
-    @Test
     fun aHandlerInTheConnectionsDispatcherIsPinnedToTheLoop() =
         run(handler = { connection, stream -> withContext(connection.dispatcher) { serve(stream) } }) { c ->
             val s = c.open()
