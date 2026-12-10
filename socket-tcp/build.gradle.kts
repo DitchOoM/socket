@@ -226,12 +226,12 @@ kotlin {
                     // The read-timeout contract suite spins up an in-process TCP SilentPeer, so it too
                     // can only run under Node (note the `.harness.` subpackage — the prefix below still
                     // resolves to its fully-qualified name).
-                    "harness.ReadTimeoutContractTests",
+                    "@harness.ReadTimeoutContractTests",
                     // The write-timeout contract suite spins up an in-process TCP NonDrainingPeer, and the
                     // Node backpressure suite drives a raw `net.createServer` — both are Node-only
                     // (`net` has no browser surface; the contract suite early-returns via
                     // nonDrainingPeerIsReliable()=false, but exclude it for parity with the read suite).
-                    "harness.WriteTimeoutContractTests",
+                    "@harness.WriteTimeoutContractTests",
                     "NodeWriteBackpressureTests",
                     // Spins up a TCP server and a raw Node `net` peer.
                     "ReadEndsTruthfullyTests",
@@ -245,7 +245,7 @@ kotlin {
                     // The Transport suite serves and dials TCP; the Node close suite drives a raw `net` server.
                     "SocketTransportTests",
                     // Serves HTTP/1.1 over accepted TCP connections and dials them.
-                    "internal.sansio.H1ServerOverTcpTests",
+                    "sansio.H1ServerOverTcpTests",
                     "NodeServerCloseEndsReadsTests",
                     // Serves TLS over a Node `tls` server and connects to it.
                     "TlsAlpnTests",
@@ -254,8 +254,15 @@ kotlin {
                     // Ends one direction of loopback TCP and TLS connections and reads on.
                     "HalfCloseTests",
                     // Pumps a session over loopback TCP.
-                    "internal.sansio.ReofferPumpTests",
-                ).forEach { filter.excludeTestsMatching("com.ditchoom.socket.$it") }
+                    "sansio.ReofferPumpTests",
+                    // `@`-prefixed names are outside this module's package (com.ditchoom.socket.tcp).
+                ).forEach {
+                    // The package is named once, here: the split moved every suite to .tcp and a stale
+                    // prefix un-excluded all of them silently (the browser run dialled `net` in Chrome).
+                    val qualified =
+                        if (it.startsWith("@")) "com.ditchoom.socket.${it.drop(1)}" else "com.ditchoom.socket.tcp.$it"
+                    filter.excludeTestsMatching(qualified)
+                }
             }
         }
         nodejs {

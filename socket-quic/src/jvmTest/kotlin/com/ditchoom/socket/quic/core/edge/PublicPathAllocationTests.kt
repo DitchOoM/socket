@@ -634,12 +634,20 @@ class PublicPathAllocationTests {
         // no object and neither its result nor the `ScopedRead` is boxed; a write copies into the stream's send queue.
         // What a new stream adds is the boxed `StreamOpen`, the `CoreBidiStream`, its two direction wrappers and their
         // state cells, and the stream's send queue and read inbox; on the loop, the parked writeAndFinish's wake.
+        // JNI on JDK 21 measures 2,879.3-2,879.8 B on the caller (the same before and after the session-state and
+        // socket-tcp changes of 12-09), and CI's JNI lanes 2,880.4-2,880.9: the gate sat on that figure with no room.
+        // The 2,880 B are, largest first: the parked first read's child continuation 758 (its parent-handle install) and
+        // its cancellable 83, `readNext`'s block 180, the dispatch wrapper 157, `openStream`'s block 120, the outbox
+        // `awaitFor`/`parkFor` blocks and continuations 358, the two direction wrappers 197 and `SendHalf`/`ReceiveHalf` 119,
+        // the inbox 57 with its `LentBytes` 67, the outbox 57 and `OpenOp` 104, the `finish` block and its states 110,
+        // kotlinx's `ListClosed` 56, and the test's own coroutine blocks 138;
+        // the objects under 50 B each make up the other ~320. The gate is 2.4 % over, as the shapes below.
         const val LOOP_GATE = 8
         const val LOOP_GATE_NEW = 44
         const val JDK_LOOP_GATE_ONE = 130
         const val JDK_LOOP_GATE_NEW = 260
         const val PUBLIC_CALLER_GATE_ONE = 520
-        const val PUBLIC_CALLER_GATE_NEW = 2_880
+        const val PUBLIC_CALLER_GATE_NEW = 2_950
 
         // The alpha01 shapes, a little over what JDK 21 on macOS measured: per echo 463-479 B on the caller, 0 on the
         // loop; per new stream 2,844-2,880 B on the caller (its open and the inbox its first read makes), 34-37 B on the
