@@ -82,15 +82,6 @@ internal abstract class SeatClientSocket(
 
     private val endOfStream = ::eof
 
-    private suspend fun readRaw(deadline: Duration): ReadBuffer {
-        if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-        tlsHandler?.let { return it.unwrap(deadline, Whose.Callers) }
-        return readMutex.withLock {
-            seat.chunks.readFor(Whose.Callers)
-            seat.chunks.owned(awaitBytes(deadline))
-        }
-    }
-
     /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
     private inner class SeatChunks : ChunkReads {
         override fun now(): Any {

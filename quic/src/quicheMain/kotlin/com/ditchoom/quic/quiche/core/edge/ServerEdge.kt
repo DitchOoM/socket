@@ -16,7 +16,6 @@ import com.ditchoom.quic.quiche.core.demux.ConnBuild
 import com.ditchoom.quic.quiche.core.demux.Encoding
 import com.ditchoom.quic.quiche.core.demux.Opened
 import com.ditchoom.quic.quiche.core.demux.ServerHooks
-import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.toSocketAddress
@@ -45,7 +44,6 @@ internal class ServerEdge(
     private val readPolicy: ReadPolicy,
     private val writePolicy: WritePolicy,
     private val accepted: SendChannel<CoreConnection>,
-    private val counts: ServerCounts,
     /** Where accepted connections run application code: the offer, and their handlers. */
     private val seats: HandlerSeats,
 ) {
