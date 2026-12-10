@@ -2,8 +2,6 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -25,6 +23,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
@@ -189,7 +188,7 @@ internal suspend fun sinkOrEchoForLoad(stream: QuicIncomingStream) = sinkOrEcho(
  * by chunk, any other is drained, and either is finished once the client's FIN arrives.
  */
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
-    val policy = ReadPolicy.Bounded(10.minutes)
+    val policy = Deadline.Within(10.minutes)
     when (incoming) {
         is QuicReceiveStream -> incoming.readEach { it.skip() }
         is QuicStream -> {
@@ -208,7 +207,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                         }
                         // Deliberately blocking: what an application handler that does blocking work costs.
                         if (blocking) Thread.sleep(BLOCKING_HANDLER_MILLIS)
-                        if (echo) send.send(chunk.unguarded(), WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) send.send(chunk.unguarded(), Deadline.Within(IO_TIMEOUT))
                         chunk.skip()
                     }
                 if (read.fold({ false }, { true })) break

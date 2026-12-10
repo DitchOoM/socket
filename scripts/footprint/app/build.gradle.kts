@@ -20,7 +20,6 @@ dependencies {
         "coro" -> implementation(coro)
         "buffer", "bufferstr", "bufferpool" -> implementation("com.ditchoom:buffer:$bufV")
         "codec" -> implementation("com.ditchoom:buffer-codec:$bufV")
-        "flow" -> { implementation("com.ditchoom:buffer-flow:$bufV"); implementation(coro) }
         "tcp" -> { implementation("com.ditchoom:socket:$sockV"); implementation(coro) }
         "udp" -> { implementation("com.ditchoom:udp:$sockV"); implementation(coro) }
         "quic" -> { implementation("com.ditchoom:quic:$sockV"); implementation(coro) }

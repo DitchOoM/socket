@@ -118,7 +118,6 @@ dependencies {
     implementation(project(":tcp"))
     implementation(project(":quic"))
     implementation(libs.buffer)
-    implementation(libs.buffer.flow)
     implementation(libs.kotlinx.coroutines.core)
     // Installs a shipped baseline profile at first launch on devices that do not get it from the store,
     // which is what lets the startup benchmark measure the profile at all.

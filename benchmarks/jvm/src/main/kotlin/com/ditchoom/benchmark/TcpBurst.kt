@@ -3,8 +3,6 @@ package com.ditchoom.benchmark
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
@@ -13,7 +11,9 @@ import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.read
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -104,7 +104,7 @@ open class TcpBurst {
             while (true) {
                 received.addAndGet(
                     peer
-                        .read(ReadPolicy.UntilClosed) {
+                        .read(Deadline.UntilClosed) {
                             val n = it.remaining
                             it.skip()
                             n.toLong()

@@ -6,8 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.transport.Deadline
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.shared
@@ -1013,7 +1012,7 @@ private class QuicEchoStream(
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
             // bounded write says how far it got when the deadline wins.
-            return when (val written = stream.send.seam.write(out, policy = WritePolicy.Bounded(deadline))) {
+            return when (val written = stream.send.seam.write(out, policy = Deadline.Within(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is Gone.DeadlinePassed ->
                     if (written.bytesTaken == 0L) EchoWrite.TimedOut else EchoWrite.Torn(written.bytesTaken.toInt(), total - written.bytesTaken.toInt())
@@ -1034,7 +1033,7 @@ private class QuicEchoStream(
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
             .seam
-            .read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+            .read(Deadline.Within(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
             .fold(
                 { StreamReply.Echoed(it) },
                 { noData ->

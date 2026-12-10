@@ -1,13 +1,13 @@
 package com.ditchoom.benchmark
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.bind
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.read
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,7 +49,7 @@ object ManyConnectionEcho {
                 val peer = this
                 while (true) {
                     peer
-                        .read(ReadPolicy.UntilClosed) { lent -> peer.writeFully(lent.unguarded(), kotlin.time.Duration.INFINITE) }
+                        .read(Deadline.UntilClosed) { lent -> peer.writeFully(lent.unguarded(), kotlin.time.Duration.INFINITE) }
                         .fold({ }, { break })
                 }
             }

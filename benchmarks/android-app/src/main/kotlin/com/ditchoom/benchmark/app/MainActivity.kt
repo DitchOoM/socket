@@ -8,9 +8,6 @@ import android.widget.TextView
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -37,11 +34,13 @@ import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.readEach
 import com.ditchoom.transport.send
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -121,7 +120,7 @@ class MainActivity : Activity() {
                                             connection
                                                 .openStream { (send, receive) ->
                                                     small.position(0)
-                                                    send.send(small, SendEnd.Finish, WritePolicy.Bounded(TIMEOUT))
+                                                    send.send(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
                                                     receive.drain(Int.MAX_VALUE)
                                                 }.getOrElse { error("no stream was opened: $it") }
                                         }
@@ -148,7 +147,7 @@ class MainActivity : Activity() {
         try {
             while (true) {
                 peer
-                    .read(ReadPolicy.Bounded(TIMEOUT)) { lent ->
+                    .read(Deadline.Within(TIMEOUT)) { lent ->
                         while (lent.remaining > 0) {
                             scratch.resetForWrite()
                             lent.readInto(scratch)
@@ -170,7 +169,7 @@ class MainActivity : Activity() {
             is QuicReceiveStream -> incoming.readEach { it.skip() }
             is QuicStream ->
                 incoming.receive.readEach { chunk ->
-                    incoming.send.send(chunk.unguarded(), WritePolicy.Bounded(TIMEOUT))
+                    incoming.send.send(chunk.unguarded(), Deadline.Within(TIMEOUT))
                     chunk.skip()
                 }
         }
@@ -181,13 +180,13 @@ class MainActivity : Activity() {
         request: PlatformBuffer,
     ) {
         request.position(0)
-        stream.send.send(request, WritePolicy.Bounded(TIMEOUT))
+        stream.send.send(request, Deadline.Within(TIMEOUT))
         check(stream.receive.drain(request.limit()) == request.limit()) { "short echo" }
     }
 
     private suspend fun QuicReceiveStream.drain(expected: Int): Int {
         var got = 0
-        val policy = ReadPolicy.Bounded(TIMEOUT)
+        val policy = Deadline.Within(TIMEOUT)
         while (got < expected) {
             val read =
                 read(policy) {
@@ -216,7 +215,7 @@ class MainActivity : Activity() {
         while (got < expected) {
             got +=
                 source
-                    .read(ReadPolicy.Bounded(TIMEOUT)) {
+                    .read(Deadline.Within(TIMEOUT)) {
                         val n = it.remaining
                         it.skip()
                         n

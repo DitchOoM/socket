@@ -79,7 +79,6 @@ dependencies {
     implementation(project(":http"))
     implementation(libs.buffer)
     implementation(libs.buffer.codec)
-    implementation(libs.buffer.flow)
     implementation(libs.kotlinx.coroutines.core)
     implementation("org.jetbrains.kotlinx:kotlinx-benchmark-runtime:${providers.gradleProperty("kotlinxBenchmarkVersion").get()}")
     runtimeOnly(stagedQuicheNatives)
