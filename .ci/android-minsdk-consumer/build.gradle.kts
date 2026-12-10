@@ -49,7 +49,6 @@ android {
 
 dependencies {
     for (module in listOf(
-        "socket",
         "quic",
         "http3",
         "webtransport",

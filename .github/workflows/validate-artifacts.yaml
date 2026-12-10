@@ -96,11 +96,11 @@ jobs:
       # artifacts is race-proof: we validate whatever was genuinely built.
       - name: Resolve built version
         run: |
-          version=$(ls /tmp/linux-repo/com/ditchoom/socket/ 2>/dev/null \
+          version=$(ls /tmp/linux-repo/com/ditchoom/transport/ 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
           if [ -z "$version" ]; then
-            echo "::error::No socket version present in the downloaded maven-local " \
-              "(/tmp/linux-repo/com/ditchoom/socket/). build-linux's publish didn't produce " \
+            echo "::error::No transport version present in the downloaded maven-local " \
+              "(/tmp/linux-repo/com/ditchoom/transport/). build-linux's publish didn't produce " \
               "the artifacts — failing loudly rather than guessing a version to validate."
             exit 1
           fi
@@ -284,7 +284,7 @@ jobs:
           FAILED=false
 
           # ── 1. Root module metadata — platform variants ──
-          MODULE="$MERGED/socket/${version}/socket-${version}.module"
+          MODULE="$MERGED/transport/${version}/transport-${version}.module"
           if [ ! -f "$MODULE" ]; then
             echo "FAIL: root .module file not found"
             exit 1
@@ -355,7 +355,7 @@ jobs:
             iosarm64 iossimulatorarm64 \
             tvosarm64 tvossimulatorarm64 \
             watchosdevicearm64 watchossimulatorarm64; do
-            KLIB="$MERGED/socket-${target}/${version}/socket-${target}-${version}.klib"
+            KLIB="$MERGED/transport-${target}/${version}/transport-${target}-${version}.klib"
             if [ -f "$KLIB" ]; then
               echo "klib OK: $target"
             else
@@ -365,7 +365,7 @@ jobs:
           done
 
           # ── 3. Android AAR presence ──
-          AAR="$MERGED/socket-android/${version}/socket-android-${version}.aar"
+          AAR="$MERGED/transport-android/${version}/transport-android-${version}.aar"
           if [ -f "$AAR" ]; then
             echo "Android AAR present"
           else
@@ -374,7 +374,7 @@ jobs:
           fi
 
           # ── 4. Metadata JAR Apple source sets ──
-          METADATA_JAR="$MERGED/socket/${version}/socket-${version}.jar"
+          METADATA_JAR="$MERGED/transport/${version}/transport-${version}.jar"
           if [ ! -f "$METADATA_JAR" ]; then
             echo "FAIL: metadata JAR not found"
             FAILED=true
@@ -454,8 +454,8 @@ jobs:
           path: maven-local-merged
       - name: Resolve built version
         run: |
-          version=$(find maven-local-merged/com/ditchoom/socket -mindepth 1 -maxdepth 1 -type d -name '[0-9]*.[0-9]*.[0-9]*' -exec basename {} \; | sort -V | tail -1)
-          [ -n "$version" ] || { echo "::error::No socket version in the merged maven-local"; exit 1; }
+          version=$(find maven-local-merged/com/ditchoom/transport -mindepth 1 -maxdepth 1 -type d -name '[0-9]*.[0-9]*.[0-9]*' -exec basename {} \; | sort -V | tail -1)
+          [ -n "$version" ] || { echo "::error::No transport version in the merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=$version" >> "$GITHUB_ENV"
           echo "MERGED_REPO=$(cygpath -m "$PWD/maven-local-merged")" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-jdk

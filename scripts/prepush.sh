@@ -120,7 +120,6 @@ lane_command() {
       echo "./gradlew :jvmTest :tcp:jvmTest :lincheckTest :tcp:lincheckTest :jsTest :tcp:jsTest :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck" \
         ":network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck" \
         ":network-monitor:netnsJvmProbeClasspath" \
-        ":transport:jvmTest :transport:testDebugUnitTest :transport:jsNodeTest :transport:wasmJsNodeTest :transport:linuxX64Test :transport:ktlintCheck" \
         ":quic:testDebugUnitTest :quic:jsNodeTest :quic:wasmJsNodeTest" \
         ":quic:jvmProcessResources :quic:lincheckTest :quic:ktlintCheck" \
         ":trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck" \
@@ -142,8 +141,8 @@ lane_command() {
         "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk25-ffm) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
-      echo "./gradlew :jvmTest :tcp:jvmTest :network-monitor:jvmTest :transport:jvmTest :trace:jvmTest :testkit:jvmTest" \
-        ":testsuite:jvmTest :http3:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest" \
+      echo "./gradlew :jvmTest :tcp:jvmTest :network-monitor:jvmTest :trace:jvmTest :testkit:jvmTest" \
+        ":testsuite:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest" \
         "-PjvmTestLauncher=21 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     android) echo "bash \"\$PREPUSH_SELF\" android-lane" ;;
     mac-jni) echo "./gradlew :quic:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;

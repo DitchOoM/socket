@@ -46,7 +46,7 @@ kotlin {
             // quic's root module shipped Linux-only variants (its Apple klibs
             // existed on Central but weren't referenced by the root .module); this
             // catches that.
-            implementation("com.ditchoom:socket:$socketVersion")
+            implementation("com.ditchoom:transport:$socketVersion")
             implementation("com.ditchoom:quic:$socketVersion")
             implementation("com.ditchoom:http3:$socketVersion")
         }

@@ -312,6 +312,23 @@ def fold(old, into):
         git("mv", path, dest)
 
 
+# The root project's Gradle path is `:` (only its ARTIFACT is `transport`): `:socket-network:jvmTest` is `:jvmTest`, and
+# `:transport:jvmTest` resolves to nothing (Gradle abbreviation then matches `:transport-loop`).
+ROOT_TASK = re.compile(r"(?<![\w-]):transport:(?=[a-zA-Z])")
+# Validation that reads the built maven-local by path or coordinate: the root artifact is com.ditchoom:transport now.
+_MERGED = [("$MERGED/socket/${version}/socket-${version}", "$MERGED/transport/${version}/transport-${version}"),
+           ("socket-${target}", "transport-${target}"), ("socket-android", "transport-android"),
+           ("com/ditchoom/socket", "com/ditchoom/transport"), ("No socket version", "No transport version")]
+ARTIFACT_PATHS = {
+    ".github/workflows/validate-artifacts.yaml": _MERGED,
+    ".github/workflows/review.yaml": _MERGED[3:],
+    ".ci/consumer-smoke/build.gradle.kts": [('"com.ditchoom:socket:$socketVersion"', '"com.ditchoom:transport:$socketVersion"')],
+    ".ci/validate-resolution/build.gradle.kts": [('"com.ditchoom:socket:$socketVersion"', '"com.ditchoom:transport:$socketVersion"')],
+    "benchmarks/android-app/build.gradle.kts": [('        ":transport",\n', "")],  # the folded socket-network is the root `:` now
+    ".ci/android-minsdk-consumer/build.gradle.kts": [('        "socket",\n', "")],
+}
+
+
 def module_words():
     """(regex, replacement) over every text file: module names in project paths, directories, task names and prose."""
     pairs = [("socket-quic-natives", "quic-quiche-natives"), ("socket-quic-sim", "quic-quiche-sim"),
@@ -374,6 +391,9 @@ def modules():
         except UnicodeDecodeError:
             continue
         new = rx.sub(to, text)
+        new = ROOT_TASK.sub(":", new)
+        for old_art, new_art in ARTIFACT_PATHS.get(path, ()):
+            new = new.replace(old_art, new_art)
         if new != text:
             open(full, "w", encoding="utf-8").write(new)
     # the BOM's list: the root artifact is `transport` now, and a merged module is listed once

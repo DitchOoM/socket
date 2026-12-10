@@ -140,10 +140,10 @@ jobs:
       # diverge if a release publishes mid-CI — the same reasoning validate-artifacts uses).
       - name: Resolve built version
         run: |
-          version=$(ls /tmp/maven-local-merged/com/ditchoom/socket/ 2>/dev/null \
+          version=$(ls /tmp/maven-local-merged/com/ditchoom/transport/ 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
           if [ -z "$version" ]; then
-            echo "::error::No socket version in the merged maven-local — validate didn't produce artifacts."
+            echo "::error::No transport version in the merged maven-local — validate didn't produce artifacts."
             exit 1
           fi
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
@@ -332,10 +332,10 @@ jobs:
       # Same race-proof version derivation as consumer-smoke: the version actually built.
       - name: Resolve built version
         run: |
-          version=$(ls /tmp/maven-local-merged/com/ditchoom/socket/ 2>/dev/null \
+          version=$(ls /tmp/maven-local-merged/com/ditchoom/transport/ 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
           if [ -z "$version" ]; then
-            echo "::error::No socket version in the merged maven-local — validate didn't produce artifacts."
+            echo "::error::No transport version in the merged maven-local — validate didn't produce artifacts."
             exit 1
           fi
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
@@ -423,9 +423,9 @@ jobs:
             maven-local-merged /tmp/maven-local-merged
       - name: Resolve built version
         run: |
-          version=$(ls /tmp/maven-local-merged/com/ditchoom/socket/ 2>/dev/null \
+          version=$(ls /tmp/maven-local-merged/com/ditchoom/transport/ 2>/dev/null \
             | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
-          [ -n "$version" ] || { echo "::error::No socket version in merged maven-local"; exit 1; }
+          [ -n "$version" ] || { echo "::error::No transport version in merged maven-local"; exit 1; }
           echo "RESOLVED_VERSION=${version}" >> "$GITHUB_ENV"
       - name: Set up JDK 25
         uses: ./.github/actions/setup-jdk

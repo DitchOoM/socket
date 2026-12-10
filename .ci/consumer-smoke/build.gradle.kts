@@ -71,7 +71,7 @@ kotlin {
             // The published library surface a real consumer touches. Compiling commonMain against
             // these on every declared target is already stronger than resolution: it catches an API
             // shape that resolves but won't compile.
-            implementation("com.ditchoom:socket:$socketVersion")
+            implementation("com.ditchoom:transport:$socketVersion")
             implementation("com.ditchoom:quic:$socketVersion")
             implementation("com.ditchoom:http3:$socketVersion")
             // Standalone build (not part of the main Gradle build), so this literal cannot come from
