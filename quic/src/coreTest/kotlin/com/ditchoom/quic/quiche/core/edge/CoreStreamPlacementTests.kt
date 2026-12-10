@@ -90,6 +90,32 @@ class CoreStreamPlacementTests {
     }
 
     /**
+     * Serves the stream; [WITH_SIBLING] gives its handler a second, paced coroutine that steps with it once [RELEASE] is
+     * served, and not before: its short steps are not in a window between long steps the test sends.
+     */
+    private val withSibling: suspend (QuicConnection, QuicStream) -> Unit =
+        { _, stream ->
+            val serving = AtomicInt(0)
+            val released = CompletableDeferred<Unit>()
+            coroutineScope {
+                serve(stream, serving, released) { command ->
+                    // The busy stream's handler has a second coroutine: it moves with the stream, and never runs beside
+                    // its sibling. Paced, so its steps interleave with the sibling's without saturating the loop.
+                    if (command == WITH_SIBLING) {
+                        launch {
+                            released.await()
+                            repeat(300) {
+                                if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
+                                serving.decrementAndFetch()
+                                delay(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+    /**
      * Serves 8-byte messages until the stream ends: each is a sequence number and a command, and is answered as it came.
      * Command [SPIN] holds the step that serves it for longer than a step may hold the loop.
      */
@@ -97,6 +123,8 @@ class CoreStreamPlacementTests {
         stream: QuicStream,
         /** The steps of this stream's handler running now: never more than one. */
         serving: AtomicInt = AtomicInt(0),
+        /** Completed when [RELEASE] is served. */
+        released: CompletableDeferred<Unit> = CompletableDeferred(),
         /** Told the first message's command, as it is served. */
         first: (Int) -> Unit = { },
     ) {
@@ -119,6 +147,7 @@ class CoreStreamPlacementTests {
                 first(command)
             }
             if (command == SPIN) spin()
+            if (command == RELEASE) released.complete(Unit)
             val place = if (onTheServersLoop()) 'L' else 'W'
             served.update { it.with(stream.id.id, place) }
             serving.decrementAndFetch()
@@ -262,10 +291,11 @@ class CoreStreamPlacementTests {
                 quiet.trip(0)
                 busy.trip(1, SPIN)
                 busy.trip(2, SPIN)
+                busy.trip(3, RELEASE)
                 // The loop's windows that the long steps filled pass: a loop that stays saturated moves every stream.
                 delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
                 repeat(30) {
-                    busy.trip(3 + it)
+                    busy.trip(4 + it)
                     quiet.trip(1 + it)
                 }
                 busy.send.finish()
@@ -275,6 +305,23 @@ class CoreStreamPlacementTests {
                 val quietSteps = now.of[quiet.id.id].orEmpty()
                 assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
                 assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
+            }
+        }
+
+    @Test
+    fun aCalmWindowOfTheSiblingsShortStepsBetweenTwoLongStepsKeepsTheStreamOnTheLoop() =
+        run(handler = withSibling) { c ->
+            onACalmLoop(c) {
+                val busy = c.open()
+                busy.trip(0, WITH_SIBLING)
+                busy.trip(1, RELEASE)
+                busy.trip(2, SPIN)
+                // Windows close while only the sibling steps, short: the first long step is forgotten.
+                delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
+                busy.trip(3, SPIN)
+                repeat(10) { busy.trip(4 + it) }
+                busy.send.finish()
+                assertEquals("L".repeat(14), served.load().of[busy.id.id].orEmpty(), "two long steps a calm window apart moved the stream")
             }
         }
 
@@ -325,6 +372,7 @@ class CoreStreamPlacementTests {
         const val ECHO = 0
         const val SPIN = 1
         const val WITH_SIBLING = 2
+        const val RELEASE = 3
 
         /** Runs whose loop saturated before the claim is given up on: each is a runner too short of CPU for it. */
         const val SATURATED_RUNS = 5
