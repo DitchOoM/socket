@@ -136,35 +136,6 @@ public value class Next private constructor(
             else -> abort(code())
         }
 
-    /** As the four-way fold, with [Reoffer] read as [Idle]: what a host built before [Reoffer] existed does. */
-    @Deprecated(
-        "Reads Next.Reoffer as Next.Idle, which leaves the machine's unread bytes waiting: fold with a reoffer branch.",
-        level = DeprecationLevel.WARNING,
-    )
-    public inline fun <R> fold(
-        idle: () -> R,
-        wakeAt: (time: Nanos) -> R,
-        abort: (code: EndCode) -> R,
-    ): R =
-        when (case()) {
-            CASE_IDLE -> idle()
-            CASE_WAKE -> wakeAt(time())
-            else -> abort(code())
-        }
-
-    /**
-     * Which answer this is, for the three-way fold inlined into hosts built before [Reoffer]: [Reoffer] is
-     * [CASE_IDLE] there, so such a host waits for bytes as it always did instead of aborting. Frozen ABI.
-     */
-    @PublishedApi
-    internal fun case(): Int =
-        when (raw ushr TAG_SHIFT) {
-            TAG_IDLE -> CASE_IDLE
-            TAG_REOFFER -> if (raw == ABORT_NO_CODE) CASE_ABORT else CASE_IDLE
-            TAG_WAKE -> CASE_WAKE
-            else -> CASE_ABORT
-        }
-
     /** Which answer this is: one of the `CASE_` constants, frozen ABI. */
     @PublishedApi
     internal fun kind(): Int =

@@ -51,10 +51,3 @@ private class InterfaceAccumulator(
             isLoopback = isLoopback,
         )
 }
-
-@Deprecated(
-    "Blocks the calling thread while it reads the interface table. Call the suspend " +
-        "listNetworkInterfaces(), which does the read on an IO dispatcher.",
-    ReplaceWith("listNetworkInterfaces()", "com.ditchoom.network.listNetworkInterfaces"),
-)
-actual fun enumerateNetworkInterfaces(): List<NetworkInterfaceInfo> = platformNetworkInterfaces()

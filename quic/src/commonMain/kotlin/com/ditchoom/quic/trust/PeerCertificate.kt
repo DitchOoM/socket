@@ -99,19 +99,6 @@ sealed interface PeerCertificateSupport {
             val start = Instant.fromEpochSeconds(notBefore.epochSeconds)
             return buildOffTheCallersThread(onAbandoned = { it.close() }) { generatePeerCertificate(backend, validity, start) }
         }
-
-        /**
-         * Generate a certificate on the calling thread. See [mint], which this is the blocking predecessor of.
-         */
-        @Deprecated(
-            "Blocks the calling thread while key generation reads the OS entropy source. Call the suspend " +
-                "mint(validity, notBefore), which generates on an IO dispatcher.",
-            ReplaceWith("mint(validity, notBefore)"),
-        )
-        fun generate(
-            validity: PeerCertificateValidity = PeerCertificateValidity.Maximum,
-            notBefore: Instant = Clock.System.now() - PEER_CERTIFICATE_CLOCK_SKEW_ALLOWANCE,
-        ): PeerCertificate = generatePeerCertificate(backend, validity, Instant.fromEpochSeconds(notBefore.epochSeconds))
     }
 
     /** No certificate can be minted here (the engine has no crypto for it, or no server at all). */
