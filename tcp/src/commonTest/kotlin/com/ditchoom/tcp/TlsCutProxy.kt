@@ -3,7 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.read
 import kotlinx.coroutines.CoroutineScope
@@ -112,7 +112,7 @@ internal class TlsCutProxy(
         block: suspend (ByteArray) -> Unit,
     ) {
         while (true) {
-            val read = from.read(ReadPolicy.UntilClosed) { it.copy() }.fold({ it }, { return })
+            val read = from.read(Deadline.UntilClosed) { it.copy() }.fold({ it }, { return })
             block(read.readByteArray(read.remaining()))
             read.freeNativeMemory()
         }

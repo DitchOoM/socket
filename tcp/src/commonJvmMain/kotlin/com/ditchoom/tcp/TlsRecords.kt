@@ -5,10 +5,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
-import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException

@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.receive
@@ -147,7 +147,7 @@ class LinuxAcceptHandOffTests {
                 stepped.runQueued()
                 val result =
                     client
-                        .read(ReadPolicy.Bounded(2.seconds)) { it.skip() }
+                        .read(Deadline.Within(2.seconds)) { it.skip() }
                         .fold({ fail("delivered=${delivered.value}: the client's read did not end: data") }, { it })
                 assertEquals<Any>(
                     com.ditchoom.outcome.End.PeerFinished,

@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.LinkFailures
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
@@ -76,7 +76,7 @@ abstract class ReadVsCloseModel(
     fun read(): String =
         runBlocking {
             try {
-                client.read(ReadPolicy.Bounded(READ_DEADLINE)) { "Data:" + it.readString() }.fold({ it }, { why ->
+                client.read(Deadline.Within(READ_DEADLINE)) { "Data:" + it.readString() }.fold({ it }, { why ->
                     when (why) {
                         End.PeerFinished -> "End"
                         is End.PeerReset -> "Reset"

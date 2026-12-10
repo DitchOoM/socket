@@ -3,7 +3,6 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.ClientSocket
@@ -12,6 +11,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.nonDrainingPeerIsReliable
 import com.ditchoom.tcp.runTestNoTimeSkipping
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
  * because a stalled write is *back-pressure* (connection-global TCP flow control), not the per-stream
  * "no data yet" of a stalled read:
  *
- *  1. **Default = suspend / back-pressure.** The shipped default [WritePolicy.UntilClosed] (infinite
+ *  1. **Default = suspend / back-pressure.** The shipped default [Deadline.UntilClosed] (infinite
  *     deadline) makes a write to a peer that never drains *suspend*, not fail — a blocked writer is
  *     normal flow control, and killing a usable connection over transient back-pressure is wrong.
  *  2. **`Bounded(d)` is enforced.** A caller that opts into a write deadline gets it: the write throws
@@ -63,18 +63,18 @@ class WriteTimeoutContractTests {
 
     private fun boundedConfig() =
         TransportConfig.Default
-            .withWritePolicy(WritePolicy.Bounded(deadline))
+            .withWritePolicy(Deadline.Within(deadline))
             .withConnectTimeout(5.seconds)
             .withIo(clientIo())
 
     private fun suspendConfig() =
         TransportConfig.Default
-            .withWritePolicy(WritePolicy.UntilClosed)
+            .withWritePolicy(Deadline.UntilClosed)
             .withConnectTimeout(5.seconds)
             .withIo(clientIo())
 
     /**
-     * Contract §1 (default back-pressures by suspending): an [WritePolicy.UntilClosed] (infinite
+     * Contract §1 (default back-pressures by suspending): an [Deadline.UntilClosed] (infinite
      * deadline) write to a peer that never drains **suspends** — observed as [WriteOutcome.WatchdogExpired]
      * — rather than throwing. A blocked writer is flow control, not an error, and the connection is not
      * killed. (A path that instead acknowledges never-read bytes yields [WriteOutcome.CompletedWithoutBackpressure].)
@@ -220,7 +220,7 @@ class WriteTimeoutContractTests {
             val peer = NonDrainingPeer.start()
             val config =
                 TransportConfig.Default
-                    .withWritePolicy(WritePolicy.Bounded(watchdog))
+                    .withWritePolicy(Deadline.Within(watchdog))
                     .withConnectTimeout(5.seconds)
                     .withIo(clientIo())
             val client = ClientSocket.connect("localhost", peer.port, config).orReturn { error("no connection: $it") }

@@ -5,9 +5,10 @@ package com.ditchoom.tcp.sim
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.isPeerReset
+import com.ditchoom.transport.ByteStream
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -30,7 +31,7 @@ class TcpTierASimTests {
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
     private suspend fun ByteStream.readBytes(): ByteArray {
-        val buffer = (read(Duration.INFINITE) as ReadResult.Data).buffer
+        val buffer = read(Duration.INFINITE).buffer()
         return buffer.readByteArray(buffer.remaining())
     }
 
@@ -131,9 +132,9 @@ class TcpTierASimTests {
             // The server drains the two delivered runs, then observes the reset.
             assertEquals("a", pipe.serverEndpoint.readText())
             assertEquals("b", pipe.serverEndpoint.readText())
-            assertEquals(ReadResult.Reset, pipe.serverEndpoint.read(Duration.INFINITE))
+            assertTrue(pipe.serverEndpoint.read(Duration.INFINITE).isPeerReset())
             // The (clean, empty) reverse direction is torn down too — a RST kills the whole connection.
-            assertEquals(ReadResult.Reset, pipe.clientEndpoint.read(Duration.INFINITE))
+            assertTrue(pipe.clientEndpoint.read(Duration.INFINITE).isPeerReset())
             pipe.close()
         }
 

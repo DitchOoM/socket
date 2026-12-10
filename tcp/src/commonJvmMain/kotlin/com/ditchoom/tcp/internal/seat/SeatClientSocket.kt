@@ -5,16 +5,16 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
 import com.ditchoom.tcp.nio.ByteBufferClientSocket
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
+import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -23,11 +23,12 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.io.ChunkReads
 import com.ditchoom.transport.io.NotNow
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.WriteRoute
-import com.ditchoom.transport.io.stalled
+import com.ditchoom.transport.io.notTaken
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -98,8 +99,8 @@ internal abstract class SeatClientSocket(
         /** Bytes read off the Android main thread for a read cancelled before it got them. */
         private var late: ReadBuffer = ReadBuffer.EMPTY_BUFFER
 
-        override suspend fun next(deadline: Duration): ReadResult =
-            offTheAndroidMainThread(onAbandoned = { if (it is ReadResult.Data) late = it.buffer }) {
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> =
+            offTheAndroidMainThread(onAbandoned = { abandoned -> abandoned.fold({ late = it }, {}) }) {
                 if (!isOpen) throw SocketClosedException.General("Socket is closed.")
                 // TLS's own read, with no call between that would need a frame of its own.
                 translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }
@@ -143,7 +144,7 @@ internal abstract class SeatClientSocket(
             // What write does with these, with none of the frames it needs for other links and buffers.
             if (!isOpen) throw SocketClosedException.General("Socket is closed.")
             tls.wrap(jvm, deadline)
-            if (bytes.hasRemaining()) throw stalled(bytes)
+            if (bytes.hasRemaining()) throw notTaken(deadline)
         }
     }
 
@@ -175,10 +176,11 @@ internal abstract class SeatClientSocket(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten =
+    ): WriteResult =
         offTheAndroidMainThread {
             if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-            writeAny(buffer) { jvm -> tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline)) }
+            val taken = writeAny(buffer) { jvm -> tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline)) }
+            WriteResult.Wrote.of(taken.count, buffer.remaining())
         }
 
     internal override suspend fun rawSocketWrite(

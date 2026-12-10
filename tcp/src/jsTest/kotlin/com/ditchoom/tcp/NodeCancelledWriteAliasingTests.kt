@@ -2,9 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
@@ -59,7 +59,7 @@ class NodeCancelledWriteAliasingTests {
                         port,
                         TransportConfig.Default
                             .withWritePolicy(
-                                WritePolicy.UntilClosed,
+                                Deadline.UntilClosed,
                             ).withConnectTimeout(5.seconds)
                             .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER)),
                     ).orReturn {

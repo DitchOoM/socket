@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.End
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.LinkFailures
 import com.ditchoom.transport.read
 import kotlinx.coroutines.CompletableDeferred
@@ -64,7 +64,7 @@ class ReadEndsTruthfullyTests {
         withAcceptedRawPeer { accepted, _ ->
             val parked =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    accepted.read(ReadPolicy.Bounded(5.seconds)) { }
+                    accepted.read(Deadline.Within(5.seconds)) { }
                 }
             delay(100.milliseconds) // the read is outstanding in the platform
             accepted.close()
@@ -79,7 +79,7 @@ class ReadEndsTruthfullyTests {
     fun aReadAfterThisSidesCloseEndsWithThisSidesCloseNotTheEnd() =
         withAcceptedRawPeer { accepted, _ ->
             accepted.close()
-            val why = accepted.read(ReadPolicy.Bounded(1.seconds)) { }.fold({ fail("a read after this side's close returned $it") }, { it })
+            val why = accepted.read(Deadline.Within(1.seconds)) { }.fold({ fail("a read after this side's close returned $it") }, { it })
             assertTrue(why !== End.PeerFinished, "$why")
             assertEquals(LinkFailures.weClosed, why)
         }
@@ -112,7 +112,7 @@ class ReadEndsTruthfullyTests {
     private suspend fun readUntilEnd(socket: ClientSocket): Pair<ByteArray, Any> {
         var bytes = ByteArray(0)
         while (true) {
-            val chunk = socket.read(ReadPolicy.Bounded(5.seconds)) { it.copy() }.fold({ it }, { return bytes to it })
+            val chunk = socket.read(Deadline.Within(5.seconds)) { it.copy() }.fold({ it }, { return bytes to it })
             bytes += chunk.readByteArray(chunk.remaining())
             chunk.freeNativeMemory()
         }

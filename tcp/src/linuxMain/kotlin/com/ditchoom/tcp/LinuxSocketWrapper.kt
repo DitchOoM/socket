@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Outcome
+
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.transport.WriteResult
+import com.ditchoom.transport.Deadline
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.tcp.linux.*
@@ -64,10 +64,10 @@ open class LinuxSocketWrapper : ClientSocket {
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
-    override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val readPolicy: Deadline get() = config.readPolicy
     override val maxFrameBytes: Int get() = config.maxFrameBytes
 
-    override val writePolicy: WritePolicy get() = config.writePolicy
+    override val writePolicy: Deadline get() = config.writePolicy
 
     /** Apply a [TransportConfig] to a server-accepted socket. */
     internal fun configure(config: TransportConfig) {
@@ -88,7 +88,7 @@ open class LinuxSocketWrapper : ClientSocket {
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 
@@ -197,7 +197,7 @@ open class LinuxSocketWrapper : ClientSocket {
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = writePacked(buffer, deadline)
+    ): WriteResult = writePacked(buffer, deadline)
 
     /**
      * Plain writes on this socket: one goes out at once when the socket is free, and writes that arrive while one is
@@ -212,7 +212,7 @@ open class LinuxSocketWrapper : ClientSocket {
     private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
         val written =
             if (deadline.isInfinite()) {
@@ -229,7 +229,7 @@ open class LinuxSocketWrapper : ClientSocket {
             }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
-        return BytesWritten(written)
+        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     /** Ends our direction with a FIN after every byte written; reads go on. */

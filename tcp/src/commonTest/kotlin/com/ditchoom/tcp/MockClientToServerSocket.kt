@@ -3,15 +3,14 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.OwnedChunks
 import com.ditchoom.transport.receive
@@ -69,14 +68,14 @@ class MockClientToServerSocket(
 
     override val isOpen: Boolean get() = open
 
-    override val readPolicy: ReadPolicy get() = config.readPolicy
-    override val writePolicy: WritePolicy get() = config.writePolicy
+    override val readPolicy: Deadline get() = config.readPolicy
+    override val writePolicy: Deadline get() = config.writePolicy
 
     private val reads = ScopedReads(OwnedChunks(::readOwned))
     override val scopedReads: ScopedReads get() = reads
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), reads)
 
-    private suspend fun readOwned(deadline: Duration): ReadResult =
+    private suspend fun readOwned(deadline: Duration): Outcome<ReadBuffer> =
         translateRead {
             if (!open) throw SocketClosedException.General("Mock socket is closed")
             withTimeout(deadline) { readQueue.receive() }.getOrThrow()
@@ -85,7 +84,7 @@ class MockClientToServerSocket(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         if (!open) throw SocketClosedException.General("Mock socket is closed")
         val bytes = buffer.remaining()
         // Copy the buffer content so the original can be reused
@@ -93,7 +92,7 @@ class MockClientToServerSocket(
         copy.write(buffer)
         copy.resetForRead()
         writtenBuffers.add(copy)
-        return BytesWritten(bytes)
+        return WriteResult.Wrote.of(bytes, 0)
     }
 
     override suspend fun close() {

@@ -4,10 +4,7 @@ import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
@@ -20,6 +17,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.DescriptorTable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalStall
@@ -40,6 +38,7 @@ import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.WriteResult
 import com.ditchoom.transport.descriptorExhaustion
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.OwnedChunks
@@ -110,9 +109,9 @@ open class NWSocketWrapper(
     @Volatile
     internal var connectionReady = false
 
-    override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val readPolicy: Deadline get() = config.readPolicy
     override val maxFrameBytes: Int get() = config.maxFrameBytes
-    override val writePolicy: WritePolicy get() = config.writePolicy
+    override val writePolicy: Deadline get() = config.writePolicy
 
     override val isOpen: Boolean get() = !closedLocally && connectionReady
 
@@ -135,7 +134,7 @@ open class NWSocketWrapper(
     override val scopedSends: ScopedSends = ScopedSends(OrderedWrites(::write), linkReads)
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
 
     /**
      * Zero-copy read operation (RFC §3.2 orphaned-read single-flight). Returns a buffer backed by
@@ -246,11 +245,11 @@ open class NWSocketWrapper(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
         val packer = packerFor(conn)
-        // The default WritePolicy.UntilClosed passes an infinite deadline: suspend on back-pressure
+        // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
         // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
         // (RFC §4): Network.framework has no per-send cancel, so cancel the connection. A caller's enclosing timeout
         // is a cancellation from outside and, like any other, leaves the connection open.
@@ -268,7 +267,7 @@ open class NWSocketWrapper(
             }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
-        return BytesWritten(written)
+        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     /**

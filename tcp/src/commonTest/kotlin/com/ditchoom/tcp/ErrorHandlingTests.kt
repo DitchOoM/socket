@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -301,7 +302,7 @@ class ErrorHandlingTests {
 
             // Write empty buffer - should succeed without error
             val emptyBuffer = BufferFactory.Default.allocate(0)
-            val bytesWritten = client.write(emptyBuffer, 1.seconds).count
+            val bytesWritten = client.write(emptyBuffer, 1.seconds).wroteBytes()
             assertEquals(0, bytesWritten)
 
             // Write actual data to complete the test

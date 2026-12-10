@@ -4,10 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -59,7 +59,7 @@ class ReadChunkSizeTest {
                 sockets.forEach { it.open(server.localPort, "127.0.0.1") }
                 val before = sharedSeatReads.allocated
                 sockets.forEach { socket ->
-                    socket.read(ReadPolicy.Bounded(10.seconds)) { it.skip() }.orReturn { why -> error("unexpected $why") }
+                    socket.read(Deadline.Within(10.seconds)) { it.skip() }.orReturn { why -> error("unexpected $why") }
                 }
                 val allocated = sharedSeatReads.allocated - before + sockets.sumOf { it.ownReadBuffersAllocated }
                 check(allocated <= 1) { "$CONNECTIONS connections reading in turn allocated $allocated read buffers" }
@@ -97,7 +97,7 @@ class ReadChunkSizeTest {
                 socket.open(server.localPort, "127.0.0.1")
                 var got = 0
                 while (got < PAYLOAD) {
-                    got += socket.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }.orReturn { why -> error("unexpected $why") }
+                    got += socket.read(Deadline.Within(10.seconds)) { it.consume() }.orReturn { why -> error("unexpected $why") }
                 }
             } finally {
                 socket.close()

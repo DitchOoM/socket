@@ -4,7 +4,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -17,6 +16,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.tcp.sansio.onOnePumpThread
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -104,7 +104,7 @@ internal class ByteStreamLink(
     ) {
         val copied =
             try {
-                stream.read(ReadPolicy.UntilClosed) { it.readInto(into) }
+                stream.read(Deadline.UntilClosed) { it.readInto(into) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

@@ -2,8 +2,8 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import kotlinx.coroutines.CoroutineStart
@@ -54,11 +54,11 @@ class SeatDeadlineAllocationTest {
                                 peer.getOutputStream().flush()
                                 // Long enough for the byte to reach the client's receive buffer before it reads; a read that parks anyway only adds to both.
                                 LockSupport.parkNanos(PARK_NANOS)
-                                client.read(ReadPolicy.Bounded(deadline)) { it.skip() }.fold({ }, { error("$it") })
+                                client.read(Deadline.Within(deadline)) { it.skip() }.fold({ }, { error("$it") })
                             }
                             Op.ParkedRead -> {
                                 val read =
-                                    async(start = CoroutineStart.UNDISPATCHED) { client.read(ReadPolicy.Bounded(deadline)) { it.skip() } }
+                                    async(start = CoroutineStart.UNDISPATCHED) { client.read(Deadline.Within(deadline)) { it.skip() } }
                                 check(!read.isCompleted) { "the read did not wait" }
                                 peer.getOutputStream().write(out)
                                 peer.getOutputStream().flush()

@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.transport.Deadline
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.tcp.linux.io_uring_prep_nop
 import com.ditchoom.transport.SocketClosedException
@@ -86,7 +86,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             withConnection { client, _ ->
                 val number = descriptorOf(local = client.localPort(), peer = client.remotePort())
                 assertAReadQueuedAtCloseEndsClosed(number, read = {
-                    client.read(ReadPolicy.Bounded(10.seconds)) { it.consume() }
+                    client.read(Deadline.Within(10.seconds)) { it.consume() }
                 }, close = { client.close() })
             }
         }
@@ -98,7 +98,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                 val number = descriptorOf(local = client.remotePort(), peer = client.localPort())
                 assertAReadQueuedAtCloseEndsClosed(
                     number,
-                    read = { serverSide.read(ReadPolicy.Bounded(10.seconds)) { it.consume() } },
+                    read = { serverSide.read(Deadline.Within(10.seconds)) { it.consume() } },
                     close = { serverSide.close() },
                 )
             }

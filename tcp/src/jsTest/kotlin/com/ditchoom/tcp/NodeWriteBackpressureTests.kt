@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
@@ -27,7 +27,7 @@ class NodeWriteBackpressureTests {
     private val watchdog = 6.seconds
     private val suspendObservation = 3.seconds
 
-    private fun clientConfig(policy: WritePolicy) =
+    private fun clientConfig(policy: Deadline) =
         TransportConfig.Default
             .withWritePolicy(
                 policy,
@@ -58,7 +58,7 @@ class NodeWriteBackpressureTests {
                     .connect(
                         "localhost",
                         port,
-                        clientConfig(WritePolicy.UntilClosed),
+                        clientConfig(Deadline.UntilClosed),
                     ).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.writeOutcome(deadline = Duration.INFINITE, watchdog = suspendObservation)
@@ -82,7 +82,7 @@ class NodeWriteBackpressureTests {
                     .connect(
                         "localhost",
                         port,
-                        clientConfig(WritePolicy.Bounded(deadline)),
+                        clientConfig(Deadline.Within(deadline)),
                     ).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.writeOutcome(deadline, watchdog)

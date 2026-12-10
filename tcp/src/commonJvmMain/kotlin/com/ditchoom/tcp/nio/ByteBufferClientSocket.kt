@@ -4,9 +4,6 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.JvmTlsHandler
@@ -20,6 +17,8 @@ import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
 import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.transport.BytesWritten
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ReadBufferSource
@@ -58,9 +57,9 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
     internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
 
-    override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val readPolicy: Deadline get() = config.readPolicy
     override val maxFrameBytes: Int get() = config.maxFrameBytes
-    override val writePolicy: WritePolicy get() = config.writePolicy
+    override val writePolicy: Deadline get() = config.writePolicy
 
     protected val isSocketInitialized: Boolean
         get() = ::socket.isInitialized

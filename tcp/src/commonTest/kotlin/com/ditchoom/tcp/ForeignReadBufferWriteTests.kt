@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -63,7 +64,7 @@ class ForeignReadBufferWriteTests {
             backing.setLimit(47)
             val foreign = ForeignReadBuffer(backing)
 
-            val written = client.write(foreign, 5.seconds).count
+            val written = client.write(foreign, 5.seconds).wroteBytes()
             assertEquals(wanted, written)
             assertEquals(47, backing.position(), "position advances once, past the bytes written")
             assertEquals(47, backing.limit(), "the limit is never written")
