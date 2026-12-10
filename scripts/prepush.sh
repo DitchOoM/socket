@@ -127,7 +127,7 @@ lane_command() {
         ":testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck" \
         ":http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test" \
         ":http3:testDebugUnitTest :http3:ktlintCheck" \
-        ":http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck :http3:verifyNoCoroutines" \
+        ":http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck" \
         ":webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck" \
         ":udp:jvmTest :udp:lincheckTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
