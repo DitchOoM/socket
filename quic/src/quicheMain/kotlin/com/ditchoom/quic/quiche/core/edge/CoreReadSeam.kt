@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAbortCodes
@@ -17,6 +16,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -26,12 +26,12 @@ internal class CoreReadSeam(
     private val codes: QuicAbortCodes,
 ) : QuicReadSeam {
     override val id: QuicStreamId get() = stream.id
-    override val readPolicy: ReadPolicy get() = stream.readPolicy
+    override val readPolicy: Deadline get() = stream.readPolicy
 
-    override suspend fun readNext(policy: ReadPolicy): Any = next(policy, ReadWant.of(ReadAtLeast.Any, Unread.Dropped))
+    override suspend fun readNext(policy: Deadline): Any = next(policy, ReadWant.of(ReadAtLeast.Any, Unread.Dropped))
 
     override suspend fun readNextKeeping(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: ReadAtLeast,
     ): Any = next(policy, ReadWant.of(atLeast, Unread.Kept))
 
@@ -43,7 +43,7 @@ internal class CoreReadSeam(
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): NextFrame<T> {
         val bound = maxFrameBytes
         if (bound !in 1..ReadWant.FRAME_MAX_BYTES) {
@@ -89,7 +89,7 @@ internal class CoreReadSeam(
     }
 
     private suspend fun next(
-        policy: ReadPolicy,
+        policy: Deadline,
         want: ReadWant,
     ): Any {
         val inbox =

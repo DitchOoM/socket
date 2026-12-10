@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.ServerSocket
 import com.ditchoom.tcp.allocate
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -174,7 +175,7 @@ suspend fun ClientSocket.writeOutcome(
                 // Rewind to re-present the full chunk. Use position(0) — NOT resetForRead(), which
                 // re-flips (limit = position) and would yield an empty buffer once position is 0.
                 chunk.position(0)
-                val n = write(chunk, deadline).count
+                val n = write(chunk, deadline).wroteBytes()
                 total += n
                 lastReturn = TimeSource.Monotonic.markNow()
                 // Guard against a spin if a platform's write reports 0 bytes without blocking or

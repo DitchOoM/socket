@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.QuicAbortCodes
@@ -32,6 +31,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -110,7 +110,7 @@ class CorePublicSurfaceTests {
             withCoreServer(onConnection = { core -> core.public().handleStreams(::echo) }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
-                val early = receive.seam.read(ReadPolicy.Bounded(150.milliseconds)) { it.remaining() }
+                val early = receive.seam.read(Deadline.Within(150.milliseconds)) { it.remaining() }
                 assertSame<Any>(ScopedRead.DeadlinePassed, early.fold({ it }, { it }))
                 assertIs<StreamWrite.Written>(send.seam.write(bytes(payload())))
                 assertEquals(true, receive.seam.read { it.remaining() }.getOrElse { 0 } > 0, "the stream reads after its deadline passed")

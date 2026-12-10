@@ -8,12 +8,11 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -103,7 +102,7 @@ class LinkReads(
     }
 
     override suspend fun takeWaiting(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: Int,
     ): Any = waiting(policy) { look(atLeast) }
 
@@ -127,7 +126,7 @@ class LinkReads(
     override suspend fun <D> frameWaiting(
         decoder: D,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector = waiting(policy) { lookForFrame(decoder, maxFrameBytes) }
 
     override fun frameDone() {
@@ -168,12 +167,12 @@ class LinkReads(
 
     /**
      * The link's owned read: bytes a scoped read kept come first, copied, then what [read] answers. A link whose bytes
-     * cannot be read on answers [ReadResult.Reset].
+     * cannot be read on answers [End.PeerReset].
      *
      * @throws ReadInProgress while a scoped read, its block included, has the turn.
      */
     @InternalSocketApi
-    suspend inline fun owned(read: () -> ReadResult): ReadResult =
+    suspend inline fun owned(read: () -> Outcome<ReadBuffer>): Outcome<ReadBuffer> =
         when (val kept = kept()) {
             is Kept.Answer -> kept.read
             Kept.None -> read()
@@ -194,7 +193,7 @@ class LinkReads(
         data object None : Kept
 
         class Answer(
-            val read: ReadResult,
+            val read: Outcome<ReadBuffer>,
         ) : Kept
     }
 
@@ -203,16 +202,16 @@ class LinkReads(
         when (turn.now) {
             ReadTurn.State.Reading -> throw ReadInProgress()
             ReadTurn.State.Keeping -> if (turn.start()) Kept.Answer(copyKept()) else Kept.None
-            ReadTurn.State.Free -> if (ending is Ending.OfBytes) Kept.Answer(ReadResult.Reset) else Kept.None
+            ReadTurn.State.Free -> if (ending is Ending.OfBytes) Kept.Answer(Outcome.failed(LinkFailures.peerReset)) else Kept.None
             ReadTurn.State.Ending, ReadTurn.State.Closed -> Kept.None
         }
 
-    private fun copyKept(): ReadResult =
+    private fun copyKept(): Outcome<ReadBuffer> =
         try {
             val own = BufferFactory.Default.allocate(held.remaining)
             own.write(held.bytes)
             own.resetForRead()
-            ReadResult.Data(own)
+            Outcome.ok(own)
         } finally {
             held.drop()
             unused.used()
@@ -348,10 +347,10 @@ class LinkReads(
     }
 
     private suspend inline fun waiting(
-        policy: ReadPolicy,
+        policy: Deadline,
         look: () -> Any,
     ): Any {
-        val deadline = policy.toDeadline()
+        val deadline = policy.toDuration()
         val began = TimeSource.Monotonic.markNow()
         return within {
             var got: Any = NotNow
@@ -372,16 +371,16 @@ class LinkReads(
         }
     }
 
-    private fun arrived(read: ReadResult): Any =
-        when (read) {
-            is ReadResult.Data ->
+    private fun arrived(read: Outcome<ReadBuffer>): Any =
+        read.fold(
+            ok = { buffer ->
                 this.also {
-                    counted(read.buffer)
-                    held.add(read.buffer)
+                    counted(buffer)
+                    held.add(buffer)
                 }
-            ReadResult.End -> ended(End.PeerFinished)
-            ReadResult.Reset -> ended(LinkFailures.peerReset)
-        }
+            },
+            no = { failure -> ended(failure) },
+        )
 
     /** The wait was cancelled just as its bytes came: they are the next read's. */
     private fun keepLate() {

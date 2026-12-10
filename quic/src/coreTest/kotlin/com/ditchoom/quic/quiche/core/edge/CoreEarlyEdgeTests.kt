@@ -4,8 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
@@ -48,6 +46,7 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -280,7 +279,7 @@ class CoreEarlyEdgeTests {
                             val notTaken = assertIs<StreamReceive.NotReceiving.Ended>(taken, "a receiver of it is told the end")
                             assertIs<com.ditchoom.outcome.End.Lost>(notTaken.end)
                             val read =
-                                receive.seam.read(ReadPolicy.Bounded(STEP)) { it.remaining() }.fold(
+                                receive.seam.read(Deadline.Within(STEP)) { it.remaining() }.fold(
                                     { throw AssertionError("an early stream of a failed handshake was read") },
                                     { it },
                                 )
@@ -319,8 +318,8 @@ class CoreEarlyEdgeTests {
                 options = options,
                 factory = BufferFactory.network(),
                 api = api,
-                readPolicy = ReadPolicy.Bounded(STEP),
-                writePolicy = WritePolicy.Bounded(STEP),
+                readPolicy = Deadline.Within(STEP),
+                writePolicy = Deadline.Within(STEP),
                 stack = testNetStack,
             )
         try {

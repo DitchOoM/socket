@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -20,6 +19,7 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.Runnable

@@ -1,7 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -27,6 +25,7 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -271,7 +270,7 @@ class BatchedSendLanMeasurement {
             request.writeByte(what.tag)
             request.writeInt(argument)
             request.resetForRead()
-            send.seam.write(request, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(request, policy = Deadline.Within(IO_TIMEOUT))
         } finally {
             request.freeIfNeeded()
         }
@@ -288,7 +287,7 @@ class BatchedSendLanMeasurement {
         try {
             buffer.writeLong(value)
             buffer.resetForRead()
-            send.seam.write(buffer, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(buffer, policy = Deadline.Within(IO_TIMEOUT))
         } finally {
             buffer.freeIfNeeded()
         }
@@ -308,7 +307,7 @@ class BatchedSendLanMeasurement {
                 val n = minOf(left, CHUNK.toLong()).toInt()
                 chunk.position(0)
                 chunk.setLimit(n)
-                send.seam.write(chunk, policy = WritePolicy.Bounded(IO_TIMEOUT))
+                send.seam.write(chunk, policy = Deadline.Within(IO_TIMEOUT))
                 left -= n
             }
         } finally {
@@ -320,7 +319,7 @@ class BatchedSendLanMeasurement {
         receive: QuicReceiveStream,
         onChunk: (com.ditchoom.buffer.ReadBuffer) -> Unit,
     ) {
-        val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+        val policy = Deadline.Within(IO_TIMEOUT)
         while (receive.seam.read(policy) { onChunk(it) }.fold({ true }, { false })) {
             // Each chunk is released when the block returns.
         }

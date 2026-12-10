@@ -1,6 +1,5 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
@@ -27,6 +26,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.udp.UdpSocket
@@ -105,7 +105,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             val noData =
                                 receive
                                     .seam
-                                    .read(ReadPolicy.Bounded(READ_TIMEOUT)) {
+                                    .read(Deadline.Within(READ_TIMEOUT)) {
                                         it.remaining()
                                     }.fold({ throw AssertionError("a read pending across the idle timeout delivered $it bytes") }, { it })
                             val ended =
@@ -138,7 +138,7 @@ abstract class QuicIdleTimeoutTestSuite {
                 val opts =
                     options(
                         KEEPALIVE_IDLE,
-                    ).withKeepAlive(KeepAlivePolicy.Every(KEEPALIVE_INTERVAL)).withStreamReadPolicy(ReadPolicy.UntilClosed)
+                    ).withKeepAlive(KeepAlivePolicy.Every(KEEPALIVE_INTERVAL)).withStreamReadPolicy(Deadline.UntilClosed)
                 assertSurvivesIdle(opts, KEEPALIVE_IDLE, KEEPALIVE_IDLE_WAIT, "keepalive connection never came up live")
             }
         }
@@ -155,7 +155,7 @@ abstract class QuicIdleTimeoutTestSuite {
                 val opts =
                     options(
                         MANY_WINDOWS_IDLE_TIMEOUT,
-                    ).withKeepAlive(KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL)).withStreamReadPolicy(ReadPolicy.UntilClosed)
+                    ).withKeepAlive(KeepAlivePolicy.Every(MANY_WINDOWS_KEEPALIVE_INTERVAL)).withStreamReadPolicy(Deadline.UntilClosed)
                 assertSurvivesIdle(
                     opts,
                     MANY_WINDOWS_IDLE_TIMEOUT,
@@ -235,7 +235,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             send.writeText("hello") // opens the stream on the server
                             assertEquals(
                                 "hi",
-                                receive.readText(ReadPolicy.Bounded(5.seconds.scaled)).getOrElse {
+                                receive.readText(Deadline.Within(5.seconds.scaled)).getOrElse {
                                     throw AssertionError("expected the server's first write, got $it")
                                 },
                             )
@@ -274,7 +274,7 @@ abstract class QuicIdleTimeoutTestSuite {
             wrapTestBody {
                 // No keepalive, and an idle timeout longer than the silence: the read is held open by streamReadPolicy
                 // alone, and no timer has to run on time (a test process once held for 9.8 s let a 2 s idle timeout fire).
-                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withStreamReadPolicy(ReadPolicy.UntilClosed)
+                val opts = options(STREAM_SILENCE_IDLE_TIMEOUT).withStreamReadPolicy(Deadline.UntilClosed)
                 withListener(testTlsConfig(), opts) { listener ->
                     val serving = launch { listener.serve { handleStreams(::writeTwiceWithLongGap) } }
                     try {
@@ -290,7 +290,7 @@ abstract class QuicIdleTimeoutTestSuite {
                                     send.writeText("hello")
                                     assertEquals(
                                         "hi",
-                                        receive.readText(ReadPolicy.Bounded(5.seconds.scaled)).getOrElse {
+                                        receive.readText(Deadline.Within(5.seconds.scaled)).getOrElse {
                                             throw AssertionError("expected the server's first write, got $it")
                                         },
                                     )
@@ -481,7 +481,7 @@ abstract class QuicIdleTimeoutTestSuite {
     ): String {
         val wrote = send.writeText(payload)
         if (wrote !is StreamWrite.Written) return "$NO_ECHO: $wrote"
-        return receive.readText(ReadPolicy.Bounded(5.seconds.scaled)).fold({ it }, { "$NO_ECHO: $it" })
+        return receive.readText(Deadline.Within(5.seconds.scaled)).fold({ it }, { "$NO_ECHO: $it" })
     }
 
     private companion object {

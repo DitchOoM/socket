@@ -2,9 +2,6 @@ package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.Tracing
@@ -57,6 +54,8 @@ import com.ditchoom.trace.TraceDirection
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TracePath
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -316,8 +315,8 @@ class CoreRecordingReplayTests {
                 options = coreTestOptions.copy(trace = Tracing.Captured(QuicTraceCapture(TraceSink { serverRecording += it }))),
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
-                readPolicy = ReadPolicy.Bounded(10.seconds),
-                writePolicy = WritePolicy.Bounded(10.seconds),
+                readPolicy = Deadline.Within(10.seconds),
+                writePolicy = Deadline.Within(10.seconds),
                 config = ServerConfig(flight = BIG, flightArenaBytes = 1 shl 20),
                 // The replay's modelled ends do not probe: a recording made with probes leaves the capture.
                 datagramSize = DatagramSize.Configured,
@@ -359,8 +358,8 @@ class CoreRecordingReplayTests {
                             -> loadQuicheApi()
                         },
                     deadline = ConnectDeadline.after(10.seconds),
-                    readPolicy = ReadPolicy.Bounded(10.seconds),
-                    writePolicy = WritePolicy.Bounded(10.seconds),
+                    readPolicy = Deadline.Within(10.seconds),
+                    writePolicy = Deadline.Within(10.seconds),
                     wrapIo = { real -> LossyLink(real, host).also { link[0] = it } },
                     flight = BIG,
                     datagramSize = DatagramSize.Configured,

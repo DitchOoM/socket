@@ -11,7 +11,7 @@ import com.ditchoom.testsuite.quic.QuicServerTestSuite
  *
  * Apple is a Cloudflare-quiche backend like every other member, so it overrides none of the suite's
  * `open` assertion hooks: `assertResetObservedByPeer` (a peer reset surfaces as
- * [com.ditchoom.buffer.flow.ReadResult.Reset]) and `connectionCloseWithErrorIsObservedByPeer` (quiche
+ * [com.ditchoom.outcome.End.PeerReset]) and `connectionCloseWithErrorIsObservedByPeer` (quiche
  * sends a real CONNECTION_CLOSE and reads the peer's code back through `quiche_conn_peer_error`) hold
  * here exactly as on JVM/Linux.
  *

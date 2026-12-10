@@ -5,8 +5,8 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.transport.Deadline
 import kotlin.jvm.JvmInline
 
 // The stream calls HTTP/3 and WebTransport are written on, with the answers they branch on, until they move to the verbs
@@ -18,7 +18,7 @@ interface QuicReadSeam {
     val id: QuicStreamId
 
     /** How long a read waits for bytes when the call names no other policy. */
-    val readPolicy: ReadPolicy
+    val readPolicy: Deadline
 
     /**
      * The core [read] is inlined over; an application calls [read]. Waits for the stream's next bytes and answers
@@ -30,7 +30,7 @@ interface QuicReadSeam {
      * @throws QuicStreamReadException with [QuicStreamReadError.ReadInProgress] for a read made while another is out,
      *   its block included.
      */
-    suspend fun readNext(policy: ReadPolicy): Any
+    suspend fun readNext(policy: Deadline): Any
 
     /** The core [read] is inlined over: [read]'s block is done with [bytes], which [readNext] answered. */
     fun readDone(bytes: ReadBuffer)
@@ -41,7 +41,7 @@ interface QuicReadSeam {
      * the end is answered and they stay kept.
      */
     suspend fun readNextKeeping(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: ReadAtLeast,
     ): Any
 
@@ -65,7 +65,7 @@ interface QuicReadSeam {
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): NextFrame<T>
 
     /**
@@ -89,13 +89,13 @@ interface QuicSendSeam {
     val id: QuicStreamId
 
     /** How long a write waits for the peer's flow control when the call names no other policy. */
-    val writePolicy: WritePolicy
+    val writePolicy: Deadline
 
     /** Writes all of [bytes], which are read in place and never moved; with [SendEnd.Finish] our FIN goes with the last. */
     suspend fun write(
         bytes: ReadBuffer,
         end: SendEnd = SendEnd.More,
-        policy: WritePolicy = writePolicy,
+        policy: Deadline = writePolicy,
     ): StreamWrite
 
     /** Queues all of [value], or nothing, and returns at once. */
@@ -116,7 +116,7 @@ interface QuicSendSeam {
         value: T,
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
-        policy: WritePolicy = writePolicy,
+        policy: Deadline = writePolicy,
     ): StreamWrite
 
     /** Ends this direction after everything written. */
@@ -144,7 +144,7 @@ interface QuicSendSeam {
  */
 @InternalQuicApi
 suspend inline fun <R> QuicReadSeam.read(
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     block: (ReadBuffer) -> R,
 ): ScopedRead<R> =
     ScopedRead<ReadBuffer>(readNext(policy)).fold(
@@ -183,7 +183,7 @@ suspend inline fun <R> QuicReadSeam.read(
  */
 @InternalQuicApi
 suspend inline fun <R> QuicReadSeam.readKeeping(
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     atLeast: ReadAtLeast = ReadAtLeast.Any,
     block: (ReadBuffer) -> R,
 ): ScopedRead<R> =
@@ -256,7 +256,7 @@ suspend inline fun <T, R> QuicReadSeam.receive(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: Int,
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     block: (T) -> R,
 ): ScopedRead<R> {
     when (val got = receiveNext(decoder, framing, maxFrameBytes, policy)) {
@@ -274,7 +274,7 @@ suspend inline fun <T, R> QuicReadSeam.receive(
 internal suspend inline fun <T> QuicReadSeam.receive(
     codec: Codec<T>,
     maxFrameBytes: Int,
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
 ): ScopedRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }
 
 /**
@@ -320,5 +320,5 @@ sealed interface StreamRoom {
 /** How a stream waits for room in its send queue; what [NotNow.WindowFull.awaitRoom] calls. */
 @InternalQuicApi
 fun interface StreamRoomWait {
-    suspend fun awaitRoom(policy: WritePolicy): StreamRoom
+    suspend fun awaitRoom(policy: Deadline): StreamRoom
 }

@@ -4,10 +4,10 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SSLHandshakeFailedException

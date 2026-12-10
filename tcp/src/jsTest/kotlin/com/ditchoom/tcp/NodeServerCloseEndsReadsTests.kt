@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.Failure
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +31,7 @@ class NodeServerCloseEndsReadsTests {
                 accepted.collect { client ->
                     launch {
                         reading.complete(Unit)
-                        readEnded.complete(runCatching { client.read(ReadPolicy.UntilClosed) { it.skip() }.fold({ null }, { it }) })
+                        readEnded.complete(runCatching { client.read(Deadline.UntilClosed) { it.skip() }.fold({ null }, { it }) })
                     }
                 }
             }

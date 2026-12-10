@@ -1,7 +1,5 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -13,6 +11,7 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.read
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -230,9 +229,9 @@ abstract class QuicConcurrencySoakTestSuite {
         phase: (Int) -> Unit = {},
     ): String {
         phase(ConnectionProgress.WRITING)
-        assertIs<StreamWrite.Written>(send.writeText(payload, policy = WritePolicy.Bounded(10.seconds.scaled)))
+        assertIs<StreamWrite.Written>(send.writeText(payload, policy = Deadline.Within(10.seconds.scaled)))
         phase(ConnectionProgress.AWAITING_ECHO)
-        return receive.readExactBytes(payload.length, ReadPolicy.Bounded(10.seconds.scaled), payload)
+        return receive.readExactBytes(payload.length, Deadline.Within(10.seconds.scaled), payload)
     }
 
     /**
@@ -242,7 +241,7 @@ abstract class QuicConcurrencySoakTestSuite {
      */
     private suspend fun QuicReceiveStream.readExactBytes(
         total: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
         expected: String,
     ): String {
         val received = ArrayList<Byte>(total)

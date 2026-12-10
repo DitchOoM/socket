@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -23,6 +22,7 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -74,7 +74,7 @@ class CoreReadInboxTests {
                 assertIs<StreamWrite.Written>(send.seam.write(bytes(message(0))))
                 assertSame<Any>(
                     ScopedRead.DeadlinePassed,
-                    receive.seam.read(ReadPolicy.Bounded(SHORT)) { fail("no bytes yet") }.fold({ it }, { it }),
+                    receive.seam.read(Deadline.Within(SHORT)) { fail("no bytes yet") }.fold({ it }, { it }),
                 )
                 cue.send(Unit)
                 assertContentEquals(message(0), readExactly(receive, MESSAGE))

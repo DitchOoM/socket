@@ -13,25 +13,18 @@ package com.ditchoom.quic
  * > make the value lie about what it means.
  *
  * ## Why this exists at all
- * Mapping every quiche stream error onto `ReadResult.End` would make an error indistinguishable from
- * the peer finishing politely. `End` is a contract — *stop reading, release the stream, move on* — and
- * it is the wrong response to a failure: a log of `End` cannot say whether the peer genuinely closed
- * the stream or quiche is erroring on every read, and those have opposite fixes.
- *
- * ## This is the interim, not the destination
- * The complete fix is for the read *result* to carry the failure, so a caller is forced by the
- * compiler to handle it rather than having to catch. That needs `ReadResult` — which lives in the
- * transport-agnostic `buffer-flow` module and is shared by TCP, UDP, QUIC and in-memory pipes — to
- * gain a typed failure case, which cannot be done without a major version. Throwing is what the write
- * path already does ([QuicStreamException]), so until then this at least applies one contract
- * consistently instead of two contradictory ones.
+ * Mapping every quiche stream error onto `End.PeerFinished` would make an error indistinguishable from
+ * the peer finishing politely. `End.PeerFinished` is a contract: *stop reading, release the stream, move on*. It is the
+ * wrong response to a failure: a log of it cannot say whether the peer genuinely closed the stream or quiche is erroring
+ * on every read, and those have opposite fixes. So these errors are thrown, as the write path throws
+ * ([QuicStreamException]), and only the peer's own end is an `Outcome` failure.
  */
 sealed interface QuicStreamReadError {
     /**
      * `QUICHE_ERR_INVALID_STREAM_STATE` (-7): the stream is not in a state quiche can read from.
      *
      * One of only two `stream_recv` codes reachable on a live connection — the other, STREAM_RESET,
-     * is a peer abort and surfaces as [ReadResult.Reset][com.ditchoom.buffer.flow.ReadResult.Reset]
+     * is a peer abort and surfaces as [End.PeerReset][com.ditchoom.outcome.End.PeerReset]
      * instead.
      */
     data object InvalidStreamState : QuicStreamReadError

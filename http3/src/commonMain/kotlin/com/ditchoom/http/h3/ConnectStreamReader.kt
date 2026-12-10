@@ -1,7 +1,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.webtransport.CapsuleParse
@@ -18,6 +17,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readKeeping
 import com.ditchoom.quic.receive
+import com.ditchoom.transport.Deadline
 
 /**
  * Reads a session's CONNECT stream after the 2xx: HTTP/3 frames, whose DATA payloads carry RFC 9297 capsules. A frame's
@@ -48,7 +48,7 @@ internal class ConnectStreamReader(
                 Framing.Header -> {
                     val head =
                         receive
-                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES, ReadPolicy.UntilClosed) { it }
+                            .receive(Http3FrameHead, Http3FrameHead, MAX_HEAD_BYTES, Deadline.UntilClosed) { it }
                             .getOrElse { return ended(it) }
                     when (val next = framingFor(head)) {
                         is Framed.Next -> frame = next.framing
@@ -56,7 +56,7 @@ internal class ConnectStreamReader(
                     }
                 }
                 is Framing.Data, is Framing.Skip ->
-                    receive.readKeeping(ReadPolicy.UntilClosed) { lent -> payload(at, lent) }.getOrElse { return ended(it) }
+                    receive.readKeeping(Deadline.UntilClosed) { lent -> payload(at, lent) }.getOrElse { return ended(it) }
             }
         }
     }
@@ -107,7 +107,7 @@ internal class ConnectStreamReader(
                     ->
                         violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
                 }
-            // A read under ReadPolicy.UntilClosed never passes its deadline; were one to, the stream's framing is broken.
+            // A read under Deadline.UntilClosed never passes its deadline; were one to, the stream's framing is broken.
             ScopedRead.DeadlinePassed -> violated(WebTransportViolation.Framing(Http3Violation.MalformedFrame()))
         }
 

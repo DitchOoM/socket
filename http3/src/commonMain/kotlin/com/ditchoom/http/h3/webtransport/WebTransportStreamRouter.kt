@@ -120,7 +120,7 @@ internal class WebTransportStreamRouter(
         stream: H3Stream,
         frames: Http3StreamReader,
     ): StreamRouted {
-        val deadline = config.readPolicy.toDeadline()
+        val deadline = config.readPolicy.toDuration()
         val id =
             try {
                 frames.nextVarInt(deadline)
@@ -155,7 +155,7 @@ internal class WebTransportStreamRouter(
                 coroutineScope {
                     val connectionEnd = async { table.link.awaitEnd() }
                     try {
-                        withTimeoutOrNull(config.readPolicy.toDeadline()) { settled(id, connectionEnd) } ?: REJECTED_BUFFERED
+                        withTimeoutOrNull(config.readPolicy.toDuration()) { settled(id, connectionEnd) } ?: REJECTED_BUFFERED
                     } finally {
                         connectionEnd.cancel()
                     }

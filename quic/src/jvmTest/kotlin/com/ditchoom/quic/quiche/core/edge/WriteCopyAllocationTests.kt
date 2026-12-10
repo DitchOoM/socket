@@ -2,7 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.StreamWrite
@@ -11,6 +11,7 @@ import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineDispatcher
@@ -68,8 +69,8 @@ class WriteCopyAllocationTests {
     private suspend fun drain(connection: CoreConnection) {
         connection.handleStreams { stream ->
             while (true) {
-                when (val read = stream.read(10.seconds)) {
-                    is ReadResult.Data -> read.buffer.freeIfNeeded()
+                when (val read = stream.read(10.seconds).bufferOrNull()) {
+                    is ReadBuffer -> read.freeIfNeeded()
                     else -> break
                 }
             }

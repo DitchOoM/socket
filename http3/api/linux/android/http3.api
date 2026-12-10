@@ -2765,8 +2765,8 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$SenderBu
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull : com/ditchoom/http/h3/webtransport/WebTransportNotNow, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent {
-	public final fun awaitRoom (Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun awaitRoom$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun awaitRoom (Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitRoom$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun copy (Lcom/ditchoom/quic/NotNow$WindowFull;Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;)Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;
 	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;Lcom/ditchoom/quic/NotNow$WindowFull;Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2894,11 +2894,11 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportReceiveStream :
 	public fun getId-_eCsS1Y ()J
 	public final fun getLive ()Lcom/ditchoom/http/h3/webtransport/LiveStream;
 	public final fun getQuic ()Lcom/ditchoom/quic/QuicReadSeam;
-	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
+	public final fun getReadPolicy ()Lcom/ditchoom/transport/Deadline;
 	public fun hashCode ()I
 	public final fun noData (Lcom/ditchoom/quic/ScopedRead$NoData;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;
 	public final fun readDone (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun readNext (Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readNext (Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun receiveDone ()V
 	public final fun stop-MBJLQcw (I)V
 	public fun toString ()Ljava/lang/String;
@@ -3069,17 +3069,17 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSendStream {
 	public final fun getId-_eCsS1Y ()J
 	public final fun getLive ()Lcom/ditchoom/http/h3/webtransport/LiveStream;
 	public final fun getQuic ()Lcom/ditchoom/quic/QuicSendSeam;
-	public final fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
+	public final fun getWritePolicy ()Lcom/ditchoom/transport/Deadline;
 	public final fun headed (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public final fun refused (Lcom/ditchoom/quic/StreamWrite$NotWritten;)Lcom/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten;
 	public final fun reset-MBJLQcw (I)V
-	public final fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun send$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun tryFinish ()Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 	public final fun trySend (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 	public static synthetic fun trySend$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
-	public final fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun write$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportSession {
@@ -3305,12 +3305,12 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportStreamsKt {
 	public static final fun endOr (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
-	public static final fun read (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun read$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun read (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/transport/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/transport/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun trySend (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 	public static synthetic fun trySend$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 }

@@ -1,8 +1,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 
 /**
  * The receiving half of a link of ordered bytes. Read it with [read], [readEach], [receive] and [receiveEach].
@@ -13,7 +11,7 @@ import com.ditchoom.buffer.flow.WritePolicy
 @SubclassOptInRequired(InternalSocketApi::class)
 interface ByteIn {
     /** How long a read waits for bytes when the call names no other policy. */
-    val readPolicy: ReadPolicy
+    val readPolicy: Deadline
 
     /** The largest message [receive] takes when the call names no other bound; 4 MiB unless the link was configured otherwise. */
     val maxFrameBytes: Int get() = DEFAULT_MAX_FRAME_BYTES
@@ -31,7 +29,7 @@ interface ByteIn {
 @SubclassOptInRequired(InternalSocketApi::class)
 interface ByteOut {
     /** How long a send waits for the peer to take bytes when the call names no other policy. */
-    val writePolicy: WritePolicy
+    val writePolicy: Deadline
 
     /** What the send verbs are inlined over. */
     @InternalSocketApi

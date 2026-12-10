@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicActivePathStats
 import com.ditchoom.quic.QuicError
@@ -16,6 +15,7 @@ import com.ditchoom.quic.quiche.core.conn.QuicheWait
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.observe.CountsSeen
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.async
@@ -44,8 +44,8 @@ class CoreObservationTests {
                     payload.resetForRead()
                     stream.write(payload, 10.seconds)
                     val back = stream.read(10.seconds)
-                    if (back !is ReadResult.Data) fail("no echo: $back")
-                    back.buffer.freeIfNeeded()
+                    val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
+                    backBytes.freeIfNeeded()
 
                     val stats = assertIs<QuicStatsRead.Read>(client.connection.stats()).stats
                     assertTrue(stats.packetsSent > 0 && stats.packetsReceived > 0, "$stats")

@@ -1,7 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.DEFAULT_STREAM_DEADLINE
 import com.ditchoom.quic.DatagramSupport
@@ -19,6 +17,7 @@ import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.tuning.CongestionControl
 import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
+import com.ditchoom.transport.Deadline
 
 /**
  * Platform-neutral bindings for quiche config calls.
@@ -107,19 +106,19 @@ internal fun resolveVerifyPeer(options: QuicOptions): Boolean =
         options.peerVerification == PeerVerification.Required || options.trustedCaCertificatesPem.isNotEmpty()
     }
 
-/** The [ReadPolicy] every stream on a connection built from [options] gets: [QuicOptions.streamReadPolicy]. */
-internal fun resolveStreamReadPolicy(options: QuicOptions): ReadPolicy = options.streamReadPolicy
+/** The [Deadline] every stream on a connection built from [options] gets: [QuicOptions.streamReadPolicy]. */
+internal fun resolveStreamReadPolicy(options: QuicOptions): Deadline = options.streamReadPolicy
 
 /**
- * The [WritePolicy] every stream on a connection built from [options] gets. Deliberately NOT following
- * [QuicOptions.streamReadPolicy] — matching [WritePolicy]'s own doc ("an infinite write is rarely
+ * The [Deadline] every stream on a connection built from [options] gets. Deliberately NOT following
+ * [QuicOptions.streamReadPolicy] — matching [Deadline]'s own doc ("an infinite write is rarely
  * wanted") and the precedent already set by the WebTransport streams
  * (`http3`'s `WebTransportStreams.kt`), which keep `writePolicy = Bounded` even though their
- * `readPolicy` is [ReadPolicy.UntilClosed]: a write that cannot drain — the peer stopped reading, flow
+ * `readPolicy` is [Deadline.UntilClosed]: a write that cannot drain — the peer stopped reading, flow
  * control never reopens — is a real condition worth surfacing as an error, unlike a read simply
  * waiting for the next message on an otherwise-idle persistent stream.
  */
-internal fun resolveStreamWritePolicy(options: QuicOptions): WritePolicy = WritePolicy.Bounded(DEFAULT_STREAM_DEADLINE)
+internal fun resolveStreamWritePolicy(options: QuicOptions): Deadline = Deadline.Within(DEFAULT_STREAM_DEADLINE)
 
 /**
  * Whether a quiche config for [role] enables 0-RTT. A server accepts it when [QuicOptions.earlyData]

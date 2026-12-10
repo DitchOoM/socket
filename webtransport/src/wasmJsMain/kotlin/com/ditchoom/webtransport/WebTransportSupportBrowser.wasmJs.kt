@@ -3,9 +3,9 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.buffer.flow.ByteStream
+import com.ditchoom.transport.ByteSink
+import com.ditchoom.transport.ByteSource
+import com.ditchoom.transport.ByteStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

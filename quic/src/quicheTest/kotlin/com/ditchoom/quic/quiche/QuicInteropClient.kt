@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
@@ -36,6 +34,7 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
@@ -166,7 +165,7 @@ internal fun interopBaseOptions(streams: InteropStreamLimit = InteropStreamLimit
         handshakePolicy = HandshakePolicy.UntilClosed,
         // A stream read waits as long as the connection lives: the connection's idle timeout, not a
         // per-read bound, decides when a peer has gone quiet, so a slow but live transfer is not failed.
-        streamReadPolicy = ReadPolicy.UntilClosed,
+        streamReadPolicy = Deadline.UntilClosed,
         // The interop transfers are up to 10 MB per file and thousands of streams per connection; the
         // stream limit is raised as streams finish (`multiplexing` requires the initial one to be at most
         // 1000). A client that writes each request in one stream_send and ignores a partial write (quiche's
@@ -390,7 +389,7 @@ private suspend fun InteropHost.zeroRtt(
                     val request = requestOf(url, bufferFactory)
                     val written =
                         try {
-                            send.seam.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
+                            send.seam.write(request, SendEnd.Finish, Deadline.Within(30.seconds))
                         } finally {
                             request.freeIfNeeded()
                         }
@@ -506,7 +505,7 @@ private suspend fun QuicConnection.download(
         val request = requestOf(url, bufferFactory)
         val written =
             try {
-                send.seam.write(request, SendEnd.Finish, WritePolicy.UntilClosed)
+                send.seam.write(request, SendEnd.Finish, Deadline.UntilClosed)
             } finally {
                 request.freeIfNeeded()
             }

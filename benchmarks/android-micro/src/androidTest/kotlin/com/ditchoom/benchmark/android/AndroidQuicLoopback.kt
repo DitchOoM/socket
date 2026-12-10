@@ -4,8 +4,6 @@ package com.ditchoom.benchmark.android
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -31,6 +29,7 @@ import com.ditchoom.quic.quiche.QuicheBinding
 import com.ditchoom.quic.quiche.loadedQuicheBinding
 import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
@@ -149,7 +148,7 @@ internal fun assertJniBackend() {
  * and either is finished once the client's FIN arrives.
  */
 private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
-    val policy = ReadPolicy.Bounded(10.minutes)
+    val policy = Deadline.Within(10.minutes)
     when (incoming) {
         is QuicReceiveStream -> incoming.readEach { it.skip() }
         is QuicStream -> {
@@ -162,7 +161,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                             first = false
                             echo = chunk[0] == ECHO_MARKER
                         }
-                        if (echo) incoming.send.send(chunk.unguarded(), WritePolicy.Bounded(IO_TIMEOUT))
+                        if (echo) incoming.send.send(chunk.unguarded(), Deadline.Within(IO_TIMEOUT))
                         chunk.skip()
                     }
                 if (read.fold({ false }, { true })) break
@@ -175,16 +174,15 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
 internal suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().getOrElse { error("no stream was opened: $it") }
 
 /** One write bounded by [IO_TIMEOUT], the bound the byte-stream benchmarks wrote with. */
-internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = send(buffer, WritePolicy.Bounded(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeBounded(buffer: ReadBuffer) = send(buffer, Deadline.Within(IO_TIMEOUT))
 
 /** The last write of a stream, with its FIN, bounded by [IO_TIMEOUT]. */
-internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) =
-    send(buffer, SendEnd.Finish, WritePolicy.Bounded(IO_TIMEOUT))
+internal suspend fun QuicSendStream.writeAndFinishBounded(buffer: ReadBuffer) = send(buffer, SendEnd.Finish, Deadline.Within(IO_TIMEOUT))
 
 /** Reads until [expected] bytes have arrived; a stream that ends or stalls first stops the benchmark. */
 internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
     var got = 0
-    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+    val policy = Deadline.Within(IO_TIMEOUT)
     while (got < expected) {
         read(policy) {
             got +=
@@ -199,7 +197,7 @@ internal suspend fun QuicReceiveStream.readExactly(expected: Int): Int {
 /** Reads until the peer's FIN and returns how many bytes arrived before it; a reset or a stall stops the benchmark. */
 internal suspend fun QuicReceiveStream.readToEnd(): Int {
     var got = 0
-    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+    val policy = Deadline.Within(IO_TIMEOUT)
     while (true) {
         val read = read(policy) { got += it.remaining.also { _ -> it.skip() } }
         read.fold({ }, { end -> if (end == End.PeerFinished) return got else error("the stream did not end in a FIN: $end") })

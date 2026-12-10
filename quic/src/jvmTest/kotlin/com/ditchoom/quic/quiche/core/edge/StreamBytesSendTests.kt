@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicSendStream
@@ -12,6 +11,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
@@ -43,7 +43,7 @@ class StreamBytesSendTests {
     fun aWriteNeverMovesTheCallersBuffer() =
         withDrainedStream { send ->
             val payload = ValueSendTests.bytes(ByteArray(SMALL) { it.toByte() })
-            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, policy = WritePolicy.UntilClosed))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, policy = Deadline.UntilClosed))
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
         }
 
@@ -52,7 +52,7 @@ class StreamBytesSendTests {
         val content = ByteArray(LARGE) { (it * 7).toByte() }
         withCollectingStream { send, received ->
             val payload = ValueSendTests.bytes(content)
-            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, SendEnd.Finish, WritePolicy.UntilClosed))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, SendEnd.Finish, Deadline.UntilClosed))
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
             assertEquals(LARGE, payload.limit(), "the caller's limit changed")
             assertContentEquals(content, received())

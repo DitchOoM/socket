@@ -7,11 +7,11 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.flow.ByteStream
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicFrameFailure
+import com.ditchoom.transport.ByteStream
 import com.ditchoom.transport.TransportConfig
 
 // What a receive makes of the bytes a test double holds, as the core's receive does: the doubles that stand for a QUIC

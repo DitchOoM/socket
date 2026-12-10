@@ -8,9 +8,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.RawStream
@@ -40,6 +37,8 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.Resettable
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -128,8 +127,8 @@ internal class H3Stream private constructor(
     private val sending: Sending,
     private val receiving: Receiving,
     private val buffers: BufferFactory,
-    private val readPolicy: ReadPolicy,
-    private val writePolicy: WritePolicy,
+    private val readPolicy: Deadline,
+    private val writePolicy: Deadline,
 ) : Resettable {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
@@ -379,11 +378,11 @@ internal class H3Stream private constructor(
     }
 
     // The policy a read names most: the configured one, handed back as it is, so no call allocates one.
-    private fun readPolicyFor(deadline: Duration): ReadPolicy =
+    private fun readPolicyFor(deadline: Duration): Deadline =
         when {
-            deadline == readPolicy.toDeadline() -> readPolicy
-            deadline.isInfinite() -> ReadPolicy.UntilClosed
-            else -> ReadPolicy.Bounded(deadline)
+            deadline == readPolicy.toDuration() -> readPolicy
+            deadline.isInfinite() -> Deadline.UntilClosed
+            else -> Deadline.Within(deadline)
         }
 
     private sealed interface Sending {

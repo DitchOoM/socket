@@ -1,9 +1,9 @@
 package com.ditchoom.testsuite.harness
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.read
 import kotlin.time.Duration
@@ -13,7 +13,7 @@ import kotlin.time.Duration
  * [SocketClosedException] a peer finish or reset is, so a loop ends the way it did on the owned read.
  */
 suspend fun ClientSocket.readText(deadline: Duration): String =
-    read(ReadPolicy.Bounded(deadline)) { it.readString() }.orReturn { why ->
+    read(Deadline.Within(deadline)) { it.readString() }.orReturn { why ->
         throw when (why) {
             End.PeerFinished -> SocketClosedException.EndOfStream()
             is End.PeerReset -> SocketClosedException.ConnectionReset("The peer reset the connection.")

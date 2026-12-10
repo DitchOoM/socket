@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPreSendHold.TraceFactory
@@ -23,6 +21,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.Deadline
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake
@@ -41,8 +40,8 @@ internal suspend fun coreConnect(
     factory: BufferFactory,
     api: QuicheApi,
     deadline: ConnectDeadline,
-    readPolicy: ReadPolicy,
-    writePolicy: WritePolicy,
+    readPolicy: Deadline,
+    writePolicy: Deadline,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     loops: Loops = Loops.Shared,
     buffers: SocketBuffers = SocketBuffers.Default,

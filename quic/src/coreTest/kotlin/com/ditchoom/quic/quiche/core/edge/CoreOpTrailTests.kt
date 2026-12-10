@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.observe.pendingTrails
 import com.ditchoom.quic.quiche.core.observe.records
 import com.ditchoom.quic.quiche.core.observe.said
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -75,7 +76,7 @@ class CoreOpTrailTests {
                         resetForRead()
                     }
                 stream.write(payload, READ_BOUND)
-                val got = assertIs<ReadResult.Data>(read.await())
+                val got = assertIs<ReadBuffer>(read.await().bufferOrNull())
                 // The waker writes the wake after the read resumed: the trail shows the completion once it is written.
                 awaitStage<OpStage.Completed>(client, OpKind.Read)
                 val records =
@@ -90,7 +91,7 @@ class CoreOpTrailTests {
                 assertEquals(Landed.First, assertIs<OpStage.Woken>(stages[2]).landing)
                 val completed = assertIs<OpStage.Completed>(stages[4])
                 assertEquals(OpOutcome.Data, completed.outcome)
-                assertEquals(got.buffer.remaining().toLong(), completed.value)
+                assertEquals(got.remaining().toLong(), completed.value)
                 val write = records.filter { it.mark.kind == OpKind.Write }.map { it.stage::class.simpleName }
                 assertEquals("Submitted", write.first(), "$write")
                 assertEquals(listOf("Woken", "Resumed", "Completed"), write.takeLast(3), "$write")
@@ -101,7 +102,7 @@ class CoreOpTrailTests {
                         client.conn.ops.now(),
                     ),
                 )
-                got.buffer.freeIfNeeded()
+                got.freeIfNeeded()
                 client.connection.close(QuicError.NoError)
             }
         }

@@ -102,7 +102,7 @@ public value class Answered private constructor(
 
 /**
  * The settings of one HTTP/1.1 server connection. Built from [Default] with one `with…` per field, each returning a new
- * value. A wait of [Duration.INFINITE] never ends (as `ReadPolicy.UntilClosed` reads: liveness is then the
+ * value. A wait of [Duration.INFINITE] never ends (as `Deadline.UntilClosed` reads: liveness is then the
  * transport's); a wait that passes is an [End.Lost] whose [H1Loss] names what was late.
  */
 @ExperimentalHttpApi

@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.ScopedRead
@@ -13,6 +11,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.transport.Deadline
 import kotlin.time.Duration
 
 /*
@@ -28,7 +27,7 @@ internal suspend fun QuicSendStream.sendAndFinish(
     bytes: ReadBuffer,
     deadline: Duration,
 ) {
-    val written = seam.write(bytes, SendEnd.Finish, WritePolicy.Bounded(deadline))
+    val written = seam.write(bytes, SendEnd.Finish, Deadline.Within(deadline))
     if (written != StreamWrite.Written) throw AssertionError("stream ${id.id} was not written: $written")
 }
 
@@ -42,7 +41,7 @@ internal suspend fun QuicSendStream.finishOrFail() {
 internal suspend fun QuicReceiveStream.readText(deadline: Duration): String {
     val text = StringBuilder()
     while (true) {
-        seam.read(ReadPolicy.Bounded(deadline)) { text.append(it.readString(it.remaining(), Charset.UTF8)) }.fold(
+        seam.read(Deadline.Within(deadline)) { text.append(it.readString(it.remaining(), Charset.UTF8)) }.fold(
             { },
             { why ->
                 if (why == ScopedRead.End.PeerFinished) return text.toString()

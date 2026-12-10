@@ -3,8 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -16,7 +15,9 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.HalfCloseable
 import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -150,11 +151,11 @@ class CoreLeftDrainVirtualTests {
                     .also { it.resetForRead() },
                 1.seconds,
             )
-            (stream as HalfCloseable).shutdownSend()
+            (stream as HalfCloseable).finishWriting()
             while (true) {
-                when (val read = stream.read(5.seconds)) {
-                    is ReadResult.Data -> {
-                        val buffer = read.buffer
+                when (val read = stream.read(5.seconds).bufferOrNull()) {
+                    is ReadBuffer -> {
+                        val buffer = read
                         while (buffer.remaining() > 0) {
                             if (buffer.readByte() != (got % PATTERN).toByte()) exact = false
                             got++
@@ -188,19 +189,19 @@ class CoreLeftDrainVirtualTests {
             sent += chunk
             pair.feedTimer.until(Nanos(pair.clock.at.value + PACE.inWholeNanoseconds))
         }
-        (stream as HalfCloseable).shutdownSend()
+        (stream as HalfCloseable).finishWriting()
     }
 
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
         stream.write(payload(), 1.seconds)
-        (stream as HalfCloseable).shutdownSend()
+        (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {
-            when (val read = stream.read(2.seconds)) {
-                is ReadResult.Data -> {
-                    got += read.buffer.remaining()
-                    read.buffer.freeIfNeeded()
+            when (val read = stream.read(2.seconds).bufferOrNull()) {
+                is ReadBuffer -> {
+                    got += read.remaining()
+                    read.freeIfNeeded()
                 }
                 else -> return got
             }
@@ -211,12 +212,12 @@ class CoreLeftDrainVirtualTests {
         val stream = server.acceptStream()
         launch {
             while (true) {
-                when (val read = stream.read(2.seconds)) {
-                    is ReadResult.Data -> stream.write(read.buffer, 1.seconds)
+                when (val read = stream.read(2.seconds).bufferOrNull()) {
+                    is ReadBuffer -> stream.write(read, 1.seconds)
                     else -> break
                 }
             }
-            (stream as HalfCloseable).shutdownSend()
+            (stream as HalfCloseable).finishWriting()
         }
     }
 

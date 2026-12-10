@@ -13,9 +13,6 @@ import com.ditchoom.buffer.codec.DecodeException
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.quic.QuicCloseException
@@ -34,6 +31,8 @@ import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -220,8 +219,8 @@ internal suspend fun withCoreServer(
             options = options,
             factory = factory,
             api = api,
-            readPolicy = ReadPolicy.Bounded(10.seconds),
-            writePolicy = WritePolicy.Bounded(10.seconds),
+            readPolicy = Deadline.Within(10.seconds),
+            writePolicy = Deadline.Within(10.seconds),
             config = config,
             wrapIo = wrapIo,
             sends = sends,

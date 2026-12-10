@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.RouteSource
@@ -18,6 +16,7 @@ import com.ditchoom.quic.quiche.core.testing.assumeWildcardRepliesLeaveFromArriv
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -59,8 +58,8 @@ class CoreWildcardReplySourceTests {
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(10.seconds),
-                        readPolicy = ReadPolicy.Bounded(10.seconds),
-                        writePolicy = WritePolicy.Bounded(10.seconds),
+                        readPolicy = Deadline.Within(10.seconds),
+                        writePolicy = Deadline.Within(10.seconds),
                         loops = loops,
                         routeSource = { RouteSource.Resolved(LOOPBACK) },
                     )

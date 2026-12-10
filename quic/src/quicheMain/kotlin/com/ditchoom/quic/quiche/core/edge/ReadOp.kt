@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -33,7 +34,7 @@ import kotlin.time.Duration
  * stream until data, its deadline, its caller's cancellation or the connection's end.
  *
  * Whoever runs the read, the loop included, allocates nothing: the buffer and its answer come with the read. The
- * connection lands the answer in the read's [Hand] and the caller makes the [ReadResult] on its own thread. The caller's
+ * connection lands the answer in the read's [Hand] and the caller makes the [Outcome<ReadBuffer>] on its own thread. The caller's
  * job is watched while it waits: a cancellation that comes first resumes the caller at once and hands the read back to
  * the connection, and a caller whose job is cancelled after the answer frees the buffer it never returned.
  *
@@ -67,7 +68,7 @@ internal class ReadOp(
      * The read's result once the connection answered it; a read answered while it ran in place does not suspend. The
      * caller's job is watched while the read waits.
      */
-    suspend fun answer(): ReadResult {
+    suspend fun answer(): Outcome<ReadBuffer> {
         val context = currentCoroutineContext()
         val answer = hand.await(context) { cancelled() }
         conn.ops.took(mark, stream.id, answer)

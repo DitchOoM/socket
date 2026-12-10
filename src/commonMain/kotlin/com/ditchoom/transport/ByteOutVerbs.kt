@@ -5,7 +5,6 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 
@@ -18,7 +17,7 @@ import com.ditchoom.outcome.Outcome
  */
 suspend inline fun ByteOut.send(
     bytes: ReadBuffer,
-    policy: WritePolicy = writePolicy,
+    policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
     var sent = sends.sendNow(bytes, policy)
@@ -30,7 +29,7 @@ suspend inline fun ByteOut.send(
 suspend inline fun <T> ByteOut.send(
     value: T,
     encoder: Encoder<T>,
-    policy: WritePolicy = writePolicy,
+    policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
     val bytes = sends.valueNow(value, encoder)

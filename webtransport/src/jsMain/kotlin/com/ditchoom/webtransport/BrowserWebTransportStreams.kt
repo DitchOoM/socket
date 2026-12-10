@@ -1,15 +1,16 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.ByteSink
+import com.ditchoom.transport.ByteSource
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.Resettable
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.withTimeout
@@ -40,43 +41,46 @@ private fun isNetworkErrorDomException(reason: dynamic): Boolean =
 
 /**
  * The browser WebTransport streams, bridging WHATWG `ReadableStream`/`WritableStream` onto the
- * Phase-3a byte trichotomy. These implement **buffer-flow's** [Resettable]/[HalfCloseable] (the
+ * Phase-3a byte trichotomy. These implement the transport's [Resettable]/[HalfCloseable] (the
  * cross-platform capability interfaces), so common code reaches reset / half-close by the exact same
  * `is`-smart-cast it would use on the native streams.
  *
- * Liveness is the QUIC idle-timeout (inside the browser), so reads default to [ReadPolicy.UntilClosed]
- * like the native WebTransport streams; writes carry a [WritePolicy.Bounded] application deadline.
+ * Liveness is the QUIC idle-timeout (inside the browser), so reads default to [Deadline.UntilClosed]
+ * like the native WebTransport streams; writes carry a [Deadline.Within] application deadline.
  */
-private val DEFAULT_WRITE_POLICY = WritePolicy.Bounded(15.seconds)
+private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
 
 private suspend fun readChunk(
     reader: ReadableStreamDefaultReaderJs,
     deadline: Duration,
-): ReadResult {
+): Outcome<ReadBuffer> {
     val chunk =
         try {
             withTimeout(deadline) { reader.read().await() }
         } catch (t: TimeoutCancellationException) {
             throw t
         } catch (e: Throwable) {
-            // A peer RESET_STREAM → the neutral ReadResult.Reset (matching the native backend); any other
+            // A peer RESET_STREAM → the neutral End.PeerReset (matching the native backend); any other
             // rejection means the stream is done → End.
             return when (classifyStreamRejection(e)) {
-                is BrowserStreamRejection.PeerAborted, BrowserStreamRejection.PeerAbortedWithoutCode -> ReadResult.Reset
-                BrowserStreamRejection.NotPeerAbort -> ReadResult.End
+                is BrowserStreamRejection.PeerAborted, BrowserStreamRejection.PeerAbortedWithoutCode ->
+                    Outcome.failed(
+                        End.PeerReset(EndCode.None),
+                    )
+                BrowserStreamRejection.NotPeerAbort -> Outcome.failed(End.PeerFinished)
             }
         }
-    if (chunk.done) return ReadResult.End
-    return ReadResult.Data((chunk.value.unsafeCast<Uint8Array>()).asReadBuffer())
+    if (chunk.done) return Outcome.failed(End.PeerFinished)
+    return Outcome.ok((chunk.value.unsafeCast<Uint8Array>()).asReadBuffer())
 }
 
 private suspend fun writeChunk(
     writer: WritableStreamDefaultWriterJs,
     buffer: ReadBuffer,
     deadline: Duration,
-): BytesWritten {
+): WriteResult {
     val n = buffer.remaining()
-    if (n == 0) return BytesWritten(0)
+    if (n == 0) return WriteResult.Wrote.of(0, 0)
     val chunk = buffer.asUint8Array(n)
     try {
         withTimeout(deadline) { writer.write(chunk).await() }
@@ -92,7 +96,7 @@ private suspend fun writeChunk(
         }
     }
     buffer.position(buffer.position() + n)
-    return BytesWritten(n)
+    return WriteResult.Wrote.of(n, buffer.remaining())
 }
 
 /**
@@ -116,12 +120,12 @@ internal class BrowserSendStream(
     Resettable {
     private var open = true
     override val isOpen: Boolean get() = open
-    override val writePolicy: WritePolicy get() = DEFAULT_WRITE_POLICY
+    override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = writeChunk(writer, buffer, deadline)
+    ): WriteResult = writeChunk(writer, buffer, deadline)
 
     /** Abort the send side (`RESET_STREAM`) carrying [errorCode] via [webTransportResetReason]. */
     override suspend fun reset(errorCode: Long) {
@@ -143,12 +147,12 @@ internal class BrowserReceiveStream(
     Resettable {
     private var open = true
     override val isOpen: Boolean get() = open
-    override val readPolicy: ReadPolicy get() = ReadPolicy.UntilClosed
+    override val readPolicy: Deadline get() = Deadline.UntilClosed
 
-    override suspend fun read(deadline: Duration): ReadResult {
-        if (!open) return ReadResult.End
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+        if (!open) return Outcome.failed(End.PeerFinished)
         val result = readChunk(reader, deadline)
-        if (result is ReadResult.End) open = false
+        result.fold({}, { open = false })
         return result
     }
 
@@ -170,21 +174,21 @@ internal class BrowserBidiStream(
     private var open = true
 
     override val isOpen: Boolean get() = open
-    override val readPolicy: ReadPolicy get() = ReadPolicy.UntilClosed
-    override val writePolicy: WritePolicy get() = DEFAULT_WRITE_POLICY
+    override val readPolicy: Deadline get() = Deadline.UntilClosed
+    override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
-    override suspend fun read(deadline: Duration): ReadResult {
-        if (!open) return ReadResult.End
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+        if (!open) return Outcome.failed(End.PeerFinished)
         return readChunk(reader, deadline)
     }
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = writeChunk(writer, buffer, deadline)
+    ): WriteResult = writeChunk(writer, buffer, deadline)
 
     /** Half-close the send side (FIN) while the read side stays open for the peer's response. */
-    override suspend fun shutdownSend() {
+    override suspend fun finishWriting() {
         writer.close().await()
     }
 

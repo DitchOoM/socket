@@ -186,7 +186,7 @@ internal class Http3LoopbackServer(
                 Http3StreamType.QPACK_ENCODER ->
                     serverDecoder?.let { dec ->
                         val reader = QpackInstructionReader.encoder(stream, pool)
-                        while (true) dec.applyEncoderInstruction(reader.next(config.readPolicy.toDeadline()) ?: break)
+                        while (true) dec.applyEncoderInstruction(reader.next(config.readPolicy.toDuration()) ?: break)
                     } ?: drain(stream)
                 Http3StreamType.QPACK_DECODER ->
                     if (serverDecoder != null) {
@@ -195,7 +195,7 @@ internal class Http3LoopbackServer(
                             // Read FIRST, then dispatch — a safe call does not evaluate its argument, so the
                             // one-liner this replaces spun at 100% CPU whenever there was no encoder yet.
                             // Same bug, same shape as Http3ServerConnection's; see the comment there.
-                            val instruction = reader.next(config.readPolicy.toDeadline()) ?: break
+                            val instruction = reader.next(config.readPolicy.toDuration()) ?: break
                             serverEncoder?.processDecoderInstruction(instruction)
                         }
                     } else {
@@ -235,7 +235,7 @@ internal class Http3LoopbackServer(
         val reader = Http3StreamReader(stream)
         try {
             val first =
-                reader.nextFrame(config.readPolicy.toDeadline())
+                reader.nextFrame(config.readPolicy.toDuration())
                     ?: throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_REQUEST_HEADERS))
             if (first !is Http3Frame.Headers) {
                 throw Http3StreamException(Http3Violation.UnexpectedFrame(first.wireType, Http3FrameContext.REQUEST_HEAD))
@@ -250,7 +250,7 @@ internal class Http3LoopbackServer(
             // Drain request DATA frames (the body) until the client's FIN ends the stream.
             val body = StringBuilder()
             while (true) {
-                val frame = reader.nextFrame(config.readPolicy.toDeadline()) ?: break
+                val frame = reader.nextFrame(config.readPolicy.toDuration()) ?: break
                 if (frame is Http3Frame.Data) {
                     body.append(frame.payload.readString(frame.payload.remaining(), Charset.UTF8))
                 }
@@ -484,7 +484,7 @@ internal class Http3LoopbackServer(
     }
 
     /** Reads and discards a unidirectional stream's bytes until end-of-stream or reset. */
-    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(config.readPolicy.toDeadline())
+    private suspend fun drain(stream: H3Stream) = stream.discardToEnd(config.readPolicy.toDuration())
 
     private fun pseudo(
         fields: List<QpackHeaderField>,

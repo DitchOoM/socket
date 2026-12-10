@@ -124,7 +124,7 @@ internal class WebTransportServing(
         coroutineScope {
             val ended = async { endpoint.link.awaitEnd() }
             try {
-                withTimeoutOrNull(config.readPolicy.toDeadline()) {
+                withTimeoutOrNull(config.readPolicy.toDuration()) {
                     select<ClientSettingsSeen> {
                         clientSettings.onAwait { ClientSettingsSeen.Got(it) }
                         ended.onAwait { ClientSettingsSeen.NotInTime }

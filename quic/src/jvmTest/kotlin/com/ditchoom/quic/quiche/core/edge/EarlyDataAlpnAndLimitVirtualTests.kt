@@ -4,9 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -39,10 +36,12 @@ import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -92,7 +91,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                     openStream()
                         .orFail()
                         .send.seam
-                        .write(text(REQUEST), policy = WritePolicy.Bounded(1.hours))
+                        .write(text(REQUEST), policy = Deadline.Within(1.hours))
                 }
             val client = pair.reconnect(options(alpn = listOf(PROTOCOL, OTHER_PROTOCOL)).copy(resumption = resumption))
             launch { runCatching { client.connection.runEarlyData(resumption, client.offer) { client.connection.established() } } }
@@ -149,8 +148,8 @@ class EarlyDataAlpnAndLimitVirtualTests {
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(2.seconds),
-                        readPolicy = ReadPolicy.Bounded(2.seconds),
-                        writePolicy = WritePolicy.Bounded(2.seconds),
+                        readPolicy = Deadline.Within(2.seconds),
+                        writePolicy = Deadline.Within(2.seconds),
                         routeSource = {
                             routesAsked.incrementAndGet()
                             it.routeSourceAddress()
@@ -214,7 +213,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                         stream.markReplaySafe()
                         val got = stream.readText()
                         stream.writeFully(text("ack:$got"), 1.hours)
-                        stream.shutdownSend()
+                        stream.finishWriting()
                     }
                 }
             }

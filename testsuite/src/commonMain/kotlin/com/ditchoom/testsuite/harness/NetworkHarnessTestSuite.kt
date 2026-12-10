@@ -2,8 +2,6 @@ package com.ditchoom.testsuite.harness
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
@@ -24,6 +22,7 @@ import com.ditchoom.testsuite.quic.runQuicTest
 import com.ditchoom.testsuite.quic.scaled
 import com.ditchoom.testsuite.quic.within
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
@@ -230,14 +229,14 @@ abstract class NetworkHarnessTestSuite {
                                         sendBuf.writeText(payload, Utf8.Strict)
                                         sendBuf.resetForRead()
                                         assertIs<StreamWrite.Written>(
-                                            send.seam.write(sendBuf, policy = WritePolicy.Bounded(5.seconds.scaled)),
+                                            send.seam.write(sendBuf, policy = Deadline.Within(5.seconds.scaled)),
                                         )
                                     } finally {
                                         sendBuf.freeIfNeeded()
                                     }
                                     receive
                                         .seam
-                                        .read(ReadPolicy.Bounded(5.seconds.scaled)) { it.readString(it.remaining(), Charset.UTF8) }
+                                        .read(Deadline.Within(5.seconds.scaled)) { it.readString(it.remaining(), Charset.UTF8) }
                                         .getOrElse { throw AssertionError("quic-echo returned no data: $it") }
                                 }.getOrElse { throw AssertionError("no stream opened: $it") }
                         }

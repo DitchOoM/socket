@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
@@ -16,6 +15,7 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QlogTarget
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
@@ -59,8 +59,8 @@ class CoreQlogTests {
                         payload.resetForRead()
                         stream.write(payload, 10.seconds)
                         val back = stream.read(10.seconds)
-                        if (back !is ReadResult.Data) fail("no echo: $back")
-                        back.buffer.freeIfNeeded()
+                        val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
+                        backBytes.freeIfNeeded()
                         client.connection.close(QuicError.NoError)
                         freed(client.connection)
                     }

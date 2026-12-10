@@ -4,17 +4,17 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.QpackFieldSectionCodec
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -40,19 +40,19 @@ class Http3ServerResponseSendTests {
         PeerSees {
         val sends = mutableListOf<Sent>()
         override val isOpen: Boolean = true
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult = ReadResult.End
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten {
+        ): WriteResult {
             val n = buffer.remaining()
             buffer.position(buffer.position() + n)
             sends += Sent.Bytes(n)
-            return BytesWritten(n)
+            return WriteResult.Wrote.of(n, 0)
         }
 
         override fun written(

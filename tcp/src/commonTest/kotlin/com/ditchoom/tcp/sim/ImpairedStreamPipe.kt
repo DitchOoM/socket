@@ -1,18 +1,19 @@
 package com.ditchoom.tcp.sim
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.Fault
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -44,7 +45,7 @@ import kotlin.time.Duration
  *
  * **Reset is connection-level.** A [com.ditchoom.testkit.fault.Termination.ResetAfterUnits] on
  * *either* direction tears the whole connection down hard once that many units have crossed: both
- * endpoints' subsequent reads observe [ReadResult.Reset] (after any already-buffered units drain) and
+ * endpoints' subsequent reads observe [End.PeerReset] (after any already-buffered units drain) and
  * subsequent writes throw [SocketClosedException.ConnectionReset], mirroring a peer RST.
  *
  * Threading: like a real socket, confine each endpoint's `read`/`write` to one coroutine. Under
@@ -107,14 +108,14 @@ class ImpairedStreamPipe(
             stats = serverToClientStats,
         )
 
-    /** Close both directions cleanly (peer EOF); parked reads then observe [ReadResult.End]. */
+    /** Close both directions cleanly (peer EOF); parked reads then observe [End.PeerFinished]. */
     fun close() {
         toServer.close()
         toClient.close()
     }
 
     // Hard connection teardown (RST). Idempotent; closes both directions with a reset cause so reads
-    // return ReadResult.Reset once buffered units drain and writes throw ConnectionReset.
+    // return End.PeerReset once buffered units drain and writes throw ConnectionReset.
     private fun triggerReset() {
         if (wasReset) return
         wasReset = true
@@ -132,10 +133,10 @@ class ImpairedStreamPipe(
         private val stats: DirectionStats,
     ) : ByteStream {
         override val isOpen: Boolean get() = !wasReset && !inbound.isClosedForReceive
-        override val readPolicy: ReadPolicy = config.readPolicy
-        override val writePolicy: WritePolicy = config.writePolicy
+        override val readPolicy: Deadline = config.readPolicy
+        override val writePolicy: Deadline = config.writePolicy
 
-        override suspend fun read(deadline: Duration): ReadResult =
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
             try {
                 val buffer =
                     if (deadline.isFinite()) {
@@ -143,19 +144,19 @@ class ImpairedStreamPipe(
                     } else {
                         inbound.receive()
                     }
-                ReadResult.Data(buffer)
+                Outcome.ok(buffer)
             } catch (_: SocketClosedException.ConnectionReset) {
-                ReadResult.Reset
+                Outcome.failed(End.PeerReset(EndCode.None))
             } catch (_: ClosedReceiveChannelException) {
-                ReadResult.End
+                Outcome.failed(End.PeerFinished)
             } catch (e: CancellationException) {
-                if (inbound.isClosedForReceive) ReadResult.End else throw e
+                if (inbound.isClosedForReceive) Outcome.failed(End.PeerFinished) else throw e
             }
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten {
+        ): WriteResult {
             if (wasReset) throw resetException()
 
             val index = engine.nextExpectedIndex
@@ -180,7 +181,7 @@ class ImpairedStreamPipe(
             // Proactively RST once `count` units have crossed, so a reader that stops after the last
             // delivered unit still observes the reset ("tear down after N units have crossed").
             if (engine.terminatesAt(engine.nextExpectedIndex)) triggerReset()
-            return BytesWritten(remaining)
+            return WriteResult.Wrote.of(remaining, 0)
         }
 
         private fun deliver(

@@ -2,16 +2,18 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.freeIfData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
@@ -42,8 +44,8 @@ class QuicStreamOriginTests {
             it.resetForRead()
         }
 
-    private fun ReadResult.release() {
-        if (this is ReadResult.Data) buffer.freeIfNeeded()
+    private fun Outcome<ReadBuffer>.release() {
+        freeIfData()
     }
 
     @Test
@@ -51,7 +53,7 @@ class QuicStreamOriginTests {
         recordedTest {
             val (stream, _) = stream { QuicStreamOrigin.Confirmed }
             stream.markReplaySafe()
-            assertIs<ReadResult.Data>(stream.read(5.seconds).also { it.release() })
+            assertIs<ReadBuffer>(stream.read(5.seconds).also { it.release() }.bufferOrNull())
             assertSame(QuicStreamOrigin.Confirmed, stream.origin)
         }
 
@@ -63,7 +65,7 @@ class QuicStreamOriginTests {
             runCurrent()
             assertFalse(read.isCompleted, "the read handed over early bytes before the handshake was confirmed")
             confirmation.complete(Unit)
-            assertIs<ReadResult.Data>(read.await().also { it.release() })
+            assertIs<ReadBuffer>(read.await().also { it.release() }.bufferOrNull())
         }
 
     @Test
@@ -74,7 +76,7 @@ class QuicStreamOriginTests {
             runCurrent()
             assertFalse(read.isCompleted)
             stream.markReplaySafe()
-            assertIs<ReadResult.Data>(read.await().also { it.release() }, "the waiting read proceeds without confirmation")
+            assertIs<ReadBuffer>(read.await().also { it.release() }.bufferOrNull(), "the waiting read proceeds without confirmation")
         }
 
     @Test
@@ -91,7 +93,7 @@ class QuicStreamOriginTests {
         recordedTest {
             val (stream, confirmation) = stream(::early)
             stream.markReplaySafe()
-            assertIs<ReadResult.Data>(stream.read(5.seconds).also { it.release() })
+            assertIs<ReadBuffer>(stream.read(5.seconds).also { it.release() }.bufferOrNull())
             assertTrue(!confirmation.isCompleted)
         }
 }

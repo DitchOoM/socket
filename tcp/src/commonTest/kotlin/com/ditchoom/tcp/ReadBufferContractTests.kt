@@ -2,8 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.readBuffer
@@ -109,7 +109,7 @@ class ReadBufferContractTests {
 
             val str =
                 mock
-                    .read(ReadPolicy.Bounded(5.seconds)) {
+                    .read(Deadline.Within(5.seconds)) {
                         assertEquals(testData.length, it.remaining, "The lent buffer should be read-ready")
                         it.readString()
                     }.orReturn { why -> fail("Should be Data result: $why") }
@@ -132,7 +132,7 @@ class ReadBufferContractTests {
 
             val available =
                 mock
-                    .read(ReadPolicy.Bounded(5.seconds)) { lent ->
+                    .read(Deadline.Within(5.seconds)) { lent ->
                         val count = lent.remaining
                         // Verify data integrity
                         repeat(count) { i ->

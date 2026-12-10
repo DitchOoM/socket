@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
@@ -28,6 +26,7 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -73,8 +72,8 @@ class CoreOptionRefusalTests {
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(2.seconds),
-            readPolicy = ReadPolicy.Bounded(2.seconds),
-            writePolicy = WritePolicy.Bounded(2.seconds),
+            readPolicy = Deadline.Within(2.seconds),
+            writePolicy = Deadline.Within(2.seconds),
             routeSource = {
                 routesAsked.incrementAndGet()
                 it.routeSourceAddress()
@@ -89,8 +88,8 @@ class CoreOptionRefusalTests {
             options = options,
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
-            readPolicy = ReadPolicy.Bounded(2.seconds),
-            writePolicy = WritePolicy.Bounded(2.seconds),
+            readPolicy = Deadline.Within(2.seconds),
+            writePolicy = Deadline.Within(2.seconds),
             stack = testNetStack,
         )
 

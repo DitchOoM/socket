@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -54,7 +55,7 @@ class NodeWriteLeavesTheSourceTests {
                 backing.setLimit(START + WINDOW)
                 val source = Watched(backing)
 
-                assertEquals(WINDOW, client.write(source, 5.seconds).count)
+                assertEquals(WINDOW, client.write(source, 5.seconds).wroteBytes())
                 arrived.await()
 
                 assertEquals(List(WINDOW) { (START + it).toByte() }, received.take(WINDOW))

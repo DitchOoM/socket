@@ -1,12 +1,13 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.AfterTest
@@ -61,10 +62,10 @@ class CoreUniStreamTests {
     private suspend fun readToEnd(receive: ReceiveHalf): ByteArray {
         val out = ArrayList<Byte>()
         while (true) {
-            when (val r = receive.read(10.seconds)) {
-                is ReadResult.Data -> {
-                    while (r.buffer.remaining() > 0) out += r.buffer.readByte()
-                    r.buffer.freeIfNeeded()
+            when (val r = receive.read(10.seconds).bufferOrNull()) {
+                is ReadBuffer -> {
+                    while (r.remaining() > 0) out += r.readByte()
+                    r.freeIfNeeded()
                 }
                 else -> return out.toByteArray()
             }

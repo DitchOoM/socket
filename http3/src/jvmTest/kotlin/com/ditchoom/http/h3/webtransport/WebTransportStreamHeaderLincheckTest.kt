@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.SeamSendStream
 import com.ditchoom.quic.NotNow
@@ -15,6 +14,7 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -152,7 +152,7 @@ private class GatedQueue : SeamSendStream() {
     private val queued = AtomicReference<List<List<Int>>>(emptyList())
 
     override val id = QuicStreamId(2)
-    override val writePolicy: WritePolicy = WritePolicy.UntilClosed
+    override val writePolicy: Deadline = Deadline.UntilClosed
 
     override fun <T> tryWriteValue(
         value: T,
@@ -188,14 +188,14 @@ private class GatedQueue : SeamSendStream() {
     override suspend fun write(
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite = throw UnsupportedOperationException("try-sends only")
 
     override suspend fun <T> writeValue(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite = throw UnsupportedOperationException("try-sends only")
 
     override suspend fun writeEnd(): StreamWrite = throw UnsupportedOperationException("try-sends only")

@@ -1,6 +1,5 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.h1.H1Client
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -13,6 +12,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -144,8 +144,8 @@ internal class Pool(
             if (isClosed) return CLOSED
             if (!permits.tryAcquire()) {
                 when (val w = limits.wait) {
-                    WritePolicy.UntilClosed -> permits.acquire()
-                    is WritePolicy.Bounded -> withTimeoutOrNull(w.deadline) { permits.acquire() } ?: return BUSY
+                    Deadline.UntilClosed -> permits.acquire()
+                    is Deadline.Within -> withTimeoutOrNull(w.duration) { permits.acquire() } ?: return BUSY
                 }
             }
             when (val got = withPermit(into, fresh)) {

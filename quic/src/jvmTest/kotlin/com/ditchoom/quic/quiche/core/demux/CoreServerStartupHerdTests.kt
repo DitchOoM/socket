@@ -4,8 +4,6 @@ import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
@@ -42,6 +40,7 @@ import com.ditchoom.quic.quiche.setThreadVirtualTimeNanos
 import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.loop.Nanos
 import kotlinx.coroutines.async
 import kotlinx.coroutines.yield
@@ -126,8 +125,8 @@ class CoreServerStartupHerdTests {
                 options = coreTestOptions,
                 factory = factory,
                 api = api,
-                readPolicy = ReadPolicy.Bounded(10.seconds),
-                writePolicy = WritePolicy.Bounded(10.seconds),
+                readPolicy = Deadline.Within(10.seconds),
+                writePolicy = Deadline.Within(10.seconds),
                 wrapIo = { network },
                 clock = LoopClock { Nanos(network.now) },
                 driver = LoopDriver.Caller,

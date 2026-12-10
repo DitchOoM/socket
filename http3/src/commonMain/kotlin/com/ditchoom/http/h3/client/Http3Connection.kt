@@ -385,7 +385,7 @@ class Http3Connection private constructor(
     /** The server's SETTINGS within the read deadline, or why there are none. */
     internal suspend fun awaitPeerSettings(): PeerSettingsSeen =
         try {
-            withTimeoutOrNull(config.readPolicy.toDeadline()) { PeerSettingsSeen.Got(peerSettings()) } ?: PeerSettingsSeen.DeadlinePassed
+            withTimeoutOrNull(config.readPolicy.toDuration()) { PeerSettingsSeen.Got(peerSettings()) } ?: PeerSettingsSeen.DeadlinePassed
         } catch (_: Http3StreamException) {
             PeerSettingsSeen.ConnectionEnded
         }
@@ -415,7 +415,7 @@ class Http3Connection private constructor(
         reader: Http3StreamReader,
     ): ConnectHead {
         while (true) {
-            when (val frame = reader.nextFrame(config.readPolicy.toDeadline())) {
+            when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
                 null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
                 is Http3Frame.Headers -> {
                     val decoded = decoder.decodeSection(frame.encodedFieldSection, stream.streamId.toHttp3StreamId(), pool, reader)
@@ -534,7 +534,7 @@ class Http3Connection private constructor(
         boundOf: (List<QpackHeaderField>, Int) -> BodyBound,
     ): Http3Response {
         while (true) {
-            when (val frame = reader.nextFrame(config.readPolicy.toDeadline())) {
+            when (val frame = reader.nextFrame(config.readPolicy.toDuration())) {
                 // Stream ended before the response message began (RFC 9114 §4.1).
                 null ->
                     throw Http3StreamException(
@@ -555,7 +555,7 @@ class Http3Connection private constructor(
                         stream,
                         reader,
                         pool,
-                        config.readPolicy.toDeadline(),
+                        config.readPolicy.toDuration(),
                         onPushPromise,
                         { trailerSection -> decoder.decodeSection(trailerSection, streamId, pool, reader) },
                         bound,
@@ -788,7 +788,7 @@ class Http3Connection private constructor(
             // both roles: without a bound, a peer that opens a unidirectional stream and never says what
             // it is would park this handler for the life of the connection. Its expiry lands in the
             // transport-failure arm below, which names it and tells the peer.
-            when (frames.nextVarInt(config.readPolicy.toDeadline())) {
+            when (frames.nextVarInt(config.readPolicy.toDuration())) {
                 Http3StreamType.CONTROL ->
                     claimCriticalStream(CriticalStreamType.CONTROL) {
                         handleControl(frames)
@@ -825,7 +825,7 @@ class Http3Connection private constructor(
             // stream and says nothing must not be waited on forever. The peer stopping this one stream, or the
             // connection ending under its reader, is the stream's or the connection's own end, not this
             // stream's fault: escaping would fail every sibling handler with it.
-            abandonIfStalled(stream, config.readPolicy.toDeadline(), e)
+            abandonIfStalled(stream, config.readPolicy.toDuration(), e)
         } finally {
             if (!handlerOwnsStream) {
                 frames.release()
@@ -843,7 +843,7 @@ class Http3Connection private constructor(
         frames: Http3StreamReader,
         router: WebTransportStreamRouter,
     ) {
-        when (val first = frames.nextVarInt(config.readPolicy.toDeadline())) {
+        when (val first = frames.nextVarInt(config.readPolicy.toDuration())) {
             WebTransportWire.WT_BIDI_STREAM_SIGNAL -> routed(router.route(stream, frames))
             else -> abortConnection(Http3StreamException(Http3Violation.ServerBidiStreamNotWebTransport(first)))
         }
@@ -1109,7 +1109,7 @@ class Http3Connection private constructor(
      *
      * **No deadline**, the mirror of [Http3ServerConnection.drain] and for the same reason: a stream
      * that reaches here is idle by design, and the connection's idle timeout is its liveness. The
-     * deadline is passed explicitly because a QUIC stream carries the transport's `ReadPolicy.Bounded`,
+     * deadline is passed explicitly because a QUIC stream carries the transport's `Deadline.Within`,
      * under which an ordinary quiet GREASE stream would expire at 15s and [route]'s stalled-stream arm
      * would report it as a stall.
      *
@@ -1224,7 +1224,7 @@ class Http3Connection private constructor(
         var responseOwnsReader = false
         var streamOwner = PushStreamOwner.Handler
         try {
-            val pushId = frames.nextVarInt(config.readPolicy.toDeadline())
+            val pushId = frames.nextVarInt(config.readPolicy.toDuration())
             validatePushId(pushId)
             maybeExtendMaxPushId(pushId)
             entry = pushMutex.withLock { pushEntries.getOrPut(pushId) { PushEntry() }.also { it.pushStream = stream } }
@@ -1253,7 +1253,7 @@ class Http3Connection private constructor(
             // transport failure fails the waiting push as the stream's error.
             val failure =
                 when (e.failure) {
-                    is Http3TransportFailure.NotNow.ReadDeadlinePassed -> abandonStalledStream(stream, config.readPolicy.toDeadline(), e)
+                    is Http3TransportFailure.NotNow.ReadDeadlinePassed -> abandonStalledStream(stream, config.readPolicy.toDuration(), e)
                     is Http3TransportFailure.Gone.ConnectionEnded,
                     is Http3TransportFailure.Gone.PeerStopped,
                     is Http3TransportFailure.Gone.WriteDeadlinePassed,

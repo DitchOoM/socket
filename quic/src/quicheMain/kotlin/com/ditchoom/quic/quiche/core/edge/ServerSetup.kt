@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -65,6 +63,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.loop.Poller
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
@@ -81,8 +80,8 @@ internal class ServerSetup(
     private val datagrams: DatagramClass,
     private val factory: BufferFactory,
     private val api: QuicheApi,
-    private val readPolicy: ReadPolicy,
-    private val writePolicy: WritePolicy,
+    private val readPolicy: Deadline,
+    private val writePolicy: Deadline,
     private val config: ServerConfig,
     private val wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
     private val buffers: SocketBuffers,

@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -17,6 +16,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.harness.NetworkHarnessScope
 import com.ditchoom.testsuite.harness.withNetworkHarness
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
@@ -91,7 +91,7 @@ class QuicImpairedHarnessTests {
                     try {
                         out.writeString(payload, Charset.UTF8)
                         out.resetForRead()
-                        send.seam.write(out, SendEnd.Finish, WritePolicy.Bounded(60.seconds))
+                        send.seam.write(out, SendEnd.Finish, Deadline.Within(60.seconds))
                     } finally {
                         out.freeNativeMemory()
                     }

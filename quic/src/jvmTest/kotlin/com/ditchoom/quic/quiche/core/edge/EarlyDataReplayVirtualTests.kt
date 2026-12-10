@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -33,6 +32,7 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -215,7 +215,7 @@ class EarlyDataReplayVirtualTests {
                             read += Read(got, origin)
                             if (!uni) {
                                 stream.writeFully(text("ack:$got"), 1.hours)
-                                stream.shutdownSend()
+                                stream.finishWriting()
                             }
                         }
                     }

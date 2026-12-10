@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
@@ -25,6 +24,7 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -398,9 +398,9 @@ private suspend fun sendFile(
                     if (left >
                         0
                     ) {
-                        send.seam.write(buf, policy = WritePolicy.UntilClosed)
+                        send.seam.write(buf, policy = Deadline.UntilClosed)
                     } else {
-                        send.seam.write(buf, SendEnd.Finish, WritePolicy.UntilClosed)
+                        send.seam.write(buf, SendEnd.Finish, Deadline.UntilClosed)
                     }
                 if (written !is StreamWrite.Written) return written
             }

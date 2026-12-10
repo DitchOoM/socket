@@ -4,9 +4,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -15,6 +16,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Nobody
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CancellationException
@@ -52,7 +54,7 @@ class ReadCancellationTests {
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
             val caller = HeldDispatcher()
-            val outcome = CompletableDeferred<Result<ReadResult>>()
+            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
             val reader = CoroutineScope(caller + Job()).launch { outcome.complete(runCatching { stream.read(30.seconds) }) }
             caller.runAll()
             stream.write(payload(), 10.seconds)
@@ -73,7 +75,7 @@ class ReadCancellationTests {
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
             val caller = HeldDispatcher()
-            val outcome = CompletableDeferred<Result<ReadResult>>()
+            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
             val job = Job()
             job.cancel()
             CoroutineScope(caller + job).launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -128,7 +130,7 @@ class ReadCancellationTests {
         withTrackedClient { client, factory ->
             val stream = client.connection.openStream()
             val caller = HeldDispatcher()
-            val outcome = CompletableDeferred<Result<ReadResult>>()
+            val outcome = CompletableDeferred<Result<Outcome<ReadBuffer>>>()
             val reader = CoroutineScope(caller + Job()).launch { outcome.complete(runCatching { stream.read(30.seconds) }) }
             caller.runAll()
             reader.cancel()
@@ -144,9 +146,9 @@ class ReadCancellationTests {
     private suspend fun assertEchoes(stream: QuicByteStream) {
         stream.write(payload(), 10.seconds)
         val back = stream.read(10.seconds)
-        if (back !is ReadResult.Data) fail("the stream echoed nothing after a cancelled read: $back")
-        assertEquals(PAYLOAD, back.buffer.remaining())
-        back.buffer.freeIfNeeded()
+        val backBytes = back.bufferOrNull() ?: fail("the stream echoed nothing after a cancelled read: $back")
+        assertEquals(PAYLOAD, backBytes.remaining())
+        backBytes.freeIfNeeded()
     }
 
     private suspend fun closeAndAssertEveryReadBufferFreed(

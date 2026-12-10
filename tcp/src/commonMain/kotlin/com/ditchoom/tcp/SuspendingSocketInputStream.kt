@@ -4,11 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ByteIn
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.LocalStall
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
@@ -87,7 +87,7 @@ class SuspendingSocketInputStream(
 
     private suspend fun readFromReader(): ReadBuffer =
         source
-            .read(if (readTimeout.isInfinite()) ReadPolicy.UntilClosed else ReadPolicy.Bounded(readTimeout)) { it.copy() }
+            .read(if (readTimeout.isInfinite()) Deadline.UntilClosed else Deadline.Within(readTimeout)) { it.copy() }
             .orReturn { why ->
                 throw when (why) {
                     End.PeerFinished -> SocketClosedException.EndOfStream("Stream reached end of input")

@@ -1,7 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -26,6 +24,7 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -90,7 +89,7 @@ private suspend fun serve(incoming: QuicIncomingStream) {
         return
     }
     val (send, receive) = incoming
-    val policy = ReadPolicy.Bounded(10.minutes)
+    val policy = Deadline.Within(10.minutes)
     var mode = StreamMode.Undecided
     while (true) {
         val noData =
@@ -101,7 +100,7 @@ private suspend fun serve(incoming: QuicIncomingStream) {
                         val echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
                         mode = if (echo) StreamMode.Echo else StreamMode.Sink
                     }
-                    if (mode == StreamMode.Echo) send.seam.write(chunk, policy = WritePolicy.Bounded(30.seconds))
+                    if (mode == StreamMode.Echo) send.seam.write(chunk, policy = Deadline.Within(30.seconds))
                 }.fold({ null }, { it })
         if (noData != null) break
     }

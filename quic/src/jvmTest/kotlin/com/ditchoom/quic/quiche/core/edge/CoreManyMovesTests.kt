@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -22,6 +20,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout
@@ -93,8 +92,8 @@ class CoreManyMovesTests {
                                 factory = BufferFactory.Default,
                                 api = api,
                                 deadline = ConnectDeadline.after(10.seconds),
-                                readPolicy = ReadPolicy.Bounded(30.seconds),
-                                writePolicy = WritePolicy.Bounded(30.seconds),
+                                readPolicy = Deadline.Within(30.seconds),
+                                writePolicy = Deadline.Within(30.seconds),
                                 routeSource = { source },
                             )
                         }

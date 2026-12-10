@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -28,6 +27,7 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -173,7 +173,7 @@ class CoreResumptionVirtualTests {
                         val request = stream.readText()
                         read += request
                         stream.writeFully(text("ack:$request"), REPLAY_DEADLINE)
-                        stream.shutdownSend()
+                        stream.finishWriting()
                     }
                 }
             }
@@ -244,7 +244,7 @@ class CoreResumptionVirtualTests {
                             .openStream()
                             .also {
                                 it.writeFully(text(REQUEST), REPLAY_DEADLINE)
-                                it.shutdownSend()
+                                it.finishWriting()
                             }.readText()
                 }
             timed.complete(Timed(pair.now() - started, reply, connection.resumption))

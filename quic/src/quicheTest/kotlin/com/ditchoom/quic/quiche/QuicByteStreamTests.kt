@@ -2,10 +2,13 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.isPeerFinished
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +19,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class QuicByteStreamTests {
-    private fun createStream(): Pair<QuicByteStream, com.ditchoom.buffer.flow.ByteStream> {
+    private fun createStream(): Pair<QuicByteStream, com.ditchoom.transport.ByteStream> {
         val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(BufferFactory.Default))
         val stream = QuicByteStream(QuicStreamId(0), clientSide)
         return stream to serverSide
@@ -34,7 +37,7 @@ class QuicByteStreamTests {
             server.write(buf)
 
             val result = stream.read(5.seconds)
-            assertIs<ReadResult.Data>(result)
+            assertIs<ReadBuffer>(result.bufferOrNull())
         }
 
     @Test
@@ -44,7 +47,7 @@ class QuicByteStreamTests {
             server.close()
 
             val result = stream.read(5.seconds)
-            assertIs<ReadResult.End>(result)
+            assertTrue(result.isPeerFinished())
         }
 
     @Test
@@ -69,10 +72,10 @@ class QuicByteStreamTests {
             buf.resetForRead()
 
             val written = stream.write(buf, 5.seconds)
-            assertEquals(5, written.count)
+            assertEquals(5, written.wroteBytes())
 
             val result = server.read(5.seconds)
-            assertIs<ReadResult.Data>(result)
+            assertIs<ReadBuffer>(result.bufferOrNull())
         }
 
     @Test

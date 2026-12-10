@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -22,6 +20,7 @@ import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -144,8 +143,8 @@ class CoreServeFailureTests {
                     options = options(),
                     factory = factory,
                     api = countingApi,
-                    readPolicy = ReadPolicy.Bounded(10.seconds),
-                    writePolicy = WritePolicy.Bounded(10.seconds),
+                    readPolicy = Deadline.Within(10.seconds),
+                    writePolicy = Deadline.Within(10.seconds),
                     wrapIo = wrapIo,
                     // Address validation gives the server its token keys, which its memory hold frees with the rest.
                     config = ServerConfig(addressValidation = AddressValidation.Retry()),

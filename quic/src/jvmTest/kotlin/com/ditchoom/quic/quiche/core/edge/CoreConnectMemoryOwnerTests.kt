@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -12,6 +10,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -57,8 +56,8 @@ class CoreConnectMemoryOwnerTests {
                             factory = factory,
                             api = platformQuicheApi(),
                             deadline = ConnectDeadline.after(60.seconds),
-                            readPolicy = ReadPolicy.Bounded(10.seconds),
-                            writePolicy = WritePolicy.Bounded(10.seconds),
+                            readPolicy = Deadline.Within(10.seconds),
+                            writePolicy = Deadline.Within(10.seconds),
                             wrapIo = { io -> FirstSendHeld(io, loopThread, cancelled) },
                             loops = loops,
                             flight = TEST_FLIGHT,

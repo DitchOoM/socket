@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -35,6 +34,7 @@ import com.ditchoom.testsuite.quic.QuicHarnessAvailability
 import com.ditchoom.testsuite.quic.isAppleKNative
 import com.ditchoom.testsuite.quic.quicHarnessAvailability
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -170,7 +170,7 @@ class QuicHarnessIntegrationTests {
                     val written =
                         connection
                             .openStream { (send, _) ->
-                                send.seam.write(text(connection, "PING\n"), policy = WritePolicy.Bounded(opTimeout))
+                                send.seam.write(text(connection, "PING\n"), policy = Deadline.Within(opTimeout))
                             }.getOrElse { throw AssertionError("no stream: $it") }
                     assertEquals<StreamWrite>(StreamWrite.Written, written)
                 }

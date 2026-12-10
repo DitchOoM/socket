@@ -4,14 +4,15 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,11 +40,11 @@ class Http3StreamReaderTests {
         return (0 until buf.remaining()).map { buf.readByte().toInt() and 0xFF }
     }
 
-    private fun dataChunk(bytes: List<Int>): ReadResult {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
         val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
-        return ReadResult.Data(buf)
+        return Outcome.ok(buf)
     }
 
     private fun ReadBuffer.toIntList(): List<Int> = (0 until remaining()).map { get(position() + it).toInt() and 0xFF }
@@ -63,21 +64,22 @@ class Http3StreamReaderTests {
         return Http3Frame.Data(buf)
     }
 
-    /** A [ByteStream] that hands out a fixed script of [ReadResult]s, then [ReadResult.End]. */
+    /** A [ByteStream] that hands out a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
     private class ScriptedByteStream(
-        results: List<ReadResult>,
+        results: List<Outcome<ReadBuffer>>,
     ) : ByteStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult = if (queue.isEmpty()) ReadResult.End else queue.removeFirst()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+            if (queue.isEmpty()) Outcome.failed(End.PeerFinished) else queue.removeFirst()
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = throw UnsupportedOperationException("read-only test stream")
+        ): WriteResult = throw UnsupportedOperationException("read-only test stream")
 
         override suspend fun close() = Unit
     }
@@ -87,7 +89,7 @@ class Http3StreamReaderTests {
     @Test
     fun nextFrame_returnsSettings_thenNullAtEnd() =
         recordedTest {
-            val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings())), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings())), Outcome.failed(End.PeerFinished))))
             assertEquals(settings(), r.nextFrame())
             assertNull(r.nextFrame())
         }
@@ -109,7 +111,7 @@ class Http3StreamReaderTests {
         recordedTest {
             // Settings frame delivered one byte at a time — header and payload straddle reads.
             val bytes = frameBytes(settings())
-            val r = reader(ScriptedByteStream(bytes.map { dataChunk(listOf(it)) } + ReadResult.End))
+            val r = reader(ScriptedByteStream(bytes.map { dataChunk(listOf(it)) } + Outcome.failed(End.PeerFinished)))
             assertEquals(settings(), r.nextFrame())
             assertNull(r.nextFrame())
         }
@@ -119,7 +121,7 @@ class Http3StreamReaderTests {
         recordedTest {
             // Split exactly between the 2-byte header (type+len) and the 3-byte payload.
             val bytes = frameBytes(dataFrame(0x78, 0x79, 0x7A))
-            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes.take(2)), dataChunk(bytes.drop(2)), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes.take(2)), dataChunk(bytes.drop(2)), Outcome.failed(End.PeerFinished))))
             val data = r.nextFrame()
             assertIs<Http3Frame.Data>(data)
             assertEquals(3, data.payload.remaining())
@@ -132,7 +134,7 @@ class Http3StreamReaderTests {
     fun nextFrame_truncatedHeaderAtEnd_throws() =
         recordedTest {
             // A lone type byte (no length varint) then FIN.
-            val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x04)), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x04)), Outcome.failed(End.PeerFinished))))
             assertFailsWith<Http3StreamException> { r.nextFrame() }
         }
 
@@ -141,14 +143,15 @@ class Http3StreamReaderTests {
         recordedTest {
             // SETTINGS header promises N payload bytes; deliver the header plus one short byte.
             val bytes = frameBytes(settings())
-            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes.dropLast(1)), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes.dropLast(1)), Outcome.failed(End.PeerFinished))))
             assertFailsWith<Http3StreamException> { r.nextFrame() }
         }
 
     @Test
     fun nextFrame_reset_throws() =
         recordedTest {
-            val r = reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings()).take(1)), ReadResult.Reset)))
+            val r =
+                reader(ScriptedByteStream(listOf(dataChunk(frameBytes(settings()).take(1)), Outcome.failed(End.PeerReset(EndCode.None)))))
             // A double's reset scripts no code: the fake stream answers it as H3_REQUEST_CANCELLED.
             assertEquals(
                 Http3Violation.StreamResetByPeer(Http3ErrorCode.REQUEST_CANCELLED),
@@ -162,7 +165,7 @@ class Http3StreamReaderTests {
             // One whole frame followed by a truncated one in the same buffer, then FIN: the whole
             // frame must come out first, and only the leftover partial frame is the error.
             val bytes = frameBytes(settings()) + frameBytes(settings()).dropLast(1)
-            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), Outcome.failed(End.PeerFinished))))
             assertEquals(settings(), r.nextFrame())
             assertFailsWith<Http3StreamException> { r.nextFrame() }
         }
@@ -170,7 +173,7 @@ class Http3StreamReaderTests {
     @Test
     fun nextFrame_emptyStream_returnsNull() =
         recordedTest {
-            assertNull(reader(ScriptedByteStream(listOf(ReadResult.End))).nextFrame())
+            assertNull(reader(ScriptedByteStream(listOf(Outcome.failed(End.PeerFinished)))).nextFrame())
         }
 
     // --- nextVarInt (uni stream-type prefix) --------------------------------
@@ -180,7 +183,7 @@ class Http3StreamReaderTests {
         recordedTest {
             // A control stream: type prefix 0x00, then a SETTINGS frame — both off one reader.
             val bytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(settings())
-            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), Outcome.failed(End.PeerFinished))))
             assertEquals(Http3StreamType.CONTROL, r.nextVarInt())
             assertEquals(settings(), r.nextFrame())
             assertNull(r.nextFrame())
@@ -190,7 +193,7 @@ class Http3StreamReaderTests {
     fun nextVarInt_reassemblesMultiByteVarintAcrossReads() =
         recordedTest {
             // 0x4040 = two-byte varint for 64; delivered one byte at a time.
-            val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x40)), dataChunk(listOf(0x40)), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x40)), dataChunk(listOf(0x40)), Outcome.failed(End.PeerFinished))))
             assertEquals(64L, r.nextVarInt())
         }
 
@@ -198,7 +201,7 @@ class Http3StreamReaderTests {
     fun nextVarInt_streamEndsBeforeComplete_throws() =
         recordedTest {
             // First byte of a two-byte varint then FIN.
-            val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x40)), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(listOf(0x40)), Outcome.failed(End.PeerFinished))))
             assertFailsWith<Http3StreamException> { r.nextVarInt() }
         }
 
@@ -211,11 +214,11 @@ class Http3StreamReaderTests {
     private fun pooledChunk(
         pool: BufferPool,
         bytes: List<Int>,
-    ): ReadResult {
+    ): Outcome<ReadBuffer> {
         val buf = pool.acquire(bytes.size)
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
-        return ReadResult.Data(buf)
+        return Outcome.ok(buf)
     }
 
     @Test
@@ -225,7 +228,7 @@ class Http3StreamReaderTests {
             // One chunk carrying exactly one DATA frame: the processor hands the chunk itself
             // to the reader (zero-copy transfer), so only the reader can return it to the pool.
             val chunk = pooledChunk(pool, frameBytes(dataFrame(0x01, 0x02)))
-            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, ReadResult.End)))
+            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, Outcome.failed(End.PeerFinished))))
 
             val data = r.nextFrame()
             assertIs<Http3Frame.Data>(data)
@@ -244,7 +247,7 @@ class Http3StreamReaderTests {
             val pool = pool()
             // The DATA frame straddles two chunks: its payload is handed out as each part arrives, never joined.
             val bytes = frameBytes(dataFrame(0x61, 0x62, 0x63))
-            val stream = ScriptedByteStream(listOf(dataChunk(bytes.take(3)), dataChunk(bytes.drop(3)), ReadResult.End))
+            val stream = ScriptedByteStream(listOf(dataChunk(bytes.take(3)), dataChunk(bytes.drop(3)), Outcome.failed(End.PeerFinished)))
             val r = frameReaderOver(stream)
 
             assertEquals(listOf(0x61), assertIs<Http3Frame.Data>(r.nextFrame()).payload.toIntList())
@@ -260,7 +263,7 @@ class Http3StreamReaderTests {
             // SETTINGS decodes into owned values — nothing borrows the wire bytes, so the
             // exact-fit chunk goes back to the pool before the next call.
             val chunk = pooledChunk(pool, frameBytes(settings()))
-            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, ReadResult.End)))
+            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, Outcome.failed(End.PeerFinished))))
 
             assertEquals(settings(), r.nextFrame())
             assertEquals(1, pool.stats().currentPoolSize)
@@ -271,7 +274,7 @@ class Http3StreamReaderTests {
         recordedTest {
             val pool = pool()
             val chunk = pooledChunk(pool, frameBytes(dataFrame(0x7F)))
-            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, ReadResult.End)))
+            val r = frameReaderOver(ScriptedByteStream(listOf(chunk, Outcome.failed(End.PeerFinished))))
 
             assertIs<Http3Frame.Data>(r.nextFrame())
             assertEquals(0, pool.stats().currentPoolSize)
@@ -286,7 +289,7 @@ class Http3StreamReaderTests {
             // Two zero-length DATA frames: both payloads are the shared EMPTY_BUFFER singleton,
             // which must survive the first frame's recycle untouched.
             val bytes = frameBytes(dataFrame()) + frameBytes(dataFrame())
-            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), ReadResult.End)))
+            val r = reader(ScriptedByteStream(listOf(dataChunk(bytes), Outcome.failed(End.PeerFinished))))
 
             val first = r.nextFrame()
             assertIs<Http3Frame.Data>(first)

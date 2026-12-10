@@ -7,8 +7,6 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
@@ -23,6 +21,7 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -120,7 +119,7 @@ class WebTransportSendStream internal constructor(
     val id: QuicStreamId get() = quic.id
 
     /** How long a send waits for the peer's flow control when the call names no other policy. */
-    val writePolicy: WritePolicy get() = quic.writePolicy
+    val writePolicy: Deadline get() = quic.writePolicy
 
     /**
      * Encodes [value] with [encoder] and queues all of it or nothing, as [QuicSendSeam.trySend]: never suspends, never
@@ -142,7 +141,7 @@ class WebTransportSendStream internal constructor(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd = SendEnd.More,
-        policy: WritePolicy = writePolicy,
+        policy: Deadline = writePolicy,
     ): WebTransportWrite =
         answer(end) {
             headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.writeValue(value, encoder, end, policy) }) {
@@ -158,7 +157,7 @@ class WebTransportSendStream internal constructor(
     suspend fun write(
         bytes: ReadBuffer,
         end: SendEnd = SendEnd.More,
-        policy: WritePolicy = writePolicy,
+        policy: Deadline = writePolicy,
     ): WebTransportWrite =
         answer(end) {
             headed(NotNow.SenderBusy, { it === StreamWrite.Written }, { quic.write(bytes, end, policy) }) {
@@ -223,7 +222,7 @@ class WebTransportSendStream internal constructor(
         owed: HeaderDue.Owed,
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         val whole = quic.writeValue(bytes, SizedHeaderFirst(owed, Bytes), end, policy)
         if (whole !is NeverThis.TooLarge) return whole
@@ -361,14 +360,14 @@ data class WebTransportReceiveStream internal constructor(
     override val id: QuicStreamId get() = quic.id
 
     /** How long a read waits for bytes when the call names no other policy. */
-    val readPolicy: ReadPolicy get() = quic.readPolicy
+    val readPolicy: Deadline get() = quic.readPolicy
 
     /**
      * What [read] is inlined over: the [ReadBuffer] the next bytes are in, which [read] hands to [readDone], or the
      * [WebTransportRead.NoData] that says why none came, answered as a plain reference so no read allocates for it.
      */
     @PublishedApi
-    internal suspend fun readNext(policy: ReadPolicy): Any {
+    internal suspend fun readNext(policy: Deadline): Any {
         when (val now = live.session.state()) {
             is SessionState.Ended -> return WebTransportRead.End.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
@@ -426,7 +425,7 @@ data class WebTransportReceiveStream internal constructor(
  * only while [block] runs, and bytes it leaves unread are dropped.
  */
 suspend inline fun <R> WebTransportReceiveStream.read(
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     block: (ReadBuffer) -> R,
 ): WebTransportRead<R> {
     val got = readNext(policy)
@@ -448,7 +447,7 @@ suspend inline fun <T, R> WebTransportReceiveStream.receive(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: Int,
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     block: (T) -> R,
 ): WebTransportRead<R> {
     when (val now = live.session.state()) {
@@ -476,7 +475,7 @@ suspend inline fun <T, R> WebTransportReceiveStream.receive(
 suspend inline fun <T> WebTransportReceiveStream.receive(
     codec: Codec<T>,
     maxFrameBytes: Int,
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
 ): WebTransportRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }
 
 /** A bidirectional stream of a session: its two directions, each used on its own. */

@@ -2,8 +2,10 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -22,6 +24,8 @@ import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.conn.FlightTail
 import com.ditchoom.quic.quiche.core.conn.StallView
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -138,9 +142,9 @@ class UniStreamLifeVirtualTests {
             launch { reset.write(bytes(), 1.hours) }
             val resetHere = opened(pair) { server.halves.acceptReceiveOnly() }.receive
             reset.reset(CODE)
-            var last: ReadResult = ReadResult.End
+            var last: Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
             launch { last = readUntilEnd(resetHere) }
-            pair.runUntil { last === ReadResult.Reset }
+            pair.runUntil { last.isPeerReset() }
 
             val stopped = opened(pair) { client.halves.openSendOnly() }
             launch { stopped.write(bytes(), 1.hours) }
@@ -195,7 +199,7 @@ class UniStreamLifeVirtualTests {
                     listOf(
                         runCatching { sendOnly.read(1.hours) }.exceptionOrNull(),
                         runCatching { receiveOnly.write(bytes(), 1.hours) }.exceptionOrNull(),
-                        runCatching { receiveOnly.shutdownSend() }.exceptionOrNull(),
+                        runCatching { receiveOnly.finishWriting() }.exceptionOrNull(),
                     )
             }
             pair.runUntil { failures.isNotEmpty() }
@@ -265,12 +269,11 @@ class UniStreamLifeVirtualTests {
     }
 
     /** Reads to the stream's end, its FIN or the peer's reset, which it returns. */
-    private suspend fun readUntilEnd(receive: ReceiveHalf): ReadResult {
+    private suspend fun readUntilEnd(receive: ReceiveHalf): Outcome<ReadBuffer> {
         while (true) {
-            when (val r = receive.read(1.hours)) {
-                is ReadResult.Data -> r.buffer.freeIfNeeded()
-                else -> return r
-            }
+            val r = receive.read(1.hours)
+            val bytes = r.bufferOrNull() ?: return r
+            bytes.freeIfNeeded()
         }
     }
 

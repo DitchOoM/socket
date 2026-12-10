@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
@@ -26,6 +24,7 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -348,8 +347,8 @@ class CoreStreamPlacementTests {
         }
 
     private companion object {
-        val READ = ReadPolicy.Bounded(20.seconds)
-        val WRITE = WritePolicy.Bounded(20.seconds)
+        val READ = Deadline.Within(20.seconds)
+        val WRITE = Deadline.Within(20.seconds)
         const val MESSAGE = Long.SIZE_BYTES
         const val WARM_UP = 2_000
         const val ECHO = 0

@@ -23,8 +23,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
@@ -102,6 +100,7 @@ import com.ditchoom.testkit.walk.WalkTargetsParse
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -1151,7 +1150,7 @@ private class QuicEchoStream(
             val total = out.remaining()
             // Never a bare write: a partial one dropped this record's tail on the 10-26 walk. The stream's own
             // bounded write says how far it got when the deadline wins.
-            return when (val written = stream.send.seam.write(out, policy = WritePolicy.Bounded(deadline))) {
+            return when (val written = stream.send.seam.write(out, policy = Deadline.Within(deadline))) {
                 StreamWrite.Written -> EchoWrite.Written
                 is Gone.DeadlinePassed ->
                     if (written.bytesTaken ==
@@ -1178,7 +1177,7 @@ private class QuicEchoStream(
     override suspend fun read(deadline: Duration): StreamReply =
         stream.receive
             .seam
-            .read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+            .read(Deadline.Within(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
             .fold(
                 { StreamReply.Echoed(it) },
                 { noData ->

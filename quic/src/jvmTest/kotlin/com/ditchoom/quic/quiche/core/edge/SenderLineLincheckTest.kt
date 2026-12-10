@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.quiche.LincheckBudget
+import com.ditchoom.transport.Deadline
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
@@ -26,7 +26,7 @@ abstract class SenderLineModel(
 
     /** One call as it waits, then holds the sender: what it saw of any other, 0. */
     private suspend fun send(): Int {
-        if (takesItsTurn) gate.awaitTurn(WritePolicy.UntilClosed)
+        if (takesItsTurn) gate.awaitTurn(Deadline.UntilClosed)
         val others = sending
         sending = 1
         sending = 0

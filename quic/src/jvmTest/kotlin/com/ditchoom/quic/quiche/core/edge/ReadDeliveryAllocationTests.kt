@@ -2,11 +2,13 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineStart
@@ -96,10 +98,10 @@ class ReadDeliveryAllocationTests {
         release(stream.read(10.seconds))
     }
 
-    private fun release(result: ReadResult) {
-        if (result !is ReadResult.Data) fail("the echo ended early: $result")
-        if (result.buffer.remaining() != PAYLOAD) fail("the echo came back in pieces: ${result.buffer.remaining()} bytes")
-        result.buffer.freeIfNeeded()
+    private fun release(result: Outcome<ReadBuffer>) {
+        val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+        if (resultBytes.remaining() != PAYLOAD) fail("the echo came back in pieces: ${resultBytes.remaining()} bytes")
+        resultBytes.freeIfNeeded()
     }
 
     private suspend fun loopBytesPerEcho(

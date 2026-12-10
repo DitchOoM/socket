@@ -3,8 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -15,9 +14,11 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.time.RttPrior
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.HalfCloseable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -126,13 +127,13 @@ class CorePromotionFactTests {
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
         stream.write(payload(), 1.seconds)
-        (stream as HalfCloseable).shutdownSend()
+        (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {
-            when (val read = stream.read(2.seconds)) {
-                is ReadResult.Data -> {
-                    got += read.buffer.remaining()
-                    read.buffer.freeIfNeeded()
+            when (val read = stream.read(2.seconds).bufferOrNull()) {
+                is ReadBuffer -> {
+                    got += read.remaining()
+                    read.freeIfNeeded()
                 }
                 else -> return got
             }
@@ -143,12 +144,12 @@ class CorePromotionFactTests {
         val stream = server.acceptStream()
         launch {
             while (true) {
-                when (val read = stream.read(2.seconds)) {
-                    is ReadResult.Data -> stream.write(read.buffer, 1.seconds)
+                when (val read = stream.read(2.seconds).bufferOrNull()) {
+                    is ReadBuffer -> stream.write(read, 1.seconds)
                     else -> break
                 }
             }
-            (stream as HalfCloseable).shutdownSend()
+            (stream as HalfCloseable).finishWriting()
         }
     }
 

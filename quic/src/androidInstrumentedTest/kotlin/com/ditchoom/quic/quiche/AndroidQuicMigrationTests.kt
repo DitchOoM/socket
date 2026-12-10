@@ -5,8 +5,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
@@ -27,6 +25,7 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -178,7 +177,7 @@ class AndroidQuicMigrationTests {
             out.resetForRead()
             assertEquals<StreamWrite>(
                 StreamWrite.Written,
-                send.seam.write(out, policy = WritePolicy.Bounded(5.seconds)),
+                send.seam.write(out, policy = Deadline.Within(5.seconds)),
                 "'$payload' was not written",
             )
         } finally {
@@ -187,7 +186,7 @@ class AndroidQuicMigrationTests {
     }
 
     private suspend fun QuicStream.receiveText(deadline: Duration): ScopedRead<String> =
-        receive.seam.read(ReadPolicy.Bounded(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
+        receive.seam.read(Deadline.Within(deadline)) { it.readString(it.remaining(), Charset.UTF8) }
 
     private suspend fun QuicStream.assertEchoes(payload: String) {
         sendText(payload)

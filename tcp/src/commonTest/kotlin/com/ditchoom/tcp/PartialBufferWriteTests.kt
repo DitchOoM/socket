@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +68,7 @@ class PartialBufferWriteTests {
             scratch.position(8)
             scratch.setLimit(22)
 
-            val bytesWritten = client.write(scratch, 5.seconds).count
+            val bytesWritten = client.write(scratch, 5.seconds).wroteBytes()
             assertEquals(14, bytesWritten, "write() should report bytes written = remaining() = 14")
             assertEquals(22, scratch.position(), "write() should advance position() by bytesWritten")
 

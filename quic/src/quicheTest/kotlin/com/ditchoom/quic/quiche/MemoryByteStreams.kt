@@ -2,15 +2,15 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.channels.ClosedSendChannelException
@@ -33,12 +33,12 @@ private class MemoryByteStream(
     private val config: TransportConfig = TransportConfig.Default,
 ) : ByteStream {
     private val bufferFactory: BufferFactory = config.bufferFactory
-    override val readPolicy: ReadPolicy = config.readPolicy
-    override val writePolicy: WritePolicy = config.writePolicy
+    override val readPolicy: Deadline = config.readPolicy
+    override val writePolicy: Deadline = config.writePolicy
 
     override val isOpen: Boolean get() = !readChannel.isClosedForReceive
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
         try {
             val buffer =
                 if (deadline.isFinite()) {
@@ -46,12 +46,12 @@ private class MemoryByteStream(
                 } else {
                     readChannel.receive()
                 }
-            ReadResult.Data(buffer)
+            Outcome.ok(buffer)
         } catch (_: ClosedReceiveChannelException) {
-            ReadResult.End
+            Outcome.failed(End.PeerFinished)
         } catch (e: CancellationException) {
             if (readChannel.isClosedForReceive) {
-                ReadResult.End
+                Outcome.failed(End.PeerFinished)
             } else {
                 throw e
             }
@@ -60,7 +60,7 @@ private class MemoryByteStream(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         val remaining = buffer.remaining()
         val copy = bufferFactory.allocate(remaining)
         copy.write(buffer)
@@ -70,7 +70,7 @@ private class MemoryByteStream(
         } catch (_: ClosedSendChannelException) {
             throw SocketClosedException.General("Stream is closed")
         }
-        return BytesWritten(remaining)
+        return WriteResult.Wrote.of(remaining, 0)
     }
 
     override suspend fun close() {

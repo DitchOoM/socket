@@ -2,9 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -26,6 +23,8 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -117,7 +116,7 @@ class CoreEdgeTests {
             assertEquals(closed.streamId.id, afterClose.streamId)
 
             val finished = connection.openStream()
-            finished.shutdownSend()
+            finished.finishWriting()
             val afterFinish = assertFailsWith<QuicStreamClosedException> { finished.writeFully(bytes(byteArrayOf(1)), 1.seconds) }
             assertEquals(QuicStreamSide.Write, afterFinish.side)
         }
@@ -139,8 +138,8 @@ class CoreEdgeTests {
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
                                     deadline = ConnectDeadline.after(10.seconds),
-                                    readPolicy = ReadPolicy.Bounded(10.seconds),
-                                    writePolicy = WritePolicy.Bounded(10.seconds),
+                                    readPolicy = Deadline.Within(10.seconds),
+                                    writePolicy = Deadline.Within(10.seconds),
                                 )
                             }
                         }
@@ -194,8 +193,8 @@ class CoreEdgeTests {
                             factory = BufferFactory.Default,
                             api = loadQuicheApi(),
                             deadline = ConnectDeadline.after(10.seconds),
-                            readPolicy = ReadPolicy.Bounded(10.seconds),
-                            writePolicy = WritePolicy.Bounded(10.seconds),
+                            readPolicy = Deadline.Within(10.seconds),
+                            writePolicy = Deadline.Within(10.seconds),
                         ).connection
                     try {
                         body(connection)

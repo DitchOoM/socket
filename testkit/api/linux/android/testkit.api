@@ -1,17 +1,17 @@
 public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/tcp/ClientSocket {
-	public fun <init> (Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/flow/ReadPolicy;Lcom/ditchoom/buffer/flow/WritePolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/transport/Deadline;Lcom/ditchoom/transport/Deadline;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/Deadline;Lcom/ditchoom/transport/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun enqueue (Ljava/lang/String;)V
 	public final fun finish ()V
 	public fun getMaxFrameBytes ()I
-	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
+	public final fun getReadPolicy ()Lcom/ditchoom/transport/Deadline;
 	public fun getScopedReads ()Lcom/ditchoom/transport/ScopedReads;
 	public fun getScopedSends ()Lcom/ditchoom/transport/ScopedSends;
 	public final fun getSent ()Lcom/ditchoom/buffer/ReadBuffer;
 	public fun getTls ()Lcom/ditchoom/tcp/Tls;
-	public final fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
+	public final fun getWritePolicy ()Lcom/ditchoom/transport/Deadline;
 	public fun isOpen ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun lose-CiyOTC4 (I)V
@@ -23,10 +23,10 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/tcp/ClientSock
 	public final fun stallReads ()V
 	public final fun stallSends (I)V
 	public static synthetic fun stallSends$default (Lcom/ditchoom/testkit/FakeClientSocket;IILjava/lang/Object;)V
-	public fun write-OVV_2m0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun write-egxuoLU (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-OVV_2m0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-egxuoLU (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testkit/NetworkMonitorRecorder {
@@ -44,6 +44,15 @@ public final class com/ditchoom/testkit/NetworkMonitorRecorder$Companion {
 public final class com/ditchoom/testkit/NetworkMonitorRecorderKt {
 	public static final fun networkMonitorScriptFromTrace (Ljava/util/List;)Lcom/ditchoom/network/NetworkMonitorScript;
 	public static final fun weakestCapabilityFor (Ljava/util/List;)Lcom/ditchoom/network/MonitorCapability;
+}
+
+public final class com/ditchoom/testkit/ReadOutcomesKt {
+	public static final fun buffer-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/buffer/ReadBuffer;
+	public static final fun bufferOrNull-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/buffer/ReadBuffer;
+	public static final fun isPeerFinished-jybwUwo (Ljava/lang/Object;)Z
+	public static final fun isPeerReset-jybwUwo (Ljava/lang/Object;)Z
+	public static final fun peerResetOrNull-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/outcome/End$PeerReset;
+	public static final fun wroteBytes (Lcom/ditchoom/transport/WriteResult;)I
 }
 
 public final class com/ditchoom/testkit/TestTimeScaleKt {
@@ -636,7 +645,7 @@ public final class com/ditchoom/testkit/echo/EchoWrite$Written : com/ditchoom/te
 }
 
 public final class com/ditchoom/testkit/echo/EchoWriteFullyKt {
-	public static final fun writeEcho-exY8QGI (Lcom/ditchoom/buffer/flow/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun writeEcho-exY8QGI (Lcom/ditchoom/transport/ByteSink;Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testkit/echo/NetworkChanges {

@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -20,6 +19,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
@@ -112,7 +112,7 @@ class CoreConnectTimeoutTests {
                                 receive
                                     .seam
                                     .read(
-                                        ReadPolicy.Bounded(Int.MAX_VALUE.days),
+                                        Deadline.Within(Int.MAX_VALUE.days),
                                     ) { it.readByte() }
                                     .fold({ "byte $it" }, { "no byte: $it" })
                             }.getOrElse { "no stream: $it" }

@@ -6,7 +6,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -14,6 +13,7 @@ import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
+import com.ditchoom.testkit.isPeerReset
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -24,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** [receive] over chunks handed out by hand: frames across them, several in one, and the ways one never comes. */
 @OptIn(InternalSocketApi::class)
@@ -47,7 +48,7 @@ internal abstract class ScopedReceiveTests(
             }
             assertEquals(listOf("one", "", "three", "x".repeat(5000)), got.await())
             rig.send(framed("a") + framed("b") + framed("c"))
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             val rest = mutableListOf<String>()
             assertEquals<Any>(End.PeerFinished, link.receiveEach(TextCodec) { text: String -> rest += text })
             assertEquals(listOf("a", "b", "c"), rest)
@@ -99,7 +100,7 @@ internal abstract class ScopedReceiveTests(
             assertSame(end, link.read { it.readString() }.failure())
             assertSame(end, link.receiveEach(TextCodec) { _: String -> error("received") })
             assertSame(end, link.readEach { error("read") })
-            assertEquals(ReadResult.Reset, rig.reads.owned { error("read") })
+            assertTrue(rig.reads.owned { error("read") }.isPeerReset())
         }
         assertEquals(taken, rig.chunksTaken())
         link.scopedReads.close()
@@ -143,7 +144,7 @@ internal abstract class ScopedReceiveTests(
     fun anEndInsideAFrameIsTruncated() =
         runTest {
             rig.send(framed("hello").take(4))
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             val end = link.receive(TextCodec) { text: String -> text }.fold({ error("got $it") }, { it })
             val truncated = assertIs<End.Truncated>(end)
             assertEquals(7L to 4L, truncated.expectedBytes to truncated.receivedBytes)
@@ -182,7 +183,7 @@ internal abstract class ScopedReceiveTests(
     fun theLoopStopsAtABadMessageAndGoesOnAfterItWhenAskedAgain() =
         runTest {
             rig.send(framed("one") + framed(TextCodec.REFUSED) + framed("two"))
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             val got = mutableListOf<String>()
             assertIs<DecodeRejected>(link.receiveEach(TextCodec) { text: String -> got += text })
             assertEquals(listOf("one"), got)
@@ -196,7 +197,7 @@ internal abstract class ScopedReceiveTests(
             rig.send(framed("one") + framed("two"))
             assertFailsWith<RefusedText> { link.receive(TextCodec) { _: String -> throw RefusedText() } }
             assertFailsWith<RefusedText> { link.receiveEach(TextCodec) { _: String -> throw RefusedText() } }
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             assertEquals<Any>(End.PeerFinished, link.receive(TextCodec) { text: String -> text }.failure())
         }
 

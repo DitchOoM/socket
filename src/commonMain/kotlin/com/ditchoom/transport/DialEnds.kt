@@ -3,7 +3,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -32,7 +31,7 @@ fun dialEnd(e: Throwable): Failure =
 @InternalSocketApi
 fun linkEnd(e: Throwable): End =
     when (e) {
-        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> End.PeerReset(EndCode.None)
+        is SocketClosedException.ConnectionReset, is SocketClosedException.BrokenPipe -> LinkFailures.peerReset
         is SocketClosedException.EndUnconfirmed -> End.Lost(LossKind.EndUnconfirmed)
         is PlatformIOException -> End.Lost(LossKind.Other)
         else -> End.Threw(e)

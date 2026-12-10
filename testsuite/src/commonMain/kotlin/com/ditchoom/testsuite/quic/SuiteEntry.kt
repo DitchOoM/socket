@@ -5,8 +5,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -31,6 +29,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -49,7 +48,7 @@ internal val TEST_ALPN: Alpn = Alpn("test")
 internal const val ANY_HOST = "::"
 
 /** The bound a suite's single read waits: far above a loopback round trip, far below a test's own deadline. */
-internal val BOUNDED_READ: ReadPolicy = ReadPolicy.Bounded(5.seconds)
+internal val BOUNDED_READ: Deadline = Deadline.Within(5.seconds)
 
 /**
  * Serves with [tls] and [options] on [host]:[port], runs [block] with the listener, and closes the listener when [block]
@@ -124,7 +123,7 @@ internal fun nativeText(text: String): PlatformBuffer =
 internal suspend fun QuicSendStream.writeText(
     text: String,
     finish: Finish = Finish.No,
-    policy: WritePolicy = writePolicy,
+    policy: Deadline = writePolicy,
 ): StreamWrite {
     val out = nativeText(text)
     return try {
@@ -141,7 +140,7 @@ internal suspend fun QuicSendStream.writeText(
 internal enum class Finish { No, Yes }
 
 /** The text one read carried, or why the read had none. */
-internal suspend fun QuicReceiveStream.readText(policy: ReadPolicy = readPolicy): ScopedRead<String> =
+internal suspend fun QuicReceiveStream.readText(policy: Deadline = readPolicy): ScopedRead<String> =
     seam.read(policy) { it.readString(it.remaining(), Charset.UTF8) }
 
 /**
@@ -150,7 +149,7 @@ internal suspend fun QuicReceiveStream.readText(policy: ReadPolicy = readPolicy)
  */
 internal suspend fun QuicReceiveStream.readExactly(
     length: Int,
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
 ): String {
     val text = StringBuilder(length)
     while (text.length < length) {
@@ -160,7 +159,7 @@ internal suspend fun QuicReceiveStream.readExactly(
 }
 
 /** Reads every chunk until the stream gives no more, and answers the text with why it ended. */
-internal suspend fun QuicReceiveStream.readToEnd(policy: ReadPolicy = readPolicy): Pair<String, ScopedRead.NoData> {
+internal suspend fun QuicReceiveStream.readToEnd(policy: Deadline = readPolicy): Pair<String, ScopedRead.NoData> {
     val text = StringBuilder()
     while (true) {
         readText(policy).fold({ text.append(it) }, { return text.toString() to it })

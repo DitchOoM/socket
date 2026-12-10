@@ -2,14 +2,13 @@ package com.ditchoom.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.read
 import com.ditchoom.transport.send
@@ -95,8 +94,8 @@ class FakeClientSocketTests {
             val socket = FakeClientSocket()
             val read =
                 socket.read(
-                    com.ditchoom.buffer.flow.ReadPolicy
-                        .Bounded(30.seconds),
+                    com.ditchoom.transport.Deadline
+                        .Within(30.seconds),
                 ) { error("nothing sent") }
             assertIs<DeadlinePassed>(read.failure())
             assertEquals(30_000L, testScheduler.currentTime)
@@ -115,7 +114,7 @@ class FakeClientSocketTests {
                     .also { it.writeByte(7) }
                     .also { it.resetForRead() }
             }
-            assertIs<DeadlinePassed>(socket.send(bytes(), WritePolicy.Bounded(5.seconds)).failure())
+            assertIs<DeadlinePassed>(socket.send(bytes(), Deadline.Within(5.seconds)).failure())
             val waiting = async { socket.send(bytes()) }
             testScheduler.runCurrent()
             assertTrue(waiting.isActive)
@@ -176,7 +175,7 @@ class FakeClientSocketTests {
             socket.stallReads()
             socket.enqueue("b")
             assertEquals("a", socket.read { it.readString() }.value())
-            assertIs<DeadlinePassed>(socket.read(ReadPolicy.Bounded(5.seconds)) { error("stalled") }.failure())
+            assertIs<DeadlinePassed>(socket.read(Deadline.Within(5.seconds)) { error("stalled") }.failure())
             assertEquals(5_000L, testScheduler.currentTime)
             val waiting = async { socket.read { it.readString() } }
             testScheduler.runCurrent()
@@ -195,7 +194,7 @@ class FakeClientSocketTests {
                     .allocate(4)
                     .also { it.writeInt(1) }
                     .also { it.resetForRead() }
-            assertIs<DeadlinePassed>(socket.send(four, WritePolicy.Bounded(5.seconds)).failure())
+            assertIs<DeadlinePassed>(socket.send(four, Deadline.Within(5.seconds)).failure())
             assertEquals(2, socket.sent.remaining())
 
             val dropped = FakeClientSocket()

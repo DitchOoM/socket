@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.network
@@ -15,6 +13,7 @@ import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,8 +67,8 @@ class CorePemBindTests {
                         options = coreTestOptions,
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        readPolicy = ReadPolicy.Bounded(10.seconds),
-                        writePolicy = WritePolicy.Bounded(10.seconds),
+                        readPolicy = Deadline.Within(10.seconds),
+                        writePolicy = Deadline.Within(10.seconds),
                         stack = testNetStack,
                     )
                 }

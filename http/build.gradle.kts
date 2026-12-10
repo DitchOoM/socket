@@ -83,11 +83,11 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.client.HttpBindingApi")
         }
         commonMain.dependencies {
-            // api: http1's settings, sans-io-call's results and interceptors and buffer-flow's WritePolicy are in this
+            // api: http1's settings, sans-io-call's results and interceptors and the transport's Deadline are in this
             // module's signatures.
             api(project(":http1"))
             api(project(":sans-io-call"))
-            api(libs.buffer.flow)
+            api(project(":"))
             // A codec's DecodeException is a body decoder refusing the content (Undecodable), not a bug.
             implementation(libs.buffer.codec)
         }

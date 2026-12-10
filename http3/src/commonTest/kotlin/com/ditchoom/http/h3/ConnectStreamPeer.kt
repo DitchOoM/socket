@@ -3,11 +3,6 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.webtransport.RawStream
@@ -20,9 +15,15 @@ import com.ditchoom.http.h3.webtransport.receive
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.http.h3.webtransport.testSessions
 import com.ditchoom.http.h3.webtransport.trySend
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -101,15 +102,15 @@ internal class ConnectStreamPeer :
     }
 
     override val isOpen: Boolean get() = true
-    override val readPolicy: ReadPolicy = ReadPolicy.UntilClosed
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val readPolicy: Deadline = Deadline.UntilClosed
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): ReadResult {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
         reads++
         return when (val step = script.receive()) {
-            is Step.Bytes -> ReadResult.Data(buffer(step.bytes))
-            Step.Fin -> ReadResult.End
-            Step.Reset -> ReadResult.Reset
+            is Step.Bytes -> Outcome.ok(buffer(step.bytes))
+            Step.Fin -> Outcome.failed(End.PeerFinished)
+            Step.Reset -> Outcome.failed(End.PeerReset(EndCode.None))
             is Step.Gone -> throw PeerConnectionGone(step.end)
         }
     }
@@ -117,7 +118,7 @@ internal class ConnectStreamPeer :
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = throw UnsupportedOperationException("the fake core writes through PeerSees")
+    ): WriteResult = throw UnsupportedOperationException("the fake core writes through PeerSees")
 
     override suspend fun close() = Unit
 

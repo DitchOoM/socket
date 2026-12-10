@@ -84,7 +84,7 @@ class CoreDatagramSendTests {
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
             val ended = assertIs<Gone.ConnectionEnded>(channel.send(payload))
             assertIs<QuicConnectionEnd.ByASide.ByLocal>(ended.end)
-            assertFailsWith<QuicCloseException>("the buffer-flow send still raises the close") {
+            assertFailsWith<QuicCloseException>("the the transport'send still raises the close") {
                 (channel as ConnectedDatagramChannel).send(payload)
             }
             payload.freeIfNeeded()

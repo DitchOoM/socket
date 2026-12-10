@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.network
@@ -18,6 +17,8 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.wroteBytes
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -128,7 +129,7 @@ class CoreClosePointTests {
                 chunk.setLimit(CHUNK)
                 inWrite.store(1)
                 try {
-                    accepted.addAndFetch(stream.write(chunk, 10.seconds).count.toLong())
+                    accepted.addAndFetch(stream.write(chunk, 10.seconds).wroteBytes().toLong())
                 } catch (refused: QuicCloseException) {
                     return Written(accepted.load(), refused.circumstance)
                 } finally {

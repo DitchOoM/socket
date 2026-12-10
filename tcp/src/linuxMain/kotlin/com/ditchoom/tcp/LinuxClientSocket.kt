@@ -1,14 +1,14 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.outcome.Outcome
+
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.transport.WriteResult
+import com.ditchoom.transport.Deadline
 import com.ditchoom.buffer.managedMemoryAccess
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.tcp.linux.*
@@ -98,10 +98,10 @@ class LinuxClientSocket internal constructor(
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
-    override val readPolicy: ReadPolicy get() = config.readPolicy
+    override val readPolicy: Deadline get() = config.readPolicy
     override val maxFrameBytes: Int get() = config.maxFrameBytes
 
-    override val writePolicy: WritePolicy get() = config.writePolicy
+    override val writePolicy: Deadline get() = config.writePolicy
 
     override suspend fun localPort(): Int = descriptor.withOpenNowOr(-1, ::getLocalPort)
 
@@ -446,7 +446,7 @@ class LinuxClientSocket internal constructor(
         ScopedSends(LinuxWrites(::write) { if (ssl == null) LinuxLink.Plain else LinuxLink.Tls }, linkReads)
 
     /** Scoped reads' bytes: counted by the scoped reads themselves as they arrive. */
-    private suspend fun readForScopes(deadline: Duration): ReadResult = translateRead { readRaw(deadline) }
+    private suspend fun readForScopes(deadline: Duration): Outcome<ReadBuffer> = translateRead { readRaw(deadline) }
 
     private suspend fun readRaw(deadline: Duration): ReadBuffer = descriptor.withOpen { fd -> readOpen(fd, deadline) }
 
@@ -600,7 +600,7 @@ class LinuxClientSocket internal constructor(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten =
+    ): WriteResult =
         if (ssl == null) {
             writePacked(buffer, deadline)
         } else {
@@ -620,7 +620,7 @@ class LinuxClientSocket internal constructor(
     private suspend fun writePacked(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
         val written =
             if (deadline.isInfinite()) {
@@ -637,16 +637,16 @@ class LinuxClientSocket internal constructor(
             }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.
         buffer.position(buffer.position() + written)
-        return BytesWritten(written)
+        return WriteResult.Wrote.of(written, buffer.remaining())
     }
 
     private suspend fun writeOpen(
         fd: Int,
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         val remaining = buffer.remaining()
-        if (remaining == 0) return BytesWritten(0)
+        if (remaining == 0) return WriteResult.Wrote.of(0, 0)
 
         // Zero-copy path: check if buffer has native memory access
         val nativeAccess = buffer.nativeMemoryAccess
@@ -658,7 +658,7 @@ class LinuxClientSocket internal constructor(
                 } else {
                     writeWithIoUring(fd, ptr, remaining, deadline).toLong()
                 }
-            return BytesWritten(handleWriteResult(buffer, bytesSent, deadline))
+            return WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
         }
 
         // Zero-copy path: check if buffer has managed array access
@@ -674,7 +674,7 @@ class LinuxClientSocket internal constructor(
                     } else {
                         writeWithIoUring(fd, ptr, remaining, deadline).toLong()
                     }
-                BytesWritten(handleWriteResult(buffer, bytesSent, deadline))
+                WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
             }
         }
 
@@ -697,7 +697,7 @@ class LinuxClientSocket internal constructor(
                 } else {
                     writeWithIoUring(fd, ptr, remaining, deadline).toLong()
                 }
-            return BytesWritten(handleWriteResult(buffer, bytesSent, deadline))
+            return WriteResult.Wrote.of(handleWriteResult(buffer, bytesSent, deadline), buffer.remaining())
         } finally {
             scratch.freeNativeMemory()
         }

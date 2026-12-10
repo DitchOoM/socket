@@ -3,8 +3,9 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -18,6 +19,8 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.StreamOpenPolicy
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.stream.StreamKind
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -185,14 +188,14 @@ class CoreOpenAtLimitVirtualTests {
             pair.runFor(WAITING_PROOF)
 
             // The peer sees the stream reset at once, so a stream nobody holds is not left open at either end.
-            var seen: ReadResult? = null
+            var seen: Outcome<ReadBuffer>? = null
             launch {
                 val stream = server.acceptStream()
                 seen = stream.read(1.hours)
-                (seen as? ReadResult.Data)?.buffer?.freeIfNeeded()
+                seen?.bufferOrNull()?.freeIfNeeded()
             }
             pair.runUntil { seen != null }
-            assertEquals(ReadResult.Reset, seen, "the stream given back is reset with the code that carries no application meaning")
+            assertTrue(seen!!.isPeerReset(), "the stream given back is reset with the code that carries no application meaning")
 
             val next = opened(pair) { client.openStream() }
             written(pair, next)
@@ -209,7 +212,7 @@ class CoreOpenAtLimitVirtualTests {
         var ourDone = false
         launch {
             stream.write(bytes(1), 1.hours)
-            stream.shutdownSend()
+            stream.finishWriting()
         }
         launch {
             val peer = server.acceptStream()
@@ -229,7 +232,8 @@ class CoreOpenAtLimitVirtualTests {
     private suspend fun drainToEnd(stream: QuicByteStream) {
         while (true) {
             val read = stream.read(1.hours)
-            if (read is ReadResult.Data) read.buffer.freeIfNeeded() else return
+            val bytes = read.bufferOrNull() ?: return
+            bytes.freeIfNeeded()
         }
     }
 

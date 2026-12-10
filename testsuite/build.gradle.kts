@@ -104,7 +104,6 @@ kotlin {
             // The harness suites dial and serve TCP (the toxiproxy client, the controller), and run TCP conformance scenarios.
             api(project(":tcp"))
             api(libs.buffer)
-            api(libs.buffer.flow)
             api(libs.kotlinx.coroutines.core)
             api(libs.kotlinx.coroutines.test)
             // kotlin.test in a MAIN source set: the umbrella `kotlin("test")` doesn't pull the

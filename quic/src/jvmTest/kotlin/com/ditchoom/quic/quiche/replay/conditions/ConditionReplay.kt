@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicheApi
@@ -32,6 +31,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

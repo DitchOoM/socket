@@ -1,13 +1,14 @@
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.testkit.isPeerFinished
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -57,7 +58,7 @@ internal abstract class ScopedUnreadTests(
             assertEquals(listOf("ab", "abc"), seen)
             rig.send("d")
             runCurrent()
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("ab", "abc", "abcd"), seen)
         }
@@ -92,7 +93,7 @@ internal abstract class ScopedUnreadTests(
     @Test
     fun aDeadlineDuringTheWaitForMoreLeavesTheBytesAndTheWait() =
         runTest {
-            val bounded = ReadPolicy.Bounded(1.seconds)
+            val bounded = Deadline.Within(1.seconds)
             rig.send("ab")
             link.read { }.value()
             repeat(2) { assertIs<DeadlinePassed>(link.read(bounded) { error("run on ${it.peeked()}") }.failure()) }
@@ -132,14 +133,14 @@ internal abstract class ScopedUnreadTests(
             rig.send("ab")
             val loop = async { link.readEach { seen += it.peeked() } }
             runCurrent()
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("ab", "ab"), seen)
             assertEquals(End.PeerFinished, link.read { error("run a third time") }.failure())
             // Not lost: the other verbs still have them.
-            val owned = assertIs<ReadResult.Data>(rig.reads.owned { ReadResult.End })
-            assertEquals("ab", owned.buffer.readString(2))
-            assertEquals(ReadResult.End, rig.reads.owned { ReadResult.End })
+            val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
+            assertEquals("ab", owned.readString(2))
+            assertTrue(rig.reads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
         }
 
     @Test
@@ -147,7 +148,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("abc")
             link.read { }.value()
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             assertEquals(End.PeerFinished, link.readEach { seen += it.readString(1) })
             assertEquals(listOf("a", "b", "c"), seen)
             rig.everyChunkWentBack()
@@ -158,7 +159,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             link.read { }.value()
-            rig.end(ReadResult.Reset)
+            rig.end(LinkFailures.peerReset)
             assertEquals("ab", link.read { it.readString() }.value())
             assertSame<Any>(LinkFailures.peerReset, link.read { }.failure())
         }
@@ -167,7 +168,7 @@ internal abstract class ScopedUnreadTests(
     fun theEndNeverRunsABlockOnFewerBytesThanItAskedFor() =
         runTest {
             rig.send("ab")
-            rig.end(ReadResult.End)
+            rig.end(End.PeerFinished)
             assertEquals(End.PeerFinished, link.read(atLeast = 4) { error("run on ${it.peeked()}") }.failure())
             assertEquals("ab", link.read { it.readString() }.value())
             assertEquals(End.PeerFinished, link.read { }.failure())
@@ -188,8 +189,8 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             link.read { }.value()
-            val owned = assertIs<ReadResult.Data>(rig.reads.owned { ReadResult.End })
-            assertEquals("ab", owned.buffer.readString(2))
+            val owned = assertIs<ReadBuffer>(rig.reads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
+            assertEquals("ab", owned.readString(2))
             rig.send("c")
             assertEquals("c", link.read { it.readString() }.value())
         }

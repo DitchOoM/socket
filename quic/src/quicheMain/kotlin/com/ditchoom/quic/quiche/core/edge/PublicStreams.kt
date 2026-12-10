@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicAbortCodes
@@ -24,6 +23,7 @@ import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InPlaceReads
 import com.ditchoom.transport.ScopedReads
 import kotlinx.coroutines.currentCoroutineContext
@@ -55,7 +55,7 @@ internal class CoreReceiveStream(
         )
 
     override val id: QuicStreamId get() = half.id
-    override val readPolicy: ReadPolicy get() = half.readPolicy
+    override val readPolicy: Deadline get() = half.readPolicy
     override val maxFrameBytes: Int get() = half.maxFrameBytes
 
     override val origin: QuicStreamOrigin =

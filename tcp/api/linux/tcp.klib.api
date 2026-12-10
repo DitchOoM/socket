@@ -83,7 +83,7 @@ final class com.ditchoom.tcp/LinuxClientSocket : com.ditchoom.tcp/ClientToServer
     final val maxFrameBytes // com.ditchoom.tcp/LinuxClientSocket.maxFrameBytes|{}maxFrameBytes[0]
         final fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.tcp/LinuxClientSocket.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     final val readPolicy // com.ditchoom.tcp/LinuxClientSocket.readPolicy|{}readPolicy[0]
-        final fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.tcp/LinuxClientSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+        final fun <get-readPolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/LinuxClientSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val scopedReads // com.ditchoom.tcp/LinuxClientSocket.scopedReads|{}scopedReads[0]
         final fun <get-scopedReads>(): com.ditchoom.transport/ScopedReads // com.ditchoom.tcp/LinuxClientSocket.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     final val scopedSends // com.ditchoom.tcp/LinuxClientSocket.scopedSends|{}scopedSends[0]
@@ -91,13 +91,13 @@ final class com.ditchoom.tcp/LinuxClientSocket : com.ditchoom.tcp/ClientToServer
     final val tls // com.ditchoom.tcp/LinuxClientSocket.tls|{}tls[0]
         final fun <get-tls>(): com.ditchoom.tcp/Tls // com.ditchoom.tcp/LinuxClientSocket.tls.<get-tls>|<get-tls>(){}[0]
     final val writePolicy // com.ditchoom.tcp/LinuxClientSocket.writePolicy|{}writePolicy[0]
-        final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.tcp/LinuxClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+        final fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/LinuxClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     final suspend fun close() // com.ditchoom.tcp/LinuxClientSocket.close|close(){}[0]
     final suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/LinuxClientSocket.localPort|localPort(){}[0]
     final suspend fun open(kotlin/Int, kotlin/String?) // com.ditchoom.tcp/LinuxClientSocket.open|open(kotlin.Int;kotlin.String?){}[0]
     final suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/LinuxClientSocket.remotePort|remotePort(){}[0]
-    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.tcp/LinuxClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    final suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.transport/WriteResult // com.ditchoom.tcp/LinuxClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 // Targets: [linux]
@@ -121,7 +121,7 @@ open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.tcp/ClientSocket {
     open val maxFrameBytes // com.ditchoom.tcp/LinuxSocketWrapper.maxFrameBytes|{}maxFrameBytes[0]
         open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.tcp/LinuxSocketWrapper.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     open val readPolicy // com.ditchoom.tcp/LinuxSocketWrapper.readPolicy|{}readPolicy[0]
-        open fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.tcp/LinuxSocketWrapper.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+        open fun <get-readPolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/LinuxSocketWrapper.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     open val scopedReads // com.ditchoom.tcp/LinuxSocketWrapper.scopedReads|{}scopedReads[0]
         open fun <get-scopedReads>(): com.ditchoom.transport/ScopedReads // com.ditchoom.tcp/LinuxSocketWrapper.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     open val scopedSends // com.ditchoom.tcp/LinuxSocketWrapper.scopedSends|{}scopedSends[0]
@@ -129,7 +129,7 @@ open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.tcp/ClientSocket {
     open val tls // com.ditchoom.tcp/LinuxSocketWrapper.tls|{}tls[0]
         open fun <get-tls>(): com.ditchoom.tcp/Tls // com.ditchoom.tcp/LinuxSocketWrapper.tls.<get-tls>|<get-tls>(){}[0]
     open val writePolicy // com.ditchoom.tcp/LinuxSocketWrapper.writePolicy|{}writePolicy[0]
-        open fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.tcp/LinuxSocketWrapper.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+        open fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/LinuxSocketWrapper.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     final var config // com.ditchoom.tcp/LinuxSocketWrapper.config|{}config[0]
         final fun <get-config>(): com.ditchoom.transport/TransportConfig // com.ditchoom.tcp/LinuxSocketWrapper.config.<get-config>|<get-config>(){}[0]
@@ -138,7 +138,7 @@ open class com.ditchoom.tcp/LinuxSocketWrapper : com.ditchoom.tcp/ClientSocket {
     open suspend fun close() // com.ditchoom.tcp/LinuxSocketWrapper.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/LinuxSocketWrapper.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/LinuxSocketWrapper.remotePort|remotePort(){}[0]
-    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.tcp/LinuxSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.transport/WriteResult // com.ditchoom.tcp/LinuxSocketWrapper.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 // Targets: [linux]
@@ -291,7 +291,7 @@ open class com.ditchoom.tcp/NodeSocket : com.ditchoom.tcp/ClientSocket { // com.
     open val maxFrameBytes // com.ditchoom.tcp/NodeSocket.maxFrameBytes|{}maxFrameBytes[0]
         open fun <get-maxFrameBytes>(): kotlin/Int // com.ditchoom.tcp/NodeSocket.maxFrameBytes.<get-maxFrameBytes>|<get-maxFrameBytes>(){}[0]
     open val readPolicy // com.ditchoom.tcp/NodeSocket.readPolicy|{}readPolicy[0]
-        open fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.tcp/NodeSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+        open fun <get-readPolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NodeSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     open val scopedReads // com.ditchoom.tcp/NodeSocket.scopedReads|{}scopedReads[0]
         open fun <get-scopedReads>(): com.ditchoom.transport/ScopedReads // com.ditchoom.tcp/NodeSocket.scopedReads.<get-scopedReads>|<get-scopedReads>(){}[0]
     open val scopedSends // com.ditchoom.tcp/NodeSocket.scopedSends|{}scopedSends[0]
@@ -299,13 +299,13 @@ open class com.ditchoom.tcp/NodeSocket : com.ditchoom.tcp/ClientSocket { // com.
     open val tls // com.ditchoom.tcp/NodeSocket.tls|{}tls[0]
         open fun <get-tls>(): com.ditchoom.tcp/Tls // com.ditchoom.tcp/NodeSocket.tls.<get-tls>|<get-tls>(){}[0]
     open val writePolicy // com.ditchoom.tcp/NodeSocket.writePolicy|{}writePolicy[0]
-        open fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.tcp/NodeSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+        open fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.tcp/NodeSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
 
     final fun cleanSocket(com.ditchoom.tcp/Socket) // com.ditchoom.tcp/NodeSocket.cleanSocket|cleanSocket(com.ditchoom.tcp.Socket){}[0]
     open suspend fun close() // com.ditchoom.tcp/NodeSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.tcp/NodeSocket.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.tcp/NodeSocket.remotePort|remotePort(){}[0]
-    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.tcp/NodeSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.transport/WriteResult // com.ditchoom.tcp/NodeSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 // Targets: [js]

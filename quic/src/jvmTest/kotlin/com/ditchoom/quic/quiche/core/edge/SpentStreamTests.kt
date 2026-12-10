@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
@@ -16,12 +15,14 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.HalfCloseable
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
@@ -44,11 +45,11 @@ class SpentStreamTests {
                         payload.resetForRead()
                         stream.write(payload, 10.seconds)
                         val back = stream.read(10.seconds)
-                        if (back !is ReadResult.Data) fail("no echo: $back")
-                        back.buffer.freeIfNeeded()
-                        (stream as HalfCloseable).shutdownSend()
-                        if (stream.read(10.seconds) !== ReadResult.End) fail("the echo did not end")
-                        assertSame(ReadResult.End, stream.read(10.seconds), "a read after the end")
+                        val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
+                        backBytes.freeIfNeeded()
+                        (stream as HalfCloseable).finishWriting()
+                        if (!stream.read(10.seconds).isPeerFinished()) fail("the echo did not end")
+                        assertTrue(stream.read(10.seconds).isPeerFinished(), "a read after the end")
                     }
                     val live = LiveProbe()
                     client.conn.submit(live, CallerPlace.HandToLoop)

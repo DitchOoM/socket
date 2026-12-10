@@ -7,8 +7,6 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
@@ -25,6 +23,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -135,10 +134,10 @@ class CoreRemoteLoad {
                             request.writeByte('E'.code.toByte())
                             repeat(63) { request.writeByte('r'.code.toByte()) }
                             request.resetForRead()
-                            stream.send.seam.write(request, policy = WritePolicy.Bounded(30.seconds))
+                            stream.send.seam.write(request, policy = Deadline.Within(30.seconds))
                             var got = 0
                             while (got < 64) {
-                                val r = stream.receive.seam.read(ReadPolicy.Bounded(30.seconds)) { got += it.remaining() }
+                                val r = stream.receive.seam.read(Deadline.Within(30.seconds)) { got += it.remaining() }
                                 r.fold({ }, { error("stream ended after $got of 64 bytes: $it") })
                             }
                             val dt = System.nanoTime() - t0

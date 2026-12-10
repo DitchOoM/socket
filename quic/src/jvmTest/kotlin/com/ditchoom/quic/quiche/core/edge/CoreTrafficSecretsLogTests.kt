@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -21,6 +20,7 @@ import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trace.TrafficSecretsLog
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.TraceEvent
@@ -208,8 +208,8 @@ class CoreTrafficSecretsLogTests {
         out.resetForRead()
         stream.write(out, 10.seconds)
         val back = stream.read(10.seconds)
-        if (back !is ReadResult.Data) fail("no echo: $back")
-        return back.buffer.readString(back.buffer.remaining(), Charset.UTF8).also { back.buffer.freeIfNeeded() }
+        val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
+        return backBytes.readString(backBytes.remaining(), Charset.UTF8).also { backBytes.freeIfNeeded() }
     }
 
     /** The JVM's `QUIC_KEYLOG_DIR` seam: a process cannot set its own environment, the property is read first. */

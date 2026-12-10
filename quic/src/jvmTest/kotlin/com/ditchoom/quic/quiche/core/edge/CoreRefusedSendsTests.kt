@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -18,6 +16,7 @@ import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.Deadline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -43,8 +42,8 @@ class CoreRefusedSendsTests {
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(5.seconds),
-                readPolicy = ReadPolicy.Bounded(5.seconds),
-                writePolicy = WritePolicy.Bounded(5.seconds),
+                readPolicy = Deadline.Within(5.seconds),
+                writePolicy = Deadline.Within(5.seconds),
                 wrapIo = { RefusesEverySend(it, why) },
                 flight = TEST_FLIGHT,
             )

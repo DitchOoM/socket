@@ -4,7 +4,6 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -32,7 +31,7 @@ import kotlin.contracts.contract
  * @throws ReadInProgress when another read of this link, its block included, is running.
  */
 suspend inline fun <R> ByteIn.read(
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     atLeast: Int = 1,
     block: (Lent) -> R,
 ): Outcome<R> {
@@ -62,7 +61,7 @@ suspend inline fun <R> ByteIn.read(
  * with [com.ditchoom.outcome.LossKind.IdleTimeout]; the link is still open then.
  */
 suspend inline fun ByteIn.readEach(
-    policy: ReadPolicy = ReadPolicy.UntilClosed,
+    policy: Deadline = Deadline.UntilClosed,
     block: (Lent) -> Unit,
 ): End {
     while (true) read(policy, block = block).fold({ }, { return it.asLoopEnd() })
@@ -87,7 +86,7 @@ suspend inline fun ByteIn.readEach(
 suspend inline fun <T, D, R> ByteIn.receive(
     decoder: D,
     maxFrameBytes: Int = this.maxFrameBytes,
-    policy: ReadPolicy = readPolicy,
+    policy: Deadline = readPolicy,
     block: (T) -> R,
 ): Outcome<R> where D : Decoder<T>, D : FrameDetector {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
@@ -119,7 +118,7 @@ suspend inline fun <T, D, R> ByteIn.receive(
 suspend inline fun <T, D> ByteIn.receiveEach(
     decoder: D,
     maxFrameBytes: Int = this.maxFrameBytes,
-    policy: ReadPolicy = ReadPolicy.UntilClosed,
+    policy: Deadline = Deadline.UntilClosed,
     block: (T) -> Unit,
 ): Failure where D : Decoder<T>, D : FrameDetector {
     while (true) receive(decoder, maxFrameBytes, policy, block).fold({ }, { return if (it is DecodeRejected) it else it.asLoopEnd() })

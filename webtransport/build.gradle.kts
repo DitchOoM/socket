@@ -138,7 +138,6 @@ kotlin {
             // The neutral API speaks only buffer types (the Phase-3a byte trichotomy) + coroutines.
             // No :http3 / :quic here — those would leak QUIC onto the browser classpath.
             api(libs.buffer)
-            api(libs.buffer.flow)
             // socket-core (Transport SPI + SocketException hierarchy) — NOT the QUIC stack. Needed so
             // WebTransportTransport can implement the transport-agnostic Transport interface and map its
             // failures onto the unified SocketException family (RFC_UNIFIED_ESTABLISHMENT.md). Lightweight

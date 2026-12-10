@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.testkit.scaled
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
@@ -142,7 +143,7 @@ class DataIntegrityTests {
 
             var written = 0
             while (written < remaining) {
-                val w = client.write(chunk, 10.seconds).count
+                val w = client.write(chunk, 10.seconds).wroteBytes()
                 if (w <= 0) break
                 written += w
             }

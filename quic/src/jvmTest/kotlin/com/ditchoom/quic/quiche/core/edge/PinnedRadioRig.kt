@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
@@ -15,6 +13,7 @@ import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout
@@ -88,8 +87,8 @@ internal suspend fun pinnedConnect(
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
             deadline = ConnectDeadline.after(RIG_WAIT),
-            readPolicy = ReadPolicy.Bounded(RIG_WAIT),
-            writePolicy = WritePolicy.Bounded(RIG_WAIT),
+            readPolicy = Deadline.Within(RIG_WAIT),
+            writePolicy = Deadline.Within(RIG_WAIT),
             flight = TEST_FLIGHT,
             access = AccessGuard.Unguarded,
             radios = radios,

@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -15,6 +14,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readEach
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -59,7 +59,7 @@ class ReplyDeadlineInSilenceVirtualTests {
                         stream.receive.seam.readEach { }
                         read.complete(Unit)
                         silent.await()
-                        wrote.complete(stream.send.seam.write(bytes(REPLY), SendEnd.More, WritePolicy.Bounded(DEADLINE)))
+                        wrote.complete(stream.send.seam.write(bytes(REPLY), SendEnd.More, Deadline.Within(DEADLINE)))
                     }
                 }
             try {

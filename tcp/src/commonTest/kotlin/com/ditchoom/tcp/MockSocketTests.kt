@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.testkit.wroteBytes
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -47,7 +48,7 @@ class MockSocketTests {
             buffer.writeByte(43)
             buffer.resetForRead()
 
-            val written = mock.write(buffer, 1.seconds).count
+            val written = mock.write(buffer, 1.seconds).wroteBytes()
             assertEquals(2, written)
             mock.verifyWriteCount(1)
 

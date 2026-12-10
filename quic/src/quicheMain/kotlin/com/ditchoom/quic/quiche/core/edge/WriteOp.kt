@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -25,6 +24,7 @@ import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.stream.code
 import com.ditchoom.quic.quiche.core.stream.peer
 import com.ditchoom.quic.quiche.core.stream.sender
+import com.ditchoom.transport.BytesWritten
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -130,7 +130,8 @@ internal class WriteOp(
     /** Where the write left our side, read once it answered: the connection sets it before it lands any answer. */
     fun fin(): Fin = fin
 
-    private fun taken(): Int =
+    /** The bytes quiche took of this write, once it answered. */
+    internal fun taken(): Int =
         when (source) {
             is WriteSource.Bytes -> source.buffer.position() - source.start
             is WriteSource.FinOnly -> 0

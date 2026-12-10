@@ -1,7 +1,6 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.outcome.Failure
@@ -10,6 +9,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -20,7 +20,7 @@ import kotlin.test.fail
  */
 internal class Origin(
     maxConnections: Int = 6,
-    wait: WritePolicy = WritePolicy.UntilClosed,
+    wait: Deadline = Deadline.UntilClosed,
     maxContentBytes: Long = 8L * 1024 * 1024,
     pause: (Int) -> Unit = Pool.NoPause,
 ) {

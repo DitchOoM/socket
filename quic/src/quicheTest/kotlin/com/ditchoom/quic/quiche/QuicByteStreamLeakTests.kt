@@ -1,10 +1,11 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.use
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
@@ -29,8 +30,7 @@ class QuicByteStreamLeakTests {
 
             // Read and free the received buffer
             val result = serverSide.read(5.seconds)
-            assertIs<ReadResult.Data>(result)
-            result.buffer.freeIfNeeded()
+            assertIs<ReadBuffer>(result.bufferOrNull()).freeIfNeeded()
 
             stream.close()
             serverSide.close()
@@ -56,8 +56,7 @@ class QuicByteStreamLeakTests {
             // Read all on server and free each
             repeat(5) {
                 val result = serverSide.read(5.seconds)
-                assertIs<ReadResult.Data>(result)
-                result.buffer.freeIfNeeded()
+                assertIs<ReadBuffer>(result.bufferOrNull()).freeIfNeeded()
             }
 
             stream.close()

@@ -1,6 +1,5 @@
 package com.ditchoom.quic
 
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -14,6 +13,7 @@ import com.ditchoom.quic.tuning.InitialCongestionWindow
 import com.ditchoom.quic.tuning.Pacing
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -190,14 +190,14 @@ class QuicOptions internal constructor(
     val keepAlive: KeepAlivePolicy = KeepAlivePolicy.Off,
     /**
      * How long a read on any stream of this connection waits (the stream's `readPolicy`, which a read that names no
-     * policy uses): [ReadPolicy.Bounded] to 15 seconds a call by default, the request/response shape.
+     * policy uses): [Deadline.Within] to 15 seconds a call by default, the request/response shape.
      *
      * A persistent stream (an MQTT-style session, a heartbeat channel) where data arrives at irregular intervals wants
-     * [ReadPolicy.UntilClosed], leaving liveness to [idleTimeout] / [keepAlive]: a keepalive PING carries no stream
+     * [Deadline.UntilClosed], leaving liveness to [idleTimeout] / [keepAlive]: a keepalive PING carries no stream
      * data, so under the bound such a stream's read fails after 15 seconds of its own silence while the connection is
      * healthy. Writes stay bounded to 15 seconds a call either way: a write that cannot drain is a real condition.
      */
-    val streamReadPolicy: ReadPolicy = ReadPolicy.Bounded(DEFAULT_STREAM_DEADLINE),
+    val streamReadPolicy: Deadline = Deadline.Within(DEFAULT_STREAM_DEADLINE),
     /**
      * What [QuicConnection.openStream] / [QuicConnection.openSendStream] do when the peer's stream limit
      * (`initial_max_streams`, then its latest MAX_STREAMS) is reached — see [StreamOpenPolicy].
@@ -431,7 +431,7 @@ class QuicOptions internal constructor(
         pacing: Pacing = this.pacing,
         idleTimeout: IdleTimeout = this.idleTimeout,
         keepAlive: KeepAlivePolicy = this.keepAlive,
-        streamReadPolicy: ReadPolicy = this.streamReadPolicy,
+        streamReadPolicy: Deadline = this.streamReadPolicy,
         streamOpenPolicy: StreamOpenPolicy = this.streamOpenPolicy,
         closeLinger: QuicCloseLinger = this.closeLinger,
         maxUdpPayloadSize: Int = this.maxUdpPayloadSize,
@@ -511,7 +511,7 @@ class QuicOptions internal constructor(
     fun withKeepAlive(keepAlive: KeepAlivePolicy): QuicOptions = copy(keepAlive = keepAlive)
 
     /** This value with [streamReadPolicy]. */
-    fun withStreamReadPolicy(streamReadPolicy: ReadPolicy): QuicOptions = copy(streamReadPolicy = streamReadPolicy)
+    fun withStreamReadPolicy(streamReadPolicy: Deadline): QuicOptions = copy(streamReadPolicy = streamReadPolicy)
 
     /** This value with [streamOpenPolicy]. */
     fun withStreamOpenPolicy(streamOpenPolicy: StreamOpenPolicy): QuicOptions = copy(streamOpenPolicy = streamOpenPolicy)

@@ -1,7 +1,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -142,7 +141,7 @@ internal class ByteVerbsModel(
             Take.Receive -> receive()
             Take.Owned -> owned()
             Take.Throw -> throwing()
-            Take.Deadline -> bounded(ReadPolicy.Bounded(random.nextInt(0, 3).milliseconds)) { use(it, it.remaining) }
+            Take.Deadline -> bounded(Deadline.Within(random.nextInt(0, 3).milliseconds)) { use(it, it.remaining) }
             Take.Cancel -> withTimeoutOrNull(random.nextLong(1, 4)) { read { use(it, 1) } } == null
             Take.CancelReceive -> withTimeoutOrNull(random.nextLong(1, 4)) { receive() } == null
         }
@@ -150,10 +149,10 @@ internal class ByteVerbsModel(
     private suspend fun read(
         atLeast: Int = 1,
         block: (Lent) -> Unit,
-    ): Boolean = bounded(ReadPolicy.UntilClosed, atLeast, block)
+    ): Boolean = bounded(Deadline.UntilClosed, atLeast, block)
 
     private suspend fun bounded(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: Int = 1,
         block: (Lent) -> Unit,
     ): Boolean =
@@ -166,9 +165,9 @@ internal class ByteVerbsModel(
     /** No block ran: a deadline passed, or the link ended under bytes that only another verb takes. */
     private fun failed(
         why: Failure,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): Boolean {
-        if (why is DeadlinePassed) check(policy != ReadPolicy.UntilClosed) else assertEquals(End.PeerFinished, why)
+        if (why is DeadlinePassed) check(policy != Deadline.UntilClosed) else assertEquals(End.PeerFinished, why)
         if (why is End && ignored > 0 && Take.Owned !in link.takes) refused = true
         return why is DeadlinePassed
     }

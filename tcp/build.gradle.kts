@@ -396,7 +396,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             // The shared transport types (TransportConfig, the failures, the observer, the byte verbs) and, through its
-            // `api` dependencies, sans-io, outcome and buffer-flow, which this module's public surface names.
+            // `api` dependencies, sans-io and outcome, which this module's public surface names.
             api(project(":"))
             implementation(libs.buffer)
             implementation(libs.kotlinx.coroutines.core)

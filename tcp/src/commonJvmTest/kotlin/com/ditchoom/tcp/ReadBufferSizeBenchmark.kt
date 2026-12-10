@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -95,7 +95,7 @@ class ReadBufferSizeBenchmark {
                 try {
                     loop@ while (true) {
                         // An end, or a deadline passed, ends the loop.
-                        bytes += socket.read(ReadPolicy.Bounded(30.seconds)) { it.consume() }.fold({ it }, { break@loop })
+                        bytes += socket.read(Deadline.Within(30.seconds)) { it.consume() }.fold({ it }, { break@loop })
                         reads++
                     }
                 } finally {

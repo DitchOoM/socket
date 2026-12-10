@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -15,8 +13,11 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.HalfCloseable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -43,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  * a result buffer into a reuse, and the caller's thread takes tasks from a bounded array queue, which allocates no node
  * per hand-off. What is left is what a call forces on any host, all of it on the caller's thread: the continuations of
  * each suspend call, the operation object that carries a call into the connection, a parked read's wait and the watch on
- * its caller's job, the [ReadResult.Data] box, and, for a new stream, its handle objects and the open's continuation. The
+ * its caller's job, the Outcome box, and, for a new stream, its handle objects and the open's continuation. The
  * loop answers a parked read without allocating, so its bytes do not depend on how often reads park; what it allocates is
  * the connection's timer re-arms, 0 to 7 bytes per echo. The caller's counter repeats to within a few percent across
  * runs: about 780 to 830 and 1,950 to 2,090 bytes on JDK 21 and 25. The gates leave a margin above that for JIT inlining
@@ -101,9 +102,9 @@ class CoreQuicAllocationTests {
         ) {
             val stream = connection.openStream()
             roundTrip(stream, payload)
-            (stream as HalfCloseable).shutdownSend()
+            (stream as HalfCloseable).finishWriting()
             val end = stream.read(10.seconds)
-            if (end !== ReadResult.End) fail("the server must finish its side once ours is finished: $end")
+            if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
         }
     }
 
@@ -285,9 +286,9 @@ private suspend fun roundTrip(
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
-        if (result !is ReadResult.Data) fail("the echo ended early: $result")
-        received += result.buffer.remaining()
-        result.buffer.freeIfNeeded()
+        val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+        received += resultBytes.remaining()
+        resultBytes.freeIfNeeded()
     }
 }
 

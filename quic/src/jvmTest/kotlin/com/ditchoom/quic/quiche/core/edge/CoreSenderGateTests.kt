@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
@@ -24,6 +23,7 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.trySend
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -66,7 +66,7 @@ class CoreSenderGateTests {
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
                 // Runs until its first suspension: the write took the sender and waits for room the peer does not make.
-                val first = async(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload), policy = WritePolicy.UntilClosed) }
+                val first = async(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload), policy = Deadline.UntilClosed) }
                 assertFalse(first.isCompleted, "a write larger than the window and the queue waits for the peer")
 
                 val other = bytes(OTHER)
@@ -120,7 +120,7 @@ class CoreSenderGateTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val writer =
-                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload()), policy = WritePolicy.UntilClosed) }
+                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload()), policy = Deadline.UntilClosed) }
                 assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender")
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.

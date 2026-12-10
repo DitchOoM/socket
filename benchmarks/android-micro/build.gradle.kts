@@ -142,7 +142,6 @@ dependencies {
     // so the stack measured is this version and not whatever Play Services ships on the device.
     androidTestImplementation("org.chromium.net:cronet-bundled:${providers.gradleProperty("cronetVersion").get()}")
     androidTestImplementation(libs.buffer)
-    androidTestImplementation(libs.buffer.flow)
     androidTestImplementation(libs.kotlinx.coroutines.core)
     androidTestImplementation("androidx.benchmark:benchmark-junit4:$androidxBenchmarkVersion")
     androidTestImplementation("androidx.test:runner:1.7.0")

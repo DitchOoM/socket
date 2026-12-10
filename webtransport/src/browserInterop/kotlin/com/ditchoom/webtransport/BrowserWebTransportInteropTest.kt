@@ -1,11 +1,21 @@
 package com.ditchoom.webtransport
 
+import kotlin.test.assertTrue
+
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.testkit.isPeerReset
+
+import com.ditchoom.outcome.EndCode
+
+import com.ditchoom.outcome.End
+
+import com.ditchoom.outcome.Outcome
+
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.transport.ByteStream
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.fromHexString
 import com.ditchoom.buffer.toReadBuffer
@@ -102,7 +112,7 @@ class BrowserWebTransportInteropTest {
                         is WebTransportStreamAbortedWithoutCodeException -> Unit
                     }
                     // The peer's RESET_STREAM ends the read side as a reset, never as a clean end.
-                    assertEquals(ReadResult.Reset, stream.read())
+                    assertTrue(stream.read().isPeerReset())
                 }
             } finally {
                 session.close()
@@ -142,19 +152,15 @@ private fun hexToBuffer(hex: String): PlatformBuffer = BufferFactory.determinist
 private suspend fun WebTransportSession.roundTripBidi(msg: String): String {
     val stream = openBidiStream()
     stream.write(msg.toReadBuffer(Charset.UTF8)) // String → ReadBuffer directly (no ByteArray hop)
-    (stream as com.ditchoom.buffer.flow.HalfCloseable).shutdownSend()
+    (stream as com.ditchoom.transport.HalfCloseable).finishWriting()
     return withTimeout(5.seconds) { stream.readUtf8() }
 }
 
 private suspend fun ByteStream.readUtf8(): String {
     val sb = StringBuilder()
     while (true) {
-        when (val result = read()) {
-            is ReadResult.Data -> {
-                sb.append(result.buffer.readString(result.buffer.remaining(), Charset.UTF8))
-                result.buffer.freeIfNeeded()
-            }
-            ReadResult.End, ReadResult.Reset -> return sb.toString()
-        }
+        val buffer = read().bufferOrNull() ?: return sb.toString()
+        sb.append(buffer.readString(buffer.remaining(), Charset.UTF8))
+        buffer.freeIfNeeded()
     }
 }

@@ -4,8 +4,6 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -21,6 +19,7 @@ import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.read
 import com.ditchoom.transport.sansio.LinkReads
@@ -86,7 +85,7 @@ internal class QuicStreamLink(
         to: LinkReads,
     ) {
         while (true) {
-            stream.receive.read(ReadPolicy.UntilClosed) { it.readInto(into) }.fold(
+            stream.receive.read(Deadline.UntilClosed) { it.readInto(into) }.fold(
                 { return to.bytes(it) },
                 { why ->
                     when (why) {
@@ -110,7 +109,7 @@ internal class QuicStreamLink(
         to: LinkWrites,
     ) {
         for (i in segments.indices) {
-            stream.send.send(segments[i], WritePolicy.UntilClosed).orReturn { return to.ended(it.asEnd()) }
+            stream.send.send(segments[i], Deadline.UntilClosed).orReturn { return to.ended(it.asEnd()) }
         }
         to.written()
     }

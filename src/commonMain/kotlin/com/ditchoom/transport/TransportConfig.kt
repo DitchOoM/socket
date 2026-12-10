@@ -3,8 +3,6 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Limit
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -32,11 +30,11 @@ import kotlin.time.Duration.Companion.seconds
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default).
  * - [readPolicy] / [writePolicy]: the deadline policy of the connection's reads and writes. A request/response transport
- *   keeps [ReadPolicy.Bounded]; a persistent stream overrides to [ReadPolicy.UntilClosed]. For a protocol that multiplexes
+ *   keeps [Deadline.Within]; a persistent stream overrides to [Deadline.UntilClosed]. For a protocol that multiplexes
  *   streams over one connection (HTTP/3), [readPolicy] bounds a read waiting for something the peer already owes, never
  *   a stream idle by design (control, QPACK), whose reads pass [Duration.INFINITE] and leave liveness to the idle timeout.
- *   Writes default to [WritePolicy.UntilClosed]: a stalled write is TCP flow control and suspends; only an opt-in
- *   [WritePolicy.Bounded] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
+ *   Writes default to [Deadline.UntilClosed]: a stalled write is TCP flow control and suspends; only an opt-in
+ *   [Deadline.Within] fails, and destructively (RFC_WRITE_TIMEOUT_CONTRACT.md).
  * - [connectTimeout]: bound on the connect handshake itself, per address attempted.
  * - TLS ([withTls]): the handshake a connect completes before it answers; plaintext by default.
  * - [nameResolution]: how a connect turns a name into addresses ([NameResolution]): the platform's way by default, or a
@@ -56,8 +54,8 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 class TransportConfig private constructor(
     val bufferFactory: BufferFactory,
-    val readPolicy: ReadPolicy,
-    val writePolicy: WritePolicy,
+    val readPolicy: Deadline,
+    val writePolicy: Deadline,
     val connectTimeout: Duration,
     private val security: Security,
     val io: IoTuning,
@@ -100,8 +98,8 @@ class TransportConfig private constructor(
 
     private fun with(
         bufferFactory: BufferFactory = this.bufferFactory,
-        readPolicy: ReadPolicy = this.readPolicy,
-        writePolicy: WritePolicy = this.writePolicy,
+        readPolicy: Deadline = this.readPolicy,
+        writePolicy: Deadline = this.writePolicy,
         connectTimeout: Duration = this.connectTimeout,
         security: Security = this.security,
         io: IoTuning = this.io,
@@ -135,9 +133,9 @@ class TransportConfig private constructor(
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
 
-    fun withReadPolicy(policy: ReadPolicy): TransportConfig = with(readPolicy = policy)
+    fun withReadPolicy(policy: Deadline): TransportConfig = with(readPolicy = policy)
 
-    fun withWritePolicy(policy: WritePolicy): TransportConfig = with(writePolicy = policy)
+    fun withWritePolicy(policy: Deadline): TransportConfig = with(writePolicy = policy)
 
     fun withConnectTimeout(timeout: Duration): TransportConfig = with(connectTimeout = timeout)
 
@@ -269,8 +267,8 @@ class TransportConfig private constructor(
         val Default: TransportConfig =
             TransportConfig(
                 bufferFactory = BufferFactory.Default,
-                readPolicy = ReadPolicy.Bounded(15.seconds),
-                writePolicy = WritePolicy.UntilClosed,
+                readPolicy = Deadline.Within(15.seconds),
+                writePolicy = Deadline.UntilClosed,
                 connectTimeout = 15.seconds,
                 security = Security.Plain,
                 io = IoTuning.Default,

@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -33,6 +32,7 @@ import com.ditchoom.quic.quiche.core.observe.withDatagramCounts
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
@@ -60,8 +60,8 @@ internal class CoreConnection(
     override val bufferFactory: BufferFactory,
     val remoteAddress: SocketAddress,
     val identity: QuicConnectionIdentity,
-    internal val readPolicy: ReadPolicy,
-    internal val writePolicy: WritePolicy,
+    internal val readPolicy: Deadline,
+    internal val writePolicy: Deadline,
     /** How long an open waits at the peer's stream limit. */
     private val openBound: Duration,
     scope: CoroutineScope,
@@ -230,10 +230,9 @@ internal class CoreConnection(
         stream: QuicStreamId,
         deadline: Duration,
         streamReads: StreamReads,
-    ): ReadResult {
-        val op = ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads)
-        conn.ops.submitted(op.mark, stream.id) { conn.placed(op, placeOf(currentCoroutineContext())) }
-        return op.answer()
+    ): Outcome<ReadBuffer> {
+        val caller = currentCoroutineContext()
+        return resultOf(reading(stream, deadline, streamReads, caller).taken(), caller)
     }
 
     /** A read handed to the connection for a caller in [caller]; the caller takes the answer. */

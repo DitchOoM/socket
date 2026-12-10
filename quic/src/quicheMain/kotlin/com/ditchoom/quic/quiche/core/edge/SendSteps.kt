@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.TooLarge
@@ -16,6 +15,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -39,7 +39,7 @@ internal suspend inline fun <T> CoreSendStream.placed(
     value: T,
     encoder: Encoder<T>,
     end: SendEnd,
-    policy: WritePolicy,
+    policy: Deadline,
 ): StreamWrite {
     when (val now = verdict()) {
         is Verdict.Failed -> return now.why
@@ -63,7 +63,7 @@ internal suspend inline fun CoreSendStream.queued(
     first: Int,
     start: Long,
     end: WriteEnd,
-    policy: WritePolicy,
+    policy: Deadline,
 ): StreamWrite {
     when (val now = verdict()) {
         is Verdict.Failed -> return now.why
@@ -94,7 +94,7 @@ internal fun CoreSendStream.endAsked(): StreamWrite =
     }
 
 /** As the sender: asks for our FIN, if it was not asked for, and waits until quiche took it; inline, so it runs in its caller's one frame. */
-internal suspend inline fun CoreSendStream.finished(policy: WritePolicy): StreamWrite {
+internal suspend inline fun CoreSendStream.finished(policy: Deadline): StreamWrite {
     val asked = finAsked()
     return if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(policy)) else asked
 }

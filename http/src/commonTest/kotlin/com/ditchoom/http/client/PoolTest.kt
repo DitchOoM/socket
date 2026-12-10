@@ -1,6 +1,5 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.HttpRejected
 import com.ditchoom.http.HttpUnavailable
 import com.ditchoom.http.Later
@@ -19,6 +18,7 @@ import com.ditchoom.sansio.call.Attempt
 import com.ditchoom.sansio.call.CallInfo
 import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
@@ -367,7 +367,7 @@ class PoolTest {
     @Test
     fun aWaiterPastItsWritePolicyFailsBusy() =
         runTest {
-            val o = Origin(maxConnections = 1, wait = WritePolicy.Bounded(1.seconds))
+            val o = Origin(maxConnections = 1, wait = Deadline.Within(1.seconds))
             val a = async { o.get("/a") }
             val b = async { o.get("/b") }
             runCurrent()

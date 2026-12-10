@@ -3,8 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -14,12 +12,15 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamAbort
 import com.ditchoom.quic.QuicStreamException
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -44,11 +45,11 @@ class CoreStreamWriteEndsVirtualTests {
         VirtualPair.with(options) { pair ->
             val server = pair.accept()
             val stream = pair.client.connection.openStream()
-            var wrote: BytesWritten? = null
+            var wrote: WriteResult? = null
             val asked = pair.now()
             launch { wrote = stream.write(BufferFactory.Default.allocate(0).also { it.resetForRead() }, 1.hours) }
             pair.runUntil { wrote != null }
-            assertEquals(BytesWritten(0), wrote)
+            assertSame(WriteResult.NothingToWrite, wrote)
             assertTrue(pair.now() == asked, "an empty write took no virtual time: ${pair.now() - asked} ns")
 
             // Nothing of it reached the peer: the stream is still open, and what is written next arrives alone.
@@ -57,8 +58,8 @@ class CoreStreamWriteEndsVirtualTests {
             launch {
                 val peer = server.acceptStream()
                 val read = peer.read(1.hours)
-                got = (read as? ReadResult.Data)?.buffer?.remaining() ?: -2
-                (read as? ReadResult.Data)?.buffer?.freeIfNeeded()
+                got = read.bufferOrNull()?.remaining() ?: -2
+                read.bufferOrNull()?.freeIfNeeded()
             }
             pair.runUntil { got != -1 }
             assertEquals(3, got, "the three bytes written after the empty write, and no end before them")
@@ -90,8 +91,8 @@ class CoreStreamWriteEndsVirtualTests {
             launch {
                 val peer = server.acceptStream()
                 val read = peer.read(1.hours)
-                got = (read as? ReadResult.Data)?.buffer?.remaining() ?: -2
-                (read as? ReadResult.Data)?.buffer?.freeIfNeeded()
+                got = read.bufferOrNull()?.remaining() ?: -2
+                read.bufferOrNull()?.freeIfNeeded()
             }
             pair.runUntil { got != -1 }
             assertEquals(1, got, "the connection carried another stream after one was stopped")
