@@ -195,6 +195,22 @@ class CoreStreamPlacementTests {
 
     private fun servedNow(): String = served.load().all
 
+    /**
+     * A step of the stream that took as long as a long step ([StreamSteer.LONG_STEP_NANOS]) other than the two the test spins
+     * is a pause of the process (a collection, a descheduled thread): the stream then moves at its first spin, not its second,
+     * as the steer is meant to. A run with such a pause says nothing of the claim, and is run again like a saturated one.
+     */
+    private suspend fun onlyTheTwoSpinsRanLong(stream: QuicStream) {
+        val held =
+            serverSide
+                .await()
+                .ops.trail
+                .records()
+                .filter { it.mark.kind == OpKind.Handler && it.stream == stream.id.id }
+                .mapNotNull { it.stage as? OpStage.Held }
+        if (held.size != 2 || held.any { it.on != StreamSide.Loop }) throw PausedProcess(held.map { "${it.on} ${it.nanos}ns" })
+    }
+
     /** Where the server's side of the connection has its placed streams together, and how often they left the loop. */
     private suspend fun together(): CrowdWord = serverSide.await().handlers.together()
 
@@ -225,6 +241,11 @@ class CoreStreamPlacementTests {
             val before = settled(connection)
             served.store(Served("", emptyMap()))
             val broken = runCatching { claim() }.exceptionOrNull()
+            if (broken is PausedProcess) {
+                saturated += "${servedNow()} (${broken.held})"
+                if (saturated.size >= SATURATED_RUNS) fail("the process paused on every run, long steps beside the spins: $saturated")
+                continue
+            }
             if (together().outings == before.outings) {
                 if (broken != null) throw broken
                 return
@@ -250,7 +271,7 @@ class CoreStreamPlacementTests {
 
     @Test
     fun aStreamWhoseStepRunsLongMovesToTheWorkersAndKeepsItsOrder() =
-        run { c ->
+        run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds)) { c ->
             onACalmLoop(c) {
                 val s = c.open()
                 repeat(20) { s.trip(it) }
@@ -258,6 +279,7 @@ class CoreStreamPlacementTests {
                 s.trip(21, SPIN)
                 repeat(20) { s.trip(22 + it) }
                 val seen = servedNow()
+                onlyTheTwoSpinsRanLong(s)
                 assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
                 assertEquals("W".repeat(20), seen.drop(22), "every step after the second ran on the workers: $seen")
             }
@@ -360,6 +382,11 @@ class CoreStreamPlacementTests {
         const val SATURATED_RUNS = 5
     }
 }
+
+/** A run in which a step of the stream other than the test's spins ran as long as a long step: [held] are the long steps. */
+private class PausedProcess(
+    val held: List<String>,
+) : Exception("long steps beside the spins: $held")
 
 /** One message: [seq] in the high 32 bits, [command] in the low 32. */
 private fun message(
