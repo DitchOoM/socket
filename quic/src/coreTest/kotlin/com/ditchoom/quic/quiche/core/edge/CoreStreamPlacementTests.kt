@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicConnection
@@ -141,7 +140,8 @@ class CoreStreamPlacementTests {
             }
             message.resetForRead()
             if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
-            val command = message.getInt(4)
+            val command = commandOf(message.readLong())
+            message.resetForRead()
             if (!firstSeen) {
                 firstSeen = true
                 first(command)
@@ -171,8 +171,7 @@ class CoreStreamPlacementTests {
     ) {
         val out =
             BufferFactory.network().allocate(MESSAGE).apply {
-                writeInt(seq)
-                writeInt(command)
+                writeLong(message(seq, command))
                 resetForRead()
             }
         send.seam.write(out, policy = WRITE)
@@ -180,7 +179,8 @@ class CoreStreamPlacementTests {
         while (back.position() < MESSAGE) {
             receive.seam.read(READ) { back.write(it) }.fold({ }, { fail("the stream ended: $it") })
         }
-        assertEquals(seq, back.getInt(0), "messages came back in the order sent")
+        back.resetForRead()
+        assertEquals(seq, seqOf(back.readLong()), "messages came back in the order sent")
     }
 
     /**
@@ -367,7 +367,7 @@ class CoreStreamPlacementTests {
     private companion object {
         val READ = ReadPolicy.Bounded(20.seconds)
         val WRITE = WritePolicy.Bounded(20.seconds)
-        const val MESSAGE = 8
+        const val MESSAGE = Long.SIZE_BYTES
         const val WARM_UP = 2_000
         const val ECHO = 0
         const val SPIN = 1
@@ -379,13 +379,15 @@ class CoreStreamPlacementTests {
     }
 }
 
-private fun PlatformBuffer.getInt(at: Int): Int {
-    val was = position()
-    position(at)
-    val value = readInt()
-    position(was)
-    return value
-}
+/** One message: [seq] in the high 32 bits, [command] in the low 32. */
+private fun message(
+    seq: Int,
+    command: Int,
+): Long = (seq.toLong() shl 32) or (command.toLong() and 0xFFFF_FFFFL)
+
+private fun seqOf(message: Long): Int = (message ushr 32).toInt()
+
+private fun commandOf(message: Long): Int = message.toInt()
 
 /** The places messages were served at, in order: all of them, and each stream's. */
 private class Served(
