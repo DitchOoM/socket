@@ -72,14 +72,6 @@ NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull 
 // or 0 when the connection has no TLS metadata.
 int32_t nw_helper_tls_negotiated_version(nw_connection_t _Nonnull conn);
 
-// Create a WebSocket connection using nw_endpoint_create_url; security is one of the ConnectionSecurity constants.
-nw_connection_t _Nullable nw_helper_create_ws_connection(
-    const char * _Nonnull url,
-    int32_t security,
-    NSNumber * _Nonnull auto_reply_ping,
-    NSArray * _Nullable subprotocols,
-    int32_t timeout_seconds);
-
 // ============================================================
 // Connection security (the security argument of the connection helpers)
 // ============================================================
@@ -223,36 +215,6 @@ void nw_helper_listener_cancel(nw_listener_t _Nonnull listener);
 int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener);
 
 // ============================================================
-// WebSocket send/receive
-// ============================================================
-
-// WebSocket-aware receive callback — all NW types resolved in C.
-// Only K/N-safe types cross the boundary: NSData, int32_t, NSNumber, NSError.
-typedef void (^nw_ws_receive_handler_t)(
-    NSData * _Nullable content,
-    int32_t opcode,
-    int32_t close_code,
-    NSNumber * _Nonnull is_complete,
-    NSError * _Nullable error);
-
-// Wraps nw_connection_receive_message for WebSocket —
-// extracts opcode and close_code from context metadata in C.
-void nw_helper_ws_receive_message(
-    nw_connection_t _Nonnull connection,
-    nw_ws_receive_handler_t _Nonnull handler);
-
-// Send completion callback
-typedef void (^nw_helper_send_completion_t)(NSError * _Nullable error);
-
-// WebSocket-aware async send — creates WS metadata + context in C
-void nw_helper_ws_send(
-    nw_connection_t _Nonnull connection,
-    NSData * _Nullable data,
-    int32_t opcode,
-    int32_t close_code,
-    nw_helper_send_completion_t _Nonnull completion);
-
-// ============================================================
 // Port availability check
 // ============================================================
 
@@ -270,6 +232,6 @@ NSNumber * _Nonnull nw_helper_is_port_available(int32_t port);
 //
 // Two cinterops on one classpath must not both declare the same helper, so they are declared THERE and
 // not here. :socket reaches all of it through `api(project(":network-monitor"))`. What remains in this
-// header is exactly what :socket still calls: TCP/TLS connections, WebSocket, and the listener.
+// header is exactly what :socket still calls: TCP/TLS connections and the listener.
 
 #endif /* NW_HELPERS_H */
