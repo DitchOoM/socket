@@ -48,10 +48,10 @@ internal class ReadOp(
     private val conn: Conn,
     private val edge: EdgeState,
     private val streamReads: StreamReads,
-) : HandedWork<ReadAnswer>(),
+    reuse: Reuse,
+) : HandedWork<ReadAnswer>(reuse),
     Waiter,
-    Bounded,
-    ReadShelved {
+    Bounded {
     private var asked = streamReads.chunk
     private var spare: Spare = Spare.None
     private var lease: Lease = Lease.None
@@ -87,8 +87,7 @@ internal class ReadOp(
      */
     suspend fun answer(): Outcome<ReadBuffer> {
         val context = currentCoroutineContext()
-        val armed = turn()
-        val answer = awaited(context) { cancelled(armed) }
+        val answer = awaited(context)
         conn.ops.took(mark, stream.id, answer)
         try {
             when (answer) {
@@ -108,8 +107,7 @@ internal class ReadOp(
      */
     suspend inline fun taken(): ReadAnswer {
         val context = currentCoroutineContext()
-        val armed = turn()
-        return took(awaited(context) { cancelled(armed) }, context)
+        return took(awaited(context), context)
     }
 
     /** The caller, once [answer] landed for its read: the stream's read count moves, and the answer is the caller's. */
@@ -141,6 +139,8 @@ internal class ReadOp(
 
     /** The cancelling thread: the connection takes the read of [of] back from inside, and answers it Cancelled there. */
     internal fun cancelled(of: Turn) = conn.submit(Withdraw(of), CallerPlace.HandToLoop)
+
+    override fun withdrawn(of: Turn) = cancelled(of)
 
     // ---- the connection's side, inside ----
 

@@ -18,7 +18,6 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.currentCoroutineContext
-import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -51,27 +50,13 @@ internal enum class Stopping { Now, Already }
 internal class SendHalf(
     internal val connection: CoreConnection,
     val id: QuicStreamId,
-) {
+) : OpHolder<WriteAnswer, WriteOp>() {
     /** The connection's write policy. */
     val writePolicy: Deadline get() = connection.writePolicy
 
     private val use = AtomicReference(Sending.Open)
 
-    /** The write op this half runs its writes on, or none yet; one that is out is not on it. */
-    @Volatile
-    private var shelved: WriteShelved = WriteShelved.Empty
-
-    /**
-     * A write op that is the caller's alone: the half's own when it is idle, else, when a write is already out on it, one
-     * made for this write. The half keeps the first it made.
-     */
-    private fun idleOp(): WriteOp {
-        val kept = shelved
-        if (kept is WriteOp && kept.claim() == Owned.Got) return kept
-        val made = connection.newWriteOp(id)
-        if (kept is WriteShelved.Empty) shelved = made
-        return made
-    }
+    private fun idleOp(): WriteOp = idleWork { connection.newWriteOp(id, it) }
 
     /** Whether this half still takes bytes: neither finished nor reset. */
     fun isOpen(): Boolean = use.load() == Sending.Open

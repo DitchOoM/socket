@@ -31,46 +31,21 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
-/** What a write hands quiche: our FIN alone with a length of zero, or the caller's bytes at a native address. */
-private sealed interface Carry {
-    data object Fin : Carry
-
-    /** The write op's [BytesCarrier], made by its first write of bytes and loaded again for each later one. */
-    class Loaded(
-        val bytes: BytesCarrier,
-    ) : Carry
-}
-
 /**
- * The caller's bytes: [buffer] at [address], where it stood at [start] when the caller handed it over, and whether they
- * end our side with the last of them ([end]).
+ * What a write hands quiche: the caller's bytes at a native address, more to follow or ending our side with the last of
+ * them ([end]), or our FIN alone with a length of zero.
  */
-@Confined
-private class BytesCarrier {
-    var buffer: ReadBuffer = ReadBuffer.EMPTY_BUFFER
-        private set
-    var address = 0L
-        private set
-    var end = WriteEnd.More
-        private set
-    var start = 0
-        private set
-
-    fun load(
-        buffer: ReadBuffer,
-        address: Long,
-        end: WriteEnd,
-    ) {
-        this.buffer = buffer
-        this.address = address
-        this.end = end
-        start = buffer.position()
+internal sealed interface WriteSource {
+    class Bytes(
+        val buffer: ReadBuffer,
+        val address: Long,
+        val end: WriteEnd,
+    ) : WriteSource {
+        /** Where [buffer] stood when the caller handed it over: what quiche took is how far it moved from here. */
+        val start = buffer.position()
     }
 
-    /** Lets go of the caller's buffer. */
-    fun clear() {
-        buffer = ReadBuffer.EMPTY_BUFFER
-    }
+    data object FinOnly : WriteSource
 }
 
 /**
@@ -89,13 +64,13 @@ private class BytesCarrier {
 internal class WriteOp(
     private val stream: QuicStreamId,
     private val connection: CoreConnection,
-) : HandedWork<WriteAnswer>(),
+    reuse: Reuse,
+) : HandedWork<WriteAnswer>(reuse),
     Waiter,
-    Bounded,
-    WriteShelved {
+    Bounded {
     private val conn: Conn get() = connection.conn
     private val deadlines: OpDeadlines get() = connection.deadlines
-    private var carry: Carry = Carry.Fin
+    private var carry: WriteSource = WriteSource.FinOnly
     private var bound: Duration = Duration.ZERO
     internal var caller: CoroutineContext = EmptyCoroutineContext
         private set
@@ -117,12 +92,7 @@ internal class WriteOp(
         bound: Duration,
         caller: CoroutineContext,
     ): WriteOp {
-        val loaded =
-            when (val kept = carry) {
-                is Carry.Loaded -> kept
-                is Carry.Fin -> Carry.Loaded(BytesCarrier()).also { carry = it }
-            }
-        loaded.bytes.load(buffer, address, end)
+        carry = WriteSource.Bytes(buffer, address, end)
         return armed(bound, caller)
     }
 
@@ -131,7 +101,7 @@ internal class WriteOp(
         bound: Duration,
         caller: CoroutineContext,
     ): WriteOp {
-        carry = Carry.Fin
+        carry = WriteSource.FinOnly
         return armed(bound, caller)
     }
 
@@ -152,10 +122,7 @@ internal class WriteOp(
      * half's next write. Nothing of the connection touches it from here.
      */
     fun finished() {
-        when (val kept = carry) {
-            is Carry.Loaded -> kept.bytes.clear()
-            is Carry.Fin -> Unit
-        }
+        carry = WriteSource.FinOnly
         caller = EmptyCoroutineContext
         answerTaken()
     }
@@ -164,10 +131,7 @@ internal class WriteOp(
      * The write's result once the connection answered it; a write answered while it ran in place does not suspend. While
      * it waits, a cancellation of the caller's job asks the connection to take the write back.
      */
-    suspend fun answer(): BytesWritten {
-        val armed = turn()
-        return resultOf(noted(awaited(caller) { withdraw(armed) }))
-    }
+    suspend fun answer(): BytesWritten = resultOf(noted(awaited(caller)))
 
     /** The caller, resumed with [answer]: the write's trail records it. */
     internal fun noted(answer: WriteAnswer): WriteAnswer = answer.also { conn.ops.took(mark, stream.id, it, taken()) }
@@ -175,13 +139,14 @@ internal class WriteOp(
     /** The cancelling thread: the connection takes the write of [of] back from inside, and answers it there. */
     internal fun withdraw(of: Turn) = conn.submit(Withdraw(of), CallerPlace.HandToLoop)
 
+    override fun withdrawn(of: Turn) = withdraw(of)
+
     /**
      * The write's own answer, for a caller that reports it as a value; a cancelled caller raises as [answer] does.
      * Inline, so it runs in its caller's suspend frame and makes none of its own.
      */
     suspend inline fun settled(): WriteAnswer {
-        val armed = turn()
-        val answer = noted(awaited(caller) { withdraw(armed) })
+        val answer = noted(awaited(caller))
         return if (caller.isActive && answer !is WriteAnswer.Cancelled) answer else raiseCancelled(caller)
     }
 
@@ -197,10 +162,7 @@ internal class WriteOp(
      * A failure before quiche took any byte, and a cancellation, raise as [answer] does. Inline, so it runs in its
      * caller's suspend frame and makes none of its own.
      */
-    suspend inline fun finishAnswer(): Finished {
-        val armed = turn()
-        return finished(noted(awaited(caller) { withdraw(armed) }))
-    }
+    suspend inline fun finishAnswer(): Finished = finished(noted(awaited(caller)))
 
     /** The caller, resumed with [answer] to a write that ends our side: what [finishAnswer] gives. */
     internal fun finished(answer: WriteAnswer): Finished =
@@ -220,8 +182,8 @@ internal class WriteOp(
     /** The bytes quiche took of this write, once it answered. */
     internal fun taken(): Int =
         when (val kept = carry) {
-            is Carry.Loaded -> kept.bytes.buffer.position() - kept.bytes.start
-            is Carry.Fin -> 0
+            is WriteSource.Bytes -> kept.buffer.position() - kept.start
+            is WriteSource.FinOnly -> 0
         }
 
     // ---- the connection's side, inside ----
@@ -273,20 +235,19 @@ internal class WriteOp(
             }
         val answer =
             when (val kept = carry) {
-                is Carry.Loaded -> {
-                    val bytes = kept.bytes
-                    val at = bytes.buffer.position()
-                    val length = bytes.buffer.remaining()
-                    send.send(stream, bytes.address + at, length, bytes.end).also {
-                        if (it.code() > 0) bytes.buffer.position(at + it.code())
+                is WriteSource.Bytes -> {
+                    val at = kept.buffer.position()
+                    val length = kept.buffer.remaining()
+                    send.send(stream, kept.address + at, length, kept.end).also {
+                        if (it.code() > 0) kept.buffer.position(at + it.code())
                     }
                 }
-                is Carry.Fin -> send.send(stream, 0L, 0, WriteEnd.Finish)
+                is WriteSource.FinOnly -> send.send(stream, 0L, 0, WriteEnd.Finish)
             }
         val taken = answer.code()
         return when {
             taken > 0 -> took(table)
-            taken == 0 && carry is Carry.Fin -> took(table)
+            taken == 0 && carry is WriteSource.FinOnly -> took(table)
             taken == 0 || taken == QUICHE_ERR_DONE -> waitWritable(table)
             else -> {
                 val peer = answer.peer()
@@ -300,11 +261,11 @@ internal class WriteOp(
     /** quiche took bytes, or our FIN alone: the write is answered, unless bytes that end our side are left. */
     private fun took(table: StreamTable): Retry =
         when (val kept = carry) {
-            is Carry.Fin -> finished(table)
-            is Carry.Loaded ->
-                when (kept.bytes.end) {
+            is WriteSource.FinOnly -> finished(table)
+            is WriteSource.Bytes ->
+                when (kept.end) {
                     WriteEnd.More -> written()
-                    WriteEnd.Finish -> if (kept.bytes.buffer.remaining() == 0) finished(table) else waitWritable(table)
+                    WriteEnd.Finish -> if (kept.buffer.remaining() == 0) finished(table) else waitWritable(table)
                 }
         }
 
@@ -320,7 +281,7 @@ internal class WriteOp(
      */
     private fun cut(table: StreamTable) {
         val kept = carry
-        if (kept !is Carry.Loaded || kept.bytes.end == WriteEnd.More || fin != Fin.Open || taken() == 0) return
+        if (kept !is WriteSource.Bytes || kept.end == WriteEnd.More || fin != Fin.Open || taken() == 0) return
         table.io.shutdown(stream, ShutdownSide.Write, table.io.cutCode.value)
         table.sendEnded(stream, Side.Reset(table.io.cutCode))
         fin = Fin.Cut
@@ -379,9 +340,4 @@ internal class WriteOp(
             if (inFlight(of)) settle(WriteAnswer.Cancelled)
         }
     }
-}
-
-/** What a stream's send half keeps for its next write: nothing, or a write op of its own that finished. */
-internal sealed interface WriteShelved {
-    data object Empty : WriteShelved
 }

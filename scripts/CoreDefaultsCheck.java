@@ -527,6 +527,8 @@ public class CoreDefaultsCheck {
         SEAMS.put("ConnWork", "conn");
         // The hand-off a stream half's read and write work share, which a model checker drives with a work that does nothing.
         SEAMS.put("HandedWork", "edge");
+        // What a stream half keeps of that work, shared by its send and receive halves and by the model checker that drives it.
+        SEAMS.put("OpHolder", "edge");
         SEAMS.put("Waiter", "stream");
         SEAMS.put("DatagramWaiter", "conn");
         SEAMS.put("BatchWaiter", "conn");

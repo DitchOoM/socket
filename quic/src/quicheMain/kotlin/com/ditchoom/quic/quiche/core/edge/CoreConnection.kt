@@ -247,14 +247,18 @@ internal class CoreConnection(
             conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
         }
 
-    /** A read op for [stream], made for its caller alone. */
+    /** A read op for [stream], run [reuse]. */
     internal fun newReadOp(
         stream: QuicStreamId,
         streamReads: StreamReads,
-    ): ReadOp = ReadOp(stream, deadlines, conn, edge, streamReads)
+        reuse: Reuse,
+    ): ReadOp = ReadOp(stream, deadlines, conn, edge, streamReads, reuse)
 
-    /** A write op for [stream], made for its caller alone. */
-    internal fun newWriteOp(stream: QuicStreamId): WriteOp = WriteOp(stream, this)
+    /** A write op for [stream], run [reuse]. */
+    internal fun newWriteOp(
+        stream: QuicStreamId,
+        reuse: Reuse,
+    ): WriteOp = WriteOp(stream, this, reuse)
 
     /** A write of [buffer] handed to the connection on [op], which the caller owns; the caller takes the answer. */
     internal suspend fun submittedBytes(

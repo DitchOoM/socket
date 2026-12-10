@@ -247,18 +247,14 @@ internal suspend inline fun <A : HandAnswer> Hand<A>.await(
 }
 
 /**
- * [await] for work that runs again and again: its one [HandedWork.waiting] phase serves every wait. The caller's job is
- * watched while it waits, and [cancelled] runs on the cancelling thread if the job is cancelled.
+ * [await] for work: its [HandedWork.park] makes the wait, and [HandedWork.watching] watches the caller's job while it waits.
+ * A suspend frame spills little: the watch is the only thing it holds across the wait.
  */
-@OptIn(InternalCoroutinesApi::class)
-internal suspend inline fun <A : HandAnswer> HandedWork<A>.awaited(
-    context: CoroutineContext,
-    crossinline cancelled: () -> Unit,
-): A {
-    if (!hand.isOpen()) return suspendCoroutineUninterceptedOrReturn { hand.take(it, waiting()) }
-    val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelled() } ?: NonDisposableHandle
+internal suspend inline fun <A : HandAnswer> HandedWork<A>.awaited(context: CoroutineContext): A {
+    if (!hand.isOpen()) return suspendCoroutineUninterceptedOrReturn { park(it) }
+    val watch = watching(context)
     try {
-        return suspendCoroutineUninterceptedOrReturn { hand.take(it, waiting()) }
+        return suspendCoroutineUninterceptedOrReturn { park(it) }
     } finally {
         watch.dispose()
     }

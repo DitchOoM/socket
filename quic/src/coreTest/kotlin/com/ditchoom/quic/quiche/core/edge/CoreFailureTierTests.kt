@@ -63,6 +63,7 @@ class CoreFailureTierTests {
                                 ChainHome.NotKept,
                             ),
                             StreamReads(),
+                            Reuse.Once,
                         ).arm(Duration.INFINITE, ThrowingFactory(planted))
                     rig.conn.submit(op)
                     op.answer()
