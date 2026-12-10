@@ -47,31 +47,39 @@ wanted='^(tshark|wireshark-common|libwireshark-data|libwireshark[0-9]+|libwireta
 
 fetch() { curl -fsSL --max-time 120 --retry 6 --retry-all-errors --retry-delay 15 "$@"; }
 
-sources=$(fetch "$ppa?ws.op=getPublishedSources&source_name=wireshark&exact_match=true&status=Published&distro_series=$api/ubuntu/$series")
-n=$(jq '.entries | length' <<<"$sources")
-if [ "$n" -ne 1 ]; then
-  echo "::error title=PPA tshark::expected one published wireshark source for $series, found $n"
-  jq -r '.entries[] | "\(.source_package_version) \(.pocket)"' <<<"$sources"
+# The newest published source whose binaries for $arch are all built. Launchpad publishes a source before its
+# builds finish: run 48612728319 found 4.6.10 ~ppa2 published with 0 of its 6 amd64 packages, and failed. While a
+# new version builds, the version it replaces (now Superseded) still serves its packages, so that one is used.
+binaries_of() {
+  fetch "$1?ws.op=binaryFileUrls" \
+    | jq -r --arg arch "$arch" --arg re "$wanted" \
+        '.[] | select(endswith("_\($arch).deb") or endswith("_all.deb")) | select(split("/") | last | test($re))'
+}
+version=
+for status in Published Superseded; do
+  sources=$(fetch "$ppa?ws.op=getPublishedSources&source_name=wireshark&exact_match=true&status=$status&distro_series=$api/ubuntu/$series")
+  # Newest first, at most three of each status: a version older than that is not worth testing against.
+  while IFS=$'\t' read -r candidate link; do
+    [ -n "$candidate" ] || continue
+    mapfile -t urls < <(binaries_of "$link")
+    if [ "${#urls[@]}" -ge 6 ]; then
+      version=$candidate
+      break 2
+    fi
+    echo "wireshark $candidate ($status) has ${#urls[@]} of the 6 PPA packages for $arch built: skipped"
+  done < <(jq -r '.entries | sort_by(.date_published) | reverse | .[:3][] | "\(.source_package_version)\t\(.self_link)"' <<<"$sources")
+done
+if [ -z "$version" ]; then
+  echo "::error title=PPA tshark::no published or recently superseded wireshark for $series has all 6 packages for $arch"
   exit 1
 fi
-version=$(jq -r '.entries[0].source_package_version' <<<"$sources")
-sourcepub=$(jq -r '.entries[0].self_link' <<<"$sources")
-echo "wireshark-dev PPA publishes wireshark $version for $series"
+echo "wireshark-dev PPA: using wireshark $version for $series"
 
 if [ "$(cat "${LAST_GOOD:-/nonexistent}/VERSION" 2>/dev/null)" = "$version" ]; then
   echo "the cached files are that version: nothing to download"
   rm -rf "$out"
   cp -R "$LAST_GOOD" "$out"
   exit 0
-fi
-
-mapfile -t urls < <(fetch "$sourcepub?ws.op=binaryFileUrls" \
-  | jq -r --arg arch "$arch" --arg re "$wanted" \
-      '.[] | select(endswith("_\($arch).deb") or endswith("_all.deb")) | select(split("/") | last | test($re))')
-if [ "${#urls[@]}" -lt 6 ]; then
-  echo "::error title=PPA tshark::only ${#urls[@]} of the expected 6 PPA packages found for $version/$arch"
-  printf '%s\n' "${urls[@]}"
-  exit 1
 fi
 
 mkdir -p "$out"
