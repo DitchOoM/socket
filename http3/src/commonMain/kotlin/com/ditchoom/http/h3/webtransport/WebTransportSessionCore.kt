@@ -35,7 +35,10 @@ internal class WebTransportSessionCore internal constructor(
     /** Completed once this side asks to drain; the owner writes WT_DRAIN_SESSION for it once. */
     internal val drainAsked = CompletableDeferred<Unit>()
 
-    /** Completed with whoever asked to drain first. */
+    /** Who asked to drain first, once anyone has: set before [drainSeen] completes. */
+    private val firstDrain = AtomicReference<DrainAsk>(DrainAsk.NotYet)
+
+    /** Completed with whoever asked to drain first, once [state] shows it. */
     private val drainSeen = CompletableDeferred<DrainBy>()
 
     /** What a local close's capsule came to, completed by the owner once it has written it or could not. */
@@ -77,10 +80,15 @@ internal class WebTransportSessionCore internal constructor(
         }
     }
 
-    /** [by] asked to drain: the first asker is the one [state] names. A pending session takes it when it opens. */
+    /**
+     * [by] asked to drain: the first asker is the one [state] names. [state] moves before the waiters are woken, so a
+     * caller that saw [awaitDrain] answer sees the drain there too. A pending session takes it when it opens.
+     */
     internal fun drained(by: DrainBy) {
-        drainSeen.complete(by)
+        firstDrain.compareAndSet(DrainAsk.NotYet, DrainAsk.By(by))
         drainOpen()
+        val first = firstDrain.load()
+        if (first is DrainAsk.By) drainSeen.complete(first.by)
     }
 
     /**
@@ -89,17 +97,17 @@ internal class WebTransportSessionCore internal constructor(
      */
     internal fun opened() {
         state.compareAndSet(SessionState.Pending, SessionState.Open)
-        // A drain may have been seen after the CAS above read Pending: completed before drainOpen reads it, so one of
-        // the two calls moves Open to Draining.
+        // A drain may have been asked after the CAS above read Pending: firstDrain is set before drainOpen reads it, so
+        // one of the two calls moves Open to Draining.
         drainOpen()
     }
 
     // Open becomes Draining once a drain was seen; any other state keeps what it has.
     private fun drainOpen() {
-        if (!drainSeen.isCompleted) return
-        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-        val by = drainSeen.getCompleted()
-        state.compareAndSet(SessionState.Open, SessionState.Draining(by))
+        when (val first = firstDrain.load()) {
+            DrainAsk.NotYet -> Unit
+            is DrainAsk.By -> state.compareAndSet(SessionState.Open, SessionState.Draining(first.by))
+        }
     }
 
     /**
@@ -126,4 +134,13 @@ internal sealed interface Settled {
     data class Lost(
         val end: WebTransportSessionEnd,
     ) : Settled
+}
+
+/** Whether anyone has asked to drain the session yet, and who asked first. */
+private sealed interface DrainAsk {
+    data object NotYet : DrainAsk
+
+    class By(
+        val by: DrainBy,
+    ) : DrainAsk
 }
