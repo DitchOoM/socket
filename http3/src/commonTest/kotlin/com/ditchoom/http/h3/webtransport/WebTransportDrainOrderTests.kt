@@ -1,10 +1,10 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.testkit.flight.recordedTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -18,7 +18,7 @@ class WebTransportDrainOrderTests {
 
     @Test
     fun aWaiterWokenByAPeerDrainSeesDrainingInTheState() =
-        runTest {
+        recordedTest {
             val core = openCore()
             val seen = CompletableDeferred<SessionState>()
             // Unconfined: the waiter runs at the instant it is woken, inside drained(), before drained() returns.
@@ -32,7 +32,7 @@ class WebTransportDrainOrderTests {
 
     @Test
     fun theFirstAskerIsTheOneTheStateNames() =
-        runTest {
+        recordedTest {
             val core = openCore()
             core.drained(DrainBy.PeerSession)
             core.drained(DrainBy.Local)
@@ -42,7 +42,7 @@ class WebTransportDrainOrderTests {
 
     @Test
     fun aDrainSeenWhilePendingShowsOnceTheSessionOpens() =
-        runTest {
+        recordedTest {
             val core = (testSessions().admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             core.drained(DrainBy.PeerConnection)
             core.opened()

@@ -1719,6 +1719,12 @@ sealed interface com.ditchoom.transport/WriteResult { // com.ditchoom.transport/
 
         final val end // com.ditchoom.transport/WriteResult.Ended.end|{}end[0]
             final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.transport/WriteResult.Ended.end.<get-end>|<get-end>(){}[0]
+
+        final fun component1(): com.ditchoom.outcome/End // com.ditchoom.transport/WriteResult.Ended.component1|component1(){}[0]
+        final fun copy(com.ditchoom.outcome/End = ...): com.ditchoom.transport/WriteResult.Ended // com.ditchoom.transport/WriteResult.Ended.copy|copy(com.ditchoom.outcome.End){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/WriteResult.Ended.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/WriteResult.Ended.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/WriteResult.Ended.toString|toString(){}[0]
     }
 
     final class TimedOut : com.ditchoom.transport/WriteResult { // com.ditchoom.transport/WriteResult.TimedOut|null[0]
@@ -1726,11 +1732,22 @@ sealed interface com.ditchoom.transport/WriteResult { // com.ditchoom.transport/
 
         final val pending // com.ditchoom.transport/WriteResult.TimedOut.pending|{}pending[0]
             final fun <get-pending>(): kotlin/Int // com.ditchoom.transport/WriteResult.TimedOut.pending.<get-pending>|<get-pending>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.transport/WriteResult.TimedOut.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.transport/WriteResult.TimedOut // com.ditchoom.transport/WriteResult.TimedOut.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/WriteResult.TimedOut.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/WriteResult.TimedOut.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/WriteResult.TimedOut.toString|toString(){}[0]
     }
 
     final class Wrote : com.ditchoom.transport/WriteResult { // com.ditchoom.transport/WriteResult.Wrote|null[0]
         final val count // com.ditchoom.transport/WriteResult.Wrote.count|{}count[0]
             final fun <get-count>(): kotlin/Int // com.ditchoom.transport/WriteResult.Wrote.count.<get-count>|<get-count>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.transport/WriteResult.Wrote.component1|component1(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/WriteResult.Wrote.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/WriteResult.Wrote.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/WriteResult.Wrote.toString|toString(){}[0]
 
         final object Companion { // com.ditchoom.transport/WriteResult.Wrote.Companion|null[0]
             final fun of(kotlin/Int, kotlin/Int): com.ditchoom.transport/WriteResult // com.ditchoom.transport/WriteResult.Wrote.Companion.of|of(kotlin.Int;kotlin.Int){}[0]

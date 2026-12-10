@@ -18,7 +18,8 @@ value class BytesWritten(
  */
 sealed interface WriteResult {
     /** The sink took [count] bytes, at least one; the cursor of the buffer written has moved past them. */
-    class Wrote private constructor(
+    @ConsistentCopyVisibility
+    data class Wrote private constructor(
         val count: Int,
     ) : WriteResult {
         companion object {
@@ -45,12 +46,12 @@ sealed interface WriteResult {
     data object NothingToWrite : WriteResult
 
     /** The deadline passed with [pending] bytes not taken; the stream is still open. */
-    class TimedOut(
+    data class TimedOut(
         val pending: Int,
     ) : WriteResult
 
     /** The stream is over, for [end], and takes no more bytes. */
-    class Ended(
+    data class Ended(
         val end: End,
     ) : WriteResult
 }
