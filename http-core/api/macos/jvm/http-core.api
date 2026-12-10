@@ -95,7 +95,6 @@ public final class com/ditchoom/http/FieldListKt {
 public final class com/ditchoom/http/FieldLookupKt {
 	public static final fun count-fCoOSw4 (Lcom/ditchoom/sansio/Fields;Ljava/lang/String;)I
 	public static final fun first-wScSbGM (Lcom/ditchoom/sansio/Fields;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
-	public static final fun forEachNamed-VfSMqAM (Lcom/ditchoom/sansio/Fields;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public static final fun nameIs-SPEbmfg (Lcom/ditchoom/sansio/Fields;ILjava/lang/String;)Z
 	public static final fun valueText (Lcom/ditchoom/sansio/Fields;I)Ljava/lang/String;
 }

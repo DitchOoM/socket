@@ -2916,19 +2916,15 @@ public final class com/ditchoom/quic/QuicStreamsAlreadyHandledException : java/l
 }
 
 public final class com/ditchoom/quic/QuicTlsConfig {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Lcom/ditchoom/quic/session/QuicSessionTicketKeys;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)Lcom/ditchoom/quic/QuicTlsConfig;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicTlsConfig;
+	public final fun component3 ()Lcom/ditchoom/quic/session/QuicSessionTicketKeys;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;)Lcom/ditchoom/quic/QuicTlsConfig;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/quic/session/QuicSessionTicketKeys;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicTlsConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCertChainPath ()Ljava/lang/String;
-	public final fun getPkcs12Password ()Ljava/lang/String;
-	public final fun getPkcs12Path ()Ljava/lang/String;
 	public final fun getPrivKeyPath ()Ljava/lang/String;
 	public final fun getSessionTicketKeys ()Lcom/ditchoom/quic/session/QuicSessionTicketKeys;
 	public fun hashCode ()I
@@ -4455,8 +4451,6 @@ public abstract interface class com/ditchoom/quic/trust/PeerCertificateSupport {
 
 public final class com/ditchoom/quic/trust/PeerCertificateSupport$Available : com/ditchoom/quic/trust/PeerCertificateSupport {
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun generate (Lcom/ditchoom/quic/trust/PeerCertificateValidity;Lkotlin/time/Instant;)Lcom/ditchoom/quic/trust/PeerCertificate;
-	public static synthetic fun generate$default (Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;Lcom/ditchoom/quic/trust/PeerCertificateValidity;Lkotlin/time/Instant;ILjava/lang/Object;)Lcom/ditchoom/quic/trust/PeerCertificate;
 	public fun hashCode ()I
 	public final fun mint (Lcom/ditchoom/quic/trust/PeerCertificateValidity;Lkotlin/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun mint$default (Lcom/ditchoom/quic/trust/PeerCertificateSupport$Available;Lcom/ditchoom/quic/trust/PeerCertificateValidity;Lkotlin/time/Instant;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

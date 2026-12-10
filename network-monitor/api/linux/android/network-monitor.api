@@ -182,14 +182,6 @@ public final class com/ditchoom/network/CellularStandbyState$Requesting : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/network/DefaultNetworkMonitorKt {
-	public static final fun default (Lcom/ditchoom/network/NetworkMonitor$Companion;)Lcom/ditchoom/network/NetworkMonitor;
-}
-
-public final class com/ditchoom/network/EnumerateInterfacesKt {
-	public static final fun enumerateNetworkInterfaces ()Ljava/util/List;
-}
-
 public final class com/ditchoom/network/InterfaceIndex {
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/network/InterfaceIndex;
 	public static fun constructor-impl (J)J
@@ -505,7 +497,6 @@ public final class com/ditchoom/network/NetworkMonitor$DefaultImpls {
 
 public final class com/ditchoom/network/NetworkMonitorDefaultKt {
 	public static final fun open (Lcom/ditchoom/network/NetworkMonitor$Companion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun processDefault (Lcom/ditchoom/network/NetworkMonitor$Companion;)Lcom/ditchoom/network/NetworkMonitor;
 	public static final fun shared (Lcom/ditchoom/network/NetworkMonitor$Companion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
