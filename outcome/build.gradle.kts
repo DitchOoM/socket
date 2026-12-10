@@ -55,17 +55,14 @@ kotlin {
 
     if (appleTargets) {
         macosArm64()
-        macosX64()
         iosArm64()
         iosSimulatorArm64()
         iosX64()
         tvosArm64()
         tvosSimulatorArm64()
-        tvosX64()
         watchosArm64()
         watchosDeviceArm64()
         watchosSimulatorArm64()
-        watchosX64()
     }
 
     if (linuxTargets) {
@@ -135,7 +132,7 @@ val verifyRuntimeGraph by tasks.registering {
 tasks.named("check") { dependsOn(verifyRuntimeGraph) }
 
 // Pins what Kotlin's return-value checker flags when a call's result is ignored: a value-class return, a suspend return and
-// a suspend interface-method return are all flagged (checked on 2.4.21; the same set must hold on 2.5), an
+// a suspend interface-method return are all flagged (checked on 2.4.21 and again on 2.5.0: the same set holds), an
 // @IgnorableReturnValue function and a Unit return are not. Compiles outcome/src/checkerPin with the compiler itself.
 val returnValuePinCompiler by configurations.creating
 dependencies { returnValuePinCompiler("org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}") }

@@ -126,7 +126,7 @@ internal class ReadOp(
 
     // ---- the connection's side, inside ----
 
-    override fun run(inside: Inside) =
+    override fun run(inside: Inside): Unit =
         guarded(::failed) {
             when (val state = inside.streams.state) {
                 is Streams.Ended -> return connectionEnded(state.end)

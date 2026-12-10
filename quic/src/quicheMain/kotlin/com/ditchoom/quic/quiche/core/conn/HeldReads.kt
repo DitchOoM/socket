@@ -144,11 +144,11 @@ internal class HeldReads(
     fun back(
         stream: QuicStreamId,
         rest: PlatformBuffer,
-    ) = held.getOrElse(stream.id) { return rest.freeIfNeeded() }.back(rest)
+    ): Unit = held.getOrElse(stream.id) { return rest.freeIfNeeded() }.back(rest)
 
     fun owed(stream: QuicStreamId): Owed = held.getOrElse(stream.id) { return Owed.No }.owed()
 
-    fun free(stream: QuicStreamId) = held.getOrElse(stream.id) { return }.free()
+    fun free(stream: QuicStreamId): Unit = held.getOrElse(stream.id) { return }.free()
 
     /** The caller is done with the connection: what no read or receive took is freed; one after this meets the close. */
     fun freeAll() {

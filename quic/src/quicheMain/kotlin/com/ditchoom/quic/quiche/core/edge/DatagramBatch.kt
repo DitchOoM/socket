@@ -139,7 +139,7 @@ internal class BatchOp(
         hand.answer(BatchAnswer.Cancelled, conn.ops, mark, 0L) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
     }
 
-    override fun run(inside: Inside) =
+    override fun run(inside: Inside): Unit =
         guarded(::failed) {
             if (hand.landed(BatchAnswer.Cancelled)) return
             when (val datagrams = inside.datagrams) {
