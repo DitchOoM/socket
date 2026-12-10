@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.Codec
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.Bytes
@@ -458,14 +457,6 @@ internal suspend inline fun <T, R> WebTransportReceiveStream.receive(
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
 internal suspend inline fun <T> WebTransportReceiveStream.receive(
     codec: Codec<T>,
-    maxFrameBytes: Int,
-    policy: ReadPolicy = readPolicy,
-): WebTransportRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }
-
-/** A [ViewCodec]'s value is a view of the stream's bytes, which are the stream's again once the read returns. */
-@Deprecated("A view does not outlive the read: use receive(decoder, framing, maxFrameBytes) { }", level = DeprecationLevel.ERROR)
-internal suspend fun <T> WebTransportReceiveStream.receive(
-    codec: ViewCodec<T>,
     maxFrameBytes: Int,
     policy: ReadPolicy = readPolicy,
 ): WebTransportRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }

@@ -2272,7 +2272,6 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.transport/Socket
     final fun dials(kotlin/String): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.dials|dials(kotlin.String){}[0]
     final fun heal() // com.ditchoom.testkit.net/FakeNetwork.heal|heal(){}[0]
     final fun host(kotlin/String, kotlin/Function1<kotlinx.coroutines/CoroutineScope, kotlin/Unit>) // com.ditchoom.testkit.net/FakeNetwork.host|host(kotlin.String;kotlin.Function1<kotlinx.coroutines.CoroutineScope,kotlin.Unit>){}[0]
-    final fun hostAt(kotlin/String): kotlin/String // com.ditchoom.testkit.net/FakeNetwork.hostAt|hostAt(kotlin.String){}[0]
     final fun noAnswer(kotlin/String) // com.ditchoom.testkit.net/FakeNetwork.noAnswer|noAnswer(kotlin.String){}[0]
     final fun offline() // com.ditchoom.testkit.net/FakeNetwork.offline|offline(){}[0]
     final fun online() // com.ditchoom.testkit.net/FakeNetwork.online|online(){}[0]

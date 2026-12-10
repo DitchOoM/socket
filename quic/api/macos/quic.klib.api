@@ -1185,7 +1185,6 @@ sealed interface com.ditchoom.quic.trust/PeerCertificateFailure { // com.ditchoo
 sealed interface com.ditchoom.quic.trust/PeerCertificateSupport { // com.ditchoom.quic.trust/PeerCertificateSupport|null[0]
     final class Available : com.ditchoom.quic.trust/PeerCertificateSupport { // com.ditchoom.quic.trust/PeerCertificateSupport.Available|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.trust/PeerCertificateSupport.Available.equals|equals(kotlin.Any?){}[0]
-        final fun generate(com.ditchoom.quic.trust/PeerCertificateValidity = ..., kotlin.time/Instant = ...): com.ditchoom.quic.trust/PeerCertificate // com.ditchoom.quic.trust/PeerCertificateSupport.Available.generate|generate(com.ditchoom.quic.trust.PeerCertificateValidity;kotlin.time.Instant){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic.trust/PeerCertificateSupport.Available.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic.trust/PeerCertificateSupport.Available.toString|toString(){}[0]
         final suspend fun mint(com.ditchoom.quic.trust/PeerCertificateValidity = ..., kotlin.time/Instant = ...): com.ditchoom.quic.trust/PeerCertificate // com.ditchoom.quic.trust/PeerCertificateSupport.Available.mint|mint(com.ditchoom.quic.trust.PeerCertificateValidity;kotlin.time.Instant){}[0]
@@ -4627,14 +4626,10 @@ final class com.ditchoom.quic/QuicStreamsAlreadyHandledException : kotlin/Illega
 }
 
 final class com.ditchoom.quic/QuicTlsConfig { // com.ditchoom.quic/QuicTlsConfig|null[0]
-    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., com.ditchoom.quic.session/QuicSessionTicketKeys = ...) // com.ditchoom.quic/QuicTlsConfig.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;com.ditchoom.quic.session.QuicSessionTicketKeys){}[0]
+    constructor <init>(kotlin/String, kotlin/String, com.ditchoom.quic.session/QuicSessionTicketKeys = ...) // com.ditchoom.quic/QuicTlsConfig.<init>|<init>(kotlin.String;kotlin.String;com.ditchoom.quic.session.QuicSessionTicketKeys){}[0]
 
     final val certChainPath // com.ditchoom.quic/QuicTlsConfig.certChainPath|{}certChainPath[0]
         final fun <get-certChainPath>(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.certChainPath.<get-certChainPath>|<get-certChainPath>(){}[0]
-    final val pkcs12Password // com.ditchoom.quic/QuicTlsConfig.pkcs12Password|{}pkcs12Password[0]
-        final fun <get-pkcs12Password>(): kotlin/String? // com.ditchoom.quic/QuicTlsConfig.pkcs12Password.<get-pkcs12Password>|<get-pkcs12Password>(){}[0]
-    final val pkcs12Path // com.ditchoom.quic/QuicTlsConfig.pkcs12Path|{}pkcs12Path[0]
-        final fun <get-pkcs12Path>(): kotlin/String? // com.ditchoom.quic/QuicTlsConfig.pkcs12Path.<get-pkcs12Path>|<get-pkcs12Path>(){}[0]
     final val privKeyPath // com.ditchoom.quic/QuicTlsConfig.privKeyPath|{}privKeyPath[0]
         final fun <get-privKeyPath>(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.privKeyPath.<get-privKeyPath>|<get-privKeyPath>(){}[0]
     final val sessionTicketKeys // com.ditchoom.quic/QuicTlsConfig.sessionTicketKeys|{}sessionTicketKeys[0]
@@ -4642,10 +4637,8 @@ final class com.ditchoom.quic/QuicTlsConfig { // com.ditchoom.quic/QuicTlsConfig
 
     final fun component1(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.component1|component1(){}[0]
     final fun component2(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.component2|component2(){}[0]
-    final fun component3(): kotlin/String? // com.ditchoom.quic/QuicTlsConfig.component3|component3(){}[0]
-    final fun component4(): kotlin/String? // com.ditchoom.quic/QuicTlsConfig.component4|component4(){}[0]
-    final fun component5(): com.ditchoom.quic.session/QuicSessionTicketKeys // com.ditchoom.quic/QuicTlsConfig.component5|component5(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., com.ditchoom.quic.session/QuicSessionTicketKeys = ...): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.quic/QuicTlsConfig.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;com.ditchoom.quic.session.QuicSessionTicketKeys){}[0]
+    final fun component3(): com.ditchoom.quic.session/QuicSessionTicketKeys // com.ditchoom.quic/QuicTlsConfig.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., com.ditchoom.quic.session/QuicSessionTicketKeys = ...): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.quic/QuicTlsConfig.copy|copy(kotlin.String;kotlin.String;com.ditchoom.quic.session.QuicSessionTicketKeys){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicTlsConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicTlsConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.toString|toString(){}[0]

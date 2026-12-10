@@ -52,14 +52,3 @@ suspend fun listNetworkInterfaces(): List<NetworkInterfaceInfo> = withContext(bl
 
 /** The interface scan [listNetworkInterfaces] runs, on the calling thread. */
 internal expect fun platformNetworkInterfaces(): List<NetworkInterfaceInfo>
-
-/**
- * Enumerate the host's network interfaces on the calling thread. See [listNetworkInterfaces], which this
- * is the blocking predecessor of.
- */
-@Deprecated(
-    "Blocks the calling thread while it reads the interface table. Call the suspend " +
-        "listNetworkInterfaces(), which does the read on an IO dispatcher.",
-    ReplaceWith("listNetworkInterfaces()", "com.ditchoom.network.listNetworkInterfaces"),
-)
-expect fun enumerateNetworkInterfaces(): List<NetworkInterfaceInfo>

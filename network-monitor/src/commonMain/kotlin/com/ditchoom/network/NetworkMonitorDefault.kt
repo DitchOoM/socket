@@ -60,27 +60,5 @@ suspend fun NetworkMonitor.Companion.shared(): NetworkMonitor {
 /** The platform's default monitor, built on the calling thread. [open] is the public, non-blocking way in. */
 internal expect fun platformNetworkMonitor(): NetworkMonitor
 
-/**
- * Returns the platform's best default [NetworkMonitor], built on the calling thread. See [open], which
- * this is the blocking predecessor of.
- */
-@Deprecated(
-    "Blocks the calling thread while it starts the platform monitor (a routing socket, a native library " +
-        "load). Call the suspend NetworkMonitor.open(), which builds it on an IO dispatcher.",
-    ReplaceWith("NetworkMonitor.open()", "com.ditchoom.network.open"),
-)
-expect fun NetworkMonitor.Companion.default(): NetworkMonitor
-
 /** The one platform monitor [shared] hands out when nothing was installed, created lazily on first use. */
 private val platformDefault: Lazy<NetworkMonitor> = lazy { platformNetworkMonitor() }
-
-/**
- * The process default monitor, built on the calling thread on first use. See [shared], which this is the
- * blocking predecessor of.
- */
-@Deprecated(
-    "Blocks the calling thread on first use while it starts the platform monitor (a routing socket, a " +
-        "native library load). Call the suspend NetworkMonitor.shared(), which builds it on an IO dispatcher.",
-    ReplaceWith("NetworkMonitor.shared()", "com.ditchoom.network.shared"),
-)
-fun NetworkMonitor.Companion.processDefault(): NetworkMonitor = installedProcessDefaultOrNull() ?: platformDefault.value

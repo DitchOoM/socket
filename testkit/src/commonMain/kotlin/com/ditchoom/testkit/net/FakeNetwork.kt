@@ -186,14 +186,6 @@ class FakeNetwork(
     /** The IPv4 address of [host], a stable literal made when the host first appeared: what datagram code that wants an address dials. */
     fun addressOf(host: String): String = hosts.load()[host] ?: throw NoSuchElementException("no host $host on the fake network")
 
-    /** The host at [address], the inverse of [addressOf]. */
-    fun hostAt(address: String): String =
-        hosts
-            .load()
-            .entries
-            .firstOrNull { it.value == address }
-            ?.key ?: throw NoSuchElementException("no host at $address")
-
     /** How many connects to [host] were attempted, whatever became of them. */
     fun dials(host: String): Int = attempts.load()[host] ?: 0
 

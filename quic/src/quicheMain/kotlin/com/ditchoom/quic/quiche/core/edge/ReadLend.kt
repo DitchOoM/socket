@@ -24,7 +24,7 @@ internal class ReadLend(
     private val stream: QuicStreamId,
     private val inbox: ReadInbox,
 ) : ReadHoldCell() {
-    val bytes = LentBytes(connection, stream)
+    val bytes = LentBytes(connection)
 
     /** The stream's reader only: the buffer whose frame a receive's block has, or [NotFramed]. */
     private var framed: Any = NotFramed

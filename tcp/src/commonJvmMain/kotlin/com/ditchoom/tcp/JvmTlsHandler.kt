@@ -24,7 +24,6 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.SSLParameters
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Standalone TLS handler using SSLEngine, designed for composition rather than decoration.
@@ -57,7 +56,6 @@ internal class JvmTlsHandler(
 
     /** How [engine]'s offer went out; [EngineAlpn.Absent] when nothing was offered. */
     private var alpnPath: EngineAlpn = EngineAlpn.Absent
-    val closeTimeout = 1.seconds
 
     /** What [handshake] settled: [Tls.None] until it returned. */
     var settled: Tls = Tls.None

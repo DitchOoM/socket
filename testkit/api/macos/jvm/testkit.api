@@ -1613,7 +1613,6 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport
 	public final fun getMonitor ()Lcom/ditchoom/network/NetworkMonitor;
 	public final fun heal ()V
 	public final fun host (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
-	public final fun hostAt (Ljava/lang/String;)Ljava/lang/String;
 	public final fun noAnswer (Ljava/lang/String;)V
 	public final fun offline ()V
 	public final fun online ()V

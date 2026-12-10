@@ -66,20 +66,3 @@ class PeerCertificateMainThreadSafetyTest {
             }
         }
 }
-
-/**
- * The control for [PeerCertificateMainThreadSafetyTest]: the deprecated, non-suspend
- * [PeerCertificateSupport.Available.generate] does block the main-like thread. Without this, a `mint`
- * that passed only because nothing in key generation registers as blocking would prove nothing. Its own
- * class, so its JVM is fresh.
- */
-class DeprecatedPeerCertificateGenerateMainThreadSafetyControlTest {
-    @Test
-    fun generateOnTheMainLikeThreadIsCaught() {
-        val support = assertIs<PeerCertificateSupport.Available>(peerCertificates)
-        assertBlocksTheMainLikeThread {
-            @Suppress("DEPRECATION")
-            support.generate().close()
-        }
-    }
-}

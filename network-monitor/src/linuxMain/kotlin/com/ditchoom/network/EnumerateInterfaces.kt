@@ -75,10 +75,3 @@ private class InterfaceAccumulator(
 
 /** `NI_MAXHOST` from `<netdb.h>` — a frozen glibc constant (large enough for any numeric address+zone). */
 private const val NI_MAXHOST = 1025
-
-@Deprecated(
-    "Blocks the calling thread while it reads the interface table. Call the suspend " +
-        "listNetworkInterfaces(), which does the read on an IO dispatcher.",
-    ReplaceWith("listNetworkInterfaces()", "com.ditchoom.network.listNetworkInterfaces"),
-)
-actual fun enumerateNetworkInterfaces(): List<NetworkInterfaceInfo> = platformNetworkInterfaces()

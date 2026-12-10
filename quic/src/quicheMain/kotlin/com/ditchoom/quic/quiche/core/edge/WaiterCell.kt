@@ -27,11 +27,6 @@ internal class WaiterCell {
     /** Leaves [waiting] for whoever settles next. */
     fun leave(waiting: Continuation<Unit>) = slot.store(waiting)
 
-    /** Takes [waiting] back, resuming it at once, when nothing settled it first. */
-    fun resumeSelf(waiting: Continuation<Unit>) {
-        if (takeBack(waiting)) waiting.resume(Unit)
-    }
-
     /**
      * The caller: leaves [caller], intercepted, for whoever settles next; returns at once, unsuspended, when [settled]
      * says the wait is over and nothing took the waiter first.
