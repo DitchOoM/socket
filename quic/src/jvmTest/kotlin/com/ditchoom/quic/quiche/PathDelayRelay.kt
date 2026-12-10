@@ -41,6 +41,7 @@ internal class PathDelayRelay(
     private val held = ConcurrentLinkedQueue<Held>()
     private val lastDue = AtomicLong(Long.MIN_VALUE)
     private val threads = ConcurrentLinkedQueue<Thread>()
+    private val towardClients = ConcurrentLinkedQueue<ToClient>()
     private val sender = start("path-delay-relay/sender") { sendWhenDue() }
 
     /** The only thread that opens legs, so once it has ended no new leg can appear. */
@@ -55,6 +56,15 @@ internal class PathDelayRelay(
 
     /** For each client port seen so far, the port [upstream] sees that client's datagrams arrive from. */
     fun upstreamPorts(): Map<Int, Int> = legs.get().entries.associate { (client, leg) -> client.port to leg.localPort }
+
+    /** The client ports seen so far, first seen first. */
+    fun clientPorts(): List<Int> = legs.get().keys.map { it.port }
+
+    /** How many datagrams the relay sent to the client at [clientPort] at or after [sinceNanos] (a [System.nanoTime] reading). */
+    fun sentTo(
+        clientPort: Int,
+        sinceNanos: Long,
+    ): Int = towardClients.count { it.clientPort == clientPort && it.atNanos - sinceNanos >= 0 }
 
     override fun close() {
         listen.close()
@@ -101,6 +111,11 @@ internal class PathDelayRelay(
             held.poll()
             try {
                 next.from.send(next.packet)
+                if (next.from ===
+                    listen
+                ) {
+                    towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, System.nanoTime()))
+                }
             } catch (_: SocketException) {
                 // That leg closed while the datagram was held: it had nowhere to go.
             }
@@ -129,6 +144,11 @@ internal class PathDelayRelay(
         name: String,
         body: () -> Unit,
     ): Thread = thread(isDaemon = true, name = name, block = body).also { threads.add(it) }
+
+    private class ToClient(
+        val clientPort: Int,
+        val atNanos: Long,
+    )
 
     private class Held(
         val dueNanos: Long,

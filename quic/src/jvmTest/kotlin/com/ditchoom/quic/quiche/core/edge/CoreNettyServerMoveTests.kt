@@ -98,10 +98,15 @@ class CoreNettyServerMoveTests {
         private val inner: DatagramBatchIo,
     ) : DatagramBatchIo by inner {
         private val promoted = AtomicBoolean(false)
+
+        /** The [System.nanoTime] of the last promotion; 0 before one. */
+        @Volatile
+        var promotedAtNanos = 0L
         val reads = AtomicInteger(0)
 
         override fun promote() {
             inner.promote()
+            promotedAtNanos = System.nanoTime()
             promoted.set(true)
         }
 
@@ -252,7 +257,17 @@ class CoreNettyServerMoveTests {
             }
             assertContentEquals(payload, received.toByteArray(), "every byte written came back, in order")
             when (drain) {
-                Drain.Used -> assertTrue(assertNotNull(left).reads.get() > 0, "nothing was read on the left socket after the landing")
+                Drain.Used -> {
+                    val io = assertNotNull(left)
+                    val leftPort = assertNotNull(relay).clientPorts().first()
+                    val inFlight = relay.sentTo(leftPort, io.promotedAtNanos)
+                    // The relay's sends to the left port after the landing are what the drain can read: it is the
+                    // server's own pace that decides whether any were in flight, so only those are held to a read.
+                    assertTrue(
+                        inFlight == 0 || io.reads.get() > 0,
+                        "the relay sent $inFlight datagrams to the left port $leftPort after the landing and none was read on the left socket",
+                    )
+                }
                 Drain.MayGoUnused -> Unit
             }
 
