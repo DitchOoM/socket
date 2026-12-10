@@ -5,11 +5,11 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
 
 /**
  * A WebTransport stream's sending direction over [peer], for the stream surface's own tests: a value is encoded as the
@@ -30,7 +30,7 @@ internal class ValueSend(
     override suspend fun write(
         bytes: com.ditchoom.buffer.ReadBuffer,
         end: SendEnd,
-        policy: com.ditchoom.buffer.flow.WritePolicy,
+        policy: com.ditchoom.transport.Deadline,
     ) = fake.write(bytes, end, policy)
 
     override suspend fun writeEnd() = fake.writeEnd()
@@ -62,7 +62,7 @@ internal class ValueSend(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge(tooLarge(value, encoder), valueMaxBytes)
         peer.written(encoded, fin = end == SendEnd.Finish)

@@ -6,11 +6,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.Disposition
 import com.ditchoom.http.h3.FakeQuicConnection
@@ -43,12 +38,17 @@ import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,11 +106,11 @@ class Http3ServerConnectionTests {
             Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, 0L),
         )
 
-    private fun dataChunk(bytes: List<Int>): ReadResult {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
         val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
-        return ReadResult.Data(buf)
+        return Outcome.ok(buf)
     }
 
     private fun asciiBuffer(text: String): ReadBuffer {
@@ -184,13 +184,13 @@ class Http3ServerConnectionTests {
 
     /** A peer (client-initiated, bidirectional id 0) request stream carrying [bytes] then FIN. */
     private fun clientRequest(bytes: List<Int>): QuicIncomingStream =
-        peerStream(0, RecordingByteStream(listOf(dataChunk(bytes), ReadResult.End)))
+        peerStream(0, RecordingByteStream(listOf(dataChunk(bytes), Outcome.failed(End.PeerFinished))))
 
     // --- test doubles -------------------------------------------------------
 
     /** A [ByteStream] that records everything written and replays a scripted read sequence. */
     private class RecordingByteStream(
-        readScript: List<ReadResult> = emptyList(),
+        readScript: List<Outcome<ReadBuffer>> = emptyList(),
         private val endsWith: StreamEnding = StreamEnding.PeerFin,
     ) : ByteStream,
         PeerSees {
@@ -210,18 +210,18 @@ class Http3ServerConnectionTests {
             private set
 
         override val isOpen: Boolean get() = !closed
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult = reads.removeFirstOrNull() ?: endsWith.read()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = reads.removeFirstOrNull() ?: endsWith.read()
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten {
+        ): WriteResult {
             val n = buffer.remaining()
             repeat(n) { written += buffer.readByte().toInt() and 0xFF }
-            return BytesWritten(n)
+            return WriteResult.Wrote.of(n, 0)
         }
 
         override fun written(
@@ -338,12 +338,12 @@ class Http3ServerConnectionTests {
     fun control_ourOwnBugReadingIt_isNoViolation_itClosesWithInternalErrorAndIsThrown(): TestResult =
         recordedTest {
             val bug = IllegalStateException("a control-stream buffer read after it was released")
-            val settings = dataChunk(frameBytes(clientSettings())) as ReadResult.Data
+            val settings = dataChunk(frameBytes(clientSettings())).buffer()
             val control =
                 peerStream(
                     2,
                     RecordingByteStream(
-                        listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt())), ReadResult.Data(PlantedRead(settings.buffer, bug))),
+                        listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt())), Outcome.ok(PlantedRead(settings, bug))),
                         StreamEnding.ConnectionGone(),
                     ),
                 )
@@ -573,7 +573,7 @@ class Http3ServerConnectionTests {
             // H3_INTERNAL_ERROR and is reported, and the connection and the request that pushed it go on.
             val bug = IllegalStateException("the app's push body failed")
             val pushed = RecordingByteStream()
-            val request = RecordingByteStream(listOf(dataChunk(frameBytes(requestHeadersFrame())), ReadResult.End))
+            val request = RecordingByteStream(listOf(dataChunk(frameBytes(requestHeadersFrame())), Outcome.failed(End.PeerFinished)))
             val controlBytes = listOf(Http3StreamType.CONTROL.toInt()) + frameBytes(clientSettings()) + frameBytes(Http3Frame.MaxPushId(8))
             val incoming =
                 flow {
@@ -630,7 +630,7 @@ class Http3ServerConnectionTests {
                         ),
                     ),
                 )
-            val request = ResetThrows(RecordingByteStream(listOf(dataChunk(frameBytes(headers)), ReadResult.End)), bug)
+            val request = ResetThrows(RecordingByteStream(listOf(dataChunk(frameBytes(headers)), Outcome.failed(End.PeerFinished))), bug)
             val fake = FakeQuicConnection(serverOutgoing(), listOf(peerStream(0, request)))
             val thrown =
                 runCatching {
@@ -726,7 +726,7 @@ class Http3ServerConnectionTests {
                             ),
                         ),
                     ),
-                    ReadResult.End,
+                    Outcome.failed(End.PeerFinished),
                 ),
             )
         return runServer(listOf(peerStream(0, connect)), onRequest = { handled.complete(request.path) }) { scope ->
@@ -801,7 +801,7 @@ class Http3ServerConnectionTests {
     private fun clientRequest(
         id: Long,
         headers: Http3Frame.Headers,
-    ): QuicIncomingStream = peerStream(id, RecordingByteStream(listOf(dataChunk(frameBytes(headers)), ReadResult.End)))
+    ): QuicIncomingStream = peerStream(id, RecordingByteStream(listOf(dataChunk(frameBytes(headers)), Outcome.failed(End.PeerFinished))))
 
     /** The pseudo-headers of a GET, in RFC 9114 §4.3.1 order. */
     private val getPseudoFields =
@@ -815,8 +815,8 @@ class Http3ServerConnectionTests {
     /**
      * **A client whose QPACK streams go quiet must not kill the server's pumps (#495, mirroring #472).**
      *
-     * [Http3ServerConnection] read both client QPACK streams under `config.readPolicy.toDeadline()` —
-     * [TransportConfig]'s default `ReadPolicy.Bounded(15.seconds)`. Those streams are idle *by design*: a
+     * [Http3ServerConnection] read both client QPACK streams under `config.readPolicy.toDuration()` —
+     * [TransportConfig]'s default `Deadline.Within(15.seconds)`. Those streams are idle *by design*: a
      * client inserts into the dynamic table only when it has a header worth reusing, and acknowledges only
      * what the server's encoder inserted. Silence there is ordinary, but the QUIC leaf raises
      * `TimeoutCancellationException` on it — a `CancellationException` — and `serve()`'s per-stream
@@ -1136,7 +1136,7 @@ class Http3ServerConnectionTests {
     ): QuicIncomingStream =
         peerStream(
             id,
-            RecordingByteStream(listOf(dataChunk(listOf(type.toInt()) + instruction), ReadResult.End)),
+            RecordingByteStream(listOf(dataChunk(listOf(type.toInt()) + instruction), Outcome.failed(End.PeerFinished))),
         )
 
     /** An Insert with Name Reference naming static index 9999 — the static table has 99 entries. */
@@ -1306,7 +1306,7 @@ class Http3ServerConnectionTests {
      * instruction streams — but RFC 9204 §4.2 has a conformant client open both whatever capacity anyone
      * advertised, and something must keep reading them or the client's flow-control window for each fills
      * and stays full. That is what [Http3ServerConnection.drain] is for, and it read under
-     * `config.readPolicy.toDeadline()` — [TransportConfig]'s default `ReadPolicy.Bounded(15.seconds)`.
+     * `config.readPolicy.toDuration()` — [TransportConfig]'s default `Deadline.Within(15.seconds)`.
      *
      * A client advertising `QPACK_MAX_TABLE_CAPACITY: 0` sends no instruction at all, so those streams are
      * silent by design; at 15s the drain's read raised `TimeoutCancellationException`, which — being a

@@ -8,7 +8,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.quic.FrameSlot
@@ -21,6 +20,7 @@ import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testkit.jit.settledRounds
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
@@ -81,17 +81,17 @@ class Http3ReadAllocationTest {
         private val frame: PlatformBuffer,
     ) : SeamReceiveStream() {
         override val id = QuicStreamId(2)
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
 
         override fun markReplaySafe() {}
 
-        override suspend fun readNext(policy: ReadPolicy): Any = lend()
+        override suspend fun readNext(policy: Deadline): Any = lend()
 
         override fun readDone(bytes: ReadBuffer) {}
 
         override suspend fun readNextKeeping(
-            policy: ReadPolicy,
+            policy: Deadline,
             atLeast: ReadAtLeast,
         ): Any = if (frame.remaining() > 0) frame else lend()
 
@@ -105,7 +105,7 @@ class Http3ReadAllocationTest {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
-            policy: ReadPolicy,
+            policy: Deadline,
         ): NextFrame<T> {
             if (frame.remaining() == 0) lend()
             val size = (framing.peekFrameSize(view) as PeekResult.Complete).bytes

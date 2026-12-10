@@ -1,10 +1,11 @@
 package com.ditchoom.http.h3.webtransport
 
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.quic.StreamRoom
+import com.ditchoom.transport.Deadline
 import kotlin.jvm.JvmInline
 
 // What a WebTransport session's stream calls answer (draft-ietf-webtrans-http3-17 §4, §6): every outcome a value. A
@@ -65,7 +66,7 @@ sealed interface WebTransportNotNow {
     ) : WebTransportNotNow,
         WebTransportSend.NotSent {
         /** Suspends until the queue has room, the direction is over, or [policy]'s deadline passes, as the core's wait does. */
-        suspend fun awaitRoom(policy: WritePolicy = WritePolicy.UntilClosed): WebTransportRoom =
+        suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): WebTransportRoom =
             when (val room = core.awaitRoom(policy)) {
                 StreamRoom.Room -> WebTransportRoom.Room
                 StreamRoom.DeadlinePassed -> WebTransportRoom.DeadlinePassed

@@ -1,9 +1,12 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.isPeerFinished
+import com.ditchoom.testkit.isPeerReset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.withContext
@@ -11,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * The browser stream wrappers' mapping of a rejected WHATWG read/write onto the neutral API, driven with
@@ -48,19 +52,19 @@ class BrowserStreamRejectionJsTest {
         }
 
     @Test
-    fun read_resetStreamWithCode_isReset() = onEventLoop { assertEquals(ReadResult.Reset, readRejectedWith(resetStreamError(487))) }
+    fun read_resetStreamWithCode_isReset() = onEventLoop { assertTrue(readRejectedWith(resetStreamError(487)).isPeerReset()) }
 
     @Test
-    fun read_chromeCodelessRemoteAbort_isReset() = onEventLoop { assertEquals(ReadResult.Reset, readRejectedWith(chromeRemoteAbort())) }
+    fun read_chromeCodelessRemoteAbort_isReset() = onEventLoop { assertTrue(readRejectedWith(chromeRemoteAbort()).isPeerReset()) }
 
     @Test
-    fun read_sessionClosed_isEnd() = onEventLoop { assertEquals(ReadResult.End, readRejectedWith(sessionClosedError())) }
+    fun read_sessionClosed_isEnd() = onEventLoop { assertTrue(readRejectedWith(sessionClosedError()).isPeerFinished()) }
 
     private suspend fun writeRejectedWith(reason: dynamic) {
         BrowserSendStream(rejectingWriter(reason)).write("x".toReadBuffer(Charset.UTF8))
     }
 
-    private suspend fun readRejectedWith(reason: dynamic): ReadResult = BrowserReceiveStream(rejectingReader(reason)).read()
+    private suspend fun readRejectedWith(reason: dynamic): Outcome<ReadBuffer> = BrowserReceiveStream(rejectingReader(reason)).read()
 }
 
 private fun onEventLoop(block: suspend () -> Unit): TestResult = recordedTest { withContext(Dispatchers.Default) { block() } }

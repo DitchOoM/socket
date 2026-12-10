@@ -221,8 +221,8 @@ class WebTransportServerRoutingTests {
                 serverRig(
                     config =
                         TransportConfig.Default.withReadPolicy(
-                            com.ditchoom.buffer.flow.ReadPolicy
-                                .Bounded(2.seconds),
+                            com.ditchoom.transport.Deadline
+                                .Within(2.seconds),
                         ),
                 )
             val held = StalledStream(uniHeader(4))

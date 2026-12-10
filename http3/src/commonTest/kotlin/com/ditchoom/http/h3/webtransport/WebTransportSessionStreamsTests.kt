@@ -12,7 +12,6 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.EndpointDid
@@ -39,6 +38,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.StreamRoomWait
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
@@ -472,17 +472,17 @@ class WebTransportSessionStreamsTests {
         private val answer: ScopedRead.NoData,
     ) : SeamReceiveStream() {
         override val id = QuicStreamId(3)
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(1.seconds)
+        override val readPolicy: Deadline = Deadline.Within(1.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
 
         override fun markReplaySafe() = Unit
 
-        override suspend fun readNext(policy: ReadPolicy): Any = answer
+        override suspend fun readNext(policy: Deadline): Any = answer
 
         override fun readDone(bytes: ReadBuffer) = Unit
 
         override suspend fun readNextKeeping(
-            policy: ReadPolicy,
+            policy: Deadline,
             atLeast: ReadAtLeast,
         ): Any = answer
 
@@ -492,7 +492,7 @@ class WebTransportSessionStreamsTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
-            policy: ReadPolicy,
+            policy: Deadline,
         ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit

@@ -6,16 +6,17 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.DecodeException
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.client.validatePeerSettings
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -57,34 +58,35 @@ class Http3ConformanceCorpusTests {
 
     private fun bytes(vararg b: Int): List<Int> = b.toList()
 
-    /** A [ByteStream] that replays a fixed script of [ReadResult]s, then [ReadResult.End]. */
+    /** A [ByteStream] that replays a fixed script of [Outcome<ReadBuffer>]s, then [End.PeerFinished]. */
     private class ScriptedByteStream(
-        results: List<ReadResult>,
+        results: List<Outcome<ReadBuffer>>,
     ) : ByteStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult = if (queue.isEmpty()) ReadResult.End else queue.removeFirst()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+            if (queue.isEmpty()) Outcome.failed(End.PeerFinished) else queue.removeFirst()
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = throw UnsupportedOperationException("read-only test stream")
+        ): WriteResult = throw UnsupportedOperationException("read-only test stream")
 
         override suspend fun close() = Unit
     }
 
-    private fun dataChunk(bytes: List<Int>): ReadResult {
+    private fun dataChunk(bytes: List<Int>): Outcome<ReadBuffer> {
         val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
-        return ReadResult.Data(buf)
+        return Outcome.ok(buf)
     }
 
     private fun frameReaderOf(vararg streamBytes: Int): Http3StreamReader =
-        frameReaderOver(ScriptedByteStream(listOf(dataChunk(streamBytes.toList()), ReadResult.End)))
+        frameReaderOver(ScriptedByteStream(listOf(dataChunk(streamBytes.toList()), Outcome.failed(End.PeerFinished))))
 
     // =====================================================================================
     // A. SETTINGS validation (RFC 9114 §7.2.4.1) — H3_SETTINGS_ERROR, GREASE/unknown ignored.
@@ -233,7 +235,7 @@ class Http3ConformanceCorpusTests {
             // A peer reset of a QPACK encoder stream (a critical stream) is fatal (§4.2).
             val reader =
                 encoderInstructionsOver(
-                    ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF)), ReadResult.Reset)),
+                    ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF)), Outcome.failed(End.PeerReset(EndCode.None)))),
                     pool(),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
@@ -247,7 +249,7 @@ class Http3ConformanceCorpusTests {
             // ending mid-name at FIN: the stream is closed, which RFC 9204 §4.2 makes H3_CLOSED_CRITICAL_STREAM (as h3spec holds).
             val reader =
                 encoderInstructionsOver(
-                    ScriptedByteStream(listOf(dataChunk(listOf(0x45, 0x41, 0x42)), ReadResult.End)),
+                    ScriptedByteStream(listOf(dataChunk(listOf(0x45, 0x41, 0x42)), Outcome.failed(End.PeerFinished))),
                     pool(),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
@@ -261,7 +263,7 @@ class Http3ConformanceCorpusTests {
             // continuation that never terminates before FIN ⇒ the stream is closed: H3_CLOSED_CRITICAL_STREAM (RFC 9204 §4.2).
             val reader =
                 decoderInstructionsOver(
-                    ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF, 0xFF)), ReadResult.End)),
+                    ScriptedByteStream(listOf(dataChunk(listOf(0x3F, 0xFF, 0xFF)), Outcome.failed(End.PeerFinished))),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }
             assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, e.errorCode)
@@ -302,7 +304,7 @@ class Http3ConformanceCorpusTests {
             // BufferUnderflowException. The stream ends there: H3_CLOSED_CRITICAL_STREAM. (Fuzz seed 0x7730100003.)
             val reader =
                 encoderInstructionsOver(
-                    ScriptedByteStream(listOf(dataChunk(listOf(0x5F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)), ReadResult.End)),
+                    ScriptedByteStream(listOf(dataChunk(listOf(0x5F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)), Outcome.failed(End.PeerFinished))),
                     pool(),
                 )
             val e = assertFailsWith<Http3StreamException> { while (reader.next() != null) Unit }

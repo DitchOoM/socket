@@ -1,7 +1,5 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseChoice
@@ -9,6 +7,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -178,8 +177,8 @@ abstract class QuicImpairmentTestSuite {
      * waiting on the reader — no sequential-echo deadlock at these sizes.
      */
     private suspend fun QuicStream.echoExact(payload: String): String {
-        assertIs<StreamWrite.Written>(send.writeText(payload, policy = WritePolicy.Bounded(ECHO_TIMEOUT)))
-        return receive.readExactly(payload.length, ReadPolicy.Bounded(ECHO_TIMEOUT))
+        assertIs<StreamWrite.Written>(send.writeText(payload, policy = Deadline.Within(ECHO_TIMEOUT)))
+        return receive.readExactly(payload.length, Deadline.Within(ECHO_TIMEOUT))
     }
 
     private fun payload(): String = deterministicAscii(PAYLOAD_SIZE)

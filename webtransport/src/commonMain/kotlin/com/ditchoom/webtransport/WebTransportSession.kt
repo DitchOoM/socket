@@ -1,10 +1,10 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.Resettable
+import com.ditchoom.transport.ByteSink
+import com.ditchoom.transport.ByteSource
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Resettable
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -61,8 +61,8 @@ class WebTransportStreamAbortedWithoutCodeException(
  *    space), and
  *  - browser → mapped from the platform's `WebTransportError.streamErrorCode`.
  *
- * The READ side surfaces a peer reset as [com.ditchoom.buffer.flow.ReadResult.Reset] (the shared
- * buffer-flow signal) on both backings; this exception is the WRITE-side counterpart, carrying the
+ * The READ side surfaces a peer reset as [com.ditchoom.outcome.End.PeerReset] (the shared
+ * transport signal) on both backings; this exception is the WRITE-side counterpart, carrying the
  * [errorCode] — the WebTransport application error code, a **32-bit unsigned** value (draft §4.3; the
  * same `unsigned long` the browser's `WebTransportError.streamErrorCode` uses), hence [UInt]. Native
  * backends always resolve it (quiche surfaces its `out_error_code` on every binding — FFM, JNI and

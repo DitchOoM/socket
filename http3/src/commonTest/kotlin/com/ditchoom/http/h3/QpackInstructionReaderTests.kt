@@ -3,14 +3,14 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -26,21 +26,21 @@ class QpackInstructionReaderTests {
     ) : ByteStream {
         private var i = 0
         override val isOpen get() = i < bytes.size
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult {
-            if (i >= bytes.size) return ReadResult.End
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+            if (i >= bytes.size) return Outcome.failed(End.PeerFinished)
             val buf = BufferFactory.Default.allocate(1)
             buf.writeByte(bytes[i++].toByte())
             buf.resetForRead()
-            return ReadResult.Data(buf)
+            return Outcome.ok(buf)
         }
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = BytesWritten(0)
+        ): WriteResult = WriteResult.Wrote.of(0, 0)
 
         override suspend fun close() {}
     }

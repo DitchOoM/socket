@@ -1,6 +1,5 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -12,6 +11,7 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.RetryPolicy
 import com.ditchoom.sansio.call.retry
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -79,7 +79,7 @@ class RetryTableTest {
                 it.open()
                 it.http.close()
             },
-            Row(LENT, 3, 1, { Origin(1, WritePolicy.Bounded(1.seconds)) }) {},
+            Row(LENT, 3, 1, { Origin(1, Deadline.Within(1.seconds)) }) {},
         )
 
     /** Counts the attempts under the retry. */

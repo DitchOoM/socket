@@ -6,13 +6,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.FrameSlot
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAppErrorCode
@@ -26,7 +23,10 @@ import com.ditchoom.quic.ReadAtLeast
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -194,19 +194,20 @@ class Http3InPlaceReadTests {
      */
     private class ScriptedPeer(
         reads: List<List<Int>>,
-        private val end: ReadResult = ReadResult.End,
+        private val end: Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished),
     ) : ByteStream {
         private val queue = ArrayDeque(reads)
         override val isOpen: Boolean get() = queue.isNotEmpty()
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult = queue.removeFirstOrNull()?.let { ReadResult.Data(bufferOf(it)) } ?: end
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+            queue.removeFirstOrNull()?.let { Outcome.ok(bufferOf(it)) } ?: end
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = throw UnsupportedOperationException("read-only peer stream")
+        ): WriteResult = throw UnsupportedOperationException("read-only peer stream")
 
         override suspend fun close() = Unit
     }
@@ -218,16 +219,16 @@ class Http3InPlaceReadTests {
     ) : ByteStream {
         private val queue = ArrayDeque(reads)
         override val isOpen: Boolean get() = queue.isNotEmpty()
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult =
-            queue.removeFirstOrNull()?.let { ReadResult.Data(bufferOf(it)) } ?: throw PeerStreamReset(code)
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+            queue.removeFirstOrNull()?.let { Outcome.ok(bufferOf(it)) } ?: throw PeerStreamReset(code)
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = throw UnsupportedOperationException("read-only peer stream")
+        ): WriteResult = throw UnsupportedOperationException("read-only peer stream")
 
         override suspend fun close() = Unit
     }
@@ -245,17 +246,17 @@ class Http3InPlaceReadTests {
         private val end = ScopedRead.End.ConnectionEnded(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError))
         private val received = FrameSlot()
         override val id = QuicStreamId(3)
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
         override val origin: QuicStreamOrigin = QuicStreamOrigin.Confirmed
 
         override fun markReplaySafe() {}
 
-        override suspend fun readNext(policy: ReadPolicy): Any = readNextKeeping(policy, ReadAtLeast.Any)
+        override suspend fun readNext(policy: Deadline): Any = readNextKeeping(policy, ReadAtLeast.Any)
 
         override fun readDone(bytes: ReadBuffer) {}
 
         override suspend fun readNextKeeping(
-            policy: ReadPolicy,
+            policy: Deadline,
             atLeast: ReadAtLeast,
         ): Any {
             val next = kept.firstOrNull() ?: held.removeFirstOrNull() ?: return end
@@ -274,7 +275,7 @@ class Http3InPlaceReadTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
-            policy: ReadPolicy,
+            policy: Deadline,
         ): NextFrame<T> {
             val next = readNextKeeping(policy, ReadAtLeast.Any) as? ReadBuffer ?: return end
             return when (val frame = frameAt(next, decoder, framing, maxFrameBytes)) {

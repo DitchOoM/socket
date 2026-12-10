@@ -3,7 +3,6 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicReadSeam
 import com.ditchoom.quic.QuicReceiveStream
@@ -11,6 +10,7 @@ import com.ditchoom.quic.QuicSendSeam
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicSends
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 
@@ -28,7 +28,7 @@ internal abstract class SeamSendStream :
         end: SendEnd,
     ): Outcome<Unit> = throw UnsupportedOperationException()
 
-    override suspend fun awaitRoom(policy: WritePolicy): Outcome<Unit> = throw UnsupportedOperationException()
+    override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
 
     override suspend fun finish(): Outcome<Unit> = throw UnsupportedOperationException()
 

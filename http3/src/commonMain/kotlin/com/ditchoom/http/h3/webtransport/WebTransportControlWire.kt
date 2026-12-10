@@ -2,7 +2,6 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -14,6 +13,7 @@ import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
 
 /** What a control capsule's write came to. */
 internal sealed interface WireWrite {
@@ -33,7 +33,7 @@ internal sealed interface WireWrite {
 internal class ControlWire(
     private val connect: RawStream.Both,
     private val pool: BufferPool,
-    private val policy: WritePolicy,
+    private val policy: Deadline,
 ) {
     /** Writes WT_DRAIN_SESSION. */
     suspend fun drain(): WireWrite {

@@ -6,13 +6,13 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -72,11 +72,11 @@ internal object H3Wire {
     fun chunk(
         bytes: List<Int>,
         from: BufferFactory = BufferFactory.Default,
-    ): ReadResult {
+    ): Outcome<ReadBuffer> {
         val buf = from.allocate(bytes.size.coerceAtLeast(1))
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
-        return ReadResult.Data(buf)
+        return Outcome.ok(buf)
     }
 
     /** A peer control stream: its type prefix and SETTINGS, then open for the connection's life. */
@@ -127,23 +127,23 @@ internal class ScriptedPeer(
     var finDelivered = false
         private set
     override val isOpen: Boolean get() = true
-    override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val readPolicy: Deadline = Deadline.Within(15.seconds)
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
         script.removeFirstOrNull()?.let { H3Wire.chunk(it, chunks) }
             ?: when (val e = end) {
-                PeerEnd.Fin -> ReadResult.End.also { finDelivered = true }
+                PeerEnd.Fin -> Outcome.failed(End.PeerFinished).also { finDelivered = true }
                 is PeerEnd.Reset -> throw PeerStreamReset(e.code)
             }
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         val n = buffer.remaining()
         repeat(n) { written += buffer.readByte().toInt() and 0xFF }
-        return BytesWritten(n)
+        return WriteResult.Wrote.of(n, 0)
     }
 
     override fun written(

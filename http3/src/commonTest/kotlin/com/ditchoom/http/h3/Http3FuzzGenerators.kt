@@ -6,14 +6,14 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3FrameCodec
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -337,19 +337,19 @@ object Http3FuzzGenerators {
     ) : ByteStream {
         private var delivered = false
         override val isOpen: Boolean get() = !delivered
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(5.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(5.seconds)
+        override val readPolicy: Deadline = Deadline.Within(5.seconds)
+        override val writePolicy: Deadline = Deadline.Within(5.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult {
-            if (delivered) return ReadResult.End
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
+            if (delivered) return Outcome.failed(End.PeerFinished)
             delivered = true
-            return ReadResult.Data(source)
+            return Outcome.ok(source)
         }
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = throw UnsupportedOperationException("read-only fuzz stream")
+        ): WriteResult = throw UnsupportedOperationException("read-only fuzz stream")
 
         override suspend fun close() = Unit
     }

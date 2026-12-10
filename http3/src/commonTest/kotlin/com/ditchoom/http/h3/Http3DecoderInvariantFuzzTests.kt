@@ -4,14 +4,14 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.fail
@@ -52,19 +52,20 @@ class Http3DecoderInvariantFuzzTests {
     private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
     private class ScriptedByteStream(
-        results: List<ReadResult>,
+        results: List<Outcome<ReadBuffer>>,
     ) : ByteStream {
         private val queue = ArrayDeque(results)
         override val isOpen: Boolean get() = queue.isNotEmpty()
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+        override val readPolicy: Deadline = Deadline.Within(15.seconds)
+        override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult = if (queue.isEmpty()) ReadResult.End else queue.removeFirst()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+            if (queue.isEmpty()) Outcome.failed(End.PeerFinished) else queue.removeFirst()
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = throw UnsupportedOperationException("read-only test stream")
+        ): WriteResult = throw UnsupportedOperationException("read-only test stream")
 
         override suspend fun close() = Unit
     }
@@ -73,7 +74,7 @@ class Http3DecoderInvariantFuzzTests {
         val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
         for (b in bytes) buf.writeByte(b)
         buf.resetForRead()
-        return ScriptedByteStream(listOf(ReadResult.Data(buf), ReadResult.End))
+        return ScriptedByteStream(listOf(Outcome.ok(buf), Outcome.failed(End.PeerFinished)))
     }
 
     /** Asserts [block] either returns or throws ONLY [Http3StreamException]; any other throwable fails. */

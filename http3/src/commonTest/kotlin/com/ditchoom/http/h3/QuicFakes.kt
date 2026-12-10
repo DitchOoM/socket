@@ -7,15 +7,12 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.receive
+import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.FrameSlot
@@ -58,6 +55,8 @@ import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -73,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
 // The 5.0 stream and connection fakes HTTP/3's unit tests drive the production seam (QuicLink, H3Stream) with. A
-// stream fake is a 5.0 QuicReceiveStream / QuicSendStream / QuicStream over one of the buffer-flow doubles in
+// stream fake is a 5.0 QuicReceiveStream / QuicSendStream / QuicStream over one of the transport doubles in
 // PeerStreamDoubles and the suites: the double scripts the peer's bytes and records what the endpoint sent, and the
 // fake translates between the two vocabularies, so the doubles stay as small as the behaviour each test is about.
 
@@ -110,7 +109,7 @@ internal class PeerConnectionGone(
 
 /**
  * The peer resetting the stream with [code]: a double's read throws it, and the 5.0 fake answers
- * [ScopedRead.End.PeerReset] carrying [code], as the core does. A double that answers [ReadResult.Reset] instead
+ * [ScopedRead.End.PeerReset] carrying [code], as the core does. A double that answers [End.PeerReset] instead
  * scripts no code, so it reads as `H3_REQUEST_CANCELLED`.
  */
 internal class PeerStreamReset(
@@ -129,7 +128,7 @@ internal class FakeReceive(
     private val brokenFrame: QuicAppErrorCode = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
 ) : SeamReceiveStream() {
     override val id: QuicStreamId = QuicStreamId(id)
-    override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
+    override val readPolicy: Deadline = Deadline.Within(15.seconds)
 
     override fun markReplaySafe() {}
 
@@ -160,16 +159,16 @@ internal class FakeReceive(
         ) : Over
     }
 
-    override suspend fun readNext(policy: ReadPolicy): Any = readNextKeeping(policy, ReadAtLeast.Any)
+    override suspend fun readNext(policy: Deadline): Any = readNextKeeping(policy, ReadAtLeast.Any)
 
     /** As the core answers: the kept bytes and what came after in one buffer, or the end while fewer are kept. */
     override suspend fun readNextKeeping(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: ReadAtLeast,
     ): Any = keptAtLeast(policy, atLeast.bytes)
 
     private suspend fun keptAtLeast(
-        policy: ReadPolicy,
+        policy: Deadline,
         need: Int,
     ): Any {
         when (stopped) {
@@ -194,10 +193,10 @@ internal class FakeReceive(
         }
     }
 
-    private suspend fun fromDouble(policy: ReadPolicy): Any {
+    private suspend fun fromDouble(policy: Deadline): Any {
         val result =
             try {
-                double.read(policy.toDeadline())
+                double.read(policy.toDuration())
             } catch (e: TimeoutCancellationException) {
                 // A parent's deadline cancels this reader with its own timeout: that stays a cancellation.
                 currentCoroutineContext().ensureActive()
@@ -207,11 +206,16 @@ internal class FakeReceive(
             } catch (reset: PeerStreamReset) {
                 return ScopedRead.End.PeerReset(QuicAppErrorCode(reset.code))
             }
-        return when (result) {
-            is ReadResult.Data -> result.buffer
-            ReadResult.End -> ScopedRead.End.PeerFinished
-            ReadResult.Reset -> ScopedRead.End.PeerReset(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED))
-        }
+        return result.fold(
+            ok = { it },
+            no = {
+                if (it is End.PeerReset) {
+                    ScopedRead.End.PeerReset(it.code as? QuicAppErrorCode ?: QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED))
+                } else {
+                    ScopedRead.End.PeerFinished
+                }
+            },
+        )
     }
 
     private fun joined(
@@ -250,7 +254,7 @@ internal class FakeReceive(
         decoder: Decoder<T>,
         framing: FrameDetector,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): NextFrame<T> {
         // The core's bound: a frame is assembled in at most MAX_FRAME_BYTES; any other bound is refused, nothing read.
         if (maxFrameBytes !in 1..com.ditchoom.quic.QuicReadSeam.MAX_FRAME_BYTES) {
@@ -330,7 +334,7 @@ internal class FakeSend(
     private val double: ByteStream,
 ) : SeamSendStream() {
     override val id: QuicStreamId = QuicStreamId(id)
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
     /** What the next write answers instead of taking the bytes, when a test makes the peer refuse them. */
     var refuseWith: StreamWrite.NotWritten? = null
@@ -340,7 +344,7 @@ internal class FakeSend(
     override suspend fun write(
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         // The real stream reads the caller's bytes in place; the fake reads them through and puts the position back.
         val at = bytes.position()
@@ -403,7 +407,7 @@ internal class FakeSend(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         refuseWith?.let { return it }
         val size = encoder.wireSize(value, EncodeContext.Empty).fold({ it }) { error("wire size not exact") }

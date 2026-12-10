@@ -9,7 +9,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.server.Http3ServerResponse
@@ -20,6 +19,7 @@ import com.ditchoom.quic.RangeWriter
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.seconds
 
@@ -57,12 +57,12 @@ internal class InPlaceSend(
     var taken = 0L
         private set
     override val id = QuicStreamId(0)
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
     override suspend fun write(
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         chunk.resetForWrite()
         taken += bytes.remaining()
@@ -85,7 +85,7 @@ internal class InPlaceSend(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         tryWriteValue(value, encoder, end)
         return StreamWrite.Written

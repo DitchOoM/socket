@@ -3,17 +3,18 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.PoolStats
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.run
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -26,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 // on by its prefix, and what the handler then does with it — resets it, closes it, leaks what it was
 // buffering — is the behaviour under test; or that goes quiet for longer than a read deadline and then
 // speaks again, which is ordinary for a QPACK stream and must not kill its reader. Each double is a
-// buffer-flow ByteStream the 5.0 fakes in QuicFakes present as a QuicReceiveStream / QuicStream.
+// transport ByteStream the 5.0 fakes in QuicFakes present as a QuicReceiveStream / QuicStream.
 
 /** The peer's view of a stream this endpoint was handed: what, if anything, the endpoint did to it. */
 internal sealed interface Disposition {
@@ -68,7 +69,7 @@ internal class StalledStream(
     private val then: ThenPeer = ThenPeer.StaysSilent,
 ) : ByteStream,
     PeerSees {
-    private val script = ArrayDeque<ReadResult>()
+    private val script = ArrayDeque<Outcome<ReadBuffer>>()
     var disposition: Disposition = Disposition.Open
         private set
 
@@ -77,29 +78,29 @@ internal class StalledStream(
             val buf = chunks.allocate(prefix.size)
             for (b in prefix) buf.writeByte(b.toByte())
             buf.resetForRead()
-            script.addLast(ReadResult.Data(buf))
+            script.addLast(Outcome.ok(buf))
         }
     }
 
     override val isOpen: Boolean get() = disposition is Disposition.Open
-    override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val readPolicy: Deadline = Deadline.Within(15.seconds)
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): ReadResult {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
         script.removeFirstOrNull()?.let { return it }
         return when (val then = then) {
             ThenPeer.StaysSilent -> withTimeout(deadline) { awaitCancellation() }
-            ThenPeer.Resets -> ReadResult.Reset
+            ThenPeer.Resets -> Outcome.failed(End.PeerReset(EndCode.None))
         }
     }
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         val n = buffer.remaining()
         repeat(n) { buffer.readByte() }
-        return BytesWritten(n)
+        return WriteResult.Wrote.of(n, 0)
     }
 
     override suspend fun close() {
@@ -123,12 +124,12 @@ internal class StalledStream(
 }
 
 /**
- * How a scripted peer stream's reads end, in the transport's terms: [ReadResult.End] is the peer's FIN
+ * How a scripted peer stream's reads end, in the transport's terms: [End.PeerFinished] is the peer's FIN
  * and nothing else, and a connection that goes away under a stream the peer never finished answers the
  * connection's end from the read ([PeerConnectionGone], which the 5.0 fake answers as `ConnectionEnded`).
  */
 internal sealed interface StreamEnding {
-    /** The peer FINs the stream: the read returns [ReadResult.End]. */
+    /** The peer FINs the stream: the read returns [End.PeerFinished]. */
     data object PeerFin : StreamEnding
 
     /** The connection ends with the stream unfinished: the read answers the connection's [end]. */
@@ -137,9 +138,9 @@ internal sealed interface StreamEnding {
     ) : StreamEnding
 
     /** The read that reaches this ending: returns End, or raises the connection's end. */
-    fun read(): ReadResult =
+    fun read(): Outcome<ReadBuffer> =
         when (this) {
-            PeerFin -> ReadResult.End
+            PeerFin -> Outcome.failed(End.PeerFinished)
             is ConnectionGone -> throw PeerConnectionGone(end)
         }
 }
@@ -161,7 +162,7 @@ internal class OpenCriticalStream(
     chunks: BufferFactory = BufferFactory.Default,
     private val endsWith: StreamEnding = StreamEnding.ConnectionGone(),
 ) : ByteStream {
-    private val script = ArrayDeque<ReadResult>()
+    private val script = ArrayDeque<Outcome<ReadBuffer>>()
     var closed = false
         private set
 
@@ -170,17 +171,17 @@ internal class OpenCriticalStream(
             val buf = chunks.allocate(prefix.size)
             for (b in prefix) buf.writeByte(b.toByte())
             buf.resetForRead()
-            script.addLast(ReadResult.Data(buf))
+            script.addLast(Outcome.ok(buf))
         }
     }
 
     override val isOpen: Boolean get() = !closed
-    override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val readPolicy: Deadline = Deadline.Within(15.seconds)
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
     // Honours the deadline, so a reader that wrongly armed one on a critical stream still fails here rather
     // than being quietly tolerated.
-    override suspend fun read(deadline: Duration): ReadResult =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
         withTimeout(deadline) {
             script.removeFirstOrNull() ?: run {
                 delay(openFor)
@@ -191,10 +192,10 @@ internal class OpenCriticalStream(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         val n = buffer.remaining()
         repeat(n) { buffer.readByte() }
-        return BytesWritten(n)
+        return WriteResult.Wrote.of(n, 0)
     }
 
     override suspend fun close() {
@@ -224,7 +225,7 @@ internal fun BufferPool.outstanding(): Int = stats().let { (it.poolMisses - it.c
  * Under `runTest` the silence is virtual time, so the test is deterministic and instant.
  *
  * [readToEnd] is the reader's survival witness: it turns true on the read that lies on the far side of
- * the silence — the one this stream answers with [ReadResult.End] — and a reader whose deadline expired
+ * the silence — the one this stream answers with [End.PeerFinished] — and a reader whose deadline expired
  * inside the silence never gets there.
  *
  * [stayOpenFor] delays that end without moving the witness, and [endsWith] is what the end is. A
@@ -249,10 +250,10 @@ internal class SilentThenSpeakingStream(
         private set
 
     override val isOpen: Boolean get() = !closed
-    override val readPolicy: ReadPolicy = ReadPolicy.Bounded(15.seconds)
-    override val writePolicy: WritePolicy = WritePolicy.Bounded(15.seconds)
+    override val readPolicy: Deadline = Deadline.Within(15.seconds)
+    override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
-    override suspend fun read(deadline: Duration): ReadResult =
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
         withTimeout(deadline) {
             when (stage++) {
                 0 -> chunk(first)
@@ -268,20 +269,20 @@ internal class SilentThenSpeakingStream(
             }
         }
 
-    private fun chunk(bytes: List<Int>): ReadResult {
+    private fun chunk(bytes: List<Int>): Outcome<ReadBuffer> {
         val buf = BufferFactory.Default.allocate(bytes.size.coerceAtLeast(1))
         for (b in bytes) buf.writeByte(b.toByte())
         buf.resetForRead()
-        return ReadResult.Data(buf)
+        return Outcome.ok(buf)
     }
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         val n = buffer.remaining()
         repeat(n) { buffer.readByte() }
-        return BytesWritten(n)
+        return WriteResult.Wrote.of(n, 0)
     }
 
     override suspend fun close() {

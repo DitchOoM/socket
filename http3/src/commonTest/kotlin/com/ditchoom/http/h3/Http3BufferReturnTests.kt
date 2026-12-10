@@ -1,17 +1,16 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.runHttp3Client
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
@@ -38,15 +37,15 @@ class Http3BufferReturnTests {
     /** A peer stream whose read never answers: the connection's side is waiting on it when the connection ends. */
     private class SilentPeer : ByteStream {
         override val isOpen: Boolean get() = true
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(Duration.INFINITE)
-        override val writePolicy: WritePolicy = WritePolicy.Bounded(Duration.INFINITE)
+        override val readPolicy: Deadline = Deadline.Within(Duration.INFINITE)
+        override val writePolicy: Deadline = Deadline.Within(Duration.INFINITE)
 
-        override suspend fun read(deadline: Duration): ReadResult = awaitCancellation()
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = awaitCancellation()
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten = BytesWritten(buffer.remaining())
+        ): WriteResult = WriteResult.Wrote.of(buffer.remaining(), 0)
 
         override suspend fun close() = Unit
     }

@@ -1,12 +1,12 @@
 package com.ditchoom.http.client
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InvalidSyntax
 import com.ditchoom.http.SyntaxKind
 import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.isHostValue
 import com.ditchoom.outcome.EvidenceLimits
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -66,7 +66,7 @@ public class PoolLimits private constructor(
     /** How long a connection may live. */
     public val lifetime: Lifetime,
     /** How long a call waits for a connection when all are busy. */
-    public val wait: WritePolicy,
+    public val wait: Deadline,
 ) {
     /** @throws PoolLimitOutOfRange when [count] is below 1. */
     public fun withMaxConnections(count: Int): PoolLimits {
@@ -82,13 +82,13 @@ public class PoolLimits private constructor(
 
     public fun withLifetime(lifetime: Lifetime): PoolLimits = PoolLimits(maxConnections, idleFor, lifetime, wait)
 
-    public fun withWait(policy: WritePolicy): PoolLimits = PoolLimits(maxConnections, idleFor, lifetime, policy)
+    public fun withWait(policy: Deadline): PoolLimits = PoolLimits(maxConnections, idleFor, lifetime, policy)
 
     override fun toString(): String = "PoolLimits(max=$maxConnections, idleFor=$idleFor, $lifetime, wait=$wait)"
 
     public companion object {
         /** 6 connections (the browsers' figure), idle for 55 s (under common 60–75 s server timeouts), 10 min old at most, waiting until closed. */
-        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded(10.minutes), WritePolicy.UntilClosed)
+        public val Default: PoolLimits = PoolLimits(6, 55.seconds, Lifetime.Bounded(10.minutes), Deadline.UntilClosed)
     }
 }
 

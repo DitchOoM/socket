@@ -3,8 +3,6 @@ package com.ditchoom.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.h3.server.withHttp3Server
@@ -15,7 +13,10 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.testkit.buffer
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerFinished
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -85,10 +86,10 @@ class Http3WebTransportFacadeTest {
                 try {
                     val stream = session.openBidiStream()
                     val out = text("hello")
-                    stream.writeFully(out, stream.writePolicy.toDeadline())
+                    stream.writeFully(out, stream.writePolicy.toDuration())
                     out.freeIfNeeded()
                     val reply = withTimeout(10.seconds) { stream.read() }
-                    assertEquals("echo:hello", assertIs<ReadResult.Data>(reply).buffer.string())
+                    assertEquals("echo:hello", reply.buffer().string())
                 } finally {
                     session.close()
                 }
@@ -123,9 +124,9 @@ class Http3WebTransportFacadeTest {
     private suspend fun WebTransportSession.echo(word: String): String {
         val stream = openBidiStream()
         val out = text(word)
-        stream.writeFully(out, stream.writePolicy.toDeadline())
+        stream.writeFully(out, stream.writePolicy.toDuration())
         out.freeIfNeeded()
-        return assertIs<ReadResult.Data>(withTimeout(10.seconds) { stream.read() }).buffer.string()
+        return withTimeout(10.seconds) { stream.read() }.buffer().string()
     }
 
     @Test
@@ -180,8 +181,8 @@ class Http3WebTransportFacadeTest {
                 val session = webTransportSupport().connect("https://localhost:$port/wt", client)
                 try {
                     val incoming = withTimeout(10.seconds) { session.incomingUniStreams.first() }
-                    assertEquals("from-server", assertIs<ReadResult.Data>(withTimeout(10.seconds) { incoming.read() }).buffer.string())
-                    assertEquals(ReadResult.End, withTimeout(10.seconds) { incoming.read() })
+                    assertEquals("from-server", withTimeout(10.seconds) { incoming.read() }.buffer().string())
+                    assertTrue(withTimeout(10.seconds) { incoming.read() }.isPeerFinished())
                 } finally {
                     session.close()
                 }

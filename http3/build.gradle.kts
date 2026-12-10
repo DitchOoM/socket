@@ -134,7 +134,6 @@ kotlin {
             api(project(":quic"))
             api(project(":http-core"))
             api(libs.buffer)
-            api(libs.buffer.flow)
             api(libs.buffer.codec)
             implementation(libs.kotlinx.coroutines.core)
         }

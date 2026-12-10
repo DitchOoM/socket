@@ -3,15 +3,6 @@ package com.ditchoom.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.webtransport.WebTransportClose
@@ -31,6 +22,17 @@ import com.ditchoom.http.h3.webtransport.WebTransportStreamCode
 import com.ditchoom.http.h3.webtransport.WebTransportStreamOpen
 import com.ditchoom.http.h3.webtransport.WebTransportWrite
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.ByteSink
+import com.ditchoom.transport.ByteSource
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.Resettable
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -181,25 +183,23 @@ private fun WebTransportStreamCode.toException(): WebTransportException =
         -> WebTransportStreamAbortedWithoutCodeException()
     }
 
-private fun readPolicyOf(deadline: Duration): ReadPolicy =
-    if (deadline.isInfinite()) ReadPolicy.UntilClosed else ReadPolicy.Bounded(deadline)
+private fun readPolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
 
-private fun writePolicyOf(deadline: Duration): WritePolicy =
-    if (deadline.isInfinite()) WritePolicy.UntilClosed else WritePolicy.Bounded(deadline)
+private fun writePolicyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
 
-private suspend fun WebTransportReceiveStream.readNeutral(deadline: Duration): ReadResult =
+private suspend fun WebTransportReceiveStream.readNeutral(deadline: Duration): Outcome<ReadBuffer> =
     read(readPolicyOf(deadline)) { lent -> lent.copied() }.fold(
-        data = { ReadResult.Data(it) },
+        data = { Outcome.ok(it) },
         noData = {
             when (it) {
-                WebTransportRead.End.PeerFinished -> ReadResult.End
-                is WebTransportRead.End.PeerReset -> ReadResult.Reset
+                WebTransportRead.End.PeerFinished -> Outcome.failed(End.PeerFinished)
+                is WebTransportRead.End.PeerReset -> Outcome.failed(End.PeerReset(EndCode.None))
                 is WebTransportRead.End.SessionEnded ->
                     when (it.end) {
-                        is WebTransportSessionEnd.ByPeer, is WebTransportSessionEnd.ByLocal -> ReadResult.End
-                        else -> ReadResult.Reset
+                        is WebTransportSessionEnd.ByPeer, is WebTransportSessionEnd.ByLocal -> Outcome.failed(End.PeerFinished)
+                        else -> Outcome.failed(End.PeerReset(EndCode.None))
                     }
-                WebTransportRead.DeadlinePassed -> throw WebTransportException("the read deadline passed")
+                WebTransportRead.DeadlinePassed -> Outcome.failed(DeadlinePassed(0))
                 is WebTransportRead.Broken -> throw WebTransportException("the stream is broken: $it")
             }
         },
@@ -208,29 +208,27 @@ private suspend fun WebTransportReceiveStream.readNeutral(deadline: Duration): R
 private suspend fun WebTransportSendStream.writeNeutral(
     buffer: ReadBuffer,
     deadline: Duration,
-): BytesWritten {
+): WriteResult {
     val length = buffer.remaining()
-    refuse(write(buffer, policy = writePolicyOf(deadline)))
-    return BytesWritten(length)
-}
-
-private fun refuse(written: WebTransportWrite) {
-    when (written) {
-        WebTransportWrite.Written -> Unit
-        is WebTransportWrite.NotWritten ->
-            throw when (written) {
-                WebTransportGone.Finished -> WebTransportException("the stream's sending side is finished")
-                is WebTransportGone.PeerStopped -> written.code.toException()
-                is WebTransportGone.SessionEnded -> WebTransportException("the session ended: ${written.end}")
-                is WebTransportGone.DeadlinePassed -> WebTransportException("the write deadline passed")
-                WebTransportNotNow.SenderBusy -> WebTransportException("another write is in flight on the stream")
-                is WebTransportNeverThis.TooLarge ->
-                    WebTransportException(
-                        "a write of ${written.neededBytes} bytes exceeds ${written.maxBytes}",
-                    )
-            }
+    return when (val written = write(buffer, policy = writePolicyOf(deadline))) {
+        WebTransportWrite.Written -> WriteResult.Wrote.of(length, 0)
+        is WebTransportGone.DeadlinePassed -> WriteResult.TimedOut(length)
+        is WebTransportWrite.NotWritten -> refuse(written)
     }
 }
+
+private fun refuse(written: WebTransportWrite.NotWritten): Nothing =
+    throw when (written) {
+        WebTransportGone.Finished -> WebTransportException("the stream's sending side is finished")
+        is WebTransportGone.PeerStopped -> written.code.toException()
+        is WebTransportGone.SessionEnded -> WebTransportException("the session ended: ${written.end}")
+        is WebTransportGone.DeadlinePassed -> WebTransportException("the write deadline passed")
+        WebTransportNotNow.SenderBusy -> WebTransportException("another write is in flight on the stream")
+        is WebTransportNeverThis.TooLarge ->
+            WebTransportException(
+                "a write of ${written.neededBytes} bytes exceeds ${written.maxBytes}",
+            )
+    }
 
 private fun WebTransportSendStream.abort(errorCode: Long) = reset(WebTransportAppErrorCode(errorCode.toUInt()))
 
@@ -253,17 +251,17 @@ private class NeutralBidiStream(
     Resettable {
     private val flag = OpenFlag()
     override val isOpen: Boolean get() = flag.isOpen
-    override val readPolicy: ReadPolicy get() = stream.receive.readPolicy
-    override val writePolicy: WritePolicy get() = stream.send.writePolicy
+    override val readPolicy: Deadline get() = stream.receive.readPolicy
+    override val writePolicy: Deadline get() = stream.send.writePolicy
 
-    override suspend fun read(deadline: Duration): ReadResult = stream.receive.readNeutral(deadline)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = stream.receive.readNeutral(deadline)
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = stream.send.writeNeutral(buffer, deadline)
+    ): WriteResult = stream.send.writeNeutral(buffer, deadline)
 
-    override suspend fun shutdownSend() {
+    override suspend fun finishWriting() {
         when (val finished = stream.send.finish()) {
             WebTransportWrite.Written, WebTransportGone.Finished -> Unit
             is WebTransportWrite.NotWritten -> refuse(finished)
@@ -279,7 +277,7 @@ private class NeutralBidiStream(
 
     override suspend fun close() {
         if (flag.close()) {
-            shutdownSend()
+            finishWriting()
             stream.receive.stop(WebTransportAppErrorCode(0u))
         }
         done.complete(Unit)
@@ -293,12 +291,12 @@ private class NeutralSendStream(
     Resettable {
     private val flag = OpenFlag()
     override val isOpen: Boolean get() = flag.isOpen
-    override val writePolicy: WritePolicy get() = send.writePolicy
+    override val writePolicy: Deadline get() = send.writePolicy
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = send.writeNeutral(buffer, deadline)
+    ): WriteResult = send.writeNeutral(buffer, deadline)
 
     override suspend fun reset(errorCode: Long) {
         send.abort(errorCode)
@@ -322,14 +320,17 @@ private class NeutralReceiveStream(
 ) : ByteSource {
     private val flag = OpenFlag()
     override val isOpen: Boolean get() = flag.isOpen
-    override val readPolicy: ReadPolicy get() = receive.readPolicy
+    override val readPolicy: Deadline get() = receive.readPolicy
 
-    override suspend fun read(deadline: Duration): ReadResult {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
         val result = receive.readNeutral(deadline)
-        if (result !is ReadResult.Data) {
-            flag.close()
-            done.complete(Unit)
-        }
+        // A read that ended the stream releases the session's hold on it; a deadline that passed leaves it open.
+        result.fold({}, {
+            if (it is End) {
+                flag.close()
+                done.complete(Unit)
+            }
+        })
         return result
     }
 }

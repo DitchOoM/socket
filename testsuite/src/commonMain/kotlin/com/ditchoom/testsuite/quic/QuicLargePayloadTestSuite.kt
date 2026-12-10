@@ -3,7 +3,6 @@ package com.ditchoom.testsuite.quic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
@@ -26,6 +25,7 @@ import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trySend
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -244,7 +244,7 @@ abstract class QuicLargePayloadTestSuite {
             when (writePath) {
                 WritePath.Manual -> sendAll(buf, progress)
                 WritePath.Production -> {
-                    assertIs<StreamWrite.Written>(seam.write(buf, policy = WritePolicy.Bounded(15.seconds)))
+                    assertIs<StreamWrite.Written>(seam.write(buf, policy = Deadline.Within(15.seconds)))
                     progress.clientWrote(total)
                 }
             }
@@ -274,7 +274,7 @@ abstract class QuicLargePayloadTestSuite {
                     progress.clientWrote(piece)
                 }
                 is NotNow.WindowFull ->
-                    assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(WritePolicy.Bounded(15.seconds)), "room in the send queue")
+                    assertEquals<StreamRoom>(StreamRoom.Room, sent.awaitRoom(Deadline.Within(15.seconds)), "room in the send queue")
                 NotNow.SenderBusy -> throw AssertionError("this stream has one sender, yet another call was sending")
                 is NeverThis.TooLarge -> throw AssertionError("a piece of $piece B is never one value too large: $sent")
                 is Gone.Over -> throw AssertionError("the stream ended with ${total - at} bytes unsent: $sent")
