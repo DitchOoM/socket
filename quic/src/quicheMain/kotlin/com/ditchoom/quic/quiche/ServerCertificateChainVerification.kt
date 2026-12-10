@@ -1,0 +1,201 @@
+@file:OptIn(kotlin.time.ExperimentalTime::class)
+
+package com.ditchoom.quic.quiche
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.forEach
+import com.ditchoom.quic.trust.PeerCertificateChain
+import com.ditchoom.quic.trust.ServerCertVerdict
+import com.ditchoom.quic.trust.ServerCertVerifier
+import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.ServerCertificateRejection
+import com.ditchoom.transport.SystemTrustFailure
+import com.ditchoom.transport.WaitKind
+import com.ditchoom.transport.reportingStall
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlin.time.TimeMark
+
+// A real certificate is a few KiB and a real chain three or four deep; the caps only stop a hostile peer
+// from making this client allocate without bound. Over either, the connect fails closed.
+private const val INITIAL_CERT_CAPACITY = 4096
+
+/** The largest certificate a client reads from its server: 64 KiB. */
+internal const val MAX_CERT_CAPACITY = 1 shl 16
+
+/** The most certificates a client reads from its server's chain. */
+internal const val MAX_CHAIN_LENGTH = 16
+
+/** Where the server's chain is validated against a trust store. */
+internal sealed interface PlatformChainTrust {
+    /** BoringSSL validated it during the handshake. */
+    data object InHandshake : PlatformChainTrust
+
+    /**
+     * A store outside BoringSSL evaluates the whole chain (DER, leaf first) after the handshake.
+     *
+     * [evaluate] must suspend rather than block its thread: the connect bounds it with the handshake's
+     * remaining budget, and a blocked thread cannot be interrupted, so a slow store would hold the
+     * connect past its deadline and past its cancellation.
+     */
+    class AfterHandshake(
+        val evaluate: suspend (serverName: String, chain: List<ReadBuffer>) -> SystemTrustVerdict,
+    ) : PlatformChainTrust
+}
+
+/**
+ * What is left of a connect's handshake budget. The chain check runs after the handshake proper but is
+ * part of it as far as the caller is concerned: [total] is the bound they passed, [started] when it
+ * began to run.
+ */
+internal class HandshakeBudget(
+    val total: Duration,
+    private val started: TimeMark,
+) {
+    fun remaining(): Duration = (total - started.elapsedNow()).coerceAtLeast(Duration.ZERO)
+}
+
+/** The server's certificate chain was still being checked when the handshake's budget of [total] ran out. */
+internal class ServerCheckOutlastedHandshake(
+    val total: Duration,
+) : RuntimeException("QUIC handshake did not complete within $total: the server's certificate chain was still being checked")
+
+/** A platform trust store's answer for one chain. */
+internal sealed interface SystemTrustVerdict {
+    data object Trusted : SystemTrustVerdict
+
+    data class Untrusted(
+        val failure: SystemTrustFailure,
+    ) : SystemTrustVerdict
+}
+
+/**
+ * Read the server's chain through the driver and put it to [platformTrust], then to each of [verifiers],
+ * before the connection is handed to the caller. A no-op when there is nothing to consult.
+ *
+ * On any rejection or failure it [closeConnection]s and throws, so an unverified connection is never
+ * returned. A resumed connection whose session carries no chain is accepted: the connection that issued
+ * its ticket ran this check.
+ *
+ * [readChainDer] has [readPeerCertDerThroughDriver]'s snprintf contract for chain position `index`.
+ */
+internal suspend fun verifyServerCertificateChain(
+    serverName: String,
+    resumption: QuicResumptionOutcome,
+    platformTrust: PlatformChainTrust,
+    verifiers: List<ServerCertVerifier>,
+    bufferFactory: BufferFactory,
+    readChainDer: suspend (index: Int, der: PlatformBuffer, capacity: Int) -> Int,
+    closeConnection: suspend () -> Unit,
+    now: Instant,
+    budget: HandshakeBudget,
+) {
+    if (platformTrust is PlatformChainTrust.InHandshake && verifiers.isEmpty()) return
+    val chain = mutableListOf<PlatformBuffer>()
+    try {
+        readChain(bufferFactory, readChainDer, chain)
+        if (chain.isEmpty()) {
+            when (resumption) {
+                is QuicResumptionOutcome.Resumed -> return
+                is QuicResumptionOutcome.FullHandshake ->
+                    throw ServerCertificateRejectedException(ServerCertificateRejection.NoPeerCertificate)
+            }
+        }
+        // The platform store and the verifiers are the caller-visible part of the handshake: past its
+        // budget the connect fails with the same typed bound an unanswered handshake does, and the catch
+        // below closes the connection. A caller's own cancellation is not this bound and passes through.
+        val judged =
+            withTimeoutOrNull(budget.remaining()) {
+                judge(serverName, platformTrust, verifiers, chain, now)
+                true
+            }
+        if (judged == null) {
+            throw ServerCheckOutlastedHandshake(budget.total)
+        }
+    } catch (t: Throwable) {
+        runCatching { closeConnection() }
+        throw t
+    } finally {
+        chain.forEach { it.freeNativeMemory() }
+    }
+}
+
+private suspend fun judge(
+    serverName: String,
+    platformTrust: PlatformChainTrust,
+    verifiers: List<ServerCertVerifier>,
+    chain: List<PlatformBuffer>,
+    now: Instant,
+) {
+    run {
+        when (platformTrust) {
+            PlatformChainTrust.InHandshake -> Unit
+            is PlatformChainTrust.AfterHandshake ->
+                when (
+                    val verdict =
+                        reportingStall(WaitKind.CertificateCheck) { platformTrust.evaluate(serverName, chain.map { it.slice() }) }
+                ) {
+                    SystemTrustVerdict.Trusted -> Unit
+                    is SystemTrustVerdict.Untrusted ->
+                        throw ServerCertificateRejectedException(
+                            ServerCertificateRejection.UntrustedBySystem(serverName, verdict.failure),
+                        )
+                }
+        }
+        for (verifier in verifiers) {
+            when (val verdict = verifier.verify(PeerCertificateChain(serverName, chain.map { it.slice() }, now))) {
+                ServerCertVerdict.Trusted -> Unit
+                is ServerCertVerdict.Rejected ->
+                    throw ServerCertificateRejectedException(ServerCertificateRejection.RejectedByVerifier(verdict.reason))
+            }
+        }
+    }
+}
+
+/** Read every certificate of the chain into [into], each positioned for reading. */
+private suspend fun readChain(
+    bufferFactory: BufferFactory,
+    readChainDer: suspend (index: Int, der: PlatformBuffer, capacity: Int) -> Int,
+    into: MutableList<PlatformBuffer>,
+) {
+    for (index in 0 until MAX_CHAIN_LENGTH + 1) {
+        var capacity = INITIAL_CERT_CAPACITY
+        while (true) {
+            val der = bufferFactory.allocate(capacity)
+            val len =
+                try {
+                    readChainDer(index, der, capacity)
+                } catch (t: Throwable) {
+                    der.freeNativeMemory()
+                    throw t
+                }
+            when {
+                len <= 0 -> {
+                    der.freeNativeMemory()
+                    return
+                }
+                len > capacity -> {
+                    der.freeNativeMemory()
+                    if (len > MAX_CERT_CAPACITY) {
+                        throw ServerCertificateRejectedException(ServerCertificateRejection.CertificateTooLarge(len, MAX_CERT_CAPACITY))
+                    }
+                    capacity = len
+                }
+                else -> {
+                    if (index == MAX_CHAIN_LENGTH) {
+                        der.freeNativeMemory()
+                        throw ServerCertificateRejectedException(ServerCertificateRejection.ChainTooLong(MAX_CHAIN_LENGTH))
+                    }
+                    der.position(len)
+                    der.resetForRead()
+                    into += der
+                    break
+                }
+            }
+        }
+    }
+}

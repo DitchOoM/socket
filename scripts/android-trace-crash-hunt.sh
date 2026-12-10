@@ -20,7 +20,7 @@ API_LEVEL="${1:?usage: android-trace-crash-hunt.sh <api-level> <minutes> <apk-di
 MINUTES="${2:?usage: android-trace-crash-hunt.sh <api-level> <minutes> <apk-dir>}"
 APKS="${3:?usage: android-trace-crash-hunt.sh <api-level> <minutes> <apk-dir>}"
 OUT="trace-crash-hunt"
-PKG=com.ditchoom.socket.benchmark.android.test
+PKG=com.ditchoom.benchmark.android.test
 RUNNER=androidx.benchmark.junit4.AndroidBenchmarkRunner
 MEDIA="/storage/emulated/0/Android/media/$PKG"
 mkdir -p "$OUT"

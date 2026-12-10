@@ -2,6 +2,8 @@ package consumer.smoke
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.network.InterfaceIndex
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkId
@@ -13,19 +15,17 @@ import com.ditchoom.network.networkId
 import com.ditchoom.network.open
 import com.ditchoom.network.shared
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.http3.Http3Request
-import com.ditchoom.socket.http3.withHttp3Connection
-import com.ditchoom.socket.quic.IdleTimeout
-import com.ditchoom.socket.quic.PeerVerification
-import com.ditchoom.socket.quic.QuicOptions
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Touches the published API surface a real consumer uses, on EVERY declared target. Compiling this
  * in commonMain is already stronger than dependency resolution — it catches an API that resolves but
  * does not compile. [connectAndGet] additionally references [withHttp3Connection], which on Kotlin/Native
- * pulls the whole QUIC backend (socket-http3 → socket-quic → its cinterop → libquiche.a):
+ * pulls the whole QUIC backend (http3 → quic → its cinterop → libquiche.a):
  * linking a K/N test binary that reaches it is what turns a missing/undistributed static lib into the
  * link-time undefined-symbol failure it really is, rather than letting it slip past resolution.
  */
@@ -50,15 +50,15 @@ object Smoke {
         }.getOrElse { -1 }
 
     /**
-     * Network awareness, reached through `com.ditchoom:socket-quic` **alone** (the core `socket` no longer brings it) — note that no
+     * Network awareness, reached through `com.ditchoom:quic` **alone** (the core `socket` no longer brings it) — note that no
      * `com.ditchoom:network-monitor` dependency is declared in this project's build file, deliberately.
      *
      * Since issue #269 every [NetworkMonitor], [NetworkMonitor.Companion.open] and
-     * [listNetworkInterfaces] lives in that separate published module, re-exported over socket-quic's
+     * [listNetworkInterfaces] lives in that separate published module, re-exported over quic's
      * `api` edge. Two things only an external consumer can prove, and neither is exercised by the
      * source-built lanes (where it is a *project* dependency):
      *
-     * 1. socket-quic's published POM/module metadata carries `network-monitor` at **compile** scope, so this
+     * 1. quic's published POM/module metadata carries `network-monitor` at **compile** scope, so this
      *    file compiles on every declared target without naming it.
      * 2. On Kotlin/Native the Apple `NWPathMonitor` + `getifaddrs` helpers and the Linux netlink
      *    helpers must actually be embedded in the published cinterop klibs. Reaching [open] and

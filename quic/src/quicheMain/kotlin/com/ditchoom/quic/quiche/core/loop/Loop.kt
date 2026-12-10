@@ -1,0 +1,300 @@
+package com.ditchoom.quic.quiche.core.loop
+
+import com.ditchoom.quic.quiche.core.life.Tier
+import com.ditchoom.quic.quiche.core.life.Tiers
+import com.ditchoom.quic.quiche.core.observe.CallerCounts
+import com.ditchoom.quic.quiche.core.observe.Counter
+import com.ditchoom.quic.quiche.core.observe.LoopCounts
+import com.ditchoom.quic.quiche.core.observe.LoopEnd
+import com.ditchoom.quic.quiche.core.observe.LoopOnly
+import com.ditchoom.quic.quiche.core.observe.TraceSection
+import com.ditchoom.quic.quiche.core.observe.traced
+import com.ditchoom.quic.quiche.core.sched.HandlerPool
+import com.ditchoom.quic.quiche.core.sched.LoopHandlers
+import com.ditchoom.quic.quiche.core.sched.Turned
+import com.ditchoom.quic.quiche.core.sched.loopPort
+import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.time.QuicheTime
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.transport.loop.NextDue
+import com.ditchoom.transport.loop.Poller
+import com.ditchoom.transport.loop.ReadyTokens
+import com.ditchoom.transport.loop.SleepPlan
+import com.ditchoom.transport.loop.reportOnThisThread
+import kotlinx.coroutines.Runnable
+import kotlin.time.Duration
+
+/** Runs [step]; what it throws is kept in the outcome instead of cutting the stop short. */
+private inline fun StopOutcome.then(step: () -> Unit): StopOutcome =
+    try {
+        step()
+        this
+    } catch (failure: Throwable) {
+        when (this) {
+            is StopOutcome.Failed -> {
+                first.addSuppressed(failure)
+                this
+            }
+            is StopOutcome.Clean, is StopOutcome.AlreadyStopped -> StopOutcome.Failed(failure)
+        }
+    }
+
+/**
+ * One platform thread's run-to-completion loop over its sockets. A pass: fire due deadlines, receive from every socket
+ * that may hold datagrams, run work handed over, then serve each socket's connection and send its output. Then the steps
+ * of application code it runs itself, and what they wrote is served and sent too, together, before the pass ends. Other
+ * threads reach it only through [port]. The loop-tier containment site: what [run] catches ends every connection on
+ * this loop, and an `Error` is reported on this thread; what one socket's io throws ends that socket's connection only.
+ */
+@LoopOnly
+internal class Loop(
+    val id: Int,
+    val name: String,
+    internal val poller: Poller,
+    /** The loop's time, which its connections read too. */
+    val clock: LoopClock,
+    private val receive: ReceiveBatch,
+    /** What the loop frees when it stops: its receive memory, and its founding share of what its connections hold. */
+    private val freeOnStop: (LoopEnd) -> Unit,
+    val time: QuicheTime = QuicheTime.Own,
+    /** A handler step that holds the loop's thread longer than this is reported. */
+    handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
+) {
+    val counts = LoopCounts()
+    val flight = LoopFlight(clock.now())
+    val callerCounts = CallerCounts()
+    val port = loopPort(poller, callerCounts)
+    val life = LoopLifeCell().also { listForFailures(this) }
+
+    /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
+    val handlers = LoopHandlers(Runnable { port.poke() }, name, handlerStallBound, counts)
+
+    /** Connections placed here, counted when placed and not when they end: what placement balances. */
+    val connections = Counter()
+    private val slots = LoopSlots()
+    private val ready = ReadyTokens(READY_TOKENS)
+    private val budget = ReceiveBudget(clock)
+    private var run: Run = Run.Running
+
+    /** Whether the last pass ran a step of application code on this thread. */
+    private var steps = Turned.NoWork
+
+    /** Any thread: [endpoint] joins this loop; its connection may start once this returns. */
+    fun place(endpoint: Endpoint) = port.submit(PlaceWork(this, endpoint))
+
+    /** Any thread: a connection placed here left, or ended before it joined: the seat it was counted for is given back. */
+    fun seatGivenBack() = connections.decrement()
+
+    /** Any thread: the loop stops, ends every connection on it, and then runs [then]. */
+    fun close(then: Runnable) = port.submit(StopWork(this, then))
+
+    /** Loop thread only: the body of the loop's thread. A loop that stopped returns at once. */
+    fun run() {
+        if (run is Run.Stopped) return
+        try {
+            // A reading after the pass times the wait; one after the wait is the next pass's time.
+            var began = clock.now()
+            while (true) {
+                val next = pass(began)
+                val ended = clock.now()
+                counts.timedPass(ended.value - began.value)
+                when (val now = run) {
+                    is Run.Running -> {
+                        began = sleep(next, ended)
+                        counts.timedWait(began.value - ended.value)
+                    }
+                    is Run.Closing -> {
+                        val stopped = stop(LoopEnd.Closed)
+                        now.then.run()
+                        return contained(stopped)
+                    }
+                    is Run.Stopped -> return
+                }
+            }
+        } catch (failure: Throwable) {
+            // Only a stop that never began runs here: one that began, failed or not, is not run again.
+            when (val stopped = stop(LoopEnd.PassFailed(failure))) {
+                is StopOutcome.Failed -> failure.addSuppressed(stopped.first)
+                is StopOutcome.Clean, is StopOutcome.AlreadyStopped -> Unit
+            }
+            contain(failure)
+        }
+    }
+
+    /**
+     * The thread that drives the loop, or any thread before one has: stops it now for [end], with no further pass. What
+     * it holds is released once by this stop; a loop that stopped already releases nothing.
+     */
+    fun stopHere(end: LoopEnd) = contained(stop(end))
+
+    private fun contained(stopped: StopOutcome) =
+        when (stopped) {
+            is StopOutcome.Failed -> contain(stopped.first)
+            is StopOutcome.Clean, is StopOutcome.AlreadyStopped -> Unit
+        }
+
+    /** What reached the loop tier: a process-tier failure is reported on this thread, and the rest end with the loop. */
+    private fun contain(failure: Throwable) {
+        when (Tiers.of(failure)) {
+            Tier.Connection -> Unit
+            Tier.Process -> reportOnThisThread(failure)
+        }
+    }
+
+    /** One pass at [now], libquiche's time too where [QuicheTime.Pinned]; returns when the loop next needs to run without input. */
+    fun pass(now: Nanos): NextDue =
+        when (run) {
+            is Run.Stopped -> NextDue.None
+            is Run.Running, is Run.Closing ->
+                when (val t = time) {
+                    is QuicheTime.Own -> traced(TraceSection.LoopPass) { passInside(now) }
+                    is QuicheTime.Pinned -> {
+                        t.loop.pass(now)
+                        try {
+                            traced(TraceSection.LoopPass) { passInside(now) }
+                        } finally {
+                            t.loop.release()
+                        }
+                    }
+                }
+        }
+
+    private fun passInside(now: Nanos): NextDue {
+        counts.passed()
+        handlers.outbox.begin()
+        port.fireDue(now)
+        slots.readable(ready)
+        // The clock is read only after a socket read that returned datagrams: a pass's reads follow its work.
+        budget.begin(now)
+        for (i in 0 until slots.size) {
+            when (val slot = slots[i]) {
+                is LoopSlot.Taken -> {
+                    settleOn(slot.endpoint)
+                    receiveOn(slot.endpoint, Via.Carrying)
+                }
+                is LoopSlot.Second -> receiveOn(slot.endpoint, Via.Probing)
+                is LoopSlot.Member -> readSibling(slot.seat)
+                is LoopSlot.Empty -> Unit
+            }
+        }
+        counts.ran(port.runWork())
+        val served = slots.serve(this, now)
+        steps = handlers.outbox.end()
+        val backlog = if (steps == Turned.Ran) serveSteps(served) else served
+        port.endPass()
+        val due = port.nextDue(now)
+        // With datagrams an io holds, or a step that only this loop runs, the next pass is due now.
+        return if (backlog == Backlog.Held || handlers.outbox.owed()) NextDue.at(now.value) else due
+    }
+
+    /** Steps run on this thread left their connections' work in [port]: served once, together, in the pass that ran them. */
+    private fun serveSteps(served: Backlog): Backlog {
+        handlers.outbox.begin()
+        val work = port.runWork()
+        counts.ran(work)
+        val backlog = if (work == 0) served else slots.serve(this, clock.now())
+        handlers.outbox.ready()
+        return backlog
+    }
+
+    internal fun attach(endpoint: Endpoint) {
+        val token = slots.take(LoopSlot.Taken(endpoint))
+        endpoint.placed(token, poller, this)
+        poller.add(endpoint.refs.carrying, token)
+    }
+
+    /** A token naming [slot]: a second socket's, which the poller reports as its [Via.Probing], or a sibling's. */
+    internal fun seat(slot: LoopSlot): Int = slots.take(slot)
+
+    internal fun unseat(token: Int) = slots.giveBack(token)
+
+    /** Reads [seat]'s sibling, beside a listener: what its io throws is the sibling's alone, never the listener's. */
+    internal fun readSibling(seat: SiblingSeat) {
+        try {
+            seat.read(receive, counts, clock)
+        } catch (failure: Exception) {
+            receive.release()
+            seat.failed(counts)
+        }
+    }
+
+    internal fun beginClosing(then: Runnable) {
+        when (run) {
+            is Run.Running -> run = Run.Closing(then)
+            // A second close in the same pass: the port answers it as gone once the loop stopped, running [then].
+            is Run.Closing, is Run.Stopped -> port.submit(StopWork(this, then))
+        }
+    }
+
+    private fun receiveOn(
+        endpoint: Endpoint,
+        via: Via,
+    ) {
+        try {
+            endpoint.receive(via, receive, counts, clock, budget, poller, this)
+        } catch (failure: Exception) {
+            receive.release()
+            endpoint.ioThrew(Thrown(failure), via, poller, this)
+        }
+    }
+
+    /** A second socket being made is looked at: what its io throws is that socket's failure alone. */
+    private fun settleOn(endpoint: Endpoint) {
+        try {
+            endpoint.settle(poller, this)
+        } catch (failure: Exception) {
+            endpoint.ioThrew(Thrown(failure), Via.Probing, poller, this)
+        }
+    }
+
+    /** Waits from [now] for [next] or input unless work is queued; the clock's reading after it, which a wake is recorded at. */
+    private fun sleep(
+        next: NextDue,
+        now: Nanos,
+    ): Nanos =
+        when (port.beginSleep(next)) {
+            SleepPlan.Await -> {
+                counts.waited()
+                val why = traced(TraceSection.PollWait) { poller.await(next, ready, now) }
+                counts.woke(why)
+                port.endSleep()
+                clock.now().also { woke -> flight.ring.wake(woke.value, why.ordinal, now.value) }
+            }
+            SleepPlan.Skip -> {
+                port.endSleep()
+                // A loop whose own steps keep handing it work never sleeps: its sockets are looked at all the same.
+                if (steps == Turned.Ran) counts.woke(poller.await(NextDue.at(now.value), ready, now))
+                clock.now()
+            }
+        }
+
+    /**
+     * Connections first, so their own requests are queued before the port shuts and answers them as gone. Runs once:
+     * it moves to [Run.Stopped] before it releases anything, and takes each endpoint off its slot before ending it, so
+     * a step that throws is not repeated and the steps after it still run.
+     */
+    private fun stop(loopEnd: LoopEnd): StopOutcome {
+        if (run is Run.Stopped) return StopOutcome.AlreadyStopped
+        run = Run.Stopped
+        life.stopped(name, loopEnd, counts, flight)
+        val end = loopEnd.connEnd()
+        // A pass that threw left its resumed lanes unclaimed; what the stop resumes is queued as from any thread.
+        var outcome: StopOutcome = StopOutcome.Clean.then { handlers.outbox.end() }.then { handlers.stopped() }
+        slots.clear { slot ->
+            when (slot) {
+                is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }
+                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
+            }
+        }
+        outcome = outcome.then { poller.close() }
+        outcome = outcome.then { port.stop(end) }
+        outcome = outcome.then { receive.disarm() }
+        return outcome.then { freeOnStop(loopEnd) }
+    }
+
+    private companion object {
+        const val READY_TOKENS = 256
+    }
+}

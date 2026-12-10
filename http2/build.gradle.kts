@@ -108,7 +108,7 @@ kotlin {
             implementation("io.netty:netty-codec-http2:${providers.gradleProperty("nettyVersion").get()}")
             // OkHttp's HPACK, the baseline HpackComparisonTest measures this module's against.
             implementation("com.squareup.okhttp3:okhttp-jvm:5.3.2")
-            implementation(project(":socket-tcp"))
+            implementation(project(":tcp"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -337,7 +337,7 @@ tasks.named("check") { dependsOn(jvmAllocationC1Test) }
 // --- Coverage-guided fuzzing (Jazzer) ----------------------------------------
 // `http2ClientFuzz` drives H2ClientFuzzer (src/jvmTest): the client connection machine over the frame reader, HPACK
 // decoding and the stream states, with the split-invariance and no-leak invariants checked on every input.
-// Same convention as socket-http3's `http3CodecFuzz`: Jazzer is runtime-only (a dedicated configuration), the target
+// Same convention as http3's `http3CodecFuzz`: Jazzer is runtime-only (a dedicated configuration), the target
 // takes `byte[]`, the committed seed corpus (fuzz/corpus/h2-client) starts every run warm, and new inputs and crash
 // repros go under build/. Run it with -Phttp2FuzzSeconds=<n> (default 60).
 val http2JazzerConfig =

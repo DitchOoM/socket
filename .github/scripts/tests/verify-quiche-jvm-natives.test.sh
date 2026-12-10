@@ -48,14 +48,14 @@ def path(artifact, extension):
 
 
 for platform, (binary, names) in platforms.items():
-    with zipfile.ZipFile(path("socket-quic-natives-" + platform, "jar"), "w") as jar:
+    with zipfile.ZipFile(path("quic-quiche-natives-" + platform, "jar"), "w") as jar:
         for name in names:
             jar.writestr("META-INF/native/%s/%s" % (platform, name), binary)
-with open(path("socket-quic-natives-all", "pom"), "w") as pom:
+with open(path("quic-quiche-natives-all", "pom"), "w") as pom:
     for platform in platforms:
-        pom.write("<artifactId>socket-quic-natives-%s</artifactId>\n" % platform)
-with zipfile.ZipFile(path("socket-quic-jvm", "jar"), "w") as jar:
-    jar.writestr("com/ditchoom/socket/quic/QuicheApi.class", b"x")
+        pom.write("<artifactId>quic-quiche-natives-%s</artifactId>\n" % platform)
+with zipfile.ZipFile(path("quic-jvm", "jar"), "w") as jar:
+    jar.writestr("com/ditchoom/quic/quiche/QuicheApi.class", b"x")
 PY
 }
 
@@ -70,27 +70,27 @@ fails_with() { # fails_with <description> <text>
 repository "$work/repo"
 passes "a complete set passes"
 
-rm -r "$group/socket-quic-natives-macos-x64"
-fails_with "a platform whose artifact was not published" "missing socket-quic-natives-macos-x64"
+rm -r "$group/quic-quiche-natives-macos-x64"
+fails_with "a platform whose artifact was not published" "missing quic-quiche-natives-macos-x64"
 
 repository "$work/repo"
-zip -q -d "$(jar socket-quic-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib
+zip -q -d "$(jar quic-quiche-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib
 fails_with "an artifact without its JNI shim" "missing META-INF/native/macos-x64/libquiche_jni.dylib"
 
 repository "$work/repo"
 mkdir -p "$work/META-INF/native/macos-x64"
-unzip -p "$(jar socket-quic-natives-macos-arm64)" META-INF/native/macos-arm64/libquiche_jni.dylib \
+unzip -p "$(jar quic-quiche-natives-macos-arm64)" META-INF/native/macos-arm64/libquiche_jni.dylib \
   > "$work/META-INF/native/macos-x64/libquiche_jni.dylib"
-(cd "$work" && zip -q "$(jar socket-quic-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib)
+(cd "$work" && zip -q "$(jar quic-quiche-natives-macos-x64)" META-INF/native/macos-x64/libquiche_jni.dylib)
 fails_with "a library built for another CPU" "libquiche_jni.dylib is not built for x86_64"
 
 repository "$work/repo"
-grep -v windows "$group/socket-quic-natives-all/1.0.0/socket-quic-natives-all-1.0.0.pom" > "$work/pom"
-mv "$work/pom" "$group/socket-quic-natives-all/1.0.0/socket-quic-natives-all-1.0.0.pom"
-fails_with "-all without a platform" "does not bring socket-quic-natives-windows-x64"
+grep -v windows "$group/quic-quiche-natives-all/1.0.0/quic-quiche-natives-all-1.0.0.pom" > "$work/pom"
+mv "$work/pom" "$group/quic-quiche-natives-all/1.0.0/quic-quiche-natives-all-1.0.0.pom"
+fails_with "-all without a platform" "does not bring quic-quiche-natives-windows-x64"
 
 repository "$work/repo"
-(cd "$work" && zip -q "$(jar socket-quic-jvm)" META-INF/native/macos-x64/libquiche_jni.dylib)
-fails_with "natives left in socket-quic's own jar" "socket-quic-jvm carries natives"
+(cd "$work" && zip -q "$(jar quic-jvm)" META-INF/native/macos-x64/libquiche_jni.dylib)
+fails_with "natives left in quic's own jar" "quic-jvm carries natives"
 
 exit "$fail"

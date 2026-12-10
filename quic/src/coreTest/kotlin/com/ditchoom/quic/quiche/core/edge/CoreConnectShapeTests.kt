@@ -1,0 +1,208 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.bind
+import com.ditchoom.quic.connect
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.readEach
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.Unreachable
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The two forms of [QuicConnection.Companion.connect] and [QuicListener.Companion.bind]: host before port, the ALPN a
+ * required argument, a block whose receiver is the connection and which closes it on return, throw and cancel, and
+ * every failure an Outcome. The marker on the receivers keeps an outer connection out of reach:
+ *
+ * ```
+ * QuicConnection.connect("a", 443, alpn) {
+ *     QuicConnection.connect("b", 443, alpn) {
+ *         openStream()          // b's
+ *     }
+ *     // in the inner block, `close()` of a would need `this@connect`: it does not compile unqualified
+ * }
+ * ```
+ */
+class CoreConnectShapeTests {
+    @Test
+    fun theBlockFormRunsOnTheConnectionAndClosesItOnReturn() =
+        recordedBlocking {
+            bound { port ->
+                lateinit var inside: QuicConnection
+                val answer =
+                    QuicConnection
+                        .connect(LOOPBACK, port, ALPN, options) {
+                            inside = this
+                            handshake.applicationProtocol
+                        }.orReturn { fail("not connected: $it") }
+                assertEquals(ApplicationProtocol("test"), answer)
+                withTimeout(WAIT) { inside.awaitEnd() }
+            }
+        }
+
+    @Test
+    fun theBlockFormClosesTheConnectionOnThrowAndTheThrowGoesOn() =
+        recordedBlocking {
+            bound { port ->
+                lateinit var inside: QuicConnection
+                assertFailsWith<Boom> {
+                    QuicConnection.connect(LOOPBACK, port, ALPN, options) {
+                        inside = this
+                        throw Boom()
+                    }
+                }
+                withTimeout(WAIT) { inside.awaitEnd() }
+            }
+        }
+
+    @Test
+    fun theBlockFormClosesTheConnectionOnCancel() =
+        recordedBlocking {
+            bound { port ->
+                val entered = CompletableDeferred<QuicConnection>()
+                val job =
+                    launch {
+                        QuicConnection.connect(LOOPBACK, port, ALPN, options) {
+                            entered.complete(this)
+                            awaitCancellation()
+                        }
+                    }
+                val inside = withTimeout(WAIT) { entered.await() }
+                job.cancelAndJoin()
+                withTimeout(WAIT) { inside.awaitEnd() }
+            }
+        }
+
+    @Test
+    fun aBlockAnsweringAFailureIsTheBlocksValueNotTheConnectsFailure() =
+        recordedBlocking {
+            bound { port ->
+                val own = Unreachable(ConnectionFailureReason.Refused)
+                val answer: Outcome<Unreachable> = QuicConnection.connect(LOOPBACK, port, ALPN, options) { own }
+                assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
+            }
+        }
+
+    @Test
+    fun theLongLivedFormIsTheCallersToClose() =
+        recordedBlocking {
+            bound { port ->
+                val connection = QuicConnection.connect(LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                assertEquals(ApplicationProtocol("test"), connection.handshake.applicationProtocol)
+                connection.close()
+            }
+        }
+
+    @Test
+    fun anAlpnTheServerDoesNotOfferIsNoCommonProtocol() =
+        recordedBlocking {
+            bound { port ->
+                var ran = false
+                val why = QuicConnection.connect(LOOPBACK, port, Alpn("other"), options) { ran = true }.fold({ fail("connected") }, { it })
+                assertFalse(ran, "the block runs only on a connection")
+                assertEquals(listOf(ApplicationProtocol("other")), assertIs<NoCommonProtocol>(why).offered)
+            }
+        }
+
+    @Test
+    fun aPortInUseIsNotBound() =
+        recordedBlocking {
+            bound { port ->
+                var ran = false
+                val why =
+                    QuicListener
+                        .bind(
+                            port,
+                            ALPN,
+                            platformTlsConfig(),
+                            options,
+                            LOOPBACK,
+                        ) { ran = true }
+                        .fold({ fail("bound twice") }, { it })
+                assertFalse(ran)
+                assertEquals(port, assertIs<NotBound>(why).port)
+            }
+        }
+
+    @Test
+    fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =
+        recordedBlocking {
+            var first = true
+            QuicListener
+                .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                    val serving =
+                        launch {
+                            serve {
+                                if (first) {
+                                    first = false
+                                    throw Boom()
+                                }
+                                handleStreams(::echo)
+                            }
+                        }
+                    val thrownOn = QuicConnection.connect(LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }
+                    withTimeout(WAIT) { thrownOn.awaitEnd() }
+                    val echoed =
+                        QuicConnection
+                            .connect(LOOPBACK, port, ALPN, options) { handshake.applicationProtocol }
+                            .orReturn { fail("the listener stopped after one handler threw: $it") }
+                    assertEquals(ApplicationProtocol("test"), echoed)
+                    assertTrue(serving.isActive, "serve goes on after a handler threw")
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    private suspend fun bound(test: suspend (port: Int) -> Unit) {
+        QuicListener
+            .bind(0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                val listener = this
+                coroutineScope {
+                    val serving = launch { listener.serve { handleStreams(::echo) } }
+                    try {
+                        test(listener.port)
+                    } finally {
+                        serving.cancel()
+                    }
+                }
+            }.orReturn { fail("not bound: $it") }
+    }
+
+    private suspend fun echo(incoming: QuicIncomingStream) {
+        if (incoming is QuicStream) incoming.receive.seam.readEach { incoming.send.seam.write(it) }
+    }
+
+    private class Boom : RuntimeException("boom")
+
+    private companion object {
+        const val LOOPBACK = "127.0.0.1"
+        val ALPN = Alpn("test")
+        val WAIT = 10.seconds
+        val options = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
+    }
+}

@@ -1,4 +1,4 @@
-package com.ditchoom.socket.iouring
+package com.ditchoom.tcp.uring
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString

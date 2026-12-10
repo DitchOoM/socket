@@ -6,9 +6,9 @@ import kotlin.time.Duration
  * A deterministic timeline of [NetworkState] transitions a [ScriptedNetworkMonitor] plays out — the
  * hermetic substitute for waiting on a real platform monitor's callbacks. It is the input half of the
  * network-observation record/replay loop (RFC_UNIFIED_NETWORK_TEST_HARNESS §7): a
- * `com.ditchoom.socket.testkit.NetworkMonitorRecorder` captures a real monitor's emissions as
+ * `com.ditchoom.testkit.NetworkMonitorRecorder` captures a real monitor's emissions as
  * `TraceEvent.Net` + one `TraceEvent.NetCapability`, and those replay back through a script built from
- * the same events (`networkMonitorScriptFromTrace`, in `:socket-testkit`).
+ * the same events (`networkMonitorScriptFromTrace`, in `:testkit`).
  *
  * A script is a declared [capability], a starting [initialState], and an ordered list of timed
  * [Transition]s. Because a state and its identity are now **one value**, a transition is one concept —

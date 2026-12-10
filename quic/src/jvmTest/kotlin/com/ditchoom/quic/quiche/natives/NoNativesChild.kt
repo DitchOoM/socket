@@ -1,0 +1,46 @@
+package com.ditchoom.quic.quiche.natives
+
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.connectQuic
+import com.ditchoom.quic.serveQuic
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ApplicationProtocol
+
+/**
+ * A process whose classpath has no quiche natives ([NoNativesTests] starts it): prints what a connect and a serve answer,
+ * twice, since a class that failed to initialise fails differently the second time.
+ */
+internal object NoNativesChild {
+    const val ANSWER = "ANSWER "
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
+        // Never read: a serve without natives is refused before it looks at its certificate.
+        val tls = QuicTlsConfig("no-such.crt", "no-such.key")
+        recordedBlocking {
+            repeat(2) {
+                report {
+                    when (val connect = connectQuic("127.0.0.1", 9, options)) {
+                        is QuicConnect.Refused -> connect.refusal
+                        else -> connect
+                    }
+                }
+                report {
+                    when (val serve = serveQuic(tls, options)) {
+                        is QuicServe.Refused -> serve.refusal
+                        else -> serve
+                    }
+                }
+            }
+        }
+        // A pool thread a connect started must not keep the process.
+        Runtime.getRuntime().halt(0)
+    }
+
+    private inline fun report(answer: () -> Any) =
+        println(ANSWER + runCatching(answer).fold({ it.toString() }, { "threw $it, caused by ${it.cause}" }))
+}

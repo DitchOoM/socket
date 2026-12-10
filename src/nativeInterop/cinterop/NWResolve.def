@@ -1,5 +1,5 @@
 language = Objective-C
-package = com.ditchoom.socket.nwresolve
+package = com.ditchoom.transport.nwresolve
 headers = nw_resolve.h
 headerFilter = nw_resolve.h
 linkerOpts = -framework Foundation

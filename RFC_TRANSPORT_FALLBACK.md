@@ -138,7 +138,7 @@ The danger of a fallback chain is **silent downgrade**. Hard invariant: every ru
 
 - `FallbackTransport`, `FallbackPolicy`, `CapabilityCache`, `defaultTransportChain` → **socket** (`transport` package). Protocol-agnostic; depends only on `Transport` + RFC_UNIFIED §6 errors.
 - `WebSocketTransport : Transport` (the WS-payload-stream-as-`ByteStream` adapter — the inverse of today's `connectWebSocket(transport, codec)`) → **websocket** module.
-- QUIC / WebTransport `Transport`s (via `SessionOwningByteStream`) → **socket-quic** / **socket-webtransport** (already exist).
+- QUIC / WebTransport `Transport`s (via `SessionOwningByteStream`) → **quic** / **webtransport** (already exist).
 - Consumers (mqtt) depend on **socket** (+ **websocket** for the WS rung). Direction: `buffer-flow ← socket ← websocket`; `mqtt → socket (+ websocket)`.
 
 ## 10. Test matrix (highest-value area — deterministic via the `Transport` seam)
@@ -162,6 +162,6 @@ The clean `Transport → ByteStream` boundary makes all of this testable without
 
 ## 12. Open questions — resolved
 
-- ~~Does `socket-webtransport` have a **JS actual** over the browser WebTransport API?~~ **Resolved: yes** — `socket-webtransport` has `browserMain`/`jsMain`/`wasmJsMain` actuals over the browser WebTransport API (validated against real Chrome on js + wasmJs). §2.1's web chain has **two rungs**: WebTransport → WebSocket.
+- ~~Does `webtransport` have a **JS actual** over the browser WebTransport API?~~ **Resolved: yes** — `webtransport` has `browserMain`/`jsMain`/`wasmJsMain` actuals over the browser WebTransport API (validated against real Chrome on js + wasmJs). §2.1's web chain has **two rungs**: WebTransport → WebSocket.
 - ~~Addressing: capability bag vs. typed union?~~ **Resolved: neither — pre-addressed instances.** Each `Transport` carries its own per-transport addressing at construction (`WebSocketTransport(path, headers)` in the websocket repo, WebTransport URL path, QUIC ALPN); `connect(host, port, config)` stays uniform and socket never enumerates other modules' addressing needs. This gets the out-of-tree extensibility the bag was for with zero new API and no key registry. If per-connect addressing variation ever shows up, a typed-key extras bag on `TransportConfig` is the compatible follow-up.
 - ~~Is `networkId` cheaply observable on every platform?~~ **Resolved by making absence first-class**: `NetworkId` is a sealed model where "can't identify the network" is the explicit `Unidentified` case that simply disables the per-network scope (no entry recorded or read), and browsers get the coarse `KindOnly` case (`navigator.connection.type`) — still enough for the decisive Wi-Fi↔cellular transition. The reactive `NetworkMonitor` is the population source — **wired in v2**: `NetworkMonitor.networkId: StateFlow<NetworkId>` (default `Unidentified`; real producers on Apple/Android/browser-JS) feeds `FallbackTransport(networkId = { monitor.networkId.value })`, which stamps it onto `TransportConfig` per connect.

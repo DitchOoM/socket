@@ -1,0 +1,151 @@
+package com.ditchoom.tcp
+
+import android.os.Looper
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.LinkFailures
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.bytesOf
+import com.ditchoom.transport.read
+import com.ditchoom.transport.send
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.Callable
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The deprecated read on the Android main thread, which reads off it, cancelled after its bytes were read and before it
+ * is back on the main thread to take them: they are the next read's, whichever verb, plain and over TLS.
+ */
+class MainThreadCancelledReadTests {
+    /** Fake Android's main thread; while [held], what resumes there waits in [resumed] to be let go by hand. */
+    private class Main : CoroutineDispatcher() {
+        @Volatile
+        var held = false
+        val resumed = LinkedBlockingQueue<Runnable>()
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            if (held) resumed.put(block) else Looper.main.execute(block)
+        }
+    }
+
+    private val main = Main()
+
+    private fun cancelledAsBytesArrive(
+        client: ClientSocket,
+        sendFirst: suspend () -> Unit,
+    ) = runBlocking {
+        assertTrue(Looper.main.submit(Callable { onAndroidMainThread() }).get(), "the main thread is not faked")
+        val reading: Job =
+            Looper.main
+                .submit(
+                    Callable {
+                        // Undispatched: it has asked for its bytes, off the main thread, when this returns.
+                        CoroutineScope(
+                            main,
+                        ).launch(start = CoroutineStart.UNDISPATCHED) { client.read(ReadPolicy.Bounded(30.seconds)) { it.skip() } }
+                    },
+                ).get()
+        main.held = true
+        sendFirst()
+        val resumption = main.resumed.poll(20, TimeUnit.SECONDS) ?: error("the read never came back with its bytes")
+        reading.cancel()
+        main.held = false
+        Looper.main.execute(resumption)
+        withTimeout(20.seconds) { reading.join() }
+        assertTrue(reading.isCancelled)
+    }
+
+    private suspend fun scoped(client: ClientSocket): String =
+        withContext(main) { withTimeout(20.seconds) { client.read { it.readString() }.fold({ it }, { error("failed: $it") }) } }
+
+    private val verbs = listOf("scoped" to ::scoped)
+
+    @Test
+    fun overPlainTcpTheBytesAreTheNextReads() =
+        runBlocking {
+            for ((verb, read) in verbs) {
+                val server = ServerSocket.allocate()
+                val accepted = CompletableDeferred<ClientSocket>()
+                val flow = server.bind()
+                val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
+                val client = ClientSocket.allocate()
+                client.open(server.port(), "127.0.0.1")
+                val peer = withTimeout(10.seconds) { accepted.await() }
+                try {
+                    cancelledAsBytesArrive(client) { peer.send(bytesOf("first")).fold({ }, { error("$it") }) }
+                    peer.send(bytesOf("second")).fold({ }, { error("$it") })
+                    assertEquals("first", read(client), verb)
+                    assertEquals("second", read(client), verb)
+                } finally {
+                    client.close()
+                    peer.close()
+                    server.close()
+                    serving.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun overTlsTheBytesAreTheNextReads() =
+        runBlocking {
+            for ((verb, read) in verbs) {
+                val server = startAlpnTlsServer(ServerAlpn.Absent)
+                val client =
+                    ClientSocket
+                        .connect(
+                            "127.0.0.1",
+                            server.port,
+                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                        ).orReturn {
+                            error("no connection: $it")
+                        }
+                try {
+                    cancelledAsBytesArrive(client) { client.send(bytesOf("first")).fold({ }, { error("$it") }) }
+                    client.send(bytesOf("second")).fold({ }, { error("$it") })
+                    assertEquals("first", read(client), verb)
+                    assertEquals("second", read(client), verb)
+                } finally {
+                    client.close()
+                    server.close()
+                }
+            }
+        }
+
+    /** A close after it: what was kept goes back, and the next read says the link is closed. */
+    @Test
+    fun aCloseAfterItIsAClose() =
+        runBlocking {
+            val server = startAlpnTlsServer(ServerAlpn.Absent)
+            val client =
+                ClientSocket
+                    .connect(
+                        "127.0.0.1",
+                        server.port,
+                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
+            cancelledAsBytesArrive(client) { client.send(bytesOf("first")).fold({ }, { error("$it") }) }
+            client.close()
+            assertEquals<Any>(LinkFailures.weClosed, client.read { }.fold({ error("read") }, { it }))
+            server.close()
+        }
+}

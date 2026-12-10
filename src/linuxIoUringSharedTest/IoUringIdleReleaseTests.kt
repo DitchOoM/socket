@@ -1,7 +1,7 @@
-package com.ditchoom.socket.iouring
+package com.ditchoom.tcp.uring
 
-import com.ditchoom.socket.iouring.linux.io_uring_prep_nop
-import com.ditchoom.socket.iouring.linux.io_uring_prep_poll_add
+import com.ditchoom.tcp.uring.linux.io_uring_prep_nop
+import com.ditchoom.tcp.uring.linux.io_uring_prep_poll_add
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar

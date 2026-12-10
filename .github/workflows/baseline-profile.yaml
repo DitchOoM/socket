@@ -1,7 +1,7 @@
 name: Baseline profile
 
 # Regenerates the baseline profiles the Android AARs ship (src/androidMain/baselineProfiles/ in :socket,
-# and :socket-quic), on a Gradle-managed emulator, and measures
+# and :quic), on a Gradle-managed emulator, and measures
 # what the profile buys on first requests (FirstRequestBenchmark: CompilationMode.None vs the profile).
 # Manual: run it after a change that moves the connect/read/write hot paths, then commit the profiles
 # from the artifact. The numbers are an emulator's, a signal and not a result.
@@ -48,7 +48,7 @@ jobs:
       - name: Measure first requests with and without the profile
         run: |
           ./gradlew :benchmark-baselineprofile:pixel6Api34BenchmarkReleaseAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.socket.benchmark.baselineprofile.FirstRequestBenchmark \
+            -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --no-configuration-cache
 
       - name: Upload profiles and results
@@ -59,6 +59,6 @@ jobs:
           path: |
             benchmarks/android-app/src/release/generated/baselineProfiles/**
             src/androidMain/baselineProfiles/**
-            socket-quic/src/androidMain/baselineProfiles/**
+            quic/src/androidMain/baselineProfiles/**
             benchmarks/baselineprofile/build/outputs/**
           retention-days: 30

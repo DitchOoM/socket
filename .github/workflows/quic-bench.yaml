@@ -1,7 +1,7 @@
 name: QUIC benchmark
 
 # Nightly QUIC performance numbers, so a regression is seen the night it lands instead of in a user's
-# app. QuicBenchmark (socket-quic jvmTest) runs an in-process loopback server and client through
+# app. QuicBenchmark (quic jvmTest) runs an in-process loopback server and client through
 # four workloads: bulk throughput, 64-stream throughput, request/response latency (p50/p99) and
 # handshake rate. It runs twice: on clean loopback, and under `tc netem` (delay + loss) so loss
 # recovery and congestion control are in the measurement too.
@@ -25,10 +25,10 @@ on:
     # Only what can move a number: the transport and codec modules, the benchmarks, the build.
     paths:
       - 'src/**'
-      - 'socket-quic/**'
+      - 'quic/**'
       - 'http3/src/**'
-      - 'socket-http3/src/**'
-      - 'socket-udp/src/**'
+      - 'http3/src/**'
+      - 'udp/src/**'
       - 'benchmarks/jvm/**'
       - 'gradle/**'
       - '*.gradle.kts'
@@ -88,7 +88,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Build the benchmark jar
-        run: ./gradlew :socket-quic:quicEchoJar -PlinuxTargets=false --no-configuration-cache
+        run: ./gradlew :quic:quicEchoJar -PlinuxTargets=false --no-configuration-cache
 
       - name: Run on clean loopback
         env:
@@ -98,7 +98,7 @@ jobs:
           mkdir -p /tmp/bench
           echo "nproc=$(nproc) load=$(uptime | sed 's/.*average[s]*://')"
           java --enable-native-access=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED \
-            -cp test-harness/quic-echo/quic-echo.jar com.ditchoom.socket.quic.QuicBenchmarkKt \
+            -cp test-harness/quic-echo/quic-echo.jar com.ditchoom.quic.quiche.QuicBenchmarkKt \
             test-harness/quic-echo/testcerts/cert.crt test-harness/quic-echo/testcerts/cert.key \
             /tmp/bench/loopback.json loopback
 
@@ -113,7 +113,7 @@ jobs:
           sudo tc qdisc add dev lo root netem $NETEM
           trap 'sudo tc qdisc del dev lo root 2>/dev/null || true' EXIT
           java --enable-native-access=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED \
-            -cp test-harness/quic-echo/quic-echo.jar com.ditchoom.socket.quic.QuicBenchmarkKt \
+            -cp test-harness/quic-echo/quic-echo.jar com.ditchoom.quic.quiche.QuicBenchmarkKt \
             test-harness/quic-echo/testcerts/cert.crt test-harness/quic-echo/testcerts/cert.key \
             /tmp/bench/netem.json netem
 
@@ -220,9 +220,9 @@ jobs:
             exit 0
           fi
           echo "has-bench=true" >> "$GITHUB_OUTPUT"
-          mkdir -p "$RUNNER_TEMP/base/socket-quic/libs"
-          cp -a socket-quic/libs/quiche "$RUNNER_TEMP/base/socket-quic/libs/"
-          find "$RUNNER_TEMP/base/socket-quic/libs/quiche" -name '.*built-*' -exec touch {} +
+          mkdir -p "$RUNNER_TEMP/base/quic/libs"
+          cp -a quic/libs/quiche "$RUNNER_TEMP/base/quic/libs/"
+          find "$RUNNER_TEMP/base/quic/libs/quiche" -name '.*built-*' -exec touch {} +
 
       # Base, head, base, head: interleaved per backend so a neighbour that slows the runner for a few
       # minutes lands on both sides of a comparison rather than on one.

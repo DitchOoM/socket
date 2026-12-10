@@ -41,7 +41,7 @@ check "a listing with every carried name passes" 0 "$rc" "$out" "ok: lib.dll exp
 
 out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,jni-qnet --exports "$tmp/full.txt" 2>&1)"; rc=$?
 check "a library that claims qnet but lacks it fails on nSpecLayout" 1 "$rc" "$out" \
-  "jni-qnet: Java_com_ditchoom_socket_quic_JniNetShim_nSpecLayout"
+  "jni-qnet: Java_com_ditchoom_quic_quiche_JniNetShim_nSpecLayout"
 
 listing "$tmp/no-recv.txt" jni-quiche,ffm-quiche quiche_conn_recv ""
 out="$(python3 -I "$script" --library "$tmp/lib.dll" --carries jni-quiche,ffm-quiche --exports "$tmp/no-recv.txt" 2>&1)"; rc=$?

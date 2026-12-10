@@ -9,8 +9,8 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/../check-jni-signatures.py"
 root="$(cd "$here/../../.." && pwd)"
-kt="$root/socket-quic/src/commonJvmMain/kotlin/com/ditchoom/socket/quic/JniQuicheApi.kt"
-c="$root/socket-quic/src/jni/quiche_jni.c"
+kt="$root/quic/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt"
+c="$root/quic/src/jni/quiche_jni.c"
 pass=0
 fail=0
 
@@ -65,7 +65,7 @@ mutate kt 's.replace("external fun nConfigFree(config: Long)", "external fun nCo
 mutate kt 's.replace("external fun nConfigFree(config: Long)", "external fun nConfigFree(config: Boolean)")' &&
   check "a Long that became a Boolean is reported" 1 "$RC" "$OUT" "nConfigFree: parameter 1 is jlong in C but Kotlin Boolean needs jboolean"
 
-mutate c 's.replace("#define JNI_FN(name) Java_com_ditchoom_socket_quic_JniQuicheApi_ ##", "#define JNI_FN(name) Java_com_ditchoom_socket_quic_JniQuicheApii_ ##")' &&
+mutate c 's.replace("#define JNI_FN(name) Java_com_ditchoom_quic_quiche_JniQuicheApi_ ##", "#define JNI_FN(name) Java_com_ditchoom_socket_quic_JniQuicheApii_ ##")' &&
   check "a wrong class prefix is reported" 1 "$RC" "$OUT" "JNI_FN prefix is"
 
 mutate kt 's + "\n    @JvmStatic private external fun nBrandNew(x: Long)\n"' &&

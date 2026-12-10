@@ -1,0 +1,257 @@
+package com.ditchoom.testsuite.quic
+
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCloseChoice
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.StreamWrite
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Shared **network-impairment** test suite. Drives deterministic packet loss /
+ * reordering / duplication / latency+jitter / burst-blackhole on the QUIC data path and asserts the
+ * connection survives and a multi-datagram payload still round-trips byte-for-byte — i.e. QUIC's
+ * retransmit / ACK / loss-recovery / reassembly / dedup logic actually works.
+ *
+ * Same shape as [QuicPassiveMigrationTestSuite]: each platform supplies a [testTlsConfig] and a
+ * [createImpairingProxy]; the test bodies are inherited, guaranteeing parity across JVM, Android, Linux and Apple.
+ *
+ * **Determinism (hard constraint).** No randomness, no `Math.random` (unavailable on K/N), no
+ * probabilistic flake-catchers. Impairment is driven purely by a per-direction datagram **index
+ * counter** via [ImpairmentPolicy]. The proxy starts in pass-through; the test does one clean echo to
+ * prove the handshake + stream are established, then calls [ImpairingProxy.arm] — from that point the
+ * policy is applied to the *data phase* only, with indices counted from 0. This separates the variable
+ * handshake flight from the impairment under test without parsing packets. The pass/fail *outcome* is
+ * deterministic (QUIC always recovers); only latency varies, bounded by a generous `idleTimeout`.
+ *
+ * **Anti-vacuous guard.** [streamStallsUnderTotalBlackhole] is a real test (not a comment): with the
+ * policy dropping everything post-arm, the echo must time out — proving the proxy is the sole path and
+ * the suite *can* fail. Combined with the `*Count > 0` assertions (impairment provably fired on the
+ * path), this rules out a proxy bug that silently bypasses impairment and lets every positive test pass.
+ */
+abstract class QuicImpairmentTestSuite {
+    abstract fun testTlsConfig(): QuicTlsConfig
+
+    /** Platform-specific impairing proxy (blocking DatagramChannel on JVM/Android, io_uring on Linux K/N). */
+    abstract fun createImpairingProxy(
+        serverPort: Int,
+        policy: ImpairmentPolicy,
+    ): ImpairingProxy
+
+    /** Platform hook for skip-on-missing-native-lib (JVM converts `UnsatisfiedLinkError` to a skip). */
+    protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
+
+    private val impairOptions =
+        QuicOptions.Default
+            .withPeerVerification(PeerVerification.Skipped)
+// Generous so idle-timeout never races loss/PTO recovery — the impairment is data-phase only.
+// Scaled so it stays above the (also-scaled) runQuicTest cap on a loaded runner.
+            .withIdleTimeout(IdleTimeout.After(30.seconds.scaled))
+
+    // ---- tests -------------------------------------------------------------------------------------
+
+    /** Drop every 7th post-arm datagram (both directions); QUIC retransmit must still deliver the payload. */
+    @Test
+    fun streamSurvivesDeterministicLoss() =
+        runImpaired(
+            policy = { _, index -> if (index % 7 == 6) ImpairAction.Drop else ImpairAction.Forward },
+            assertCounters = { proxy -> assertTrue(proxy.droppedCount > 0, "no datagram was dropped — impairment did not fire") },
+        )
+
+    /** Hold even-indexed post-arm datagrams and release them after the next one — a structural reorder. */
+    @Test
+    fun streamSurvivesReordering() =
+        runImpaired(
+            policy = { _, index -> if (index % 2 == 0) ImpairAction.HoldUntilNext else ImpairAction.Forward },
+            assertCounters = { proxy -> assertTrue(proxy.reorderedCount > 0, "nothing was reordered — impairment did not fire") },
+        )
+
+    /** Forward every post-arm datagram twice; QUIC must dedup so the payload is delivered exactly once. */
+    @Test
+    fun streamSurvivesDuplication() =
+        runImpaired(
+            policy = { _, _ -> ImpairAction.ForwardTwice },
+            assertCounters = { proxy -> assertTrue(proxy.duplicatedCount > 0, "nothing was duplicated — impairment did not fire") },
+        )
+
+    /** Delay every post-arm datagram by a deterministic base + per-index jitter; payload still round-trips. */
+    @Test
+    fun streamSurvivesLatencyAndJitter() =
+        runImpaired(
+            policy = { _, index -> ImpairAction.ForwardAfter(20L + (index % 5) * 10L) },
+            assertCounters = { proxy -> assertTrue(proxy.delayedCount > 0, "nothing was delayed — impairment did not fire") },
+        )
+
+    /** Drop a contiguous burst of post-arm datagrams once (partial blackhole), then pass; QUIC recovers. */
+    @Test
+    fun streamSurvivesBurstLossThenRecovery() =
+        runImpaired(
+            policy = { _, index -> if (index in BURST_START until BURST_START + BURST_SIZE) ImpairAction.Drop else ImpairAction.Forward },
+            assertCounters = { proxy -> assertTrue(proxy.droppedCount > 0, "burst was not dropped — impairment did not fire") },
+        )
+
+    /**
+     * Anti-vacuous guard: drop everything post-arm. The echo of the data payload must time out, proving
+     * the proxy carries the only path and the positive assertions are not vacuous. If the proxy ever
+     * silently bypassed impairment, this would pass (round-trip) and fail the test.
+     */
+    @Test
+    fun streamStallsUnderTotalBlackhole() =
+        runQuicTest {
+            wrapTestBody {
+                withImpairedServerAndClient(policy = { _, _ -> ImpairAction.Drop }) { stream, proxy ->
+                    proxy.arm()
+                    val expected = "probe" // small — blackhole only needs the path blocked, not bulk data
+                    var timedOut = false
+                    try {
+                        // After arm() every data datagram is dropped, so the payload can never round-trip.
+                        withTimeout(BLACKHOLE_TIMEOUT) { stream.echoExact(expected) }
+                    } catch (_: TimeoutCancellationException) {
+                        timedOut = true
+                    }
+                    assertTrue(timedOut, "payload round-tripped under a total blackhole — proxy is not the sole path / impairment bypassed")
+                    assertTrue(proxy.droppedCount > 0, "blackhole dropped nothing — impairment did not fire")
+                }
+            }
+        }
+
+    // ---- orchestration -----------------------------------------------------------------------------
+
+    private fun runImpaired(
+        policy: ImpairmentPolicy,
+        assertCounters: (ImpairingProxy) -> Unit,
+    ) = runQuicTest {
+        wrapTestBody {
+            withImpairedServerAndClient(policy) { stream, proxy ->
+                proxy.arm() // data-phase impairment starts now; handshake already completed pass-through
+                val expected = payload()
+                val echoed = withTimeout(ECHO_TIMEOUT) { stream.echoExact(expected) }
+                assertEquals(expected.length, echoed.length, "echoed payload truncated under impairment")
+                assertEquals(expected, echoed, "echoed payload corrupted under impairment")
+                assertCounters(proxy)
+            }
+        }
+    }
+
+    /**
+     * Stands up the in-process echo server, an impairing proxy in front of it, and a client that connects *through* the
+     * proxy and opens one stream. Does a clean pass-through warm-up echo (so the handshake + stream are established
+     * before any [ImpairingProxy.arm]), then hands the open stream + proxy to [body].
+     */
+    private suspend fun withImpairedServerAndClient(
+        policy: ImpairmentPolicy,
+        body: suspend (stream: QuicStream, proxy: ImpairingProxy) -> Unit,
+    ) = withListener(testTlsConfig(), impairOptions) { listener ->
+        val serving = launch { listener.serve { handleStreams(::echoStream) } }
+        val proxy = createImpairingProxy(listener.port, policy)
+        try {
+            withConnection("127.0.0.1", proxy.proxyPort, impairOptions, timeout = 15.seconds.scaled) { connection ->
+                connection
+                    .openStream { stream ->
+                        // Pass-through warm-up: proves handshake + stream are up before impairment arms.
+                        assertEquals(WARMUP, stream.echoExact(WARMUP), "warm-up echo failed before impairment")
+                        body(stream, proxy)
+                    }.orFail()
+                // At once: under a blackhole a graceful close would wait out its limit for acknowledgements that never come.
+                connection.close(QuicCloseChoice.Immediate())
+            }
+        } finally {
+            serving.cancel()
+            proxy.close()
+        }
+    }
+
+    /**
+     * Write [payload], then read exactly [payload].length bytes back, returning what came back. The connection's initial
+     * flow-control windows comfortably exceed [PAYLOAD_SIZE], so the write queues the whole payload and returns without
+     * waiting on the reader — no sequential-echo deadlock at these sizes.
+     */
+    private suspend fun QuicStream.echoExact(payload: String): String {
+        assertIs<StreamWrite.Written>(send.writeText(payload, policy = WritePolicy.Bounded(ECHO_TIMEOUT)))
+        return receive.readExactly(payload.length, ReadPolicy.Bounded(ECHO_TIMEOUT))
+    }
+
+    private fun payload(): String = deterministicAscii(PAYLOAD_SIZE)
+
+    companion object {
+        /** ~16 KB ⇒ ≈12–14 datagrams per direction, so impairment lands on real stream data, not just ACKs. */
+        private const val PAYLOAD_SIZE = 8 * 1024
+        private const val WARMUP = "warmup"
+        private const val BURST_START = 3
+        private const val BURST_SIZE = 5
+
+        // Per-op backstops, scaled for loaded runners. BLACKHOLE_TIMEOUT only ever fires on the
+        // anti-vacuous total-blackhole test (where it asserts a stall), so scaling up only strengthens it.
+        private val ECHO_TIMEOUT = 8.seconds.scaled
+        private val BLACKHOLE_TIMEOUT = 4.seconds.scaled
+
+        /** Deterministic single-byte-UTF8 payload: `A B C … Z A B …` so chunk boundaries never split a codepoint. */
+        private fun deterministicAscii(length: Int): String =
+            buildString(length) {
+                for (i in 0 until length) append('A' + (i % 26))
+            }
+    }
+}
+
+/** Datagram direction through the proxy, so a policy can impair one side independently if it chooses. */
+enum class ImpairDirection { ClientToServer, ServerToClient }
+
+/** What the proxy should do with a single datagram. Deterministic; chosen purely from a per-direction index. */
+sealed interface ImpairAction {
+    /** Forward once, immediately (the no-op). */
+    data object Forward : ImpairAction
+
+    /** Drop — never forwarded. */
+    data object Drop : ImpairAction
+
+    /** Forward twice in a row (duplication). */
+    data object ForwardTwice : ImpairAction
+
+    /** Forward once after [delayMs] (latency / jitter). Requires copying the datagram out of the recv buffer. */
+    data class ForwardAfter(
+        val delayMs: Long,
+    ) : ImpairAction
+
+    /** Hold this datagram and release it *after* the next datagram in the same direction (structural reorder). */
+    data object HoldUntilNext : ImpairAction
+}
+
+/** Pure, stateless mapping `(direction, index) → action`. The proxy owns the indices and the counters. */
+fun interface ImpairmentPolicy {
+    fun actionFor(
+        direction: ImpairDirection,
+        index: Int,
+    ): ImpairAction
+}
+
+/**
+ * A userspace UDP forwarder that applies a deterministic [ImpairmentPolicy] to the QUIC data path.
+ * Client ↔ [proxyPort] ↔ server. Starts in pass-through; [arm] switches the policy on (indices reset to 0)
+ * so the handshake completes cleanly first. Each platform implements it over its native UDP API.
+ */
+interface ImpairingProxy {
+    /** The local port the client connects to (the proxy's client-facing socket). */
+    val proxyPort: Int
+
+    /** Switch from pass-through to applying the policy; resets per-direction indices to 0. */
+    fun arm()
+
+    val droppedCount: Int
+    val duplicatedCount: Int
+    val delayedCount: Int
+    val reorderedCount: Int
+
+    /** Stop the pump loops and release all sockets/resources/held buffers. */
+    suspend fun close()
+}

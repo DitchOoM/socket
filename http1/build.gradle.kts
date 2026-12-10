@@ -288,7 +288,7 @@ val h1BenchClasspath by tasks.registering {
 // `http1ClientFuzz` drives H1ClientFuzzer (src/jvmTest): the client connection machine over the response parser, the
 // framing decision and the chunked decoder; `http1ServerFuzz` drives H1ServerFuzzer, the server connection machine over
 // the request parser, where request smuggling would live. Both check the split-invariance and no-leak invariants on
-// every input. Same convention as socket-http3's `http3CodecFuzz`: Jazzer is runtime-only (a dedicated configuration),
+// every input. Same convention as http3's `http3CodecFuzz`: Jazzer is runtime-only (a dedicated configuration),
 // the target takes `byte[]`, the committed seed corpus (fuzz/corpus/<name>) starts every run warm, and new inputs and
 // crash repros go under build/. Run either with -Phttp1FuzzSeconds=<n> (default 60).
 val http1JazzerConfig =

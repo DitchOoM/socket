@@ -2,7 +2,7 @@
 # (https://github.com/quic-interop/quic-interop-runner). Built and run by
 # .github/workflows/quic-interop.yaml; see QuicInteropEndpoint.kt for the contract.
 #
-# Build context = this directory, after `:socket-quic:quicInteropJar` has written
+# Build context = this directory, after `:quic:quicInteropJar` has written
 # ./quic-interop.jar (the echo fat jar repackaged with QuicInteropEndpointKt as Main-Class).
 #
 # The runner requires the network-simulator endpoint image as the base (its /setup.sh routes traffic

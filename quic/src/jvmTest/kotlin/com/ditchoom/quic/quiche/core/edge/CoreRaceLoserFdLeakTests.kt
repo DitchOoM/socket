@@ -1,0 +1,198 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.QuicCandidateLoss
+import com.ditchoom.quic.QuicCandidateRace
+import com.ditchoom.quic.QuicCloseChoice
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicEndpoint
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicPeer
+import com.ditchoom.quic.quiche.OpenHandleMeter
+import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.trust.PeerCertificate
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ConnectPacing
+import com.ditchoom.transport.IpFamily
+import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * A candidate that loses a connect race returns everything it took.
+ *
+ * Every connect but one in a race ends in a way no single connect does: cancelled while handshaking, or established and
+ * then closed because another candidate answered first. Each has opened its UDP socket, and nothing but the core's teardown
+ * of that stage gives it back. Two live peers, so both candidates really establish and the loser is a whole live
+ * connection; [ConnectPacing.Simultaneous] so they establish together.
+ *
+ * [FirstFlightGate] makes "both candidates are live" a fact rather than a likelihood: a relay in front of each server holds
+ * every candidate's datagrams until both have sent one, so neither handshake can finish before the other candidate has opened
+ * its socket, however the attempts are scheduled. A race whose loser never opened a socket exercises nothing here, and is
+ * reported as such.
+ *
+ * What is counted is what the process and the peers can see, not `close()` calls: a counter reports what it is given, and
+ * the defect class is a path that never reaches the call. The servers' accepted connections must all end (the client's
+ * close reached them; its idle timeout is far longer than the measurement), and the process's sockets must not grow.
+ */
+class CoreRaceLoserFdLeakTests {
+    @Test
+    fun theLosingCandidateOfEveryRaceGivesItsSocketBack() =
+        recordedBlocking {
+            twoServersOneCertificate { _, ports ->
+                measuringRaces(ports, quiet) { outcome ->
+                    assertNothingLeft(outcome, "a losing candidate")
+                }
+            }
+        }
+
+    /**
+     * The same measurement with the peer authenticated by certificate hash, the peer-to-peer mode. Verification reads the
+     * peer's certificate after the handshake completes and before the connection is handed back: the one moment a losing
+     * candidate can be cancelled while owning a fully established connection.
+     */
+    @Test
+    fun aPinnedPeerLosingARaceAlsoGivesItsSocketBack() =
+        recordedBlocking {
+            twoServersOneCertificate { certificate, ports ->
+                val pinned = quiet.copy(serverCertificateHashes = listOf(certificate.hash))
+                measuringRaces(ports, pinned) { outcome ->
+                    assertNothingLeft(outcome, "a losing candidate cancelled while verifying the peer's certificate")
+                }
+            }
+        }
+
+    /** Every connection a server accepted, in the order they arrived. */
+    private val accepted = ConcurrentLinkedQueue<CoreConnection>()
+
+    private fun assertNothingLeft(
+        outcome: Measured,
+        who: String,
+    ) {
+        assertEquals(0, outcome.openAtThePeer, "$who left connections open at the peer after $RACES races")
+        assertTrue(outcome.leaked <= MAX_TOLERATED, "$who leaks sockets: $RACES races left ${outcome.leaked} behind (${outcome.counts})")
+    }
+
+    private suspend fun twoServersOneCertificate(body: suspend (PeerCertificate, List<Int>) -> Unit) {
+        mint().use { certificate ->
+            withMintedCoreServer(certificate, onConnection = { connection ->
+                accepted += connection
+                awaitCancellation()
+            }) { first ->
+                withMintedCoreServer(certificate, onConnection = { connection ->
+                    accepted += connection
+                    awaitCancellation()
+                }) { second ->
+                    body(certificate, listOf(first, second))
+                }
+            }
+        }
+    }
+
+    private class Measured(
+        val before: OpenHandleMeter.Handles,
+        val after: OpenHandleMeter.Handles,
+        val openAtThePeer: Int,
+    ) {
+        val leaked: Long get() = after.leakedSince(before)
+        val counts: String get() = "before=$before after=$after"
+    }
+
+    private suspend fun measuringRaces(
+        serverPorts: List<Int>,
+        options: QuicOptions,
+        check: (Measured) -> Unit,
+    ) {
+        FirstFlightGate(serverPorts).use { gate ->
+            val peer =
+                QuicPeer.Candidates(
+                    gate.ports.map { QuicEndpoint(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
+                    serverName = "localhost",
+                )
+            val transport = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)
+            // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
+            repeat(WARMUP_RACES) { race(gate, peer, options, transport) }
+            delay(SETTLE)
+            val before = openHandles()
+            val notLive =
+                (1..RACES).mapNotNull { n ->
+                    race(gate, peer, options, transport).takeUnless { it.hadOpenedItsSocket() }?.let { "race $n: $it" }
+                }
+            assertEquals(emptyList<String>(), notLive, "every race must have had two live candidates for the measurement to mean anything")
+            check(Measured(before, settledAfter(before), settledAtThePeer()))
+        }
+    }
+
+    /** One race, gated so both candidates are live before either can win; how its loser lost. */
+    private suspend fun race(
+        gate: FirstFlightGate,
+        peer: QuicPeer,
+        options: QuicOptions,
+        transport: TransportConfig,
+    ): QuicCandidateLoss {
+        gate.arm()
+        val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, options, transport, 20.seconds))
+        val loss = assertIs<QuicCandidateRace.Raced>(connected.race).lost.single()
+        connected.value.close(QuicCloseChoice.Immediate())
+        assertTrue(gate.opened, "the race finished without both candidates' first flights reaching the gate: $loss")
+        return loss
+    }
+
+    private fun QuicCandidateLoss.hadOpenedItsSocket(): Boolean =
+        this is QuicCandidateLoss.ClosedAsLate || this is QuicCandidateLoss.Abandoned
+
+    /**
+     * How many accepted connections are still open once the peers have had [SETTLE_BOUND] to see their clients close. The
+     * clients' idle timeout is far longer, so a connection nobody closed is still open here; the bound is a hang guard.
+     */
+    private suspend fun settledAtThePeer(): Int {
+        val started = TimeSource.Monotonic.markNow()
+        var open = accepted.count { it.end() is EdgeEnd.Open }
+        while (open > 0 && started.elapsedNow() < SETTLE_BOUND) {
+            delay(SETTLE)
+            open = accepted.count { it.end() is EdgeEnd.Open }
+        }
+        return open
+    }
+
+    private fun openHandles(): OpenHandleMeter.Handles = OpenHandleMeter.forThisProcess().openHandles()
+
+    /**
+     * The handles after the races. A closed socket's descriptor is released by its loop's next selection, so the count is
+     * read until the leak is within tolerance; [SETTLE_BOUND] is a hang guard, not a pace.
+     */
+    private suspend fun settledAfter(before: OpenHandleMeter.Handles): OpenHandleMeter.Handles {
+        val started = TimeSource.Monotonic.markNow()
+        var after = openHandles()
+        while (after.leakedSince(before) > MAX_TOLERATED && started.elapsedNow() < SETTLE_BOUND) {
+            delay(SETTLE)
+            after = openHandles()
+        }
+        return after
+    }
+
+    private companion object {
+        const val WARMUP_RACES = 4
+
+        /** An idle timeout far past the measurement, so a connection nobody closed holds its socket the whole window. */
+        val quiet = coreTestOptions.copy(idleTimeout = IdleTimeout.After(60.seconds))
+
+        /** Enough that a one-socket-per-race leak is clear of the tolerance. */
+        const val RACES = 8
+
+        /** The measured delta is 0; the tolerance absorbs an unrelated descriptor the JVM may open. */
+        const val MAX_TOLERATED = 4L
+        val SETTLE = 100.milliseconds
+        val SETTLE_BOUND = 3.seconds
+    }
+}

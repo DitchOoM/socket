@@ -24,8 +24,8 @@ inputs:
     default: ""
   simulation-natives:
     description: >-
-      Whether this job runs the quiche tests that load the simulation library of :socket-quic-sim
-      (`:socket-quic:jvmTest`, which is finalized by `jvmSimTest`, or `jvmSimTest` itself).
+      Whether this job runs the quiche tests that load the simulation library of :quic-quiche-sim
+      (`:quic:jvmTest`, which is finalized by `jvmSimTest`, or `jvmSimTest` itself).
       `required` downloads the `quiche-sim-macos-natives` artifact this run's `natives` job uploaded, verifies it and
       makes its markers authoritative; the calling job must therefore list `natives` in its `needs`.
       `not-needed` (the default) fetches nothing: a job that only builds or links must not wait for,
@@ -185,7 +185,7 @@ runs:
       uses: actions/download-artifact@v8
       with:
         name: quiche-apple-natives
-        path: socket-quic/libs/quiche
+        path: quic/libs/quiche
 
     - name: Download prebuilt Apple quiche natives (another run)
       id: natives-download-run
@@ -194,7 +194,7 @@ runs:
       uses: actions/download-artifact@v8
       with:
         name: quiche-apple-natives
-        path: socket-quic/libs/quiche
+        path: quic/libs/quiche
         # The token is set by callers that wait for this run's natives (await-natives-producer), and the
         # action reads an empty run-id beside a token as NaN: so the same-run default is named here.
         run-id: ${{ inputs.natives-run-id || github.run_id }}
@@ -210,7 +210,7 @@ runs:
         ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
       run: |
         "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
-          quiche-apple-natives socket-quic/libs/quiche
+          quiche-apple-natives quic/libs/quiche
 
     # ⚠️ Load-bearing, and the reason this whole fan-out works at all.
     #
@@ -236,13 +236,13 @@ runs:
       run: |
         set -euo pipefail
         shopt -s nullglob
-        markers=(socket-quic/libs/quiche/*/lib/.built-* socket-quic/libs/quiche/*/lib/.jni-built-*)
+        markers=(quic/libs/quiche/*/lib/.built-* quic/libs/quiche/*/lib/.jni-built-*)
         if [ ${#markers[@]} -eq 0 ]; then
           echo "::error::No quiche build markers restored from the quiche-apple-natives artifact."
           echo "::error::Almost certainly 'include-hidden-files: true' was dropped from the upload"
           echo "::error::in the natives job — without the markers every shard silently re-runs cargo."
           echo "--- what did arrive: ---"
-          find socket-quic/libs/quiche -maxdepth 3 | head -50
+          find quic/libs/quiche -maxdepth 3 | head -50
           exit 1
         fi
         # Newer than the checked-out quiche_jni.c, so the mtime guard reads "shim is current".
@@ -259,12 +259,12 @@ runs:
         set -euo pipefail
         missing=0
         for d in macos-arm64 ios-arm64 ios-simulator-arm64; do
-          f="socket-quic/libs/quiche/$d/lib/libquiche.a"
+          f="quic/libs/quiche/$d/lib/libquiche.a"
           if [ ! -f "$f" ]; then echo "::error::missing $f"; missing=1; else echo "ok: $f"; fi
         done
         [ "$missing" = 0 ] || { echo "::error::Apple quiche static libs missing from the artifact."; exit 1; }
 
-    # The simulation natives of :socket-quic-sim, which the jvmSimTest task of :socket-quic loads.
+    # The simulation natives of :quic-quiche-sim, which the jvmSimTest task of :quic loads.
     # Same-run only: a standalone workflow that borrows another run's natives builds these itself when it
     # runs that task. The markers are touched for the reason the production ones are.
     # A job that waits for this run's natives (await-natives-producer) needs no second wait: the natives job
@@ -274,7 +274,7 @@ runs:
       uses: actions/download-artifact@v8
       with:
         name: quiche-sim-macos-natives
-        path: socket-quic-sim/libs/quiche-sim/macos-arm64/lib
+        path: quic-quiche-sim/libs/quiche-sim/macos-arm64/lib
 
     - name: Verify the simulation natives and make their markers authoritative
       if: inputs.simulation-natives == 'required' && inputs.natives-run-id == ''
@@ -282,7 +282,7 @@ runs:
       run: |
         set -euo pipefail
         shopt -s nullglob
-        dir=socket-quic-sim/libs/quiche-sim/macos-arm64/lib
+        dir=quic-quiche-sim/libs/quiche-sim/macos-arm64/lib
         for f in libquiche_sim.dylib libquiche_sim_jni.dylib libquiche_sim_pin.dylib; do
           [ -f "$dir/$f" ] || { echo "::error::missing $dir/$f from the quiche-sim-macos-natives artifact"; exit 1; }
         done

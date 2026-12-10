@@ -110,7 +110,7 @@ kotlin {
         }
         // The pump threads under real sockets: a blocked connection thread against the others (PumpedDeliveryTest).
         jvmTest.dependencies {
-            implementation(project(":socket-tcp"))
+            implementation(project(":tcp"))
         }
     }
 }

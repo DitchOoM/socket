@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Run the h3spec HTTP/3 conformance suite (github.com/kazu-yamamoto/h3spec) against our PRODUCTION
+# withHttp3Server, externally proving the Phase-0 / STEP-1 typed Http3Violation error codes — the
+# inverse of http3/docker-interop (there WE are the client against aioquic; here h3spec is the
+# client against US).
+#
+#   http3/h3spec/run-h3spec.sh                  # build h3spec, start our server, run, tear down
+#   H3SPEC_PORT=4567 http3/h3spec/run-h3spec.sh
+#   H3SPEC_ARGS='-d'  http3/h3spec/run-h3spec.sh # extra flags passed to h3spec
+#   H3SPEC_HOST=::1 http3/h3spec/run-h3spec.sh   # the address h3spec connects to (default 127.0.0.1)
+#
+# The lane GATES on conformance, strictly: the failures must be exactly expected-failures.txt (known QUIC
+# transport cases quiche owns); a new failure, or a listed one that passes, exits non-zero. Needs Docker and a
+# built :quic quiche native (the server links it via the FFM backend).
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$DIR/../.." && pwd)"
+PORT="${H3SPEC_PORT:-4433}"
+HOST="${H3SPEC_HOST:-127.0.0.1}"
+IMAGE="http3-h3spec"
+READY_MARKER="h3spec server ready on udp/"
+CERT="${H3SPEC_CERT:-$ROOT/http3/testcerts/cert.crt}"
+KEY="${H3SPEC_KEY:-$ROOT/http3/testcerts/cert.key}"
+
+[ -f "$CERT" ] && [ -f "$KEY" ] || { echo "ERROR: server cert/key not found ($CERT, $KEY)" >&2; exit 1; }
+
+# 1. The h3spec client: H3SPEC_BIN (a prebuilt upstream release binary, which CI downloads and checks against a pinned
+#    sha256: see build-linux.yaml) when set, else the image built from source (slow on a cold cache — Haskell).
+if [ -z "${H3SPEC_BIN:-}" ]; then
+  docker build -t "$IMAGE" "$DIR"
+elif [ ! -x "$H3SPEC_BIN" ]; then
+  echo "ERROR: H3SPEC_BIN=$H3SPEC_BIN is not an executable file" >&2; exit 1
+fi
+
+# 2. Start our server (gradle JavaExec) in its own process group so the whole gradle+JVM tree can be
+#    torn down on exit. setsid (util-linux) gives a fresh group whose leader PID == PGID; without it
+#    (e.g. a bare macOS dev box) fall back to killing the gradle PID with --no-daemon.
+LOG="$(mktemp "${TMPDIR:-/tmp}/h3spec-server.XXXXXX.log")"
+start_server() {
+  local cmd=(env "H3SPEC_PORT=$PORT" "H3SPEC_CERT=$CERT" "H3SPEC_KEY=$KEY" \
+    ./gradlew --no-daemon --console=plain -q :http3:h3specServer)
+  if command -v setsid >/dev/null 2>&1; then
+    ( cd "$ROOT" && exec setsid "${cmd[@]}" ) >"$LOG" 2>&1 &
+    SERVER_GROUP=1
+  else
+    ( cd "$ROOT" && exec "${cmd[@]}" ) >"$LOG" 2>&1 &
+    SERVER_GROUP=0
+  fi
+  SERVER_PID=$!
+}
+
+cleanup() {
+  if [ "${SERVER_GROUP:-0}" = 1 ]; then
+    # setsid path (Linux/CI): the leader PID == PGID, so TERM the whole group — reaps gradle + the
+    # JavaExec-forked server JVM together.
+    kill -TERM "-$SERVER_PID" 2>/dev/null || true
+  else
+    # Fallback (e.g. a macOS dev box without setsid): TERM gradle AND its descendant tree, since the
+    # JavaExec-forked server JVM (the UDP listener) is a child that would otherwise outlive a bare TERM
+    # of the launcher and leak the bound port across repeated local runs.
+    pkill -TERM -P "$SERVER_PID" 2>/dev/null || true
+    kill -TERM "$SERVER_PID" 2>/dev/null || true
+  fi
+  rm -f "$LOG"
+}
+trap cleanup EXIT
+
+start_server
+echo "[h3spec] starting withHttp3Server on udp/$PORT (log: $LOG)"
+ready=0
+for _ in $(seq 1 180); do
+  if grep -q "$READY_MARKER" "$LOG"; then ready=1; echo "[h3spec] server ready"; break; fi
+  kill -0 "$SERVER_PID" 2>/dev/null || { echo "ERROR: server exited before becoming ready" >&2; cat "$LOG" >&2; exit 1; }
+  sleep 1
+done
+[ "$ready" = 1 ] || { echo "ERROR: server not ready within 180s" >&2; tail -40 "$LOG" >&2; exit 1; }
+
+# 3. Run h3spec against the host server. --network host lets the container reach the host UDP port.
+# -n (--no-validate) is h3spec's own switch for the client not checking the server certificate: the server here
+# presents the self-signed CN=localhost test certificate. Nothing of our library's TLS checking is weakened.
+echo "[h3spec] running: h3spec -n ${H3SPEC_ARGS:-} $HOST $PORT"
+OUT="$(mktemp "${TMPDIR:-/tmp}/h3spec-out.XXXXXX")"
+trap 'cleanup; rm -f "$OUT"' EXIT
+# shellcheck disable=SC2086
+if [ -n "${H3SPEC_BIN:-}" ]; then
+  "$H3SPEC_BIN" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT" 2>&1 | tee "$OUT" || true
+else
+  docker run --rm --network host "$IMAGE" -n ${H3SPEC_ARGS:-} "$HOST" "$PORT" 2>&1 | tee "$OUT" || true
+fi
+
+# 4. The lane holds the run to expected-failures.txt exactly (strict): a failing case not on it fails the lane, and a
+#    listed case that now passes fails it too, so the list can only shrink by being edited.
+# h3spec colours its output under GitHub Actions even when piped, so the summary line starts with an escape code there.
+PLAIN="$(sed $'s/\x1b\\[[0-9;]*m//g' "$OUT")"
+printf '%s\n' "$PLAIN" >"$OUT"
+grep -qE '^[0-9]+ examples, ' "$OUT" || { echo "ERROR: h3spec did not finish (no summary line)" >&2; exit 1; }
+ACTUAL="$(sed -nE 's/^ +[0-9]+\) (.*)$/\1/p' "$OUT" | sort)"
+EXPECTED="$(grep -v '^#' "$DIR/expected-failures.txt" | cut -f1 | sort)"
+if [ "$ACTUAL" = "$EXPECTED" ]; then
+  echo "[h3spec] OK: exactly the $(printf '%s\n' "$EXPECTED" | grep -c .) known failures (expected-failures.txt) and nothing else"
+  exit 0
+fi
+echo "[h3spec] FAIL: the failures differ from expected-failures.txt" >&2
+echo "--- unexpected failures (fix, or list with a reason):" >&2
+comm -13 <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$ACTUAL") >&2
+echo "--- unexpected passes (remove from the list):" >&2
+comm -23 <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$ACTUAL") >&2
+exit 1

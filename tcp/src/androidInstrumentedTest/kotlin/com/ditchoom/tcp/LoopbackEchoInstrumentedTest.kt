@@ -1,0 +1,63 @@
+package com.ditchoom.tcp
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.read
+import com.ditchoom.transport.readString
+import com.ditchoom.transport.writeString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.time.Duration.Companion.seconds
+
+@RunWith(AndroidJUnit4::class)
+class LoopbackEchoInstrumentedTest {
+    @Test
+    fun loopbackEchoRoundTrip() =
+        runBlocking {
+            withTimeout(10.seconds) {
+                val server = ServerSocket.allocate()
+                val acceptedClientFlow = server.bind()
+                val serverDone = Mutex(locked = true)
+                val serverJob =
+                    launch(Dispatchers.Default) {
+                        acceptedClientFlow.collect { serverToClient ->
+                            serverToClient.closeAfter {
+                                val received =
+                                    serverToClient
+                                        .read(
+                                            ReadPolicy.Bounded(5.seconds),
+                                        ) { it.readString() }
+                                        .orReturn { error("no data: $it") }
+                                serverToClient.writeString(received, deadline = 5.seconds)
+                            }
+                            serverDone.unlock()
+                            return@collect
+                        }
+                    }
+
+                val port = server.port()
+                assertTrue("server port should be > 0", port > 0)
+
+                val text = "loopback-echo-android-instrumented"
+                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+                client.open(port, hostname = "127.0.0.1")
+                client.writeString(text, deadline = 5.seconds)
+                val echoed = client.read(ReadPolicy.Bounded(5.seconds)) { it.readString() }.orReturn { error("no echo: $it") }
+                assertEquals(text, echoed)
+
+                client.close()
+                serverDone.lock()
+                server.close()
+                serverJob.cancel()
+            }
+        }
+}

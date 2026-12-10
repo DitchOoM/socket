@@ -186,7 +186,7 @@ record_link_loss() { # <exit status> <failed command line>
 # AGP 9.5.1's test engine runs on the JUnit Platform, and when the engine fails before a device has
 # run anything, AGP throws the exception away: no listener logs it, the module's test-result.pb is
 # never written, and the log says only "Could not find test-result.pb for device" (run
-# 42650305746, :socket-http3 on API 24, 0.8 s after "Running tests on devices", with no install or
+# 42650305746, :http3 on API 24, 0.8 s after "Running tests on devices", with no install or
 # instrumentation reaching the device). Nearly everything the engine does before that point is an
 # adb command, and a failed one is the likeliest cause (DeviceApiLevelProvider throws when
 # `getprop ro.build.version.sdk` fails), so this record names it. android-emulator-tests.sh prints

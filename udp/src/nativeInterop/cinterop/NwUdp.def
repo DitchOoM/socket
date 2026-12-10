@@ -1,0 +1,371 @@
+language = Objective-C
+package = com.ditchoom.udp.nw
+headers = nw_udp_helpers.h
+headerFilter = nw_udp_helpers.h
+linkerOpts = -framework Network -framework Foundation
+---
+#include <Network/Network.h>
+#include <Foundation/Foundation.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <net/if.h>
+#include <ifaddrs.h>
+#include <string.h>
+#include <errno.h>
+#include <stdint.h>
+#include <time.h>
+
+// Decompose an nw_error_t into K/N-safe scalars (see the base module's nw_helpers.h describe_nw_error).
+static void nw_udp_describe_error(nw_error_t _Nullable error,
+    int32_t *out_domain, int32_t *out_code, NSString * __autoreleasing *out_desc)
+{
+    if (error == NULL) { *out_domain = 0; *out_code = 0; *out_desc = nil; return; }
+    int code = nw_error_get_error_code(error);
+    nw_error_domain_t domain = nw_error_get_error_domain(error);
+    if (domain == nw_error_domain_posix) {
+        *out_domain = 1; *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"POSIX error %d: %s", code, strerror(code)];
+    } else if (domain == nw_error_domain_dns) {
+        *out_domain = 2; *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"DNS error %d", code];
+    } else if (domain == nw_error_domain_tls) {
+        *out_domain = 3; *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"TLS error %d", code];
+    } else {
+        *out_domain = 4; *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"Network error domain=%d code=%d", (int)domain, code];
+    }
+}
+
+// DISABLE_PROTOCOL on the TLS configure slot = plain UDP (raw datagrams, no DTLS). Default UDP
+// configuration otherwise.
+static nw_parameters_t nw_udp_parameters(void)
+{
+    return nw_parameters_create_secure_udp(
+        NW_PARAMETERS_DISABLE_PROTOCOL,
+        NW_PARAMETERS_DEFAULT_CONFIGURATION);
+}
+
+nw_connection_t _Nullable nw_udp_create(const char * _Nonnull host, const char * _Nonnull port)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port);
+    if (endpoint == NULL) return NULL;
+    return nw_connection_create(endpoint, nw_udp_parameters());
+}
+
+// Plain-UDP parameters whose datagrams carry DF.
+static nw_parameters_t nw_udp_parameters_dont_fragment(void)
+{
+    nw_parameters_t params = nw_udp_parameters();
+    nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(params);
+    nw_protocol_options_t ip = nw_protocol_stack_copy_internet_protocol(stack);
+    nw_ip_options_set_disable_fragmentation(ip, true);
+    return params;
+}
+
+nw_connection_t _Nullable nw_udp_create_dont_fragment(const char * _Nonnull host, const char * _Nonnull port)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port);
+    if (endpoint == NULL) return NULL;
+    return nw_connection_create(endpoint, nw_udp_parameters_dont_fragment());
+}
+
+nw_connection_t _Nullable nw_udp_create_dont_fragment_requiring(const char * _Nonnull host, const char * _Nonnull port, int32_t interface_type)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port);
+    if (endpoint == NULL) return NULL;
+    nw_parameters_t params = nw_udp_parameters_dont_fragment();
+    nw_parameters_set_required_interface_type(params, (nw_interface_type_t)interface_type);
+    return nw_connection_create(endpoint, params);
+}
+
+nw_connection_t _Nullable nw_udp_create_requiring(const char * _Nonnull host, const char * _Nonnull port, int32_t interface_type)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host, port);
+    if (endpoint == NULL) return NULL;
+    nw_parameters_t params = nw_udp_parameters();
+    nw_parameters_set_required_interface_type(params, (nw_interface_type_t)interface_type);
+    return nw_connection_create(endpoint, params);
+}
+
+void nw_udp_set_state_handler(nw_connection_t _Nonnull conn, nw_udp_state_handler_t _Nonnull handler)
+{
+    nw_connection_set_state_changed_handler(conn,
+        ^(nw_connection_state_t state, nw_error_t _Nullable error) {
+            uint64_t nw_entry_ns = nw_udp_now_ns();
+            int32_t domain = 0, code = 0; NSString *desc = nil;
+            nw_udp_describe_error(error, &domain, &code, &desc);
+            // Read at the state change itself: a `waiting` connection carries no error, and its path
+            // is the only thing that says whether any route exists.
+            nw_path_t path = nw_connection_copy_current_path(conn);
+            int32_t path_status = path == NULL ? 0 : (int32_t)nw_path_get_status(path);
+            // Why it is unsatisfied, when the user's settings are the reason: the app was denied local
+            // network access, or cellular or Wi-Fi data. NW says so nowhere else.
+            int32_t unsatisfied_reason = 0;
+            if (path != NULL && path_status == nw_path_status_unsatisfied) {
+                if (@available(macOS 11.0, iOS 14.2, watchOS 7.1, tvOS 14.2, *)) {
+                    unsatisfied_reason = (int32_t)nw_path_get_unsatisfied_reason(path);
+                }
+            }
+            handler((int32_t)state, domain, code, desc, path_status, unsatisfied_reason, nw_entry_ns);
+        });
+}
+
+uint64_t nw_udp_now_ns(void)
+{
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+}
+
+void nw_udp_start(nw_connection_t _Nonnull conn)
+{
+    nw_connection_set_queue(conn, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    nw_connection_start(conn);
+}
+
+void nw_udp_cancel(nw_connection_t _Nonnull conn)
+{
+    nw_connection_cancel(conn);
+}
+
+static int32_t nw_udp_copy_endpoint_addr(nw_endpoint_t _Nullable ep, void * _Nonnull out, int32_t cap)
+{
+    if (ep == NULL) return -1;
+    const struct sockaddr *sa = nw_endpoint_get_address(ep);
+    if (sa == NULL) return -1;
+    int len = sa->sa_len; // BSD/Darwin sockaddr carries its own length in byte 0
+    if (len <= 0 || len > cap) return -1;
+    memcpy(out, sa, (size_t)len);
+    return (int32_t)len;
+}
+
+int32_t nw_udp_copy_local_sockaddr(nw_connection_t _Nonnull conn, void * _Nonnull out, int32_t cap)
+{
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    if (path == NULL) return -1;
+    nw_endpoint_t ep = nw_path_copy_effective_local_endpoint(path);
+    return nw_udp_copy_endpoint_addr(ep, out, cap);
+}
+
+int32_t nw_udp_copy_remote_sockaddr(nw_connection_t _Nonnull conn, void * _Nonnull out, int32_t cap)
+{
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    if (path == NULL) return -1;
+    nw_endpoint_t ep = nw_path_copy_effective_remote_endpoint(path);
+    return nw_udp_copy_endpoint_addr(ep, out, cap);
+}
+
+void nw_udp_receive(nw_connection_t _Nonnull conn, nw_udp_receive_handler_t _Nonnull handler)
+{
+    nw_connection_receive_message(conn,
+        ^(dispatch_data_t _Nullable content, nw_content_context_t _Nullable context,
+          bool is_complete, nw_error_t _Nullable error) {
+            if (error != NULL) {
+                int32_t domain = 0, code = 0; NSString *desc = nil;
+                nw_udp_describe_error(error, &domain, &code, &desc);
+                handler(nil, domain, code);
+                return;
+            }
+            // content == nil on a final empty message (peer/cancel) — surfaced to Kotlin as a closed
+            // channel (nil + code 0). dispatch_data_t is toll-free bridged to NSData; .bytes is
+            // contiguous after the implicit flatten.
+            handler((NSData *)content, 0, 0);
+        });
+}
+
+void nw_udp_send(nw_connection_t _Nonnull conn, const void * _Nonnull bytes, int32_t len,
+    nw_udp_send_handler_t _Nonnull handler)
+{
+    dispatch_data_t data = dispatch_data_create(bytes, (size_t)len,
+        dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    nw_connection_send(conn, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
+        ^(nw_error_t _Nullable error) {
+            int32_t domain = 0, code = 0; NSString *desc = nil;
+            nw_udp_describe_error(error, &domain, &code, &desc);
+            handler(domain, code);
+        });
+}
+
+// --- IP multicast control plane (see nw_udp_helpers.h) ---
+
+int socket_mc_join(int fd, const struct sockaddr * _Nonnull group, uint32_t iface_v4_be, unsigned int ifindex)
+{
+    if (group->sa_family == AF_INET) {
+        struct ip_mreq mreq;
+        memset(&mreq, 0, sizeof(mreq));
+        mreq.imr_multiaddr = ((const struct sockaddr_in *)group)->sin_addr;
+        mreq.imr_interface.s_addr = iface_v4_be; // 0 == INADDR_ANY (kernel default interface)
+        return setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq));
+    } else if (group->sa_family == AF_INET6) {
+        struct ipv6_mreq mreq;
+        memset(&mreq, 0, sizeof(mreq));
+        mreq.ipv6mr_multiaddr = ((const struct sockaddr_in6 *)group)->sin6_addr;
+        mreq.ipv6mr_interface = ifindex; // 0 == default interface
+        return setsockopt(fd, IPPROTO_IPV6, IPV6_JOIN_GROUP, &mreq, sizeof(mreq));
+    }
+    errno = EAFNOSUPPORT;
+    return -1;
+}
+
+int socket_mc_leave(int fd, const struct sockaddr * _Nonnull group, uint32_t iface_v4_be, unsigned int ifindex)
+{
+    if (group->sa_family == AF_INET) {
+        struct ip_mreq mreq;
+        memset(&mreq, 0, sizeof(mreq));
+        mreq.imr_multiaddr = ((const struct sockaddr_in *)group)->sin_addr;
+        mreq.imr_interface.s_addr = iface_v4_be;
+        return setsockopt(fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, &mreq, sizeof(mreq));
+    } else if (group->sa_family == AF_INET6) {
+        struct ipv6_mreq mreq;
+        memset(&mreq, 0, sizeof(mreq));
+        mreq.ipv6mr_multiaddr = ((const struct sockaddr_in6 *)group)->sin6_addr;
+        mreq.ipv6mr_interface = ifindex;
+        return setsockopt(fd, IPPROTO_IPV6, IPV6_LEAVE_GROUP, &mreq, sizeof(mreq));
+    }
+    errno = EAFNOSUPPORT;
+    return -1;
+}
+
+int socket_mc_set_ttl(int fd, int ipv6, int ttl)
+{
+    if (ipv6) {
+        int v = ttl;
+        return setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &v, sizeof(v));
+    }
+    unsigned char v = (unsigned char)ttl; // Darwin IP_MULTICAST_TTL takes a u_char
+    return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &v, sizeof(v));
+}
+
+int socket_mc_set_loop(int fd, int ipv6, int on)
+{
+    if (ipv6) {
+        int v = on;
+        return setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_LOOP, &v, sizeof(v));
+    }
+    unsigned char v = (unsigned char)on; // Darwin IP_MULTICAST_LOOP takes a u_char
+    return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, &v, sizeof(v));
+}
+
+int socket_mc_set_if(int fd, int ipv6, uint32_t iface_v4_be, unsigned int ifindex)
+{
+    if (ipv6) {
+        unsigned int idx = ifindex;
+        return setsockopt(fd, IPPROTO_IPV6, IPV6_MULTICAST_IF, &idx, sizeof(idx));
+    }
+    struct in_addr a;
+    a.s_addr = iface_v4_be; // 0 == INADDR_ANY (let the kernel choose)
+    return setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &a, sizeof(a));
+}
+
+unsigned int socket_if_index(const char * _Nonnull name)
+{
+    return if_nametoindex(name); // 0 on failure
+}
+
+uint32_t socket_if_ipv4_be(unsigned int ifindex)
+{
+    if (ifindex == 0) return 0;
+    char name[IF_NAMESIZE];
+    if (if_indextoname(ifindex, name) == NULL) return 0;
+    struct ifaddrs *ifap = NULL;
+    if (getifaddrs(&ifap) != 0) return 0;
+    uint32_t result = 0;
+    for (struct ifaddrs *ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+        if (ifa->ifa_addr == NULL) continue;
+        if (ifa->ifa_addr->sa_family != AF_INET) continue;
+        if (strcmp(ifa->ifa_name, name) != 0) continue;
+        result = ((struct sockaddr_in *)ifa->ifa_addr)->sin_addr.s_addr;
+        break;
+    }
+    freeifaddrs(ifap);
+    return result;
+}
+
+// --- Destination / source address (see nw_udp_helpers.h) ---
+
+// RFC 2292's IPV6_PKTINFO shares the name and is option 19; the kernel reads 46 as the RFC 3542 struct.
+_Static_assert(IPV6_PKTINFO == 46, "IPV6_PKTINFO must be the RFC 3542 option; define __APPLE_USE_RFC_3542 first");
+
+int udp_report_destination(int fd, int ipv6)
+{
+    int on = 1;
+    if (ipv6) return setsockopt(fd, IPPROTO_IPV6, IPV6_RECVPKTINFO, &on, sizeof(on));
+    return setsockopt(fd, IPPROTO_IP, IP_RECVPKTINFO, &on, sizeof(on));
+}
+
+int32_t udp_recv_with_destination(int fd, void * _Nonnull buf, int32_t cap,
+    struct sockaddr_storage * _Nonnull peer, struct sockaddr_storage * _Nonnull destination)
+{
+    // Room for one IPV6_PKTINFO or IP_PKTINFO and whatever else a caller enabled on the socket.
+    union { struct cmsghdr align; unsigned char bytes[256]; } control;
+    struct iovec iov = { buf, (size_t)cap };
+    struct msghdr msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_name = peer;
+    msg.msg_namelen = sizeof(*peer);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control.bytes;
+    msg.msg_controllen = sizeof(control.bytes);
+    memset(destination, 0, sizeof(*destination));
+    ssize_t n = recvmsg(fd, &msg, MSG_DONTWAIT);
+    if (n < 0) return -1;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c != NULL; c = CMSG_NXTHDR(&msg, c)) {
+        if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_PKTINFO) {
+            struct in6_pktinfo info;
+            memcpy(&info, CMSG_DATA(c), sizeof(info));
+            struct sockaddr_in6 *d = (struct sockaddr_in6 *)destination;
+            d->sin6_len = sizeof(*d);
+            d->sin6_family = AF_INET6;
+            d->sin6_addr = info.ipi6_addr;
+        } else if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+            struct in_pktinfo info;
+            memcpy(&info, CMSG_DATA(c), sizeof(info));
+            struct sockaddr_in *d = (struct sockaddr_in *)destination;
+            d->sin_len = sizeof(*d);
+            d->sin_family = AF_INET;
+            d->sin_addr = info.ipi_addr;
+        }
+    }
+    return (int32_t)n;
+}
+
+int32_t udp_send_from(int fd, const void * _Nonnull buf, int32_t len,
+    const struct sockaddr * _Nonnull dest, uint32_t dest_len,
+    int source_family, const uint8_t * _Nonnull source)
+{
+    union { struct cmsghdr align; unsigned char bytes[CMSG_SPACE(sizeof(struct in6_pktinfo))]; } control;
+    memset(&control, 0, sizeof(control));
+    struct iovec iov = { (void *)buf, (size_t)len };
+    struct msghdr msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_name = (void *)dest;
+    msg.msg_namelen = dest_len;
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control.bytes;
+    struct cmsghdr *c = (struct cmsghdr *)control.bytes;
+    if (source_family == AF_INET) {
+        struct in_pktinfo info;
+        memset(&info, 0, sizeof(info));
+        memcpy(&info.ipi_spec_dst, source, 4);
+        c->cmsg_level = IPPROTO_IP;
+        c->cmsg_type = IP_PKTINFO;
+        c->cmsg_len = CMSG_LEN(sizeof(info));
+        memcpy(CMSG_DATA(c), &info, sizeof(info));
+        msg.msg_controllen = CMSG_SPACE(sizeof(info));
+    } else if (source_family == AF_INET6) {
+        struct in6_pktinfo info;
+        memset(&info, 0, sizeof(info));
+        memcpy(&info.ipi6_addr, source, 16);
+        c->cmsg_level = IPPROTO_IPV6;
+        c->cmsg_type = IPV6_PKTINFO;
+        c->cmsg_len = CMSG_LEN(sizeof(info));
+        memcpy(CMSG_DATA(c), &info, sizeof(info));
+        msg.msg_controllen = CMSG_SPACE(sizeof(info));
+    } else {
+        errno = EAFNOSUPPORT;
+        return -1;
+    }
+    ssize_t n = sendmsg(fd, &msg, 0);
+    return n < 0 ? -1 : (int32_t)n;
+}

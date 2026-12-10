@@ -1,0 +1,108 @@
+package com.ditchoom.transport
+
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+
+/**
+ * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. TCP and QUIC
+ * both answer it.
+ */
+class Unreachable
+    @InternalSocketApi
+    constructor(
+        val why: ConnectionFailureReason,
+    ) : Unavailable {
+        override fun equals(other: Any?): Boolean = other is Unreachable && why == other.why
+
+        override fun hashCode(): Int = why.hashCode()
+
+        override fun toString(): String = "Failure/Unavailable/Socket/Unreachable($why)"
+    }
+
+/** The peer's certificate was not trusted, for [why]: the same dial fails the same way until the trust configuration changes. */
+class Untrusted
+    @InternalSocketApi
+    constructor(
+        val why: TrustFailure,
+    ) : Rejected {
+        override fun equals(other: Any?): Boolean = other is Untrusted && why == other.why
+
+        override fun hashCode(): Int = why.hashCode()
+
+        override fun toString(): String = "Failure/Rejected/Socket/Untrusted($why)"
+    }
+
+/**
+ * Why a peer's certificate was not trusted: its chain ([Chain]), a pinned leaf ([Pin]), or the TLS library's own check
+ * during the handshake ([Alerted]).
+ */
+sealed interface TrustFailure {
+    /** The trust store, or a verifier, refused the chain as [rejection] says. */
+    class Chain
+        @InternalSocketApi
+        constructor(
+            val rejection: ServerCertificateRejection,
+        ) : TrustFailure {
+            override fun equals(other: Any?): Boolean = other is Chain && rejection == other.rejection
+
+            override fun hashCode(): Int = rejection.hashCode()
+
+            override fun toString(): String = "Chain($rejection)"
+        }
+
+    /** A pinned leaf hash, or the W3C constraints on the pinned leaf, refused it as [failure] says. */
+    class Pin
+        @InternalSocketApi
+        constructor(
+            val failure: CertificateHashPinningFailure,
+        ) : TrustFailure {
+            override fun equals(other: Any?): Boolean = other is Pin && failure == other.failure
+
+            override fun hashCode(): Int = failure.hashCode()
+
+            override fun toString(): String = "Pin($failure)"
+        }
+
+    /**
+     * The TLS library refused the chain during the handshake and closed with TLS alert [alert] (RFC 8446 §6.2), such as
+     * `unknown_ca` (48) or `certificate_expired` (45); it reports nothing more.
+     */
+    class Alerted
+        @InternalSocketApi
+        constructor(
+            val alert: Int,
+        ) : TrustFailure {
+            override fun equals(other: Any?): Boolean = other is Alerted && alert == other.alert
+
+            override fun hashCode(): Int = alert
+
+            override fun toString(): String = "Alerted($alert)"
+        }
+}
+
+/** No server was bound on [port], for [why]: the port is in use, say, or not this process's to take. TCP and QUIC both answer it. */
+class NotBound
+    @InternalSocketApi
+    constructor(
+        val port: Int,
+        val why: ConnectionFailureReason,
+    ) : Unavailable {
+        override fun equals(other: Any?): Boolean = other is NotBound && port == other.port && why == other.why
+
+        override fun hashCode(): Int = 31 * port + why.hashCode()
+
+        override fun toString(): String = "Failure/Unavailable/Socket/NotBound(port=$port, $why)"
+    }
+
+/** The server accepts none of the application protocols [offered] (RFC 7301 §3.2): the same offer fails the same way. */
+class NoCommonProtocol
+    @InternalSocketApi
+    constructor(
+        val offered: List<ApplicationProtocol>,
+    ) : Rejected {
+        override fun equals(other: Any?): Boolean = other is NoCommonProtocol && offered == other.offered
+
+        override fun hashCode(): Int = offered.hashCode()
+
+        override fun toString(): String = "Failure/Rejected/Socket/NoCommonProtocol(offered=$offered)"
+    }

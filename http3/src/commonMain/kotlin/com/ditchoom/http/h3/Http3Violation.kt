@@ -296,7 +296,7 @@ public sealed interface Http3Violation {
      * [errorCode]
      * is `H3_REQUEST_CANCELLED`, the code RFC 9114 §4.1.1 / §4.6 gives a client for "data no longer
      * needed", sent as RESET_STREAM + STOP_SENDING; a push whose Push ID had already arrived fails its
-     * awaiting [com.ditchoom.socket.http3.Http3ServerPush.response] with this. The connection survives.
+     * awaiting [com.ditchoom.http.h3.server.Http3ServerPush.response] with this. The connection survives.
      *
      * The server has the same two shapes — the WebTransport peek on a client bidirectional stream,
      * and a request stream whose HEADERS never arrive — and abandons them the same way. §4.1.1 gives a

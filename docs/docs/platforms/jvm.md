@@ -24,7 +24,7 @@ TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO sock
 - **Android**: API 28+ (minSdk)
 - **Build**: JDK 25 (Gradle toolchain); bytecode stays Java 17, plus the Java 21 FFM tier
 
-- **QUIC and HTTP/3 on a JVM**: the host's `socket-quic-natives` artifact ([which one](../quic/intro.md#on-a-jvm-add-the-hosts-library)); Android needs none
+- **QUIC and HTTP/3 on a JVM**: the host's `quic-quiche-natives` artifact ([which one](../quic/intro.md#on-a-jvm-add-the-hosts-library)); Android needs none
 
 ## Source Sets
 
@@ -39,7 +39,7 @@ commonJvmMain (shared JVM code)
 Several JVM artifacts are **multi-release JARs**: they carry a `META-INF/versions/21`
 tier holding the FFM (Project Panama) implementations, which the JVM selects
 automatically on JDK 21+. At 4.2.0 that is 11 versioned entries in
-`socket-quic-jvm` and 16 in `network-monitor-jvm`.
+`quic-jvm` and 16 in `network-monitor-jvm`.
 
 That tier interacts badly with shrinkers, in two stages. **This section applies to
 JVM consumers only** — the Android artifacts contain no versioned tier, so an
@@ -74,7 +74,7 @@ tiers flattened, the complete set is **38 warnings across exactly two classes**:
 
 | Class | Artifact | Warnings |
 |---|---|---|
-| `com.ditchoom.socket.quic.FfmQuicheApi` | `socket-quic-jvm` | 34 |
+| `com.ditchoom.quic.quiche.FfmQuicheApi` | `quic-jvm` | 34 |
 | `com.ditchoom.network.Libc` | `network-monitor-jvm` | 4 |
 
 Every one is of the form `can't find referenced method '… invokeExact(…)' in library
@@ -90,7 +90,7 @@ bindings, which is why they are the only two affected.
 So the complete rule set is two lines, and **this is the most you need**:
 
 ```proguard
--dontwarn com.ditchoom.socket.quic.FfmQuicheApi
+-dontwarn com.ditchoom.quic.quiche.FfmQuicheApi
 -dontwarn com.ditchoom.network.Libc
 ```
 
@@ -105,7 +105,7 @@ produced *39* warnings for these two classes: the 38 above, plus one that was
 genuinely real —
 
 ```
-com.ditchoom.socket.quic.FfmQuicheApi: can't find referenced method
+com.ditchoom.quic.quiche.FfmQuicheApi: can't find referenced method
 'java.lang.foreign.MemorySegment allocateUtf8String(java.lang.String)'
 in library class java.lang.foreign.Arena
 ```

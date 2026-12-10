@@ -1,4 +1,4 @@
-# Canonical Linux build toolchain for com.ditchoom:socket (incl. socket-quic).
+# Canonical Linux build toolchain for com.ditchoom:socket (incl. quic).
 #
 # This is the single source of truth for the native toolchain the build needs —
 # Rust → quiche → BoringSSL, cargo-ndk, cross-compilers, liburing, JDK 17+21.

@@ -1,0 +1,3 @@
+runtimeElements com.android.tools:r8
+runtimeElements quic
+runtimeElements trace

@@ -22,7 +22,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # Binary bytes around the banner, as the linker lays it out in .rdata (NUL-separated, a newline before it).
 printf 'MZ\0\0\nquiche_jni: abort() via \0 on thread \0' >"$tmp/reporter.dll"
-printf 'MZ\0\0Java_com_ditchoom_socket_quic_JniQuicheApi_nConfigNew\0' >"$tmp/clean.dll"
+printf 'MZ\0\0Java_com_ditchoom_quic_quiche_JniQuicheApi_nConfigNew\0' >"$tmp/clean.dll"
 
 out="$(bash "$script" present "$tmp/reporter.dll" 2>&1)"; rc=$?
 check "CI DLL with the reporter" 0 "$rc" "$out" "ok: abort reporter present"

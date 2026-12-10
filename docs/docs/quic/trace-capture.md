@@ -42,11 +42,11 @@ in a recording decorator and mirrors state/error/stats transitions onto your sin
 
 ```kotlin
 import com.ditchoom.network.NetworkMonitor
-import com.ditchoom.socket.quic.QuicOptions
-import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.trace.TraceEvent
-import com.ditchoom.socket.trace.TraceSink
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
@@ -206,12 +206,12 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    implementation("com.ditchoom:socket-quic-trace-tools:<latest-version>")
+    implementation("com.ditchoom:quic-trace-tools:<latest-version>")
 }
 ```
 
 ```kotlin
-import com.ditchoom.socket.quic.trace.tools.TraceDeobfuscator
+import com.ditchoom.quic.trace.tools.TraceDeobfuscator
 import java.io.File
 
 // mapping.txt from the release build (e.g. app/build/outputs/mapping/release/mapping.txt).
@@ -231,7 +231,7 @@ mappings (same grammar).
 If you build from this repository, the same tool is wired as a Gradle task:
 
 ```bash
-./gradlew :socket-quic-trace-tools:retraceQuicTrace \
+./gradlew :quic-trace-tools:retraceQuicTrace \
     -PtraceIn=captured.trace -Pmapping=mapping.txt -PtraceOut=captured.deobf.trace
 ```
 

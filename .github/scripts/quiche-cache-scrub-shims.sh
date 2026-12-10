@@ -11,7 +11,7 @@
 # What remains, libquiche and its `.built-<ver>-...-<patch digest>` marker, is exactly what the key names.
 #
 # Removed, in any directory under the arguments: lib*_jni.{so,dylib} (the shim, production and simulation),
-# lib*_pin.{so,dylib} (the simulation's entropy pin, built by the same task from socket-quic-sim/src/jni) and
+# lib*_pin.{so,dylib} (the simulation's entropy pin, built by the same task from quic-quiche-sim/src/jni) and
 # the shim task's `.jni-built-*` markers. A directory that does not exist is a cache miss and is skipped.
 #
 # Usage: quiche-cache-scrub-shims.sh <dir>...

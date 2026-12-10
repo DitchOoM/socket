@@ -2,7 +2,7 @@
 """Fail if a tracked file names an address that belongs in local config, not in the repo.
 
 The device-walk tooling reads its server from an untracked walk-server.env
-(socket-quic/device-probe/walk-server.env.example); tests and docs use documentation
+(quic/device-probe/walk-server.env.example); tests and docs use documentation
 addresses (192.0.2.0/24, 198.51.100.0/24, 2001:db8::/32). This check keeps it that way.
 
 The forbidden prefixes are listed only as SHA-256 hashes of a normalised form, so this file never

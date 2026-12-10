@@ -24,7 +24,7 @@ is cancelled:
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
 import com.ditchoom.socket.*
-import com.ditchoom.socket.quic.*
+import com.ditchoom.quic.quiche.*
 
 val connected = QuicConnection.connect("example.com", 443, Alpn("myproto")) {  // this: QuicConnection
     openStream { stream ->
@@ -181,7 +181,7 @@ Apple), so the buffers handed to the datagram queue must be **native memory**. `
 defaults to `BufferFactory.network()`, the factory that guarantees this on every platform:
 
 ```kotlin
-import com.ditchoom.socket.quic.network
+import com.ditchoom.quic.network
 
 // The QUIC default: what `QuicConnection.bufferFactory` returns unless you override it.
 val factory = BufferFactory.network()

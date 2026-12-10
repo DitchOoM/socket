@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Kotlin/Native LINK gate (the Gap-A catcher). Building this test binary forces the linker to resolve
- * the full QUIC/H3 native stack reachable from [Smoke.connectAndGet] — including socket-quic's
+ * the full QUIC/H3 native stack reachable from [Smoke.connectAndGet] — including quic's
  * cinterop `quiche_*` symbols. If the published artifacts don't carry the static archive those symbols
  * live in, this fails at LINK with undefined symbols (exactly the failure `resolveAll` cannot see).
  *
@@ -27,7 +27,7 @@ class ApiLinkTest {
 
     /**
      * The same link gate for network awareness, which since issue #269 comes from the separate
-     * `com.ditchoom:network-monitor` artifact re-exported over socket-quic's `api` edge (this project never
+     * `com.ditchoom:network-monitor` artifact re-exported over quic's `api` edge (this project never
      * names it — see [Smoke.networkAwareness]).
      *
      * Reaching it here forces the linker to resolve that module's own cinterop symbols out of the

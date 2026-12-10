@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Fails unless the socket-quic-natives artifacts carry every native a published platform needs, each built
-# for that platform's CPU, and socket-quic's own JVM jar carries none.
+# Fails unless the quic-quiche-natives artifacts carry every native a published platform needs, each built
+# for that platform's CPU, and quic's own JVM jar carries none.
 #
-# Each platform has its own artifact, socket-quic-natives-<platform>. It must hold libquiche (the FFM backend
+# Each platform has its own artifact, quic-quiche-natives-<platform>. It must hold libquiche (the FFM backend
 # on JDK 21+) AND libquiche_jni (the JNI backend on JDK 17-20, which NativeLibLoader extracts beside libquiche).
 # Checking for the platform's directory alone is not enough: 4.19.0-4.21.0 shipped META-INF/native/macos-x64/
 # holding only libquiche.dylib, so an Intel Mac on JDK 17 failed to load quiche at all, and a directory check
 # passed. The architecture is checked too, because a shim built on an arm64 host without `-arch x86_64` is an
 # arm64 binary under a macos-x64 name.
 #
-# The expected set mirrors `natives` in socket-quic-natives/<platform>/gradle.properties. Windows ships one
+# The expected set mirrors `natives` in quic-quiche-natives/<platform>/gradle.properties. Windows ships one
 # self-contained quiche_jni.dll that serves both backends.
 #
 # Usage: verify-quiche-jvm-natives.sh <Maven repository> <version>
@@ -40,7 +40,7 @@ jar_of() { echo "$group/$1/$version/$1-$version.jar"; }
 
 while read -r platform lib arch; do
   [ -n "$platform" ] || continue
-  artifact="socket-quic-natives-$platform"
+  artifact="quic-quiche-natives-$platform"
   jar="$(jar_of "$artifact")"
   [ -f "$jar" ] || { bad "missing $artifact: no $jar"; continue; }
   f="$work/$platform-$lib"
@@ -54,17 +54,17 @@ while read -r platform lib arch; do
 done <<< "$expected"
 
 # The one that brings every platform names each of them.
-all="$group/socket-quic-natives-all/$version/socket-quic-natives-all-$version.pom"
+all="$group/quic-quiche-natives-all/$version/quic-quiche-natives-all-$version.pom"
 for platform in $(awk 'NF {print $1}' <<< "$expected" | sort -u); do
-  grep -q "<artifactId>socket-quic-natives-$platform</artifactId>" "$all" 2>/dev/null ||
-    bad "socket-quic-natives-all does not bring socket-quic-natives-$platform"
+  grep -q "<artifactId>quic-quiche-natives-$platform</artifactId>" "$all" 2>/dev/null ||
+    bad "quic-quiche-natives-all does not bring quic-quiche-natives-$platform"
 done
 
-quic="$(jar_of socket-quic-jvm)"
+quic="$(jar_of quic-jvm)"
 if [ ! -f "$quic" ]; then
   bad "no $quic"
 elif unzip -Z1 "$quic" | grep '^META-INF/native/'; then
-  bad "socket-quic-jvm carries natives; they belong to the socket-quic-natives artifacts"
+  bad "quic-jvm carries natives; they belong to the quic-quiche-natives artifacts"
 fi
 
 [ "$failed" = 0 ] || { echo "::error::the JVM natives of $version are not publishable (see above)"; exit 1; }

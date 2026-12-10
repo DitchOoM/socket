@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 
 /**
  * The project's seven defaults, checked on the production sources of the run-to-completion QUIC core
- * (socket-quic/src/*Main/kotlin/com/ditchoom/socket/quic/core/**). A violation fails the build.
+ * (quic/src/*Main/kotlin/com/ditchoom/quic/quiche/core/**). A violation fails the build.
  *
  *     java scripts/CoreDefaultsCheck.java <repository root>
  *     java scripts/CoreDefaultsCheck.java --selftest
@@ -106,24 +106,24 @@ public class CoreDefaultsCheck {
             System.err.println("usage: CoreDefaultsCheck [--rules=legacy|all] <repository root> | --selftest");
             System.exit(2);
         }
-        Path src = Path.of(root, "socket-quic", "src");
+        Path src = Path.of(root, "quic", "src");
         List<Path> files = new ArrayList<>();
         try (Stream<Path> sets = Files.list(src)) {
             for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
-                Path core = set.resolve("kotlin/com/ditchoom/socket/quic/core");
+                Path core = set.resolve("kotlin/com/ditchoom/quic/quiche/core");
                 if (!Files.isDirectory(core)) continue;
                 try (Stream<Path> walk = Files.walk(core)) {
                     walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(files::add);
                 }
             }
         }
-        // The owned loop the transports share (:socket-loop): the seven defaults as line rules, under both rule sets. The
+        // The owned loop the transports share (:transport-loop): the seven defaults as line rules, under both rule sets. The
         // composition rules are the QUIC core's design (its pieces and wiring), so they stay on core/.
-        Path loopSrc = Path.of(root, "socket-loop", "src");
+        Path loopSrc = Path.of(root, "transport-loop", "src");
         List<Path> loopFiles = new ArrayList<>();
         try (Stream<Path> sets = Files.list(loopSrc)) {
             for (Path set : sets.filter(p -> p.getFileName().toString().endsWith("Main")).toList()) {
-                Path loop = set.resolve("kotlin/com/ditchoom/socket/loop");
+                Path loop = set.resolve("kotlin/com/ditchoom/transport/loop");
                 if (!Files.isDirectory(loop)) continue;
                 try (Stream<Path> walk = Files.walk(loop)) {
                     walk.filter(p -> p.toString().endsWith(".kt")).sorted().forEach(loopFiles::add);
@@ -131,7 +131,7 @@ public class CoreDefaultsCheck {
             }
         }
         if (loopFiles.isEmpty()) {
-            System.err.println("CoreDefaultsCheck: no socket-loop source file found under " + loopSrc + "; refusing to pass an empty scan");
+            System.err.println("CoreDefaultsCheck: no transport-loop source file found under " + loopSrc + "; refusing to pass an empty scan");
             System.exit(1);
         }
         if (files.isEmpty()) {
@@ -153,7 +153,7 @@ public class CoreDefaultsCheck {
                 String path = Path.of(root).relativize(test).toString();
                 findings.addAll(ruleRecorded(path, Files.readString(test)));
             }
-            for (String module : List.of("socket-quic", "socket-testsuite", "socket-webtransport", "socket-http3")) {
+            for (String module : List.of("quic", "testsuite", "webtransport", "http3")) {
                 Path moduleSrc = Path.of(root, module, "src");
                 if (!Files.isDirectory(moduleSrc)) continue;
                 try (Stream<Path> walk = Files.walk(moduleSrc)) {
@@ -196,9 +196,9 @@ public class CoreDefaultsCheck {
             // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
             findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
         }
-        // The TCP seat (the owned loop's TCP side, in :socket-tcp) is held to L: the logic shared with Linux, and the JVM's side.
+        // The TCP seat (the owned loop's TCP side, in :tcp) is held to L: the logic shared with Linux, and the JVM's side.
         for (String set : List.of("commonJvmMain", "seatShared")) {
-            Path seatDir = Path.of(root, "socket-tcp", "src", set, "kotlin", "com", "ditchoom", "socket", "internal", "seat");
+            Path seatDir = Path.of(root, "tcp", "src", set, "kotlin", "com", "ditchoom", "tcp", "internal", "seat");
             if (!Files.isDirectory(seatDir)) {
                 System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
                 System.exit(1);
@@ -218,7 +218,9 @@ public class CoreDefaultsCheck {
             String path = Path.of(root).relativize(file).toString().replace('\\', '/');
             findings.addAll(checkSansIo(path, Files.readString(file)));
         }
-        List<Path> http3 = mainSources(Path.of(root), "http3");
+        // The module holds the wire (the files it had as the pure codec module) and the runtime on QUIC: only the wire is pure.
+        List<Path> http3 = mainSources(Path.of(root), "http3").stream()
+            .filter(p -> HTTP3_WIRE.contains(p.getFileName().toString())).toList();
         if (http3.isEmpty()) {
             System.err.println("CoreDefaultsCheck: no http3 production source found under " + root + "; refusing to pass an empty scan");
             System.exit(1);
@@ -233,7 +235,7 @@ public class CoreDefaultsCheck {
             perRule.forEach((rule, n) -> System.out.println("  rule " + rule + ": " + n));
         }
         System.out.println("CoreDefaultsCheck (" + (all ? "all" : "legacy") + " rules): " + files.size() + " files, "
-            + loopFiles.size() + " socket-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
+            + loopFiles.size() + " transport-loop files, " + tests.size() + " QUIC test files, " + sansIo.size() + " sans-io files, "
             + findings.size() + " violations");
         if (!findings.isEmpty()) System.exit(1);
     }
@@ -568,11 +570,11 @@ public class CoreDefaultsCheck {
         "EAgain", "EMsgSize", "ENetUnreach", "EHostUnreach", "EConnRefused", "ENoBufs", "EAcces", "EBadF", "EIo",
         "EAddrInUse", "EAddrNotAvail", "EAfNoSupport", "ENoMem", "EInval", "ENoProtoOpt", "ENoSys", "EPerm", "EPipe", "EUnpinnable", "EPinRefused", "EMFile", "ENFile",
         "Unmapped",
-        // UdpBatching (:socket-quic).
+        // UdpBatching (:quic).
         "Newest", "PublicCallsOnly", "WithoutSegments", "OneDatagramPerCall",
         // LowestOwnId, OwnIdRoom (OwnIdFacts.kt): quiche's own-id facts.
         "Carrying", "NotCarrying", "Open", "Full",
-        // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:socket-loop): the shared loop's answers.
+        // SleepPlan, WakeCause, WriteInterest, SelectedKeys (:transport-loop): the shared loop's answers.
         "Await", "Skip", "Readable", "Writable", "Woken", "Deadline", "None", "Wanted", "ByConsumer", "BySet");
 
     /** `when` over an open platform type (Throwable, IOException) may keep its `else`. */
@@ -623,7 +625,7 @@ public class CoreDefaultsCheck {
 
     static final Set<String> GENERIC_QUICHE_NAMES = Set.of("accept", "retry");
 
-    static final Pattern CORE_REF = Pattern.compile("com\\.ditchoom\\.socket\\.quic\\.core\\.([a-z]\\w*)\\.");
+    static final Pattern CORE_REF = Pattern.compile("com\\.ditchoom\\.quic\\.quiche\\.core\\.([a-z]\\w*)\\.");
     static final Pattern DECL_WORD = Pattern.compile("\\b(var|val|fun)\\b");
     static final Pattern CLASS_WORD = Pattern.compile("(?<!::)\\b(class|object|interface)\\s+([A-Za-z_]\\w*)");
     static final Pattern HEADER_KEYWORD = Pattern.compile("(?<!::)\\b(class|object|interface|fun)\\b");
@@ -1257,7 +1259,7 @@ public class CoreDefaultsCheck {
         out.addAll(sizeFindings(p.path, String.join("\n", p.raw)));
     }
 
-    /** L on its own, for the owned loop (:socket-loop) and the TCP seat, which the composition rules do not parse. */
+    /** L on its own, for the owned loop (:transport-loop) and the TCP seat, which the composition rules do not parse. */
     static List<Finding> sizeFindings(String path, String text) {
         int lines = text.isEmpty() ? 0 : (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
         return lines > 300 ? List.of(new Finding(path, 301, "L", lines + " lines")) : List.of();
@@ -1277,8 +1279,8 @@ public class CoreDefaultsCheck {
         String big = "val a = 1\n".repeat(300) + "val b = 2\n";
         String fits = "val a = 1\n".repeat(299) + "val b = 2\n";
         for (String path : List.of(
-                "socket-loop/src/commonMain/kotlin/com/ditchoom/socket/loop/Big.kt",
-                "socket-loop/src/commonJvmMain/kotlin/com/ditchoom/socket/loop/edge/Big.kt")) {
+                "transport-loop/src/commonMain/kotlin/com/ditchoom/transport/loop/Big.kt",
+                "transport-loop/src/commonJvmMain/kotlin/com/ditchoom/transport/loop/edge/Big.kt")) {
             if (checkLoopFile(path, big).stream().noneMatch(f -> f.rule().equals("L"))) {
                 System.err.println("SELFTEST: rule L missed a 301-line loop file " + path);
                 failures++;
@@ -1288,7 +1290,7 @@ public class CoreDefaultsCheck {
                 failures++;
             }
         }
-        String seat = "socket-tcp/src/commonJvmMain/kotlin/com/ditchoom/socket/internal/seat/Big.kt";
+        String seat = "tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/Big.kt";
         if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
             System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
             failures++;
@@ -1334,6 +1336,21 @@ public class CoreDefaultsCheck {
      * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
      */
+    /**
+     * Packages two modules hold on purpose until the multiplexed-connection design step: ClientSocket, ServerSocket and TLS
+     * are `tcp` by name but sit in the root module because TransportConfig (transport) names TlsConfig, TcpOption and
+     * KernelBuffer; the SocketAddress family is `transport` by name and sits in the udp module.
+     */
+    /** The files :http3 had before :socket-http3 merged into it: frames, error codes, field sections and QPACK's state. */
+    static final Set<String> HTTP3_WIRE = Set.of(
+        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
+        "Http3LengthCodec.kt", "Http3StreamId.kt", "Http3Violation.kt", "Qpack.kt", "QpackAcknowledgments.kt",
+        "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
+        "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
+        "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt");
+
+    static final Set<String> SPLIT_PACKAGES = Set.of("com.ditchoom.tcp", "com.ditchoom.transport");
+
     static List<Finding> rulePackage(List<Source> sources) {
         List<Finding> out = new ArrayList<>();
         Map<String, String> owners = new HashMap<>();
@@ -1346,7 +1363,7 @@ public class CoreDefaultsCheck {
             int line = 1 + (int) code.substring(0, named.start()).chars().filter(c -> c == '\n').count();
             String module = source.path().startsWith("src/") ? "the root module" : source.path().substring(0, source.path().indexOf('/'));
             String owner = owners.putIfAbsent(pkg, module);
-            if (owner != null && !owner.equals(module)) {
+            if (owner != null && !owner.equals(module) && !SPLIT_PACKAGES.contains(pkg)) {
                 out.add(new Finding(source.path(), line, "package", pkg + " is also a package of " + owner));
             }
             if (!HIDDEN_PACKAGE.matcher(pkg).find()) continue;
@@ -1371,14 +1388,14 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, hidden + "@InternalSocketApi object Open")),
             List.of(new Source("src/seatShared/kotlin/A.kt", "package com.ditchoom.socket.internal\nconst val OPEN = 1")),
             List.of(new Source("network-monitor/src/appleNativeImpl/kotlin/A.kt", "package com.ditchoom.network.internal\nactual val open = 1")),
-            List.of(new Source("socket-quic/src/quicheMain/kotlin/A.kt", "package com.ditchoom.socket.quic.core.edge\ndata class Open(val a: Int)")),
+            List.of(new Source("quic/src/quicheMain/kotlin/A.kt", "package com.ditchoom.quic.quiche.core.edge\ndata class Open(val a: Int)")),
             List.of(new Source(in, "package com.ditchoom.socket\ninternal class A"),
                 new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
-            List.of(new Source("socket-trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.trace\nclass A"),
-                new Source("socket-testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.socket.trace\nclass B")),
-            List.of(new Source(in, "package com.ditchoom.socket.io\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket.io\nclass Other")),
-            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
-            List.of(new Source(in, "package com.ditchoom.socket.sansio\nclass Open"), new Source("socket-tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket.sansio\nclass Other")));
+            List.of(new Source("trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.trace\nclass A"),
+                new Source("testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.trace\nclass B")),
+            List.of(new Source(in, "package com.ditchoom.transport.io\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.transport.io\nclass Other")),
+            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
+            List.of(new Source(in, "package com.ditchoom.transport.sansio\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.transport.sansio\nclass Other")));
         for (List<Source> sources : planted) {
             if (rulePackage(sources).stream().noneMatch(f -> f.rule().equals("package"))) {
                 System.err.println("SELFTEST: rule package missed " + sources);
@@ -1391,8 +1408,8 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket.internals\nclass Open")),
             List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")),
-            List.of(new Source("socket-quic/src/commonMain/kotlin/A.kt", "package com.ditchoom.socket.quic\nclass A"),
-                new Source("socket-quic-sim/src/main/kotlin/B.kt", "package com.ditchoom.socket.quic\nclass B")));
+            List.of(new Source("quic/src/commonMain/kotlin/A.kt", "package com.ditchoom.quic.quiche\nclass A"),
+                new Source("quic-quiche-sim/src/main/kotlin/B.kt", "package com.ditchoom.quic.quiche\nclass B")));
         for (List<Source> sources : clean) {
             List<Finding> found = rulePackage(sources);
             if (!found.isEmpty()) {
@@ -1448,21 +1465,28 @@ public class CoreDefaultsCheck {
 
     /** The modules whose tests open QUIC connections. */
     static final List<String> QUIC_MODULES = List.of(
-        "socket-quic", "socket-quic-sim", "socket-http3", "socket-webtransport", "socket-testsuite");
+        "quic", "quic-quiche-sim", "http3", "webtransport", "testsuite");
 
     /** A raw runner: called bare or fully qualified, not a member of some other receiver. */
     static final Pattern RAW_RUNNER = Pattern.compile(
         "(?:(?<![.\\w])|(?<=kotlinx\\.coroutines\\.)|(?<=kotlinx\\.coroutines\\.test\\.))(runBlocking|runTest)\\b");
 
     /**
+     * Tests the module :http3 had before :socket-http3 merged into it: they drive QPACK's pure state machines under
+     * kotlinx's virtual time, with no QUIC connection and no clock to record.
+     */
+    static final Set<String> RECORDED_EXEMPT = Set.of("http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackReferenceTests.kt");
+
+    /**
      * Whether [path] (relative to the repository root) is QUIC test code: any source set of a QUIC module that is not a
-     * production one (`*Main`), and :socket-testsuite's commonMain, which holds the shared suites.
+     * production one (`*Main`), and :testsuite's commonMain, which holds the shared suites.
      */
     static boolean inRecordedScope(String path) {
         String[] parts = path.replace('\\', '/').split("/");
+        if (RECORDED_EXEMPT.contains(path)) return false;
         if (parts.length < 4 || !QUIC_MODULES.contains(parts[0]) || !parts[1].equals("src") || !path.endsWith(".kt")) return false;
         String set = parts[2];
-        if (set.endsWith("Main")) return parts[0].equals("socket-testsuite") && set.equals("commonMain");
+        if (set.endsWith("Main")) return parts[0].equals("testsuite") && set.equals("commonMain");
         return true;
     }
 
@@ -1496,19 +1520,19 @@ public class CoreDefaultsCheck {
     }
 
     /** Directories at the repository root that hold a `src` tree and publish nothing. */
-    static final Set<String> UNPUBLISHED = Set.of("socket-quic-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
+    static final Set<String> UNPUBLISHED = Set.of("quic-quiche-sim", "ios-probe", "benchmarks", "buildSrc", "test-harness");
 
     /**
      * Published, but every public declaration is an opt-in internal API between the transports (`@InternalSocketLoopApi`),
      * never a result an application compares: rule K's equality promise is not theirs to keep.
      */
-    static final Set<String> TRANSPORT_INTERNAL = Set.of("socket-loop");
+    static final Set<String> TRANSPORT_INTERNAL = Set.of("transport-loop");
 
     /**
      * Production sources that draw from a seeded generator by design, each with what its seed decides: the fault
-     * schedule of :socket-testkit's test pipe (which datagrams a test's link drops, delays or reorders).
+     * schedule of :testkit's test pipe (which datagrams a test's link drops, delays or reorders).
      */
-    static final List<String> SEEDED_BY_DESIGN = List.of("socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/fault/");
+    static final List<String> SEEDED_BY_DESIGN = List.of("testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/");
 
     /** A generator a caller can seed or replace, as a type, a constructor or an import; and a seed given to a secure one. */
     static final Pattern SEEDABLE = Pattern.compile(
@@ -1747,7 +1771,7 @@ public class CoreDefaultsCheck {
             parents.retainAll(sealed.keySet());
             parents.removeAll(fromOutcome.getOrDefault(d.path(), Set.of()));
             if (parents.isEmpty() || THROWABLE.matcher(d.supers()).find() || throwableAncestor(parents, sealed, new HashSet<>())) continue;
-            // An opt-in internal API between :socket and :socket-tcp is never a result an application compares: K's equality promise is not its to keep.
+            // An opt-in internal API between :socket and :tcp is never a result an application compares: K's equality promise is not its to keep.
             if (internalSeam(d, texts) || parents.stream().anyMatch(p -> sealed.get(p).stream().anyMatch(s -> internalSeam(s, texts)))) continue;
             out.add(new Finding(d.path(), d.line(), "K", d.mods().strip() + " " + d.kind() + " " + d.name()));
         }
@@ -1770,16 +1794,16 @@ public class CoreDefaultsCheck {
     /** K's planted and clean cases. */
     static int selfTestDataVariants() {
         int failures = 0;
-        String path = "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Outcome.kt";
+        String path = "quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Outcome.kt";
         Map<String, String> planted = new java.util.LinkedHashMap<>();
         planted.put("sealed interface R {\n    class Ended(val why: String) : R\n}", path);
-        planted.put("public sealed interface R {\n    object Done : R\n}", "socket-http3/src/commonMain/kotlin/A.kt");
+        planted.put("public sealed interface R {\n    object Done : R\n}", "http3/src/commonMain/kotlin/A.kt");
         planted.put("sealed class R {\n    class A(val x: Int) : R()\n}", "src/commonMain/kotlin/B.kt");
-        planted.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "socket-udp/src/commonMain/kotlin/C.kt");
+        planted.put("sealed interface R {\n    @JvmInline\n    value class Got(val x: Long) : R\n}", "udp/src/commonMain/kotlin/C.kt");
         planted.put("sealed interface R {\n    enum class Live : R { A, B }\n}", "network-monitor/src/commonMain/kotlin/D.kt");
-        planted.put("sealed interface R {\n    sealed interface Sub : R\n    class Leaf(val x: Int) : Sub\n}", "socket-trace/src/jvmMain/kotlin/E.kt");
-        planted.put("sealed interface R\nclass Elsewhere(val x: Int) : R", "socket-testkit/src/commonMain/kotlin/F.kt");
-        planted.put("sealed interface R {\n    class Wide internal constructor(val x: Int) : R\n}", "socket-quic/src/quicheAppleMain/kotlin/G.kt");
+        planted.put("sealed interface R {\n    sealed interface Sub : R\n    class Leaf(val x: Int) : Sub\n}", "trace/src/jvmMain/kotlin/E.kt");
+        planted.put("sealed interface R\nclass Elsewhere(val x: Int) : R", "testkit/src/commonMain/kotlin/F.kt");
+        planted.put("sealed interface R {\n    class Wide internal constructor(val x: Int) : R\n}", "quic/src/quicheAppleMain/kotlin/G.kt");
         for (var entry : planted.entrySet()) {
             if (ruleDataVariants(List.of(new Source(entry.getValue(), entry.getKey() + "\n"))).isEmpty()) {
                 System.err.println("SELFTEST: a planted K case was not caught: " + entry.getValue() + "\n" + entry.getKey());
@@ -1796,8 +1820,8 @@ public class CoreDefaultsCheck {
         clean.put("sealed interface R {\n    // class Fake(val x: Int) : R\n    /** class Doc : R */\n    val s get() = \"class Str : R\"\n}", path);
         clean.put("import com.ditchoom.outcome.R\nclass Leaf(val x: Int) : R\ninterface Other {\n    sealed interface R\n}", path);
         clean.put("interface Plain\nclass NotAVariant(val x: Int) : Plain", path);
-        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic/src/jvmTest/kotlin/H.kt");
-        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "socket-quic-sim/src/main/kotlin/I.kt");
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic/src/jvmTest/kotlin/H.kt");
+        clean.put("sealed interface R {\n    class Ended(val why: String) : R\n}", "quic-quiche-sim/src/main/kotlin/I.kt");
         for (var entry : clean.entrySet()) {
             String p = entry.getValue();
             List<Finding> found = inDataScope(p) ? ruleDataVariants(List.of(new Source(p, entry.getKey() + "\n"))) : List.of();
@@ -1843,15 +1867,15 @@ public class CoreDefaultsCheck {
     static void cases() {
         String seamsDeclared = String.join("\n", SEAMS.keySet().stream().map(n -> "internal interface " + n).toList());
         // D direction
-        planted("D", "stream/StreamTable.kt", "import com.ditchoom.socket.quic.core.edge.ConnectionReleased");
-        planted("D", "conn/Conn.kt", "val loop = com.ditchoom.socket.quic.core.loop.Loop()");
+        planted("D", "stream/StreamTable.kt", "import com.ditchoom.quic.quiche.core.edge.ConnectionReleased");
+        planted("D", "conn/Conn.kt", "val loop = com.ditchoom.quic.quiche.core.loop.Loop()");
         CASES.add(new Case("D", true, false,
-            "stream/Table.kt", "import com.ditchoom.socket.quic.core.conn.Conn",
-            "conn/Conn.kt", "import com.ditchoom.socket.quic.core.stream.Table"));
-        clean("D", "edge/Rules.kt", "import com.ditchoom.socket.quic.core.stream.StreamTable");
-        clean("D", "stream/StreamTable.kt", "// import com.ditchoom.socket.quic.core.edge.ConnectionReleased\n"
-            + "/* import com.ditchoom.socket.quic.core.conn.Conn */\nval s = \"com.ditchoom.socket.quic.core.loop.Loop.\"");
-        clean("D", "conn/Conn.kt", "import com.ditchoom.socket.quic.core.stream.StreamTable\nimport com.ditchoom.socket.quic.core.observe.Counters");
+            "stream/Table.kt", "import com.ditchoom.quic.quiche.core.conn.Conn",
+            "conn/Conn.kt", "import com.ditchoom.quic.quiche.core.stream.Table"));
+        clean("D", "edge/Rules.kt", "import com.ditchoom.quic.quiche.core.stream.StreamTable");
+        clean("D", "stream/StreamTable.kt", "// import com.ditchoom.quic.quiche.core.edge.ConnectionReleased\n"
+            + "/* import com.ditchoom.quic.quiche.core.conn.Conn */\nval s = \"com.ditchoom.quic.quiche.core.loop.Loop.\"");
+        clean("D", "conn/Conn.kt", "import com.ditchoom.quic.quiche.core.stream.StreamTable\nimport com.ditchoom.quic.quiche.core.observe.Counters");
         // S state privacy
         planted("S", "conn/A.kt", "class A { var phase: P = P.Fresh }");
         planted("S", "conn/A.kt", "class A(var n: Int)");
@@ -2277,21 +2301,21 @@ public class CoreDefaultsCheck {
     /** G's planted and clean cases: a seedable generator in production code or an API dump is caught; tests and secure draws are not. */
     static int selfTestGenerator() {
         int failures = 0;
-        String main = "socket-quic/src/quicheMain/kotlin/com/ditchoom/socket/quic/core/demux/Stateless.kt";
+        String main = "quic/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/demux/Stateless.kt";
         Map<String, String> planted = Map.ofEntries(
             Map.entry("import kotlin.random.Random", main),
             Map.entry("class Stateless(private val random: Random)", main),
-            Map.entry("fun scid(random: Random = Random.Default) = random.nextLong()", "socket-quic/src/commonMain/kotlin/AlpnUtils.kt"),
-            Map.entry("val ids = Random(42)", "socket-quic/src/quicheAppleMain/kotlin/A.kt"),
+            Map.entry("fun scid(random: Random = Random.Default) = random.nextLong()", "quic/src/commonMain/kotlin/AlpnUtils.kt"),
+            Map.entry("val ids = Random(42)", "quic/src/quicheAppleMain/kotlin/A.kt"),
             Map.entry("val r = java.util.Random()", "src/commonJvmMain/kotlin/com/ditchoom/socket/B.kt"),
-            Map.entry("val r = ThreadLocalRandom.current().nextLong()", "socket-udp/src/jvmMain/kotlin/C.kt"),
-            Map.entry("val r = SecureRandom(seed)", "socket-quic/src/commonJvmMain/kotlin/D.kt"),
-            Map.entry("fun pin(s: SecureRandom) { s.setSeed(1L) }", "socket-quic/src/androidMain/kotlin/E.kt"),
-            Map.entry("SplittableRandom r = new SplittableRandom(1);", "socket-quic-trace-tools/src/main/java/F.java"),
-            Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "socket-quic/api/macos/jvm/socket-quic.api"),
-            Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "socket-quic/api/linux/socket-quic.klib.api"),
-            Map.entry("public abstract interface class com/ditchoom/socket/quic/QuicheRandomPin {", "socket-quic/api/linux/android/socket-quic.api"),
-            Map.entry("val rng = Random(seed)", "socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/Other.kt"));
+            Map.entry("val r = ThreadLocalRandom.current().nextLong()", "udp/src/jvmMain/kotlin/C.kt"),
+            Map.entry("val r = SecureRandom(seed)", "quic/src/commonJvmMain/kotlin/D.kt"),
+            Map.entry("fun pin(s: SecureRandom) { s.setSeed(1L) }", "quic/src/androidMain/kotlin/E.kt"),
+            Map.entry("SplittableRandom r = new SplittableRandom(1);", "quic-trace-tools/src/main/java/F.java"),
+            Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "quic/api/macos/jvm/quic.api"),
+            Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "quic/api/linux/quic.klib.api"),
+            Map.entry("public abstract interface class com/ditchoom/quic/quiche/QuicheRandomPin {", "quic/api/linux/android/quic.api"),
+            Map.entry("val rng = Random(seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/Other.kt"));
         for (var entry : planted.entrySet()) {
             if (ruleGenerator(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a planted G case was not caught: " + entry.getValue() + "\n" + entry.getKey());
@@ -2302,11 +2326,11 @@ public class CoreDefaultsCheck {
             "private val secure: SecureRandom = SecureRandom.getInstance(\"DRBG\")\nval other = SecureRandom()", main,
             "val key = SecKeyCreateRandomKey(attributes, error.ptr)\nval entropy = SystemEntropy.shared", main,
             "/** Not [kotlin.random.Random]: */\n// Random(42)\nval s = \"Random(1)\"", main,
-            "val ids = Random(42)", "socket-quic/src/jvmTest/kotlin/A.kt",
-            "private val rng = Random(schedule.seed)", "socket-testkit/src/commonMain/kotlin/com/ditchoom/socket/testkit/fault/ImpairmentEngine.kt",
-            "val pin = Random(1)", "socket-quic-sim/src/main/kotlin/P.kt",
+            "val ids = Random(42)", "quic/src/jvmTest/kotlin/A.kt",
+            "private val rng = Random(schedule.seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt",
+            "val pin = Random(1)", "quic-quiche-sim/src/main/kotlin/P.kt",
             "val warm = Random(0)", "benchmarks/jvm/src/main/kotlin/Q.kt",
-            "public final class SystemEntropy { public final fun nextLong ()J }", "socket-quic/api/macos/jvm/socket-quic.api");
+            "public final class SystemEntropy { public final fun nextLong ()J }", "quic/api/macos/jvm/quic.api");
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleGenerator(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {
@@ -2321,13 +2345,13 @@ public class CoreDefaultsCheck {
     /** R's planted and clean cases: a raw runner in QUIC test code is caught, the wrappers and production code are not. */
     static int selfTestRecorded() {
         int failures = 0;
-        String test = "socket-quic/src/coreTest/kotlin/com/ditchoom/socket/quic/FooTests.kt";
+        String test = "quic/src/coreTest/kotlin/com/ditchoom/quic/quiche/FooTests.kt";
         Map<String, String> planted = Map.of(
             "@Test fun a() = runBlocking { echo() }", test,
-            "@Test\nfun a() = runTest(timeout = 30.seconds) { echo() }", "socket-http3/src/commonTest/kotlin/A.kt",
-            "fun helper() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { echo() }", "socket-quic/src/commonJvmTest/kotlin/B.kt",
-            "@Test fun a() { thread { runBlocking { echo() } }.join() }", "socket-quic/src/jvmTest/kotlin/C.kt",
-            "fun runQuicTest(block: suspend () -> Unit) = runTest { block() }", "socket-testsuite/src/commonMain/kotlin/D.kt");
+            "@Test\nfun a() = runTest(timeout = 30.seconds) { echo() }", "http3/src/commonTest/kotlin/A.kt",
+            "fun helper() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { echo() }", "quic/src/commonJvmTest/kotlin/B.kt",
+            "@Test fun a() { thread { runBlocking { echo() } }.join() }", "quic/src/jvmTest/kotlin/C.kt",
+            "fun runQuicTest(block: suspend () -> Unit) = runTest { block() }", "testsuite/src/commonMain/kotlin/D.kt");
         for (var entry : planted.entrySet()) {
             if (ruleRecorded(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a planted R case was not caught: " + entry.getValue() + "\n" + entry.getKey());
@@ -2338,10 +2362,10 @@ public class CoreDefaultsCheck {
             "import kotlinx.coroutines.runBlocking\n@Test fun a() = recordedBlocking { echo() }", test,
             "@Test fun a() = recordedTest(timeout = 30.seconds) { if (x) return@recordedTest }", test,
             "/** Not `runBlocking`: */\n// runTest { }\nval s = \"runBlocking { }\"", test,
-            "fun main() = runBlocking { serve() }", "socket-testsuite/src/jvmMain/kotlin/Sidecar.kt",
-            "fun f() = runBlocking { }", "socket-quic/src/quicheMain/kotlin/G.kt",
+            "fun main() = runBlocking { serve() }", "testsuite/src/jvmMain/kotlin/Sidecar.kt",
+            "fun f() = runBlocking { }", "quic/src/quicheMain/kotlin/G.kt",
             "fun f() = scope.runTest { }", test,
-            "@Test fun a() = runBlocking { }", "socket-udp/src/jvmTest/kotlin/H.kt");
+            "@Test fun a() = runBlocking { }", "udp/src/jvmTest/kotlin/H.kt");
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleRecorded(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {

@@ -29,7 +29,7 @@ Usage: junit-summary.py [--root DIR] [--title T] [--lane L] [--artifact NAME] [-
 
 Capture escalation: a failure whose evidence names no cause (no typed connection end with a code, no crash report)
 is put on the lane's escalation file, and the next run of that lane gives that test alone the heavy capture
-(socket-testkit's TestFlights: a pcap of its own datagrams, the stall watch armed early; the Apple ring at its high
+(testkit's TestFlights: a pcap of its own datagrams, the stall watch armed early; the Apple ring at its high
 rate). Each green run of it counts up and the clear-after'th takes it off. The file, its only reader being this script:
   {"schema": 1, "clear_after": int, "tests": {"<Class.method id>": {"task": str, "why": str, "first_run": str,
    "greens": int}}}
@@ -161,7 +161,7 @@ def collect(root):
 
 
 REPRO = re.compile(r"\[REPRO\] (\S+)")
-# What lets a red be explained without running it again: a typed connection end that is not a clean close (socket-quic's
+# What lets a red be explained without running it again: a typed connection end that is not a clean close (quic's
 # QuicConnectionEnd.describe(): a peer's or our close with an error code, a timeout, the network, a refusal, our own
 # failure; a sans-io End that failed or was reset by the peer), a test's own [CAUSE] line, or a crash report. A close
 # with NoError / 0x0 is how every test ends its connections, so it names nothing.

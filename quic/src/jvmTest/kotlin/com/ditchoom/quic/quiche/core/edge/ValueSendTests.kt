@@ -1,0 +1,135 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.quic.NeverThis
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamOpen
+import com.ditchoom.quic.StreamSend
+import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.receive
+import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A value sent on a stream is encoded on the caller's thread and queued whole or not at all: it arrives whole and in
+ * order, one over the bound is a value refusal that leaves the direction open, and an encoder's own failure is rethrown
+ * unchanged with nothing queued. Each test's server reads every frame with `receive(Framed)` until the stream ends.
+ */
+class ValueSendTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    @Test
+    fun valuesArriveWholeAndInOrderAndTheLastCarriesTheFin() =
+        withFramesServer { send, frames ->
+            assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue("first", Framed))
+            val long = "x".repeat(LONG) + "é"
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue(long, Framed))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("last", Framed, SendEnd.Finish))
+            assertEquals(Frames(listOf("first", long, "last"), ScopedRead.End.PeerFinished), frames())
+        }
+
+    @Test
+    fun aValueOverTheBoundIsTooLargeQueuesNothingAndLeavesTheDirectionOpen() =
+        withFramesServer { send, frames ->
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.seam.tryWriteValue(Unit, Filler(OVER)))
+            val counted = Filler(OVER + EXTRA, WireSize.Unknown)
+            assertEquals<StreamSend>(NeverThis.TooLarge(OVER + EXTRA, VALUE_MAX_BYTES), send.seam.tryWriteValue(Unit, counted))
+            assertEquals<StreamWrite>(NeverThis.TooLarge(OVER, VALUE_MAX_BYTES), send.seam.writeValue(Unit, Filler(OVER)))
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("after", Framed, SendEnd.Finish))
+            assertEquals(Frames(listOf("after"), ScopedRead.End.PeerFinished), frames())
+        }
+
+    @Test
+    fun anEncodersOwnFailureIsRethrownUnchangedAndQueuesNothing() =
+        withFramesServer { send, frames ->
+            val own = IllegalArgumentException("the encoder's own")
+            assertSame(own, assertFailsWith<IllegalArgumentException> { send.seam.tryWriteValue(Unit, Refusing(own)) })
+            assertSame(own, assertFailsWith<IllegalArgumentException> { send.seam.writeValue(Unit, Refusing(own)) })
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("after", Framed, SendEnd.Finish), "the sender was given back")
+            assertEquals(Frames(listOf("after"), ScopedRead.End.PeerFinished), frames())
+        }
+
+    @Test
+    fun bytesSentWholeAreNotMovedAndAWriteWithFinishEndsTheStream() =
+        withFramesServer { send, frames ->
+            val one = bytes(Framed.bytesOf("one"))
+            assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue(one, SendEnd.More))
+            assertEquals(0, one.position(), "the caller's buffer did not move")
+            assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(bytes(Framed.bytesOf("two")), SendEnd.Finish))
+            assertEquals(Frames(listOf("one", "two"), ScopedRead.End.PeerFinished), frames())
+        }
+
+    /** The frames a stream carried, and how it ended. */
+    data class Frames(
+        val values: List<String>,
+        val end: ScopedRead.NoData,
+    )
+
+    private fun withFramesServer(body: suspend (com.ditchoom.quic.QuicSendStream, suspend () -> Frames) -> Unit) =
+        recordedBlocking {
+            val got = Channel<Frames>(Channel.UNLIMITED)
+            withCoreServer(onConnection = { core -> core.public().handleStreams { got.send(framesOf(receiveOf(it))) } }) { server ->
+                val client = connect(server.port)
+                val (send, _) = client.openStream().orFail()
+                body(send) { withTimeout(WAIT) { got.receive() } }
+                client.close()
+            }
+        }
+
+    private suspend fun connect(port: Int): QuicConnection = connectCore(port, loops = loops).connection.public()
+
+    private fun <S> StreamOpen<S>.orFail(): S = getOrElse { throw AssertionError("no stream was opened: $it") }
+
+    internal companion object {
+        const val LONG = 3_000
+        const val OVER = VALUE_MAX_BYTES + 1
+        const val EXTRA = 4
+        const val MAX_FRAME = 16_384
+        val WAIT = 30.seconds
+
+        fun receiveOf(incoming: QuicIncomingStream): QuicReceiveStream =
+            when (incoming) {
+                is QuicStream -> incoming.receive
+                is QuicReceiveStream -> incoming
+            }
+
+        /** Every frame [receive] carries, read with `receive(Framed)`, and why it gave no more. */
+        suspend fun framesOf(
+            receive: QuicReceiveStream,
+            maxFrameBytes: Int = MAX_FRAME,
+        ): Frames {
+            val values = mutableListOf<String>()
+            while (true) {
+                val end = receive.seam.receive(Framed, maxFrameBytes).getOrElse { return Frames(values, it) }
+                values.add(end)
+            }
+        }
+
+        fun bytes(content: ByteArray): PlatformBuffer =
+            BufferFactory.network().allocate(content.size).apply {
+                writeBytes(content)
+                resetForRead()
+            }
+    }
+}

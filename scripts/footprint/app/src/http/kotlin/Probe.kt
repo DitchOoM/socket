@@ -10,9 +10,9 @@ import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.tcp.transport
+import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

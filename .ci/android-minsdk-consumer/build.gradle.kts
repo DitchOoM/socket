@@ -35,11 +35,11 @@ repositories {
 }
 
 android {
-    namespace = "com.ditchoom.socket.minsdkconsumer"
+    namespace = "com.ditchoom.minsdkconsumer"
     // Same compileSdk as the library modules, so checkDebugAarMetadata accepts their AARs.
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.ditchoom.socket.minsdkconsumer"
+        applicationId = "com.ditchoom.minsdkconsumer"
         minSdk = consumerMinSdk
         targetSdk = 37
         versionCode = 1
@@ -50,12 +50,12 @@ android {
 dependencies {
     for (module in listOf(
         "socket",
-        "socket-quic",
-        "socket-http3",
-        "socket-webtransport",
-        "socket-udp",
+        "quic",
+        "http3",
+        "webtransport",
+        "udp",
         "network-monitor",
-        "socket-network",
+        "transport",
     )) {
         implementation("com.ditchoom:$module:$socketVersion")
     }

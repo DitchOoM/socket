@@ -1,7 +1,9 @@
 package fp.app
 
 import com.ditchoom.http.h3.*
-import com.ditchoom.socket.http3.*
+import com.ditchoom.http.h3.client.*
+import com.ditchoom.http.h3.server.*
+import com.ditchoom.http.h3.webtransport.*
 import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {

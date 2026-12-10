@@ -155,7 +155,7 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin,aarch64-apple-ios,aarch64-apple-ios-sim
 
       # The digest of libquiche's inputs (the quiche pins, the native-input regions of
-      # socket-quic/build.gradle.kts, the header; not the JNI shim sources). The same action keys
+      # quic/build.gradle.kts, the header; not the JNI shim sources). The same action keys
       # every writer and reader of these caches (see .github/scripts/quiche-native-inputs.sh), so a commit
       # that touches none of those inputs reuses libquiche instead of recompiling it for five targets.
       - name: Compute quiche native cache key
@@ -194,30 +194,30 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: |
-            socket-quic/libs/quiche/macos-arm64/lib
-            socket-quic/libs/quiche/macos-x64/lib
-            socket-quic/libs/quiche/ios-arm64/lib
-            socket-quic/libs/quiche/ios-simulator-arm64/lib
+            quic/libs/quiche/macos-arm64/lib
+            quic/libs/quiche/macos-x64/lib
+            quic/libs/quiche/ios-arm64/lib
+            quic/libs/quiche/ios-simulator-arm64/lib
           key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Scrub the JNI shims out of the restored Apple natives
         run: >-
           .github/scripts/quiche-cache-scrub-shims.sh
-          socket-quic/libs/quiche/macos-arm64/lib
-          socket-quic/libs/quiche/macos-x64/lib
-          socket-quic/libs/quiche/ios-arm64/lib
-          socket-quic/libs/quiche/ios-simulator-arm64/lib
+          quic/libs/quiche/macos-arm64/lib
+          quic/libs/quiche/macos-x64/lib
+          quic/libs/quiche/ios-arm64/lib
+          quic/libs/quiche/ios-simulator-arm64/lib
 
       # Build every Apple quiche native lib. buildQuicheAppleStaticLibs makes the macOS dylib+.a (arm64)
       # + the two iOS static libs (vendored BoringSSL, build.rs patched for the arm64 iOS
       # simulator); buildPublishedMacosQuicheNatives makes the JNI shim for BOTH macOS arches — the
-      # `publish` job packs these macos-*/lib dirs into the socket-quic-natives-macos-* artifacts; a host-arch-only
+      # `publish` job packs these macos-*/lib dirs into the quic-quiche-natives-macos-* artifacts; a host-arch-only
       # shim shipped macos-x64 without libquiche_jni.dylib (4.19.0-4.21.0). All skip cargo on a marker/cache hit.
       - name: Build quiche Apple native libs
         run: >-
           ./gradlew
-          :socket-quic:buildQuicheAppleStaticLibs
-          :socket-quic:buildPublishedMacosQuicheNatives
+          :quic:buildQuicheAppleStaticLibs
+          :quic:buildPublishedMacosQuicheNatives
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # HARD check — the K/N link gates -force_load on each libquiche.a existing at configuration time, so
@@ -227,7 +227,7 @@ jobs:
           set -euo pipefail
           missing=0
           for d in macos-arm64 ios-arm64 ios-simulator-arm64; do
-            f="socket-quic/libs/quiche/$d/lib/libquiche.a"
+            f="quic/libs/quiche/$d/lib/libquiche.a"
             if [ ! -f "$f" ]; then echo "::error::missing $f"; missing=1; else echo "ok: $f"; fi
           done
           [ "$missing" = 0 ] || { echo "::error::quiche Apple static libs missing — the build step failed."; exit 1; }
@@ -239,7 +239,7 @@ jobs:
         run: |
           set -euo pipefail
           for d in macos-arm64 macos-x64; do
-            dir="socket-quic/libs/quiche/$d/lib"
+            dir="quic/libs/quiche/$d/lib"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche_jni.dylib" \
               --carries jni-quiche,jni-qnet,ffm-qnet
             [ -f "$dir/libquiche.dylib" ] || continue
@@ -255,10 +255,10 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: |
-            socket-quic/libs/quiche/macos-arm64/lib
-            socket-quic/libs/quiche/macos-x64/lib
-            socket-quic/libs/quiche/ios-arm64/lib
-            socket-quic/libs/quiche/ios-simulator-arm64/lib
+            quic/libs/quiche/macos-arm64/lib
+            quic/libs/quiche/macos-x64/lib
+            quic/libs/quiche/ios-arm64/lib
+            quic/libs/quiche/ios-simulator-arm64/lib
           key: quiche-apple-v5-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Save Cargo registry
@@ -277,7 +277,7 @@ jobs:
       # files would arrive WITHOUT their markers and every consumer would silently re-run the
       # ~15-minute cargo build — a green run that quietly costs more than the serial version it
       # replaced. .github/actions/apple-quiche-env fails loudly if the markers ever go missing.
-      # The simulation library of :socket-quic-sim (libquiche_sim, its JNI shim and the entropy pin) for this
+      # The simulation library of :quic-quiche-sim (libquiche_sim, its JNI shim and the entropy pin) for this
       # host, macos-arm64: what the macOS jvmSimTest lanes load. It is never published and never enters the
       # artifacts below; it is cached on libquiche's digest and handed on as an artifact of its own. On macOS
       # the module's own cargo build compiles BoringSSL once per key.
@@ -285,34 +285,34 @@ jobs:
         id: restore_sim_natives
         uses: actions/cache/restore@v6
         with:
-          path: socket-quic-sim/libs/quiche-sim/macos-arm64
+          path: quic-quiche-sim/libs/quiche-sim/macos-arm64
           key: quiche-sim-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       # Keyed on libquiche's inputs alone, like the production natives: the simulation shim and pin are
       # linked from this checkout each run.
       - name: Scrub the JNI shims out of the restored simulation natives
-        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic-sim/libs/quiche-sim/macos-arm64
+        run: .github/scripts/quiche-cache-scrub-shims.sh quic-quiche-sim/libs/quiche-sim/macos-arm64
 
       - name: Build quiche simulation natives (macOS arm64)
         run: |
           set -euo pipefail
-          ./gradlew :socket-quic-sim:stageQuicheSimNatives --no-configuration-cache ${{ inputs.gradle-args }}
+          ./gradlew :quic-quiche-sim:stageQuicheSimNatives --no-configuration-cache ${{ inputs.gradle-args }}
           for f in libquiche_sim.dylib libquiche_sim_jni.dylib libquiche_sim_pin.dylib; do
-            [ -f "socket-quic-sim/libs/quiche-sim/macos-arm64/lib/$f" ] || { echo "::error::missing simulation native $f"; exit 1; }
+            [ -f "quic-quiche-sim/libs/quiche-sim/macos-arm64/lib/$f" ] || { echo "::error::missing simulation native $f"; exit 1; }
           done
 
       - name: Save quiche simulation natives for this pull request
         if: ${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integrate/')) && steps.restore_sim_natives.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
-          path: socket-quic-sim/libs/quiche-sim/macos-arm64
+          path: quic-quiche-sim/libs/quiche-sim/macos-arm64
           key: quiche-sim-macos-arm64-v2-${{ steps.qkey.outputs.lib-digest }}
 
       - name: Upload quiche simulation natives
         uses: actions/upload-artifact@v7
         with:
           name: quiche-sim-macos-natives
-          path: socket-quic-sim/libs/quiche-sim/macos-arm64/lib/
+          path: quic-quiche-sim/libs/quiche-sim/macos-arm64/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -323,9 +323,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quiche-apple-natives
-          # Least common ancestor of the matched files is socket-quic/libs/quiche, so the
+          # Least common ancestor of the matched files is quic/libs/quiche, so the
           # artifact holds <target>/lib/... and the consumers download it back to that same dir.
-          path: socket-quic/libs/quiche/*/lib/
+          path: quic/libs/quiche/*/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -339,7 +339,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quiche-apple-natives
-          path: socket-quic/libs/quiche/*/lib/
+          path: quic/libs/quiche/*/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -361,10 +361,10 @@ jobs:
   # ── Stage 2a: Kotlin/Native test shards ──────────────────────────────────────────────────────
   # Task names are UNQUALIFIED (no leading colon) so Gradle runs them in every subproject that has
   # them — a leading-colon `:macosArm64Test` would run only the ROOT project's test and silently skip
-  # socket-quic / socket-http3 / socket-webtransport (a false green). The full QUIC suites are:
-  #   - socket-quic AppleCoreClientRideTests (quiche client over NW-UDP <-> dual-stack
+  # quic / http3 / webtransport (a false green). The full QUIC suites are:
+  #   - quic AppleCoreClientRideTests (quiche client over NW-UDP <-> dual-stack
   #     IPv6 POSIX server)
-  #   - socket-http3 AppleHttp3LoopbackTest (the HTTP/3 stack)
+  #   - http3 AppleHttp3LoopbackTest (the HTTP/3 stack)
   # macosArm64Test is NOT here — it runs in integration-macos-arm64 from the prebuilt .kexe the
   # `link` job uploads. iosSimulatorArm64Test runs the quiche loopback for real (it embeds its certs,
   # so it works standalone); the H3/WebTransport suites self-skip on the standalone sim (no
@@ -423,9 +423,9 @@ jobs:
           # compiling and linking ten test binaries one after another, and was the run's critical path.
           - name: "iOS simulator (quiche)"
             requireAllTests: ""
-            tasks: ":socket-quic:iosSimulatorArm64Test"
+            tasks: ":quic:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: ":socket-quic:linkDebugTestIosSimulatorArm64"
+            linkFirst: ":quic:linkDebugTestIosSimulatorArm64"
             testArgs: "--max-workers=1 --continue"
             bootSimulator: "1"
             prCache: "ios-sim-quiche"
@@ -434,9 +434,9 @@ jobs:
             binaryArtifact: "ios-simulator-arm64-quiche-test-binary"
           - name: "iOS simulator"
             requireAllTests: ""
-            tasks: "iosSimulatorArm64Test -x :socket-quic:iosSimulatorArm64Test"
+            tasks: "iosSimulatorArm64Test -x :quic:iosSimulatorArm64Test"
             ring: "sample"
-            linkFirst: "linkDebugTestIosSimulatorArm64 -x :socket-quic:linkDebugTestIosSimulatorArm64"
+            linkFirst: "linkDebugTestIosSimulatorArm64 -x :quic:linkDebugTestIosSimulatorArm64"
             testArgs: "--max-workers=1 --continue"
             bootSimulator: "1"
             # The one Apple job that SAVES the PR-scoped build cache (the pr-build-cache action);
@@ -565,7 +565,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.shard.binaryArtifact }}
-          path: socket-quic/build/bin/iosSimulatorArm64/debugTest/test.kexe
+          path: quic/build/bin/iosSimulatorArm64/debugTest/test.kexe
           retention-days: 1
           if-no-files-found: error
 
@@ -574,7 +574,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.shard.binaryArtifact }}
-          path: socket-quic/build/bin/iosSimulatorArm64/debugTest/test.kexe
+          path: quic/build/bin/iosSimulatorArm64/debugTest/test.kexe
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -662,7 +662,7 @@ jobs:
           # which are fine in an artifact name but are normalised here for readability.
           name: test-reports-apple-kn-${{ strategy.job-index }}
           # Report globs are module-agnostic on purpose: a hand-kept module list silently drops
-          # the one module that failed (test-reports-linux missed :socket-http3's XML this way).
+          # the one module that failed (test-reports-linux missed :http3's XML this way).
           path: |
             **/build/reports/tests/
             **/build/test-results/
@@ -690,10 +690,10 @@ jobs:
   # sits at its 10 GB limit). A leg installs them and its compile tasks report FROM-CACHE.
   # Why it is safe: an entry is named by the hash of its task's inputs, so one that does not match is never used, and the
   # artifact is this run's own. Tests are never cached: only compile and KSP tasks run here. Why Linux can produce what
-  # macOS consumes: no JVM compile input holds the checkout path, the OS or the JDK vendor; socket-quic's build keeps it so
+  # macOS consumes: no JVM compile input holds the checkout path, the OS or the JDK vendor; quic's build keeps it so
   # (the harness CA is found from the working directory, the java21 friend paths ride a task property). Measured across
   # OSes (Linux arm64 container, Zulu 25.0.5, /work/src -> macOS, Zulu 25.0.4, another path): every Kotlin JVM compile,
-  # the JVM KSP tasks and the test compile hit (32 of 37). The 5 KSP *metadata* tasks of socket-quic and http3 do
+  # the JVM KSP tasks and the test compile hit (32 of 37). The 5 KSP *metadata* tasks of quic and http3 do
   # not: their inputs are per-host metadata klibs of the dependencies. They run in the leg (seconds).
   # A leg that finds no artifact (or an entry that does not match) compiles for itself, as it always did.
   jvm-compile:
@@ -722,7 +722,7 @@ jobs:
         run: touch "$RUNNER_TEMP/build-cache-marker"
       - name: Compile the JVM tests of every module the legs build
         run: >-
-          .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :jvmTestClasses :socket-tcp:jvmTestClasses
+          .github/scripts/gradle-retry.sh :quic:jvmTestClasses :jvmTestClasses :tcp:jvmTestClasses
           -PappleTargets=false -PlinuxTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
       - name: Stage the build-cache entries it stored
         run: .github/scripts/jvm-build-cache.sh stage "$RUNNER_TEMP/build-cache-marker" "$RUNNER_TEMP/jvm-build-cache"
@@ -737,7 +737,7 @@ jobs:
           if-no-files-found: error
 
   # ── Stage 2b: JVM quiche suites (FFM on JDK 25, plus JNI and FFM on a JDK 21 launcher) ──────
-  # :socket-quic on the JVM — the only place FFM-on-macOS and the IS_BSD sockaddr decode run.
+  # :quic on the JVM — the only place FFM-on-macOS and the IS_BSD sockaddr decode run.
   # Independent legs, so parallel jobs. The backend defaults to the one the multi-release jar selects on
   # the test launcher (FFM on 21+); `-PquicheJvmBackend=jni` keeps the JNI backend covered.
   # QUIC_MIGRATION_REQUIRE_RUN=1 turns a clean skip of the active-migration test into a hard failure
@@ -789,7 +789,7 @@ jobs:
         with:
           konan: "false"
           test-launcher-jdk: ${{ matrix.backend.test-launcher-jdk }}
-          # :socket-quic:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
+          # :quic:jvmTest is finalized by jvmSimTest, which loads this run's simulation natives.
           simulation-natives: required
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
@@ -870,7 +870,7 @@ jobs:
       - name: Compile the JVM tests and stage the natives (${{ matrix.backend.name }})
         timeout-minutes: 20
         run: >-
-          .github/scripts/gradle-retry.sh :socket-quic:jvmTestClasses :socket-quic:stageQuicheNativeResources
+          .github/scripts/gradle-retry.sh :quic:jvmTestClasses :quic:stageQuicheNativeResources
           ${{ matrix.backend.args }} -PappleTargets=false --no-configuration-cache ${{ inputs.gradle-args }}
 
       # Marker for the capture window, and a watchdog that jcmd-dumps the Gradle test worker at 15
@@ -904,7 +904,7 @@ jobs:
       # time-stamped copy so a run that reaches the limit is reported as still progressing (last test
       # event seconds old) or silent (a test that never ended); see apple-failure-capture.sh.
       # Takes about 18 minutes; a slow runner reached 20 with every test passing (run 48074127573).
-      - name: Run socket-quic JVM tests (${{ matrix.backend.name }})
+      - name: Run quic JVM tests (${{ matrix.backend.name }})
         timeout-minutes: 30
         env:
           # This lane builds its own natives, so nothing in SkipReason can legitimately fire here —
@@ -912,7 +912,7 @@ jobs:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :socket-quic:jvmTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
+          .github/scripts/gradle-retry.sh :quic:jvmTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
 
@@ -922,7 +922,7 @@ jobs:
         timeout-minutes: 20
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :jvmTest :socket-tcp:jvmTest -PappleTargets=false --continue \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest -PappleTargets=false --continue \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-root-test-step.log"
 
@@ -982,7 +982,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: perf-gates-apple-${{ matrix.backend.slug }}
-          path: socket-quic/build/perf-gates/
+          path: quic/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -1011,13 +1011,13 @@ jobs:
           await-natives-producer: "Apple quiche natives"
           github-token: ${{ github.token }}
 
-      # UNQUALIFIED so every module with a macosArm64 test target is linked — socket-quic /
-      # socket-http3 / socket-webtransport carry the real Apple QUIC/H3/WebTransport loopback
+      # UNQUALIFIED so every module with a macosArm64 test target is linked — quic /
+      # http3 / webtransport carry the real Apple QUIC/H3/WebTransport loopback
       # suites. The K/N link -force_loads each libquiche.a, so the .kexe is self-contained: the
       # integration job needs no quiche libs and no Docker harness.
       #
       # ⚠️ verifyGeneratedTestCerts is NOT optional here, and this job is the only place it can run —
-      # the same trap build-linux's link job documents. socket-quic/testcerts/{localhost,
+      # the same trap build-linux's link job documents. quic/testcerts/{localhost,
       # pinned}* are git-ignored and minted ONLY by generateLocalhostCert / generatePinnedW3cCerts,
       # which build.gradle.kts wires to `(jvm|linuxX64|macos|ios|tvos|watchos)\w*Test` — a regex
       # `linkDebugTestMacosArm64` does not match. The integration job runs the raw .kexe with no
@@ -1031,7 +1031,7 @@ jobs:
       - name: Link macosArm64 test binaries (+ mint and verify the generated TLS fixtures)
         run: >-
           .github/scripts/gradle-retry.sh linkDebugTestMacosArm64
-          :socket-quic:verifyGeneratedTestCerts
+          :quic:verifyGeneratedTestCerts
           -Psocket.skipNativeMetadata=true
           --no-configuration-cache ${{ inputs.gradle-args }}
 
@@ -1051,7 +1051,7 @@ jobs:
           # file that was never shipped in the first place.
           {
             find . -path '*/build/bin/macosArm64/debugTest/test.kexe' -type f
-            find socket-quic/testcerts -type f
+            find quic/testcerts -type f
           } | sed 's|^\./||' | { grep -vE '(^|/)\.' || true; } | LC_ALL=C sort > build/ci/macos-arm64-manifest.txt
           count=$(wc -l < build/ci/macos-arm64-manifest.txt | tr -d ' ')
           if [ "$count" -eq 0 ]; then
@@ -1077,7 +1077,7 @@ jobs:
           # cert.key ride along too and land byte-identical on top of the checkout's copies.)
           path: |
             **/build/bin/macosArm64/debugTest/test.kexe
-            socket-quic/testcerts/
+            quic/testcerts/
             build/ci/macos-arm64-manifest.txt
           retention-days: 1
           if-no-files-found: error
@@ -1089,7 +1089,7 @@ jobs:
           name: macos-arm64-test-binaries
           path: |
             **/build/bin/macosArm64/debugTest/test.kexe
-            socket-quic/testcerts/
+            quic/testcerts/
             build/ci/macos-arm64-manifest.txt
           retention-days: 1
           if-no-files-found: error
@@ -1125,8 +1125,8 @@ jobs:
           publishTvosSimulatorArm64PublicationToMavenLocal
           publishWatchosDeviceArm64PublicationToMavenLocal
           publishWatchosSimulatorArm64PublicationToMavenLocal
-          :socket-quic-natives:macos-arm64:publishToMavenLocal
-          :socket-quic-natives:macos-x64:publishToMavenLocal
+          :quic-quiche-natives:macos-arm64:publishToMavenLocal
+          :quic-quiche-natives:macos-x64:publishToMavenLocal
 
       - name: Upload Maven local artifacts
         id: upload_maven_local
@@ -1162,7 +1162,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     # The shared QUIC suites keep the last events of every connection they open in a ring and attach
-    # them to a failing test's report (socket-testsuite TraceRing.kt). Off by default because turning
+    # them to a failing test's report (testsuite TraceRing.kt). Off by default because turning
     # the trace on wraps the connection's UDP channels, i.e. changes the code under test: on in THIS
     # K/N lane (macOS arm64), off in the simulator, Linux native and JVM-FFM lanes.
     env:
@@ -1187,7 +1187,7 @@ jobs:
       # Restores each module's test.kexe to its <module>/build/bin/macosArm64/debugTest/ path
       # (the artifact preserved the repo-root-relative structure), so running from repo root
       # resolves the per-module testcerts/ fallback — and drops the Gradle-generated
-      # socket-quic/testcerts/{localhost,pinned}* fixtures next to the committed ones.
+      # quic/testcerts/{localhost,pinned}* fixtures next to the committed ones.
       - name: Download macosArm64 test binaries
         uses: actions/download-artifact@v8
         with:

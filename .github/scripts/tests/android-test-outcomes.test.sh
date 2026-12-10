@@ -2,8 +2,8 @@
 #
 # Tests for scripts/android-test-outcomes.sh: how a module's instrumented-test run is classified, and
 # which failed adb commands are left once the expected non-zero exits are removed. The fixtures are cut
-# from an API 35 run in which :socket-http3 ran 34 tests with one failure, Gradle stopped there,
-# :socket-webtransport had already started, and :socket-quic never began.
+# from an API 35 run in which :http3 ran 34 tests with one failure, Gradle stopped there,
+# :webtransport had already started, and :quic never began.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,35 +29,35 @@ result() { # <module> <testsuites header attributes>
   printf "<?xml version='1.0' encoding='UTF-8' ?>\n<testsuites %s>\n</testsuites>\n" "$2" >"$dir/TEST-test(AVD) - 15.xml"
 }
 result "." 'tests="8" failures="0" errors="0" skipped="2" time="0.000"'
-result socket-http3 'tests="34" failures="1" errors="0" skipped="0" time="0.000"'
-result socket-webtransport 'tests="5" failures="0" errors="0" skipped="0" time="0.000"'
+result http3 'tests="34" failures="1" errors="0" skipped="0" time="0.000"'
+result webtransport 'tests="5" failures="0" errors="0" skipped="0" time="0.000"'
 result socket-erroring 'tests="3" failures="0" errors="2" skipped="0" time="0.000"'
 result socket-empty 'tests="0" failures="0" errors="0" skipped="0" time="0.000"'
 
 # The Gradle output's task lines, in the order the run printed them.
 cat >gradle-stopped.txt <<'EOF'
 > Task :connectedDebugAndroidTest
-> Task :socket-http3:connectedDebugAndroidTest
-> Task :socket-http3:connectedDebugAndroidTest FAILED
-> Task :socket-webtransport:connectedDebugAndroidTest
+> Task :http3:connectedDebugAndroidTest
+> Task :http3:connectedDebugAndroidTest FAILED
+> Task :webtransport:connectedDebugAndroidTest
 > Task :socket-empty:connectedDebugAndroidTest
 EOF
 
 check "a module that ran tests and none failed passed" "PASSED 8" "$(module_outcome . gradle-stopped.txt 1)"
-check "a module whose tests failed says how many of how many" "FAILED 1/34" "$(module_outcome socket-http3 gradle-stopped.txt 1)"
+check "a module whose tests failed says how many of how many" "FAILED 1/34" "$(module_outcome http3 gradle-stopped.txt 1)"
 check "errors count as failures" "FAILED 2/3" "$(module_outcome socket-erroring gradle-stopped.txt 1)"
-check "a module that started after the failure and passed passed" "PASSED 5" "$(module_outcome socket-webtransport gradle-stopped.txt 1)"
-check "a module Gradle never reached was not started, not 'ran none'" "NOT_STARTED" "$(module_outcome socket-quic gradle-stopped.txt 1)"
+check "a module that started after the failure and passed passed" "PASSED 5" "$(module_outcome webtransport gradle-stopped.txt 1)"
+check "a module Gradle never reached was not started, not 'ran none'" "NOT_STARTED" "$(module_outcome quic gradle-stopped.txt 1)"
 check "a module that started and reported zero tests ran none" "RAN_NONE 0" "$(module_outcome socket-empty gradle-stopped.txt 1)"
-check "with no Gradle failure, a module with no result ran none" "RAN_NONE no result file" "$(module_outcome socket-quic gradle-stopped.txt 0)"
-check "a missing Gradle output file never hides a module with no result" "NOT_STARTED" "$(module_outcome socket-quic missing.txt 1)"
+check "with no Gradle failure, a module with no result ran none" "RAN_NONE no result file" "$(module_outcome quic gradle-stopped.txt 0)"
+check "a missing Gradle output file never hides a module with no result" "NOT_STARTED" "$(module_outcome quic missing.txt 1)"
 
 # Verbatim from the run's adb journal (the lines it flagged FAILED), plus one install failure in the
 # install guard's own wording.
 cat >journal.txt <<'EOF'
 21:23:58.634 end   pid=14598 rc=1 68ms FAILED adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.socket/additional_test_output | stderr: 
 21:23:59.774 end   pid=13839 rc=143 13060ms FAILED adb -s emulator-5554 logcat -v threadtime -b main -b crash -T 11-10 21:23:46.000 | stderr: 
-21:26:15.030 end   pid=19573 rc=1 15ms FAILED adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.socket.http3/additional_test_output | stderr: 
+21:26:15.030 end   pid=19573 rc=1 15ms FAILED adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.http.h3/additional_test_output | stderr: 
 21:26:15.200 end   pid=19104 rc=143 14604ms FAILED adb -s emulator-5554 logcat -v threadtime -b main -b crash -T 11-10 21:26:00.000 | stderr: 
 21:26:16.100 end   pid=19999 (install guard) rc=1 FAILED adb -s emulator-5554 install -t -g /work/app.apk | output: Failure [INSTALL_FAILED_ALREADY_EXISTS]
 21:26:17.000 end   pid=20001 rc=1 30ms FAILED adb -s emulator-5554 shell pm list packages | stderr: 
@@ -69,15 +69,15 @@ check "a missing journal yields nothing" "0" "$(failed_adb_commands missing-jour
 
 # Tracked paths as `git ls-files` prints them: the root project's test, a module with sources and
 # resources, a Java-only module, and a module whose test set holds only resources.
-tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/socket/tcp/LoopbackEchoInstrumentedTest.kt
-socket-quic/src/androidInstrumentedTest/AndroidManifest.xml
-socket-quic/src/androidInstrumentedTest/kotlin/com/ditchoom/socket/quic/AndroidQuicTests.kt
-socket-quic/src/androidInstrumentedTest/resources/certs/cert.crt
+tracked="src/androidInstrumentedTest/kotlin/com/ditchoom/tcp/LoopbackEchoInstrumentedTest.kt
+quic/src/androidInstrumentedTest/AndroidManifest.xml
+quic/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/AndroidQuicTests.kt
+quic/src/androidInstrumentedTest/resources/certs/cert.crt
 socket-legacy/src/androidInstrumentedTest/java/com/ditchoom/LegacyTest.java
-socket-webtransport/src/androidInstrumentedTest/resources/certs/cert.crt
-socket-webtransport/src/androidInstrumentedTest/resources/certs/cert.key"
+webtransport/src/androidInstrumentedTest/resources/certs/cert.crt
+webtransport/src/androidInstrumentedTest/resources/certs/cert.key"
 check "modules with test sources are listed, the root as '.', a resources-only set is not" \
-  ". socket-legacy socket-quic" \
+  ". socket-legacy quic" \
   "$(modules_with_instrumented_tests <<<"$tracked" | tr '\n' ' ' | sed 's/ $//')"
 
 echo "---"

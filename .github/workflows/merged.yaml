@@ -387,8 +387,8 @@ jobs:
         with:
           java-version: '25'
 
-      # :socket-testsuite:controllerJar is pure-JVM, but configuring the project pulls in
-      # socket-quic's linuxArm64 target, whose :buildBoringsslArm64 cmake-configures with
+      # :testsuite:controllerJar is pure-JVM, but configuring the project pulls in
+      # quic's linuxArm64 target, whose :buildBoringsslArm64 cmake-configures with
       # aarch64-linux-gnu-g++. Without the cross-toolchain on PATH the job dies with
       # "CMAKE_C_COMPILER aarch64-linux-gnu-gcc ... not found in the PATH" (same fix as review.yaml /
       # android_integration.yaml / native-deps-freshness.yaml).
@@ -422,7 +422,7 @@ jobs:
       # (GitHub release downloads), and the jars' metadata chain builds liburing (a GitHub archive
       # download). Same switch and reasoning as review.yaml's consumer-smoke controllerJar step.
       - name: Build harness controller + udp-toxi jars
-        run: ./gradlew :socket-testsuite:controllerJar :socket-testsuite:udpToxiJar -PlinuxTargets=false --no-configuration-cache
+        run: ./gradlew :testsuite:controllerJar :testsuite:udpToxiJar -PlinuxTargets=false --no-configuration-cache
 
       # qemu gives buildx the arm64 emulation it needs for the linux/arm64 halves.
       - name: Set up QEMU

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run the Kotlin/Native lanes' pairs (quic-interop-native.yaml): our K/N client against quic-go's server, plain
 # and migrating actively. Each argument is one lane, <lane>=<test.kexe>[@<booted simulator udid>], for example
-#   macos-arm64-kn=socket-quic/build/bin/macosArm64/debugTest/test.kexe
-#   ios-simulator-arm64-kn=socket-quic/build/bin/iosSimulatorArm64/debugTest/test.kexe@$UDID
+#   macos-arm64-kn=quic/build/bin/macosArm64/debugTest/test.kexe
+#   ios-simulator-arm64-kn=quic/build/bin/iosSimulatorArm64/debugTest/test.kexe@$UDID
 # Needs TESTS and the peers under $RUNNER_TEMP/peers.
 set -uo pipefail
 [ "$#" -gt 0 ] || { echo "::error::usage: $0 <lane>=<test.kexe>[@<udid>] ..."; exit 2; }

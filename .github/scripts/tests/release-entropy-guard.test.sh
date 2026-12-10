@@ -55,26 +55,26 @@ build() { # build <c source text> <output>
 publication() { # publication <dir> <c source of every native>
   local dir="$1" source="$2" stage="$work/stage"
   rm -rf "$dir" "$stage"
-  mkdir -p "$dir/com/ditchoom/socket-quic-jvm/1.0.0" "$dir/com/ditchoom/socket-quic-android/1.0.0" \
-    "$dir/com/ditchoom/socket-quic-macosarm64/1.0.0"
+  mkdir -p "$dir/com/ditchoom/quic-jvm/1.0.0" "$dir/com/ditchoom/quic-android/1.0.0" \
+    "$dir/com/ditchoom/quic-macosarm64/1.0.0"
   build "$source" "$stage/jar/META-INF/native/host/libquiche.$ext"
-  mkdir -p "$stage/jar/com/ditchoom/socket/quic"
-  printf 'class' > "$stage/jar/com/ditchoom/socket/quic/QuicheApi.class"
-  (cd "$stage/jar" && zip -q -r "$dir/com/ditchoom/socket-quic-jvm/1.0.0/socket-quic-jvm-1.0.0.jar" .)
+  mkdir -p "$stage/jar/com/ditchoom/quic/quiche"
+  printf 'class' > "$stage/jar/com/ditchoom/quic/quiche/QuicheApi.class"
+  (cd "$stage/jar" && zip -q -r "$dir/com/ditchoom/quic-jvm/1.0.0/quic-jvm-1.0.0.jar" .)
   build "$source" "$stage/aar/jni/arm64-v8a/libquiche.so"
-  mkdir -p "$stage/classes/com/ditchoom/socket/quic"
-  printf 'class' > "$stage/classes/com/ditchoom/socket/quic/JniQuicheApi.class"
+  mkdir -p "$stage/classes/com/ditchoom/quic/quiche"
+  printf 'class' > "$stage/classes/com/ditchoom/quic/quiche/JniQuicheApi.class"
   (cd "$stage/classes" && zip -q -r "$stage/aar/classes.jar" .)
-  (cd "$stage/aar" && zip -q -r "$dir/com/ditchoom/socket-quic-android/1.0.0/socket-quic-android-1.0.0.aar" .)
+  (cd "$stage/aar" && zip -q -r "$dir/com/ditchoom/quic-android/1.0.0/quic-android-1.0.0.aar" .)
   mkdir -p "$stage/klib/default/targets/macos_arm64/included"
   printf '%s\n' "$source" > "$work/src.c"
   cc -c -o "$stage/libquiche.o" "$work/src.c"
   ar rcs "$stage/klib/default/targets/macos_arm64/included/libquiche.a" "$stage/libquiche.o"
-  (cd "$stage/klib" && zip -q -r "$dir/com/ditchoom/socket-quic-macosarm64/1.0.0/socket-quic-macosarm64-1.0.0.klib" .)
-  printf '<project><artifactId>socket-quic-jvm</artifactId><dependencies><dependency><artifactId>socket-udp</artifactId></dependency></dependencies></project>\n' \
-    > "$dir/com/ditchoom/socket-quic-jvm/1.0.0/socket-quic-jvm-1.0.0.pom"
+  (cd "$stage/klib" && zip -q -r "$dir/com/ditchoom/quic-macosarm64/1.0.0/quic-macosarm64-1.0.0.klib" .)
+  printf '<project><artifactId>quic-jvm</artifactId><dependencies><dependency><artifactId>udp</artifactId></dependency></dependencies></project>\n' \
+    > "$dir/com/ditchoom/quic-jvm/1.0.0/quic-jvm-1.0.0.pom"
 }
-jar_of() { echo "$1/com/ditchoom/socket-quic-jvm/1.0.0/socket-quic-jvm-1.0.0.jar"; }
+jar_of() { echo "$1/com/ditchoom/quic-jvm/1.0.0/quic-jvm-1.0.0.jar"; }
 add_to_jar() { # add_to_jar <publication dir> <member path> <content>
   local stage="$work/add"
   rm -rf "$stage"; mkdir -p "$stage/$(dirname "$2")"
@@ -89,8 +89,8 @@ passes "a clean publication passes" python3 "$guard" "$pub"
 
 # G1: the pin, wherever the native is packed.
 publication "$pub" "$seam_c"
-fails_with "G1 a native with the pin in a jar fails" "socket-quic-jvm-1.0.0.jar!META-INF/native/host/libquiche.$ext: contains 'quiche_set_thread_random_state'" python3 "$guard" "$pub"
-fails_with "G1 a native with the pin in an AAR's jni/ fails" "socket-quic-android-1.0.0.aar!jni/arm64-v8a/libquiche.so: contains 'quiche_set_thread_random_state'" python3 "$guard" "$pub"
+fails_with "G1 a native with the pin in a jar fails" "quic-jvm-1.0.0.jar!META-INF/native/host/libquiche.$ext: contains 'quiche_set_thread_random_state'" python3 "$guard" "$pub"
+fails_with "G1 a native with the pin in an AAR's jni/ fails" "quic-android-1.0.0.aar!jni/arm64-v8a/libquiche.so: contains 'quiche_set_thread_random_state'" python3 "$guard" "$pub"
 fails_with "G1 a static archive with the pin embedded in a klib fails" "included/libquiche.a: contains 'quiche_clear_thread_random_state'" python3 "$guard" "$pub"
 fails_with "G1 the pin's state is named" "contains 'SOCKET_RANDOM_STATE'" python3 "$guard" "$pub"
 publication "$pub" "$marker_c"
@@ -102,10 +102,10 @@ passes "G1 a clean built native passes" python3 "$guard" --natives-only "$work/n
 
 # G3: the seeding API's classes.
 publication "$pub" "$clean_c"
-add_to_jar "$pub" "com/ditchoom/socket/quic/QuicheRandomPin.class" "class"
+add_to_jar "$pub" "com/ditchoom/quic/quiche/QuicheRandomPin.class" "class"
 fails_with "G3 a class file of the seeding API fails" "contains 'QuicheRandomPin'" python3 "$guard" "$pub"
 publication "$pub" "$clean_c"
-add_to_jar "$pub" "com/ditchoom/socket/quic/DriverClock.class" 'Lcom/ditchoom/socket/quic/QuicheEntropy$Seeded;'
+add_to_jar "$pub" "com/ditchoom/quic/quiche/DriverClock.class" 'Lcom/ditchoom/socket/quic/QuicheEntropy$Seeded;'
 fails_with "G3 a reference to the seeding API in another class fails" "contains 'QuicheEntropy\$Seeded'" python3 "$guard" "$pub"
 
 # G4: the simulation module, by file name and by dependency.
@@ -113,17 +113,17 @@ publication "$pub" "$clean_c"
 add_to_jar "$pub" "META-INF/native/host/libquiche_sim.$ext" "x"
 fails_with "G4 a file of the simulation natives fails" "its name contains 'quiche_sim'" python3 "$guard" "$pub"
 publication "$pub" "$clean_c"
-printf '<project><dependencies><dependency><artifactId>socket-quic-sim</artifactId></dependency></dependencies></project>\n' \
-  > "$pub/com/ditchoom/socket-quic-jvm/1.0.0/socket-quic-jvm-1.0.0.pom"
-fails_with "G4 a POM that depends on the simulation module fails" "names 'socket-quic-sim'" python3 "$guard" "$pub"
+printf '<project><dependencies><dependency><artifactId>quic-quiche-sim</artifactId></dependency></dependencies></project>\n' \
+  > "$pub/com/ditchoom/quic-jvm/1.0.0/quic-jvm-1.0.0.pom"
+fails_with "G4 a POM that depends on the simulation module fails" "names 'quic-quiche-sim'" python3 "$guard" "$pub"
 publication "$pub" "$clean_c"
-printf '{"variants":[{"dependencies":[{"group":"com.ditchoom","module":"socket-quic-sim"}]}]}\n' \
-  > "$pub/com/ditchoom/socket-quic-jvm/1.0.0/socket-quic-jvm-1.0.0.module"
-fails_with "G4 Gradle module metadata that depends on the simulation module fails" "names 'socket-quic-sim'" python3 "$guard" "$pub"
+printf '{"variants":[{"dependencies":[{"group":"com.ditchoom","module":"quic-quiche-sim"}]}]}\n' \
+  > "$pub/com/ditchoom/quic-jvm/1.0.0/quic-jvm-1.0.0.module"
+fails_with "G4 Gradle module metadata that depends on the simulation module fails" "names 'quic-quiche-sim'" python3 "$guard" "$pub"
 
 # Closed: what could not be read is a failure.
 publication "$pub" "$clean_c"
-printf 'PK\003\004 not a zip' > "$pub/com/ditchoom/socket-quic-jvm/1.0.0/broken.jar"
+printf 'PK\003\004 not a zip' > "$pub/com/ditchoom/quic-jvm/1.0.0/broken.jar"
 fails_with "an archive that does not unpack fails" "is an archive that does not unpack" python3 "$guard" "$pub"
 fails_with "a path that does not exist fails" "does not exist" python3 "$guard" "$work/nowhere"
 mkdir -p "$work/empty"

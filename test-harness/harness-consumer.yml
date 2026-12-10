@@ -3,7 +3,7 @@
 # Download this single file and run the harness with NO repo checkout:
 #
 #   docker compose -f harness-consumer.yml up -d --wait
-#   # … run your tests (withNetworkHarness from com.ditchoom:socket-testsuite) …
+#   # … run your tests (withNetworkHarness from com.ditchoom:testsuite) …
 #   docker compose -f harness-consumer.yml down -v
 #
 # It mirrors test-harness/docker-compose.yml (same pinned ports, same 127.0.0.1-only

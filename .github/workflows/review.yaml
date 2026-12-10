@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           java scripts/DeletedFourXNamesCheck.java --selftest
           java scripts/DeletedFourXNamesCheck.java .
-      - name: HTTP3 protocol files in socket-http3 name no QUIC type
+      - name: HTTP3 protocol files in http3 name no QUIC type
         run: |
           set -euo pipefail
           java scripts/Http3CodecIsolationCheck.java --selftest
@@ -182,9 +182,9 @@ jobs:
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
       # W7: bring up the echo + controller subset of the docker harness so the
       # withNetworkHarness consumer smoke (HarnessConsumerSmokeTest, part of jvmTest below)
-      # performs a REAL echo round-trip through the PUBLISHED socket-testsuite artifact.
+      # performs a REAL echo round-trip through the PUBLISHED testsuite artifact.
       # The controller jar is built from source here — it is harness *infrastructure*, not
-      # the artifact under test (that's the socket-testsuite the test resolves from the
+      # the artifact under test (that's the testsuite the test resolves from the
       # merged repo). If the stack still fails to come up, compose-up-retry fails the job
       # loudly (a silent skip is exactly the coverage gap the harness discipline exists to
       # avoid); the tests themselves stay green off-CI via withNetworkHarness's
@@ -214,7 +214,7 @@ jobs:
       # (:buildLiburingArm64 failed on a 504 on 2026-11-08), fetched the K/N toolchain and
       # commonized. The K/N link gate below is a separate build (.ci/consumer-smoke) and is unaffected.
       - name: Build harness controller jar (harness infrastructure)
-        run: ./gradlew :socket-testsuite:controllerJar -PlinuxTargets=false --no-configuration-cache
+        run: ./gradlew :testsuite:controllerJar -PlinuxTargets=false --no-configuration-cache
       - name: Bring up harness (echo + controller)
         run: bash test-harness/compose-up-retry.sh echo controller
       - name: JVM behavioural smoke (HTTP/3 loopback + withNetworkHarness echo)
@@ -265,7 +265,7 @@ jobs:
             fi
             local tmp; tmp=$(mktemp -d); unzip -qo "$jar" -d "$tmp"
             local bad=0
-            # Exclude META-INF/versions/* — multi-release overlays (socket-quic's FFM bindings)
+            # Exclude META-INF/versions/* — multi-release overlays (quic's FFM bindings)
             # are deliberately higher; only the BASE classes must be v61.
             while IFS= read -r c; do
               local major; major=$(od -An -tu1 -j7 -N1 "$c" | tr -d ' ')
@@ -284,7 +284,7 @@ jobs:
             found="$found$mod "
             assert_v61 "$mod"
           done
-          for mod in socket socket-quic socket-http3 socket-udp sans-io socket-network; do
+          for mod in socket quic http3 udp sans-io transport; do
             case "$found" in *" $mod "*) ;; *) echo "::error::${mod}-jvm ${version} was not published to $MERGED"; FAIL=1 ;; esac
           done
           [ "$FAIL" = 0 ] || { echo "=== BYTECODE GUARD FAILED ==="; exit 1; }
@@ -697,11 +697,11 @@ jobs:
     # bring-up finally has something to bring up: the DLL had never been built at all (the MinGW
     # cross-compile failed on every run), so "not yet proven to load on a bare windows-latest" was
     # never even reached. It is now cross-linked and its 90 JNI entry points are in the export table,
-    # but whether a Windows JVM loads it and passes :socket-quic:jvmTest is still unmeasured,
+    # but whether a Windows JVM loads it and passes :quic:jvmTest is still unmeasured,
     # and CI is the only place that can measure it — a first-ever run of a suite that has never
     # executed on this OS must not redden every PR. Everything BELOW this line is nonetheless a hard
     # failure now: a missing DLL is an error, not a skip. Drop this once
-    # :socket-quic:jvmTest is green here ≥2 runs (#541).
+    # :quic:jvmTest is green here ≥2 runs (#541).
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
@@ -747,7 +747,7 @@ jobs:
       # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
-        run: ./gradlew :compileTestKotlinJvm :socket-tcp:compileTestKotlinJvm :socket-quic:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
+        run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :quic:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
       - uses: ./.github/actions/await-artifact
         with:
           name: quiche-windows-test-natives
@@ -757,7 +757,7 @@ jobs:
         uses: ./.github/actions/download-artifact-retry
         with:
           name: quiche-windows-test-natives
-          path: socket-quic/libs/quiche/windows-x64/lib
+          path: quic/libs/quiche/windows-x64/lib
           github-token: ${{ github.token }}
       # The download above can succeed with an artifact that is empty or wrong (`if-no-files-found:
       # ignore` on the producer side means "upload nothing" is a possible shape), so assert the file
@@ -766,15 +766,15 @@ jobs:
       - name: Assert the Windows DLL arrived
         shell: bash
         run: |
-          dll=socket-quic/libs/quiche/windows-x64/lib/quiche_jni.dll
+          dll=quic/libs/quiche/windows-x64/lib/quiche_jni.dll
           if [ ! -s "$dll" ]; then
             echo "::error title=Windows DLL missing::$dll is absent or empty although build-linux's natives job reported success. The MinGW cross-build is REQUIRED there as of #515, so this is an artifact round-trip failure (quiche-windows-test-natives), not a tolerated cold cache — read the natives job's own annotations first."
-            ls -la socket-quic/libs/quiche/windows-x64/lib 2>/dev/null || echo "(the directory does not exist)"
+            ls -la quic/libs/quiche/windows-x64/lib 2>/dev/null || echo "(the directory does not exist)"
             exit 1
           fi
           .github/scripts/assert-windows-abort-reporter.sh present "$dll"
           echo "quiche_jni.dll present ($(wc -c < "$dll" | tr -d ' ') bytes) — running Windows JVM tests."
-      # quiche_jni.dll's rwlock wrap (socket-quic/src/jni/qj_win_rwlock.c) against a forced race, on Windows,
+      # quiche_jni.dll's rwlock wrap (quic/src/jni/qj_win_rwlock.c) against a forced race, on Windows,
       # with the winpthreads the DLL links; its control must still fail. Uploaded by the natives job before the DLL.
       - name: Download the Windows rwlock red test
         uses: actions/download-artifact@v8
@@ -784,7 +784,7 @@ jobs:
       - name: Windows rwlock red test
         shell: bash
         run: .github/scripts/win-rwlock-selftest.sh run win-rwlock-selftest
-      # :jvmTest is the root project's suite. :socket-quic:jvmTest is now
+      # :jvmTest is the root project's suite. :quic:jvmTest is now
       # included (was excluded while no Windows native existed): the DLL above
       # plus the windows-x64 entry in nativeLibsByPlatform let it stage + load.
       # The leading colon scopes each task to its project; an unqualified
@@ -817,7 +817,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       - name: Run JVM tests
-        run: ./gradlew :jvmTest :socket-tcp:jvmTest :socket-quic:jvmTest --no-configuration-cache ${{ matrix.args }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew :jvmTest :tcp:jvmTest :quic:jvmTest --no-configuration-cache ${{ matrix.args }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Runner facts (end)
         if: always()
         continue-on-error: true
@@ -849,7 +849,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: perf-gates-windows${{ matrix.jfr == 'true' && '-jfr' || '' }}${{ matrix.launcher == '21' && '-jdk21' || '' }}
-          path: socket-quic/build/perf-gates/
+          path: quic/build/perf-gates/
           retention-days: 30
           if-no-files-found: ignore
       - name: Flight recorder ring (on failure)

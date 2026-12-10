@@ -1,2 +1,2 @@
-# Build output of :socket-quic:quicInteropJar
+# Build output of :quic:quicInteropJar
 quic-interop.jar

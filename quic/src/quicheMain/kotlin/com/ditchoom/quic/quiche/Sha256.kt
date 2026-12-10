@@ -1,0 +1,22 @@
+package com.ditchoom.quic.quiche
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+
+/**
+ * Compute the SHA-256 (FIPS 180-4) of [input]'s remaining bytes (position..limit) and write the 32 result
+ * bytes into [dest] at its current position, advancing it. Reads [input] positionally — does **not** consume
+ * it (its position is unchanged on return). [dest] must have at least 32 bytes remaining.
+ *
+ * The digest behind the W3C `serverCertificateHashes` leaf-certificate pin ([matchLeafHash]). Each backend
+ * binds its own native implementation:
+ *  - JVM/Android ([commonJvmMain]) → JCA `MessageDigest` directly.
+ *  - Linux ([linuxMain]) → the BoringSSL `SHA256` already linked into this binary (quiche's libcrypto, via
+ *    the `BoringSslX509` cinterop). buffer-crypto's Linux klib links that same canonical libcrypto.a, so the
+ *    binary holds one copy.
+ *  - Apple → BoringSSL's `SHA256` force-loaded from libquiche.a.
+ */
+internal expect fun sha256Into(
+    input: ReadBuffer,
+    dest: WriteBuffer,
+)

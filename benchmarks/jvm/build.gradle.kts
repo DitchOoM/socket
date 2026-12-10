@@ -12,7 +12,7 @@ import org.gradle.process.ExecOperations
 //
 // Results land in build/reports/benchmarks/<config>/<timestamp>/<target>.json (JMH JSON).
 //
-// Backend selection. :socket-quic ships a multi-release jar: the JDK 21 FFM loader lives under
+// Backend selection. :quic ships a multi-release jar: the JDK 21 FFM loader lives under
 // META-INF/versions/21 and shadows the base JNI loader.
 //
 //   -PquicheJvmBackend=ffm (default)  the jar as published: FFM on this JDK 25 run.
@@ -60,20 +60,20 @@ val multiRelease = providers.gradleProperty("benchMultiRelease").map(String::toB
 val benchLauncherVersion = providers.gradleProperty("benchLauncher").map(String::toInt).getOrElse(21)
 val expectedBackend = if (multiRelease) quicheBackend else "jni"
 
-// The host's quiche natives (libquiche + the JNI shim), staged by :socket-quic under
+// The host's quiche natives (libquiche + the JNI shim), staged by :quic under
 // META-INF/native/<os>-<arch>/ — the layout its NativeLibLoader and FFM loader read from the classpath.
-// The published jvm jar carries no natives (they ship as socket-quic-natives-<host>), so the benchmark puts the
-// staged directory on its runtime classpath, the same way :socket-quic:jvmTest does.
-val quicheProject = project(":socket-quic")
+// The published jvm jar carries no natives (they ship as quic-quiche-natives-<host>), so the benchmark puts the
+// staged directory on its runtime classpath, the same way :quic:jvmTest does.
+val quicheProject = project(":quic")
 val stagedQuicheNatives =
     files(quicheProject.layout.buildDirectory.dir("generated-native-resources/jvmMain"))
-        .builtBy(":socket-quic:stageQuicheNativeResources")
+        .builtBy(":quic:stageQuicheNativeResources")
 
 dependencies {
     implementation(project(":"))
-    implementation(project(":socket-tcp"))
-    implementation(project(":socket-quic"))
-    implementation(project(":socket-http3"))
+    implementation(project(":tcp"))
+    implementation(project(":quic"))
+    implementation(project(":http3"))
     implementation(project(":sans-io"))
     implementation(project(":sans-io-call"))
     implementation(project(":http"))
@@ -217,14 +217,14 @@ val certDir = quicheProject.layout.projectDirectory.dir("testcerts")
 
 // The quiche jvm jar minus its META-INF/versions/** (the FFM loader and bindings): the JNI arm of the A/B.
 // Picked off the resolved runtime classpath by name, so this project need not configure after
-// :socket-quic to reach its jvmJar task.
-fun File.isQuicheJvmJar() = name.startsWith("socket-quic-jvm") && name.endsWith(".jar")
+// :quic to reach its jvmJar task.
+fun File.isQuicheJvmJar() = name.startsWith("quic-jvm") && name.endsWith(".jar")
 
 val quicheJvmJar = configurations.runtimeClasspath.map { cp -> cp.filter { it.isQuicheJvmJar() } }
 val quicheJniOnlyJar =
     tasks.register<Jar>("quicheJniOnlyJar") {
-        description = "The :socket-quic jvm jar without its JDK 21 (FFM) classes, for -PquicheJvmBackend=jni."
-        archiveFileName.set("socket-quic-jni-only.jar")
+        description = "The :quic jvm jar without its JDK 21 (FFM) classes, for -PquicheJvmBackend=jni."
+        archiveFileName.set("quic-jni-only.jar")
         destinationDirectory.set(layout.buildDirectory.dir("quiche-jni-only"))
         from(quicheJvmJar.map { jars -> jars.map { zipTree(it) } }) { exclude("META-INF/versions/**") }
         manifest { attributes("Multi-Release" to "false") }
@@ -237,7 +237,7 @@ tasks.register<JavaExec>("multiConnectionLoad") {
     description = "Aggregate QUIC throughput and per-connection latency at 1/4/16/64 connections."
     group = "benchmark"
     classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set("com.ditchoom.socket.benchmark.QuicMultiConnectionLoadKt")
+    mainClass.set("com.ditchoom.benchmark.QuicMultiConnectionLoadKt")
     args(
         providers
             .gradleProperty("loadArgs")
@@ -263,7 +263,7 @@ tasks.register<JavaExec>("multiConnectionLoad") {
 }
 
 // HttpRequestLoad's classes and runtime classpath in one directory (build/http-load/lib), for a run on another machine:
-// `java -cp 'lib/*' com.ditchoom.socket.benchmark.HttpRequestLoadKt <host> <port> <path> [c] [warm s] [measure s] [rounds]`.
+// `java -cp 'lib/*' com.ditchoom.benchmark.HttpRequestLoadKt <host> <port> <path> [c] [warm s] [measure s] [rounds]`.
 tasks.register<Sync>("httpLoadDist") {
     description = "HttpRequestLoad and its runtime classpath, copied to build/http-load/lib."
     from(tasks.named("jar"))
@@ -345,7 +345,7 @@ val consumerFatJar =
             "META-INF/versions/*/module-info.class",
         )
         manifest {
-            attributes("Main-Class" to "com.ditchoom.socket.benchmark.ShrunkConsumerProbeKt", "Multi-Release" to "true")
+            attributes("Main-Class" to "com.ditchoom.benchmark.ShrunkConsumerProbeKt", "Multi-Release" to "true")
         }
     }
 

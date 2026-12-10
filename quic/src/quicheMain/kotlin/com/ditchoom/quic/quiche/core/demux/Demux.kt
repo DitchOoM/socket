@@ -1,0 +1,295 @@
+package com.ditchoom.quic.quiche.core.demux
+
+import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.conn.Collected
+import com.ditchoom.quic.quiche.core.conn.LingerView
+import com.ditchoom.quic.quiche.core.life.CloseChoice
+import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.life.Life
+import com.ditchoom.quic.quiche.core.observe.LoopOnly
+import com.ditchoom.quic.quiche.core.observe.ServerCounts
+import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.udp.ArrivedOn
+import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.Room
+import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.transport.loop.LoopPort
+import com.ditchoom.transport.loop.Nanos
+
+/**
+ * A server's routing: each datagram, whichever socket it arrived on, goes to the connection its destination id names;
+ * an unsupported version is answered with Version Negotiation, an Initial without a token that proves its address
+ * with Retry when address validation is on, and otherwise an Initial starts a connection through [admission]. Serves
+ * every connection it routes to and removes each one that ended. Every connection owns its peer's address and
+ * `recv_info`, built once when it is accepted; no table is keyed by address. Loop thread only.
+ */
+@LoopOnly
+internal class Demux(
+    private val admission: Admission,
+    private val stateless: Stateless,
+    private val scratch: DemuxScratch,
+    private val port: LoopPort<LoopWork, ConnEnd>,
+    private val clock: LoopClock,
+    val counts: ServerCounts,
+    close: CloseChoice,
+) {
+    private val header = PacketHeader()
+
+    /** The socket the datagram being routed arrived on, as [header] is its header: its replies leave by that socket. */
+    private var arrival = SocketTicket.FIRST
+    private val table = RouteTable<ServerPeer>()
+    private val spares = SpareRoutes(table, admission)
+    private val peers = ArrayList<ServerPeer>()
+    private val ended = EndedIds(ENDED_IDS)
+    private val life = ServerLife(close)
+    private val tick = PassTick()
+    private var mode = DemuxMode.Receiving
+
+    /** The connections routed to: read it on the loop, or once the server is quiet. */
+    val connections: Int get() = peers.size
+
+    /** The connection ids routed, spare ids included: read it on the loop, or once the server is quiet. */
+    val routes: Int get() = table.size
+
+    /** Once the server is quiet: where each connection still routed stands, for evidence when one stays. */
+    fun routedViews(): List<LingerView> = peers.map { it.conn.lingerView() }
+
+    fun phase(): ServerPhase = life.view()
+
+    fun passBegins() {
+        admission.passBegins()
+    }
+
+    /** Routes every datagram of [batch], read on the socket [on] names; replies without a connection go into [out]. */
+    fun route(
+        batch: ReceiveBatch,
+        out: SendBatch,
+        at: Nanos,
+        on: SocketTicket,
+    ) {
+        arrival = on
+        for (i in 0 until batch.count) routeOne(batch.bufferAt(i).bytes, batch.lengthAt(i), batch.fromAt(i), batch.toAt(i), out, at)
+    }
+
+    /** Starts a chunk of the held Initials, oldest first; [Admitted.More] when the loop should read and come back. */
+    fun admitSome(out: SendBatch): Admitted {
+        admission.chunkBegins()
+        mode = DemuxMode.Admitting
+        val backlog = admission.backlog
+        val at = clock.now()
+        while (admission.mayTakeMore()) {
+            arrival = backlog.oldestOn()
+            routeOne(backlog.oldest(), backlog.oldestLength(), backlog.oldestFrom(), backlog.oldestTo(), out, at)
+            admission.settled(header.cid) // The header still reads the Initial just routed.
+            backlog.dropOldest()
+        }
+        mode = DemuxMode.Receiving
+        return admission.afterChunk()
+    }
+
+    /** Serves every connection the loop is inside, removes the ended ones, and steps the shutdown; the loop leaves the rest at [sent]. */
+    fun turn(out: SendBatch): Collected {
+        var i = 0
+        while (i < peers.size) {
+            val peer = peers[i]
+            when (peer.conn.turn(out)) {
+                Collected.MoreWaiting -> if (out.room() == Room.Full) return Collected.MoreWaiting else continue
+                Collected.Everything, Collected.Abandoned, Collected.CloseOut -> Unit
+            }
+            if (peer.conn.life() is Life.Ended) {
+                unroute(peer)
+            } else {
+                spares.retire(peer)
+                spares.issue(peer)
+                i++
+            }
+        }
+        when (life.step(clock.now(), unsettled())) {
+            ServerStep.Serving -> Unit
+            ServerStep.Finish -> endAll(ConnEnd.ServerClosed)
+            ServerStep.FinishAtBound -> endAtBound()
+        }
+        if (admission.owesPass()) tick.owe(port)
+        return Collected.Everything
+    }
+
+    /** The batch [turn] wrote into was sent: the loop leaves each connection it served; [Collected.MoreWaiting] when one has work again. */
+    fun sent(): Collected {
+        var collected = Collected.Everything
+        for (i in peers.indices) if (peers[i].conn.sent() == Collected.MoreWaiting) collected = Collected.MoreWaiting
+        return collected
+    }
+
+    /**
+     * Stops taking connections and tells each one to close; the server stops once every close is out, or at the drain
+     * bound. A connection the loop may enter is served in the next pass; a caller inside wakes the loop when it leaves.
+     */
+    fun beginShutdown() {
+        if (life.begin(clock.now(), port) != ServerPhase.Running) return
+        for (peer in peers) peer.conn.closeForServer()
+    }
+
+    /** Ends every connection with [end] and lets go of each; the server takes no more. */
+    fun endAll(end: ConnEnd) {
+        life.stopped()
+        for (peer in peers) peer.conn.endWithLoop(end)
+        while (peers.isNotEmpty()) unroute(peers[peers.size - 1])
+    }
+
+    /** How many connections still have a close that is not out; indexed, as an iterator costs a turn 32 B until C2 compiles it. */
+    private fun unsettled(): Int {
+        var count = 0
+        for (i in peers.indices) if (!peers[i].conn.closeSettled()) count++
+        return count
+    }
+
+    /** The drain bound passed: each connection whose close is not out ends saying so, and is counted. */
+    private fun endAtBound() {
+        life.stopped()
+        for (peer in peers) {
+            if (peer.conn.closeSettled()) {
+                peer.conn.endWithLoop(ConnEnd.ServerClosed)
+            } else {
+                counts.closeUnsettled()
+                peer.conn.endWithLoop(ConnEnd.ServerClosedUnsettled)
+            }
+        }
+        while (peers.isNotEmpty()) unroute(peers[peers.size - 1])
+    }
+
+    private fun routeOne(
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+        out: SendBatch,
+        at: Nanos,
+    ) {
+        when (header.read(datagram, length)) {
+            Wire.Short -> deliver(datagram, length, from, at) { stateless.reset(header, length, from, to, arrival, out, at) }
+            // 0-RTT for no connection waits with the held Initial whose id it names ([EarlyHold]): the 0-RTT a client sent
+            // with its Initial reaches the connection that Initial starts. Any other long header for no connection is dropped.
+            Wire.ZeroRttV1 -> deliver(datagram, length, from, at) { admission.holdEarly(mode, header.cid, datagram, length, from, arrival) }
+            Wire.OtherV1 -> deliver(datagram, length, from, at) { counts.unknownDropped() }
+            Wire.InitialV1 ->
+                when (val route = table.find(header.cid)) {
+                    is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
+                    is RouteLink.End ->
+                        when (ended.find(header.cid)) {
+                            is Route<EndedId> -> counts.unknownDropped()
+                            is RouteLink.End -> start(datagram, length, from, to, out, at)
+                        }
+                }
+            Wire.UnsupportedVersion ->
+                if (length < MIN_INITIAL) counts.runtDropped() else stateless.negotiate(header, datagram, from, to, arrival, out, at)
+            Wire.Unroutable -> counts.unknownDropped()
+        }
+    }
+
+    private inline fun deliver(
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        at: Nanos,
+        unrouted: () -> Unit,
+    ) = when (val route = table.find(header.cid)) {
+        is Route<ServerPeer> -> deliverTo(route.owner, datagram, length, from, at)
+        is RouteLink.End -> unrouted()
+    }
+
+    private fun deliverTo(
+        peer: ServerPeer,
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        at: Nanos,
+    ) {
+        counts.routedOne()
+        // Whatever socket it arrived on, it goes to the connection its id names: a socket is a route, not an identity.
+        peer.conn.received(datagram, length, from, at, arrival)
+    }
+
+    /** An Initial that names no connection: a new one, if the server takes it. */
+    private fun start(
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+        out: SendBatch,
+        at: Nanos,
+    ) {
+        if (life.view() != ServerPhase.Running) return counts.unknownDropped()
+        if (length < MIN_INITIAL) return counts.runtDropped()
+        when (val tokens = stateless.tokens) {
+            is Tokens.None -> admit(Admit.Fresh, datagram, length, from, to, at)
+            is Tokens.Of ->
+                when (val screened = stateless.screen(tokens, header, datagram, length, from, to, arrival, scratch, clock.now(), out)) {
+                    is Screened.Start -> admit(screened.how, datagram, length, from, to, at)
+                    is Screened.Answered -> Unit
+                }
+        }
+    }
+
+    private fun admit(
+        how: Admit,
+        datagram: NativeBytes,
+        length: Int,
+        from: PathKey,
+        to: ArrivedOn,
+        at: Nanos,
+    ) {
+        when (mode) {
+            DemuxMode.Receiving -> return admission.hold(header.cid, datagram, length, from, to, arrival)
+            DemuxMode.Admitting -> Unit
+        }
+        val accepted =
+            when (val accepted = admission.accept(how, datagram, header, from, to, arrival, scratch)) {
+                is Accepted.Peer -> accepted
+                is Accepted.Refused -> return
+            }
+        val peer = accepted.peer
+        stateless.accepted(accepted.handle, how, from, scratch, clock.now())
+        val original =
+            when (how) {
+                is Admit.Fresh, is Admit.Proven -> table.add(header.cid, peer)
+                is Admit.Redeemed -> RouteLink.End
+            }
+        peer.routed(table.add(admission.newCid, peer), original)
+        peers.list(peer)
+        peer.conn.received(datagram, length, from, at, arrival)
+        val early = admission.early
+        while (early.take(header.cid) == EarlyHeld.Yes) {
+            arrival = early.takenOn()
+            deliverTo(peer, early.taken(), early.takenLength(), early.takenFrom(), at)
+        }
+    }
+
+    /** [peer] ended: its routes go, and its memory is released once nobody is inside it. */
+    private fun unroute(peer: ServerPeer) {
+        when (val route = peer.scidRoute) {
+            is Route<ServerPeer> -> table.remove(route)
+            is RouteLink.End -> Unit
+        }
+        when (val route = peer.originalRoute) {
+            is Route<ServerPeer> -> {
+                table.remove(route)
+                ended.remember(route)
+            }
+            is RouteLink.End -> Unit
+        }
+        peer.spareRoutes { table.remove(it) }
+        peers.unlist(peer)
+        peer.conn.release(peer.freed)
+    }
+
+    private companion object {
+        /** RFC 9000 section 14.1: a client's first datagram is at least this large. */
+        const val MIN_INITIAL = 1200
+
+        /** Ended connections whose first destination id a stale Initial still finds: the default backlog's size. */
+        const val ENDED_IDS = AdmissionBounds.DEFAULT_BACKLOG
+    }
+}

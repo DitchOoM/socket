@@ -1,0 +1,181 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.outcome.WireCode
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.asEnd
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.read
+import com.ditchoom.transport.sansio.LinkReads
+import com.ditchoom.transport.sansio.LinkWrites
+import com.ditchoom.transport.sansio.MonotonicClock
+import com.ditchoom.transport.sansio.PumpLink
+import com.ditchoom.transport.sansio.pumpSession
+import com.ditchoom.transport.send
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * A sans-io [Transport] over this connection's streams: every [Transport.run] opens a bidirectional stream and pumps
+ * the session over it until the stream ends. A reconnect opens the next stream on the same connection; once the
+ * connection has ended, every run answers how it ended.
+ *
+ * ```
+ * val connection = QuicConnection.connect(host, port, Alpn("myproto")).orReturn { return it }
+ * val closed = session.runOn(connection.streamTransport())
+ * ```
+ *
+ * The link's codes are QUIC's own: a peer's RESET_STREAM ends it `End.PeerReset(code)`; a connection the peer
+ * closed, with an application code or a transport error, ends it `End.PeerClosed(code, reason)`. The machine's `Mark.Finished` is our
+ * FIN, `Want.stop(code)` is STOP_SENDING and `Next.abort(code)` resets both directions with `code`.
+ */
+@ExperimentalSansIoApi
+fun QuicConnection.streamTransport(): Transport = QuicStreamTransport(this)
+
+private class QuicStreamTransport(
+    private val connection: QuicConnection,
+) : Transport {
+    override val clock: Clock get() = MonotonicClock
+
+    override suspend fun run(session: Driven): Failure =
+        connection.openStream().fold(
+            { stream -> pumpSession(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES) },
+            { why ->
+                when (why) {
+                    is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(connection.handshake.applicationProtocol, why.end)
+                    StreamOpen.NotOpened.DeadlinePassed -> QuicStreamRefused(why)
+                }
+            },
+        )
+
+    override fun toString(): String = "QuicStreamTransport(${connection.identity})"
+
+    private companion object {
+        const val CHUNK_BYTES = 16 * 1024
+    }
+}
+
+/** A [PumpLink] over one bidirectional QUIC stream. */
+internal class QuicStreamLink(
+    private val stream: QuicStream,
+) : PumpLink {
+    override val info: LinkInfo get() = LinkInfo.ByteStream
+
+    /** Which directions this side has ended: bits [SENT] (FIN or reset) and [STOPPED] (STOP_SENDING or read to its end). */
+    private val ended = AtomicInt(0)
+
+    override suspend fun read(
+        into: WriteBuffer,
+        to: LinkReads,
+    ) {
+        while (true) {
+            stream.receive.read(ReadPolicy.UntilClosed) { it.readInto(into) }.fold(
+                { return to.bytes(it) },
+                { why ->
+                    when (why) {
+                        End.PeerFinished -> {
+                            mark(STOPPED)
+                            return to.finished()
+                        }
+                        // We stopped reading while this read waited: nothing more comes.
+                        is End.WeReset -> return to.finished()
+                        is End -> return to.ended(why)
+                        // Reads never time out here; a read that says so is asked again.
+                        is Unavailable, is Rejected -> Unit
+                    }
+                },
+            )
+        }
+    }
+
+    override suspend fun write(
+        segments: List<ReadBuffer>,
+        to: LinkWrites,
+    ) {
+        for (i in segments.indices) {
+            stream.send.send(segments[i], WritePolicy.UntilClosed).orReturn { return to.ended(it.asEnd()) }
+        }
+        to.written()
+    }
+
+    override suspend fun finish(to: LinkWrites) {
+        val finished = stream.send.finish()
+        mark(SENT)
+        finished.fold({ to.written() }, { to.ended(it.asEnd()) })
+    }
+
+    override fun stop(code: EndCode) {
+        if (mark(STOPPED)) stream.receive.stop(code.app())
+    }
+
+    override suspend fun abort(code: EndCode) {
+        val app = code.app()
+        if (mark(SENT)) stream.send.reset(app)
+        if (mark(STOPPED)) stream.receive.stop(app)
+    }
+
+    /** A direction still open when the link ends is reset (sending) and stopped (receiving), as an abandoned stream is. */
+    override suspend fun close() {
+        if (mark(SENT)) stream.send.reset(LEFT_OPEN)
+        if (mark(STOPPED)) stream.receive.stop(LEFT_OPEN)
+    }
+
+    /** Marks [bit] ended; true for the call that marked it first. */
+    private fun mark(bit: Int): Boolean {
+        while (true) {
+            val now = ended.load()
+            if (now and bit != 0) return false
+            if (ended.compareAndSet(now, now or bit)) return true
+        }
+    }
+
+    private companion object {
+        const val SENT = 1
+        const val STOPPED = 2
+        val LEFT_OPEN = QuicAppErrorCode(0)
+    }
+}
+
+/** No stream was opened, for [why]: a later run may open one. */
+internal class QuicStreamRefused(
+    val why: StreamOpen.NotOpened,
+) : Unavailable {
+    override fun toString(): String = "Failure/Unavailable/Quic/StreamRefused($why)"
+}
+
+/**
+ * How a run on a connection that agreed on [agreed] ends when the connection ended with [end]: one that was never made may
+ * be made by a later dial.
+ */
+internal fun connectionEnd(
+    agreed: ApplicationProtocol,
+    end: QuicConnectionEnd,
+): Failure =
+    when (end) {
+        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> end.dialFailure(listOf(agreed))
+        else -> end.asEnd()
+    }
+
+/** The number [this] goes on the wire as; a link that ends without a code sends 0. */
+private fun EndCode.app(): QuicAppErrorCode =
+    when (this) {
+        EndCode.None -> QuicAppErrorCode(0)
+        is WireCode -> QuicAppErrorCode(wire)
+    }

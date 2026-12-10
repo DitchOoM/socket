@@ -4,11 +4,11 @@ title: Testing code that reads and sends on a socket
 sidebar_label: Testing with a fake socket
 ---
 
-`FakeClientSocket` (in `com.ditchoom:socket-testkit`) is a `ClientSocket` whose peer is your test. Queue the bytes the
+`FakeClientSocket` (in `com.ditchoom:testkit`) is a `ClientSocket` whose peer is your test. Queue the bytes the
 code under test should receive, then check what it sent.
 
 ```kotlin
-// commonTest: implementation("com.ditchoom:socket-testkit:<version>")
+// commonTest: implementation("com.ditchoom:testkit:<version>")
 @Test
 fun greetsAndReadsTheAnswer() = runTest {
     val socket = FakeClientSocket()

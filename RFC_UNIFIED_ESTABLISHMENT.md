@@ -359,9 +359,9 @@ No part of the model assumes a fixed transport set. WS is expressible; we are si
 ## 8. Scope of the implementation that follows this RFC
 
 **In this PR (after sign-off):**
-1. `QuicTransport : Transport` in `socket-quic` (wraps `defaultQuicEngine.connect` + one
+1. `QuicTransport : Transport` in `quic` (wraps `defaultQuicEngine.connect` + one
    stream; error mapping per §6.1) + tests.
-2. `WebTransportTransport : Transport` in `socket-webtransport` (wraps
+2. `WebTransportTransport : Transport` in `webtransport` (wraps
    `webTransportSupport().connect(url)` + one bidi stream; URL per §4; error mapping per §6.1) + tests.
 3. The single-stream **projection** wrapper (session-owning `ByteStream`) — one small class per
    transport (or one shared helper), whichever reads cleaner.
@@ -400,10 +400,10 @@ Delivered on `feat/composable-transports`:
 - **`SessionTransport<S>`** + `use { }` + **`SessionOwningByteStream`** (single-stream projection) +
   **`MultiplexingTransport`** (agnostic multiplex surface, §3.4) — socket-core.
 - **`QuicTransport`** (implements **both** `Transport` + `MultiplexingTransport`) + **`QuicSessionTransport`**
-  — socket-quic.
+  — quic.
 - **`WebTransportTransport`** (implements **both** `Transport` + `MultiplexingTransport`) +
   **`WebTransportSessionTransport`** + **`WebTransportStreamMux`** (the missing `StreamMux` adapter) —
-  socket-webtransport (added `api(project(":"))` so it can implement the socket-core SPIs).
+  webtransport (added `api(project(":"))` so it can implement the socket-core SPIs).
 - Tests: `ConnectionFailureReasonTest` (common), `JvmExceptionReasonTests` (jvm), `QuicTransportTest`
   (jvm), `WebTransportTransportTest` (common). All green on JVM; common/native/JS/wasmJs compile clean.
 

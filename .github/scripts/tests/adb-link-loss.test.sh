@@ -103,11 +103,11 @@ cat >"$tmp/boot-then-run.txt" <<'EOF'
 00:33:00.340 start pid=8370 caller=java(4560) adb version
 00:33:01.247 start pid=8426 caller=java(8381) adb -s emulator-5554 shell getprop ro.build.version.release
 00:33:01.263 end   pid=8426 rc=0 16ms
-00:33:01.764 start pid=8610 (install guard) adb -s emulator-5554 install --bypass-low-target-sdk-block -t -g --user 0 /work/socket-quic-debug-androidTest.apk
+00:33:01.764 start pid=8610 (install guard) adb -s emulator-5554 install --bypass-low-target-sdk-block -t -g --user 0 /work/quic-debug-androidTest.apk
 00:33:02.778 end   pid=8610 (install guard) rc=0
-00:33:02.948 start pid=8731 caller=java(8381) adb -s emulator-5554 shell am instrument -r -w com.ditchoom.socket.quic.quiche.test/com.ditchoom.socket.quic.HeapCheckedTestRunner
+00:33:02.948 start pid=8731 caller=java(8381) adb -s emulator-5554 shell am instrument -r -w com.ditchoom.quic.quiche.test/com.ditchoom.quic.quiche.HeapCheckedTestRunner
 00:38:11.654 end   pid=4144 rc=255 507253ms FAILED adb logcat -v threadtime -T 12-02 00:29:42.529 | stderr:
-00:38:11.653 end   pid=8731 rc=255 308697ms FAILED adb -s emulator-5554 shell am instrument -r -w com.ditchoom.socket.quic.quiche.test/com.ditchoom.socket.quic.HeapCheckedTestRunner | stderr:
+00:38:11.653 end   pid=8731 rc=255 308697ms FAILED adb -s emulator-5554 shell am instrument -r -w com.ditchoom.quic.quiche.test/com.ditchoom.quic.quiche.HeapCheckedTestRunner | stderr:
 00:38:11.868 end   pid=14092 rc=1 25ms FAILED adb -s emulator-5554 shell am get-current-user | stderr: adb.real: device offline
 EOF
 if out=$(engine_lost_adb_link "$tmp/boot-then-run.txt"); then

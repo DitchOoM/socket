@@ -1,0 +1,155 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Driven
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.Transport
+import com.ditchoom.tcp.sansio.onOnePumpThread
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.linkEnd
+import com.ditchoom.transport.read
+import com.ditchoom.transport.sansio.LinkReads
+import com.ditchoom.transport.sansio.LinkWrites
+import com.ditchoom.transport.sansio.MonotonicClock
+import com.ditchoom.transport.sansio.PumpLink
+import com.ditchoom.transport.sansio.pumpSession
+import kotlinx.coroutines.CancellationException
+import kotlin.time.Duration
+
+/**
+ * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
+ * when [TransportConfig.withTls] set it) and pumps the session over the connection until it ends. TCP and TLS on every
+ * platform (JVM and Android NIO, Apple Network.framework, Node `net`, Linux io_uring).
+ *
+ * ```
+ * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
+ * val closed = session.runOn(ClientSocket.transport("example.com", 7000, TransportConfig.Default))
+ * ```
+ *
+ * While the session waits to dial again, the transport waits on [TransportConfig.redialHints]: the plan's backoff alone by
+ * default; `transport`'s `TransportConfig.withNetworkMonitor()` dials at once when the network returns or changes.
+ *
+ * Reads never time out (`config.readPolicy` is not used: a session's machine owns its deadlines). A dial that fails
+ * answers [Unreachable] or [Untrusted]; a connection lost answers `End.Lost`; the peer's
+ * reset `End.PeerReset`; our own code throwing, `End.Threw`. The link's codes are [Unit]: TCP carries none.
+ */
+@ExperimentalSansIoApi
+fun ClientSocket.Companion.transport(
+    host: String,
+    port: Int,
+    config: TransportConfig,
+): Transport = SocketTransport(host, port, config)
+
+private class SocketTransport(
+    private val hostname: String,
+    private val port: Int,
+    private val config: TransportConfig,
+) : Transport {
+    override val clock: Clock get() = MonotonicClock
+
+    override suspend fun run(session: Driven): Failure {
+        val socket = config.allocateClient()
+        try {
+            socket.open(port, hostname)
+        } catch (e: CancellationException) {
+            socket.close()
+            throw e
+        } catch (e: Throwable) {
+            socket.close()
+            return dialEnd(e)
+        }
+        return onOnePumpThread { pumpSession(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
+    }
+
+    override suspend fun idle(
+        until: Nanos,
+        redial: Redial,
+    ) = config.redialHints.idle(clock, until, redial, config.watch)
+
+    override fun toString(): String = "SocketTransport($hostname:$port)"
+}
+
+/** The session bounds a socket's pump keeps: the defaults, holding at most [TransportConfig.heldBytes] read. */
+@ExperimentalSansIoApi
+internal fun TransportConfig.sessionLimits(): Limits = Limits.Default.withMaxHeldBytes(heldBytes)
+
+/**
+ * A [PumpLink] over a [ClientSocket]: each read is a scoped one, its lent bytes copied into the pump's chunk; what does
+ * not fit stays the socket's, for the next read (its held bytes), so nothing here holds a buffer between reads.
+ */
+internal class ByteStreamLink(
+    private val stream: ClientSocket,
+) : PumpLink {
+    override val info: LinkInfo get() = LinkInfo.ByteStream
+
+    override suspend fun read(
+        into: WriteBuffer,
+        to: LinkReads,
+    ) {
+        val copied =
+            try {
+                stream.read(ReadPolicy.UntilClosed) { it.readInto(into) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                return to.ended(linkEnd(e))
+            }
+        copied.fold({ to.bytes(it) }, { why -> if (why === End.PeerFinished) to.finished() else to.ended(endOf(why)) })
+    }
+
+    override suspend fun write(
+        segments: List<ReadBuffer>,
+        to: LinkWrites,
+    ) {
+        try {
+            stream.writeGathered(segments, Duration.INFINITE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return to.ended(linkEnd(e))
+        }
+        to.written()
+    }
+
+    /**
+     * Ends our direction (a FIN; close_notify first under TLS) while reads go on. A socket this library did not make
+     * cannot: its direction ends when the whole link does.
+     */
+    override suspend fun finish(to: LinkWrites) {
+        try {
+            stream.shutdownWrite()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return to.ended(linkEnd(e))
+        }
+        to.written()
+    }
+
+    /** TCP cannot tell the peer to stop sending: what arrives after is read and dropped. */
+    override fun stop(code: EndCode) = Unit
+
+    override suspend fun abort(code: EndCode) = stream.close()
+
+    /** Ends a read in flight. */
+    override suspend fun close() = stream.close()
+}
+
+/** The [End] a scoped read's [failure] is: with no deadline it is always one. */
+private fun endOf(failure: Failure): End = failure as? End ?: End.Threw(IllegalStateException("a read with no deadline failed: $failure"))

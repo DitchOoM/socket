@@ -34,13 +34,13 @@ Tests (`*Test/`) may use `ByteArray` freely — the discipline only applies to p
 ./gradlew ktlintFormat           # auto-fix
 
 # Run a single test class (JVM example)
-./gradlew jvmTest --tests "com.ditchoom.socket.tcp.SimpleSocketTests"
+./gradlew jvmTest --tests "com.ditchoom.tcp.SimpleSocketTests"
 
 # Publish to local Maven
 ./gradlew publishToMavenLocal
 ```
 
-Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)`) and the default `jvmTest` launcher. Published bytecode does not move: Java 17 for the base classes and Java 21 for the multi-release FFM tier (`META-INF/versions/21`), each compiled against that release's API (`-Xjdk-release`, root `build.gradle.kts`), so consumers run on JDK 17+ (FFM on 21+). `:socket-quic:jvmTest` defaults to the backend the jar selects on its launcher (FFM on 21+, JNI below); `-PjvmTestLauncher=21|17` and `-PquicheJvmBackend=jni|ffm` select the compatibility lanes CI runs. Apple targets only build on macOS.
+Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)`) and the default `jvmTest` launcher. Published bytecode does not move: Java 17 for the base classes and Java 21 for the multi-release FFM tier (`META-INF/versions/21`), each compiled against that release's API (`-Xjdk-release`, root `build.gradle.kts`), so consumers run on JDK 17+ (FFM on 21+). `:quic:jvmTest` defaults to the backend the jar selects on its launcher (FFM on 21+, JNI below); `-PjvmTestLauncher=21|17` and `-PquicheJvmBackend=jni|ffm` select the compatibility lanes CI runs. Apple targets only build on macOS.
 
 ## Architecture
 
@@ -50,9 +50,9 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 - `src/commonMain/` - Shared interfaces and `expect` declarations
 - `src/commonJvmMain/` - JVM/Android implementations (shared via custom source set hierarchy)
-- `src/appleNativeImpl/` - Apple platforms: the base's DNS-SD name resolution (`nw_resolve.h`); TCP's `NWConnection` shim (`nw_helpers.h`) is in `socket-tcp/src/nativeInterop`; there is no Swift in this repo
-- `socket-tcp/` - TCP and its TLS: `ClientSocket`/`ServerSocket` allocation, `connect`, `bind`, and the engines below (same source-set layout as the root). The root `socket` module is the shared transport base (`TransportConfig`, failures, observer, byte verbs, name resolution) and has no edge to `socket-tcp`; QUIC has none either
-- `socket-tcp/src/jsMain/` - Node.js `net.Socket` implementation (browser throws `UnsupportedOperationException`)
+- `src/appleNativeImpl/` - Apple platforms: the base's DNS-SD name resolution (`nw_resolve.h`); TCP's `NWConnection` shim (`nw_helpers.h`) is in `tcp/src/nativeInterop`; there is no Swift in this repo
+- `tcp/` - TCP and its TLS: `ClientSocket`/`ServerSocket` allocation, `connect`, `bind`, and the engines below (same source-set layout as the root). The root `socket` module is the shared transport base (`TransportConfig`, failures, observer, byte verbs, name resolution) and has no edge to `tcp`; QUIC has none either
+- `tcp/src/jsMain/` - Node.js `net.Socket` implementation (browser throws `UnsupportedOperationException`)
 
 ### Core Types (in `com.ditchoom.socket`)
 
@@ -61,7 +61,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 - `ClientToServerSocket` - Server-side client connection
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
 
-### Reader/Writer (in `com.ditchoom.data`)
+### Reader/Writer (in `com.ditchoom.transport`)
 
 - `Reader` - `suspend fun read()`, `readString()`, `readFlow()`, `readFlowString()`
 - `Writer` - `suspend fun write()`, `writeString()`
@@ -71,20 +71,20 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 | Platform | Implementation | Source Set |
 |----------|---------------|------------|
-| JVM | (all rows: `:socket-tcp`) Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
+| JVM | (all rows: `:tcp`) Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
 | Android | Same as JVM: owned selector loops, shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
-| Apple | `NWConnection` via C helpers in `nw_helpers.h` | `socket-tcp` `appleNativeImpl` |
+| Apple | `NWConnection` via C helpers in `nw_helpers.h` | `tcp` `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
 
-The table above covers TCP in the root module. QUIC (`:socket-quic`) is Cloudflare quiche on **every** platform — including Apple, where the client's UDP datagrams ride `NWConnection` (for path-migration awareness) and the server uses a dual-stack POSIX UDP socket. The engine is in `quicheMain` (with `quicheNativeMain`, `quicheAppleMain`), under the targets that have quiche; `commonMain` is the API every target sees, and tvOS/watchOS/JS/wasmJs answer that there is no QUIC. There is no Network.framework-native QUIC backend (the former `:socket-quic-nw` module was deleted in June 2026).
+The table above covers TCP in the root module. QUIC (`:quic`) is Cloudflare quiche on **every** platform — including Apple, where the client's UDP datagrams ride `NWConnection` (for path-migration awareness) and the server uses a dual-stack POSIX UDP socket. The engine is in `quicheMain` (with `quicheNativeMain`, `quicheAppleMain`), under the targets that have quiche; `commonMain` is the API every target sees, and tvOS/watchOS/JS/wasmJs answer that there is no QUIC. There is no Network.framework-native QUIC backend (the former `:quic-nw` module was deleted in June 2026).
 
 ### Randomness and the simulation library
 
 No published artifact can seed, pin or replace the randomness behind TLS, connection ids, stateless-reset tokens, token keys, PATH_CHALLENGE data or packet-number skips. Production sources (`*Main/`) name no `kotlin.random.Random`; ids, tokens and keys draw from `SystemEntropy`, a final class with a private constructor that takes nothing. `scripts/CoreDefaultsCheck.java` rule G and the release guards (`.github/scripts/release-entropy-guard.py`, `release-entropy-lookup.py`) fail the build otherwise.
 
-`:socket-quic-sim` is the one place quiche's own draws can be seeded. It is never published (`checkSimNeverPublished`), builds `libquiche_sim` from the same source and patches as `libquiche` plus the entropy pin under `--cfg socket_sim`, and holds the seeding API (`QuicheRandomPin`, `QuicheEntropy`, `QuicheEntropySource`, `QuicheSimLibrary`). JVM hosts only.
+`:quic-quiche-sim` is the one place quiche's own draws can be seeded. It is never published (`checkSimNeverPublished`), builds `libquiche_sim` from the same source and patches as `libquiche` plus the entropy pin under `--cfg socket_sim`, and holds the seeding API (`QuicheRandomPin`, `QuicheEntropy`, `QuicheEntropySource`, `QuicheSimLibrary`). JVM hosts only.
 
-Tests that seed quiche run in `:socket-quic:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
+Tests that seed quiche run in `:quic:jvmSimTest`, whose classpath puts the simulation image first; the list of those classes, with why each is there, is `seededTests` in the root `build.gradle.kts`. Every other test task runs the published library.
 
 ### Source Set Hierarchy
 
@@ -101,7 +101,7 @@ The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part o
 
 ### Apple/C Interop
 
-Apple targets use C helper functions in `socket-tcp/src/nativeInterop/cinterop/nw_helpers.h` that bridge Network.framework's Objective-C/dispatch APIs to K/N-safe types. The cinterop is configured per-target in `build.gradle.kts` via `configureNWHelpersCinterop()` in `socket-tcp/build.gradle.kts` (the base's small DNS-SD resolver has its own cinterop, `NWResolve.def`).
+Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpers.h` that bridge Network.framework's Objective-C/dispatch APIs to K/N-safe types. The cinterop is configured per-target in `build.gradle.kts` via `configureNWHelpersCinterop()` in `tcp/build.gradle.kts` (the base's small DNS-SD resolver has its own cinterop, `NWResolve.def`).
 
 ### TLS/SSL
 

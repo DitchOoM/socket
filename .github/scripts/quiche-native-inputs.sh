@@ -12,16 +12,16 @@
 # The inputs:
 #   * the quiche, quicheSha256 and quicheBoringCrate pins in gradle/libs.versions.toml (not the rest of
 #     the catalog, which changes with every dependency bump)
-#   * the `region quiche-native-inputs` regions of socket-quic/build.gradle.kts: the quiche source
+#   * the `region quiche-native-inputs` regions of quic/build.gradle.kts: the quiche source
 #     patches and their wiring, the cargo / NDK / clang invocations, the JNI shim build, the BoringSSL
 #     bundle pin. The Gradle build embeds a digest of the same regions in each `.built-` marker, so a key
 #     hit always carries a marker that matches.
 #   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
-#     hash: socket-quic/src/jni (JNI / FFM shim C sources and headers),
-#     socket-quic/src/nativeInterop (cinterop .def files incl. QNet.def, and headers),
-#     socket-quic/src/qnetMain (the qnet Kotlin/Native binding),
-#     socket-quic/libs/quiche/include (the quiche C header the shims compile against) and
-#     socket-quic-sim/src/jni (the simulation library's entropy pin). A new
+#     hash: quic/src/jni (JNI / FFM shim C sources and headers),
+#     quic/src/nativeInterop (cinterop .def files incl. QNet.def, and headers),
+#     quic/src/qnetMain (the qnet Kotlin/Native binding),
+#     quic/libs/quiche/include (the quiche C header the shims compile against) and
+#     quic-quiche-sim/src/jni (the simulation library's entropy pin). A new
 #     source file moves the key without anyone listing it here. Add a directory to NATIVE_DIRS when a
 #     native build starts reading from a new one.
 #   * the boringssl provision plugin version in settings.gradle.kts
@@ -47,10 +47,10 @@ for arg in "$@"; do
   esac
 done
 
-build=socket-quic/build.gradle.kts
+build=quic/build.gradle.kts
 case "$scope" in
-  all) NATIVE_DIRS=(socket-quic/src/jni socket-quic/src/nativeInterop socket-quic/src/qnetMain socket-quic/libs/quiche/include socket-quic-sim/src/jni) ;;
-  lib) NATIVE_DIRS=(socket-quic/libs/quiche/include) ;;
+  all) NATIVE_DIRS=(quic/src/jni quic/src/nativeInterop quic/src/qnetMain quic/libs/quiche/include quic-quiche-sim/src/jni) ;;
+  lib) NATIVE_DIRS=(quic/libs/quiche/include) ;;
 esac
 for f in gradle/libs.versions.toml "$build" settings.gradle.kts; do
   [ -f "$f" ] || { echo "quiche-native-inputs: missing input $f" >&2; exit 1; }

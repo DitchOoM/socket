@@ -4,7 +4,7 @@ kotlin = "2.4.21"
 # liburing version for Linux io_uring async I/O - built automatically by Gradle
 liburing = "2.15"
 liburingSha256 = "8d052f2622dcb3678cbaee5ff582a87572672a6c0a56533cdda5b65cb636120a"
-# quiche (Cloudflare QUIC) for socket-quic module - built from source via Cargo.
+# quiche (Cloudflare QUIC) for quic module - built from source via Cargo.
 # NOTE: the quiche build git-clones by tag (--recursive), so quicheSha256 is currently
 # ADVISORY (downloadQuicheSource suppresses it) — it pins the SHA256 of
 # https://github.com/cloudflare/quiche/archive/refs/tags/<quiche>.tar.gz as documentation.
@@ -44,9 +44,9 @@ kotlinWrappers = "2026.11.0"
 # streaming layer + typed pipe (#268), buffer-sqldelight module. Additive, drop-in.
 # 6.9.1 (#238) shipped buffer #276 — the KClass-bearing codegen annotations (@ForwardCompatible,
 # @DispatchOn, @FramedBy) move from BINARY to SOURCE retention so a shrinking CONSUMER's proguard
-# resolves socket-http3's Http3Frame.Unknown ref. 6.11.0 supersedes it (linear on buffer main, so it
+# resolves http3's Http3Frame.Unknown ref. 6.11.0 supersedes it (linear on buffer main, so it
 # carries #276) AND adds the datagram trichotomy (DatagramChannel/DatagramSource/DatagramSink +
-# SocketAddress) under @ExperimentalDatagramApi (RFC Phase 0/1) — the substrate :socket-udp + the
+# SocketAddress) under @ExperimentalDatagramApi (RFC Phase 0/1) — the substrate :udp + the
 # Phase 6 QUIC cutover consume. Released on Maven Central (buffer #291).
 # 6.12.0->6.16.1: all additive/drop-in (no source removals/renames across the range; buffer stayed
 # in 6.x so its label-derived semver confirms no break). New: crypto secureRandom (#294),
@@ -58,24 +58,24 @@ kotlinWrappers = "2026.11.0"
 # codec: @LengthFrom widened to deferred payloads + FrameLimits (#310), and two decode-bound
 # HARDENINGS — unframable @LengthFrom peek arithmetic is rejected and decoded frame size is bounded
 # (#309), wire-supplied lengths that would widen decode bounds past the enclosing limit are rejected
-# (#315). Those tighten the generated-codec decode path :socket-http3 rides, so the H3/QPACK
+# (#315). Those tighten the generated-codec decode path :http3 rides, so the H3/QPACK
 # conformance suites are the gate on this bump. Rest is buffer-crypto hardware-key work socket does
 # not consume (Android Keystore / Secure Enclave / TPM ECDH: #316, #317, #319, #320, #321, #322).
 # 6.23.0 (buffer #325): datagram addressing-mode de-null — the experimental datagram surface splits
 # into Connected/Addressed source/sink/channel refinements (send arity per mode; no nullable `to`),
 # typed absent states (LocalAddress/HopLimit + read-side Ecn.Unknown), send-side EcnPreference, and a
 # non-null typed DatagramReadResult.Closed(reason: DatagramCloseReason). Breaking only inside
-# @ExperimentalDatagramApi; :socket-udp and :socket-quic migrate in lockstep in this PR.
+# @ExperimentalDatagramApi; :udp and :quic migrate in lockstep in this PR.
 # 6.24.0->6.25.0: additive/drop-in. 6.24.0 is hex ⇄ String conversions (#324) + a datagram-send KDoc
 # clarification (#327), neither of which socket consumes. 6.25.0 (buffer #328/#330) adds ONE field,
 # `DatagramCapabilities.requiresNativeMemoryBuffers`, defaulting to false — the channel-level answer to
-# "does my send path need the payload backed by a raw address". :socket-udp's native channels must
+# "does my send path need the payload backed by a raw address". :udp's native channels must
 # advertise it (io_uring `sendmsg` / `NWConnection` / `sendto` all take an address), because the new
 # KDoc makes the default an affirmative `false` claim rather than an absent one — so leaving the Apple
 # and Linux channels at their current value would be a lie a consumer acts on.
 # 6.25.1->6.26.0: drop-in — every change lands in a module or surface socket does not consume. 6.25.1 is
 # an Apple buffer-crypto `aesGcmOpen` leak fix (buffer #335: two ciphertext slices per record) plus a
-# buffer-compression detekt cleanup (#336); socket links buffer-crypto only from :socket-quic and
+# buffer-compression detekt cleanup (#336); socket links buffer-crypto only from :quic and
 # only for sha256 — QUIC's AEAD is quiche/BoringSSL, not buffer-crypto — and never depends on
 # buffer-compression. 6.26.0 (buffer #337) renames buffer-crypto's PKCS#11 configuration names to be
 # module-neutral; that rename is the only source-breaking item in the range, and socket references no
@@ -90,18 +90,18 @@ kotlinWrappers = "2026.11.0"
 # argument. socket references no X25519 or `KeyAgreement` symbol in any source set, so this was never a
 # defect *here* — it was one socket exported.
 # 6.29.0 is that escape plus one functional change socket does consume: #349 reclaims wasmJs linear
-# memory on release, and socket publishes wasmJs from root :socket and :socket-quic. The rest of the
+# memory on release, and socket publishes wasmJs from root :socket and :quic. The rest of the
 # range is buffer's own CI and dependency bumps. #341 (buffer-crypto `UserVerification`) is not
-# consumed — socket links buffer-crypto only from :socket-quic and only for sha256.
+# consumed — socket links buffer-crypto only from :quic and only for sha256.
 # 6.29.0->6.30.0: drop-in. The new text (writeText/readText/TextPolicy) and codec-processor
 # FrameDetector surfaces are additive with defaults; #360's E5 rule (framing uniform across a dispatch
-# family) accepts socket-http3's Http3Frame — @FramedBy sits on the @DispatchOn parent, no variant.
+# family) accepts http3's Http3Frame — @FramedBy sits on the @DispatchOn parent, no variant.
 # 6.30.1 (buffer #361) is the UPSTREAM HALF of this branch's partial-write fix: it lands
 # `ByteSink.writeFully` + `ByteSinkStalledException` in buffer-flow, behaviourally identical to the
 # copies added here, and fixes `writeGathered`/`CodecSink.send` — neither of which socket calls. So
 # socket deletes its duplicates and imports buffer's; see the cleanup commit.
 # 6.30.2->6.30.3: two wasmJs memory-correctness fixes, both consumed — socket publishes wasmJs from root
-# :socket and :socket-quic. Neither is a logic error; both are silent corruption, which is why the bump is
+# :socket and :quic. Neither is a logic error; both are silent corruption, which is why the bump is
 # worth taking on its own. 6.30.2 (buffer #363): `LinearMemoryAllocator` based its pool at whatever
 # `memory.grow` returned as the previous page count, on the reading that those pages "weren't previously
 # mapped". They are: the stdlib's scoped allocator — behind every `withScopedMemoryAllocator` interop hop —
@@ -153,7 +153,7 @@ androidxStartup = "1.2.0"
 robolectric = "4.17"
 # Jazzer — coverage-guided fuzzing driver; runtime-only on the quicHeaderFuzz task, never a test dep
 jazzer = "0.30.0"
-# R8 — JVM-only offline retrace lib for :socket-quic-trace-tools (deobfuscate captured QUIC traces
+# R8 — JVM-only offline retrace lib for :quic-trace-tools (deobfuscate captured QUIC traces
 # against an Android-release mapping.txt). Isolated in that module's classpath, NOT the Gradle
 # plugin/buildSrc classpath (would collide with AGP's bundled R8). 9.1.x matches AGP 9.x.
 r8 = "9.1.31"

@@ -1,0 +1,366 @@
+package com.ditchoom.quic.quiche.replay.conditions
+
+import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.udp.ArrivedOn
+import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
+import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.Reopened
+import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketClosed
+import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import java.nio.Buffer
+import java.util.PriorityQueue
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+
+/** Which end of the link. */
+internal enum class Side { Client, Server }
+
+/** What the OS says now, as the link sees it. */
+internal sealed interface OsNow {
+    data object Offline : OsNow
+
+    data class On(
+        val network: NetHandle,
+    ) : OsNow
+}
+
+/**
+ * The network between a replayed client and server, run by [Conditions]: each datagram is lost or delayed as the
+ * window it is sent in says, from one seeded random stream, and nothing crosses an outage. The client's socket is tied
+ * to the network it was opened on, as Android ties it: once the OS has another network up (or none), the socket takes
+ * what is sent and delivers nothing, until [DatagramBatchIo.reopen] opens it on the network up now. A client socket
+ * opened by [DatagramBatchIo.openBeside] is a second one, on the network up now and on a port of its own, beside the
+ * carrying one, which keeps its own network: the server sees the second's datagrams come from there. Promoting it makes
+ * it the carrying one and closes the old. Loop thread only.
+ */
+internal class ConditionLink(
+    private val conditions: Conditions,
+    seed: Long,
+    private val clock: LoopClock,
+    /** How many of the first datagrams the server sends to a moved client address the link loses. */
+    private var loseToMoved: Int = 0,
+) {
+    /** Where each end's datagrams come from, as the other end's socket reports them; set once both are bound. */
+    var client = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+    var server = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
+
+    private class InFlight(
+        val arrives: Long,
+        val order: Long,
+        val to: Side,
+        /** The client address it was sent from or to. */
+        val client: PathKey,
+        val bytes: ByteArray,
+    )
+
+    private class Waiting(
+        val from: PathKey,
+        val bytes: ByteArray,
+        /** The client address it arrived at, for a datagram toward the client. */
+        val at: PathKey,
+    )
+
+    /** The client's second socket: its address, the network it was opened on, and its ticket. */
+    private class Second(
+        val key: PathKey,
+        val home: NetHandle,
+        val ticket: SocketTicket,
+    )
+
+    private var second: Second? = null
+
+    /** The client addresses that went dark for good ([strand]). */
+    private val dark = HashSet<PathKey>()
+
+    /** How many of the next promoted sockets go dark the moment they carry. */
+    var strandOnPromote = 0
+
+    /** The address the client connected from, set at its first send. */
+    private val first: PathKey by lazy { client }
+    private var carrying = SocketTicket.FIRST
+
+    /** The address the client's last second socket was opened on. */
+    private var movedTo: PathKey? = null
+
+    private val random = Random(seed)
+    private val origin = clock.now().value
+    private val inFlight = PriorityQueue<InFlight>(compareBy<InFlight>({ it.arrives }, { it.order }))
+    private val waiting = mapOf(Side.Client to ArrayDeque<Waiting>(), Side.Server to ArrayDeque())
+    private var order = 0L
+    private var socketHome: NetHandle = conditions.start.network
+    var os: OsNow = OsNow.On(conditions.start.network)
+
+    /** Every datagram either end sent or the link delivered: what the replay watches to know it has settled. */
+    var moved = 0L
+        private set
+    var reopens = 0
+        private set
+
+    /** How many datagrams the link delivered a second time. */
+    var duplicated = 0
+        private set
+
+    /** How many times the client's socket moved to a new local address. */
+    var moves = 0
+        private set
+
+    /** How many times a NAT in front of the client rebound it to a new port ([rebind]). */
+    var rebinds = 0
+        private set
+
+    /** When the client sent each datagram, in nanoseconds from the script's start. */
+    val clientSends = ArrayList<Long>()
+
+    /** The size of each datagram the client sent, in order. */
+    val clientSizes = ArrayList<Int>()
+
+    /** Whether each datagram the client sent left a socket a move opened, not the one it connected on. */
+    val clientSendsMoved = ArrayList<Boolean>()
+
+    /** When the server sent each datagram, in nanoseconds from the script's start. */
+    val serverSends = ArrayList<Long>()
+
+    /** The size of each datagram the server sent, in order. */
+    val serverSizes = ArrayList<Int>()
+
+    /** When each datagram reached the client's socket, in nanoseconds from the script's start. */
+    val clientArrivals = ArrayList<Long>()
+
+    val clientIo: DatagramBatchIo = End(Side.Client)
+    val serverIo: DatagramBatchIo = End(Side.Server)
+
+    /**
+     * A NAT in front of the client maps it to a new port, its socket unchanged: the server sees the client's next
+     * datagrams come from there, and what it sent, or sends, to the old port is lost.
+     */
+    fun rebind() {
+        rebinds++
+        client = client.copy(port = client.port + 1)
+    }
+
+    /** Every client address in use goes dark for good: nothing from or to it crosses again. */
+    fun strand() {
+        dark += client
+        second?.let { dark += it.key }
+    }
+
+    /** The next arrival's time, or [Long.MAX_VALUE]. */
+    fun nextArrival(): Long = if (inFlight.isEmpty()) Long.MAX_VALUE else inFlight.peek().arrives
+
+    /** Hands each datagram whose time has come to the socket it was sent to. */
+    fun deliverDue(now: Long) {
+        while (inFlight.isNotEmpty() && inFlight.peek().arrives <= now) {
+            val datagram = inFlight.poll()
+            moved++
+            if (windowAt(datagram.arrives) is LinkWindow.Outage) continue
+            if (datagram.to == Side.Client && !clientSocketTakes(datagram.client)) continue
+            val from = if (datagram.to == Side.Client) server else datagram.client
+            if (datagram.to == Side.Client) clientArrivals += datagram.arrives - origin
+            waiting.getValue(datagram.to).addLast(Waiting(from, datagram.bytes, datagram.client))
+        }
+    }
+
+    private fun send(
+        from: Side,
+        bytes: ByteArray,
+        clientAddress: PathKey,
+        now: Long,
+    ) {
+        moved++
+        if (from == Side.Client) {
+            clientSends += now - origin
+            clientSizes += bytes.size
+            clientSendsMoved += clientAddress != first
+        } else {
+            serverSends += now - origin
+            serverSizes += bytes.size
+        }
+        if (from == Side.Client && !clientSocketTakes(clientAddress)) return
+        if (from == Side.Server && clientAddress == movedTo && loseToMoved > 0) {
+            loseToMoved--
+            return
+        }
+        val window = windowAt(now)
+        val draw = random.nextInt(PER_MILLE)
+        var copies = 0
+        val delay =
+            when (window) {
+                is LinkWindow.Outage -> return
+                is LinkWindow.Flowing -> {
+                    val loss = if (from == Side.Client) window.lossToPeer else window.lossFromPeer
+                    if (draw < loss.value) return
+                    val span = (window.delay.max - window.delay.min).inWholeNanoseconds
+                    // Drawn only where a window duplicates, so a script that does not keeps the draws it always had.
+                    if (window.duplicate.value > 0 && random.nextInt(PER_MILLE) < window.duplicate.value) copies = 1
+                    window.delay.min.inWholeNanoseconds + if (span > 0) random.nextLong(span + 1) else 0L
+                }
+            }
+        val to = if (from == Side.Client) Side.Server else Side.Client
+        repeat(1 + copies) { copy ->
+            inFlight.add(InFlight(now + delay + copy * DUPLICATE_LAG, order++, to, clientAddress, bytes))
+        }
+        duplicated += copies
+    }
+
+    /** Whether the client socket at [address] is open and on the network up now. */
+    private fun clientSocketTakes(address: PathKey): Boolean {
+        if (address in dark) return false
+        val home =
+            when {
+                address == client -> socketHome
+                address == second?.key -> second!!.home
+                else -> return false
+            }
+        return when (val now = os) {
+            is OsNow.Offline -> false
+            is OsNow.On -> now.network == home
+        }
+    }
+
+    private fun windowAt(nanos: Long): LinkWindow {
+        val at: Duration = (nanos - origin).nanoseconds
+        return conditions.link
+            .filter { at >= it.from }
+            .ifEmpty { conditions.link.take(1) }
+            .last()
+    }
+
+    /** One end's socket. */
+    private inner class End(
+        private val side: Side,
+    ) : DatagramBatchIo {
+        override val capability: BatchCapability = BatchCapability.OneByOne
+
+        override fun send(batch: SendBatch): SendBatchResult {
+            val view = (batch.storage.owner.unwrapFully() as BaseJvmBuffer).byteBuffer.duplicate()
+            for (n in 0 until batch.pending) {
+                (view as Buffer).limit(batch.offsetOf(n) + batch.lengthOf(n)).position(batch.offsetOf(n))
+                val bytes = ByteArray(batch.lengthOf(n))
+                view.get(bytes)
+                val clientAddress =
+                    when (val target = batch.targetOf(n)) {
+                        is SendTarget.ConnectedPeer ->
+                            when (batch.socketOf(n)) {
+                                carrying -> client
+                                second?.ticket -> second!!.key
+                                else -> continue
+                            }
+                        is SendTarget.ServerReply -> target.to
+                    }
+                send(side, bytes, clientAddress, clock.now().value)
+            }
+            return SendBatchResult.AllTaken
+        }
+
+        override fun receive(into: ReceiveBatch): ReceiveBatchResult = receiveAt(into, client)
+
+        override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
+            when (val now = second) {
+                null -> ReceiveBatchResult.Nothing
+                else -> receiveAt(into, now.key)
+            }
+
+        /** What waits for this end; at the client, what arrived at [address]. */
+        private fun receiveAt(
+            into: ReceiveBatch,
+            address: PathKey,
+        ): ReceiveBatchResult {
+            val queue = waiting.getValue(side)
+            var got = 0
+            val iterator = queue.iterator()
+            while (iterator.hasNext()) {
+                val datagram = iterator.next()
+                if (side == Side.Client && datagram.at != address) continue
+                val buffer = into.take()
+                if (buffer !is ReceiveBuffer) break
+                iterator.remove()
+                val view = (buffer.bytes.owner.unwrapFully() as BaseJvmBuffer).byteBuffer
+                (view as Buffer).clear()
+                view.put(datagram.bytes)
+                into.received(buffer, datagram.bytes.size, datagram.from, ArrivedOn.Unreported)
+                got++
+            }
+            return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        }
+
+        override fun reopenSecond(): Reopened {
+            val now = second ?: return Reopened.SameEndpoint
+            reopens++
+            when (val up = os) {
+                is OsNow.On -> second = Second(now.key, up.network, now.ticket)
+                is OsNow.Offline -> Unit
+            }
+            return Reopened.SameEndpoint
+        }
+
+        override fun probe(): SocketProbe = SocketProbe.Open
+
+        override fun reopen(): Reopened {
+            reopens++
+            when (val now = os) {
+                is OsNow.On -> socketHome = now.network
+                is OsNow.Offline -> Unit
+            }
+            return Reopened.SameEndpoint
+        }
+
+        /** The second socket is on [bind]'s address, as a real socket bound there is, on a port of the link's choosing. */
+        override fun openBeside(
+            bind: PathKey,
+            ticket: SocketTicket,
+            pin: SocketPin,
+        ): Beside {
+            moves++
+            val home =
+                when (val now = os) {
+                    is OsNow.On -> now.network
+                    is OsNow.Offline -> socketHome
+                }
+            val key = bind.copy(port = maxOf(client.port, movedTo?.port ?: 0) + 1)
+            second = Second(key, home, ticket)
+            movedTo = key
+            return Beside.Opened(key)
+        }
+
+        override fun promote() {
+            val now = second ?: return
+            waiting.getValue(Side.Client).removeAll { it.at == client }
+            client = now.key
+            socketHome = now.home
+            carrying = now.ticket
+            second = null
+            if (strandOnPromote > 0) {
+                strandOnPromote--
+                dark += client
+            }
+        }
+
+        override fun closeSecond() {
+            val now = second ?: return
+            waiting.getValue(Side.Client).removeAll { it.at == now.key }
+            second = null
+        }
+
+        override fun close(): SocketClosed = SocketClosed
+    }
+
+    private companion object {
+        const val PER_MILLE = 1000
+
+        /** How long after the first copy a duplicate arrives: 1 ms, in nanoseconds. */
+        const val DUPLICATE_LAG = 1_000_000L
+    }
+}

@@ -39,20 +39,20 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            // Resolve every published module across every target. socket-quic and
-            // socket-http3 are included so their per-host (Linux + Apple) root module
+            // Resolve every published module across every target. quic and
+            // http3 are included so their per-host (Linux + Apple) root module
             // metadata must also be merged at publish time — otherwise resolving them
             // from an Apple target fails here. A socket-only check passed while
-            // socket-quic's root module shipped Linux-only variants (its Apple klibs
+            // quic's root module shipped Linux-only variants (its Apple klibs
             // existed on Central but weren't referenced by the root .module); this
             // catches that.
             implementation("com.ditchoom:socket:$socketVersion")
-            implementation("com.ditchoom:socket-quic:$socketVersion")
-            implementation("com.ditchoom:socket-http3:$socketVersion")
+            implementation("com.ditchoom:quic:$socketVersion")
+            implementation("com.ditchoom:http3:$socketVersion")
         }
         jvmMain.dependencies {
             // Every host's QUIC library, so each of their artifacts must be in the repository.
-            runtimeOnly("com.ditchoom:socket-quic-natives-all:$socketVersion")
+            runtimeOnly("com.ditchoom:quic-quiche-natives-all:$socketVersion")
         }
     }
 }

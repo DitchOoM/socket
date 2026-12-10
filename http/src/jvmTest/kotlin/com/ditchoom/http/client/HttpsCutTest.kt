@@ -7,10 +7,10 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.TlsConfig
-import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.tcp.transport
+import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.transport
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.io.File

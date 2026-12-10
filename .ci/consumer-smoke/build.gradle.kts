@@ -56,7 +56,7 @@ kotlin {
     }
 
     // Apple targets only build on macOS; the Linux-native target only on Linux — the same host
-    // gating :socket-quic / :socket-http3 use, so the consumer's target set matches what each host
+    // gating :quic / :http3 use, so the consumer's target set matches what each host
     // actually published.
     if (isMacOS) {
         macosArm64()
@@ -72,8 +72,8 @@ kotlin {
             // these on every declared target is already stronger than resolution: it catches an API
             // shape that resolves but won't compile.
             implementation("com.ditchoom:socket:$socketVersion")
-            implementation("com.ditchoom:socket-quic:$socketVersion")
-            implementation("com.ditchoom:socket-http3:$socketVersion")
+            implementation("com.ditchoom:quic:$socketVersion")
+            implementation("com.ditchoom:http3:$socketVersion")
             // Standalone build (not part of the main Gradle build), so this literal cannot come from
             // the version catalog — keep it in step with `buffer` in gradle/libs.versions.toml so the
             // smoke consumer declares what a current consumer would rather than a stale floor.
@@ -92,15 +92,15 @@ kotlin {
             // W7: the published test-support artifact, consumed exactly as a downstream project
             // would — testImplementation-scope from the merged repo under validation. In commonTest
             // (not jvmTest) on purpose: the K/N TestBinaries link gates then also compile/link
-            // against the published socket-testsuite klibs (jvm/linux/apple), which is what catches
-            // a socket-testsuite left out of the validate-artifacts merge loop (the #188 class of
+            // against the published testsuite klibs (jvm/linux/apple), which is what catches
+            // a testsuite left out of the validate-artifacts merge loop (the #188 class of
             // bug) at link time. The behavioural harness smoke itself runs in jvmTest.
-            implementation("com.ditchoom:socket-testsuite:$socketVersion")
+            implementation("com.ditchoom:testsuite:$socketVersion")
         }
 
         jvmTest.dependencies {
             // The QUIC library of the host that runs the smoke, as an app adds it.
-            runtimeOnly("com.ditchoom:socket-quic-natives-$quicHost:$socketVersion")
+            runtimeOnly("com.ditchoom:quic-quiche-natives-$quicHost:$socketVersion")
         }
     }
 }

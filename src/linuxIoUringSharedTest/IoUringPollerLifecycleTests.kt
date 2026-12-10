@@ -1,6 +1,6 @@
-package com.ditchoom.socket.iouring
+package com.ditchoom.tcp.uring
 
-import com.ditchoom.socket.iouring.linux.io_uring_prep_nop
+import com.ditchoom.tcp.uring.linux.io_uring_prep_nop
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

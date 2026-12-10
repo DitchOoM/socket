@@ -1,11 +1,12 @@
 package fp.app
 
-import com.ditchoom.socket.ApplicationProtocol
-import com.ditchoom.socket.quic.*
-import com.ditchoom.socket.quic.session.*
-import com.ditchoom.socket.quic.trust.*
-import com.ditchoom.socket.quic.tuning.*
-import com.ditchoom.socket.testsuite.quic.*
+import com.ditchoom.quic.*
+import com.ditchoom.quic.quiche.*
+import com.ditchoom.quic.session.*
+import com.ditchoom.quic.trust.*
+import com.ditchoom.quic.tuning.*
+import com.ditchoom.testsuite.quic.*
+import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {

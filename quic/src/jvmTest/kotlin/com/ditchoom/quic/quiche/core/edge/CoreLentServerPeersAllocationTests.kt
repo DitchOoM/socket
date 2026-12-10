@@ -1,0 +1,128 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.network
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.testing.ALLOCATION_SAMPLE
+import com.ditchoom.quic.quiche.core.testing.DatagramEchoes
+import com.ditchoom.quic.quiche.core.testing.PerfGates
+import com.ditchoom.quic.quiche.core.testing.allocationSamples
+import com.ditchoom.quic.quiche.core.testing.cleanWindow
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.demultiplex
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import java.nio.file.Files
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * A lent server with [PEERS] live peers converts each peer's address once: what its loop allocates under the peer
+ * book's lookups (JFR allocation samples on the server's loop thread with a [PeerBook] frame) is held to [GATE] per
+ * datagram echo, with every peer echoing in turn.
+ */
+class CoreLentServerPeersAllocationTests {
+    @Test
+    fun aLentServerWithThirtyTwoPeersConvertsNoAddressPerDatagram() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreLentServerPeersAllocationTests::class) {
+                coroutineScope {
+                    val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
+                    val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
+                    val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferFactory.network()).demultiplex(demux)
+                    val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(shared.quic, platformTlsConfig(), on)).value
+                    val echoing =
+                        launch(Dispatchers.Default) {
+                            listener.serve {
+                                val c = this
+                                c.datagrams.receiveEach { c.datagrams.send(it) }
+                            }
+                        }
+                    val loops = LoopSet(1, stack = testNetStack)
+                    var echoes = emptyList<DatagramEchoes>()
+                    try {
+                        val clients = List(PEERS) { connectCore(shared.localAddress.port, loops = loops, options = on) }
+                        val channels = clients.map { it.connection.datagramChannel() }
+                        echoes = channels.map { DatagramEchoes(it, PAYLOAD) }
+                        repeat(WARM_UP) { for (e in echoes) e.echo() }
+                        val measured =
+                            cleanWindow(echoes) {
+                                val recording = jdk.jfr.Recording()
+                                recording.enable(ALLOCATION_SAMPLE).with("throttle", "off").withStackTrace()
+                                recording.start()
+                                val from = Instant.now()
+                                repeat(MEASURED) { for (e in echoes) e.echo() }
+                                recording.stop()
+                                val dump = Files.createTempFile("core-lent-peers", ".jfr")
+                                recording.dump(dump)
+                                recording.close()
+                                val inBook =
+                                    allocationSamples(dump) { it == SERVER_THREAD }
+                                        .filter { it.startTime >= from }
+                                        .filter { e ->
+                                            e.stackTrace
+                                                ?.frames
+                                                .orEmpty()
+                                                .any {
+                                                    it.method.type.name
+                                                        .endsWith(".PeerBook")
+                                                }
+                                        }.sumOf { it.getLong("weight") }
+                                        .toDouble() / (MEASURED * PEERS)
+                                Files.delete(dump)
+                                inBook
+                            }
+                        val inBook = measured.value
+                        println("[core lent server, $PEERS peers] ${measured.discarded} measured windows discarded")
+                        println("[core lent server, $PEERS peers] the peer book allocates %.1f B/datagram echo".format(inBook))
+                        PerfGates.record(
+                            CoreLentServerPeersAllocationTests::class.java,
+                            "lent-server-peers",
+                            "book-bytes",
+                            inBook,
+                            GATE,
+                            "B-per-echo",
+                        )
+                        assertTrue(
+                            inBook <= GATE,
+                            "the peer book of a lent server with $PEERS peers: %.1f B/echo (gate %.0f)".format(inBook, GATE),
+                        )
+                        for (c in clients) c.connection.closeNow(QuicError.NoError)
+                    } finally {
+                        echoes.forEach { it.close() }
+                        loops.close()
+                        echoing.cancel()
+                        listener.close()
+                        shared.close()
+                    }
+                }
+            }
+        }
+
+    private companion object {
+        const val PEERS = 32
+        const val PAYLOAD = 64
+        const val WARM_UP = 20
+        const val MEASURED = 100
+
+        /** No conversion per datagram, with room for one sample's weight spread over the run. */
+        const val GATE = 8.0
+    }
+}

@@ -1,0 +1,64 @@
+package com.ditchoom.tcp.internal.seat
+
+import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * TLS's raw read on the loop ([SeatClientSocket.read] into a buffer) asks for one record's worth at a time. Records
+ * already waiting in the socket must all arrive, in order and whole, however the seat's chunks cut across the record
+ * boundaries: what a chunk holds beyond the record asked for stays the seat's for the next ask.
+ */
+class SeatTlsRawReadTests {
+    @Test
+    fun recordsWaitingInTheSocketArriveWholeAndInOrderAcrossChunkBoundaries() =
+        runBlocking {
+            ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+                val written =
+                    thread(name = "raw-read-writer") {
+                        server.accept().use { peer ->
+                            peer.getOutputStream().write(ByteArray(RECORDS * RECORD) { (it % 251).toByte() })
+                            peer.getOutputStream().flush()
+                            Thread.sleep(30_000)
+                        }
+                    }
+                val client = SeatClientToServerSocket(TransportConfig.Default)
+                try {
+                    client.open(server.localPort, InetAddress.getLoopbackAddress().hostAddress)
+                    val record = BufferFactory.Default.allocate(RECORD).unwrapFully() as BaseJvmBuffer
+                    var total = 0
+                    withTimeout(10.seconds) {
+                        while (total < RECORDS * RECORD) {
+                            record.resetForWrite()
+                            val n = client.read(record, Duration.INFINITE)
+                            for (i in 0 until n) {
+                                assertEquals(((total + i) % 251).toByte(), record.byteBuffer.get(i), "byte ${total + i}")
+                            }
+                            total += n
+                        }
+                    }
+                    assertEquals(RECORDS * RECORD, total)
+                } finally {
+                    client.close()
+                    written.interrupt()
+                }
+            }
+        }
+
+    private companion object {
+        /** A whole TLS record's ciphertext, as TLS's ciphertext buffer asks for. */
+        const val RECORD = 16_709
+        const val RECORDS = 12
+    }
+}

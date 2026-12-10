@@ -57,7 +57,7 @@ On those older versions, keep the types a QUIC connection needs (about 1 KB):
 ```proguard
 -keep class com.ditchoom.socket.InternetAccess
 -keep class com.ditchoom.socket.transport.NetworkKind
--keep class com.ditchoom.socket.quic.ReplySource
+-keep class com.ditchoom.quic.quiche.ReplySource
 ```
 
 If your app reaches another one, add the class its `NoClassDefFoundError` names. Don't keep all of `com.ditchoom`: that
@@ -66,7 +66,7 @@ adds about 590 KB.
 and, if you flatten the jars, the one method that they look up by name:
 
 ```proguard
--keep class com.ditchoom.socket.quic.PurgeEvery { *; }
+-keep class com.ditchoom.quic.quiche.PurgeEvery { *; }
 ```
 
 Android apps are not affected: R8 turns these concatenations into plain calls when it makes dex.

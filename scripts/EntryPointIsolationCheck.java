@@ -15,14 +15,14 @@ import java.util.stream.Stream;
  *     java scripts/EntryPointIsolationCheck.java <repository root>
  *     java scripts/EntryPointIsolationCheck.java --selftest
  *
- * The 4.x stack is every public top-level type of :socket-quic's engine (its main source sets but commonMain, which is
- * the API, and package `com.ditchoom.socket.quic.core`), plus the names of the removed engine interface (QuicEngine,
- * QuicEngineSpi, UnsupportedQuicEngine), which :socket-quic may not declare again. The entry points are :socket-quic's
- * own (ConnectQuic*.kt, and QuicStack*.kt, each platform's way into the core) and all of :socket-http3,
- * :socket-webtransport and :socket-testsuite; their main sources may not mention any of those names, and may not mention
+ * The 4.x stack is every public top-level type of :quic's engine (its main source sets but commonMain, which is
+ * the API, and package `com.ditchoom.quic.quiche.core`), plus the names of the removed engine interface (QuicEngine,
+ * QuicEngineSpi, UnsupportedQuicEngine), which :quic may not declare again. The entry points are :quic's
+ * own (ConnectQuic*.kt, and QuicStack*.kt, each platform's way into the core) and all of :http3,
+ * :webtransport and :testsuite; their main sources may not mention any of those names, and may not mention
  * package `quic.core` at all. Everything in package `quic.core` must be `internal` or `private`.
  *
- * Core production sources (package `quic.core`, every main source set of :socket-quic) may not mention the
+ * Core production sources (package `quic.core`, every main source set of :quic) may not mention the
  * 4.x declarations in CORE_FORBIDDEN_4X: the driver, its commands, the engine, the UDP channel seam, the send window,
  * the deadline timer and the 4.x connection setup, so those files can be deleted.
  *
@@ -30,12 +30,12 @@ import java.util.stream.Stream;
  * Finding no source at all is a failure: a scan that matched nothing must not look like a clean one.
  */
 public class EntryPointIsolationCheck {
-    static final String QUIC = "socket-quic";
-    /** The source set of :socket-quic every target has: the API, which is not the engine. */
+    static final String QUIC = "quic";
+    /** The source set of :quic every target has: the API, which is not the engine. */
     static final String API_DIR = QUIC + "/src/commonMain/";
     static final Pattern QUIC_ENTRY_FILE = Pattern.compile("(?:ConnectQuic|QuicStack)(?:\\.\\w+)?\\.kt");
-    static final String CORE_DIR = "/com/ditchoom/socket/quic/core/";
-    static final List<String> ENTRY_MODULES = List.of("socket-http3", "socket-webtransport", "socket-testsuite");
+    static final String CORE_DIR = "/com/ditchoom/quic/quiche/core/";
+    static final List<String> ENTRY_MODULES = List.of("http3", "webtransport", "testsuite");
     static final List<String> QUIC_ENGINE_SURFACE = List.of("QuicEngine", "QuicEngineSpi", "UnsupportedQuicEngine");
     /** 4.x names package quic.core must never mention, whole-word: UdpSocketChannelFactory is not UdpChannelFactory. */
     static final Set<String> CORE_FORBIDDEN_4X = Set.of(
@@ -47,7 +47,7 @@ public class EntryPointIsolationCheck {
         "^(?:public\\s+|open\\s+|abstract\\s+|sealed\\s+|data\\s+|enum\\s+|value\\s+|inline\\s+|const\\s+|expect\\s+|actual\\s+|annotation\\s+|suspend\\s+|tailrec\\s+|operator\\s+)*"
             + "(?:class|object|interface|typealias|fun|val|var)\\b");
     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-    static final Pattern CORE_REFERENCE = Pattern.compile("\\bquic\\s*\\.\\s*core\\b");
+    static final Pattern CORE_REFERENCE = Pattern.compile("\\bquiche\\s*\\.\\s*core\\b");
 
     public static void main(String[] args) throws IOException {
         if (args.length == 1 && args[0].equals("--selftest")) {
@@ -103,7 +103,7 @@ public class EntryPointIsolationCheck {
             }
         }
         for (String name : declaredEngineSurface) {
-            failures.add("socket-quic declares " + name + " again: the engine interface was removed");
+            failures.add("quic declares " + name + " again: the engine interface was removed");
         }
 
         List<Path> entries = new ArrayList<>();
@@ -188,50 +188,50 @@ public class EntryPointIsolationCheck {
 
     static void selftest() throws IOException {
         Path root = Files.createTempDirectory("entry-point-isolation");
-        write(root, QUIC + "/src/quicheMain/kotlin/com/ditchoom/socket/quic/Engine.kt",
-            "package com.ditchoom.socket.quic\nobject LegacyEngine\ninternal class HiddenThing\n");
-        write(root, QUIC + "/src/quicheMain/kotlin/com/ditchoom/socket/quic/core/Core.kt",
-            "package com.ditchoom.socket.quic.core\ninternal class CoreThing\n");
-        write(root, "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Api.kt",
+        write(root, QUIC + "/src/quicheMain/kotlin/com/ditchoom/quic/quiche/Engine.kt",
+            "package com.ditchoom.quic.quiche\nobject LegacyEngine\ninternal class HiddenThing\n");
+        write(root, QUIC + "/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/Core.kt",
+            "package com.ditchoom.quic.quiche.core\ninternal class CoreThing\n");
+        write(root, "quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Api.kt",
             "interface QuicConnection\n");
         String clean = "package p\n// LegacyEngine in a comment\nval s = \"LegacyEngine\"\nclass Mine { val h = HiddenThing }\n";
-        write(root, "socket-quic/src/commonMain/kotlin/ConnectQuic.kt", clean);
+        write(root, "quic/src/commonMain/kotlin/ConnectQuic.kt", clean);
         expect(root, 0, "clean tree passes");
 
-        write(root, "socket-quic/src/jvmMain/kotlin/QuicStack.jvm.kt", "package p\nval e = LegacyEngine\n");
+        write(root, "quic/src/jvmMain/kotlin/QuicStack.jvm.kt", "package p\nval e = LegacyEngine\n");
         expect(root, 1, "new violation fails");
-        Files.delete(root.resolve("socket-quic/src/jvmMain/kotlin/QuicStack.jvm.kt"));
+        Files.delete(root.resolve("quic/src/jvmMain/kotlin/QuicStack.jvm.kt"));
         expect(root, 0, "a fixed violation passes");
 
-        write(root, "socket-http3/src/jvmMain/kotlin/Core.kt", "import com.ditchoom.socket.quic.core.CoreThing\n");
+        write(root, "http3/src/jvmMain/kotlin/Core.kt", "import com.ditchoom.quic.quiche.core.CoreThing\n");
         expect(root, 1, "import of package core fails");
-        Files.delete(root.resolve("socket-http3/src/jvmMain/kotlin/Core.kt"));
+        Files.delete(root.resolve("http3/src/jvmMain/kotlin/Core.kt"));
 
-        write(root, "socket-webtransport/src/commonMain/kotlin/Spi.kt", "@QuicEngineSpi\nval x = 1\n");
+        write(root, "webtransport/src/commonMain/kotlin/Spi.kt", "@QuicEngineSpi\nval x = 1\n");
         expect(root, 1, "engine surface name fails");
-        Files.delete(root.resolve("socket-webtransport/src/commonMain/kotlin/Spi.kt"));
+        Files.delete(root.resolve("webtransport/src/commonMain/kotlin/Spi.kt"));
 
-        write(root, "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Engine.kt", "interface QuicEngine\n");
+        write(root, "quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Engine.kt", "interface QuicEngine\n");
         expect(root, 1, "declaring the removed engine interface again fails");
-        Files.delete(root.resolve("socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Engine.kt"));
+        Files.delete(root.resolve("quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Engine.kt"));
 
-        write(root, QUIC + "/src/jvmMain/kotlin/com/ditchoom/socket/quic/core/Open.kt", "package x\nclass Leaky\n");
+        write(root, QUIC + "/src/jvmMain/kotlin/com/ditchoom/quic/quiche/core/Open.kt", "package x\nclass Leaky\n");
         expect(root, 1, "public declaration in core fails");
-        write(root, QUIC + "/src/jvmMain/kotlin/com/ditchoom/socket/quic/core/Open.kt", "package x\nprivate fun ok() {}\n");
+        write(root, QUIC + "/src/jvmMain/kotlin/com/ditchoom/quic/quiche/core/Open.kt", "package x\nprivate fun ok() {}\n");
         expect(root, 0, "private declaration in core passes");
 
-        String coreFile = QUIC + "/src/quicheMain/kotlin/com/ditchoom/socket/quic/core/Uses4x.kt";
+        String coreFile = QUIC + "/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/Uses4x.kt";
         write(root, coreFile, "package x\ninternal val d = QuicheDriver.capabilities\n");
         expect(root, 1, "core reference to a 4.x declaration fails");
         write(root, coreFile, "package x\n// QuicheDriver in a comment\ninternal val d = UdpSocketChannelFactory\n");
         expect(root, 0, "comment mention and a different identifier pass");
         write(root, coreFile, "package x\ninternal val d = UdpChannelFactory\n");
         expect(root, 1, "core reference to UdpChannelFactory fails");
-        write(root, QUIC + "/src/jvmTest/kotlin/com/ditchoom/socket/quic/core/T.kt", "val d = QuicheDriver\n");
+        write(root, QUIC + "/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/T.kt", "val d = QuicheDriver\n");
         Files.delete(root.resolve(coreFile));
         expect(root, 0, "core test source sets are not scanned");
 
-        write(root, "socket-quic/src/commonTest/kotlin/T.kt", "val e = LegacyEngine\n");
+        write(root, "quic/src/commonTest/kotlin/T.kt", "val e = LegacyEngine\n");
         expect(root, 0, "test source sets are not scanned");
         System.out.println("EntryPointIsolationCheck selftest: every rule catches its planted violation, clean tree passes");
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The race-free first use of a winpthreads rwlock (socket-quic/src/jni/qj_win_rwlock.c), proven on Windows.
+# The race-free first use of a winpthreads rwlock (quic/src/jni/qj_win_rwlock.c), proven on Windows.
 #
 #   win-rwlock-selftest.sh flags          the linker flags quiche_jni.dll is linked with to route every rwlock
 #                                         call through qj_win_rwlock.c (build-linux.yaml uses these)
@@ -24,7 +24,7 @@ case "${1:-}" in
   build)
     out="${2:?usage: $0 build <dir>}"
     mkdir -p "$out"
-    src="$(cd "$(dirname "$0")/../.." && pwd)/socket-quic/src/jni/test/win_rwlock_selftest.c"
+    src="$(cd "$(dirname "$0")/../.." && pwd)/quic/src/jni/test/win_rwlock_selftest.c"
     cc=x86_64-w64-mingw32-gcc
     # -static: winpthreads linked in, as -Bstatic -lpthread links it into quiche_jni.dll.
     "$cc" -O2 -Wall -Werror -static -DQJ_RWLOCK_WRAPPED -o "$out/wrapped.exe" "$src" \

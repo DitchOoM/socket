@@ -1,0 +1,169 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.quic.Gone
+import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
+/**
+ * A stream's send queue: the one path a public stream's bytes take to quiche. The sender side is called by the sending
+ * call that holds the stream's [SenderGate], except [resetHere] and [isOpen], which any thread calls; the loop side by
+ * the stream's [OutboxFeed], on the loop. The queue holds no waiter: each change that may answer the sender's wait (bytes
+ * taken, memory freed, our FIN taken, the direction over) calls [SenderGate.wake] on the gate it was made with, and the
+ * gate asks [ready].
+ */
+internal interface SendOutbox : RoomSource {
+    // ---- the sender ----
+
+    /** The stream whose bytes these are. */
+    val stream: QuicStreamId
+
+    /** The stream's one-sender gate: the sender waits on it, and the queue wakes it. */
+    val gate: SenderGate
+
+    /** The queue's state now, in words: read for a failure's report only, never on a send. */
+    fun report(): String
+
+    /**
+     * Copies what fits of [bytes] from their index [from] to their limit into the queue's own memory: the one place a
+     * caller's bytes are copied in. [bytes] are read in place and never moved; [queuedEver] tells how many were taken.
+     * With [WriteEnd.Finish] and all of them taken, our FIN follows them.
+     */
+    fun queue(
+        bytes: ReadBuffer,
+        from: Int,
+        end: WriteEnd,
+    ): Queued
+
+    /** The count the next queued byte gets: moved only by the sender, so the sender reads what its queueing took. */
+    fun queuedEver(): Long
+
+    /**
+     * Places [value], as [encoder] writes it, all or none: [Queued.All] when queued, with our FIN after it on
+     * [WriteEnd.Finish]; [Queued.Part] when it does not fit now, nothing queued; [Placed.TooLarge] when its encoding is
+     * past [VALUE_MAX_BYTES]. What [encoder] throws is rethrown unchanged, with nothing published.
+     */
+    fun <T> place(
+        value: T,
+        encoder: Encoder<T>,
+        end: WriteEnd,
+    ): Placed
+
+    /** Asks for our FIN after the bytes queued so far. */
+    fun finishAsked(): Queued.Settled
+
+    /** What a wait for [wants] answers now, or [OutboxReadiness.NotYet]. */
+    fun ready(wants: OutboxWants): OutboxReadiness
+
+    /** This side resets the direction: what waits is dropped and its memory goes back. */
+    fun resetHere()
+
+    /** Whether the direction still takes bytes. */
+    fun isOpen(): Boolean
+
+    /** The stream's receiver, told each time the loop hands quiche queued bytes. */
+    fun listen(room: RoomListener)
+
+    // ---- the loop ----
+
+    /** The loop picked the feed up: a later send hands it over again. */
+    fun fed()
+
+    /** Where the direction stands. */
+    fun stateNow(): OutboxState
+
+    /** The loop enters the queue's memory before it reads any; a closed queue is not entered. */
+    fun loopEnters(): GateEntry
+
+    /** The loop leaves the queue's memory. */
+    fun loopLeaves()
+
+    /** The bytes at the head in one piece of memory, zero when none wait; memory quiche took all of goes back first. */
+    fun headPiece(): Int
+
+    /** The count of the head byte: the bytes quiche took so far. */
+    fun headAt(): Long
+
+    /** The address of the head byte; [headPiece] answered more than zero. */
+    fun headAddress(): Long
+
+    /** quiche took [length] bytes from the head: the sender and the stream's receiver are told of the room. */
+    fun handed(length: Int)
+
+    /** quiche took our FIN. */
+    fun finTaken()
+
+    /** Nothing more goes: the queue's memory goes back to the pool. */
+    fun letGo()
+
+    /** The direction is over for [why]: what waits is dropped and its memory goes back. */
+    fun over(why: Gone.Over)
+}
+
+/** What a stream's send queue takes from its connection: memory, whether the connection ended, and the loop. */
+internal interface OutboxHost {
+    /** The pool a queue's memory comes from. */
+    val bufferFactory: BufferFactory
+
+    /** How the connection stands: open, or ended and how. */
+    fun end(): EdgeEnd
+
+    /** Any thread: [work] runs inside the connection, on the loop. */
+    fun handToLoop(work: ConnWork)
+}
+
+/** What a move of the direction's state came to: this call moved it, or the state was already past it. */
+internal enum class StateMove { Moved, Stayed }
+
+/** A connection that ended ends the direction too, before anything more is queued. */
+internal fun SendOutbox.noteEnd(host: OutboxHost) {
+    when (val end = host.end()) {
+        is EdgeEnd.Ended -> if (stateNow() !is OutboxState.Over) over(Gone.ConnectionEnded(publicEndOf(end.end)))
+        is EdgeEnd.Open -> Unit
+    }
+}
+
+/** Whether the direction takes bytes, else why every send is refused; a connection that ended is seen first. */
+internal fun SendOutbox.refusal(host: OutboxHost): SendOpen {
+    noteEnd(host)
+    return when (val now = stateNow()) {
+        is OutboxState.Open -> SendOpen.Takes
+        is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> Queued.FinishedHere
+        is OutboxState.Over -> now
+    }
+}
+
+/** A queue that shut after its state left [OutboxState.Open]: the refusal that state says. */
+internal fun SendOutbox.closedRefusal(host: OutboxHost): Queued.Ended =
+    when (val open = refusal(host)) {
+        is Queued.Ended -> open
+        is SendOpen.Takes -> Queued.FinishedHere
+    }
+
+/** Asks for our FIN at the count [at]: [Queued.All] when this call asked, else the refusal the state says. */
+internal fun AtomicReference<OutboxState>.askFinish(at: Long): Queued.Settled {
+    while (true) {
+        when (val now = load()) {
+            is OutboxState.Open -> if (compareAndSet(now, OutboxState.FinishAsked(at))) return Queued.All
+            is OutboxState.FinishAsked, is OutboxState.FinTaken, is OutboxState.ResetHere -> return Queued.FinishedHere
+            is OutboxState.Over -> return now
+        }
+    }
+}
+
+/** Moves a direction still sending to the state [to] makes; [StateMove.Stayed] when it had already finished, reset or ended. */
+internal inline fun AtomicReference<OutboxState>.settle(to: () -> OutboxState): StateMove {
+    while (true) {
+        when (val now = load()) {
+            is OutboxState.Open, is OutboxState.FinishAsked -> if (compareAndSet(now, to())) return StateMove.Moved
+            is OutboxState.FinTaken, is OutboxState.ResetHere, is OutboxState.Over -> return StateMove.Stayed
+        }
+    }
+}

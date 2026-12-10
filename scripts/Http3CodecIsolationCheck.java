@@ -12,30 +12,36 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The protocol files of :socket-http3 name no QUIC type.
+ * The protocol files of :http3 name no QUIC type.
  *
  *     java scripts/Http3CodecIsolationCheck.java <repository root>
  *     java scripts/Http3CodecIsolationCheck.java --selftest
  *
  * HTTP/3's frames and field sections are in :http3, which cannot name QUIC: its module does not depend on it. What is
  * left here are the files in [CODEC_FILES], the WebTransport wire and QPACK's coroutine drivers, written for any
- * transport. One of them may not mention package `com.ditchoom.socket.quic` (an import or a qualified name), nor any
- * public top-level type declared under that package in :socket-quic, nor any non-private top-level type of a binding
+ * transport. One of them may not mention package `com.ditchoom.quic.quiche` (an import or a qualified name), nor any
+ * public top-level type declared under that package in :quic, nor any non-private top-level type of a binding
  * file (a main-source file not listed): it would drag the transport in with it. A listed file that does not exist is a
  * failure: the scan must not shrink unnoticed.
  */
 public class Http3CodecIsolationCheck {
-    static final String MODULE = "socket-http3";
-    static final List<String> QUIC_MODULES = List.of("socket-quic");
-    static final String QUIC_DIR = "/com/ditchoom/socket/quic/";
+    static final String MODULE = "http3";
+    static final List<String> QUIC_MODULES = List.of("quic");
+    static final String QUIC_DIR = "/com/ditchoom/quic/";
     static final Set<String> CODEC_FILES = Set.of(
+        // the wire the module had before :socket-http3 merged into it
+        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
+        "Http3LengthCodec.kt", "Http3StreamId.kt", "Http3Violation.kt", "Qpack.kt", "QpackAcknowledgments.kt",
+        "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
+        "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
+        "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt",
         "Http3Request.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
         "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt", "WebTransportFailure.kt",
         "WebTransportPeerSupport.kt", "WebTransportStreamCode.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
 
     static final Pattern TOP_LEVEL_TYPE = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");
     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-    static final Pattern QUIC_PACKAGE = Pattern.compile("\\bsocket\\s*\\.\\s*quic\\b");
+    static final Pattern QUIC_PACKAGE = Pattern.compile("\\bditchoom\\s*\\.\\s*quic\\b");
 
     public static void main(String[] args) throws IOException {
         if (args.length == 1 && args[0].equals("--selftest")) {
@@ -94,7 +100,7 @@ public class Http3CodecIsolationCheck {
             codec++;
             missing.remove(file.getFileName().toString());
             String text = stripped(file);
-            if (QUIC_PACKAGE.matcher(text).find()) failures.add(rel(root, file) + ": codec file mentions package com.ditchoom.socket.quic");
+            if (QUIC_PACKAGE.matcher(text).find()) failures.add(rel(root, file) + ": codec file mentions package com.ditchoom.quic.quiche");
             Set<String> names = new TreeSet<>();
             Matcher id = IDENTIFIER.matcher(text);
             while (id.find()) names.add(id.group());
@@ -176,27 +182,27 @@ public class Http3CodecIsolationCheck {
 
     // ---- selftest ----
 
-    static final String H3 = MODULE + "/src/commonMain/kotlin/com/ditchoom/socket/http3/";
+    static final String H3 = MODULE + "/src/commonMain/kotlin/com/ditchoom/http/h3/";
     static final Set<String> LISTED = Set.of("Frame.kt");
-    static final String BP = "package com.ditchoom.socket.http3\n";
+    static final String BP = "package com.ditchoom.http.h3\n";
 
     static void selftest() throws IOException {
         Path root = Files.createTempDirectory("http3-codec-isolation");
-        write(root, "socket-quic/src/commonMain/kotlin/com/ditchoom/socket/quic/Ids.kt",
-            "package com.ditchoom.socket.quic\nvalue class QuicStreamId(val id: Long)\ninternal class HiddenQuic\n");
+        write(root, "quic/src/commonMain/kotlin/com/ditchoom/quic/quiche/Ids.kt",
+            "package com.ditchoom.quic.quiche\nvalue class QuicStreamId(val id: Long)\ninternal class HiddenQuic\n");
         write(root, H3 + "Frame.kt", BP + "// QuicStreamId in a comment\nval s = \"QuicStreamId\"\nclass Mine { val h = HiddenQuic }\n");
-        write(root, H3 + "Conn.kt", BP + "import com.ditchoom.socket.quic.QuicStreamId\nval x = QuicStreamId(1)\nclass Connection\n");
+        write(root, H3 + "Conn.kt", BP + "import com.ditchoom.quic.QuicStreamId\nval x = QuicStreamId(1)\nclass Connection\n");
         expect(root, 0, "clean codec file and a binding file using QUIC pass");
 
-        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.socket.quic.QuicStreamId\n");
+        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.quic.QuicStreamId\n");
         expect(root, 2, "codec import of a QUIC type fails (package and name)");
         write(root, H3 + "Frame.kt", BP + "val id = QuicStreamId(1)\n");
         expect(root, 1, "codec use of a QUIC type name fails");
-        write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.socket.quic.Other\n");
+        write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.quic.quiche.Other\n");
         expect(root, 1, "codec qualified QUIC name fails");
-        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.socket.quic.QuicStreamId as Q\nval id = Q(1)\n");
+        write(root, H3 + "Frame.kt", BP + "import com.ditchoom.quic.QuicStreamId as Q\nval id = Q(1)\n");
         expect(root, 2, "codec import alias of a QUIC type fails (package and name)");
-        write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.socket.quic.QuicStreamId(1)\n");
+        write(root, H3 + "Frame.kt", BP + "val id = com.ditchoom.quic.QuicStreamId(1)\n");
         expect(root, 2, "codec fully qualified QUIC type fails (package and name)");
         write(root, H3 + "Frame.kt", BP + "val c = Connection()\n");
         expect(root, 1, "codec use of a type declared in a binding file fails");
@@ -209,7 +215,7 @@ public class Http3CodecIsolationCheck {
         expect(root, 1, "a listed file that does not exist fails");
         write(root, H3 + "Frame.kt", BP);
 
-        write(root, "socket-http3/src/commonTest/kotlin/T.kt", "val id = QuicStreamId(1)\n");
+        write(root, "http3/src/commonTest/kotlin/T.kt", "val id = QuicStreamId(1)\n");
         expect(root, 0, "test source sets are not scanned");
         System.out.println("Http3CodecIsolationCheck selftest: every rule catches its planted violation, clean tree passes");
     }

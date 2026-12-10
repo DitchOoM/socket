@@ -11,7 +11,7 @@ repositories {
 
 // :socket-bom (com.ditchoom:socket-bom): one version for every published socket-repo artifact. A consumer imports it
 // with `implementation(platform("com.ditchoom:socket-bom:<version>"))` and names the artifacts it uses without versions.
-// It lists exactly the modules that apply the publishing plugin, the BOM itself aside, so `:socket-quic-sim`, the
+// It lists exactly the modules that apply the publishing plugin, the BOM itself aside, so `:quic-quiche-sim`, the
 // benchmarks and the tools, which never publish, are never in it. `checkSocketBom` compares that set with the checked-in
 // `published-artifacts.txt`, so adding or retiring a published module is a reviewed change.
 
@@ -53,7 +53,7 @@ val checkSocketBom =
         val expectedFile = layout.projectDirectory.file("published-artifacts.txt").asFile
         val neverPublished =
             setOf(
-                ":socket-quic-sim",
+                ":quic-quiche-sim",
                 ":hprof-suspended",
                 ":ios-probe",
                 ":benchmark-jvm",

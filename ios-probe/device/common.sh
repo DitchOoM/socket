@@ -14,5 +14,5 @@ DEVICE="${DEVICE:-$(physical_iphone)}"
 DD="${DD:-/tmp/qp-dd}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # The walk server (SERVER_HOST, SERVER_PORT) — the same local config the Android scripts read:
-# socket-quic/device-probe/walk-server.env, see walk-server.env.example there.
-. "$ROOT/socket-quic/device-probe/walk-server.sh"
+# quic/device-probe/walk-server.env, see walk-server.env.example there.
+. "$ROOT/quic/device-probe/walk-server.sh"

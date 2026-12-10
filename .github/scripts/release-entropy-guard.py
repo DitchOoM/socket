@@ -48,7 +48,7 @@ CLASS_NAMES = [
     b"QuicheSimLibrary",
 ]
 # G4: the simulation module and its natives.
-SIM_NAMES = ["socket-quic-sim", "quiche_sim"]
+SIM_NAMES = ["quic-quiche-sim", "quiche_sim"]
 
 ARCHIVE_SUFFIXES = (".jar", ".aar", ".klib", ".zip", ".war")
 NATIVE_SUFFIXES = (".so", ".dylib", ".dll", ".a", ".o")

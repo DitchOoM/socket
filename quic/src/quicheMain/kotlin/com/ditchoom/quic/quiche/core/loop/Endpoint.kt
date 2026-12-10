@@ -1,0 +1,300 @@
+package com.ditchoom.quic.quiche.core.loop
+
+import com.ditchoom.network.NetworkId
+import com.ditchoom.quic.quiche.core.conn.Collected
+import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.LoopCounts
+import com.ditchoom.quic.quiche.core.observe.LoopOnly
+import com.ditchoom.quic.quiche.core.observe.TraceSection
+import com.ditchoom.quic.quiche.core.observe.traced
+import com.ditchoom.quic.quiche.core.ready.SocketRefs
+import com.ditchoom.quic.quiche.core.sched.LoopWork
+import com.ditchoom.quic.quiche.core.sched.SendPort
+import com.ditchoom.quic.quiche.core.sched.Shutdown
+import com.ditchoom.quic.quiche.core.sched.SocketHealth
+import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.transport.loop.LoopPort
+import com.ditchoom.transport.loop.Nanos
+import com.ditchoom.transport.loop.Poller
+import com.ditchoom.transport.loop.Span
+import com.ditchoom.transport.loop.WriteInterest
+import kotlinx.coroutines.Runnable
+
+/**
+ * A socket on a loop and where its datagrams go. Its [Seat] holds the loop's one record of which socket carries: a
+ * client's [Carriage], or a server's [Carriage.Single]. Every change to it is a step [step] takes. The loop thread only.
+ */
+@LoopOnly
+internal class Endpoint(
+    val refs: SocketRefs,
+    private val io: DatagramBatchIo,
+    private val socket: SendPort,
+    private val route: Route,
+    /** Runs on the loop once the socket has left it, after the connection ended and its last output went out. */
+    private val onLeft: Runnable,
+    readiness: Readiness = Readiness.Polled,
+    private val ownership: SocketOwnership = SocketOwnership.Owned,
+) {
+    var token = 0
+        private set
+    private var interest = WriteInterest.None
+    private val sockets = CarriageIo(io, refs, readiness)
+    private val seat = if (route is Route.Fixed) Seat.OfClient(route) else Seat.OfServer(route, io, readiness)
+    private val closing = SocketClose(io, socket)
+    private val out: Outbox = route.outbox()
+
+    fun placed(
+        token: Int,
+        poller: Poller,
+        seats: Loop,
+    ) {
+        this.token = token
+        step(SocketEvent.Placed(ownership, route.firstNetwork(), route.firstPin()), poller, seats)
+        io.placed()
+    }
+
+    fun readable(via: Via) = sockets.readable(via)
+
+    /** Whether the io holds datagrams the poller will never signal: the loop's next pass must not wait. */
+    fun hasBacklog(): Boolean = sockets.backlog(seat.carriage())
+
+    /** Each pass: a second socket being made is looked at, and once ready the connection told. */
+    fun settle(
+        poller: Poller,
+        seats: Loop,
+    ) = step(BesideEvent.Made, poller, seats)
+
+    /** Receives what waits on the socket [via] names and hands it to the route ([CarriageIo.receiveCarrying]). */
+    fun receive(
+        via: Via,
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
+        budget: ReceiveBudget,
+        poller: Poller,
+        seats: Loop,
+    ) {
+        when (via) {
+            Via.Carrying -> sockets.receiveCarrying(seat.carriage(), route, socket, batch, counts, clock, budget)
+            Via.Probing ->
+                when (val now = seat.carriage()) {
+                    is Carriage.Two -> readBeside(now.beside.ticket, batch, counts, clock, poller, seats)
+                    is Carriage.Draining -> readBeside(now.left.ticket, batch, counts, clock, poller, seats)
+                    is Carriage.Single, is Carriage.Opening -> Unit
+                }
+        }
+    }
+
+    private fun readBeside(
+        ticket: SocketTicket,
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
+        poller: Poller,
+        seats: Loop,
+    ) = when (sockets.readBeside(ticket, route, batch, counts, clock)) {
+        BesideRead.Read -> Unit
+        BesideRead.Closed -> step(BesideEvent.BesideLost(ticket), poller, seats)
+    }
+
+    /**
+     * Sends what lanes still hold, then serves the connection and sends its output, leaving the connection only once
+     * that output is sent or dropped ([serveAndSend]). Once the connection has ended the socket closes as [SocketClose] says.
+     */
+    fun serve(
+        poller: Poller,
+        seats: Loop,
+        now: Nanos,
+        port: LoopPort<LoopWork, ConnEnd>,
+    ): Stay {
+        noticeSocket(poller, seats)
+        // Every ready socket of this pass was read: only now may a server's poller set change.
+        if (carries() == Carries.Live) seat.planSockets(now, seats)
+        when (carries()) {
+            Carries.Live -> socket.flushWaiting(seats.flight.ring, now)
+            // Lanes handed over for a socket that sends no more are dropped, so none stays owed and holds its close.
+            Carries.Dead, Carries.Gone -> socket.dropWaiting()
+        }
+        val send = out.batch()
+        route.serveAndSend(send) {
+            when (carries()) {
+                Carries.Live -> traced(TraceSection.SendBatch) { socket.flush(send, seats.flight.ring, now) }
+                Carries.Dead, Carries.Gone -> send.took(send.pending)
+            }
+        }
+        out.served()
+        // No spare could keep what the socket refused: dropped, it holds no connection, and one with work again is served now.
+        if (send.pending == 0 && route.sent() == Collected.MoreWaiting) port.poke()
+        when (val now = seat.carriage()) {
+            // Past the close point nothing the left socket holds matters: its drain ends.
+            is Carriage.Draining -> if (!route.runs()) step(BesideEvent.DrainOver(now.left.ticket), poller, seats)
+            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
+        }
+        noticeSocket(poller, seats)
+        if (route.ended() && (!out.holds() || carries() != Carries.Live) && !socket.hasWaiting()) {
+            when (carries()) {
+                Carries.Gone -> Unit
+                Carries.Live, Carries.Dead ->
+                    // With lanes out, the last thread out wakes the loop to ask again, the lane bound at the latest.
+                    when (closing.ask(now, port)) {
+                        is Shutdown.Quiet -> {
+                            step(SocketEvent.Leave, poller, seats)
+                            closing.close()
+                        }
+                        is Shutdown.Closed -> step(SocketEvent.Leave, poller, seats)
+                        is Shutdown.LanesOut, is Shutdown.Sending -> Unit
+                    }
+            }
+            if (carries() == Carries.Gone) {
+                left()
+                return Stay.Left
+            }
+        }
+        refreshInterest(poller)
+        return Stay.Stays
+    }
+
+    /**
+     * The address of the socket [ticket] names is on [network] now: the socket holding the connection's address (the
+     * second one, while a move is open) is reopened on the same address and port if it was on another network, and
+     * its connection told in this pass, so it sends at once. A carrying socket that cannot be reopened ends its
+     * connection; a lent one is never reopened, and nothing is once the connection is past its close point: quiche
+     * holds its close on the socket it has.
+     */
+    fun rehome(
+        poller: Poller,
+        seats: Loop,
+        ticket: SocketTicket,
+        network: NetworkId,
+    ) {
+        if (route.runs()) step(SocketEvent.Rehome(ticket, network), poller, seats)
+    }
+
+    /** A client's connection asks [event] of its sockets, or a drain's bound passed; a ticket nothing holds is a no-op. */
+    fun ask(
+        event: Asked,
+        poller: Poller,
+        seats: Loop,
+    ) = step(event, poller, seats)
+
+    /**
+     * The second socket [ticket] names carries from now on and the connection is told; the one it leaves is read for
+     * [drain], or, past the close point, when nothing it holds matters, closed at once.
+     */
+    fun promote(
+        poller: Poller,
+        seats: Loop,
+        ticket: SocketTicket,
+        drain: Span,
+    ) = step(MoveEvent.Promote(ticket, if (route.runs()) LeftRead.For(drain) else LeftRead.None), poller, seats)
+
+    /** The io threw on the socket [via] names: a carrying socket's connection ends with it, a second's move. */
+    fun ioThrew(
+        thrown: Thrown,
+        via: Via,
+        poller: Poller,
+        seats: Loop,
+    ) = when (via) {
+        Via.Carrying -> step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(SocketFault.Unnamed(thrown))), poller, seats)
+        Via.Probing ->
+            when (val now = seat.carriage()) {
+                is Carriage.Opening -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
+                is Carriage.Two -> step(BesideEvent.BesideLost(now.beside.ticket), poller, seats)
+                is Carriage.Draining -> step(BesideEvent.BesideLost(now.left.ticket), poller, seats)
+                is Carriage.Single -> Unit
+            }
+    }
+
+    /**
+     * The loop stopped with [end], with this endpoint on it or before it joined: the connection ends, the socket is
+     * closed now or by the last lane back, and the endpoint leaves whatever those steps threw.
+     */
+    fun loopEnded(
+        end: ConnEnd,
+        poller: Poller,
+        seats: Loop,
+    ) {
+        try {
+            endConn(end)
+            if (carries() != Carries.Gone) {
+                step(SocketEvent.Leave, poller, seats)
+                closing.stopped()
+            }
+        } finally {
+            left()
+        }
+    }
+
+    /** Off the loop: the output lets go, and the connection goes to its release whatever that threw. */
+    private fun left() {
+        try {
+            out.left()
+        } finally {
+            onLeft.run()
+        }
+    }
+
+    private fun noticeSocket(
+        poller: Poller,
+        seats: Loop,
+    ) {
+        when (val health = socket.health()) {
+            is SocketHealth.Live -> route.refused(socket.ledger.takeNews())
+            is SocketHealth.Dead ->
+                if (carries() == Carries.Live) step(SocketEvent.CarryingDied(ConnEnd.SocketFailed(health.fault)), poller, seats)
+        }
+    }
+
+    /**
+     * The one place the seat changes: [event]'s step is taken, and what it says is told or ends the connection. A
+     * server's seat has no second socket and takes no move: a client's event leaves it as it is.
+     */
+    private fun step(
+        event: CarriageEvent,
+        poller: Poller,
+        seats: Loop,
+    ) {
+        val taken =
+            when (seat) {
+                is Seat.OfClient -> seat.take(event, sockets, poller, seats, this)
+                is Seat.OfServer ->
+                    when (event) {
+                        is SocketEvent -> seat.take(event, sockets, poller, token)
+                        is ClientEvent -> Step.Same
+                    }
+            }
+        when (val step = taken) {
+            is Step.Same -> Unit
+            is Step.Moves -> told(step.fact)
+            is Step.Ends -> endConn(step.end)
+        }
+    }
+
+    private fun told(fact: MoveFact) {
+        when (fact) {
+            // The carrying token was off the poller, and its write interest with it.
+            is MoveFact.Promoted, is MoveFact.CarryingRehomed -> interest = WriteInterest.None
+            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost, is MoveFact.BesideRehomed,
+            is MoveFact.OnNetwork,
+            -> Unit
+        }
+        route.told(fact)
+    }
+
+    private fun endConn(end: ConnEnd) = route.endWith(end)
+
+    private fun carries(): Carries = seat.carriage().carries()
+
+    private fun refreshInterest(poller: Poller) {
+        val wanted =
+            if (carries() == Carries.Live && (out.holds() || socket.hasWaiting())) WriteInterest.Wanted else WriteInterest.None
+        if (wanted == interest) return
+        interest = wanted
+        poller.interest(token, wanted)
+    }
+}

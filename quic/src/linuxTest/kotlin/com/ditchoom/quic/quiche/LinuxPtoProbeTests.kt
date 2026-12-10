@@ -1,0 +1,24 @@
+package com.ditchoom.quic.quiche
+
+import com.ditchoom.udp.SocketAddressCodec
+import com.ditchoom.udp.linuxSockAddrLayout
+import platform.posix.F_OK
+import platform.posix.access
+
+/** Linux Kotlin/Native (cinterop) member of [PtoProbeTestSuite]. */
+class LinuxPtoProbeTests : PtoProbeTestSuite() {
+    private fun certPath(name: String): String {
+        val candidates = listOf("testcerts/$name", "quic/testcerts/$name")
+        return candidates.firstOrNull { access(it, F_OK) == 0 }
+            ?: error("Test cert not found: $name (tried $candidates)")
+    }
+
+    override fun simEnv(): MigrationSimEnv =
+        MigrationSimEnv(
+            api = CinteropQuicheApi,
+            certChainPath = certPath("cert.crt"),
+            privKeyPath = certPath("cert.key"),
+            codec = SocketAddressCodec(linuxSockAddrLayout),
+            draws = SimDraws.Unseedable,
+        )
+}

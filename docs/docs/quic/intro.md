@@ -5,13 +5,13 @@ title: QUIC Overview
 
 # QUIC
 
-`socket-quic` is a sister artifact that adds a QUIC (RFC 9000) client and server with the same
+`quic` is a sister artifact that adds a QUIC (RFC 9000) client and server with the same
 suspend-based shape as the core `socket` module — and the same zero-copy buffer
 discipline. It lives in a separate dependency so TCP-only consumers don't pay for it.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-quic:<latest-version>")
+    implementation("com.ditchoom:quic:<latest-version>")
 }
 ```
 
@@ -22,22 +22,22 @@ the hosts it runs on. Android, Linux native and Apple need nothing more: their a
 
 | Host | Artifact |
 |------|----------|
-| Linux x64 | `com.ditchoom:socket-quic-natives-linux-x64` |
-| Linux arm64 | `com.ditchoom:socket-quic-natives-linux-arm64` |
-| macOS on Apple silicon | `com.ditchoom:socket-quic-natives-macos-arm64` |
-| macOS on Intel | `com.ditchoom:socket-quic-natives-macos-x64` |
-| Windows x64 | `com.ditchoom:socket-quic-natives-windows-x64` |
-| All of them | `com.ditchoom:socket-quic-natives-all` |
+| Linux x64 | `com.ditchoom:quic-quiche-natives-linux-x64` |
+| Linux arm64 | `com.ditchoom:quic-quiche-natives-linux-arm64` |
+| macOS on Apple silicon | `com.ditchoom:quic-quiche-natives-macos-arm64` |
+| macOS on Intel | `com.ditchoom:quic-quiche-natives-macos-x64` |
+| Windows x64 | `com.ditchoom:quic-quiche-natives-windows-x64` |
+| All of them | `com.ditchoom:quic-quiche-natives-all` |
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-quic:<latest-version>")
-    runtimeOnly("com.ditchoom:socket-quic-natives-linux-x64:<latest-version>")   // the server
-    runtimeOnly("com.ditchoom:socket-quic-natives-macos-arm64:<latest-version>") // a developer's Mac
+    implementation("com.ditchoom:quic:<latest-version>")
+    runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")   // the server
+    runtimeOnly("com.ditchoom:quic-quiche-natives-macos-arm64:<latest-version>") // a developer's Mac
 }
 ```
 
-Keep them at `socket-quic`'s version; `platform("com.ditchoom:socket-bom:<latest-version>")` does it for you. In a
+Keep them at `quic`'s version; `platform("com.ditchoom:socket-bom:<latest-version>")` does it for you. In a
 multiplatform build they go in `jvmMain`. Without the host's, every connect and serve is refused with
 `QuicRefusal.Platform.NativesMissing`, which names the artifact to add.
 
@@ -110,4 +110,4 @@ the native-memory factory QUIC needs — unless you override `TransportConfig.bu
 
 - [Connections & Streams](./connection) — client, server, the stream lifecycle, and datagrams
 - [Trace Capture & Retrace](./trace-capture) — record a connection's packet-level trace and deobfuscate it
-- [HTTP/3 & WebTransport](../http3/intro) — the `socket-http3` layer built on top of QUIC
+- [HTTP/3 & WebTransport](../http3/intro) — the `http3` layer built on top of QUIC

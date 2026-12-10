@@ -1,0 +1,31 @@
+package com.ditchoom.testkit.flight
+
+/** The `core.flight.dir` property, else `CORE_FLIGHT_DIR`, else this process's temp directory. */
+internal actual fun flightDirectory(): String =
+    System.getProperty("core.flight.dir")
+        ?: System.getenv("CORE_FLIGHT_DIR")
+        ?: (System.getProperty("java.io.tmpdir") + "/core-flight")
+
+internal actual fun makeDirectories(path: String): Boolean = jvmMakeDirectories(path)
+
+internal actual fun writeTextFile(
+    path: String,
+    text: String,
+): Boolean = jvmWriteTextFile(path, text)
+
+internal actual fun isTestAbort(failure: Throwable): Boolean = jvmIsTestAbort(failure)
+
+internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)
+
+internal actual fun appendText(
+    path: String,
+    text: String,
+): Boolean = jvmAppendText(path, text)
+
+internal actual fun repoRelative(path: String): String = jvmRepoRelative(path)
+
+internal actual fun flightLane(): String = jvmFlightLane()
+
+internal actual fun platformTraces(): PlatformTraces = jvmPlatformTraces()
+
+internal actual fun captureHeavyIds(): String = jvmSetting("core.capture.heavy", "CORE_CAPTURE_HEAVY")

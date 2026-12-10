@@ -2,7 +2,7 @@ name: Nightly deep checks
 
 # Long runs of the checks whose short PR-time versions can only catch what a few minutes of search can:
 #
-#   Lincheck deep   the whole `:socket-quic:lincheckTest` task with every scenario and
+#   Lincheck deep   the whole `:quic:lincheckTest` task with every scenario and
 #                   invocation budget multiplied (LINCHECK_SCALE).
 #   Fuzz deep       every fuzz target the PR lanes run (Jazzer on the JVM, cargo-fuzz under ASAN on
 #                   native, cargo-fuzz with BoringSSL under ASAN too), each for tens of minutes,
@@ -142,7 +142,7 @@ jobs:
           # the task graph reaches the root project's liburing cinterop and :buildLiburingArm64, which
           # needs the aarch64 cross-compiler this job does not install — the first scheduled run
           # (43002973289) ended there, "Cross-compiler not found for ARM64", before any model ran.
-          .github/scripts/gradle-retry.sh :socket-quic:lincheckTest \
+          .github/scripts/gradle-retry.sh :quic:lincheckTest \
             -PlinuxTargets=false --rerun --no-daemon --no-configuration-cache
 
       # Lincheck fails open when its instrumentation cannot hook a class, so a green task is not yet
@@ -150,7 +150,7 @@ jobs:
       - name: Prove the scaled budgets were used
         run: |
           set -euo pipefail
-          DIR=socket-quic/build/test-results/lincheckTest
+          DIR=quic/build/test-results/lincheckTest
           TESTS=$(cat "$DIR"/*.xml | grep -o '<testsuite [^>]*' | grep -o ' tests="[0-9]*"' | tr -dc '0-9\n' | awk '{ n += $1 } END { print n + 0 }')
           echo "lincheck tests executed: ${TESTS}"
           [ "${TESTS:-0}" -gt 0 ] || { echo "::error::lincheckTest executed no tests"; exit 1; }
@@ -169,9 +169,9 @@ jobs:
         with:
           name: deep-lincheck
           path: |
-            socket-quic/build/reports/tests/lincheckTest/
-            socket-quic/build/test-results/lincheckTest/
-            socket-quic/build/core-flight/
+            quic/build/reports/tests/lincheckTest/
+            quic/build/test-results/lincheckTest/
+            quic/build/core-flight/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -189,20 +189,20 @@ jobs:
       matrix:
         include:
           - lane: quiche-header
-            task: ":socket-quic:quicHeaderFuzz"
-            crash-dir: "socket-quic/build/fuzz/header-info"
+            task: ":quic:quicHeaderFuzz"
+            crash-dir: "quic/build/fuzz/header-info"
             jni: "true"
           - lane: http3-codec
-            task: ":socket-http3:http3CodecFuzz"
-            crash-dir: "socket-http3/build/fuzz/http3-codec"
+            task: ":http3:http3CodecFuzz"
+            crash-dir: "http3/build/fuzz/http3-codec"
             jni: "false"
           - lane: http3-roundtrip
-            task: ":socket-http3:http3RoundTripFuzz"
-            crash-dir: "socket-http3/build/fuzz/http3-roundtrip"
+            task: ":http3:http3RoundTripFuzz"
+            crash-dir: "http3/build/fuzz/http3-roundtrip"
             jni: "false"
           - lane: wt-capsule
-            task: ":socket-http3:wtCapsuleFuzz"
-            crash-dir: "socket-http3/build/fuzz/wt-capsule"
+            task: ":http3:wtCapsuleFuzz"
+            crash-dir: "http3/build/fuzz/wt-capsule"
             jni: "false"
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
@@ -276,18 +276,18 @@ jobs:
       matrix:
         include:
           - lane: header-slice
-            task: ":socket-quic:quicHeaderFuzzNative"
-            corpus-dir: "socket-quic/build/fuzz-native/header-info-corpus"
+            task: ":quic:quicHeaderFuzzNative"
+            corpus-dir: "quic/build/fuzz-native/header-info-corpus"
             bssl-asan: "false"
           - lane: conn-recv
-            task: ":socket-quic:quicConnRecvFuzzNative"
-            corpus-dir: "socket-quic/build/fuzz-native/conn-recv-corpus"
+            task: ":quic:quicConnRecvFuzzNative"
+            corpus-dir: "quic/build/fuzz-native/conn-recv-corpus"
             bssl-asan: "false"
           # conn-recv again, with BoringSSL itself ASAN-built (needs clang): the C half of the
           # handshake and packet-protection path under the same input stream.
           - lane: conn-recv-boringssl
-            task: ":socket-quic:quicConnRecvFuzzNative"
-            corpus-dir: "socket-quic/build/fuzz-native/conn-recv-corpus"
+            task: ":quic:quicConnRecvFuzzNative"
+            corpus-dir: "quic/build/fuzz-native/conn-recv-corpus"
             bssl-asan: "true"
     env:
       FUZZ_MINUTES: ${{ inputs.fuzz_minutes || '40' }}
@@ -341,14 +341,14 @@ jobs:
         with:
           name: deep-fuzz-crashes-native-${{ matrix.lane }}
           path: |
-            socket-quic/fuzz/native/artifacts/**
+            quic/fuzz/native/artifacts/**
             /tmp/fuzz-logs/${{ matrix.lane }}-asan.log
           retention-days: 14
           if-no-files-found: ignore
 
   # ── ThreadSanitizer: the native code we own ────────────────────────────────────────────────────
   # qnet's poller, UDP and GRO-scratch state driven from several threads the way the loops drive them
-  # (socket-quic/src/jni/test/qnet_tsan.c). The script fails unless its deliberate race is reported
+  # (quic/src/jni/test/qnet_tsan.c). The script fails unless its deliberate race is reported
   # first, so a lane that instruments nothing cannot pass. No quiche or JVM here: TSan cannot see the
   # JVM's synchronisation, and quiche needs a nightly Rust build with -Zbuild-std.
   tsan-native:
@@ -396,13 +396,13 @@ jobs:
       - name: Link the quiche native test binary
         run: >-
           .github/scripts/gradle-retry.sh
-          :socket-quic:linkDebugTestLinuxX64
-          :socket-quic:verifyGeneratedTestCerts
+          :quic:linkDebugTestLinuxX64
+          :quic:verifyGeneratedTestCerts
           --no-configuration-cache
 
       - name: Loop the soak suite
         run: |
-          .github/scripts/soak-loop.sh socket-quic/build/bin/linuxX64/debugTest/test.kexe \
+          .github/scripts/soak-loop.sh quic/build/bin/linuxX64/debugTest/test.kexe \
             '*LinuxQuicConcurrencySoakTests*' "$(( ${{ inputs.soak_minutes || '45' }} * 60 ))" 180 /tmp/soak
 
       - name: Summary
@@ -441,13 +441,13 @@ jobs:
       - name: Link the quiche native test binary
         run: >-
           .github/scripts/gradle-retry.sh
-          :socket-quic:linkDebugTestMacosArm64
-          :socket-quic:verifyGeneratedTestCerts
+          :quic:linkDebugTestMacosArm64
+          :quic:verifyGeneratedTestCerts
           --no-configuration-cache
 
       - name: Loop the soak suite
         run: |
-          .github/scripts/soak-loop.sh socket-quic/build/bin/macosArm64/debugTest/test.kexe \
+          .github/scripts/soak-loop.sh quic/build/bin/macosArm64/debugTest/test.kexe \
             '*AppleQuicConcurrencySoakTests*' "$(( ${{ inputs.soak_minutes || '45' }} * 60 ))" 180 /tmp/soak
 
       - name: Summary
@@ -525,7 +525,7 @@ jobs:
           cargo install cargo-ndk
 
       - name: Build Android QUIC native libs
-        run: .github/scripts/gradle-retry.sh :socket-quic:buildAndroidNativeLibs --no-configuration-cache
+        run: .github/scripts/gradle-retry.sh :quic:buildAndroidNativeLibs --no-configuration-cache
 
       - name: Install + verify Android Emulator and system image
         timeout-minutes: 6
@@ -621,7 +621,7 @@ jobs:
           cargo install cargo-ndk
 
       - name: Build Android QUIC native libs
-        run: .github/scripts/gradle-retry.sh :socket-quic:buildAndroidNativeLibs --no-configuration-cache
+        run: .github/scripts/gradle-retry.sh :quic:buildAndroidNativeLibs --no-configuration-cache
 
       - name: Build the R8 and no-R8 benchmark APKs
         run: |

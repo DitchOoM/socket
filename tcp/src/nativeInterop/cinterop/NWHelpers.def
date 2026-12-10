@@ -1,0 +1,690 @@
+language = Objective-C
+package = com.ditchoom.tcp.nwhelpers
+headers = nw_helpers.h
+headerFilter = nw_helpers.h
+linkerOpts = -framework Network -framework Foundation -framework Security
+---
+#include <Network/Network.h>
+#include <Foundation/Foundation.h>
+#include <Security/Security.h>
+#include <TargetConditionals.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <errno.h>
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <time.h>
+
+// ============================================================
+// TCP receive/send helpers
+// ============================================================
+
+void nw_helper_receive(
+    nw_connection_t _Nonnull connection,
+    uint32_t minimum_incomplete_length,
+    uint32_t maximum_length,
+    nw_receive_nsdata_handler_t _Nonnull handler)
+{
+    nw_connection_receive(connection, minimum_incomplete_length, maximum_length,
+        ^(dispatch_data_t _Nullable content, nw_content_context_t _Nullable context,
+          bool is_complete, nw_error_t _Nullable error) {
+            handler((NSData *)content, context, @(is_complete), error);
+        });
+}
+
+void nw_helper_receive_message(
+    nw_connection_t _Nonnull connection,
+    nw_receive_nsdata_handler_t _Nonnull handler)
+{
+    nw_connection_receive_message(connection, ^(dispatch_data_t _Nullable content,
+        nw_content_context_t _Nullable context, bool is_complete, nw_error_t _Nullable error) {
+            handler((NSData *)content, context, @(is_complete), error);
+        });
+}
+
+void nw_helper_send(
+    nw_connection_t _Nonnull connection,
+    NSData * _Nullable data,
+    nw_content_context_t _Nonnull context,
+    bool is_complete,
+    nw_helper_send_callback_t _Nonnull completion)
+{
+    dispatch_data_t dispatch_data = NULL;
+    if (data != nil && data.length > 0) {
+        dispatch_data = dispatch_data_create(data.bytes, data.length,
+            dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    }
+    nw_connection_send(connection, dispatch_data, context, is_complete,
+        ^(nw_error_t _Nullable error) {
+            if (error == NULL) {
+                completion(nil);
+            } else {
+                int code = nw_error_get_error_code(error);
+                int domain = nw_error_get_error_domain(error);
+                NSString *desc = [NSString stringWithFormat:@"NW send error domain=%d code=%d", domain, code];
+                NSError *nsError = [[NSError alloc] initWithDomain:@"NWError"
+                    code:code userInfo:@{NSLocalizedDescriptionKey: desc}];
+                completion(nsError);
+            }
+        });
+}
+
+// ============================================================
+// TLS configuration helper (internal)
+// ============================================================
+
+// Where Network.framework keeps the TLS sessions of connections that do not check their server.
+static nw_privacy_context_t _Nonnull unchecked_context(void)
+{
+    static nw_privacy_context_t context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = nw_privacy_context_create("TLS without certificate checks"); });
+    return context;
+}
+
+static nw_parameters_t _Nonnull create_tcp_parameters(
+    bool use_tls, bool verify_certs, int32_t timeout_seconds, bool no_delay, NSArray<NSString *> * _Nullable alpn)
+{
+    nw_parameters_t params;
+    if (use_tls) {
+        params = nw_parameters_create_secure_tcp(
+            ^(nw_protocol_options_t _Nonnull tls_options) {
+                sec_protocol_options_t sec_options =
+                    nw_tls_copy_sec_protocol_options(tls_options);
+                for (NSString *protocol in alpn) {
+                    sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
+                }
+                // Resuming: off unless asked for, and TLS 1.2 only (1.3 is never resumed without early data).
+                sec_protocol_options_set_tls_tickets_enabled(sec_options, true);
+                if (verify_certs) {
+                    // Custom verify block with iOS Simulator workaround.
+                    //
+                    // On macOS and real iOS devices, the default TLS verification
+                    // works correctly. On the iOS Simulator, SecTrustEvaluateWithError
+                    // returns errSecInternal (-26276) for all trust evaluations from
+                    // non-app processes spawned via `xcrun simctl spawn`.
+                    //
+                    // Workaround: when we get -26276, verify that a non-empty peer
+                    // certificate chain was received and accept the connection. Built
+                    // for the simulator only: elsewhere the error refuses it.
+                    sec_protocol_options_set_verify_block(sec_options,
+                        ^(sec_protocol_metadata_t _Nonnull metadata,
+                          sec_trust_t _Nonnull trust,
+                          sec_protocol_verify_complete_t _Nonnull completion) {
+                            SecTrustRef secTrust = sec_trust_copy_ref(trust);
+                            CFErrorRef cfError = NULL;
+                            bool result = SecTrustEvaluateWithError(secTrust, &cfError);
+                            CFRelease(secTrust);
+                            if (result) {
+                                completion(true);
+                                return;
+                            }
+#if TARGET_OS_SIMULATOR
+                            // Check for errSecInternal (-26276) — iOS Simulator limitation
+                            if (cfError != NULL && CFErrorGetCode(cfError) == -26276) {
+                                __block bool has_peer_certs = false;
+                                sec_protocol_metadata_access_peer_certificate_chain(metadata,
+                                    ^(sec_certificate_t _Nonnull cert) {
+                                        has_peer_certs = true;
+                                    });
+                                if (cfError) CFRelease(cfError);
+                                completion(has_peer_certs);
+                                return;
+                            }
+#endif
+                            if (cfError) CFRelease(cfError);
+                            completion(false);
+                        },
+                        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+                } else {
+                    sec_protocol_options_set_peer_authentication_required(sec_options, false);
+                }
+            },
+            ^(nw_protocol_options_t _Nonnull tcp_options) {
+                nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
+                nw_tcp_options_set_no_delay(tcp_options, no_delay);
+            });
+        // A resumed session's certificate is not looked at again, and the verify block above is not called. Sessions
+        // are kept by privacy context, host and port, so one made unchecked must not be in the checked connections'.
+        if (!verify_certs) nw_parameters_set_privacy_context(params, unchecked_context());
+    } else {
+        params = nw_parameters_create_secure_tcp(
+            NW_PARAMETERS_DISABLE_PROTOCOL,
+            ^(nw_protocol_options_t _Nonnull tcp_options) {
+                nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
+                nw_tcp_options_set_no_delay(tcp_options, no_delay);
+            });
+    }
+    return params;
+}
+
+// ============================================================
+// Connection creation
+// ============================================================
+
+nw_connection_t _Nullable nw_helper_create_tcp_connection(
+    const char * _Nonnull host,
+    uint16_t port,
+    NSNumber * _Nonnull use_tls,
+    NSNumber * _Nonnull verify_certs,
+    int32_t timeout_seconds,
+    NSNumber * _Nonnull no_delay,
+    NSArray<NSString *> * _Nullable alpn)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_host(host,
+        [[NSString stringWithFormat:@"%u", port] UTF8String]);
+    nw_parameters_t params = create_tcp_parameters(
+        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, no_delay.boolValue, alpn);
+    return nw_connection_create(endpoint, params);
+}
+
+static sec_protocol_metadata_t _Nullable copy_tls_metadata(nw_connection_t _Nonnull conn)
+{
+    nw_protocol_definition_t tls = nw_protocol_copy_tls_definition();
+    nw_protocol_metadata_t metadata = nw_connection_copy_protocol_metadata(conn, tls);
+    if (metadata == NULL || !nw_protocol_metadata_is_tls(metadata)) return NULL;
+    return nw_tls_copy_sec_protocol_metadata(metadata);
+}
+
+NSString * _Nullable nw_helper_tls_negotiated_protocol(nw_connection_t _Nonnull conn)
+{
+    sec_protocol_metadata_t sec = copy_tls_metadata(conn);
+    if (sec == NULL) return nil;
+    const char *protocol = sec_protocol_metadata_get_negotiated_protocol(sec);
+    return protocol == NULL ? nil : [NSString stringWithUTF8String:protocol];
+}
+
+int32_t nw_helper_tls_negotiated_version(nw_connection_t _Nonnull conn)
+{
+    sec_protocol_metadata_t sec = copy_tls_metadata(conn);
+    if (sec == NULL) return 0;
+    return (int32_t)sec_protocol_metadata_get_negotiated_tls_protocol_version(sec);
+}
+
+nw_connection_t _Nullable nw_helper_create_ws_connection(
+    const char * _Nonnull url,
+    NSNumber * _Nonnull use_tls,
+    NSNumber * _Nonnull verify_certs,
+    NSNumber * _Nonnull auto_reply_ping,
+    NSArray * _Nullable subprotocols,
+    int32_t timeout_seconds)
+{
+    nw_endpoint_t endpoint = nw_endpoint_create_url(url);
+    if (endpoint == NULL) return NULL;
+
+    // no_delay=false: keep the platform default for the NW-managed WebSocket stack;
+    // framing/batching is the framework's concern on this path.
+    nw_parameters_t params = create_tcp_parameters(
+        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, false, nil);
+
+    // Add WebSocket protocol to the stack
+    nw_protocol_options_t ws_options = nw_ws_create_options(nw_ws_version_13);
+    nw_ws_options_set_auto_reply_ping(ws_options, auto_reply_ping.boolValue);
+
+    if (subprotocols != nil) {
+        for (NSString *proto in subprotocols) {
+            nw_ws_options_add_subprotocol(ws_options, proto.UTF8String);
+        }
+    }
+
+    nw_protocol_stack_t stack = nw_parameters_copy_default_protocol_stack(params);
+    nw_protocol_stack_prepend_application_protocol(stack, ws_options);
+
+    return nw_connection_create(endpoint, params);
+}
+
+// ============================================================
+// Error description helper (internal)
+// ============================================================
+
+static void describe_nw_error(nw_error_t _Nullable error,
+    int32_t *out_domain, int32_t *out_code, NSString * __autoreleasing *out_desc)
+{
+    if (error == NULL) {
+        *out_domain = 0;
+        *out_code = 0;
+        *out_desc = nil;
+        return;
+    }
+    int code = nw_error_get_error_code(error);
+    nw_error_domain_t domain = nw_error_get_error_domain(error);
+
+    if (domain == nw_error_domain_posix) {
+        *out_domain = 1;
+        *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"POSIX error %d: %s", code, strerror(code)];
+    } else if (domain == nw_error_domain_dns) {
+        *out_domain = 2;
+        *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"DNS error %d", code];
+    } else if (domain == nw_error_domain_tls) {
+        *out_domain = 3;
+        *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"TLS error %d", code];
+    } else {
+        *out_domain = 4;
+        *out_code = code;
+        *out_desc = [NSString stringWithFormat:@"Network error domain=%d code=%d",
+            (int)domain, code];
+    }
+}
+
+// ============================================================
+// Connection state handler + lifecycle
+// ============================================================
+
+void nw_helper_set_state_handler(
+    nw_connection_t _Nonnull conn,
+    nw_helper_state_handler_t _Nonnull handler)
+{
+    // C API enum values:
+    // nw_connection_state_invalid = 0 (Swift .setup)
+    // nw_connection_state_waiting = 1
+    // nw_connection_state_preparing = 2
+    // nw_connection_state_ready = 3
+    // nw_connection_state_failed = 4
+    // nw_connection_state_cancelled = 5
+    // We pass these directly as int32_t to Kotlin.
+    nw_connection_set_state_changed_handler(conn,
+        ^(nw_connection_state_t state, nw_error_t _Nullable error) {
+            uint64_t nw_entry_ns = nw_helper_now_ns();
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            handler((int32_t)state, error_domain, error_code, error_desc, nw_entry_ns);
+        });
+}
+
+uint64_t nw_helper_now_ns(void)
+{
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+}
+
+void nw_helper_start(nw_connection_t _Nonnull conn)
+{
+    nw_connection_set_queue(conn,
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    nw_connection_start(conn);
+}
+
+void nw_helper_cancel(nw_connection_t _Nonnull conn)
+{
+    nw_connection_cancel(conn);
+}
+
+void nw_helper_force_cancel(nw_connection_t _Nonnull conn)
+{
+    nw_connection_force_cancel(conn);
+}
+
+// ============================================================
+// Connection info
+// ============================================================
+
+int32_t nw_helper_unsatisfied_reason(nw_connection_t _Nonnull conn)
+{
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    if (path == NULL || nw_path_get_status(path) != nw_path_status_unsatisfied) return 0;
+    if (@available(macOS 11.0, iOS 14.2, watchOS 7.1, tvOS 14.2, *)) {
+        return (int32_t)nw_path_get_unsatisfied_reason(path);
+    }
+    return 0;
+}
+
+int32_t nw_helper_local_port(nw_connection_t _Nonnull conn)
+{
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    if (path == NULL) return -1;
+    nw_endpoint_t endpoint = nw_path_copy_effective_local_endpoint(path);
+    if (endpoint == NULL) return -1;
+    return (int32_t)nw_endpoint_get_port(endpoint);
+}
+
+int32_t nw_helper_remote_port(nw_connection_t _Nonnull conn)
+{
+    nw_path_t path = nw_connection_copy_current_path(conn);
+    if (path == NULL) return -1;
+    nw_endpoint_t endpoint = nw_path_copy_effective_remote_endpoint(path);
+    if (endpoint == NULL) return -1;
+    return (int32_t)nw_endpoint_get_port(endpoint);
+}
+
+// Note: nw_connection_get_state() is not in the public C API.
+// Connection readiness is tracked in Kotlin via the state handler callback.
+
+void nw_helper_tcp_receive(
+    nw_connection_t _Nonnull connection,
+    uint32_t minimum_incomplete_length,
+    uint32_t maximum_length,
+    nw_helper_tcp_receive_handler_t _Nonnull handler)
+{
+    nw_connection_receive(connection, minimum_incomplete_length, maximum_length,
+        ^(dispatch_data_t _Nullable content, nw_content_context_t _Nullable context,
+          bool is_complete, nw_error_t _Nullable error) {
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            // POSIX ENODATA (96) is end-of-stream: measured on macOS 26, NW reports it on the receives
+            // after the one that carried the peer's FIN. After a RST it reports ECONNRESET (54) and then
+            // ENOTCONN (57), and a local cancel ECANCELED (89), so ENODATA is never an error in disguise.
+            if (error != NULL) {
+                int code = nw_error_get_error_code(error);
+                nw_error_domain_t domain = nw_error_get_error_domain(error);
+                if (domain == nw_error_domain_posix && code == 96) {
+                    // Treat ENODATA as is_complete=true, no error
+                    handler((NSData *)content, @(YES), 0, 0, nil);
+                    return;
+                }
+                describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            }
+            handler((NSData *)content, @(is_complete), error_domain, error_code, error_desc);
+        });
+}
+
+void nw_helper_send_tcp(
+    nw_connection_t _Nonnull connection,
+    NSData * _Nullable data,
+    nw_helper_tcp_send_handler_t _Nonnull completion)
+{
+    dispatch_data_t dispatch_data = NULL;
+    if (data != nil && data.length > 0) {
+        dispatch_data = dispatch_data_create(data.bytes, data.length,
+            dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    }
+    nw_connection_send(connection, dispatch_data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
+        ^(nw_error_t _Nullable error) {
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            if (error != NULL) {
+                describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            }
+            completion(error_domain, error_code, error_desc);
+        });
+}
+
+void nw_helper_send_tcp_final(
+    nw_connection_t _Nonnull connection,
+    nw_helper_tcp_send_handler_t _Nonnull completion)
+{
+    nw_connection_send(connection, NULL, NW_CONNECTION_FINAL_MESSAGE_CONTEXT, true,
+        ^(nw_error_t _Nullable error) {
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            if (error != NULL) {
+                describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            }
+            completion(error_domain, error_code, error_desc);
+        });
+}
+
+int32_t nw_helper_send_tcp_gather(
+    nw_connection_t _Nonnull connection,
+    const uint8_t * _Nonnull const * _Nonnull pointers,
+    const size_t * _Nonnull lengths,
+    int32_t count,
+    nw_helper_tcp_send_handler_t _Nonnull completion)
+{
+    size_t total = 0;
+    for (int32_t i = 0; i < count; i++) total += lengths[i];
+    uint8_t *block = malloc(total);
+    if (block == NULL) return -1;
+    size_t at = 0;
+    for (int32_t i = 0; i < count; i++) {
+        memcpy(block + at, pointers[i], lengths[i]);
+        at += lengths[i];
+    }
+    dispatch_data_t data = dispatch_data_create(block, total,
+        dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_FREE);
+    nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true,
+        ^(nw_error_t _Nullable error) {
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            if (error != NULL) {
+                describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            }
+            completion(error_domain, error_code, error_desc);
+        });
+    return 0;
+}
+
+// ============================================================
+// Server listener
+// ============================================================
+
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog)
+{
+    nw_parameters_t params = nw_parameters_create_secure_tcp(
+        NW_PARAMETERS_DISABLE_PROTOCOL,
+        NW_PARAMETERS_DEFAULT_CONFIGURATION);
+
+    nw_listener_t listener;
+    if (port < 0) {
+        listener = nw_listener_create(params);
+    } else {
+        char port_str[8];
+        snprintf(port_str, sizeof(port_str), "%d", port);
+        listener = nw_listener_create_with_port(port_str, params);
+    }
+    if (listener == NULL) return NULL;
+
+    if (backlog < 1) {
+        nw_listener_set_new_connection_limit(listener, NW_LISTENER_INFINITE_CONNECTION_LIMIT);
+    } else {
+        nw_listener_set_new_connection_limit(listener, backlog);
+    }
+
+    return listener;
+}
+
+void nw_helper_listener_set_new_connection_handler(
+    nw_listener_t _Nonnull listener,
+    nw_helper_listener_new_connection_t _Nonnull handler)
+{
+    nw_listener_set_new_connection_handler(listener, ^(nw_connection_t _Nonnull connection) {
+        handler(connection);
+    });
+}
+
+void nw_helper_listener_set_state_handler(
+    nw_listener_t _Nonnull listener,
+    nw_helper_listener_state_handler_t _Nonnull handler)
+{
+    // C API enum values:
+    // nw_listener_state_invalid = 0
+    // nw_listener_state_waiting = 1
+    // nw_listener_state_ready = 2
+    // nw_listener_state_failed = 3
+    // nw_listener_state_cancelled = 4
+    nw_listener_set_state_changed_handler(listener,
+        ^(nw_listener_state_t state, nw_error_t _Nullable error) {
+            uint64_t nw_entry_ns = nw_helper_now_ns();
+            int32_t error_domain = 0, error_code = 0;
+            NSString *error_desc = nil;
+            describe_nw_error(error, &error_domain, &error_code, &error_desc);
+            handler((int32_t)state, error_domain, error_code, error_desc, nw_entry_ns);
+        });
+}
+
+void nw_helper_listener_start(nw_listener_t _Nonnull listener)
+{
+    nw_listener_set_queue(listener,
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    nw_listener_start(listener);
+}
+
+void nw_helper_listener_cancel(nw_listener_t _Nonnull listener)
+{
+    nw_listener_cancel(listener);
+}
+
+int32_t nw_helper_listener_port(nw_listener_t _Nonnull listener)
+{
+    return (int32_t)nw_listener_get_port(listener);
+}
+
+int32_t nw_helper_listen_port_probe(int32_t port)
+{
+    int32_t candidate = port;
+    if (candidate == 0) {
+        // Draw from the IPv6 table, which a dual-stack listener lives in. The IPv4 allocator hands
+        // out ports in sequence and does not see IPv6-only holders (a `::1` connection, a V6ONLY
+        // socket), so a run of its draws can all collide with a busy stretch of the IPv6 table.
+        int fd6 = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+        if (fd6 < 0) return -errno;
+        int zero = 0;
+        setsockopt(fd6, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
+        struct sockaddr_in6 addr6;
+        memset(&addr6, 0, sizeof(addr6));
+        addr6.sin6_len = sizeof(addr6);
+        addr6.sin6_family = AF_INET6;
+        addr6.sin6_addr = in6addr_any;
+        socklen_t len6 = sizeof(addr6);
+        if (bind(fd6, (struct sockaddr *)&addr6, sizeof(addr6)) != 0
+            || getsockname(fd6, (struct sockaddr *)&addr6, &len6) != 0) {
+            int error = errno;
+            close(fd6);
+            return -error;
+        }
+        candidate = ntohs(addr6.sin6_port);
+        close(fd6);
+    }
+    // The dual-stack socket does not own the port's IPv4 half. Another socket can already hold it as
+    // 0.0.0.0:port, or as 127.0.0.1:port (often an AF_INET6 socket bound to ::ffff:127.0.0.1, which is
+    // how a JVM binds loopback), and it then takes every connection to 127.0.0.1. Ephemeral selection
+    // in the IPv6 table sees neither, and NW's own bind lets both through. Prove both addresses free.
+    // SO_REUSEADDR lets a port whose earlier connections sit in TIME_WAIT through, as a listener's own
+    // bind would; a live socket on the same address still refuses it (measured, macOS 26).
+    static const in_addr_t probed_addrs[] = { INADDR_ANY, INADDR_LOOPBACK };
+    for (size_t i = 0; i < sizeof(probed_addrs) / sizeof(probed_addrs[0]); i++) {
+        int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (fd < 0) return -errno;
+        int one = 1;
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        struct sockaddr_in addr;
+        memset(&addr, 0, sizeof(addr));
+        addr.sin_len = sizeof(addr);
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons((uint16_t)candidate);
+        addr.sin_addr.s_addr = htonl(probed_addrs[i]);
+        if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+            int error = errno;
+            close(fd);
+            return -error;
+        }
+        // Bound, never listened or connected: closing it leaves no TIME_WAIT, so the port is free at once.
+        close(fd);
+    }
+    return candidate;
+}
+
+// Note: nw_listener_get_state() is not in the public C API.
+// Listener readiness is tracked in Kotlin via the state handler callback.
+
+// ============================================================
+// WebSocket send/receive
+// ============================================================
+
+void nw_helper_ws_receive_message(
+    nw_connection_t _Nonnull connection,
+    nw_ws_receive_handler_t _Nonnull handler)
+{
+    nw_connection_receive_message(connection, ^(dispatch_data_t _Nullable content,
+        nw_content_context_t _Nullable context, bool is_complete, nw_error_t _Nullable error) {
+
+            __block int32_t opcode = -1;
+            __block int32_t close_code = 0;
+
+            if (context != NULL) {
+                nw_content_context_foreach_protocol_metadata(context,
+                    ^(nw_protocol_definition_t _Nonnull definition,
+                      nw_protocol_metadata_t _Nonnull metadata) {
+                        if (nw_protocol_metadata_is_ws(metadata)) {
+                            opcode = (int32_t)nw_ws_metadata_get_opcode(metadata);
+                            if (opcode == nw_ws_opcode_close) {
+                                close_code = (int32_t)nw_ws_metadata_get_close_code(metadata);
+                            }
+                        }
+                    });
+            }
+
+            NSError *nsErr = nil;
+            if (error != NULL) {
+                int code = nw_error_get_error_code(error);
+                int domain = nw_error_get_error_domain(error);
+                NSString *desc = [NSString stringWithFormat:@"NW receive error domain=%d code=%d",
+                    domain, code];
+                nsErr = [[NSError alloc] initWithDomain:@"NWError" code:code
+                    userInfo:@{NSLocalizedDescriptionKey: desc}];
+            }
+
+            handler((NSData *)content, opcode, close_code, @(is_complete), nsErr);
+        });
+}
+
+void nw_helper_ws_send(
+    nw_connection_t _Nonnull connection,
+    NSData * _Nullable data,
+    int32_t opcode,
+    int32_t close_code,
+    nw_helper_send_completion_t _Nonnull completion)
+{
+    nw_protocol_metadata_t metadata = nw_ws_create_metadata((nw_ws_opcode_t)opcode);
+    if (close_code != 0) {
+        nw_ws_metadata_set_close_code(metadata, (nw_ws_close_code_t)close_code);
+    }
+
+    nw_content_context_t context = nw_content_context_create("ws");
+    nw_content_context_set_metadata_for_protocol(context, metadata);
+
+    dispatch_data_t dispatch_data = NULL;
+    if (data != nil && data.length > 0) {
+        dispatch_data = dispatch_data_create(data.bytes, data.length,
+            dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    }
+
+    nw_connection_send(connection, dispatch_data, context, true,
+        ^(nw_error_t _Nullable error) {
+            if (error == NULL) {
+                completion(nil);
+            } else {
+                int code = nw_error_get_error_code(error);
+                int domain = nw_error_get_error_domain(error);
+                NSString *desc = [NSString stringWithFormat:@"NW send error domain=%d code=%d",
+                    domain, code];
+                NSError *nsError = [[NSError alloc] initWithDomain:@"NWError"
+                    code:code userInfo:@{NSLocalizedDescriptionKey: desc}];
+                completion(nsError);
+            }
+        });
+}
+
+// ============================================================
+// Port availability check
+// ============================================================
+
+NSNumber * _Nonnull nw_helper_is_port_available(int32_t port)
+{
+    int socketFD = socket(AF_INET, SOCK_STREAM, 0);
+    if (socketFD == -1) return @(NO);
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_len = sizeof(addr);
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((uint16_t)port);
+    addr.sin_addr.s_addr = inet_addr("0.0.0.0");
+
+    int result = bind(socketFD, (struct sockaddr *)&addr, sizeof(addr));
+    if (result == -1) {
+        close(socketFD);
+        return @(NO);
+    }
+    result = listen(socketFD, SOMAXCONN);
+    close(socketFD);
+    return @(result != -1);
+}
+
+// The NWPathMonitor bridge and the getifaddrs interface scan that used to live here moved to
+// :network-monitor's own NetworkHelpers.def, with AppleNetworkMonitor and
+// listNetworkInterfaces() (issue #269) — see the note in nw_helpers.h.

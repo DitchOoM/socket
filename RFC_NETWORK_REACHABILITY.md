@@ -354,7 +354,7 @@ The record→fixture→replay loop from RFC_UNIFIED_NETWORK_TEST_HARNESS §7 get
 types collapse into one, which removes the §1.2 interleaving defect at the source.
 
 ```kotlin
-// :socket-testkit — replaces BOTH TraceEvent.NetAvail and TraceEvent.Net
+// :testkit — replaces BOTH TraceEvent.NetAvail and TraceEvent.Net
 data class Net(override val at: Duration, val state: NetworkState) : TraceEvent
 
 // ...plus the monitor's capability, emitted once, so replay reconstructs a *validating* fake
@@ -471,7 +471,7 @@ the script covers what it *can* emit, and `permits()` keeps the two honest about
 
    The two are different questions with different cardinality. Identity is one per host — *the* primary
    link, which is all `NetworkId` claims to be — while a multi-homed host joins a group on *every*
-   eligible interface. Selection already has its own complete seam in `:socket-udp`,
+   eligible interface. Selection already has its own complete seam in `:udp`,
    `MulticastInterface { Default | ByName | ByIndex }`, reached per-`joinGroup` via
    `MulticastMembership`; and the one real multi-homed mDNS consumer, `webrtc-ice`, does not consult
    `NetworkMonitor` at all — it owns an all-interfaces enumeration seam of its own.

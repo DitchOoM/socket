@@ -46,11 +46,11 @@ on:
       gradle_task:
         description: "Gradle task to repeat"
         required: true
-        default: ":socket-http3:jvmTest"
+        default: ":http3:jvmTest"
       test_filter:
         description: "--tests pattern. MUST match something; a pattern matching zero tests is treated as an error, not a pass."
         required: true
-        default: "com.ditchoom.socket.http3.JvmHttp3LoopbackTest"
+        default: "com.ditchoom.http.h3.JvmHttp3LoopbackTest"
       extra_load:
         description: "Extra CPU burner processes to run alongside (0 = runner's own load only)"
         required: false
@@ -102,7 +102,7 @@ jobs:
       # such job — the first dispatch died on "Artifact not found: quiche-linux-natives-full". Borrow
       # the newest unexpired one instead.
       #
-      # Borrowing is not a compromise here, it is better: #472 changes only Kotlin in socket-http3, so
+      # Borrowing is not a compromise here, it is better: #472 changes only Kotlin in http3, so
       # both arms want a byte-identical libquiche, and pinning one artifact for both removes a variable
       # rather than introducing one. A hunt for a defect in the NATIVE layer would need its own build.
       - name: Find a quiche natives artifact to borrow

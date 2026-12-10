@@ -6,7 +6,7 @@ WHY THIS EXISTS
 The step this replaces was copied from the Linux and Apple lanes, which count the
 `harness OK` / `harness SKIP:` lines that `QuicHarnessIntegrationTests` prints. That suite is in
 `commonTest`, and `androidInstrumentedTest` deliberately does not `dependsOn(commonTest)` (see the
-note on that source set in socket-quic/build.gradle.kts), so it is never compiled into the
+note on that source set in quic/build.gradle.kts), so it is never compiled into the
 test APK. The step therefore printed `QuicHarnessIntegrationTests on Android: OK=0, SKIP=0` on every
 run (runs 42434499783 and 42497983975, for example): a line that reads like a suite that ran
 nothing, and it validated nothing.
@@ -133,9 +133,9 @@ def main() -> int:
     ap.add_argument("--list-classes", action="store_true",
                     help="print the harness classes found under --source-dir and exit")
     ap.add_argument("--report-root", type=Path,
-                    help="socket-quic/build/outputs/androidTest-results")
+                    help="quic/build/outputs/androidTest-results")
     ap.add_argument("--source-dir", required=True, type=Path,
-                    help="socket-quic/src/androidInstrumentedTest")
+                    help="quic/src/androidInstrumentedTest")
     ap.add_argument("--api-level", default="?")
     args = ap.parse_args()
     if args.list_classes:
@@ -172,7 +172,7 @@ def main() -> int:
             write_summary(summary_path, summary)
             return 0
         errors.append(
-            f"{why} The run-tests step passed without writing the :socket-quic results, so whether "
+            f"{why} The run-tests step passed without writing the :quic results, so whether "
             f"the quic-echo harness was exercised is unknown. Harness classes expected: {', '.join(classes)}."
         )
 

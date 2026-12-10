@@ -1,13 +1,13 @@
 # L4 — udp-toxi relay. The UDP/QUIC analogue of toxiproxy (which is TCP-only),
-# RFC_UNIFIED_NETWORK_TEST_HARNESS §5. JVM/Kotlin sidecar wrapping :socket-testsuite's
+# RFC_UNIFIED_NETWORK_TEST_HARNESS §5. JVM/Kotlin sidecar wrapping :testsuite's
 # jvmMain `UdpToxiServer`: an HTTP/REST control plane over TCP provisions a
 # FaultSchedule per named relay, and a per-datagram UDP data plane impairs+forwards to
 # an upstream (e.g. udp-echo). It drives the SAME testkit ImpairmentEngine the
 # in-process Tier-A pipe does, which is the A⇄C parity guarantee.
 #
-# Build artefact is produced by `:socket-testsuite:udpToxiJar` (a dependsOn of the root
+# Build artefact is produced by `:testsuite:udpToxiJar` (a dependsOn of the root
 # `harnessUp` task):
-#   - ./udp-toxi.jar — fat jar (socket-testsuite jvmMain + deps, incl. :socket-udp)
+#   - ./udp-toxi.jar — fat jar (testsuite jvmMain + deps, incl. :udp)
 #
 # eclipse-temurin:21-jre-noble: a JDK 21 consumer's runtime for the Java 17 jar, and the controller /
 # quic-echo images' base. The relay loads no natives (pure NIO UDP + ServerSocket), so

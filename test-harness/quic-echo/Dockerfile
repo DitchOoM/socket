@@ -1,12 +1,12 @@
 # L7 — QUIC echo server. Wraps the JVM `QuicEchoTestServer` from
-# socket-quic/src/jvmTest/. Listens on UDP 14433, echoes data back on
+# quic/src/jvmTest/. Listens on UDP 14433, echoes data back on
 # each stream. Replaces the public `cloudflare-quic.com` host for
 # QuicIntegrationTests.
 #
-# Build artefacts are produced by `:socket-quic:quicEchoJar`:
+# Build artefacts are produced by `:quic:quicEchoJar`:
 #   - ./quic-echo.jar           — fat jar (test classpath + jvmMain + natives)
 #   - ./testcerts/cert.crt|.key — self-signed cert (CN=quic.tech) shipped
-#                                  in-repo at socket-quic/testcerts/
+#                                  in-repo at quic/testcerts/
 #
 # JDK 21: a consumer's runtime. The jar is Java 17 bytecode plus the JDK 21 FFM tier (the build is JDK 25).
 # `-noble` (Ubuntu 24.04, glibc 2.39) is required:
@@ -33,7 +33,7 @@ EXPOSE 14433/udp
 
 # `--enable-native-access=ALL-UNNAMED` + `--add-opens java.base/java.nio`
 # mirror the jvm-test JVM args (see `startQuicTestServer` in
-# socket-quic/build.gradle.kts) — needed by the JDK-21 FFM bindings and
+# quic/build.gradle.kts) — needed by the JDK-21 FFM bindings and
 # the off-heap buffer pinning the buffer dependency does.
 CMD ["java", \
      "--enable-native-access=ALL-UNNAMED", \

@@ -8,7 +8,7 @@
 set -uo pipefail
 kexe=$1
 udid=${2:-}
-filter="--ktest_filter=com.ditchoom.socket.quic.*QuicInteropClient.*"
+filter="--ktest_filter=com.ditchoom.quic.quiche.*QuicInteropClient.*"
 export QUIC_INTEROP_CLIENT=1
 # A failed client test's flight recordings go beside the cell's logs, which the workflow uploads.
 export CORE_FLIGHT_DIR="${LOGS:-.}/core-flight"

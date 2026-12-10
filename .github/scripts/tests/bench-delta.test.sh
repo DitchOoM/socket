@@ -12,13 +12,13 @@ pass=0
 fail=0
 
 sample() { # <bench> <size> <p50> <p99>
-  printf '{"benchmark":"com.ditchoom.socket.benchmark.%s","mode":"sample","params":{"size":"%s"},"primaryMetric":{"score":%s,"scoreUnit":"us/op","scorePercentiles":{"50.0":%s,"99.0":%s}}}' "$1" "$2" "$3" "$3" "$4"
+  printf '{"benchmark":"com.ditchoom.benchmark.%s","mode":"sample","params":{"size":"%s"},"primaryMetric":{"score":%s,"scoreUnit":"us/op","scorePercentiles":{"50.0":%s,"99.0":%s}}}' "$1" "$2" "$3" "$3" "$4"
 }
 thrpt() { # <bench> <score>
-  printf '{"benchmark":"com.ditchoom.socket.benchmark.%s","mode":"thrpt","primaryMetric":{"score":%s,"scoreUnit":"ops/s"}}' "$1" "$2"
+  printf '{"benchmark":"com.ditchoom.benchmark.%s","mode":"thrpt","primaryMetric":{"score":%s,"scoreUnit":"ops/s"}}' "$1" "$2"
 }
 avgt() { # <bench> <score>
-  printf '{"benchmark":"com.ditchoom.socket.benchmark.%s","mode":"avgt","primaryMetric":{"score":%s,"scoreUnit":"ns/op"}}' "$1" "$2"
+  printf '{"benchmark":"com.ditchoom.benchmark.%s","mode":"avgt","primaryMetric":{"score":%s,"scoreUnit":"ns/op"}}' "$1" "$2"
 }
 
 echo "[$(sample QuicLongLivedStreamRoundTrip.roundTrip 64 100 200),$(thrpt QuicBulkThroughput.mibPerSecond 100),$(avgt VarInt.encodeDecode 10),$(avgt Gone.bench 5)]" >"$tmp/base.json"

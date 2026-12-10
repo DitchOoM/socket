@@ -26,7 +26,7 @@ on:
 # timing ratio changing — the shape of flake #291 on the API-35 lane.
 #
 # It reaches both sides of the job. The HOST side (the Gradle daemon and the
-# :socket-quic:startNetworkControlServer JVM) reads this env directly. The instrumented
+# :quic:startNetworkControlServer JVM) reads this env directly. The instrumented
 # test process on the emulator is forked from zygote and inherits the device's environment, not
 # the runner's, so build.gradle.kts hands the value to every Android library's runner as the
 # instrumentation argument QUIC_TEST_TIME_SCALE, and testkit's testTimeScale() reads that argument
@@ -104,7 +104,7 @@ jobs:
 
       # One digest of the inputs of a quiche native binary, shared by every writer and reader of these
       # caches (see .github/scripts/quiche-native-inputs.sh). It used to hash all of
-      # socket-quic/build.gradle.kts, test configuration included, so the key changed on almost
+      # quic/build.gradle.kts, test configuration included, so the key changed on almost
       # every commit and every job here compiled quiche from source.
       - name: Compute quiche native cache key
         id: qkey
@@ -122,12 +122,12 @@ jobs:
         id: linux_natives
         uses: actions/cache@v6
         with:
-          path: socket-quic/libs/quiche/linux-x64
+          path: quic/libs/quiche/linux-x64
           key: quiche-linux-x64-v10-${{ steps.qkey.outputs.lib-digest }}
 
       # Keyed on libquiche's inputs alone, so a restored entry's JNI shim may be another commit's.
       - name: Scrub the JNI shim out of the restored Linux natives
-        run: .github/scripts/quiche-cache-scrub-shims.sh socket-quic/libs/quiche/linux-x64
+        run: .github/scripts/quiche-cache-scrub-shims.sh quic/libs/quiche/linux-x64
 
       - name: Compute Android quiche native cache key
         id: qkey_android
@@ -139,7 +139,7 @@ jobs:
         id: android_natives
         uses: actions/cache@v6
         with:
-          path: socket-quic/src/androidMain/jniLibs/x86_64
+          path: quic/src/androidMain/jniLibs/x86_64
           key: quiche-android-x86_64-v1-${{ steps.qkey_android.outputs.digest }}
 
       # cargo-ndk is pinned and its binary cached: `cargo install` compiled it from source on every
@@ -179,7 +179,7 @@ jobs:
       # the emulator loads. Via Gradle, so this cannot drift from build.gradle.kts.
       - name: Build Android QUIC native libs (x86_64, via Gradle)
         if: steps.android_natives.outputs.cache-hit != 'true'
-        run: .github/scripts/gradle-retry.sh :socket-quic:buildAndroidJniX86_64 --no-configuration-cache
+        run: .github/scripts/gradle-retry.sh :quic:buildAndroidJniX86_64 --no-configuration-cache
 
       - name: Generate harness TLS certs
         run: bash test-harness/tls/gen-certs.sh
@@ -188,20 +188,20 @@ jobs:
       # the jar are both linux-x64). Building it compiles the JVM test classes and, on a Linux cache
       # miss, the host libquiche.so.
       - name: Build quic-echo fat jar (Linux x64)
-        run: .github/scripts/gradle-retry.sh :socket-quic:quicEchoJar --no-configuration-cache
+        run: .github/scripts/gradle-retry.sh :quic:quicEchoJar --no-configuration-cache
 
       # Not a lane's job to find this out an hour later: the artifact must hold every file the lanes take.
       - name: Assert the lane inputs are complete
         run: |
           set -euo pipefail
-          for f in socket-quic/src/androidMain/jniLibs/x86_64/libquiche.so \
-                   socket-quic/src/androidMain/jniLibs/x86_64/libquiche_jni.so \
+          for f in quic/src/androidMain/jniLibs/x86_64/libquiche.so \
+                   quic/src/androidMain/jniLibs/x86_64/libquiche_jni.so \
                    test-harness/quic-echo/quic-echo.jar \
                    test-harness/quic-echo/testcerts/cert.crt \
                    test-harness/quic-echo/testcerts/cert.key; do
             [ -s "$f" ] || { echo "::error::missing $f"; exit 1; }
           done
-          markers=$(find socket-quic/libs/quiche/linux-x64 -name '.built-*' | wc -l)
+          markers=$(find quic/libs/quiche/linux-x64 -name '.built-*' | wc -l)
           [ "$markers" -gt 0 ] || { echo "::error::no linux-x64 quiche build marker"; exit 1; }
 
       # The JVM test classes' build-cache entries, for the lanes' `startNetworkControlServer` build
@@ -220,8 +220,8 @@ jobs:
         with:
           name: android-lane-inputs
           path: |
-            socket-quic/src/androidMain/jniLibs/x86_64/
-            socket-quic/libs/quiche/linux-x64/
+            quic/src/androidMain/jniLibs/x86_64/
+            quic/libs/quiche/linux-x64/
             test-harness/quic-echo/quic-echo.jar
             test-harness/quic-echo/testcerts/
           include-hidden-files: true
@@ -294,7 +294,7 @@ jobs:
       # name, so a module that gains an androidInstrumentedTest source set is included.
       - name: Compile every module's debug and androidTest variants
         run: |
-          .github/scripts/gradle-retry.sh             compileDebugKotlinAndroid compileDebugAndroidTestKotlinAndroid dexBuilderDebugAndroidTest             :socket-quic:compileTestKotlinJvm :socket-quic:jvmTestProcessResources             --no-configuration-cache
+          .github/scripts/gradle-retry.sh             compileDebugKotlinAndroid compileDebugAndroidTestKotlinAndroid dexBuilderDebugAndroidTest             :quic:compileTestKotlinJvm :quic:jvmTestProcessResources             --no-configuration-cache
 
       - name: Stage the build-cache entries
         run: |
@@ -417,7 +417,7 @@ jobs:
       # fallback (`EndpointOrigin.DockerContract` in HarnessEndpoints.kt),
       # not as a hardcoded host — on real hardware the address is computed
       # on the host, probed, and carried down as an instrumentation
-      # argument by `:socket-quic:androidQuicIntegrationTest`.
+      # argument by `:quic:androidQuicIntegrationTest`.
       #
       # Previous setup ran no server at all and used `adb reverse
       # tcp:4433 tcp:4433` — wrong on two counts: adb reverse only
@@ -539,8 +539,8 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: |
           python3 -I .github/scripts/audit-android-quic-harness.py \
-            --report-root socket-quic/build/outputs/androidTest-results \
-            --source-dir socket-quic/src/androidInstrumentedTest \
+            --report-root quic/build/outputs/androidTest-results \
+            --source-dir quic/src/androidInstrumentedTest \
             --api-level ${{ matrix.api-level }}
 
       # The quic-echo side of a harness failure: whether the container was up, and what it logged
@@ -674,7 +674,7 @@ jobs:
 
   # Jetpack Microbenchmarks (benchmarks/android-micro) in a release-like build: the test APK minified by
   # R8 full mode, once with AGP's default rules, once with only the libraries' consumer rules (proving
-  # socket-quic's consumer-rules.pro keeps the by-name JNI binding working on its own), and once
+  # quic's consumer-rules.pro keeps the by-name JNI binding working on its own), and once
   # unminified for comparison. Every benchmark completes a QUIC round trip through quiche before it
   # times anything, so an R8 build that broke JNI fails this job. The numbers are an emulator's:
   # printed to the job summary as regression signals, never compared against a threshold.

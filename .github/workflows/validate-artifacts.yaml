@@ -138,9 +138,9 @@ jobs:
 
           # Merge root .module + metadata JAR for EVERY published KMP module, not
           # just the `socket` base. The per-target artifact dirs are already copied
-          # above (socket-* glob covers socket-quic-macosarm64 etc.), but without
+          # above (socket-* glob covers quic-macosarm64 etc.), but without
           # merging each module's ROOT .module the Apple klibs sit on Central
-          # unreferenced — so an Apple consumer of socket-quic/socket-http3 can't
+          # unreferenced — so an Apple consumer of quic/http3 can't
           # resolve them (the gap validate-resolution now guards against, having
           # previously only exercised `socket`). Per-module guard: a module missing
           # its Apple .module is simply left Linux-only (no worse than before).
@@ -261,7 +261,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/release-entropy-guard.py /tmp/maven-local
-          NATIVES=socket-quic-natives-linux-x64
+          NATIVES=quic-quiche-natives-linux-x64
           NATIVES_JAR="/tmp/maven-local/com/ditchoom/$NATIVES/${RESOLVED_VERSION}/$NATIVES-${RESOLVED_VERSION}.jar"
           mkdir -p /tmp/entropy-lookup
           unzip -q -o "$NATIVES_JAR" 'META-INF/native/linux-x64/libquiche.so' -d /tmp/entropy-lookup
@@ -325,7 +325,7 @@ jobs:
           # The merge loop above unions each module's Linux + Apple root .module. A module
           # left OUT of that loop keeps the Linux-only root module (no Apple variants), so its
           # Apple klibs sit on Central unreferenced and Apple consumers can't resolve it — exactly
-          # how socket-webtransport shipped Apple-broken in 3.6.6..3.6.9 (absent from the loop).
+          # how webtransport shipped Apple-broken in 3.6.6..3.6.9 (absent from the loop).
           # Assert, for every module that published an Apple root .module, that every Apple variant
           # in it survived into the merged root .module. Both loops read the module set from the
           # Apple repo, so this checks the merge itself, which the socket-only checks above cannot see.
@@ -395,7 +395,7 @@ jobs:
             fi
           fi
 
-          # ── 5. socket-quic-natives artifacts ──
+          # ── 5. quic-quiche-natives artifacts ──
           # Every published platform's libquiche AND JNI shim, each built for its CPU, each in its platform's
           # artifact: the macOS ones from the Apple publish job, the others from the Linux one.
           .github/scripts/verify-quiche-jvm-natives.sh /tmp/maven-local "$version" || FAILED=true
@@ -431,7 +431,7 @@ jobs:
           echo ""
           echo "=== ALL VALIDATIONS PASSED ==="
 
-  # The published JVM jars, socket-quic-natives-windows-x64 among them, as a Windows user resolves them, from the
+  # The published JVM jars, quic-quiche-natives-windows-x64 among them, as a Windows user resolves them, from the
   # merged repo `validate` just checked: the HTTP/3 loopback smoke on JDK 21 (a consumer's JDK, not the build's) with the multi-release classes on (FFM, what every JDK 21+ consumer
   # gets) and with them off (JNI, what a JDK < 21 consumer gets). On the release path this gates publish.
   windows-consumer:

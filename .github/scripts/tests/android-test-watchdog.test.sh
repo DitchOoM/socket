@@ -21,11 +21,11 @@ check() { # <name> <expected> <actual>
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-running="sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact(com.ditchoom.socket.quic.core.loop.SharedClientLoopTests)"
+running="sixtyFourConnectionsOnTwoLoopsEachEchoAThousandTimesByteExact(com.ditchoom.quic.quiche.core.loop.SharedClientLoopTests)"
 cat >"$tmp/logcat.txt" <<EOF
-11-19 08:21:31.574  4022  4041 I TestRunner: finished: aSocketThatFailsEndsItsConnectionAndTheOthersOnTheLoopKeepEchoing(com.ditchoom.socket.quic.core.loop.SharedClientLoopTests)
-11-19 08:21:31.578  4022  4041 I TestRunner: started: aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced(com.ditchoom.socket.quic.core.loop.SharedClientLoopTests)
-11-19 08:21:38.299  4022  4041 I TestRunner: finished: aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced(com.ditchoom.socket.quic.core.loop.SharedClientLoopTests)
+11-19 08:21:31.574  4022  4041 I TestRunner: finished: aSocketThatFailsEndsItsConnectionAndTheOthersOnTheLoopKeepEchoing(com.ditchoom.quic.quiche.core.loop.SharedClientLoopTests)
+11-19 08:21:31.578  4022  4041 I TestRunner: started: aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced(com.ditchoom.quic.quiche.core.loop.SharedClientLoopTests)
+11-19 08:21:38.299  4022  4041 I TestRunner: finished: aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced(com.ditchoom.quic.quiche.core.loop.SharedClientLoopTests)
 11-19 08:21:38.303  4022  4041 I TestRunner: started: $running
 11-19 08:21:39.644  4022  4033 I uic.quiche.tes: Background concurrent copying GC freed 33681(2305KB) AllocSpace objects
 11-19 08:22:01.000  4022  4041 I TestRunner: run started: 580 tests
@@ -43,7 +43,7 @@ check "a test that has run for the stall bound is a hang" \
   "$(test_run_hang 400 300 300 "$budget" "$running")"
 # Run 44683082787 (API 29): the bound fired 1 s after aClosedSocketEndsItsConnection... started, and the
 # run finished all 593 tests 3 s later. The report must say the run was out of time, not that it hung.
-closed="aClosedSocketEndsItsConnectionWithATypedFailureAndTheOthersKeepEchoing(com.ditchoom.socket.quic.core.loop.SharedClientLoopTests)"
+closed="aClosedSocketEndsItsConnectionWithATypedFailureAndTheOthersKeepEchoing(com.ditchoom.quic.quiche.core.loop.SharedClientLoopTests)"
 check "a run at its total bound while tests finish is out of time, not hung" \
   "out of time, not hung: still running after 960s (bound 959s: the step's deadline less the capture), and a test started or finished 1s ago. Running test: $closed" \
   "$(test_run_hang 960 1 300 959 "$closed")"
@@ -59,7 +59,7 @@ check "a run stopped before the inputs arrived says so" \
 
 # A stream that died is not a stalled run (run 45222410247, API 35): the streamed logcat ended a second
 # after it started, while the device's own logcat kept logging tests. A fake device answers the direct read.
-herd="aThousandClientsThatStartTogether(com.ditchoom.socket.quic.core.demux.CoreServerStartupHerdTests)"
+herd="aThousandClientsThatStartTogether(com.ditchoom.quic.quiche.core.demux.CoreServerStartupHerdTests)"
 printf '%s\n' "11-23 17:03:09.890  1404  1600 V MediaProvider: onCreate() for external.db" >"$tmp/dead-stream.txt"
 DEVICE_EVENTS=""
 DEVICE_STATUS=0

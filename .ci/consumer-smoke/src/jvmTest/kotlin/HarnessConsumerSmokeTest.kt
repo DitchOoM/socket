@@ -2,13 +2,13 @@ package consumer.smoke
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.data.writeString
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.socket.ClientSocket
-import com.ditchoom.socket.TransportConfig
-import com.ditchoom.socket.read
-import com.ditchoom.socket.tcp.connect
-import com.ditchoom.socket.testsuite.harness.withNetworkHarness
+import com.ditchoom.tcp.ClientSocket
+import com.ditchoom.tcp.connect
+import com.ditchoom.testsuite.harness.withNetworkHarness
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.read
+import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * W7 (RFC_DETERMINISTIC_SIMULATION §8): drive the container harness through the PUBLISHED
- * `com.ditchoom:socket-testsuite` artifact exactly as a downstream consumer would — a
+ * `com.ditchoom:testsuite` artifact exactly as a downstream consumer would — a
  * `testImplementation` dependency resolved from the merged repo under validation, plain test code,
  * no docker CLI, no knowledge of `harness.env`.
  *
@@ -54,7 +54,7 @@ class HarnessConsumerSmokeTest {
                             echoed.startsWith(payload),
                             "expected harness echo to return '$payload', got '$echoed'",
                         )
-                        println("[consumer-smoke] harness echo OK — round-trip via published socket-testsuite")
+                        println("[consumer-smoke] harness echo OK — round-trip via published testsuite")
                     }
                 if (!ran) {
                     println(

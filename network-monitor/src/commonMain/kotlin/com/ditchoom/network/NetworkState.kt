@@ -312,7 +312,7 @@ val NetworkState.needsUserAction: Boolean
  * transport fallback reacted to all three identically — tearing down for states that would have
  * resolved on their own. The shipped consumers now discriminate by **identity**: auto-migration keys
  * on [NetworkState.networkId] precisely so the `Pending` → `Confirmed` window on one network never
- * reads as a handoff (`AutoMigrationWiring` in `:socket-quic`), and reconnect backoff reacts
+ * reads as a handoff (`AutoMigrationWiring` in `:quic`), and reconnect backoff reacts
  * to [canRouteOffLink] flipping and to [pathChanges] emissions. What identity cannot answer is the
  * time dimension on a *single* network — is this bad state worth waiting out — and that question is
  * this predicate's: a gate above connect/teardown holds off while the state carries the platform's

@@ -28,7 +28,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 ```kotlin
 dependencies {
     // TCP and its TLS (api-depends on the shared transport base, com.ditchoom:socket)
-    implementation("com.ditchoom:socket-tcp:<latest-version>")
+    implementation("com.ditchoom:tcp:<latest-version>")
     // Buffer v4 — required (BufferFactory API, deterministic allocation, scatter-gather)
     implementation("com.ditchoom:buffer:4.0.0")
     // Optional: streaming transforms (mapBuffer, asStringFlow, lines)
@@ -40,28 +40,28 @@ dependencies {
 
 Find the latest versions on [Maven Central](https://central.sonatype.com/search?q=com.ditchoom).
 
-### Extension: `socket-network`
+### Extension: `transport`
 
-A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you, and the core `socket` module carries no network monitor. Add `socket-network` and set it on the config: a session waiting to dial again then redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials.
+A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you, and the core `socket` module carries no network monitor. Add `transport` and set it on the config: a session waiting to dial again then redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-network:<latest-version>")
+    implementation("com.ditchoom:transport:<latest-version>")
 }
 
 val config = TransportConfig.Default.withNetworkMonitor()
 val transport = ClientSocket.transport("broker.example.com", 1883, config)
 ```
 
-### Sister module: `socket-quic`
+### Sister module: `quic`
 
 QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-quic:<latest-version>")
+    implementation("com.ditchoom:quic:<latest-version>")
     // On a JVM (not Android): the QUIC library of each host the app runs on, or -all for every one.
-    runtimeOnly("com.ditchoom:socket-quic-natives-linux-x64:<latest-version>")
+    runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")
 }
 
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
@@ -84,7 +84,7 @@ QuicListener.bind(4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPat
 }.orReturn { why -> return log("not serving: $why") }   // NotBound(port, why), QuicRejected
 ```
 
-Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `socket-quic-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
+Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `quic-quiche-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
 
 Each `QuicStream` has independent send/receive sides: `send.send(…)` / `receive.read { … }` for bytes and `receive.receive(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
@@ -97,9 +97,9 @@ Allocate send buffers from the connection's `bufferFactory` (defaults to `Buffer
 A connection can record a **deterministic-replay trace** — every datagram, state transition, error, and path-stats snapshot, one clock, one line each — by setting `QuicOptions.trace` to `Tracing.Captured`. It's opt-in and zero-cost when off (the default). The sink is **typed**: it receives a `TraceEvent`, and `event.toString()` is the canonical `v1` line, so persisting is just an append:
 
 ```kotlin
-import com.ditchoom.socket.quic.Tracing
-import com.ditchoom.socket.quic.trace.QuicTraceCapture
-import com.ditchoom.socket.trace.TraceSink
+import com.ditchoom.quic.Tracing
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.trace.TraceSink
 
 val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
@@ -108,12 +108,12 @@ val opts = QuicOptions.Default.withTrace(
 QuicConnection.connect("example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
-On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `socket-quic-trace-tools` artifact retraces them offline:
+On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `quic-trace-tools` artifact retraces them offline:
 
 ```kotlin
 // build.gradle.kts:  repositories { google(); mavenCentral() }
-//                    implementation("com.ditchoom:socket-quic-trace-tools:<latest-version>")
-import com.ditchoom.socket.quic.trace.tools.TraceDeobfuscator
+//                    implementation("com.ditchoom:quic-trace-tools:<latest-version>")
+import com.ditchoom.quic.trace.tools.TraceDeobfuscator
 
 val readable = TraceDeobfuscator.fromMapping(File("mapping.txt").readText())
     .deobfuscateAll(File("captured.trace").readLines())
@@ -121,9 +121,9 @@ val readable = TraceDeobfuscator.fromMapping(File("mapping.txt").readText())
 
 See the [Trace Capture & Retrace][trace-docs] guide for per-connection server sinks, the connectivity tap, and the full event model.
 
-#### HTTP/3 & WebTransport — `socket-http3`
+#### HTTP/3 & WebTransport — `http3`
 
-`socket-http3` builds HTTP/3 (RFC 9114, with QPACK + server push) and WebTransport (RFC 9220) on top of `socket-quic`:
+`http3` builds HTTP/3 (RFC 9114, with QPACK + server push) and WebTransport (RFC 9220) on top of `quic`:
 
 ```kotlin
 // HTTP/3 client request/response
@@ -285,7 +285,7 @@ Socket builds on the [buffer v4](https://github.com/DitchOoM/buffer) library for
 | Node.js | `net.Socket` |
 | Browser | Not supported (throws `UnsupportedOperationException`) |
 
-**QUIC / HTTP&#8203;/3 / WebTransport** (`socket-quic` and friends) — Cloudflare quiche on *every*
+**QUIC / HTTP&#8203;/3 / WebTransport** (`quic` and friends) — Cloudflare quiche on *every*
 platform, Apple included. There is no Network.framework-native QUIC backend:
 
 | Platform | Implementation |

@@ -1,0 +1,68 @@
+package com.ditchoom.quic.quiche
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicPeer
+import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Android instrumented tests — runs on real device/emulator (API 28+).
+ * Validates JNI native lib loads and QUIC entry points work.
+ */
+@RunWith(AndroidJUnit4::class)
+class AndroidQuicTests {
+    @Test
+    fun nativeLibLoads() {
+        System.loadLibrary("quiche_jni")
+    }
+
+    @Test
+    fun aConnectToAnUnreachableHostAnswersNotConnected() =
+        recordedBlocking(Dispatchers.IO) {
+            val opts = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
+            // A documentation address (RFC 5737) routes nowhere: the connect wires up the native lib, answers why it did
+            // not connect as a value within its timeout, and never runs the block.
+            var ran = false
+            val connect = connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), opts, TransportConfig.Default, 1.seconds) { ran = true }
+            assertTrue("a connect to an unreachable host answered $connect", connect is QuicConnect.NotConnected)
+            assertFalse("the block ran for an unreachable host", ran)
+        }
+
+    @Test
+    fun quicOptionsValidates() {
+        val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.H3))
+        assertTrue(options.applicationProtocols.isNotEmpty())
+        assertTrue(options.maxUdpPayloadSize >= 1200)
+    }
+
+    @Test
+    fun quicStreamIdEncoding() {
+        val clientBidi = QuicStreamId(0)
+        assertTrue(clientBidi.isClientInitiated)
+        assertTrue(clientBidi.isBidirectional)
+
+        val serverBidi = QuicStreamId(1)
+        assertTrue(serverBidi.isServerInitiated)
+        assertTrue(serverBidi.isBidirectional)
+    }
+
+    @Test
+    fun quicErrorMapping() {
+        val error = QuicError.fromTransportCode(0x0)
+        assertTrue(error is QuicError.NoError)
+
+        val refused = QuicError.fromTransportCode(0x2)
+        assertTrue(refused is QuicError.ConnectionRefused)
+    }
+}

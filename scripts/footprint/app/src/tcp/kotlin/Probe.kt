@@ -2,8 +2,8 @@ package fp.app
 
 import com.ditchoom.buffer.*
 import com.ditchoom.network.*
-import com.ditchoom.socket.*
-import com.ditchoom.socket.tcp.*
+import com.ditchoom.tcp.*
+import com.ditchoom.transport.*
 import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {

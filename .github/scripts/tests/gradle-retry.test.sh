@@ -47,17 +47,17 @@ trap 'rm -rf "$fixtures"' EXIT
 # Verbatim from run 36266351401 (job 108472720292), timestamps stripped.
 cat >"$fixtures/central-403" <<'EOF'
 * What went wrong:
-Execution failed for task ':socket-http3:kspCommonMainKotlinMetadata' (registered by plugin 'org.jetbrains.kotlin.multiplatform').
-> Could not resolve all files for configuration ':socket-http3:detachedConfiguration23'.
+Execution failed for task ':http3:kspCommonMainKotlinMetadata' (registered by plugin 'org.jetbrains.kotlin.multiplatform').
+> Could not resolve all files for configuration ':http3:detachedConfiguration23'.
    > Could not resolve com.google.devtools.ksp:symbol-processing-common-deps:2.3.9.
      Required by:
-         project ':socket-http3'
+         project ':http3'
       > Could not resolve com.google.devtools.ksp:symbol-processing-common-deps:2.3.9.
          > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/devtools/ksp/symbol-processing-common-deps/2.3.9/symbol-processing-common-deps-2.3.9.pom'.
             > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/devtools/ksp/symbol-processing-common-deps/2.3.9/symbol-processing-common-deps-2.3.9.pom'. Received status code 403 from server: Forbidden
    > Could not resolve org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2.
      Required by:
-         project ':socket-http3'
+         project ':http3'
       > Could not resolve org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2.
          > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.pom'.
             > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.pom'. Received status code 403 from server: Forbidden
@@ -103,7 +103,7 @@ sed -e 's#repo\.maven\.apache\.org: nodename nor servname provided, or not known
 
 # A test asserting on a DNS failure of its own host, failing: a real answer.
 cat >"$fixtures/test-dns-failure" <<'EOF'
-com.ditchoom.socket.tcp.ExceptionIntegrationTests > dnsFailure_producesSocketUnknownHostException FAILED
+com.ditchoom.tcp.ExceptionIntegrationTests > dnsFailure_producesSocketUnknownHostException FAILED
     java.net.UnknownHostException: this-host-does-not-exist.invalid: nodename nor servname provided, or not known
 FAILURE: Build failed with an exception.
 * What went wrong:
@@ -138,8 +138,8 @@ cat >"$fixtures/test-failure" <<'EOF'
 14 tests completed, 1 failed
 FAILURE: Build failed with an exception.
 * What went wrong:
-Execution failed for task ':socket-webtransport:wasmJsBrowserTest'.
-> There were failing tests. See the report at: file:///home/runner/work/socket/socket/socket-webtransport/build/reports/tests/wasmJsBrowserTest/index.html
+Execution failed for task ':webtransport:wasmJsBrowserTest'.
+> There were failing tests. See the report at: file:///home/runner/work/socket/socket/webtransport/build/reports/tests/wasmJsBrowserTest/index.html
 BUILD FAILED in 40s
 EOF
 

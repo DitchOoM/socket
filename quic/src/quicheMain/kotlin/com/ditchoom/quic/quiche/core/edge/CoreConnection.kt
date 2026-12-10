@@ -1,0 +1,267 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.quic.QuicAbortCodes
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicConnectionIdentity
+import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicFullHandshakeReason
+import com.ditchoom.quic.QuicResumptionOutcome
+import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.QuicUnreadAtClose
+import com.ditchoom.quic.StandbyLink
+import com.ditchoom.quic.StandbyLinkChange
+import com.ditchoom.quic.quiche.HandshakeRecord
+import com.ditchoom.quic.quiche.core.conn.CallerPlace
+import com.ditchoom.quic.quiche.core.conn.Conn
+import com.ditchoom.quic.quiche.core.conn.ConnWork
+import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.conn.OpLog
+import com.ditchoom.quic.quiche.core.life.CloseChoice
+import com.ditchoom.quic.quiche.core.life.CloseOutcome
+import com.ditchoom.quic.quiche.core.observe.ConnCounts
+import com.ditchoom.quic.quiche.core.observe.OpPlace
+import com.ditchoom.quic.quiche.core.observe.withDatagramCounts
+import com.ditchoom.quic.quiche.core.stream.StreamKind
+import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.SocketAddress
+import com.ditchoom.udp.ConnectedDatagramChannel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+
+/**
+ * A connection on the run-to-completion core, and through [public] a public connection.
+ * Every call becomes work inside the connection and suspends until the connection has done it; nothing here blocks a
+ * thread. A caller on a main dispatcher leaves its work for the loop; any other caller runs it in place when the
+ * connection is free.
+ */
+internal class CoreConnection(
+    private val conn: Conn,
+    internal val edge: EdgeState,
+    override val bufferFactory: BufferFactory,
+    val remoteAddress: SocketAddress,
+    val identity: QuicConnectionIdentity,
+    internal val readPolicy: ReadPolicy,
+    internal val writePolicy: WritePolicy,
+    /** How long an open waits at the peer's stream limit. */
+    private val openBound: Duration,
+    scope: CoroutineScope,
+    internal val handlers: HandlerSeat,
+    /** The codes the library resets a stream with on the application's behalf. */
+    internal val codes: QuicAbortCodes,
+    /** Whose socket the connection rides: a close waits until a lent one is free again. */
+    internal val hold: ChannelHold = ChannelHold.Owned,
+    /** Whether its standby link can be changed while it runs. */
+    private val standby: StandbyDoor = StandbyDoor.Shut,
+    /** What its streams keep unread, and the largest message their `receive` takes by default. */
+    maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
+) : CoroutineScope by scope,
+    OutboxHost,
+    InboxHost {
+    val state: StateFlow<ConnectionPhase> = edge.state
+    val unreadAtClose: StateFlow<QuicUnreadAtClose> = edge.unread
+    val sessionTicket: StateFlow<QuicSessionTicketState> = edge.ticket
+
+    /** Settled once the handshake completes, or for a server at its accepted 0-RTT, and kept after the connection closes. */
+    val resumption: QuicResumptionOutcome
+        get() =
+            when (val settled = edge.handshake.value) {
+                is HandshakeRecord.Settled -> settled.resumption
+                HandshakeRecord.Pending -> QuicResumptionOutcome.FullHandshake(QuicFullHandshakeReason.NoTicketOffered)
+            }
+
+    /** The deadlines of this connection's operations that park with a bound, lent from inside. */
+    internal val deadlines = OpDeadlines(conn)
+
+    /** The connection's datagrams as the core's own channel, whose send answers a [com.ditchoom.quic.DatagramSend]. */
+    internal val coreDatagrams = CoreDatagramChannel(this, conn, edge, bufferFactory, remoteAddress)
+
+    @OptIn(ExperimentalDatagramApi::class)
+    fun datagramChannel(): ConnectedDatagramChannel = coreDatagrams
+
+    /** What the connection counted, any thread: the datagrams it dropped or refused among them. */
+    internal val counts: ConnCounts get() = conn.counts
+
+    /** How the connection stands: open, or ended and how. */
+    override fun end(): EdgeEnd = edge.end()
+
+    /** Any thread, never blocking: asks the network feed for [link]; after the end nothing changes. */
+    fun changeStandbyLink(link: StandbyLink): StandbyLinkChange =
+        when (end()) {
+            is EdgeEnd.Ended -> StandbyLinkChange.Ended
+            is EdgeEnd.Open -> standby.change(link)
+        }
+
+    /**
+     * Suspends until the handshake completes, and returns once it did, whatever ended the connection since: what comes
+     * next reports that end. Raises the end of a connection whose handshake never completed, as [connectEnded] names it.
+     */
+    suspend fun established() {
+        state.first { it !is ConnectionPhase.Handshaking }
+        when (val end = edge.end()) {
+            is EdgeEnd.Open -> Unit
+            is EdgeEnd.Ended ->
+                when (end.handshake) {
+                    is HandshakeFate.Completed -> Unit
+                    is HandshakeFate.NotCompleted -> raise(connectEnded(end.end), QuicCloseCircumstance.HandshakeFailed)
+                }
+        }
+    }
+
+    /** This connection's streams in the core's own shapes: a send half, a receive half, or both. */
+    internal val halves = ConnectionHalves(this, edge, readPolicy, writePolicy, maxFrameBytes)
+
+    /** The close point is this call's place in the order of work; once it returns, what no read took is freed. */
+    suspend fun close(error: QuicError) {
+        closed { CloseWork(error) }
+    }
+
+    /** Closes as [choice] says, returning once the connection ended, with how the close went. */
+    internal suspend fun close(choice: CloseChoice): CloseOutcome = closed { ChosenCloseWork(choice) }.outcome
+
+    /** Closes without waiting; for a caller that has already given up on the connection. */
+    fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
+
+    /** Tells the connection the network monitor's news. */
+    fun network(change: NetworkChange) = conn.submit(NetworkWork(change), CallerPlace.HandToLoop)
+
+    /** Hands quiche [stream]'s FIN alone, from inside the connection, for a stream closed while a write ending it gave up. */
+    internal fun finishAlone(stream: QuicStreamId) = conn.submit(FinWork(stream), CallerPlace.HandToLoop)
+
+    /** Any thread: [work] runs inside, on the loop: a stream's send queue or receiver handing the stream back. */
+    override fun handToLoop(work: ConnWork) = conn.submit(work, CallerPlace.HandToLoop)
+
+    override fun receiverLeft() = handlers.left()
+
+    /** Hands [work] to the connection from a caller at [place]: run in place when the caller may enter. */
+    internal fun submit(
+        work: ConnWork,
+        place: CallerPlace,
+    ) = conn.submit(work, place)
+
+    /** [submit], saying where [work] went. */
+    internal fun placed(
+        work: ConnWork,
+        place: CallerPlace,
+    ): OpPlace = conn.placed(work, place)
+
+    /** Any thread: the trail of the operations callers hand the connection. */
+    val ops: OpLog get() = conn.ops
+
+    /** The caller closed [stream] without reading it to the end: what still arrives is dropped. */
+    internal fun abandon(stream: QuicStreamId) {
+        edge.letGo(stream)
+        conn.submit(AbandonWork(stream), CallerPlace.HandToLoop)
+    }
+
+    /** Resets our sending direction of [stream] with [code]. */
+    internal fun resetSending(
+        stream: QuicStreamId,
+        code: QuicAppErrorCode,
+    ) = conn.submit(ResetSendWork(stream, code), CallerPlace.HandToLoop)
+
+    override fun stopReading(
+        stream: QuicStreamId,
+        code: QuicAppErrorCode,
+    ) {
+        edge.letGo(stream)
+        conn.submit(StopWork(stream, code), CallerPlace.HandToLoop)
+    }
+
+    /** Opens the next stream of [kind] under the connection's open policy; the id of the stream it made. */
+    internal suspend fun open(kind: StreamKind): QuicStreamId {
+        val open = OpenOp(kind, openBound, deadlines, conn)
+        conn.ops.submitted(open.mark, 0L) { conn.placed(open, placeOf(currentCoroutineContext())) }
+        return QuicStreamId(open.answer())
+    }
+
+    /** [open] with a refused open as a value. */
+    internal suspend fun opened(kind: StreamKind): OpenSettled = opening(kind, currentCoroutineContext()).settled()
+
+    /** An open of a stream of [kind] handed to the connection for a caller in [caller]; the caller takes the answer. */
+    internal fun opening(
+        kind: StreamKind,
+        caller: CoroutineContext,
+    ): OpenOp = OpenOp(kind, openBound, deadlines, conn).also { conn.ops.submitted(it.mark, 0L) { conn.placed(it, placeOf(caller)) } }
+
+    /** Read inside the connection when asked; nothing is counted for it otherwise. */
+    suspend fun stats(): QuicStatsRead =
+        suspendCancellableCoroutine { cont -> conn.submit(StatsWork(cont), CallerPlace.HandToLoop) }
+            .withDatagramCounts(conn.counts)
+            .withSocketDrops(hold)
+
+    /** What the connection waits on: its published life and counts, and what the thread inside saw, if one answers within [bound]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun stallReport(bound: Duration): StallReport {
+        val answer = CompletableDeferred<InsideAnswer>()
+        conn.submit(StallWork(answer), CallerPlace.HandToLoop)
+        val inside =
+            select {
+                answer.onAwait { it }
+                onTimeout(bound) { InsideAnswer.NoAnswer(bound) }
+            }
+        return StallReport(conn.life(), conn.counts.seen(), inside)
+    }
+
+    /** Writes the connection's flight recording, in the trace grammar, into [sink]. */
+    suspend fun dumpFlight(sink: TraceSink): FlightDump =
+        suspendCancellableCoroutine { cont -> conn.submit(DumpWork(sink, cont), CallerPlace.HandToLoop) }
+
+    internal suspend fun read(
+        stream: QuicStreamId,
+        deadline: Duration,
+        streamReads: StreamReads,
+    ): ReadResult {
+        val op = ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads)
+        conn.ops.submitted(op.mark, stream.id) { conn.placed(op, placeOf(currentCoroutineContext())) }
+        return op.answer()
+    }
+
+    /** A read handed to the connection for a caller in [caller]; the caller takes the answer. */
+    internal fun reading(
+        stream: QuicStreamId,
+        deadline: Duration,
+        streamReads: StreamReads,
+        caller: CoroutineContext,
+    ): ReadOp =
+        ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads).also {
+            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
+        }
+
+    /** A write handed to the connection; its caller takes the answer. */
+    internal suspend fun submitted(
+        stream: QuicStreamId,
+        source: WriteSource,
+        deadline: Duration,
+    ): WriteOp {
+        val caller = currentCoroutineContext()
+        return WriteOp(stream, source, deadline, deadlines, conn, caller).also {
+            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
+        }
+    }
+
+    /** Lets a client's first flight, held for 0-RTT, leave. */
+    fun releaseFirstFlight() = conn.submit(ReleaseFlight(), CallerPlace.HandToLoop)
+
+    /** A caller on a main thread or a loop's never makes system calls; any other may. See [callerPlaceOf]. */
+    internal fun placeOf(context: CoroutineContext): CallerPlace = callerPlaceOf(context, mainThreadsOfThisRuntime)
+}

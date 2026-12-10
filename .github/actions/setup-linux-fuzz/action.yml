@@ -13,7 +13,7 @@ description: >-
 
   ⚠️ This composite writes exactly ONE cache — `cargo-fuzz-bin-<os>-v1` — and restores everything
   else read-only. It used to use read-write `actions/cache` on keys `natives` owns, with a DIFFERENT
-  version token and a hashFiles set missing socket-quic/build.gradle.kts (the file whose
+  version token and a hashFiles set missing quic/build.gradle.kts (the file whose
   SHA-256 is quichePatchDigest). The result was not "cache misses": it was a self-sustaining orphan
   cache lineage (quiche-linux-x64-v7-*, quiche-cargo-target-v2-*) that these lanes wrote and read
   back, i.e. they fuzzed a libquiche nobody else in the run shipped. See #338.
@@ -67,8 +67,8 @@ runs:
     # build-linux.yaml's `natives` job; restore-only for the same single-writer reason.
     #
     # The quiche LIBRARY caches that used to sit here are deliberately gone, not merely repointed:
-    # these lanes never read socket-quic/libs/quiche or socket-quic/build/quiche —
-    # cargo-fuzz builds its instrumented quiche under socket-quic/fuzz/native/target. The
+    # these lanes never read quic/libs/quiche or quic/build/quiche —
+    # cargo-fuzz builds its instrumented quiche under quic/fuzz/native/target. The
     # boringssl-linux-{x64,arm64}-v4 steps went with them: no such entry has existed in the repo's
     # cache for as long as it has been measured, and the jobs logged "Path Validation Error … do(es)
     # not exist" for them at post-job.
@@ -83,8 +83,8 @@ runs:
 
     # Host build deps + aarch64 cross-compiler: REQUIRED, not optional. Even a "pure-JVM" Jazzer
     # lane has a task graph that transitively reaches :buildBoringsslX64/:buildBoringsslArm64 + the
-    # quiche/cinterop chain through the KMP metadata dependency (socket-http3 → socket-quic →
-    # socket-quic). On a warm cache those are up-to-date and skip, but on ANY cache miss
+    # quiche/cinterop chain through the KMP metadata dependency (http3 → quic →
+    # quic). On a warm cache those are up-to-date and skip, but on ANY cache miss
     # (esp. the arm64 BoringSSL) they run cmake and die without this toolchain — which is exactly
     # what an earlier "skip the toolchain for http3 lanes" optimization broke. libclang: the
     # cargo-fuzz native lanes compile quiche 0.29 (boring-crate default), whose boring-sys build

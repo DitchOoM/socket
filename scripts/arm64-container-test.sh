@@ -18,13 +18,13 @@
 #   # build locally (only valid when THIS machine is x86_64 Linux with the toolchain):
 #   ARM64_BUILD_LOCAL=1 scripts/arm64-container-test.sh
 #   # subset of modules, or a test filter:
-#   ARM64_BUILD_HOST=… scripts/arm64-container-test.sh socket-quic
-#   KTEST_FILTER='com.ditchoom.socket.quic.*Lifecycle*' ARM64_BUILD_HOST=… scripts/arm64-container-test.sh
+#   ARM64_BUILD_HOST=… scripts/arm64-container-test.sh quic
+#   KTEST_FILTER='com.ditchoom.quic.quiche.*Lifecycle*' ARM64_BUILD_HOST=… scripts/arm64-container-test.sh
 #
 # ENV (all optional unless noted)
 #   ARM64_BUILD_HOST   ssh target that can cross-link linuxArm64 (required unless ARM64_BUILD_LOCAL=1).
 #                      Must have: the repo checkout, JDK 25, cargo, gcc-aarch64-linux-gnu, and
-#                      socket-quic/libs/quiche/linux-arm64/lib/libquiche.a present.
+#                      quic/libs/quiche/linux-arm64/lib/libquiche.a present.
 #   ARM64_BUILD_LOCAL  build on this machine instead of over ssh (this machine must be x86_64 Linux).
 #   REMOTE_REPO        repo path on the build host (default: the same path as this checkout's root).
 #   REMOTE_JAVA_HOME   JAVA_HOME to export on the build host before gradle (default: build host's default).
@@ -36,7 +36,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODULES=("${@:-}")
-[ -z "${MODULES[*]}" ] && MODULES=(socket-quic http3 socket-http3 socket-webtransport)
+[ -z "${MODULES[*]}" ] && MODULES=(quic http3 http3 webtransport)
 
 REMOTE_REPO="${REMOTE_REPO:-$ROOT}"
 ARM64_IMAGE="${ARM64_IMAGE:-docker.io/library/ubuntu:24.04}"

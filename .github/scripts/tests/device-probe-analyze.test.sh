@@ -4,4 +4,4 @@
 # log analysed byte-for-byte as it was before lanes existed.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
-python3 -m unittest discover -s "$root/socket-quic/device-probe" -p 'test_*.py' -v
+python3 -m unittest discover -s "$root/quic/device-probe" -p 'test_*.py' -v

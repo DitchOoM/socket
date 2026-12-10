@@ -5,17 +5,17 @@ title: HTTP/3
 
 # HTTP/3
 
-`socket-http3` implements HTTP/3 (RFC 9114) — including QPACK header compression (RFC 9204), server
-push (§4.6), and the WebTransport extension (RFC 9220) — on top of `socket-quic`. It's a separate
+`http3` implements HTTP/3 (RFC 9114) — including QPACK header compression (RFC 9204), server
+push (§4.6), and the WebTransport extension (RFC 9220) — on top of `quic`. It's a separate
 artifact:
 
 ```kotlin
 dependencies {
-    implementation("com.ditchoom:socket-http3:<latest-version>")
+    implementation("com.ditchoom:http3:<latest-version>")
 }
 ```
 
-Its frames and QPACK, which need no QUIC, are in `http3`; `socket-http3` brings it in.
+Its frames and QPACK, which need no QUIC, are in `http3`; `http3` brings it in.
 
 A JVM (not Android) also needs QUIC's library for its host: see
 [On a JVM, add the host's library](../quic/intro.md#on-a-jvm-add-the-hosts-library).
@@ -78,7 +78,7 @@ receives an `Http3ServerExchange` (its `request` and `response`):
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.use
-import com.ditchoom.socket.quic.network
+import com.ditchoom.quic.network
 
 withHttp3Server(
     port = 0, // ephemeral; read it back from `port`

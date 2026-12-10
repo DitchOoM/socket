@@ -1,0 +1,117 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.quic.quiche.core.observe.Landed
+import com.ditchoom.quic.quiche.core.stream.Retry
+import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+
+/**
+ * The connection's end and a read, put in one order by hand: the end has published that the buffer keeps bytes and
+ * has not yet told the connection, and a read is made at that moment.
+ */
+class ReadHoldCellTests {
+    @Test
+    fun aReadMadeBetweenTheEndsPublishAndItsNoticeIsLentTheKeptBytes() {
+        val hold = HoldModel()
+        hold.holds(10)
+        var between: ReadNext = ReadNext.Busy
+        hold.between = { between = hold.read(4) }
+        hold.end()
+        assertSame(HoldModel.LENT, between, "the read between the end's steps missed the kept bytes")
+        assertIs<ReadHold.EndedKept>(hold.now())
+        assertSame(HoldModel.LENT, hold.read(6))
+        assertEquals(0, hold.endBeforeBytes.load())
+        assertEquals(0, hold.seenTwice.load())
+    }
+
+    /**
+     * The loop lends the kept bytes and the stream's end to a parked read, and before it asks whether the stream is
+     * settled, the read's block takes one byte and returns and the caller's next read parks. Bytes are still kept for
+     * that read, so the stream is not settled: settling it let the connection drop the stream's entry while a read still
+     * needed the loop, and that read made the entry again, never to end (one per HTTP/3 response).
+     */
+    @Test
+    fun aReadParkedBetweenALastLendAndTheSpentCheckKeepsTheStreamUnsettled() =
+        recordedBlocking {
+            val hold = HoldModel()
+            hold.holds(10)
+            val parked = ArrayList<CancellableContinuation<ReadNext>>()
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                suspendCancellableCoroutine<ReadNext> {
+                    parked.add(it)
+                    hold.waits(it, 10)
+                }
+            }
+            assertSame(Landed.First, hold.lendsLastTo(assertIs<ReadHold.Waiting>(hold.now())))
+            // Between the lend and the loop's check: the block returns with nine bytes kept, and the next read parks.
+            hold.blockReturns(1)
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                suspendCancellableCoroutine<ReadNext> {
+                    parked.add(it)
+                    hold.waits(it, 9)
+                }
+            }
+            assertIs<ReadHold.Waiting>(hold.now())
+            assertSame(Retry.Again, hold.spent(END), "nine bytes are kept for the parked read, yet the stream settled")
+            for (caller in parked) caller.cancel()
+        }
+
+    /**
+     * A stream per request: the echo's bytes and FIN arrive together, so the read that takes them is lent them as the stream's
+     * last. Its block's return settles the stream (frees the buffer, lets its entry go) from where the read was made, whatever
+     * the block kept, and never by waking the loop thread: that was a wake-up a request, and skipping it leaked the buffer.
+     */
+    @Test
+    fun aLastReadsReturnSettlesTheStreamWhereTheReadWasMadeWhateverItKept() =
+        recordedBlocking {
+            for (take in intArrayOf(10, 1)) {
+                val hold = HoldModel()
+                hold.holds(10)
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    suspendCancellableCoroutine<ReadNext> { hold.waits(it, 10) }
+                }
+                val waiting = assertIs<ReadHold.Waiting>(hold.now())
+                assertSame(Landed.First, hold.lendsLastTo(waiting))
+                hold.blockReturns(take)
+                assertEquals(1, hold.settled.load(), "a last read that took $take of 10 bytes was not settled")
+                assertEquals(0, hold.handedToLoop.load(), "the loop was woken for a read made on a thread that may enter")
+                waiting.caller.cancel()
+            }
+            Unit
+        }
+
+    @Test
+    fun aReadThatTakesEveryKeptByteBeforeTheEndsNoticeLeavesTheStreamRead() {
+        val hold = HoldModel()
+        hold.holds(10)
+        hold.between = { hold.read(10) }
+        hold.end()
+        assertIs<ReadHold.Left>(hold.now())
+        assertEquals(0, hold.unread.load(), "every kept byte was read, yet the stream is left unread")
+    }
+
+    @Test
+    fun aBlockThatTakesEveryByteAndReturnsBeforeTheEndsNoticeLeavesTheStreamRead() {
+        val hold = HoldModel()
+        hold.holds(10)
+        hold.lendsToBlock()
+        hold.between = { hold.blockReturns(10) }
+        hold.end()
+        assertIs<ReadHold.Left>(hold.now())
+        assertEquals(0, hold.unread.load(), "every lent byte was read, yet the stream is left unread")
+    }
+
+    private companion object {
+        val END = ReadEnd.Ended(HoldModel.END)
+    }
+}

@@ -117,37 +117,37 @@ for path in sys.argv[1:]:
 lane_command() {
   case "$1" in
     checks) # build-linux.yaml checks-tests "Run checks and tests" (-PquicEchoAllArches dropped: one arch here)
-      echo "./gradlew :jvmTest :socket-tcp:jvmTest :lincheckTest :socket-tcp:lincheckTest :jsTest :socket-tcp:jsTest :wasmJsNodeTest :socket-tcp:wasmJsNodeTest :linuxX64Test :socket-tcp:linuxX64Test :testDebugUnitTest :socket-tcp:testDebugUnitTest :ktlintCheck" \
+      echo "./gradlew :jvmTest :tcp:jvmTest :lincheckTest :tcp:lincheckTest :jsTest :tcp:jsTest :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck" \
         ":network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck" \
         ":network-monitor:netnsJvmProbeClasspath" \
-        ":socket-network:jvmTest :socket-network:testDebugUnitTest :socket-network:jsNodeTest :socket-network:wasmJsNodeTest :socket-network:linuxX64Test :socket-network:ktlintCheck" \
-        ":socket-quic:testDebugUnitTest :socket-quic:jsNodeTest :socket-quic:wasmJsNodeTest" \
-        ":socket-quic:jvmProcessResources :socket-quic:lincheckTest :socket-quic:ktlintCheck" \
-        ":socket-trace:jvmTest :socket-trace:testDebugUnitTest :socket-trace:jsNodeTest :socket-trace:wasmJsNodeTest :socket-trace:linuxX64Test :socket-trace:ktlintCheck" \
-        ":socket-testkit:jvmTest :socket-testkit:lincheckTest :socket-testkit:testDebugUnitTest :socket-testkit:jsNodeTest :socket-testkit:wasmJsNodeTest :socket-testkit:linuxX64Test :socket-testkit:ktlintCheck" \
-        ":socket-testsuite:jvmTest :socket-testsuite:mainThreadSafetyTest :socket-testsuite:testDebugUnitTest :socket-testsuite:linuxX64Test :socket-testsuite:ktlintCheck" \
-        ":socket-http3:jvmTest :socket-http3:jsNodeTest :socket-http3:wasmJsNodeTest :socket-http3:linuxX64Test" \
-        ":socket-http3:testDebugUnitTest :socket-http3:ktlintCheck" \
+        ":transport:jvmTest :transport:testDebugUnitTest :transport:jsNodeTest :transport:wasmJsNodeTest :transport:linuxX64Test :transport:ktlintCheck" \
+        ":quic:testDebugUnitTest :quic:jsNodeTest :quic:wasmJsNodeTest" \
+        ":quic:jvmProcessResources :quic:lincheckTest :quic:ktlintCheck" \
+        ":trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck" \
+        ":testkit:jvmTest :testkit:lincheckTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:linuxX64Test :testkit:ktlintCheck" \
+        ":testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck" \
+        ":http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test" \
+        ":http3:testDebugUnitTest :http3:ktlintCheck" \
         ":http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck :http3:verifyNoCoroutines" \
-        ":socket-webtransport:jvmTest :socket-webtransport:testDebugUnitTest :socket-webtransport:jsNodeTest :socket-webtransport:wasmJsNodeTest :socket-webtransport:linuxX64Test :socket-webtransport:ktlintCheck" \
-        ":socket-udp:jvmTest :socket-udp:lincheckTest :socket-udp:testDebugUnitTest :socket-udp:jsNodeTest :socket-udp:wasmJsNodeTest :socket-udp:linuxX64Test :socket-udp:ktlintCheck" \
+        ":webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck" \
+        ":udp:jvmTest :udp:lincheckTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck" \
         "-PjvmTestLauncher=25 --no-configuration-cache" ;;
-    jni) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jni) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # qnetSelftest tests the C datagram layer, the same for every JVM leg: jni runs it once. Its GRO case
     # is load-timing on a box whose 127.0.0.1 is a virtual NIC, and a red there would skip a leg's tests.
-    ffm) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    ffm) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest -PquicheJvmBackend=ffm -PlinuxTargets=false --continue --no-configuration-cache" ;;
     # jdk17 runs JDK17_ONLY alone: jvmTest's finalizers (allocation gates, timing-sensitive, sim) are left out too.
-    jdk17) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest" \
-        "-x :socket-quic:coreAllocationTest -x :socket-quic:timingSensitiveTest -x :socket-quic:jvmSimTest" \
+    jdk17) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest" \
+        "-x :quic:coreAllocationTest -x :quic:timingSensitiveTest -x :quic:jvmSimTest" \
         "-PjvmTestLauncher=17 -PlinuxTargets=false --continue --no-configuration-cache" ;;
-    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :socket-quic:jvmTest -x :socket-quic:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
+    jdk25-ffm) echo "./gradlew $SUBSET_ARGS :quic:jvmTest -x :quic:qnetSelftest -PquicheJvmBackend=ffm -PjvmTestLauncher=25 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     jdk21) # build-linux.yaml jvm-jdk21
-      echo "./gradlew :jvmTest :socket-tcp:jvmTest :network-monitor:jvmTest :socket-network:jvmTest :socket-trace:jvmTest :socket-testkit:jvmTest" \
-        ":socket-testsuite:jvmTest :http3:jvmTest :socket-http3:jvmTest :socket-webtransport:jvmTest :socket-udp:jvmTest" \
+      echo "./gradlew :jvmTest :tcp:jvmTest :network-monitor:jvmTest :transport:jvmTest :trace:jvmTest :testkit:jvmTest" \
+        ":testsuite:jvmTest :http3:jvmTest :http3:jvmTest :webtransport:jvmTest :udp:jvmTest" \
         "-PjvmTestLauncher=21 -PlinuxTargets=false --continue --no-configuration-cache" ;;
     android) echo "bash \"\$PREPUSH_SELF\" android-lane" ;;
-    mac-jni) echo "./gradlew :socket-quic:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
-    mac-ffm) echo "./gradlew :socket-quic:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-jni) echo "./gradlew :quic:jvmTest -PappleTargets=false --continue --no-configuration-cache" ;;
+    mac-ffm) echo "./gradlew :quic:jvmTest -PquicheJvmBackend=ffm -PappleTargets=false --continue --no-configuration-cache" ;;
     mac-kn) echo "bash \"\$PREPUSH_SELF\" mac-kn-lane" ;;
     ios-sim) echo "bash \"\$PREPUSH_SELF\" ios-sim-lane" ;;
   esac
@@ -205,11 +205,11 @@ c1_alloc_info() {
   local info="$1" dir="$2" counts
   shift 2
   rm -rf "$dir" && mkdir -p "$dir"
-  echo "[prepush] informational: :socket-http3:http3AllocationTest with -XX:TieredStopAtLevel=1"
-  PREPUSH_C1_RESULTS="$dir" ./gradlew --init-script "$PREPUSH_ROOT/c1.init.gradle" :socket-http3:http3AllocationTest \
+  echo "[prepush] informational: :http3:http3AllocationTest with -XX:TieredStopAtLevel=1"
+  PREPUSH_C1_RESULTS="$dir" ./gradlew --init-script "$PREPUSH_ROOT/c1.init.gradle" :http3:http3AllocationTest \
     -PjvmTestLauncher=25 --no-configuration-cache "$@" || true
   counts=$(c1_alloc_counts "$dir/xml")
-  echo "C1 only (-XX:TieredStopAtLevel=1) :socket-http3:http3AllocationTest: $counts" | tee "$info"
+  echo "C1 only (-XX:TieredStopAtLevel=1) :http3:http3AllocationTest: $counts" | tee "$info"
 }
 
 c1_alloc_counts() { # <xml dir>: "<n> ran, <f> failed[: names]", or why there is no count
@@ -467,7 +467,7 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
   cat > "$R/c1.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':socket-http3:http3AllocationTest' && System.getenv('PREPUSH_C1_RESULTS')) {
+    if (t.path == ':http3:http3AllocationTest' && System.getenv('PREPUSH_C1_RESULTS')) {
       def d = new File(System.getenv('PREPUSH_C1_RESULTS'))
       t.jvmArgs('-XX:TieredStopAtLevel=1')
       t.ignoreFailures = true
@@ -482,7 +482,7 @@ GRADLE
   cat > "$R/subset.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':socket-quic:jvmTest') {
+    if (t.path == ':quic:jvmTest') {
       (System.getenv('PREPUSH_SUBSET_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
       def only = (System.getenv('PREPUSH_SUBSET_ONLY') ?: '').split(',').findAll { it }
       if (only) {
@@ -513,7 +513,7 @@ GRADLE
     die "a socket harness (compose project test-harness) is already up on the Linux box; not ours to stop"
   fi
   if ! ( cd "$R/wt/harness" && ./gradlew harnessUp "${GRADLE_COMMON[@]}" --max-workers=12 &&
-         socket-http3/docker-interop/run-server.sh start && socket-http3/qpack-diff/run-qpack-diff.sh start ) > "$out/harness.log" 2>&1; then
+         http3/docker-interop/run-server.sh start && http3/qpack-diff/run-qpack-diff.sh start ) > "$out/harness.log" 2>&1; then
     HARNESS_UP=1
     tail -30 "$out/harness.log"
     printf 'harness\tfail\t0\tsee harness.log\n' >> "$out/summary.tsv"
@@ -561,7 +561,7 @@ linux_cleanup() {
   exec >> "$R/out/cleanup.log" 2>&1
   kill_groups
   if [ -n "${HARNESS_UP:-}" ]; then
-    ( cd "$R/wt/harness" && socket-http3/docker-interop/run-server.sh stop; socket-http3/qpack-diff/run-qpack-diff.sh stop
+    ( cd "$R/wt/harness" && http3/docker-interop/run-server.sh stop; http3/qpack-diff/run-qpack-diff.sh stop
       cd test-harness && docker compose down -v ) > "$R/out/harness-down.log" 2>&1 || true
   fi
 }
@@ -594,7 +594,7 @@ android_lane() {
   bash scripts/android-sdk-emulator.sh verify "$api"
   [ -d "$ANDROID_AVD_HOME/$avd.avd" ] ||
     echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n "$avd" -k "system-images;android-$api;default;x86_64" -d pixel_6 -c 4096M
-  ./gradlew :socket-quic:buildAndroidJniX86_64 "$@"
+  ./gradlew :quic:buildAndroidJniX86_64 "$@"
   local adb="$sdk/platform-tools/adb" own_server=0
   if ss -ltn 2>/dev/null | grep -qE "127\.0\.0\.1:($port|$((port + 1))) "; then
     echo "emulator ports $port/$((port + 1)) are taken on this box; not starting a second emulator there"; return 1
@@ -663,7 +663,7 @@ mac_side() { # <root> <out> <sha> <lanes...>
     cat > "$root/alias-skip.init.gradle" <<'GRADLE'
 allprojects {
   tasks.withType(Test).configureEach { t ->
-    if (t.path == ':socket-quic:jvmTest') {
+    if (t.path == ':quic:jvmTest') {
       (System.getenv('PREPUSH_ALIAS_SKIPPED') ?: '').split(',').findAll { it }.each { t.filter.excludeTestsMatching(it) }
     }
   }
@@ -688,7 +688,7 @@ mac_cleanup() {
 
 # build-apple.yaml link (linkDebugTestMacosArm64) + integration-macos-arm64: every test.kexe in turn.
 mac_kn_lane() {
-  ./gradlew linkDebugTestMacosArm64 :socket-quic:verifyGeneratedTestCerts --no-configuration-cache "$@"
+  ./gradlew linkDebugTestMacosArm64 :quic:verifyGeneratedTestCerts --no-configuration-cache "$@"
   local found bin rc=0 status
   found=$(find . -path '*/macosArm64/debugTest/test.kexe' -type f)
   [ -n "$found" ] || { echo "no macosArm64 test.kexe was linked"; return 1; }
@@ -702,7 +702,7 @@ mac_kn_lane() {
 
 # kn-tests "iOS simulator (quiche)": link, boot an available iPhone simulator, run with one worker.
 ios_sim_lane() {
-  ./gradlew :socket-quic:linkDebugTestIosSimulatorArm64 "$@"
+  ./gradlew :quic:linkDebugTestIosSimulatorArm64 "$@"
   local udid
   udid=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -716,7 +716,7 @@ print(devs[-1]["udid"] if devs else "")')
     trap 'xcrun simctl shutdown '"$udid"' 2>/dev/null || true' EXIT
   fi
   xcrun simctl bootstatus "$udid" -b > /dev/null
-  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :socket-quic:iosSimulatorArm64Test "$@" --continue
+  IOS_SIMULATOR_BOOTED_UDID="$udid" ./gradlew :quic:iosSimulatorArm64Test "$@" --continue
 }
 
 # ── entry point (this Mac) ───────────────────────────────────────────────────────────────────────

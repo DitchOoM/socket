@@ -1,0 +1,298 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.flow.ReadPolicy
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.quic.QuicAbortCodes
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicLoss
+import com.ditchoom.quic.QuicReadSeam
+import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.QuicStreamOrigin
+import com.ditchoom.quic.QuicStreamReceiver
+import com.ditchoom.quic.QuicStreamSide
+import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.StreamReceive
+import com.ditchoom.quic.asEnd
+import com.ditchoom.quic.quiche.core.conn.Arrival
+import com.ditchoom.quic.quiche.core.conn.HandshakeFate
+import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.transport.InPlaceReads
+import com.ditchoom.transport.ScopedReads
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+
+/** A stream the peer opened, in the public shape its handler is given: both directions, or the receiving one alone. */
+internal sealed interface CoreIncoming
+
+/** A [ReceiveHalf] as the public [QuicReceiveStream]: every outcome of a read is a value. */
+@Published
+internal class CoreReceiveStream(
+    val connection: CoreConnection,
+    val half: ReceiveHalf,
+    arrival: Arrival,
+    private val codes: QuicAbortCodes,
+    private val replies: RoomSource,
+) : InPlaceReads<ReadNext>(half.maxFrameBytes),
+    QuicReceiveStream,
+    CoreIncoming {
+    private val reading =
+        AtomicReference(
+            when (arrival) {
+                Arrival.Confirmed -> Reading.Open
+                Arrival.Early -> Reading.Gated
+            },
+        )
+
+    override val id: QuicStreamId get() = half.id
+    override val readPolicy: ReadPolicy get() = half.readPolicy
+    override val maxFrameBytes: Int get() = half.maxFrameBytes
+
+    override val origin: QuicStreamOrigin =
+        when (arrival) {
+            Arrival.Confirmed -> QuicStreamOrigin.Confirmed
+            Arrival.Early -> QuicStreamOrigin.Early(connection::established)
+        }
+
+    override val scopedReads: ScopedReads get() = this
+
+    /** Made once with the stream, as the sending direction's is. */
+    override val seam: QuicReadSeam = CoreReadSeam(this, codes)
+
+    override val mostBytes: Int get() = ReadWant.FRAME_MAX_BYTES
+
+    // Not a suspend function of its own frame: every path ends in the call that waits.
+    override suspend fun ask(
+        atLeast: Int,
+        wait: Duration,
+    ): ReadNext =
+        when (val now = reading.load()) {
+            is ReadInbox -> now.next(wait, connection.placeOf(currentCoroutineContext()), now.wanting(atLeast))
+            is Reading.Open -> inboxFrom(now).let { it.next(wait, connection.placeOf(currentCoroutineContext()), it.wanting(atLeast)) }
+            is Reading.AtEnd -> ReadNext.Ended(now.end)
+            is Reading.Gated, is Reading.Receiver, is Reading.Received -> askFirst(atLeast, wait)
+        }
+
+    private suspend fun askFirst(
+        atLeast: Int,
+        wait: Duration,
+    ): ReadNext =
+        when (val opened = opened()) {
+            is ReadInbox -> opened.next(wait, connection.placeOf(currentCoroutineContext()), opened.wanting(atLeast))
+            is Reading.AtEnd -> ReadNext.Ended(opened.end)
+        }
+
+    override fun settle(asked: ReadNext): Any =
+        when (val next = asked) {
+            is ReadNext.Lent -> next.bytes
+            is ReadNext.Held -> next.bytes
+            is ReadNext.Unmet -> Short
+            is ReadNext.Ended -> ended(next.end).asEnd()
+            is ReadNext.DeadlinePassed -> DEADLINE_PASSED
+            // Our stop answered the read it found waiting; a receiver that took the stream did otherwise.
+            is ReadNext.Closed ->
+                endedByUs { raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended) }
+            is ReadNext.Busy -> readInProgress()
+            is ReadNext.Refused ->
+                if (next.failure is Raised.ReadRefused) End.Lost(QuicLoss.ReadRefused) else raise(next.failure, QuicCloseCircumstance.Ended)
+        }
+
+    override fun giveBack(
+        bytes: ReadBuffer,
+        need: Int,
+    ) = done(bytes, Unread.Kept, need, ReadWant.FRAME_MAX_BYTES)
+
+    override fun unreadable() = stop(codes.brokenFrame)
+
+    override fun markReplaySafe() {
+        reading.compareAndSet(Reading.Gated, Reading.Open)
+    }
+
+    /** The stream's inbox, which every read that lent bytes went through. */
+    fun inbox(): ReadInbox =
+        when (val now = reading.load()) {
+            is ReadInbox -> now
+            is Reading.Received -> now.inbox
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver ->
+                raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        }
+
+    /** [opened], inline while no handshake is waited for, so a read makes no frame for it. */
+    suspend inline fun openedNow(): Reading.Opened =
+        when (val now = reading.load()) {
+            is ReadInbox -> now
+            is Reading.Open -> inboxFrom(now)
+            is Reading.Gated, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> opened()
+        }
+
+    /** The stream's inbox, made by its first read, which waits for an early stream's handshake; or the end the stream already gave. */
+    suspend fun opened(): Reading.Opened =
+        when (val now = reading.load()) {
+            is ReadInbox -> now
+            is Reading.AtEnd -> now
+            is Reading.Receiver, is Reading.Received ->
+                raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+            is Reading.Open -> inboxFrom(now)
+            is Reading.Gated ->
+                when (val end = confirmed()) {
+                    is EdgeEnd.Open -> inboxFrom(now)
+                    is EdgeEnd.Ended ->
+                        when (end.handshake) {
+                            is HandshakeFate.Completed -> inboxFrom(now)
+                            is HandshakeFate.NotCompleted -> atEnd(ended(ScopedRead.End.ConnectionEnded(publicEndOf(end.end))))
+                        }
+                }
+        }
+
+    fun done(
+        bytes: ReadBuffer,
+        unread: Unread,
+        need: Int = 0,
+        bound: Int = LentBytes.ROOM,
+    ) {
+        when (val now = reading.load()) {
+            is ReadInbox -> now.done(bytes, unread, need, bound)
+            is Reading.Received -> now.inbox.done(bytes, unread, need, bound)
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver ->
+                raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        }
+    }
+
+    /** The stream's inbox, made by its first read and kept until the stream is let go. */
+    fun inboxFrom(from: Reading): ReadInbox {
+        val made = ReadInbox(connection, id)
+        if (reading.compareAndSet(from, made)) return made
+        made.discard()
+        return when (val now = reading.load()) {
+            is ReadInbox -> now
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received ->
+                raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        }
+    }
+
+    override fun stop(code: QuicAppErrorCode) {
+        weEnded(End.WeReset(code))
+        half.stop(code)
+        when (val now = reading.load()) {
+            is ReadInbox -> now.letGo()
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Unit
+        }
+    }
+
+    override fun receive(receiver: QuicStreamReceiver): StreamReceive {
+        val from =
+            when (val now = reading.load()) {
+                is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> return StreamReceive.NotReceiving.AlreadyReading
+                is Reading.Gated ->
+                    when (val end = connection.end()) {
+                        is EdgeEnd.Ended ->
+                            when (end.handshake) {
+                                is HandshakeFate.Completed -> now
+                                is HandshakeFate.NotCompleted ->
+                                    return StreamReceive.NotReceiving.Ended(publicEndOf(end.end).asEnd())
+                            }
+                        is EdgeEnd.Open ->
+                            when (connection.state.value) {
+                                is ConnectionPhase.Established -> now
+                                is ConnectionPhase.Handshaking, is ConnectionPhase.Closed -> return StreamReceive.NotReceiving.NotReplaySafe
+                            }
+                    }
+                is Reading.Open, is ReadInbox -> now
+            }
+        if (!half.isOpen()) return StreamReceive.NotReceiving.AlreadyReading
+        // Reads went through the stream's read inbox: the receiver takes what it keeps, unless a read's block has the bytes.
+        val before =
+            when (from) {
+                is ReadInbox ->
+                    when (from.passOn()) {
+                        Pass.Passed -> InboxBefore.Reads(from)
+                        Pass.InRead -> return StreamReceive.NotReceiving.AlreadyReading
+                    }
+                is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> InboxBefore.Nothing
+            }
+        val lane =
+            when (val entry = connection.handlers.enter()) {
+                is LaneEntry.Entered -> entry.lane
+                is LaneEntry.Refused -> {
+                    unpass(before)
+                    return StreamReceive.NotReceiving.Ended(endNow().asEnd())
+                }
+            }
+        val taken =
+            when (from) {
+                is ReadInbox -> Reading.Received(from)
+                is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Reading.Receiver
+            }
+        if (!reading.compareAndSet(from, taken)) {
+            unpass(before)
+            connection.handlers.left()
+            return StreamReceive.NotReceiving.AlreadyReading
+        }
+        val inbox = StreamInbox(connection, id, lane, receiver, codes.handlerFailed, before)
+        replies.listen(inbox)
+        connection.handToLoop(inbox)
+        return StreamReceive.Receiving
+    }
+
+    /** The connection's end as of now, for a stream that can take no receiver because the endpoint stopped. */
+    private fun endNow(): QuicConnectionEnd =
+        when (val end = connection.end()) {
+            is EdgeEnd.Ended -> publicEndOf(end.end)
+            is EdgeEnd.Open -> publicEndOf(ConnEnd.Released)
+        }
+
+    /** The block that owned this stream returned: a direction not read to its end is stopped. */
+    fun complete() {
+        val was = reading.load()
+        if (was is Reading.Gated || was is Reading.Open || was is ReadInbox) weEnded(End.WeReset(codes.leftUnread))
+        when (val now = was) {
+            is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Unit
+            is Reading.Gated, is Reading.Open -> half.stop(codes.leftUnread)
+            is ReadInbox -> {
+                half.stop(codes.leftUnread)
+                now.letGo()
+            }
+        }
+    }
+
+    /** Whether this direction gives no more: a read answered its end, all of it was read without asking again, or it was stopped. */
+    fun readState(): PlainState {
+        if (!half.isOpen()) return PlainState.Done
+        return when (val now = reading.load()) {
+            is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> PlainState.Done
+            is Reading.Gated, is Reading.Open -> PlainState.Open
+            is ReadInbox -> now.holdNow().plainState()
+        }
+    }
+
+    /** How the connection stands once the handshake an early stream waits for completed, or the connection ended. */
+    private suspend fun confirmed(): EdgeEnd {
+        connection.state.first { it !is ConnectionPhase.Handshaking }
+        return connection.end()
+    }
+
+    /** A read met the stream's [end]: every read after answers it too. A receiver that took the stream keeps it. */
+    fun ended(end: ScopedRead.End): ScopedRead.End {
+        when (val now = reading.load()) {
+            is Reading.Gated, is Reading.Open, is ReadInbox -> reading.compareAndSet(now, atEnd(end))
+            is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Unit
+        }
+        return end
+    }
+}
+
+/** A passed deadline, made once. */
+internal val DEADLINE_PASSED = DeadlinePassed(0)
+
+/** What a read waiting for [bytes] asks for, at most all the buffer holds. */
+private fun ReadInbox.wanting(bytes: Int): ReadWant = ReadWant.frame(minOf(bytes, room))

@@ -1,0 +1,112 @@
+package com.ditchoom.quic
+
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Rejected
+import com.ditchoom.outcome.Unavailable
+import com.ditchoom.quic.session.QuicEarlyDataChange
+import com.ditchoom.quic.session.QuicEarlyDataRejection
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ConnectionFailure
+import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.Untrusted
+
+/** Nothing was opened: [refusal] says which option value cannot be honoured on this platform. */
+class QuicRejected internal constructor(
+    val refusal: QuicRefusal,
+) : Rejected {
+    override fun equals(other: Any?): Boolean = other is QuicRejected && refusal == other.refusal
+
+    override fun hashCode(): Int = refusal.hashCode()
+
+    override fun toString(): String = "Failure/Rejected/Quic/Rejected($refusal)"
+}
+
+/**
+ * The server rejected the client's 0-RTT for [reason] and changed what the early bytes relied on, as [change] says:
+ * nothing written early reached the server, and the client ended the connection rather than replay it (RFC 9001 §4.6.2).
+ * Connect again: the early block runs again on that connection.
+ */
+class EarlyDataRefused internal constructor(
+    val reason: QuicEarlyDataRejection,
+    val change: QuicEarlyDataChange,
+) : Unavailable {
+    override fun equals(other: Any?): Boolean = other is EarlyDataRefused && reason == other.reason && change == other.change
+
+    override fun hashCode(): Int = 31 * reason.hashCode() + change.hashCode()
+
+    override fun toString(): String = "Failure/Unavailable/Quic/EarlyDataRefused($reason, $change)"
+}
+
+/**
+ * Why a connect that offered [offered] has no connection when its last handshake ended as this: [Untrusted] (the
+ * server's certificate, refused by a check or by our TLS library's alert), [NoCommonProtocol] (the server took none of [offered]), [EarlyDataRefused], or [Unreachable]
+ * with the reason TCP gives for the same thing. Our own failures (a loop or a call that threw) are defects and raise.
+ */
+internal fun QuicConnectionEnd.dialFailure(offered: List<ApplicationProtocol>): Failure =
+    when (this) {
+        is QuicConnectionEnd.Refused.ServerCertificate -> Untrusted(refusal)
+        is QuicConnectionEnd.Refused.EarlyData -> EarlyDataRefused(reason, change)
+        is QuicConnectionEnd.Refused.AccessDenied -> Unreachable(ConnectionFailureReason.AccessDenied(denial.access))
+        is QuicConnectionEnd.Refused.HandshakeSend -> Unreachable(refusal.reason())
+        is QuicConnectionEnd.ByASide.ByPeerTransport ->
+            when {
+                error is QuicError.CryptoError && error.tlsAlert == TLS_NO_APPLICATION_PROTOCOL -> NoCommonProtocol(offered)
+                error is QuicError.CryptoError -> Unreachable(ConnectionFailureReason.TlsHandshake)
+                else -> Unreachable(ConnectionFailureReason.Refused)
+            }
+        is QuicConnectionEnd.ByASide.ByPeerApplication -> Unreachable(ConnectionFailureReason.Refused)
+        is QuicConnectionEnd.ByASide.ByLocal ->
+            when {
+                error is QuicError.CryptoError && error.tlsAlert in CERTIFICATE_ALERTS -> Untrusted(TrustFailure.Alerted(error.tlsAlert))
+                else -> Unreachable(ConnectionFailureReason.TlsHandshake)
+            }
+        is QuicConnectionEnd.TimedOut, is QuicConnectionEnd.Lifecycle.NeverSent -> Unreachable(ConnectionFailureReason.Timeout)
+        is QuicConnectionEnd.Network.SocketFailed -> Unreachable(fault.reason())
+        is QuicConnectionEnd.Network -> Unreachable(ConnectionFailureReason.NetworkUnreachable)
+        is QuicConnectionEnd.OurFailure.Loop -> throw thrown
+        is QuicConnectionEnd.OurFailure.Caller -> throw thrown
+        is QuicConnectionEnd.OurFailure.Processing -> throw thrown
+        // A loop stopped by its owner, or a server-side lifecycle a client's connect never reaches.
+        is QuicConnectionEnd.OurFailure.LoopStopped, is QuicConnectionEnd.Lifecycle ->
+            Unreachable(ConnectionFailureReason.Unknown(toString()))
+    }
+
+/** Why no listener was bound on [port] when its socket could not be opened as this fault says. */
+internal fun QuicSocketFault.notBound(port: Int): NotBound = NotBound(port, reason())
+
+private fun QuicSocketFault.reason(): ConnectionFailureReason =
+    when (this) {
+        is QuicSocketFault.DescriptorsExhausted -> ConnectionFailureReason.DescriptorsExhausted(exhaustion)
+        QuicSocketFault.Closed -> ConnectionFailureReason.NetworkUnreachable
+        is QuicSocketFault.Unnamed -> thrown.reason()
+        is QuicSocketFault.ReopenRefused -> thrown.reason()
+        is QuicSocketFault.MoveRefused -> thrown.reason()
+        is QuicSocketFault.OpenRefused -> thrown.reason()
+        is QuicSocketFault.Repeated -> thrown.reason()
+    }
+
+private fun Throwable.reason(): ConnectionFailureReason =
+    (this as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(toString())
+
+private fun QuicSendRefusal.reason(): ConnectionFailureReason =
+    when (this) {
+        QuicSendRefusal.NetworkUnreachable -> ConnectionFailureReason.NetworkUnreachable
+        QuicSendRefusal.HostUnreachable -> ConnectionFailureReason.HostUnreachable
+        QuicSendRefusal.PortUnreachable -> ConnectionFailureReason.Refused
+        QuicSendRefusal.NoBufferSpace -> ConnectionFailureReason.OutOfMemory
+        QuicSendRefusal.MessageTooLarge, QuicSendRefusal.PermissionDenied, is QuicSendRefusal.Unnamed ->
+            ConnectionFailureReason.Unknown(toString())
+    }
+
+/**
+ * The TLS alerts (RFC 8446 §6.2) our TLS library closes with when it refuses the server's chain: `bad_certificate`,
+ * `unsupported_certificate`, `certificate_revoked`, `certificate_expired`, `certificate_unknown`, `unknown_ca`.
+ */
+private val CERTIFICATE_ALERTS = setOf(42, 43, 44, 45, 46, 48)
+
+/** TLS `no_application_protocol` (RFC 7301 §3.2, RFC 8446 §6.2). */
+private const val TLS_NO_APPLICATION_PROTOCOL = 120

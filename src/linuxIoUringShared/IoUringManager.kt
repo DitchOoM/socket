@@ -1,6 +1,6 @@
-package com.ditchoom.socket.iouring
+package com.ditchoom.tcp.uring
 
-import com.ditchoom.socket.iouring.linux.*
+import com.ditchoom.tcp.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -14,13 +14,13 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-// The one io_uring engine for every module that owns a ring (root :socket and :socket-udp). Each
-// module's build copies this directory into its own package, rewriting `com.ditchoom.socket.iouring`
+// The one io_uring engine for every module that owns a ring (root :socket and :udp). Each
+// module's build copies this directory into its own package, rewriting `com.ditchoom.tcp.uring`
 // to that package (which also selects the module's own cinterop), because two klibs declaring the
 // same internal name cannot link into one binary. What differs per module is declared next to its
 // copy: `IoUringFailure` (the typed exception a caller sees when no ring can be set up),
 // `IO_URING_MODULE` and `IO_URING_POLLER_THREAD`. Root :socket's build also makes [IoUringManager]
-// public, because :socket-quic submits through it.
+// public, because :quic submits through it.
 
 /**
  * An operation the kernel holds, and when it expires.

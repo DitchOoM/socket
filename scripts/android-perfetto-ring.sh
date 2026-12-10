@@ -30,7 +30,7 @@ PERFETTO_BUFFER_KB="${PERFETTO_RING_BUFFER_KB:-24576}"      # ~the last 30-60 s 
 PERFETTO_PID_FILE=""
 PERFETTO_STATE="off"   # off | running | collected | discarded
 # Test APKs of the modules with instrumented tests: the processes whose app slices (atrace) matter.
-PERFETTO_APPS="${PERFETTO_RING_APPS:-com.ditchoom.socket.http3.test com.ditchoom.socket.quic.test com.ditchoom.socket.webtransport.test}"
+PERFETTO_APPS="${PERFETTO_RING_APPS:-com.ditchoom.http.h3.test com.ditchoom.quic.test com.ditchoom.webtransport.test}"
 
 _pf_adb() { "${ADB:-adb}" "$@"; }
 

@@ -22,7 +22,7 @@ set -euo pipefail
 API_LEVEL="${1:?usage: android-heap-verify.sh <api-level> <minutes>}"
 MINUTES="${2:?usage: android-heap-verify.sh <api-level> <minutes>}"
 OUT=heap-verify
-PKG=com.ditchoom.socket.benchmark.android.test
+PKG=com.ditchoom.benchmark.android.test
 mkdir -p "$OUT"
 
 # shellcheck disable=SC2154 # status is assigned inside the trap

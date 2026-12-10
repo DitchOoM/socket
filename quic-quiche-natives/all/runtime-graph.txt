@@ -1,0 +1,5 @@
+runtimeElements quic-quiche-natives-linux-arm64
+runtimeElements quic-quiche-natives-linux-x64
+runtimeElements quic-quiche-natives-macos-arm64
+runtimeElements quic-quiche-natives-macos-x64
+runtimeElements quic-quiche-natives-windows-x64

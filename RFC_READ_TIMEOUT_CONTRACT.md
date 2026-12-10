@@ -14,7 +14,7 @@ The read contract funnels through one place:
 suspend fun read(deadline: Duration): ReadResult      // deadline from ReadPolicy.Bounded / UntilClosed
 ```
 
-and every JVM/native/JS implementation routes its throwing read body through `translateRead { readRaw(deadline) }` (`src/commonMain/kotlin/com/ditchoom/socket/tcp/SocketReadResult.kt:23`). `translateRead` catches only `SocketClosedException` (→ `ReadResult.End` / `.Reset`); a timeout is expected to propagate as a thrown exception. That is the only part of the timeout story that is currently uniform.
+and every JVM/native/JS implementation routes its throwing read body through `translateRead { readRaw(deadline) }` (`src/commonMain/kotlin/com/ditchoom/tcp/SocketReadResult.kt:23`). `translateRead` catches only `SocketClosedException` (→ `ReadResult.End` / `.Reset`); a timeout is expected to propagate as a thrown exception. That is the only part of the timeout story that is currently uniform.
 
 ## 2. The finding — three axes of divergence
 

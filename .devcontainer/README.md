@@ -18,7 +18,7 @@ Apple silicon (native `linux/arm64`, no Docker Desktop) — Apple's `container` 
 ```sh
 container build -t ditchoom-socket -f .devcontainer/Dockerfile .
 container run --rm -it -v "$PWD":/workspace -w /workspace ditchoom-socket \
-  ./gradlew :socket-quic:jvmTest jsNodeTest
+  ./gradlew :quic:jvmTest jsNodeTest
 ```
 
 Docker (any host):
@@ -26,7 +26,7 @@ Docker (any host):
 ```sh
 docker build -t ditchoom-socket -f .devcontainer/Dockerfile .
 docker run --rm -it -v "$PWD":/workspace -w /workspace ditchoom-socket \
-  ./gradlew :socket-quic:jvmTest jsNodeTest
+  ./gradlew :quic:jvmTest jsNodeTest
 ```
 
 VS Code / Codespaces: "Reopen in Container" picks up `devcontainer.json`

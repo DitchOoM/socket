@@ -26,7 +26,7 @@ See `../TESTING_STRATEGY.md` for the full design. This directory is
 # Build the JVM image inputs first (harnessUp does all of them automatically).
 # ⚠️ On a NON-Linux host, `quicEchoJar` stages that host's natives and the container cannot load
 # them — use `fetchQuicEchoContext` instead, as harnessUp does. See "On macOS" below.
-./gradlew :socket-quic:quicEchoJar :socket-testsuite:controllerJar :socket-testsuite:udpToxiJar
+./gradlew :quic:quicEchoJar :testsuite:controllerJar :testsuite:udpToxiJar
 
 cd test-harness
 docker compose up -d --wait
@@ -68,14 +68,14 @@ there is no publishing proxy in the path:
 
 ```bash
 # The context needs the jar and certs, which harnessUp's dependencies produce:
-./gradlew fetchQuicEchoContext generateHarnessCerts     # non-Linux; on Linux use :socket-quic:quicEchoJar
+./gradlew fetchQuicEchoContext generateHarnessCerts     # non-Linux; on Linux use :quic:quicEchoJar
 
 container build -t quic-echo-local test-harness/quic-echo/
 container run -d --name quicecho quic-echo-local        # no args: the image's CMD is complete
 container ls                                            # read the IP, e.g. 192.168.64.11
 
 sed -i '' 's/^HARNESS_HOST=.*/HARNESS_HOST=192.168.64.11/' test-harness/harness.env
-./gradlew :socket-quic:jvmTest --tests '*QuicHarnessIntegrationTests*' --rerun -x harnessUp -x harnessDown
+./gradlew :quic:jvmTest --tests '*QuicHarnessIntegrationTests*' --rerun -x harnessUp -x harnessDown
 
 container rm -f quicecho && git checkout test-harness/harness.env
 ```
@@ -101,7 +101,7 @@ deliberately not using. (`harnessDown` runs `docker compose down -v`, which cann
 The `controller` service is the consumer-facing entry point to the harness
 (RFC_DETERMINISTIC_SIMULATION §7): a small JVM HTTP server (hand-rolled
 HTTP/1.1 over the library's own `ServerSocket`; jar built by
-`:socket-testsuite:controllerJar`). It reflects `harness.env` (passed in via
+`:testsuite:controllerJar`). It reflects `harness.env` (passed in via
 compose `env_file`) as a JSON manifest, so consumers never read that file:
 
 - `GET /health` → `200 ok`
@@ -152,19 +152,19 @@ in-repo stack; everything else, including toxiproxy impairment, works from
 the standalone file. Pin the image tags to your socket version for
 reproducible CI.)
 
-Then add `com.ditchoom:socket-testsuite` (published to Maven Central with
+Then add `com.ditchoom:testsuite` (published to Maven Central with
 the rest of the stack) to your `commonTest` dependencies and write plain
 multiplatform test code (JVM/Android/Linux/Apple today; browser targets are
 future work):
 
 ```kotlin
 kotlin.sourceSets.commonTest.dependencies {
-    implementation("com.ditchoom:socket-testsuite:<version>")
+    implementation("com.ditchoom:testsuite:<version>")
 }
 ```
 
 ```kotlin
-import com.ditchoom.socket.testsuite.harness.*
+import com.ditchoom.testsuite.harness.*
 
 @Test
 fun myHarnessTest() = runQuicTest {
@@ -197,10 +197,10 @@ test-harness/
 ├── http/conf.d/default.conf# nginx routes
 ├── tls/                    # cert matrix (gen-certs.sh; certs gitignored)
 ├── rst/                    # peer-close sidecar
-├── quic-echo/              # QUIC echo image (jar from :socket-quic:quicEchoJar)
+├── quic-echo/              # QUIC echo image (jar from :quic:quicEchoJar)
 ├── udp-echo/               # UDP datagram echo (alpine + socat)
-├── udp-toxi/               # UDP/QUIC fault relay (jar from :socket-testsuite:udpToxiJar)
-└── controller/             # W6 control plane (jar from :socket-testsuite:controllerJar)
+├── udp-toxi/               # UDP/QUIC fault relay (jar from :testsuite:udpToxiJar)
+└── controller/             # W6 control plane (jar from :testsuite:controllerJar)
 ```
 
 The six services with local build contexts (echo, rst, quic-echo,
@@ -222,6 +222,6 @@ its environment, so the `/describe` manifest stays in lockstep.
   locally today, so the cert-matrix scenarios remain repo-only).
 
 W7 (RFC_DETERMINISTIC_SIMULATION §8) shipped: GHCR harness images on every
-release, `socket-testsuite` published to Central + wired into the
+release, `testsuite` published to Central + wired into the
 `validate-artifacts.yaml` loop, and a `withNetworkHarness` consumer smoke in
 `.ci/consumer-smoke`.

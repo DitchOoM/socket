@@ -9,7 +9,7 @@
 // QUIC round trip; CompilationMode.None vs the baseline profile):
 //
 //   ./gradlew :benchmark-baselineprofile:pixel6Api34BenchmarkReleaseAndroidTest -PappleTargets=false \
-//       -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.socket.benchmark.baselineprofile.FirstRequestBenchmark
+//       -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark
 //
 // Emulator numbers are regression signals only; see the device work queue for real-device runs.
 plugins {
@@ -37,7 +37,7 @@ gradle.projectsEvaluated {
 }
 
 android {
-    namespace = "com.ditchoom.socket.benchmark.baselineprofile"
+    namespace = "com.ditchoom.benchmark.baselineprofile"
     compileSdk = 37
 
     defaultConfig {

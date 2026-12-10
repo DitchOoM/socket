@@ -148,7 +148,7 @@ def read_tsv(path):
 
 
 # Modules folded into another since the recorded baseline (docs/reorg/r0-test-inventory-alpha05.tsv).
-FOLDED = {"socket-quic-quiche": "socket-quic", "socket-quic-default": "socket-quic"}
+FOLDED = {"quic-quiche": "quic", "quic-default": "quic"}
 
 
 def folded(rows):

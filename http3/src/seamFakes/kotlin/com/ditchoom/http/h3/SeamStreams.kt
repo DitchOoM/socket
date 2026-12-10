@@ -1,0 +1,45 @@
+@file:OptIn(InternalSocketApi::class)
+
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.codec.Encoder
+import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.QuicReadSeam
+import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicSendSeam
+import com.ditchoom.quic.QuicSendStream
+import com.ditchoom.quic.QuicSends
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ScopedReads
+
+/** A fake sending direction that HTTP/3 reaches through its seam alone. */
+internal abstract class SeamSendStream :
+    QuicSendStream,
+    QuicSendSeam {
+    override val seam: QuicSendSeam get() = this
+
+    override val scopedSends: QuicSends get() = throw UnsupportedOperationException()
+
+    override fun <T> trySend(
+        value: T,
+        encoder: Encoder<T>,
+        end: SendEnd,
+    ): Outcome<Unit> = throw UnsupportedOperationException()
+
+    override suspend fun awaitRoom(policy: WritePolicy): Outcome<Unit> = throw UnsupportedOperationException()
+
+    override suspend fun finish(): Outcome<Unit> = throw UnsupportedOperationException()
+
+    override fun tryFinish(): Outcome<Unit> = throw UnsupportedOperationException()
+}
+
+/** A fake receiving direction that HTTP/3 reaches through its seam alone. */
+internal abstract class SeamReceiveStream :
+    QuicReceiveStream,
+    QuicReadSeam {
+    override val seam: QuicReadSeam get() = this
+
+    override val scopedReads: ScopedReads get() = throw UnsupportedOperationException()
+}

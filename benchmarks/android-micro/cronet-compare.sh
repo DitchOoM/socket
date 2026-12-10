@@ -21,7 +21,7 @@ base=${4:-9443}
 export ANDROID_SERIAL
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-pkg=com.ditchoom.socket.benchmark.android.test
+pkg=com.ditchoom.benchmark.android.test
 runner=$pkg/androidx.benchmark.junit4.AndroidBenchmarkRunner
 mkdir -p "$out"
 
@@ -41,7 +41,7 @@ one() { # <round> <stack> <proto> <tls> <port offset> <phases> <connect kinds> <
   local tag=r$1-$2-$3-$4-p$5-$8
   echo "$(date +%T) $tag $(thermal)" | tee -a "$out/progress.txt"
   # A run that outlives its windows by minutes has hung: its watchdog has logged every thread's stack, so stop it.
-  timeout "${RUN_TIMEOUT:-300}" adb shell am instrument -w -r -e class com.ditchoom.socket.benchmark.android.CronetCompare \
+  timeout "${RUN_TIMEOUT:-300}" adb shell am instrument -w -r -e class com.ditchoom.benchmark.android.CronetCompare \
     -e host "$host" -e port $((base + $5)) -e resumePort $((base + 1)) -e coldPort $((base + 2)) \
     -e stack "$2" -e proto "$3" -e tls "$4" -e phases "$6" -e connectKinds "$7" -e tcp "$8" -e androidx.benchmark.profiling.mode none \
     "$runner" < /dev/null > "$out/cc-$tag.txt" 2>&1 || {

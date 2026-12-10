@@ -20,8 +20,8 @@ trap '[ -n "$supervisor" ] && kill "$supervisor" 2>/dev/null; rm -rf "$tmp"' EXI
 L1='11-23 17:03:09.731   344   374 I netd    : setProcSysNet(6, 1, wlan0, accept_ra_min_lft, 0) <0.02ms>'
 L2='11-23 17:03:09.890  1404  1600 V MediaProvider: onCreate() for external.db'
 L3='11-23 17:03:09.890  1404  1600 V MediaProvider: onUpgrade() for external.db'
-L4='11-23 17:03:12.004  3001  3020 I TestRunner: started: aThousandClientsThatStartTogether(com.ditchoom.socket.quic.core.demux.CoreServerStartupHerdTests)'
-L5='11-23 17:03:15.120  3001  3020 I TestRunner: finished: aThousandClientsThatStartTogether(com.ditchoom.socket.quic.core.demux.CoreServerStartupHerdTests)'
+L4='11-23 17:03:12.004  3001  3020 I TestRunner: started: aThousandClientsThatStartTogether(com.ditchoom.quic.quiche.core.demux.CoreServerStartupHerdTests)'
+L5='11-23 17:03:15.120  3001  3020 I TestRunner: finished: aThousandClientsThatStartTogether(com.ditchoom.quic.quiche.core.demux.CoreServerStartupHerdTests)'
 
 # A fake device: the first reader prints two lines and ends as a dropped transport does. The second is
 # asked to resume and prints from that timestamp on, the line already written included, then stays open.

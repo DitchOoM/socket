@@ -1,13 +1,13 @@
 # L8 — W6 harness controller (RFC_DETERMINISTIC_SIMULATION §7). Serves the
 # scenario manifest (`GET /describe`) + `GET /health` over hand-rolled
 # HTTP/1.1 on the library's own ServerSocket, so consumer test code
-# (`withNetworkHarness` in :socket-testsuite) discovers endpoints
+# (`withNetworkHarness` in :testsuite) discovers endpoints
 # programmatically instead of reading harness.env. CORS-permissive for
 # future browser targets.
 #
-# Build artefact is produced by `:socket-testsuite:controllerJar` (a
+# Build artefact is produced by `:testsuite:controllerJar` (a
 # dependsOn of the root `harnessUp` task):
-#   - ./harness-controller.jar — fat jar (socket-testsuite jvmMain + deps)
+#   - ./harness-controller.jar — fat jar (testsuite jvmMain + deps)
 #
 # eclipse-temurin:21-jre-noble: a JDK 21 consumer's runtime for the Java 17 jar, and the
 # quic-echo image's base (see that Dockerfile for the noble/glibc rationale;

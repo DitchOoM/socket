@@ -104,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/release-entropy-guard.py /tmp/maven-repo
-          NATIVES=socket-quic-natives-linux-x64
+          NATIVES=quic-quiche-natives-linux-x64
           NATIVES_DIR="$(find "/tmp/maven-repo/com/ditchoom/$NATIVES" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           NATIVES_JAR="$NATIVES_DIR/$NATIVES-$(basename "$NATIVES_DIR").jar"
           [ -f "$NATIVES_JAR" ] || { echo "::error::no $NATIVES jar in the artifacts to publish"; exit 1; }

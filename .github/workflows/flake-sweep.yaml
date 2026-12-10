@@ -45,8 +45,8 @@ jobs:
     with:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":socket-quic:jvmTest"
-      test_filter: "com.ditchoom.socket.quic.JvmFailedProbeConnectionIdTests"
+      gradle_task: ":quic:jvmTest"
+      test_filter: "com.ditchoom.quic.quiche.JvmFailedProbeConnectionIdTests"
 
   local-server:
     name: "#356 local server echo"
@@ -54,8 +54,8 @@ jobs:
     with:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":socket-quic:jvmTest"
-      test_filter: "com.ditchoom.socket.quic.core.demux.CoreServerEchoTests"
+      gradle_task: ":quic:jvmTest"
+      test_filter: "com.ditchoom.quic.quiche.core.demux.CoreServerEchoTests"
 
   http3-loopback:
     name: "#450 HTTP/3 loopback"
@@ -63,8 +63,8 @@ jobs:
     with:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":socket-http3:jvmTest"
-      test_filter: "com.ditchoom.socket.http3.JvmHttp3LoopbackTest"
+      gradle_task: ":http3:jvmTest"
+      test_filter: "com.ditchoom.http.h3.JvmHttp3LoopbackTest"
 
   webtransport:
     name: "#292/#367 WebTransport"
@@ -75,8 +75,8 @@ jobs:
     with:
       ref: main
       iterations: ${{ inputs.iterations || '20' }}
-      gradle_task: ":socket-webtransport:jvmTest"
-      test_filter: "com.ditchoom.socket.webtransport.JvmWebTransportTest"
+      gradle_task: ":webtransport:jvmTest"
+      test_filter: "com.ditchoom.webtransport.JvmWebTransportTest"
 
   summary:
     name: "Rates"
