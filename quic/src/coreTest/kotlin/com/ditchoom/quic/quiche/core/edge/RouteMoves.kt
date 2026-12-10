@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -21,6 +19,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
@@ -92,8 +91,8 @@ internal suspend fun connectMoving(
         factory = factory,
         api = api,
         deadline = ConnectDeadline.after(MOVE_WAIT),
-        readPolicy = ReadPolicy.Bounded(MOVE_WAIT),
-        writePolicy = WritePolicy.Bounded(MOVE_WAIT),
+        readPolicy = Deadline.Within(MOVE_WAIT),
+        writePolicy = Deadline.Within(MOVE_WAIT),
         wrapIo = wrapIo,
         routeSource = { mover.routeSource() },
         flight = flight,

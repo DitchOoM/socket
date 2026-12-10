@@ -3,8 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionStats
@@ -37,8 +35,10 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ThreadContextElement
@@ -126,9 +126,9 @@ class HandlerShapeAllocationTests {
     private suspend fun serveRawStreams(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
         connection.handleStreams { stream ->
-            when (val first = stream.read(10.seconds)) {
-                is ReadResult.Data -> {
-                    val buffer = first.buffer
+            when (val first = stream.read(10.seconds).bufferOrNull()) {
+                is ReadBuffer -> {
+                    val buffer = first
                     if (buffer.remaining() == 1 && buffer.get(buffer.position()) == DOWNLOAD) {
                         buffer.freeIfNeeded()
                         repeat(CHUNKS) {
@@ -139,10 +139,10 @@ class HandlerShapeAllocationTests {
                         stream.writeFully(buffer, 10.seconds)
                         buffer.freeIfNeeded()
                         while (true) {
-                            when (val next = stream.read(10.seconds)) {
-                                is ReadResult.Data -> {
-                                    stream.writeFully(next.buffer, 10.seconds)
-                                    next.buffer.freeIfNeeded()
+                            when (val next = stream.read(10.seconds).bufferOrNull()) {
+                                is ReadBuffer -> {
+                                    stream.writeFully(next, 10.seconds)
+                                    next.freeIfNeeded()
                                 }
                                 else -> break
                             }

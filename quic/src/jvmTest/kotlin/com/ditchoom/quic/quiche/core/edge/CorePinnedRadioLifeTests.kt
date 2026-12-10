@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -41,6 +39,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
@@ -237,8 +236,8 @@ class CorePinnedRadioLifeTests {
                                 com.ditchoom.quic.quiche
                                     .loadQuicheApi(),
                             deadline = ConnectDeadline.after(RIG_WAIT),
-                            readPolicy = ReadPolicy.Bounded(RIG_WAIT),
-                            writePolicy = WritePolicy.Bounded(RIG_WAIT),
+                            readPolicy = Deadline.Within(RIG_WAIT),
+                            writePolicy = Deadline.Within(RIG_WAIT),
                             ride = ClientRide.Lent(lentChannelOf(shared.quic)),
                             radios = radios.source,
                         )

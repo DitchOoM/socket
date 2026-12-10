@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -22,8 +21,10 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -65,9 +66,9 @@ class HandlerAllocationTests {
     @Test
     fun aHandlerThatReadsOnceThenClosesCostsLittleMorePerStream() =
         measure("reads once", POOL_GATE_READS) { stream ->
-            when (val read = stream.read(10.seconds)) {
-                is ReadResult.Data -> read.buffer.freeIfNeeded()
-                ReadResult.End, ReadResult.Reset -> Unit
+            when (val read = stream.read(10.seconds).bufferOrNull()) {
+                is ReadBuffer -> read.freeIfNeeded()
+                null -> Unit
             }
             stream.close()
         }
@@ -151,9 +152,9 @@ class HandlerAllocationTests {
                         var received = 0
                         while (received < ECHO_BYTES) {
                             val read = stream.read(10.seconds)
-                            if (read !is ReadResult.Data) fail("the echo ended early: $read")
-                            received += read.buffer.remaining()
-                            read.buffer.freeIfNeeded()
+                            val readBytes = read.bufferOrNull() ?: fail("the echo ended early: $read")
+                            received += readBytes.remaining()
+                            readBytes.freeIfNeeded()
                         }
                     }
                     repeat(WARM_UP) { echo() }

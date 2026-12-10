@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioUnavailable
@@ -14,6 +12,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -72,8 +71,8 @@ class CorePinnedRadioDeadlineTests {
                 factory = BufferFactory.network(),
                 api = platformQuicheApi(),
                 deadline = ConnectDeadline.after(TIMEOUT),
-                readPolicy = ReadPolicy.Bounded(TIMEOUT),
-                writePolicy = WritePolicy.Bounded(TIMEOUT),
+                readPolicy = Deadline.Within(TIMEOUT),
+                writePolicy = Deadline.Within(TIMEOUT),
                 loops = loops,
                 flight = TEST_FLIGHT,
                 access = AccessGuard.Unguarded,

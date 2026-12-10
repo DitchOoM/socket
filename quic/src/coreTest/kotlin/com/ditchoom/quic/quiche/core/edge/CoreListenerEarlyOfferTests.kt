@@ -4,9 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -35,6 +32,8 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -124,8 +123,8 @@ class CoreListenerEarlyOfferTests {
             factory = BufferFactory.network(),
             api = hold,
             stack = testNetStack,
-            readPolicy = ReadPolicy.Bounded(STEP),
-            writePolicy = WritePolicy.Bounded(STEP),
+            readPolicy = Deadline.Within(STEP),
+            writePolicy = Deadline.Within(STEP),
         )
 
     private suspend fun firstConnection(port: Int): QuicSessionTicket {
@@ -164,7 +163,7 @@ class CoreListenerEarlyOfferTests {
 
     private suspend fun QuicByteStream.exchange(payload: String): String {
         writeFully(text(payload), STEP)
-        shutdownSend()
+        finishWriting()
         return readToEnd()
     }
 

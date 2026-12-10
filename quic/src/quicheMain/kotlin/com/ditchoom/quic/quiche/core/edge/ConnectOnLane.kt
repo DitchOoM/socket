@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.use
 import com.ditchoom.network.networkId
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
@@ -41,6 +39,7 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.wireClientConnectivityTap
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.Deadline
 import com.ditchoom.udp.SocketAddressCodec
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
@@ -63,8 +62,8 @@ internal suspend fun OnSetupLane.connectOnLane(
     factory: BufferFactory,
     api: QuicheApi,
     deadline: ConnectDeadline,
-    readPolicy: ReadPolicy,
-    writePolicy: WritePolicy,
+    readPolicy: Deadline,
+    writePolicy: Deadline,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
     loops: Loops,
     buffers: SocketBuffers,

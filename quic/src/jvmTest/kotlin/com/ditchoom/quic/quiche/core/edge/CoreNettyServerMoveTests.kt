@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
@@ -23,6 +22,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.writeFully
 import io.netty.handler.codec.quic.QuicPathEvent
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay

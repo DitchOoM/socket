@@ -5,9 +5,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -35,9 +32,13 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.writeFully
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import kotlinx.coroutines.CoroutineScope
@@ -532,9 +533,9 @@ class CoreWorkCountAllocationTests {
             ) {
                 val stream = connection.openStream()
                 streamEcho(stream, payload)
-                (stream as HalfCloseable).shutdownSend()
+                (stream as HalfCloseable).finishWriting()
                 val end = stream.read(10.seconds)
-                if (end !== ReadResult.End) fail("the server must finish its side once ours is finished: $end")
+                if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
             }
         }
     }
@@ -821,9 +822,9 @@ private suspend fun streamEcho(
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
-        if (result !is ReadResult.Data) fail("the echo ended early: $result")
-        received += result.buffer.remaining()
-        result.buffer.freeIfNeeded()
+        val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+        received += resultBytes.remaining()
+        resultBytes.freeIfNeeded()
     }
 }
 
@@ -856,8 +857,8 @@ private suspend fun bulkEcho(
     var received = 0L
     while (received < total) {
         val result = stream.read(30.seconds)
-        if (result !is ReadResult.Data) fail("the echo ended after $received of $total bytes: $result")
-        received += result.buffer.remaining()
-        result.buffer.freeIfNeeded()
+        val resultBytes = result.bufferOrNull() ?: fail("the echo ended after $received of $total bytes: $result")
+        received += resultBytes.remaining()
+        resultBytes.freeIfNeeded()
     }
 }

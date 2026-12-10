@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicCloseException
@@ -26,6 +24,7 @@ import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.udp.UdpConnectError
@@ -75,8 +74,8 @@ class CoreAccessDeniedTests {
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
             deadline = ConnectDeadline.after(10.seconds),
-            readPolicy = ReadPolicy.Bounded(10.seconds),
-            writePolicy = WritePolicy.Bounded(10.seconds),
+            readPolicy = Deadline.Within(10.seconds),
+            writePolicy = Deadline.Within(10.seconds),
             wrapIo = wrapIo,
             routeSource = routeSource,
             flight = TEST_FLIGHT,

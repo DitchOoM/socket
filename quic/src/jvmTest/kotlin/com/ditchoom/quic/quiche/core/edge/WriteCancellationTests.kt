@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.stream.Nobody
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CancellationException
@@ -92,7 +93,7 @@ class WriteCancellationTests {
     fun aWriteWhoseCallerWasAlreadyCancelledNeverTouchesItsBuffer() =
         withClient { client ->
             val stream = client.connection.openStream()
-            val outcome = CompletableDeferred<Result<com.ditchoom.buffer.flow.BytesWritten>>()
+            val outcome = CompletableDeferred<Result<com.ditchoom.transport.WriteResult>>()
             val job = Job()
             job.cancel()
             val small = buffer(PAYLOAD)
@@ -131,8 +132,8 @@ class WriteCancellationTests {
         val payload = buffer(PAYLOAD)
         stream.write(payload, 10.seconds)
         val back = stream.read(10.seconds)
-        if (back !is com.ditchoom.buffer.flow.ReadResult.Data) fail("the stream echoed nothing after a cancelled write: $back")
-        assertEquals(PAYLOAD, back.buffer.remaining())
+        val backBytes = back.bufferOrNull() ?: fail("the stream echoed nothing after a cancelled write: $back")
+        assertEquals(PAYLOAD, backBytes.remaining())
     }
 
     /** The waiter parked as the writer of [stream], read inside the connection after every work queued before. */

@@ -1,19 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.transport.Deadline
 import kotlin.time.Duration
 
-/** How long each read under [policy] may wait. */
-internal fun deadlineOf(policy: ReadPolicy): Duration =
-    when (policy) {
-        is ReadPolicy.Bounded -> policy.deadline
-        is ReadPolicy.UntilClosed -> Duration.INFINITE
-    }
-
-/** How long each write under [policy] may wait. */
-internal fun deadlineOf(policy: WritePolicy): Duration =
-    when (policy) {
-        is WritePolicy.Bounded -> policy.deadline
-        is WritePolicy.UntilClosed -> Duration.INFINITE
-    }
+/** How long each read or write under [policy] may wait. */
+internal fun deadlineOf(policy: Deadline): Duration = policy.toDuration()

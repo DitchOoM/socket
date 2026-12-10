@@ -1,9 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.network
@@ -25,6 +22,8 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,8 +96,8 @@ internal suspend fun withCoreStreamServer(
             options = options,
             factory = factory,
             api = api,
-            readPolicy = ReadPolicy.Bounded(opBound),
-            writePolicy = WritePolicy.Bounded(opBound),
+            readPolicy = Deadline.Within(opBound),
+            writePolicy = Deadline.Within(opBound),
             config = config,
             wrapIo = wrapIo,
             sends = sends,

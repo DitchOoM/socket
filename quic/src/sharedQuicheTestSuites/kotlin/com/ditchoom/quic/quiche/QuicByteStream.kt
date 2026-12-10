@@ -1,14 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStreamClosedException
@@ -16,6 +10,13 @@ import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.read
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.BytesWritten
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.Resettable
+import com.ditchoom.transport.WriteResult
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -23,16 +24,16 @@ import kotlinx.coroutines.selects.select
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 
-// Half-close and reset are buffer-flow's cross-platform capability markers
+// Half-close and reset are the transport's cross-platform capability markers
 // ([HalfCloseable] / [Resettable]) — reset is deliberately orthogonal (not a [ByteStream]) so it
 // mixes onto send-only / receive-only streams too. quic defines no duplicates of its own;
 // every QUIC/WebTransport stream speaks the one capability vocabulary, so an `is`-smart-cast to a
 // capability works uniformly across native and browser backings.
 
 /**
- * A test's view of one QUIC stream as a buffer-flow [ByteStream], wrapping [delegate] under [streamId].
+ * A test's view of one QUIC stream as a transport [ByteStream], wrapping [delegate] under [streamId].
  *
- * [read] or [write] after [close] throws [QuicStreamClosedException]; [write] also throws after [shutdownSend].
+ * [read] or [write] after [close] throws [QuicStreamClosedException]; [write] also throws after [finishWriting].
  * [origin] says whether what arrives can be a 0-RTT replay: reads of a [QuicStreamOrigin.Early] stream wait for the
  * handshake to be confirmed unless [markReplaySafe] is called.
  */
@@ -76,12 +77,12 @@ class QuicByteStream(
 
     override val isOpen: Boolean get() = !closed && delegate.isOpen
 
-    override val readPolicy: ReadPolicy get() = delegate.readPolicy
+    override val readPolicy: Deadline get() = delegate.readPolicy
 
-    override val writePolicy: WritePolicy get() = delegate.writePolicy
+    override val writePolicy: Deadline get() = delegate.writePolicy
 
     /**
-     * Read the next chunk, **transferring the buffer to the caller**: on [ReadResult.Data] the caller
+     * Read the next chunk, **transferring the buffer to the caller**: on Outcome bytes the caller
      * owns `buffer` and must release it with `buffer.freeIfNeeded()` once it is done with the bytes.
      *
      * There is no factory under which forgetting that is safe. The QUIC read path always draws
@@ -101,7 +102,7 @@ class QuicByteStream(
      * owns the buffer it wrote and still frees it. Read transfers, write does not.
      *
      * ### Terminal results
-     * [ReadResult.End] means the peer sent FIN; [ReadResult.Reset] means the peer sent RESET_STREAM.
+     * [End.PeerFinished] means the peer sent FIN; [End.PeerReset] means the peer sent RESET_STREAM.
      * Bytes the transport accepted before either are delivered first.
      *
      * ### Early streams
@@ -114,7 +115,7 @@ class QuicByteStream(
      *   already accepted have been delivered. [QuicCloseException.end] says why.
      * @throws QuicStreamClosedException after [close].
      */
-    override suspend fun read(deadline: Duration): ReadResult {
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Read)
         when (val gate = earlyReads) {
             EarlyReads.Open -> Unit
@@ -137,14 +138,14 @@ class QuicByteStream(
      * @throws QuicNativeMemoryRequiredException if the connection requires native memory and [buffer]
      *   has none — a caller-contract violation, raised before anything is enqueued; the stream is
      *   unaffected and a correctly allocated write can follow.
-     * @throws QuicStreamClosedException after [close] or [shutdownSend].
+     * @throws QuicStreamClosedException after [close] or [finishWriting].
      * @throws QuicStreamException if the peer aborted this stream (STOP_SENDING / RESET_STREAM).
      * @throws QuicCloseException if the connection closed.
      */
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         if (sendFinished) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         return delegate.write(buffer, deadline)
@@ -153,7 +154,7 @@ class QuicByteStream(
     override suspend fun writeGathered(
         buffers: List<ReadBuffer>,
         deadline: Duration,
-    ): BytesWritten {
+    ): Outcome<BytesWritten> {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         if (sendFinished) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         return delegate.writeGathered(buffers, deadline)
@@ -162,15 +163,15 @@ class QuicByteStream(
     /**
      * Write all of [buffer] and finish the send side, with the FIN carried by the last bytes rather than
      * sent after them: a reply that fits one packet leaves in one. Equivalent to `writeFully` followed by
-     * [shutdownSend] otherwise, and the same zero-copy, no-ownership contract as [write].
+     * [finishWriting] otherwise, and the same zero-copy, no-ownership contract as [write].
      *
-     * @throws QuicStreamClosedException after [close] or [shutdownSend].
+     * @throws QuicStreamClosedException after [close] or [finishWriting].
      * @throws QuicStreamException if the peer aborted this stream (STOP_SENDING / RESET_STREAM).
      * @throws QuicCloseException if the connection closed.
      */
     suspend fun writeFullyAndShutdownSend(
         buffer: ReadBuffer,
-        deadline: Duration = writePolicy.toDeadline(),
+        deadline: Duration = writePolicy.toDuration(),
     ) {
         if (closed) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
         if (sendFinished) throw QuicStreamClosedException(streamId.id, QuicStreamSide.Write)
@@ -181,18 +182,18 @@ class QuicByteStream(
             }
             else -> {
                 delegate.writeFully(buffer, deadline)
-                shutdownSend()
+                finishWriting()
             }
         }
     }
 
-    override suspend fun shutdownSend() {
+    override suspend fun finishWriting() {
         if (closed || sendFinished) return
         sendFinished = true
         // Delegate FINs the send side if it can; otherwise this is a best-effort no-op
         // (e.g. a scripted test stream that records writes). Production delegates
         // (QuicheStreamByteStream) implement the half-close.
-        (delegate as? HalfCloseable)?.shutdownSend()
+        (delegate as? HalfCloseable)?.finishWriting()
     }
 
     override suspend fun close() {

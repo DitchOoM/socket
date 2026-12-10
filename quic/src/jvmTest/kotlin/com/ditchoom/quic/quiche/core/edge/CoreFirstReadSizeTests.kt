@@ -3,13 +3,13 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -35,9 +35,9 @@ class CoreFirstReadSizeTests {
                     // Everything is echoed back and queued on the stream before the first read starts.
                     delay(1.seconds)
                     val first = stream.read(10.seconds)
-                    if (first !is ReadResult.Data) fail("expected data: $first")
-                    val got = first.buffer.remaining()
-                    first.buffer.freeIfNeeded()
+                    val firstBytes = first.bufferOrNull() ?: fail("expected data: $first")
+                    val got = firstBytes.remaining()
+                    firstBytes.freeIfNeeded()
                     client.connection.close(QuicError.NoError)
                     assertTrue(got <= INITIAL_CHUNK, "the first read asked for $INITIAL_CHUNK bytes at most but got $got")
                 }

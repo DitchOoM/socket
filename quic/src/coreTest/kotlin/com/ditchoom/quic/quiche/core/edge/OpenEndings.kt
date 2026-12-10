@@ -3,9 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicIncomingStream
@@ -17,6 +15,9 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.send
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.HalfCloseable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.bytesOf
@@ -42,7 +43,7 @@ private const val BIG = 256 * 1024
 /** The error code the ends of a stream reset or stop with. */
 private val CODE = QuicAppErrorCode(77)
 
-private val DEADLINE = ReadPolicy.Bounded(20.milliseconds)
+private val DEADLINE = Deadline.Within(20.milliseconds)
 
 // ---- what a stream's end does with its two directions ----
 
@@ -137,12 +138,12 @@ internal object OpenEndings {
         request.resetForRead()
         stream.write(request, 10.seconds)
         request.freeIfNeeded()
-        (stream as HalfCloseable).shutdownSend()
+        (stream as HalfCloseable).finishWriting()
         while (true) {
-            when (val read = stream.read(10.seconds)) {
-                is ReadResult.Data -> read.buffer.freeIfNeeded()
+            when (val read = stream.read(10.seconds).bufferOrNull()) {
+                is ReadBuffer -> read.freeIfNeeded()
                 else -> {
-                    note("legacy read ended: ${read::class.simpleName}")
+                    note("legacy read ended")
                     return
                 }
             }

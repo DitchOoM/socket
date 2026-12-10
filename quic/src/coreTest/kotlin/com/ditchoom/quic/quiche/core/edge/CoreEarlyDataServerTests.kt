@@ -4,9 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -42,6 +39,8 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -188,7 +187,7 @@ class CoreEarlyDataServerTests {
                     val payload = StringBuilder()
                     receive.seam.readEach { payload.append(it.readString(it.remaining(), Charset.UTF8)) }
                     origins.send(receive.origin)
-                    send.seam.write(text("ack:$payload"), SendEnd.Finish, WritePolicy.Bounded(STREAM_DEADLINE))
+                    send.seam.write(text("ack:$payload"), SendEnd.Finish, Deadline.Within(STREAM_DEADLINE))
                 }
                 is QuicReceiveStream -> incoming.seam.readEach { }
             }
@@ -355,8 +354,8 @@ class CoreEarlyDataServerTests {
                 options = options,
                 factory = BufferFactory.network(),
                 api = api,
-                readPolicy = ReadPolicy.Bounded(DEADLINE),
-                writePolicy = WritePolicy.Bounded(DEADLINE),
+                readPolicy = Deadline.Within(DEADLINE),
+                writePolicy = Deadline.Within(DEADLINE),
                 stack = testNetStack,
             )
         try {
@@ -428,7 +427,7 @@ class CoreEarlyDataServerTests {
 
     private suspend fun QuicByteStream.exchange(payload: String): String {
         writeFully(text(payload), STREAM_DEADLINE)
-        shutdownSend()
+        finishWriting()
         return readToEnd()
     }
 
@@ -447,7 +446,7 @@ class CoreEarlyDataServerTests {
     /** Reads to the stream's end, dropping its bytes, and returns that end; the test fails on a read that had none. */
     private suspend fun QuicReceiveStream.readToItsEnd(): ScopedRead.End {
         while (true) {
-            seam.read(ReadPolicy.Bounded(STREAM_DEADLINE)) { }.fold(
+            seam.read(Deadline.Within(STREAM_DEADLINE)) { }.fold(
                 { },
                 { why -> return why as? ScopedRead.End ?: fail("stream ${id.id} read nothing: $why") },
             )

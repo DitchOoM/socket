@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
@@ -16,6 +15,7 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import org.junit.Before
@@ -105,7 +105,7 @@ class AndroidQuicConnectivityTests {
                                 out.resetForRead()
                                 assertEquals<StreamWrite>(
                                     StreamWrite.Written,
-                                    send.seam.write(out, SendEnd.Finish, WritePolicy.Bounded(5.seconds)),
+                                    send.seam.write(out, SendEnd.Finish, Deadline.Within(5.seconds)),
                                 )
                             } finally {
                                 out.freeNativeMemory()

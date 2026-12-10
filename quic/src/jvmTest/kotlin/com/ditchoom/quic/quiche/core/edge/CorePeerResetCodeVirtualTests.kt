@@ -2,8 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -11,7 +11,9 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicByteStream
+import com.ditchoom.testkit.peerResetOrNull
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -43,7 +45,11 @@ class CorePeerResetCodeVirtualTests {
             resetByServer(pair, serverSide)
             val reads = StreamReads()
             assertIs<PeerReset.NotMet>(reads.reset.value(), "no read met the reset yet")
-            assertIs<ReadResult.Reset>(readOnce(pair, stream, reads))
+            assertEquals<Any?>(
+                QuicAppErrorCode(CODE),
+                readOnce(pair, stream, reads).peerResetOrNull()?.code,
+                "the read carries the reset's code",
+            )
             assertEquals(QuicAppErrorCode(CODE), assertIs<PeerReset.Reset>(reads.reset.value()).code)
         }
 
@@ -61,7 +67,11 @@ class CorePeerResetCodeVirtualTests {
             }
             pair.runUntil { closed && pair.client.connection.end() is EdgeEnd.Ended }
             val reads = StreamReads()
-            assertIs<ReadResult.Reset>(readOnce(pair, stream, reads), "the reset the end held for the stream")
+            assertEquals<Any?>(
+                QuicAppErrorCode(CODE),
+                readOnce(pair, stream, reads).peerResetOrNull()?.code,
+                "the reset the end held for the stream",
+            )
             assertEquals(QuicAppErrorCode(CODE), assertIs<PeerReset.Reset>(reads.reset.value()).code)
         }
 
@@ -84,8 +94,8 @@ class CorePeerResetCodeVirtualTests {
         pair: VirtualPair,
         stream: QuicByteStream,
         reads: StreamReads,
-    ): ReadResult {
-        var result: ReadResult? = null
+    ): Outcome<ReadBuffer> {
+        var result: Outcome<ReadBuffer>? = null
         launch { result = pair.client.connection.read(stream.streamId, 1.hours, reads) }
         pair.runUntil { result != null }
         return checkNotNull(result)

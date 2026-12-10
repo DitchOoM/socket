@@ -1,7 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -28,6 +26,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep
@@ -134,7 +133,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
         return
     }
     val (send, receive) = incoming
-    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+    val policy = Deadline.Within(IO_TIMEOUT)
     var echo: Boolean? = null
     while (true) {
         val noData =
@@ -142,7 +141,7 @@ private suspend fun sinkOrEcho(incoming: QuicIncomingStream) {
                 .seam
                 .read(policy) { chunk ->
                     if (echo == null) echo = chunk.remaining() > 0 && chunk[chunk.position()] == 'E'.code.toByte()
-                    if (echo == true) send.seam.write(chunk, policy = WritePolicy.Bounded(30.seconds))
+                    if (echo == true) send.seam.write(chunk, policy = Deadline.Within(30.seconds))
                 }.fold({ null }, { it })
         if (noData != null) break
     }
@@ -193,7 +192,7 @@ private suspend fun push(
             val n = minOf(left, CHUNK.toLong()).toInt()
             buf.position(0)
             buf.setLimit(n)
-            send.seam.write(buf, policy = WritePolicy.Bounded(IO_TIMEOUT))
+            send.seam.write(buf, policy = Deadline.Within(IO_TIMEOUT))
             left -= n
         }
     } finally {
@@ -205,7 +204,7 @@ private suspend fun push(
 
 /** Reads until the peer's FIN or the stream ends otherwise, discarding the bytes. */
 private suspend fun QuicReceiveStream.drain() {
-    val policy = ReadPolicy.Bounded(IO_TIMEOUT)
+    val policy = Deadline.Within(IO_TIMEOUT)
     while (seam.read(policy) { }.fold({ true }, { false })) {
         // Each chunk is released when the block returns.
     }
@@ -256,9 +255,9 @@ private suspend fun requestResponse(
                 val (send, receive) = connection.openBenchStream()
                 request.position(0)
                 request.setLimit(64)
-                send.seam.write(request, SendEnd.Finish, WritePolicy.Bounded(30.seconds))
+                send.seam.write(request, SendEnd.Finish, Deadline.Within(30.seconds))
                 var got = 0
-                val policy = ReadPolicy.Bounded(30.seconds)
+                val policy = Deadline.Within(30.seconds)
                 while (got < 64) {
                     if (receive.seam.read(policy) { got += it.remaining() }.fold({ false }, { true })) break
                 }

@@ -2,10 +2,6 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCloseLinger
@@ -24,6 +20,9 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -63,7 +62,7 @@ class CoreClientAgainstServerTests {
                     options = serverOptions,
                     onStream = { stream ->
                         while (stream.read(10.seconds) { stream.writeFully(it, 10.seconds) } is ScopedReadResult.Data<*>) Unit
-                        stream.shutdownSend()
+                        stream.finishWriting()
                     },
                 ) { server ->
                     val payload = Random(7).nextBytes(PAYLOAD)
@@ -113,8 +112,8 @@ class CoreClientAgainstServerTests {
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(10.seconds),
-                readPolicy = ReadPolicy.Bounded(10.seconds),
-                writePolicy = WritePolicy.Bounded(10.seconds),
+                readPolicy = Deadline.Within(10.seconds),
+                writePolicy = Deadline.Within(10.seconds),
             )
         val received = ByteArrayOutputStream()
         val stream = client.connection.openStream()
@@ -136,7 +135,7 @@ class CoreClientAgainstServerTests {
                 },
                 10.seconds,
             )
-            (stream as HalfCloseable).shutdownSend()
+            (stream as HalfCloseable).finishWriting()
             reader.await()
         }
         // A client slow to close, as on a loaded host: the server must still leave the close to it.

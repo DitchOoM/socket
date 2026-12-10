@@ -1,13 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
@@ -17,6 +11,11 @@ import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ByteStream
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.Resettable
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
@@ -79,20 +78,20 @@ internal class CoreStream(
 ) : ByteStream,
     HalfCloseable,
     Resettable {
-    override val readPolicy: ReadPolicy get() = stream.receive.readPolicy
-    override val writePolicy: WritePolicy get() = stream.send.writePolicy
+    override val readPolicy: Deadline get() = stream.receive.readPolicy
+    override val writePolicy: Deadline get() = stream.send.writePolicy
 
     /** Open until the caller closes or resets it; our FIN alone leaves it open for reads. */
     override val isOpen: Boolean get() = stream.receive.isOpen()
 
-    override suspend fun read(deadline: Duration): ReadResult = stream.receive.read(deadline)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = stream.receive.read(deadline)
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = stream.send.write(buffer, deadline)
+    ): WriteResult = WriteResult.Wrote.of(stream.send.write(buffer, deadline).count, buffer.remaining())
 
-    override suspend fun shutdownSend() = stream.send.finish()
+    override suspend fun finishWriting() = stream.send.finish()
 
     override suspend fun close() {
         try {
@@ -118,21 +117,21 @@ internal class CoreStream(
  */
 internal class CoreSendOnlyStream(
     private val send: SendHalf,
-    override val readPolicy: ReadPolicy,
+    override val readPolicy: Deadline,
 ) : ByteStream,
     HalfCloseable,
     Resettable {
-    override val writePolicy: WritePolicy get() = send.writePolicy
+    override val writePolicy: Deadline get() = send.writePolicy
     override val isOpen: Boolean get() = send.isOpen()
 
-    override suspend fun read(deadline: Duration): ReadResult = absent(send.id, QuicStreamSide.Read)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = absent(send.id, QuicStreamSide.Read)
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = send.write(buffer, deadline)
+    ): WriteResult = WriteResult.Wrote.of(send.write(buffer, deadline).count, buffer.remaining())
 
-    override suspend fun shutdownSend() = send.finish()
+    override suspend fun finishWriting() = send.finish()
 
     override suspend fun close() = send.finish()
 
@@ -142,21 +141,21 @@ internal class CoreSendOnlyStream(
 /** A stream the peer opened to send only, whose write is refused as a direction it does not have. */
 private class ReceiveOnlyByteStream(
     private val receive: ReceiveHalf,
-    override val writePolicy: WritePolicy,
+    override val writePolicy: Deadline,
 ) : ByteStream,
     HalfCloseable,
     Resettable {
-    override val readPolicy: ReadPolicy get() = receive.readPolicy
+    override val readPolicy: Deadline get() = receive.readPolicy
     override val isOpen: Boolean get() = receive.isOpen()
 
-    override suspend fun read(deadline: Duration): ReadResult = receive.read(deadline)
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = receive.read(deadline)
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = absent(receive.id, QuicStreamSide.Write)
+    ): WriteResult = absent(receive.id, QuicStreamSide.Write)
 
-    override suspend fun shutdownSend(): Unit = absent(receive.id, QuicStreamSide.Write)
+    override suspend fun finishWriting(): Unit = absent(receive.id, QuicStreamSide.Write)
 
     override suspend fun close() = receive.close()
 

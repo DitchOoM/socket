@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -15,6 +14,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,7 +67,7 @@ class ReplyAtCloseVirtualTests {
             launch {
                 serverSide.openStream().apply {
                     writeFully(bytes(REPLY), 1.hours)
-                    shutdownSend()
+                    finishWriting()
                 }
                 serverSide.openStream().writeFully(bytes(REPLY), 1.hours)
                 serverSide.close(QuicError.NoError)

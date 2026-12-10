@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
@@ -20,6 +18,7 @@ import com.ditchoom.quic.quiche.currentThreadId
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -213,9 +212,9 @@ class CoreDispatcherTests {
             trip(echoed)
             val unread = c.open()
             coroutineScope {
-                cancelled(c, "read") { unread.receive.seam.read(ReadPolicy.Bounded(60.seconds)) { it.position(it.limit()) } }
+                cancelled(c, "read") { unread.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) } }
                 cancelled(c, "write past the room") {
-                    while (true) unread.send.seam.write(bytes(256 * 1024), policy = WritePolicy.Bounded(60.seconds))
+                    while (true) unread.send.seam.write(bytes(256 * 1024), policy = Deadline.Within(60.seconds))
                 }
                 cancelled(c, "delay") { delay(60.seconds) }
                 cancelled(c, "yield") { while (true) yield() }
@@ -315,7 +314,7 @@ class CoreDispatcherTests {
             val ended = CompletableDeferred<Unit>()
             val job =
                 launch(c.dispatcher) {
-                    s.receive.seam.read(ReadPolicy.Bounded(60.seconds)) { it.position(it.limit()) }
+                    s.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) }
                     ended.complete(Unit)
                 }
             withContext(c.dispatcher) { }
@@ -333,7 +332,7 @@ class CoreDispatcherTests {
             val ended = CompletableDeferred<Unit>()
             launch(c.dispatcher) {
                 try {
-                    s.receive.seam.read(ReadPolicy.Bounded(60.seconds)) { it.position(it.limit()) }
+                    s.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) }
                 } finally {
                     ended.complete(Unit)
                 }
@@ -384,8 +383,8 @@ class CoreDispatcherTests {
         }
 
     private companion object {
-        val READ = ReadPolicy.Bounded(20.seconds)
-        val WRITE = WritePolicy.Bounded(20.seconds)
+        val READ = Deadline.Within(20.seconds)
+        val WRITE = Deadline.Within(20.seconds)
         const val LAUNCHERS = 4
         const val STEPS = 2_000
     }

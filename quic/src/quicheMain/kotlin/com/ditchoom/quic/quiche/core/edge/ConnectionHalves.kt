@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.kindOf
+import com.ditchoom.transport.Deadline
 
 /**
  * A connection's streams in the core's own shapes: an open of a bidirectional stream gives both halves, an open of a
@@ -14,8 +13,8 @@ import com.ditchoom.quic.quiche.core.stream.kindOf
 internal class ConnectionHalves(
     private val connection: CoreConnection,
     private val edge: EdgeState,
-    private val readPolicy: ReadPolicy,
-    private val writePolicy: WritePolicy,
+    private val readPolicy: Deadline,
+    private val writePolicy: Deadline,
     private val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) {
     suspend fun openBidirectional(): BidiStream = both(connection.open(StreamKind.Bidirectional))

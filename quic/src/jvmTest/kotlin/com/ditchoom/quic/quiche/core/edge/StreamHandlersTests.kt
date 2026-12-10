@@ -1,10 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -24,8 +20,12 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerFinished
+import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -121,7 +121,7 @@ class StreamHandlersTests {
                         val failing = client.connection.openStream()
                         failing.write(bufferOf(byteArrayOf(BOOM, 1, 2)), 10.seconds)
                         val answer = failing.read(10.seconds)
-                        assertEquals(ReadResult.Reset, answer, "$rule: the failed handler's stream is reset")
+                        assertTrue(answer.isPeerReset(), "$rule: the failed handler's stream is reset")
                         val other = client.connection.openStream()
                         assertContentEquals(PAYLOAD, echoOver(other, PAYLOAD), "$rule: the other streams go on")
                         val failed = assertIs<HandlerObservation.Failed>(seen.single(), "$rule")
@@ -145,8 +145,8 @@ class StreamHandlersTests {
                         options = coreTestOptions,
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
-                        readPolicy = ReadPolicy.Bounded(10.seconds),
-                        writePolicy = WritePolicy.Bounded(10.seconds),
+                        readPolicy = Deadline.Within(10.seconds),
+                        writePolicy = Deadline.Within(10.seconds),
                         stack = testNetStack,
                     )
                 try {
@@ -213,12 +213,12 @@ class StreamHandlersTests {
                         val client = connectCore(server.port, loops = loops)
                         val failing = client.connection.openStream()
                         failing.write(bufferOf(byteArrayOf(BOOM)), 10.seconds)
-                        assertEquals(ReadResult.Reset, failing.read(10.seconds), "the stream of a handler that threw an Error is reset")
+                        assertTrue(failing.read(10.seconds).isPeerReset(), "the stream of a handler that threw an Error is reset")
                         assertIs<AssertionError>(assertIs<HandlerObservation.Failed>(seen.single()).thrown.throwable)
                         assertIs<AssertionError>(uncaught.single(), "an Error also reaches the thread's uncaught handler")
                         val other = client.connection.openStream()
                         other.write(bufferOf(byteArrayOf(1)), 10.seconds)
-                        assertEquals(ReadResult.End, other.read(10.seconds), "the connection and its other streams go on")
+                        assertTrue(other.read(10.seconds).isPeerFinished(), "the connection and its other streams go on")
                         client.connection.close(QuicError.NoError)
                     }
                 } finally {
@@ -262,8 +262,8 @@ class StreamHandlersTests {
             options = coreTestOptions,
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
-            readPolicy = ReadPolicy.Bounded(10.seconds),
-            writePolicy = WritePolicy.Bounded(10.seconds),
+            readPolicy = Deadline.Within(10.seconds),
+            writePolicy = Deadline.Within(10.seconds),
             stack = testNetStack,
         )
 

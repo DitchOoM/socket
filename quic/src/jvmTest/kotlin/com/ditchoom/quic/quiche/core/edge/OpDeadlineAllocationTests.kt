@@ -2,11 +2,11 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlinx.coroutines.CoroutineStart
@@ -81,8 +81,8 @@ class OpDeadlineAllocationTests {
             payload.position(0)
             stream.write(payload, 10.seconds)
             val result = read.await()
-            if (result !is ReadResult.Data) fail("the echo ended early: $result")
-            result.buffer.freeIfNeeded()
+            val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+            resultBytes.freeIfNeeded()
         }
     }
 

@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -15,6 +14,7 @@ import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.loopGateOfThisStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -134,9 +134,9 @@ class CoreManyConnectionsAllocationTests {
         var received = 0
         while (received < payload.limit()) {
             val result = stream.read(10.seconds)
-            if (result !is ReadResult.Data) fail("the echo ended early: $result")
-            received += result.buffer.remaining()
-            result.buffer.freeIfNeeded()
+            val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+            received += resultBytes.remaining()
+            resultBytes.freeIfNeeded()
         }
     }
 

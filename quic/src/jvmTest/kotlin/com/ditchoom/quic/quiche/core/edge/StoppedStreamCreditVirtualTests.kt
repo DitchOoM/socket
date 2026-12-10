@@ -3,10 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -15,7 +11,11 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.Resettable
+import com.ditchoom.transport.freeIfData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -65,8 +65,8 @@ class StoppedStreamCreditVirtualTests {
                     val stream = pair.client.connection.openStream()
                     stream.write(payload(), 1.seconds)
                     val got = stream.read(1.seconds)
-                    if (got is ReadResult.Data) got.buffer.freeIfNeeded()
-                    assertTrue(got === ReadResult.Reset, "the peer's reset reached the reader: $got")
+                    got.freeIfData()
+                    assertTrue(got.isPeerReset(), "the peer's reset reached the reader: $got")
                     val asked = pair.now()
                     runCatching { stream.close() }
                     slowest = maxOf(slowest, pair.now() - asked)
@@ -92,7 +92,7 @@ class StoppedStreamCreditVirtualTests {
                         launch {
                             stream.read(1.seconds) { }
                             stream.write(payload(), 1.seconds)
-                            (stream as HalfCloseable).shutdownSend()
+                            (stream as HalfCloseable).finishWriting()
                             // Reset once our answer, FIN included, is acknowledged: our side is over before the peer's.
                             gate.await()
                             (stream as Resettable).reset(PEER_CODE)
@@ -106,10 +106,7 @@ class StoppedStreamCreditVirtualTests {
                 launch {
                     val stream = pair.client.connection.openStream()
                     stream.write(payload(), 1.seconds)
-                    while (stream.read(1.seconds).also { got ->
-                            if (got is ReadResult.Data) got.buffer.freeIfNeeded()
-                        } is ReadResult.Data
-                    ) {
+                    while (stream.read(1.seconds).also { got -> got.freeIfData() }.fold({ true }, { false })) {
                         Unit
                     }
                     answered = true

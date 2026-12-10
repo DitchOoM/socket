@@ -12,7 +12,6 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.managedMemoryAccess
@@ -35,6 +34,7 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.heapIntoOf
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.receive
@@ -210,8 +210,8 @@ class CoreAllocationGates {
     private suspend fun drain(connection: CoreConnection) {
         connection.handleStreams { stream ->
             while (true) {
-                when (val read = stream.read(10.seconds)) {
-                    is ReadResult.Data -> read.buffer.freeIfNeeded()
+                when (val read = stream.read(10.seconds).bufferOrNull()) {
+                    is ReadBuffer -> read.freeIfNeeded()
                     else -> break
                 }
             }
@@ -299,9 +299,9 @@ private suspend fun roundTrip(
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
-        if (result !is ReadResult.Data) fail("the echo ended early: $result")
-        received += result.buffer.remaining()
-        result.buffer.freeIfNeeded()
+        val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+        received += resultBytes.remaining()
+        resultBytes.freeIfNeeded()
     }
 }
 

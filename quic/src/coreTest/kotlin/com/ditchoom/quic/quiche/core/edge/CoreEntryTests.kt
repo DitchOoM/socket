@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Gone
@@ -47,6 +46,7 @@ import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateHashPinningFailure
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
@@ -221,7 +221,7 @@ class CoreEntryTests {
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
                 val client = connect(listener.port, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.openStream().orFail()
-                val cut = send.seam.write(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, WritePolicy.Bounded(300.milliseconds))
+                val cut = send.seam.write(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
                 assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
                 release.complete(Unit)
                 val reset = assertIs<ScopedRead.End.PeerReset>(withTimeout(WAIT) { why.await() })

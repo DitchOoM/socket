@@ -3,9 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -35,7 +32,9 @@ import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -114,8 +113,8 @@ internal suspend fun connectCore(
         factory = factory,
         api = api,
         deadline = ConnectDeadline.after(timeout),
-        readPolicy = ReadPolicy.Bounded(10.seconds),
-        writePolicy = WritePolicy.Bounded(10.seconds),
+        readPolicy = Deadline.Within(10.seconds),
+        writePolicy = Deadline.Within(10.seconds),
         wrapIo = wrapIo,
         loops = loops,
         flight = TEST_FLIGHT,

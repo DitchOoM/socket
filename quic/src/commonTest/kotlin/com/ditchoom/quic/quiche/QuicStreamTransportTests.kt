@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -51,6 +49,7 @@ import com.ditchoom.sansio.Want
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.testTimeScale
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InPlaceReads
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalStall
@@ -270,7 +269,7 @@ internal class ScriptedStream : QuicStream {
     override val send: QuicSendStream =
         object : QuicSends(), QuicSendStream {
             override val id: QuicStreamId get() = this@ScriptedStream.id
-            override val writePolicy: WritePolicy get() = WritePolicy.UntilClosed
+            override val writePolicy: Deadline get() = Deadline.UntilClosed
             override val scopedSends: QuicSends get() = this
             override val seam: QuicSendSeam get() = throw UnsupportedOperationException()
 
@@ -286,7 +285,7 @@ internal class ScriptedStream : QuicStream {
                 now: Any,
                 bytes: ReadBuffer,
                 end: SendEnd,
-                policy: WritePolicy,
+                policy: Deadline,
             ): Any = throw UnsupportedOperationException()
 
             override fun <T> valueNow(
@@ -299,7 +298,7 @@ internal class ScriptedStream : QuicStream {
                 value: T,
                 encoder: Encoder<T>,
                 end: SendEnd,
-                policy: WritePolicy,
+                policy: Deadline,
             ): Any = throw UnsupportedOperationException()
 
             override fun <T> trySend(
@@ -308,7 +307,7 @@ internal class ScriptedStream : QuicStream {
                 end: SendEnd,
             ): Outcome<Unit> = throw UnsupportedOperationException()
 
-            override suspend fun awaitRoom(policy: WritePolicy): Outcome<Unit> = throw UnsupportedOperationException()
+            override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> = throw UnsupportedOperationException()
 
             override suspend fun finish(): Outcome<Unit> {
                 finishes++
@@ -325,7 +324,7 @@ internal class ScriptedStream : QuicStream {
     override val receive: QuicReceiveStream =
         object : InPlaceReads<Any>(), QuicReceiveStream {
             override val id: QuicStreamId get() = this@ScriptedStream.id
-            override val readPolicy: ReadPolicy get() = ReadPolicy.UntilClosed
+            override val readPolicy: Deadline get() = Deadline.UntilClosed
             override val origin: QuicStreamOrigin get() = QuicStreamOrigin.Confirmed
             override val scopedReads: ScopedReads get() = this
             override val seam: QuicReadSeam get() = throw UnsupportedOperationException()

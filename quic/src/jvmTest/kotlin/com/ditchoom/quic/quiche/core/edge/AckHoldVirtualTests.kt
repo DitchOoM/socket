@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -16,6 +15,8 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
+import com.ditchoom.testkit.buffer
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +51,7 @@ class AckHoldVirtualTests {
             val serverSide = pair.accept()
             launch {
                 val stream = serverSide.acceptStream()
-                runCatching { while (true) stream.read(10.seconds).also { (it as? ReadResult.Data)?.buffer?.freeIfNeeded() } }
+                runCatching { while (true) stream.read(10.seconds).also { it.bufferOrNull()?.freeIfNeeded() } }
             }
             val stream = pair.client.connection.openStream()
             stream.write(payload(64), 1.seconds)
@@ -75,8 +76,8 @@ class AckHoldVirtualTests {
         runCatching {
             while (true) {
                 val got = stream.read(10.seconds)
-                if (got !is ReadResult.Data) break
-                got.buffer.freeIfNeeded()
+                val gotBytes = got.bufferOrNull() ?: break
+                gotBytes.freeIfNeeded()
                 stream.write(payload(ECHO), 1.seconds)
             }
         }
@@ -94,7 +95,7 @@ class AckHoldVirtualTests {
             repeat(WARM + ECHOES) {
                 if (it == WARM) from = pair.now()
                 stream.write(payload(ECHO), 1.seconds)
-                (stream.read(10.seconds) as ReadResult.Data).buffer.freeIfNeeded()
+                stream.read(10.seconds).buffer().freeIfNeeded()
                 echoed++
             }
         }
@@ -169,7 +170,7 @@ class AckHoldVirtualTests {
         launch {
             val serverSide = pair.accept()
             val stream = serverSide.acceptStream()
-            runCatching { while (true) stream.read(30.seconds).also { (it as? ReadResult.Data)?.buffer?.freeIfNeeded() } }
+            runCatching { while (true) stream.read(30.seconds).also { it.bufferOrNull()?.freeIfNeeded() } }
         }
 
     /** How long after one request arrived the server's ACK of it left. */

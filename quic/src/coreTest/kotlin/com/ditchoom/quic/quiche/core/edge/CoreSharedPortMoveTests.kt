@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -22,6 +20,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -58,8 +57,8 @@ class CoreSharedPortMoveTests {
                         factory = BufferFactory.network(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(WAIT),
-                        readPolicy = ReadPolicy.Bounded(WAIT),
-                        writePolicy = WritePolicy.Bounded(WAIT),
+                        readPolicy = Deadline.Within(WAIT),
+                        writePolicy = Deadline.Within(WAIT),
                         loops = loops,
                         ride = ClientRide.Lent(lentChannelOf(shared.quic)),
                     )

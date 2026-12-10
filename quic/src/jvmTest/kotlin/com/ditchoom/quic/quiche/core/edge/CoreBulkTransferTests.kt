@@ -4,12 +4,12 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.QuicError
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -44,10 +44,10 @@ class CoreBulkTransferTests {
                         }
                         while (received < TOTAL) {
                             val result = stream.read(30.seconds)
-                            if (result !is ReadResult.Data) fail("the echo ended after $received of $TOTAL bytes: $result")
-                            received += result.buffer.remaining()
-                            capacities += (result.buffer as PlatformBuffer).capacity
-                            result.buffer.freeIfNeeded()
+                            val resultBytes = result.bufferOrNull() ?: fail("the echo ended after $received of $TOTAL bytes: $result")
+                            received += resultBytes.remaining()
+                            capacities += (resultBytes as PlatformBuffer).capacity
+                            resultBytes.freeIfNeeded()
                         }
                     }
                     client.connection.close(QuicError.NoError)

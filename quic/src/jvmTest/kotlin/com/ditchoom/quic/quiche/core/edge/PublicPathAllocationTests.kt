@@ -3,9 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
@@ -30,14 +27,18 @@ import com.ditchoom.quic.send
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.testkit.bufferOrNull
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerFinished
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.HalfCloseable
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.read
 import com.ditchoom.transport.send
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.time.Instant
@@ -352,9 +353,9 @@ class PublicPathAllocationTests {
         override suspend fun echo(payload: PlatformBuffer) {
             val stream = connection.openStream()
             internalRoundTrip(stream, payload)
-            (stream as HalfCloseable).shutdownSend()
+            (stream as HalfCloseable).finishWriting()
             val end = stream.read(10.seconds)
-            if (end !== ReadResult.End) fail("the server must finish its side once ours is finished: $end")
+            if (!end.isPeerFinished()) fail("the server must finish its side once ours is finished: $end")
         }
     }
 
@@ -540,9 +541,9 @@ class PublicPathAllocationTests {
     private suspend fun serveRawStreams(connection: CoreConnection) {
         val chunk = payloadOf(CHUNK)
         connection.handleStreams { stream ->
-            when (val first = stream.read(10.seconds)) {
-                is ReadResult.Data -> {
-                    val buffer = first.buffer
+            when (val first = stream.read(10.seconds).bufferOrNull()) {
+                is ReadBuffer -> {
+                    val buffer = first
                     if (buffer.remaining() == 1 && buffer.get(buffer.position()) == DOWNLOAD) {
                         buffer.freeIfNeeded()
                         repeat((TOTAL / CHUNK).toInt()) {
@@ -553,10 +554,10 @@ class PublicPathAllocationTests {
                         stream.writeFully(buffer, 10.seconds)
                         buffer.freeIfNeeded()
                         while (true) {
-                            when (val next = stream.read(10.seconds)) {
-                                is ReadResult.Data -> {
-                                    stream.writeFully(next.buffer, 10.seconds)
-                                    next.buffer.freeIfNeeded()
+                            when (val next = stream.read(10.seconds).bufferOrNull()) {
+                                is ReadBuffer -> {
+                                    stream.writeFully(next, 10.seconds)
+                                    next.freeIfNeeded()
                                 }
                                 else -> break
                             }
@@ -691,9 +692,9 @@ private suspend fun internalRoundTrip(
     var received = 0
     while (received < payload.limit()) {
         val result = stream.read(10.seconds)
-        if (result !is ReadResult.Data) fail("the echo ended early: $result")
-        received += result.buffer.remaining()
-        result.buffer.freeIfNeeded()
+        val resultBytes = result.bufferOrNull() ?: fail("the echo ended early: $result")
+        received += resultBytes.remaining()
+        resultBytes.freeIfNeeded()
     }
 }
 

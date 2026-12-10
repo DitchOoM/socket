@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.network
@@ -15,6 +13,7 @@ import com.ditchoom.quic.session.QuicSessionMemory
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
@@ -96,8 +95,8 @@ class CoreResetOnAReusedAddressTests {
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(LENT_WAIT),
-            readPolicy = ReadPolicy.Bounded(LENT_WAIT),
-            writePolicy = WritePolicy.Bounded(LENT_WAIT),
+            readPolicy = Deadline.Within(LENT_WAIT),
+            writePolicy = Deadline.Within(LENT_WAIT),
             ride = ClientRide.Lent(lentChannelOf(channel)),
         )
 

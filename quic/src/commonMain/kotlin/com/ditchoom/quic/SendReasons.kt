@@ -1,7 +1,7 @@
 package com.ditchoom.quic
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.End
+import com.ditchoom.transport.Deadline
 
 // Why a send did not go, grouped by what the caller does next. One declaration per reason, shared by every send that can
 // answer it ([StreamWrite.NotWritten], [StreamSend.NotSent], [DatagramSend.NotSent]), so a `when` branches on a group
@@ -80,7 +80,7 @@ sealed interface NotNow {
          * deadline leaves the direction open: what was queued still goes. The wait holds the stream's sender; made while
          * another call holds it, it answers [StreamRoom.Room] at once and the send made next answers [SenderBusy].
          */
-        suspend fun awaitRoom(policy: WritePolicy = WritePolicy.UntilClosed): StreamRoom = room.awaitRoom(policy)
+        suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): StreamRoom = room.awaitRoom(policy)
     }
 
     /**

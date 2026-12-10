@@ -2,13 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.observe.Published
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,10 +81,10 @@ internal class SenderGate {
     }
 
     /** Claims the sender after the calls in line for it; false when [policy]'s deadline passed first. Inline, so a free one costs no frame. */
-    suspend inline fun awaitTurn(policy: WritePolicy): Boolean = claim() == SenderClaim.Taken || standInLine(policy)
+    suspend inline fun awaitTurn(policy: Deadline): Boolean = claim() == SenderClaim.Taken || standInLine(policy)
 
     /** [awaitTurn] of a sender that another call holds. */
-    suspend fun standInLine(policy: WritePolicy): Boolean {
+    suspend fun standInLine(policy: Deadline): Boolean {
         val deadline = deadlineOf(policy)
         if (deadline == Duration.INFINITE) {
             turn()
@@ -183,10 +183,10 @@ private fun linedOrHeld(
 ): OutboxSender = if (line.isEmpty()) sender else OutboxSender.Lined(sender, line)
 
 /** As the sender: suspends until the queue has room, or its direction is over, or [policy]'s deadline passes. */
-internal suspend fun SendOutbox.awaitRoom(policy: WritePolicy): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy))
+internal suspend fun SendOutbox.awaitRoom(policy: Deadline): StreamRoom = awaitFor(OutboxWants.Room, deadlineOf(policy))
 
 /** As the sender: suspends until quiche took our FIN, or the direction is over, or [policy]'s deadline passes. */
-internal suspend fun SendOutbox.awaitFinTaken(policy: WritePolicy): StreamRoom = awaitFor(OutboxWants.FinTaken, deadlineOf(policy))
+internal suspend fun SendOutbox.awaitFinTaken(policy: Deadline): StreamRoom = awaitFor(OutboxWants.FinTaken, deadlineOf(policy))
 
 /** As the sender: waits on the queue's [SendOutbox.gate] for what [wants] asks, as [SendOutbox.ready] answers it. */
 private suspend fun SendOutbox.awaitFor(

@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -30,6 +29,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trust.ServerCertVerdict
 import com.ditchoom.quic.trust.ServerCertVerifier
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -235,7 +235,7 @@ class CoreServerCheckVirtualTests {
         also: () -> Unit,
     ) = QuicResumption.ResumeWithEarlyData(ticket) {
         also()
-        openStream().fold({ it.send.seam.write(text(REQUEST), SendEnd.Finish, WritePolicy.Bounded(REPLAY_DEADLINE)) }, { })
+        openStream().fold({ it.send.seam.write(text(REQUEST), SendEnd.Finish, Deadline.Within(REPLAY_DEADLINE)) }, { })
     }
 
     /** What every connection the server offers received on its streams. */

@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.QuicAppErrorCode
@@ -20,6 +19,7 @@ import com.ditchoom.quic.fold
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,9 +91,9 @@ class ScopedReadTests {
         private val then: ScopedRead.NoData,
     ) : QuicReadSeam {
         override val id = QuicStreamId(3)
-        override val readPolicy: ReadPolicy = ReadPolicy.UntilClosed
+        override val readPolicy: Deadline = Deadline.UntilClosed
 
-        override suspend fun readNext(policy: ReadPolicy): Any {
+        override suspend fun readNext(policy: Deadline): Any {
             if (chunks == 0) return then
             chunks--
             val buffer = BufferFactory.Default.allocate(CHUNK)
@@ -105,7 +105,7 @@ class ScopedReadTests {
         override fun readDone(bytes: ReadBuffer) = bytes.freeIfNeeded()
 
         override suspend fun readNextKeeping(
-            policy: ReadPolicy,
+            policy: Deadline,
             atLeast: ReadAtLeast,
         ): Any = readNext(policy)
 
@@ -115,7 +115,7 @@ class ScopedReadTests {
             decoder: Decoder<T>,
             framing: FrameDetector,
             maxFrameBytes: Int,
-            policy: ReadPolicy,
+            policy: Deadline,
         ): NextFrame<T> = throw UnsupportedOperationException()
 
         override fun receiveDone() = Unit

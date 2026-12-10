@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
@@ -31,6 +29,7 @@ import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.delay
@@ -172,8 +171,8 @@ class CoreConnectSetupFailureTests {
                                 factory = factory,
                                 api = api,
                                 deadline = ConnectDeadline.after(10.seconds),
-                                readPolicy = ReadPolicy.Bounded(10.seconds),
-                                writePolicy = WritePolicy.Bounded(10.seconds),
+                                readPolicy = Deadline.Within(10.seconds),
+                                writePolicy = Deadline.Within(10.seconds),
                                 wrapIo = wrapIo,
                                 loops = loops,
                                 flight = TEST_FLIGHT,

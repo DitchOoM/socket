@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Busy
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
@@ -16,6 +15,7 @@ import com.ditchoom.quic.StreamRoomWait
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.transport.Deadline
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A [CoreSendStream]'s [QuicSendSeam], until HTTP/3's own streams speak the verbs. */
@@ -23,7 +23,7 @@ internal class CoreSendSeam(
     private val stream: CoreSendStream,
 ) : QuicSendSeam {
     override val id: QuicStreamId get() = stream.id
-    override val writePolicy: WritePolicy get() = stream.writePolicy
+    override val writePolicy: Deadline get() = stream.writePolicy
 
     /** The answer for want of room; its wait takes the sender as a call of its own, or answers room at once. */
     private fun full() =
@@ -45,7 +45,7 @@ internal class CoreSendSeam(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite =
         stream.gate.held({ WRITE_BUSY }) {
             stream.placed(value, encoder, end, policy)
@@ -59,7 +59,7 @@ internal class CoreSendSeam(
     override suspend fun write(
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite {
         if (stream.gate.claim() == SenderClaim.Busy) return WRITE_BUSY
         when (val now = stream.verdict()) {
@@ -87,7 +87,7 @@ internal class CoreSendSeam(
         first: Int,
         start: Long,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): StreamWrite =
         try {
             when (val written = stream.queued(bytes, first, start, end.writeEnd(), policy)) {

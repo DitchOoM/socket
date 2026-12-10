@@ -3,8 +3,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.observe.Landed
@@ -192,17 +194,17 @@ internal fun liveOr(
 internal fun resultOf(
     answer: ReadAnswer,
     context: CoroutineContext,
-): ReadResult =
+): Outcome<ReadBuffer> =
     when (answer) {
         is ReadAnswer.Data -> {
             if (!context.isActive) {
                 answer.buffer.freeIfNeeded()
                 raiseCancelled(context)
             }
-            ReadResult.Data(answer.buffer)
+            Outcome.ok(answer.buffer)
         }
-        is ReadAnswer.End -> if (context.isActive) ReadResult.End else raiseCancelled(context)
-        is ReadAnswer.Reset -> if (context.isActive) ReadResult.Reset else raiseCancelled(context)
+        is ReadAnswer.End -> if (context.isActive) Outcome.failed(End.PeerFinished) else raiseCancelled(context)
+        is ReadAnswer.Reset -> if (context.isActive) Outcome.failed(End.PeerReset(answer.code)) else raiseCancelled(context)
         is ReadAnswer.Failed -> raiseFailure(answer.failure, answer.during)
         is ReadAnswer.Cancelled -> raiseCancelled(context)
     }

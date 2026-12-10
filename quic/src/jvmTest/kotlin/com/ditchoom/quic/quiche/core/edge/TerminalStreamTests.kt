@@ -2,11 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.HalfCloseable
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.Resettable
-import com.ditchoom.buffer.flow.writeFully
-import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -19,7 +16,12 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.isPeerReset
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.HalfCloseable
+import com.ditchoom.transport.Resettable
+import com.ditchoom.transport.freeIfData
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -43,10 +45,10 @@ class TerminalStreamTests {
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
                 stream.write(payload(), 10.seconds)
-                (stream as HalfCloseable).shutdownSend()
+                (stream as HalfCloseable).finishWriting()
                 val got = stream.read(10.seconds)
                 got.release()
-                assertTrue(got === ReadResult.Reset, "the peer's reset reached the reader: $got")
+                assertTrue(got.isPeerReset(), "the peer's reset reached the reader: $got")
             }
             assertLiveAtMost(client)
         }
@@ -85,7 +87,7 @@ class TerminalStreamTests {
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
                 stream.write(payload(), 10.seconds)
-                (stream as HalfCloseable).shutdownSend()
+                (stream as HalfCloseable).finishWriting()
                 // Closed with the peer's answer unread, while the peer is still writing it.
                 stream.close()
             }
@@ -113,8 +115,8 @@ class TerminalStreamTests {
         assertTrue(live <= LIVE_AT_MOST, "$live of $STREAMS ended streams still hold an entry")
     }
 
-    private fun ReadResult.release() {
-        if (this is ReadResult.Data) buffer.freeIfNeeded()
+    private fun Outcome<ReadBuffer>.release() {
+        freeIfData()
     }
 
     private fun payload(): PlatformBuffer =

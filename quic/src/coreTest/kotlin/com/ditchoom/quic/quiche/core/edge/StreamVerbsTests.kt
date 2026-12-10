@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.DeadlinePassed
@@ -18,6 +16,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.network
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trySend
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.DecodeRejected
 import com.ditchoom.transport.Lent
 import com.ditchoom.transport.LentAfterScope
@@ -90,7 +89,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             val sending = launch { far.send.send(big(BIG), SendEnd.Finish) }
-            val size = near.receive.read(ReadPolicy.UntilClosed, BIG) { it.remaining.also { _ -> it.skip() } }
+            val size = near.receive.read(Deadline.UntilClosed, BIG) { it.remaining.also { _ -> it.skip() } }
             assertEquals(BIG, size.getOrElse { throw AssertionError("$it") })
             sending.join()
         }
@@ -219,7 +218,7 @@ class StreamVerbsTests {
         bothEnds { ends ->
             val (near, far) = ends.stream()
             far.send.put("abc")
-            assertIs<DeadlinePassed>(near.receive.read(ReadPolicy.Bounded(SETTLE), atLeast = 4) { it.skip() }.failed())
+            assertIs<DeadlinePassed>(near.receive.read(Deadline.Within(SETTLE), atLeast = 4) { it.skip() }.failed())
             launch(start = CoroutineStart.UNDISPATCHED) { near.receive.read(atLeast = 4) { it.skip() } }.cancelAndJoin()
             launch(start = CoroutineStart.UNDISPATCHED) { near.receive.receive(TextCodec) { _: String -> } }.cancelAndJoin()
             far.send.put("d")
@@ -259,9 +258,9 @@ class StreamVerbsTests {
     fun aSendWhoseTurnNeverComesIsCutByItsDeadlineOrItsCancel() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            val ahead = launch(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed(WritePolicy.UntilClosed) }
+            val ahead = launch(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed(Deadline.UntilClosed) }
             delay(SETTLE)
-            assertSays(DeadlinePassed(0), near.send.send(bytesOf("x"), WritePolicy.Bounded(SETTLE)).failed())
+            assertSays(DeadlinePassed(0), near.send.send(bytesOf("x"), Deadline.Within(SETTLE)).failed())
             launch(start = CoroutineStart.UNDISPATCHED) { near.send.send(bytesOf("x")) }.cancelAndJoin()
             assertSays(Busy(BusyKind.Sender), near.send.trySend(bytesOf("x")).failed())
             far.receive.stop(CODE)
@@ -283,7 +282,7 @@ class StreamVerbsTests {
     ) = send(bytesOf(text), end).getOrElse { throw AssertionError("not sent: $it") }
 
     /** Sends until it cannot: the peer reads nothing, so it waits. */
-    private suspend fun QuicSendStream.untilFailed(policy: WritePolicy = WritePolicy.UntilClosed): Failure {
+    private suspend fun QuicSendStream.untilFailed(policy: Deadline = Deadline.UntilClosed): Failure {
         while (true) send(big(CHUNK), policy).fold({ }, { return it })
     }
 

@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
@@ -25,6 +23,7 @@ import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.Deadline
 import com.ditchoom.udp.ERRNO_NOT_SURFACED
 import com.ditchoom.udp.UdpConnectError
 import com.ditchoom.udp.UdpConnectException
@@ -73,8 +72,8 @@ class CoreRouteSourceBindTests {
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),
                 deadline = ConnectDeadline.after(WAIT),
-                readPolicy = ReadPolicy.Bounded(WAIT),
-                writePolicy = WritePolicy.Bounded(WAIT),
+                readPolicy = Deadline.Within(WAIT),
+                writePolicy = Deadline.Within(WAIT),
                 wrapIo = opened::wrap,
                 routeSource = { routeSource() },
                 flight = TEST_FLIGHT,

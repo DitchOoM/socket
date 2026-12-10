@@ -2,8 +2,6 @@ package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.LinkClass
@@ -89,6 +87,7 @@ import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.quiche.toNativeSockAddr
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Runnable
@@ -141,8 +140,8 @@ internal suspend fun replayServer(
         options = options,
         factory = factory,
         api = api,
-        readPolicy = ReadPolicy.Bounded(REPLAY_DEADLINE),
-        writePolicy = WritePolicy.Bounded(REPLAY_DEADLINE),
+        readPolicy = Deadline.Within(REPLAY_DEADLINE),
+        writePolicy = Deadline.Within(REPLAY_DEADLINE),
         wrapIo = { io },
         clock = clock,
         driver = LoopDriver.Caller,
@@ -263,8 +262,8 @@ internal fun replayClient(
             StackSocket.Jdk(JdkSocket(channel), loopIo, SocketBound(local.toPathKey(), GrantedBuffers(SocketBuffers.Default, 0, 0))),
             { io },
             peerInet.toPathKey(),
-            ReadPolicy.Bounded(REPLAY_DEADLINE),
-            WritePolicy.Bounded(REPLAY_DEADLINE),
+            Deadline.Within(REPLAY_DEADLINE),
+            Deadline.Within(REPLAY_DEADLINE),
             scope,
             TEST_FLIGHT,
             handshake,

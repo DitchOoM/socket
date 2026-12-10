@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.PathKey
@@ -31,6 +29,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.loop.LoopPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -141,8 +140,8 @@ internal suspend fun coreServe(
     options: QuicOptions,
     factory: BufferFactory,
     api: QuicheApi,
-    readPolicy: ReadPolicy,
-    writePolicy: WritePolicy,
+    readPolicy: Deadline,
+    writePolicy: Deadline,
     config: ServerConfig = ServerConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     buffers: SocketBuffers = SocketBuffers.Default,
@@ -189,8 +188,8 @@ internal suspend fun coreServeLent(
     options: QuicOptions,
     factory: BufferFactory,
     api: QuicheApi,
-    readPolicy: ReadPolicy,
-    writePolicy: WritePolicy,
+    readPolicy: Deadline,
+    writePolicy: Deadline,
     config: ServerConfig = ServerConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     stack: NetStack,
@@ -203,8 +202,8 @@ private suspend fun coreServe(
     options: QuicOptions,
     factory: BufferFactory,
     api: QuicheApi,
-    readPolicy: ReadPolicy,
-    writePolicy: WritePolicy,
+    readPolicy: Deadline,
+    writePolicy: Deadline,
     config: ServerConfig,
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
     buffers: SocketBuffers = SocketBuffers.Default,

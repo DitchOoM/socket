@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.UnsafeMemory
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
@@ -14,6 +13,7 @@ import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import java.io.ByteArrayOutputStream
@@ -86,7 +86,7 @@ abstract class SendOutboxContract {
             val offered = fill()
             assertEquals(OutboxReadiness.NotYet, outbox.ready(OutboxWants.Room))
             assertEquals(SenderClaim.Taken, gate.claim())
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(Deadline.UntilClosed) }
             assertIs<OutboxSender.Waiting>(gate.now(), "the sender parks on the gate")
             assertEquals(offered, drain().size)
             assertSame<StreamRoom>(StreamRoom.Room, waiting.await())
@@ -99,7 +99,7 @@ abstract class SendOutboxContract {
         recordedBlocking {
             fill()
             assertEquals(SenderClaim.Taken, gate.claim())
-            assertSame<StreamRoom>(StreamRoom.DeadlinePassed, outbox.awaitRoom(WritePolicy.Bounded(20.milliseconds)))
+            assertSame<StreamRoom>(StreamRoom.DeadlinePassed, outbox.awaitRoom(Deadline.Within(20.milliseconds)))
             assertSame(OutboxSender.Sending, gate.now())
             gate.release()
         }
@@ -113,7 +113,7 @@ abstract class SendOutboxContract {
             assertEquals(WriteEnd.Finish, stepEnd(outbox.stateNow(), 0, 30))
             assertEquals(WriteEnd.More, stepEnd(outbox.stateNow(), 0, 10))
             assertEquals(SenderClaim.Taken, gate.claim())
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitFinTaken(WritePolicy.UntilClosed) }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitFinTaken(Deadline.UntilClosed) }
             assertEquals(30, drain().size)
             assertFalse(waiting.isCompleted, "bytes taken are not our FIN taken")
             assertEquals(GateEntry.In, outbox.loopEnters())
@@ -143,7 +143,7 @@ abstract class SendOutboxContract {
         recordedBlocking {
             fill()
             assertEquals(SenderClaim.Taken, gate.claim())
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(Deadline.UntilClosed) }
             outbox.resetHere()
             assertEquals(Gone.Finished, waiting.await())
             gate.release()
@@ -157,7 +157,7 @@ abstract class SendOutboxContract {
             fill()
             val why = Gone.PeerStopped(QuicAppErrorCode(7))
             assertEquals(SenderClaim.Taken, gate.claim())
-            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(WritePolicy.UntilClosed) }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { outbox.awaitRoom(Deadline.UntilClosed) }
             outbox.over(why)
             assertEquals(why, waiting.await())
             gate.release()

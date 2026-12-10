@@ -4,9 +4,6 @@ package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
@@ -53,7 +50,9 @@ import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopStop
 import com.ditchoom.trace.TraceEvent
 import com.ditchoom.trace.TraceSink
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.loop.LoopPort
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
@@ -576,8 +575,8 @@ class SharedClientLoopTests {
             factory = BufferFactory.Default,
             api = loadQuicheApi(),
             deadline = ConnectDeadline.after(20.seconds),
-            readPolicy = ReadPolicy.Bounded(20.seconds),
-            writePolicy = WritePolicy.Bounded(20.seconds),
+            readPolicy = Deadline.Within(20.seconds),
+            writePolicy = Deadline.Within(20.seconds),
             wrapIo = wrapIo,
             loops = loops,
             flight = FlightSize(CLIENT_RING, ops = TEST_OPS),

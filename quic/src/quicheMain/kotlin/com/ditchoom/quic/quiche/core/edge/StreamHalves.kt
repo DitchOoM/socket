@@ -4,10 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
@@ -17,6 +14,8 @@ import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
+import com.ditchoom.transport.BytesWritten
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -50,7 +49,7 @@ internal enum class Stopping { Now, Already }
 internal class SendHalf(
     internal val connection: CoreConnection,
     val id: QuicStreamId,
-    val writePolicy: WritePolicy,
+    val writePolicy: Deadline,
 ) {
     private val use = AtomicReference(Sending.Open)
 
@@ -155,7 +154,7 @@ internal class SendHalf(
 internal class ReceiveHalf(
     internal val connection: CoreConnection,
     val id: QuicStreamId,
-    val readPolicy: ReadPolicy,
+    val readPolicy: Deadline,
     /** The most unread bytes the stream keeps, and the largest message its `receive` takes by default. */
     val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) {
@@ -164,7 +163,7 @@ internal class ReceiveHalf(
 
     fun isOpen(): Boolean = use.load() == Receiving.Open
 
-    suspend fun read(deadline: Duration): ReadResult {
+    suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
         if (use.load() == Receiving.Closed) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
         return connection.read(id, deadline, streamReads)
     }

@@ -5,9 +5,9 @@ package com.ditchoom.quic
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedSends
 
@@ -24,7 +24,7 @@ abstract class QuicSends : ScopedSends() {
         now: Any,
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any
 
     /** Encodes [value] into the stream's queue now: [Unit], the [Failure] why not, or another value, after which [valueWaiting]. */
@@ -38,18 +38,18 @@ abstract class QuicSends : ScopedSends() {
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any
 
     final override fun sendNow(
         bytes: ReadBuffer,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any = sendNow(bytes, SendEnd.More)
 
     final override suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any = sendWaiting(now, bytes, SendEnd.More, policy)
 
     final override fun <T> valueNow(
@@ -60,7 +60,7 @@ abstract class QuicSends : ScopedSends() {
     final override suspend fun <T> valueWaiting(
         value: T,
         encoder: Encoder<T>,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any = valueWaiting(value, encoder, SendEnd.More, policy)
 
     /** Never called: a stream encodes into its own queue. */
@@ -71,7 +71,7 @@ abstract class QuicSends : ScopedSends() {
 suspend inline fun QuicSendStream.send(
     bytes: ReadBuffer,
     end: SendEnd,
-    policy: WritePolicy = writePolicy,
+    policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
     var sent = sends.sendNow(bytes, end)
@@ -84,7 +84,7 @@ suspend inline fun <T> QuicSendStream.send(
     value: T,
     encoder: Encoder<T>,
     end: SendEnd,
-    policy: WritePolicy = writePolicy,
+    policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
     var sent = sends.valueNow(value, encoder, end)

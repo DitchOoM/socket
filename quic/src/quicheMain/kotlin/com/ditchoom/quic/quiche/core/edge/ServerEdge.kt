@@ -3,8 +3,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
@@ -20,6 +18,7 @@ import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.toSocketAddress
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +40,8 @@ import kotlinx.coroutines.launch
 internal class ServerEdge(
     private val options: QuicOptions,
     private val factory: BufferFactory,
-    private val readPolicy: ReadPolicy,
-    private val writePolicy: WritePolicy,
+    private val readPolicy: Deadline,
+    private val writePolicy: Deadline,
     private val accepted: SendChannel<CoreConnection>,
     /** Where accepted connections run application code: the offer, and their handlers. */
     private val seats: HandlerSeats,

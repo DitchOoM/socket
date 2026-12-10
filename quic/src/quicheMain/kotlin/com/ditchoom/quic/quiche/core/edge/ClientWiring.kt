@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
@@ -27,6 +25,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.transport.Deadline
 import kotlinx.coroutines.CoroutineScope
 
 /** The quiche handle a connect made, kept with what it needs to be built on the loop. */
@@ -41,8 +40,8 @@ internal class ClientWiring(
     val socket: StackSocket,
     val wrapIo: (DatagramBatchIo) -> DatagramBatchIo,
     val peer: PathKey,
-    val readPolicy: ReadPolicy,
-    val writePolicy: WritePolicy,
+    val readPolicy: Deadline,
+    val writePolicy: Deadline,
     val scope: CoroutineScope,
     val flight: FlightSize,
     val handshake: HandshakeRule,

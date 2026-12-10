@@ -4,8 +4,8 @@ import kotlin.time.Duration
 
 /**
  * How long [QuicConnection.openStream] / [QuicConnection.openSendStream] wait when the peer's stream limit is
- * reached — the open-side sibling of [com.ditchoom.buffer.flow.ReadPolicy] /
- * [com.ditchoom.buffer.flow.WritePolicy], in the same `Bounded(deadline) | UntilClosed` shape, set once
+ * reached — the open-side sibling of [com.ditchoom.transport.Deadline] /
+ * [com.ditchoom.transport.Deadline], in the same `Bounded(deadline) | UntilClosed` shape, set once
  * on [QuicOptions.streamOpenPolicy] rather than passed per call.
  *
  * A peer at its `initial_max_streams` (or its latest MAX_STREAMS) is not failing: it is pacing how many
@@ -13,7 +13,7 @@ import kotlin.time.Duration
  * finish (RFC 9000 §4.6). That is back-pressure, the stream-count analogue of a full flow-control
  * window, so the default answer is the one a stalled write gets: suspend until the peer makes room.
  *
- * A separate type rather than a reuse of [com.ditchoom.buffer.flow.WritePolicy] because the two
+ * A separate type rather than a reuse of [com.ditchoom.transport.Deadline] because the two
  * `Bounded` cases end differently: a write that misses its deadline has left the stream in an unknown
  * state and closes it, while an open that misses its deadline has created nothing — no stream id is
  * consumed, nothing reaches the wire, and the connection stays fully usable.

@@ -3,9 +3,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
-import com.ditchoom.buffer.flow.writeFully
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.network
@@ -30,6 +27,8 @@ import com.ditchoom.quic.quiche.describe
 import com.ditchoom.quic.quiche.moveOnce
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.writeFully
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -138,8 +137,8 @@ class StatelessResetTests {
             options = coreTestOptions,
             factory = BufferFactory.network(),
             api = platformQuicheApi(),
-            readPolicy = ReadPolicy.Bounded(WAIT),
-            writePolicy = WritePolicy.Bounded(WAIT),
+            readPolicy = Deadline.Within(WAIT),
+            writePolicy = Deadline.Within(WAIT),
             config = config,
             wrapIo = wrapIo,
             stack = testNetStack,

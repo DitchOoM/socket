@@ -1,8 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -18,6 +16,7 @@ import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
@@ -234,8 +233,8 @@ class CoreBusyLaneTests {
                 factory = factory,
                 api = platformQuicheApi(),
                 deadline = ConnectDeadline.after(TIMEOUT),
-                readPolicy = ReadPolicy.Bounded(TIMEOUT),
-                writePolicy = WritePolicy.Bounded(TIMEOUT),
+                readPolicy = Deadline.Within(TIMEOUT),
+                writePolicy = Deadline.Within(TIMEOUT),
                 loops = loops,
                 flight = TEST_FLIGHT,
                 routeSource = routeSource,

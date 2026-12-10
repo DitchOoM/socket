@@ -1,9 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteStream
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.transport.ByteStream
 import kotlin.time.Duration
 
 /** What a scoped [read] of a [ByteStream] saw, with the buffer already released: the block's value, the FIN, or a reset. */
@@ -25,26 +24,24 @@ internal suspend fun <R> ByteStream.read(
     deadline: Duration,
     block: suspend (ReadBuffer) -> R,
 ): ScopedReadResult<R> =
-    when (val result = read(deadline)) {
-        is ReadResult.Data -> {
-            val buffer = result.buffer
+    read(deadline).fold(
+        ok = { buffer ->
             try {
                 ScopedReadResult.Data(block(buffer))
             } finally {
-                // Not a suspending call, so it runs even once this coroutine is cancelled — which is
-                // the path a deadline inside `block` takes, and the one an unscoped caller misses.
+                // Not a suspending call, so it runs even once this coroutine is cancelled, which is the path a deadline
+                // inside `block` takes and the one an unscoped caller misses.
                 buffer.freeIfNeeded()
             }
-        }
-        // The implementation already released whatever it had on these arms; there is no buffer here
-        // by construction, which is why `block` cannot be given one.
-        ReadResult.End -> ScopedReadResult.End
-        ReadResult.Reset -> ScopedReadResult.Reset
-    }
+        },
+        // The implementation already released whatever it had on these arms; there is no buffer here by construction,
+        // which is why `block` cannot be given one.
+        no = { if (it is com.ditchoom.outcome.End.PeerReset) ScopedReadResult.Reset else ScopedReadResult.End },
+    )
 
 /**
  * [read] with the stream's own [ByteStream.readPolicy] deciding the deadline — the scoped counterpart of
  * the no-argument [ByteStream.read], and identical to it in every way except that the buffer cannot
  * escape and cannot be forgotten.
  */
-internal suspend fun <R> ByteStream.read(block: suspend (ReadBuffer) -> R): ScopedReadResult<R> = read(readPolicy.toDeadline(), block)
+internal suspend fun <R> ByteStream.read(block: suspend (ReadBuffer) -> R): ScopedReadResult<R> = read(readPolicy.toDuration(), block)

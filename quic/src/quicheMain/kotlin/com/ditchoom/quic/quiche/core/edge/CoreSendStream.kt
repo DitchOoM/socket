@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
@@ -22,6 +21,7 @@ import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.transport.Deadline
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -60,7 +60,7 @@ internal class CoreSendStream(
     }
 
     override val id: QuicStreamId get() = half.id
-    override val writePolicy: WritePolicy get() = half.writePolicy
+    override val writePolicy: Deadline get() = half.writePolicy
 
     override val scopedSends: QuicSends get() = this
 
@@ -101,7 +101,7 @@ internal class CoreSendStream(
         now: Any,
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any =
         when {
             now is Waits.Held -> sendHeld(bytes, now.start, end, policy)
@@ -112,7 +112,7 @@ internal class CoreSendStream(
     private suspend fun sendInTurn(
         bytes: ReadBuffer,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any = if (gate.awaitTurn(policy)) sendHeld(bytes, outbox.queuedEver(), end, policy) else DEADLINE_PASSED
 
     /** As the sender, which it gives back: the rest of [bytes], for a send that began with the outbox's count at [start]. */
@@ -120,7 +120,7 @@ internal class CoreSendStream(
         bytes: ReadBuffer,
         start: Long,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any {
         val first = bytes.position()
         try {
@@ -160,7 +160,7 @@ internal class CoreSendStream(
         value: T,
         encoder: Encoder<T>,
         end: SendEnd,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any {
         if (!gate.awaitTurn(policy)) return DEADLINE_PASSED
         try {
@@ -172,7 +172,7 @@ internal class CoreSendStream(
 
     // Few locals across its waits: they are its frame, and a short stream pays for one.
     override suspend fun finish(): Outcome<Unit> {
-        if (gate.claim() == SenderClaim.Busy && !gate.standInLine(WritePolicy.UntilClosed)) return Outcome.failed(DEADLINE_PASSED)
+        if (gate.claim() == SenderClaim.Busy && !gate.standInLine(Deadline.UntilClosed)) return Outcome.failed(DEADLINE_PASSED)
         try {
             val asked = endAsked()
             return ended(if (asked === StreamWrite.Written) finTaken(outbox.awaitFinTaken(writePolicy)) else asked)
@@ -205,7 +205,7 @@ internal class CoreSendStream(
         }
     }
 
-    override suspend fun awaitRoom(policy: WritePolicy): Outcome<Unit> {
+    override suspend fun awaitRoom(policy: Deadline): Outcome<Unit> {
         if (!gate.awaitTurn(policy)) return Outcome.failed(DEADLINE_PASSED)
         try {
             return when (val room = outbox.awaitRoom(policy)) {

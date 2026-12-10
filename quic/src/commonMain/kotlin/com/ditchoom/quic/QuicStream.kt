@@ -2,11 +2,11 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ByteIn
 import com.ditchoom.transport.ByteOut
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.jvm.JvmInline
 
@@ -54,7 +54,7 @@ interface QuicSendStream : ByteOut {
     ): Outcome<Unit>
 
     /** Waits until the send queue has room, as [policy] allows; a passed deadline leaves the direction open. */
-    suspend fun awaitRoom(policy: WritePolicy = WritePolicy.UntilClosed): Outcome<Unit>
+    suspend fun awaitRoom(policy: Deadline = Deadline.UntilClosed): Outcome<Unit>
 
     /**
      * Ends this direction after the sends made before it: the peer reads everything sent, then the end. Its failure is the one

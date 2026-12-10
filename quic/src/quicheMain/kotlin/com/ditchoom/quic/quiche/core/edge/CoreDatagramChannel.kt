@@ -62,7 +62,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * A core connection's RFC 9221 datagrams. [send] never suspends and never throws a refusal: it copies the datagram into
  * the connection's send queue, from native memory by address and from any other memory through the buffer, or encodes a
  * value straight into it, or answers why not, as a [DatagramSend]. [receiveDatagram] takes the next datagram that arrived, after the end those held at it
- * until none is left; a connection's datagrams have one receiver at a time. The buffer-flow channel's calls are kept on top of these, with the typed exceptions they raised.
+ * until none is left; a connection's datagrams have one receiver at a time. The transport channel's calls are kept on top of these, with the typed exceptions they raised.
  */
 @Published
 internal class CoreDatagramChannel(
