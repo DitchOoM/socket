@@ -13,41 +13,16 @@ import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 
-/** The annotation packages read, ours first: Retrofit's and Ktorfit's are the migration front end. */
-internal enum class FrontEnd(
-    val packageName: String,
-    /** The argument holding a method annotation's path, and a parameter annotation's name. */
-    val pathArgument: String,
-    val nameArgument: String,
-) {
-    Ours("com.ditchoom.http.api", "path", "name"),
-    Retrofit("retrofit2.http", "value", "value"),
-    Ktorfit("de.jensklingenberg.ktorfit.http", "value", "value"),
-}
+/** The only annotation package the processor reads. */
+private const val API_PACKAGE = "com.ditchoom.http.api"
 
-internal val methodAnnotations = listOf("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "HTTP")
+private val methodAnnotations = listOf("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "HTTP")
 
-/** Every method annotation's qualified name, in every front end. */
-internal val methodAnnotationNames: List<String> =
-    FrontEnd.entries.flatMap { f -> methodAnnotations.map { "${f.packageName}.$it" } }
+/** Every HTTP method annotation's qualified name, what the processor looks symbols up by. */
+internal val methodAnnotationNames: List<String> = methodAnnotations.map { "$API_PACKAGE.$it" }
 
-/** Parameter and method annotations of the foreign front ends this processor has no equivalent for yet. */
-private val unsupported =
-    setOf(
-        "QueryMap",
-        "HeaderMap",
-        "Field",
-        "FieldMap",
-        "FormUrlEncoded",
-        "Multipart",
-        "Part",
-        "PartMap",
-        "Url",
-        "Tag",
-        "Streaming",
-        "QueryName",
-        "ReqBuilder",
-    )
+/** The parameter annotations that place a value in the request. */
+private val parameterAnnotations = setOf("Path", "Query", "Header")
 
 /** A request field the connection writes itself. */
 private val reservedFields = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive")
@@ -101,7 +76,7 @@ internal class Analyzer(
     }
 
     private fun method(fn: KSFunctionDeclaration): MethodModel? {
-        val found = fn.annotations.mapNotNull { a -> methodOf(a)?.let { a to it } }.toList()
+        val found = fn.annotations.filter { it.isMethodAnnotation() }.toList()
         if (found.isEmpty()) {
             error(
                 "${fn.simpleName.asString()} has no HTTP method annotation (@GET, @POST, …): every abstract function of an API is a call",
@@ -113,26 +88,8 @@ internal class Analyzer(
             error("${fn.simpleName.asString()} has ${found.size} HTTP method annotations; it needs exactly one", fn)
             return null
         }
-        val (annotation, front) = found.single()
-        if (front !=
-            FrontEnd.Ours
-        ) {
-            note(
-                "${fn.simpleName.asString()}: ${annotation.qualified()} read as com.ditchoom.http.api.${annotation.shortName.asString()}",
-                fn,
-            )
-        }
-        fn.annotations.forEach { a ->
-            if (a.packageName() in foreignPackages && a.shortName.asString() == "Streaming") {
-                error(
-                    "@Streaming: take the content as a FlowCollector<ReadBuffer> parameter instead (each piece is valid in " +
-                        "the handler and released when it returns) and return Outcome<Unit>",
-                    fn,
-                )
-            } else if (a.packageName() in foreignPackages && a.shortName.asString() in unsupported) {
-                error("@${a.shortName.asString()} has no equivalent in the generated HTTP client yet", fn)
-            }
-        }
+        val annotation = found.single()
+        val short = annotation.shortName.asString()
         if (Modifier.SUSPEND !in fn.modifiers) {
             error("${fn.simpleName.asString()} must be a suspend function (a call suspends until its answer)", fn)
             return null
@@ -143,23 +100,20 @@ internal class Analyzer(
                 fn,
             )
         }
-        val short = annotation.shortName.asString()
+        val path = annotation.string("path")
         val token: String
-        val path: String
         if (short == "HTTP") {
             token = annotation.string("method")
-            path = annotation.string(front.pathArgument)
             if (!isToken(token)) error("\"$token\" is not a method token", fn)
         } else {
             token = short
-            path = annotation.string(front.pathArgument)
         }
         val template = template(path, fn) ?: return null
         val parameters = mutableListOf<ParameterModel>()
         var body: BodyModel? = null
         var stream: KSValueParameter? = null
         for (p in fn.parameters) {
-            val placed = parameter(p, front)
+            val placed = parameter(p)
             when {
                 placed == null && isStreamHandler(p) -> {
                     if (stream != null) error("only one FlowCollector<ReadBuffer> per method: the content streams to one handler", p)
@@ -195,9 +149,10 @@ internal class Analyzer(
         return MethodModel(fn, token, template, parameters, body, stream, returns, safe, fields)
     }
 
-    private fun methodOf(a: KSAnnotation): FrontEnd? {
-        val qualified = a.qualified()
-        return FrontEnd.entries.firstOrNull { f -> methodAnnotations.any { qualified == "${f.packageName}.$it" } }
+    /** One of our HTTP method annotations, by package and name; another library's `@GET` is not one. */
+    private fun KSAnnotation.isMethodAnnotation(): Boolean {
+        val short = shortName.asString()
+        return packageName() == API_PACKAGE && short in methodAnnotations
     }
 
     private fun template(
@@ -268,7 +223,7 @@ internal class Analyzer(
 
     /** `FlowCollector<ReadBuffer>`, unannotated: the handler the response's content streams to. */
     private fun isStreamHandler(p: KSValueParameter): Boolean {
-        if (p.annotations.any { a -> a.packageName() in allPackages }) return false
+        if (p.annotations.any { a -> a.packageName() == API_PACKAGE }) return false
         val type = p.type.resolve()
         if (type.declaration.qualifiedName?.asString() != "kotlinx.coroutines.flow.FlowCollector") return false
         val element =
@@ -283,26 +238,15 @@ internal class Analyzer(
     }
 
     private fun isBody(p: KSValueParameter): Boolean =
-        p.annotations.any { a -> a.shortName.asString() == "Body" && a.packageName() in allPackages }
+        p.annotations.any { a -> a.shortName.asString() == "Body" && a.packageName() == API_PACKAGE }
 
-    private fun parameter(
-        p: KSValueParameter,
-        front: FrontEnd,
-    ): ParameterModel? {
+    /** Where the parameter's value goes, or null when no annotation of ours places it. */
+    private fun parameter(p: KSValueParameter): ParameterModel? {
         val a =
-            p.annotations.firstOrNull { a -> a.packageName() in allPackages && a.shortName.asString() in setOf("Path", "Query", "Header") }
+            p.annotations.firstOrNull { a -> a.packageName() == API_PACKAGE && a.shortName.asString() in parameterAnnotations }
                 ?: return null
-        val own = FrontEnd.entries.first { it.packageName == a.packageName() }
-        if (own != front &&
-            own != FrontEnd.Ours
-        ) {
-            error(
-                "@${a.shortName.asString()} from ${own.packageName} on a ${front.packageName} method: use one front end per method",
-                p,
-            )
-        }
         val short = a.shortName.asString()
-        val given = a.stringOrNull(own.nameArgument).orEmpty()
+        val given = a.stringOrNull("name").orEmpty()
         val name = given.ifEmpty { p.name?.asString().orEmpty() }
         val type = p.type.resolve()
         val nullable = type.isMarkedNullable
@@ -311,28 +255,16 @@ internal class Analyzer(
             when (short) {
                 "Path" -> {
                     if (nullable) error("a @Path value cannot be null: the path has no way to leave it out", p)
-                    val raw =
-                        when (own) {
-                            FrontEnd.Ours -> a.enumName("encoding") == "Raw"
-                            else -> a.boolean("encoded")
-                        }
-                    if (raw) Place.RawPath else Place.Path
+                    if (a.enumName("encoding") == "Raw") Place.RawPath else Place.Path
                 }
-                "Query" -> {
-                    if (own != FrontEnd.Ours &&
-                        a.boolean("encoded")
-                    ) {
-                        error("@Query(encoded = true) is not supported: the client encodes every query value", p)
-                    }
-                    Place.Query
-                }
+                "Query" -> Place.Query
                 else -> {
                     if (!isToken(name)) error("\"$name\" is not a field name", p)
                     if (name.lowercase() in reservedFields) error("\"$name\" is a field the connection writes itself", p)
                     Place.Header
                 }
             }
-        if (nullable && own == FrontEnd.Ours) note("${p.name?.asString()}: a null value is left out of the request", p)
+        if (nullable) note("${p.name?.asString()}: a null value is left out of the request", p)
         return ParameterModel(p, place, name, scalar, nullable, repeated)
     }
 
@@ -508,17 +440,6 @@ internal class Analyzer(
                             it.string("value"),
                         )
                     }
-                a.shortName.asString() == "Headers" && a.packageName() in foreignPackages -> {
-                    val lines = (a.arguments.firstOrNull()?.value as? List<*>)?.map { it.toString() }.orEmpty()
-                    for (line in lines) {
-                        val colon = line.indexOf(':')
-                        if (colon <= 0) {
-                            error("@Headers(\"$line\") is not \"Name: value\"", fn)
-                            continue
-                        }
-                        add(line.substring(0, colon).trim(), line.substring(colon + 1).trim())
-                    }
-                }
             }
         }
         return out
@@ -538,8 +459,6 @@ internal class Analyzer(
     ) = logger.info("http-ksp: $message", at)
 
     private companion object {
-        val allPackages = FrontEnd.entries.map { it.packageName }.toSet()
-        val foreignPackages = allPackages - FrontEnd.Ours.packageName
         val builtinSerializable =
             setOf(
                 "kotlin.String",
@@ -581,8 +500,6 @@ private fun KSAnnotation.argument(name: String): Any? =
 private fun KSAnnotation.string(name: String): String = argument(name)?.toString().orEmpty()
 
 private fun KSAnnotation.stringOrNull(name: String): String? = argument(name)?.toString()
-
-private fun KSAnnotation.boolean(name: String): Boolean = argument(name) == true
 
 /** An enum argument's entry name, whether KSP hands it as a type or as the entry's declaration. */
 private fun KSAnnotation.enumName(name: String): String =

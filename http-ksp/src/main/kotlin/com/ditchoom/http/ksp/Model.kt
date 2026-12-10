@@ -61,7 +61,7 @@ internal class ParameterModel(
     /** The path hole, query parameter or field name. */
     val name: String,
     val scalar: Scalar,
-    /** Null omits it (Retrofit migration; canonical APIs model absence in the type). */
+    /** Null leaves the value out of the request. */
     val nullable: Boolean,
     /** A List, Set, Iterable or Array of scalars: one query parameter per element. */
     val repeated: Boolean,

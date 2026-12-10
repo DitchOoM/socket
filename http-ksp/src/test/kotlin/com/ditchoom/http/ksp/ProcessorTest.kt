@@ -119,51 +119,6 @@ class ProcessorTest {
     }
 
     @Test
-    fun retrofitAnnotationsAreReadAsOurs() {
-        val c =
-            compile(
-                "Retrofit.kt" to RETROFIT_STUBS,
-                "GitHubApi.kt" to
-                    """
-                    package sample
-
-                    import com.ditchoom.outcome.Outcome
-                    import retrofit2.http.*
-
-                    interface GitHubApi {
-                        @Headers("Accept: application/vnd.github+json")
-                        @GET("repos/{owner}/{repo}/readme")
-                        suspend fun readme(@Path("owner") owner: String, @Path("repo") repo: String, @Query("ref") ref: String?): Outcome<String>
-                    }
-                    """.trimIndent(),
-            )
-        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
-        golden("GitHubApiClient.kt.txt", c.generated.getValue("GitHubApiClient.kt"))
-    }
-
-    @Test
-    fun ktorfitAnnotationsAreReadAsOurs() {
-        val c =
-            compile(
-                "Ktorfit.kt" to KTORFIT_STUBS,
-                "NoteApi.kt" to
-                    """
-                    package sample
-
-                    import com.ditchoom.outcome.Outcome
-                    import de.jensklingenberg.ktorfit.http.*
-
-                    interface NoteApi {
-                        @POST("notes/{id}")
-                        suspend fun save(@Path("id") id: Long, @Body text: String): Outcome<String>
-                    }
-                    """.trimIndent(),
-            )
-        assertEquals(KotlinCompilation.ExitCode.OK, c.result.exitCode, c.result.messages)
-        assertTrue(c.generated.getValue("NoteApiClient.kt").contains("call.segment(id)"))
-    }
-
-    @Test
     fun aFlowCollectorParameterStreamsTheContentInTheGoldenClient() {
         val c =
             compile(
@@ -246,23 +201,6 @@ class ProcessorTest {
             "only one FlowCollector<ReadBuffer> per method",
             "a HEAD response has no content to stream",
         )
-
-    @Test
-    fun retrofitStreamingPointsAtAHandlerParameter() {
-        val c =
-            compile(
-                "Retrofit.kt" to RETROFIT_STUBS,
-                "A.kt" to
-                    """
-                    package sample
-                    import com.ditchoom.outcome.Outcome
-                    import retrofit2.http.*
-                    interface A { @Streaming @GET("a") suspend fun a(): Outcome<String> }
-                    """.trimIndent(),
-            )
-        assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, c.result.exitCode)
-        assertTrue(c.result.messages.contains("@Streaming: take the content as a FlowCollector<ReadBuffer> parameter"), c.result.messages)
-    }
 
     @Test
     fun aHoleWithoutAPathParameterIsRefused() =
@@ -421,29 +359,44 @@ class ProcessorTest {
         )
 
     @Test
-    fun retrofitShapesWithoutAnEquivalentAreRefused() {
+    fun aForeignReturnTypeIsRefused() {
         val c =
             compile(
-                "Retrofit.kt" to RETROFIT_STUBS,
-                "Call.kt" to "package retrofit2\ninterface Call<T>",
+                "Call.kt" to "package retrofit2\ninterface Call<T>\ninterface Response<T>",
                 "A.kt" to
                     """
                     package sample
-                    import com.ditchoom.outcome.Outcome
-                    import retrofit2.http.*
+                    import com.ditchoom.http.api.*
+                    import kotlinx.coroutines.Deferred
+                    import kotlinx.coroutines.flow.Flow
+                    import retrofit2.Call
+                    import retrofit2.Response
                     interface A {
-                        @FormUrlEncoded @POST("a") suspend fun a(@Query("x") x: String): Outcome<String>
-                        @GET("b") fun b(): retrofit2.Call<String>
-                        @GET("c") suspend fun c(@QueryMap q: Map<String, String>): Outcome<String>
+                        @GET("a") suspend fun a(): Call<String>
+                        @GET("b") suspend fun b(): Flow<String>
+                        @GET("c") suspend fun c(): Deferred<String>
+                        @GET("d") suspend fun d(): Response<String>
                     }
                     """.trimIndent(),
             )
-        assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, c.result.exitCode)
-        val m = c.result.messages
-        assertTrue(m.contains("@FormUrlEncoded has no equivalent"), m)
-        assertTrue(m.contains("b must be a suspend function") || m.contains("returns Call<T>"), m)
-        assertTrue(m.contains("q has no @Path, @Query, @Header or @Body"), m)
+        assertEquals(KotlinCompilation.ExitCode.COMPILATION_ERROR, c.result.exitCode, c.result.messages)
+        for (e in listOf("a returns Call<T>", "b returns Flow<T>", "c returns Deferred<T>", "d returns Response<T>")) {
+            assertTrue(c.result.messages.contains(e), "expected \"$e\" in:\n${c.result.messages}")
+        }
     }
+
+    @Test
+    fun anAnnotationOfAnotherLibraryIsNotRead() =
+        assertRejected(
+            """
+            package sample
+            import com.ditchoom.http.api.GET
+            import com.ditchoom.outcome.Outcome
+            annotation class Query(val value: String = "")
+            interface A { @GET("a") suspend fun a(@Query("q") q: String): Outcome<String> }
+            """.trimIndent(),
+            "q has no @Path, @Query, @Header or @Body",
+        )
 
     @Test
     fun twoMethodAnnotationsAreRefused() =
@@ -456,30 +409,4 @@ class ProcessorTest {
             """.trimIndent(),
             "has 2 HTTP method annotations",
         )
-
-    private companion object {
-        /** Retrofit's annotations, by qualified name: the processor never links Retrofit itself. */
-        val RETROFIT_STUBS =
-            """
-            package retrofit2.http
-            annotation class GET(val value: String = "")
-            annotation class POST(val value: String = "")
-            annotation class Path(val value: String, val encoded: Boolean = false)
-            annotation class Query(val value: String, val encoded: Boolean = false)
-            annotation class QueryMap(val encoded: Boolean = false)
-            annotation class Header(val value: String)
-            annotation class Headers(vararg val value: String)
-            annotation class Body
-            annotation class FormUrlEncoded
-            annotation class Streaming
-            """.trimIndent()
-
-        val KTORFIT_STUBS =
-            """
-            package de.jensklingenberg.ktorfit.http
-            annotation class POST(val value: String = "")
-            annotation class Path(val value: String = "", val encoded: Boolean = false)
-            annotation class Body
-            """.trimIndent()
-    }
 }

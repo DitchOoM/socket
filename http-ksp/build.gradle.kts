@@ -9,8 +9,8 @@ plugins {
 
 // :http-ksp (com.ditchoom:http-ksp, package com.ditchoom.http.ksp): the KSP2 processor that turns an annotated
 // `interface XApi` into the client `fun XApi(http, …): XApi` running on :http. Build-time only: no artifact of the app's
-// runtime classpath depends on it. Reads our annotations (com.ditchoom.http.api) and, as a migration front end, Retrofit's
-// (retrofit2.http) and Ktorfit's (de.jensklingenberg.ktorfit.http) by qualified name; neither library is a dependency.
+// runtime classpath depends on it. It reads the annotations of com.ditchoom.http.api by qualified name; that library is
+// not a dependency either.
 
 val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"
 

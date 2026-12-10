@@ -19,8 +19,8 @@ public class HttpApiProcessorProvider : SymbolProcessorProvider {
 }
 
 /**
- * Finds every interface with an HTTP method annotation (ours, Retrofit's or Ktorfit's) on a function and writes its
- * client. Each output is isolating: it depends on its interface's file alone.
+ * Finds every interface with an HTTP method annotation on a function and writes its client. Each output is isolating: it
+ * depends on its interface's file alone.
  */
 internal class HttpApiProcessor(
     private val codeGenerator: CodeGenerator,

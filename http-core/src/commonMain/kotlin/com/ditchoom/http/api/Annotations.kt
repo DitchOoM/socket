@@ -2,9 +2,9 @@ package com.ditchoom.http.api
 
 import com.ditchoom.http.ExperimentalHttpApi
 
-// The annotations of a generated HTTP client (`http-ksp`). Same simple names as Retrofit where the meaning is the same,
-// so a migrated interface changes its imports, not its shape. BINARY retention: KSP reads them from a dependency's
-// klib or jar, reflection never sees them, and they cost nothing at run time.
+// The annotations of a generated HTTP client (`http-ksp`): the whole vocabulary an API interface is written in.
+// BINARY retention: KSP reads them from a dependency's klib or jar, reflection never sees them, and they cost nothing
+// at run time.
 
 /** `GET [path]`: the path is relative to the origin's root, `{name}` marks a [Path] parameter. */
 @ExperimentalHttpApi
@@ -101,7 +101,7 @@ public annotation class Path(
 
 /**
  * A query parameter [name] (defaults to the parameter's own name). A `List` or `Array` value repeats it; a `null` value
- * (Retrofit migration) omits it.
+ * omits it.
  */
 @ExperimentalHttpApi
 @MustBeDocumented
@@ -111,7 +111,7 @@ public annotation class Query(
     public val name: String = "",
 )
 
-/** A request field [name]; a `null` value (Retrofit migration) omits it. `Idempotency-Key` makes the call replay-safe. */
+/** A request field [name]; a `null` value omits it. `Idempotency-Key` makes the call replay-safe. */
 @ExperimentalHttpApi
 @MustBeDocumented
 @Target(AnnotationTarget.VALUE_PARAMETER)
