@@ -16,6 +16,7 @@ import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.HalfCloseable
 import com.ditchoom.transport.Resettable
 import com.ditchoom.transport.WriteResult
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Duration
@@ -84,12 +85,14 @@ internal class CoreStream(
     /** Open until the caller closes or resets it; our FIN alone leaves it open for reads. */
     override val isOpen: Boolean get() = stream.receive.isOpen()
 
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = stream.receive.read(deadline)
+    // The half's answer is taken in this frame: a layer that only forwarded an Outcome would cost a frame and a box of its own.
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
+        resultOf(stream.receive.take(deadline), currentCoroutineContext())
 
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult = WriteResult.Wrote.of(stream.send.write(buffer, deadline).count, buffer.remaining())
+    ): WriteResult = stream.send.write(buffer, deadline)
 
     override suspend fun finishWriting() = stream.send.finish()
 
@@ -129,7 +132,7 @@ internal class CoreSendOnlyStream(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): WriteResult = WriteResult.Wrote.of(send.write(buffer, deadline).count, buffer.remaining())
+    ): WriteResult = send.write(buffer, deadline)
 
     override suspend fun finishWriting() = send.finish()
 

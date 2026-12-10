@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -48,7 +49,7 @@ class CoreStreamWriteEndsVirtualTests {
             val asked = pair.now()
             launch { wrote = stream.write(BufferFactory.Default.allocate(0).also { it.resetForRead() }, 1.hours) }
             pair.runUntil { wrote != null }
-            assertEquals(0, assertIs<WriteResult.TimedOut>(wrote).pending)
+            assertSame(WriteResult.NothingToWrite, wrote)
             assertTrue(pair.now() == asked, "an empty write took no virtual time: ${pair.now() - asked} ns")
 
             // Nothing of it reached the peer: the stream is still open, and what is written next arrives alone.

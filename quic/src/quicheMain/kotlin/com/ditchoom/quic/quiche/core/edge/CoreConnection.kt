@@ -231,9 +231,8 @@ internal class CoreConnection(
         deadline: Duration,
         streamReads: StreamReads,
     ): Outcome<ReadBuffer> {
-        val op = ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads)
-        conn.ops.submitted(op.mark, stream.id) { conn.placed(op, placeOf(currentCoroutineContext())) }
-        return op.answer()
+        val caller = currentCoroutineContext()
+        return resultOf(reading(stream, deadline, streamReads, caller).taken(), caller)
     }
 
     /** A read handed to the connection for a caller in [caller]; the caller takes the answer. */

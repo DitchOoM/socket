@@ -68,6 +68,22 @@ class ByteStreamContractTests {
     }
 
     @Test
+    fun aWriteOfNothingIsNotATimeout() {
+        assertSame(WriteResult.NothingToWrite, WriteResult.Wrote.of(0, 0))
+        assertSame(WriteResult.NothingToWrite, WriteResult.Wrote.of(-1, 0))
+    }
+
+    @Test
+    fun aSmallWriteAnswersOneSharedResultAndALargeOneItsOwnCount() {
+        assertSame(WriteResult.Wrote.of(64, 0), WriteResult.Wrote.of(64, 3))
+        assertEquals(64, (WriteResult.Wrote.of(64, 0) as WriteResult.Wrote).count)
+        assertEquals(1, (WriteResult.Wrote.of(1, 0) as WriteResult.Wrote).count)
+        assertEquals(512, (WriteResult.Wrote.of(512, 0) as WriteResult.Wrote).count)
+        assertEquals(513, (WriteResult.Wrote.of(513, 0) as WriteResult.Wrote).count)
+        assertEquals(1 shl 20, (WriteResult.Wrote.of(1 shl 20, 0) as WriteResult.Wrote).count)
+    }
+
+    @Test
     fun deadlineWithinAndUntilClosedMapToDurations() {
         assertEquals(5.seconds, Deadline.Within(5.seconds).toDuration())
         assertEquals(Duration.INFINITE, Deadline.UntilClosed.toDuration())

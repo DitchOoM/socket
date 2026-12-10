@@ -26,7 +26,7 @@ suspend fun ByteSink.writeFully(
                 val resumeAt = before + result.count
                 if (buffer.position() != resumeAt) buffer.position(resumeAt)
             }
-            is WriteResult.TimedOut -> return Outcome.failed(DeadlinePassed(total.toLong()))
+            is WriteResult.TimedOut, WriteResult.NothingToWrite -> return Outcome.failed(DeadlinePassed(total.toLong()))
             is WriteResult.Ended -> return Outcome.failed(result.end)
         }
     }

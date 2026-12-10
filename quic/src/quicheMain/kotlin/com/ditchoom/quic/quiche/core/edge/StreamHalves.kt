@@ -14,8 +14,8 @@ import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
-import com.ditchoom.transport.BytesWritten
 import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -56,15 +56,23 @@ internal class SendHalf(
     /** Whether this half still takes bytes: neither finished nor reset. */
     fun isOpen(): Boolean = use.load() == Sending.Open
 
-    /** Writes what quiche takes now of [buffer], at least one byte, waiting at most [deadline] for room. */
+    /**
+     * Writes what quiche takes now of [buffer], at least one byte, waiting at most [deadline] for room. A write answers
+     * in its caller's one suspend frame, and a write of a few hundred bytes or fewer allocates no answer.
+     */
     suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten {
+    ): WriteResult {
         if (use.load() != Sending.Open) raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
         val address = addressOf(buffer)
-        if (buffer.remaining() == 0) return BytesWritten(0)
-        return connection.submitted(id, WriteSource.Bytes(buffer, address, WriteEnd.More), deadline).answer()
+        if (buffer.remaining() == 0) return WriteResult.NothingToWrite
+        val op = connection.submitted(id, WriteSource.Bytes(buffer, address, WriteEnd.More), deadline)
+        return when (val answer = op.settled()) {
+            is WriteAnswer.Written -> WriteResult.Wrote.of(op.taken(), buffer.remaining())
+            is WriteAnswer.Failed -> raiseFailure(answer.failure, answer.during)
+            is WriteAnswer.Cancelled -> raiseCancelled(currentCoroutineContext())
+        }
     }
 
     /**
@@ -163,10 +171,8 @@ internal class ReceiveHalf(
 
     fun isOpen(): Boolean = use.load() == Receiving.Open
 
-    suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
-        if (use.load() == Receiving.Closed) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
-        return connection.read(id, deadline, streamReads)
-    }
+    /** The next chunk, in its caller's one suspend frame. */
+    suspend fun read(deadline: Duration): Outcome<ReadBuffer> = resultOf(take(deadline), currentCoroutineContext())
 
     /** One [read] with its answer as a value. Inline, so the public stream's read is the one suspend frame. */
     suspend inline fun take(deadline: Duration): ReadAnswer {

@@ -35,7 +35,7 @@ public suspend fun ByteSink.writeEcho(
                         val resumeAt = before + result.count
                         if (buffer.position() != resumeAt) buffer.position(resumeAt)
                     }
-                    is WriteResult.TimedOut -> stalled = true
+                    is WriteResult.TimedOut, WriteResult.NothingToWrite -> stalled = true
                     is WriteResult.Ended -> throw result.end.asWriteException(deadline)
                 }
             }

@@ -38,7 +38,7 @@ interface ByteSink {
     /**
      * Writes [buffer], waiting at most [deadline]. The sink borrows [buffer] for the call and never frees it, so a sink
      * that queues instead of transmitting copies. The cursor moves past the bytes taken: that is where a partial write's
-     * remainder starts. A buffer with nothing remaining takes nothing and answers [WriteResult.TimedOut] with none pending;
+     * remainder starts. A buffer with nothing remaining takes nothing and answers [WriteResult.NothingToWrite];
      * [writeFully] never writes one.
      */
     suspend fun write(

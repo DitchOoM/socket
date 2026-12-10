@@ -1736,6 +1736,12 @@ sealed interface com.ditchoom.transport/WriteResult { // com.ditchoom.transport/
             final fun of(kotlin/Int, kotlin/Int): com.ditchoom.transport/WriteResult // com.ditchoom.transport/WriteResult.Wrote.Companion.of|of(kotlin.Int;kotlin.Int){}[0]
         }
     }
+
+    final object NothingToWrite : com.ditchoom.transport/WriteResult { // com.ditchoom.transport/WriteResult.NothingToWrite|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/WriteResult.NothingToWrite.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/WriteResult.NothingToWrite.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/WriteResult.NothingToWrite.toString|toString(){}[0]
+    }
 }
 
 abstract class <#A: kotlin/Any> com.ditchoom.transport/InPlaceReads : com.ditchoom.transport/ScopedReads { // com.ditchoom.transport/InPlaceReads|null[0]

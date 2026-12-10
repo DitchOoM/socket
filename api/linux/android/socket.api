@@ -2341,6 +2341,13 @@ public final class com/ditchoom/transport/WriteResult$Ended : com/ditchoom/trans
 	public final fun getEnd ()Lcom/ditchoom/outcome/End;
 }
 
+public final class com/ditchoom/transport/WriteResult$NothingToWrite : com/ditchoom/transport/WriteResult {
+	public static final field INSTANCE Lcom/ditchoom/transport/WriteResult$NothingToWrite;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/WriteResult$TimedOut : com/ditchoom/transport/WriteResult {
 	public fun <init> (I)V
 	public final fun getPending ()I

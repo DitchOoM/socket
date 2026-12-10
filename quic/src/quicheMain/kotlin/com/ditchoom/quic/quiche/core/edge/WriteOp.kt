@@ -130,7 +130,8 @@ internal class WriteOp(
     /** Where the write left our side, read once it answered: the connection sets it before it lands any answer. */
     fun fin(): Fin = fin
 
-    private fun taken(): Int =
+    /** The bytes quiche took of this write, once it answered. */
+    internal fun taken(): Int =
         when (source) {
             is WriteSource.Bytes -> source.buffer.position() - source.start
             is WriteSource.FinOnly -> 0

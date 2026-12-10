@@ -15,7 +15,7 @@ public fun Outcome<ReadBuffer>.buffer(): ReadBuffer = fold({ it }, { throw Asser
 public fun WriteResult.wroteBytes(): Int =
     when (this) {
         is WriteResult.Wrote -> count
-        is WriteResult.TimedOut -> 0
+        is WriteResult.TimedOut, WriteResult.NothingToWrite -> 0
         is WriteResult.Ended -> throw AssertionError("expected a write, the stream ended with $end")
     }
 

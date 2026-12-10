@@ -61,7 +61,7 @@ class OneWriteAtATime(
 @InternalSocketApi
 fun WriteResult.settle(deadline: Duration) {
     when (this) {
-        is WriteResult.Wrote -> Unit
+        is WriteResult.Wrote, WriteResult.NothingToWrite -> Unit
         is WriteResult.TimedOut -> throw notTaken(deadline)
         is WriteResult.Ended -> throw end.asWriteException(deadline)
     }
