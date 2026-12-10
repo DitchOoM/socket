@@ -842,6 +842,19 @@ check_conn "the same connection whose response arrived whole" "$xa" "$move" 'c["
 check_conn "the Finished of ours lost on every copy while our probes ran on time (run 45038591312, attempt 2)" "$xf" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["probes_missing_a_space"] == 0 and c["late_probes"] == 0' Matched Matched
 check_conn "that connection is not one where the peer's move was missing: our data was in flight" "$xf" "$move" '' NotMatched NotMatched
 check_conn "that connection with a probe that left a space out" "$xf" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+# Run 48533412200, our client against xquic, handshakecorruption: xquic acknowledged our ClientHello and sent its flight
+# four times (0, 0.75, 3.75, 15.75 s; seven 1162-byte datagrams); the simulator delivered none of them, xquic's PTO had
+# backed off 64-fold on an RTT it never sampled, and our client's 60 s handshake deadline came first.
+xs="$fx/our-client-xquic-server-hello-lost.evidence.json"
+hello='{"kind":"peer-server-hello-never-reached-us","min_lost":5}'
+check_conn "xquic's ServerHello lost on every copy, our ClientHello acknowledged (run 48533412200)" "$xs" "$hello" 'assert c["tx_crypto"] == 1 and c["rx_initial_acks"] > 0 and c["rx_initial_crypto"] == 0' Matched NotMatched
+check_conn "that connection with an Initial CRYPTO of the server's that reached us" "$xs" "$hello" 'c["rx_initial_crypto"] = 1' NotMatched NotMatched
+check_conn "that connection with a Handshake packet of the server's that reached us" "$xs" "$hello" 'c["rx_handshake_crypto"] = 1' NotMatched NotMatched
+check_conn "that connection with no ACK of our ClientHello" "$xs" "$hello" 'c["rx_initial_acks"] = 0' NotMatched NotMatched
+check_conn "that connection closed by us with an error" "$xs" "$hello" 'c["local_closes"] = [{"space": "transport", "code": 296}]' NotMatched NotMatched
+check_conn "that connection with too little loss on its port" "$xs" "$hello" 'test["sim_to_us"][0]["delivered"] = test["sim_to_us"][0]["datagrams"] - 4' NotMatched NotMatched
+check_conn "loss on another connection's port" "$xs" "$hello" 'test["sim_to_us"][0]["port"] += 1' NotMatched NotMatched
+check_conn "that connection with no port tied to it" "$xs" "$hello" 'del c["wire"]' NotMatched NotMatched
 # Run 46795825134, our client against aioquic, handshakecorruption: aioquic's flight arrived whole on its third copy and
 # its anti-amplification limit (3 x 1200 bytes) then held it silent; the simulator corrupted all six datagrams carrying
 # our Finished before aioquic gave up at 10 s, while the four carrying only our 1-RTT request arrived, unreadable to it.
@@ -925,6 +938,8 @@ real_cell "the expectation rejects data of ours in flight" "$xa" 't["connections
 real_cell "the expectation rejects a peer datagram that arrived after our last receipt" "$xb" 't["connections"][0]["wire"]["peer_delivered_after_last_rx"] = 1' "$reg"
 real_cell "the expectation rejects a client that never held HANDSHAKE_DONE nor a Handshake ACK" "$xa" 'c = t["connections"][0]; del c["handshake_done_rx_ms"]; c["rx_handshake_acks"] = 0' "$reg"
 real_cell "the expectation rejects the Finished-lost connection of the second attempt" "$xf" '' "$reg"
+real_cell "the expectation accepts the ServerHello-lost connection" "$xs" '' "$row"
+real_cell "the expectation rejects a ServerHello-lost connection with no ACK of our ClientHello" "$xs" 't["connections"][0]["rx_initial_acks"] = 0' "$reg"
 
 # The extractor keeps the retry's own record beside the first attempt's, and nothing when there was none.
 python3 -I "$extract" "$tmp/logs2" our-client p "$tmp/ev-retry.json" "$tmp/logs2"

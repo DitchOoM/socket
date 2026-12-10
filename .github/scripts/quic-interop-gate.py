@@ -821,6 +821,33 @@ class PeerClientHelloOnlyInItsOpeningPacket:
         return NotMatched()
 
 
+class PeerServerHelloNeverReachedUs:
+    """Our client's ClientHello reached the peer server, which acknowledged it, and no CRYPTO of the server's ever
+    reached us in either space, while the simulator corrupted or dropped at least min_lost of the datagrams the server
+    sent to that connection's port: the server's flight was lost on every copy it sent before our handshake ended."""
+
+    kind = "peer-server-hello-never-reached-us"
+
+    def __init__(self, fields):
+        self.min_lost = positive_int(self.kind, fields, "min_lost")
+
+    def match(self, test_evidence, peer_role):
+        if peer_role != "server":
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            port = c.get("wire", {}).get("port")
+            lost = [p for p in test_evidence.get("sim_to_us", []) if p["port"] == port and p["datagrams"] - p["delivered"] >= self.min_lost]
+            heard = c["rx_initial_acks"] > 0 and c["tx_crypto"] > 0
+            answered = c["rx_initial_crypto"] > 0 or c["rx_handshake_crypto"] > 0 or c["rx_handshake_acks"] > 0
+            no_error = all(close["code"] == 0 for close in c["local_closes"])
+            if heard and not answered and no_error and c["fin_sent_streams"] == 0 and lost:
+                gone = lost[0]["datagrams"] - lost[0]["delivered"]
+                return Matched(
+                    f"{c['qlog']}: the server acknowledged our ClientHello and no CRYPTO of its own reached us; the simulator lost {gone} of {lost[0]['datagrams']} datagrams to port {port}"
+                )
+        return NotMatched()
+
+
 class PeerServerDidNotChallengeNewPathFirst:
     """The runner failed a rebinding test because the peer server's first packet to our client's new address
     carried no PATH_CHALLENGE, while our client exited 0: the verdict is on the server's own packets."""
@@ -1289,6 +1316,7 @@ SIGNATURES = {
         PeerGoneWhileWeProbed,
         PeerClientHelloNeverCompleted,
         PeerClientHelloOnlyInItsOpeningPacket,
+        PeerServerHelloNeverReachedUs,
         PeerIdledOutWhileWeProbed,
         PeerServerHelloStoppedShort,
         PeerNeverAckedEarlyRequest,

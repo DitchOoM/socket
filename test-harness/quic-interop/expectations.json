@@ -827,11 +827,20 @@
       "handshake": "pass",
       "handshakecorruption": {
         "flaky": {
-          "why": "peer and simulator: our request is delivered and acknowledged, the xquic server sends its response three times on its inflated PTO (5.5 s, 11.4 s, 23.2 s after the request) and the simulator loses all three; our client, every packet of its own acknowledged and HANDSHAKE_DONE received (RFC 9002 6.2.2.1 leaves the next move to the server), hears nothing more and idles out 30 s after its last receipt",
+          "why": "peer and simulator: our request is delivered and acknowledged, the xquic server sends its response three times on its inflated PTO (5.5 s, 11.4 s, 23.2 s after the request) and the simulator loses all three; our client, every packet of its own acknowledged and HANDSHAKE_DONE received (RFC 9002 6.2.2.1 leaves the next move to the server), hears nothing more and idles out 30 s after its last receipt; or the server acknowledges our ClientHello and every copy of its own flight (four sends, the last at 15.75 s on a PTO backed off 64-fold on an RTT it never sampled) is lost, so no CRYPTO of its reaches us before our 60 s handshake deadline",
           "signature": {
-            "kind": "peer-move-never-reached-us",
-            "ended_by": "our-idle-timeout",
-            "idle_s": 30
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-move-never-reached-us",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              },
+              {
+                "kind": "peer-server-hello-never-reached-us",
+                "min_lost": 5
+              }
+            ]
           }
         }
       },
