@@ -2,10 +2,10 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.udp.linux.socket_bind
-import com.ditchoom.udp.linux.socket_getsockname
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.linux.socket_bind
+import com.ditchoom.udp.linux.socket_getsockname
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert

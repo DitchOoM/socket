@@ -13,10 +13,10 @@ import com.ditchoom.quic.P256_MAX_SIGNATURE_BYTES
 import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.network
-import com.ditchoom.quic.trust.PeerCertificateException
-import com.ditchoom.quic.trust.PeerCertificateFailure
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_generate
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_sign
+import com.ditchoom.quic.trust.PeerCertificateException
+import com.ditchoom.quic.trust.PeerCertificateFailure
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.convert

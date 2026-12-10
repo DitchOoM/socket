@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.socket_if_index
 import com.ditchoom.udp.linux.socket_if_ipv4_be
 import com.ditchoom.udp.linux.socket_mc_join
@@ -9,7 +10,6 @@ import com.ditchoom.udp.linux.socket_mc_leave
 import com.ditchoom.udp.linux.socket_mc_set_if
 import com.ditchoom.udp.linux.socket_mc_set_loop
 import com.ditchoom.udp.linux.socket_mc_set_ttl
-import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr

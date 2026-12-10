@@ -4,13 +4,13 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.udp.linux.socket_bind
-import com.ditchoom.udp.linux.socket_connect
-import com.ditchoom.udp.linux.socket_getsockname
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
+import com.ditchoom.udp.linux.socket_bind
+import com.ditchoom.udp.linux.socket_connect
+import com.ditchoom.udp.linux.socket_getsockname
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert

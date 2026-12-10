@@ -10,7 +10,6 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
-import com.ditchoom.quic.send
 import com.ditchoom.quic.quiche.cinterop.quiche.QUICHE_PROTOCOL_VERSION
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_free
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_config_new

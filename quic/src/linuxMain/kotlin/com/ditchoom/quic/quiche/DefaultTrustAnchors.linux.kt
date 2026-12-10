@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.NoTrustAnchorsException
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.pem
 import platform.posix.F_OK
 import platform.posix.access
 

@@ -6,6 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
+import com.ditchoom.transport.AddressFamily
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
+import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.linux.IPV6_DONTFRAG
 import com.ditchoom.udp.linux.IPV6_HOPLIMIT
 import com.ditchoom.udp.linux.IPV6_PKTINFO
@@ -34,10 +38,6 @@ import com.ditchoom.udp.linux.msghdr
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_recvmsg_now
 import com.ditchoom.udp.linux.socket_sendmsg_now
-import com.ditchoom.transport.AddressFamily
-import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.IntVar

@@ -2,11 +2,11 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.udp.linux.inet_ntop
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.transport.SocketAddressResolver
+import com.ditchoom.udp.linux.inet_ntop
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.alloc
