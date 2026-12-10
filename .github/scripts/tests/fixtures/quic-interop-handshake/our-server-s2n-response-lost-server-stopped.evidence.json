@@ -1,0 +1,100 @@
+{
+ "direction": "our-server",
+ "peer": "s2n-quic",
+ "tests": {
+  "handshakeloss": {
+   "connections": [
+    {
+     "bytes_in_flight_at_end": 3357,
+     "bytes_in_flight_before_close": 3319,
+     "dropped_0rtt_packets": 0,
+     "end_ms": 34314.356,
+     "fin_sent_streams": 1,
+     "first_request_ms": 4137.772,
+     "first_stream_tx_ms": 4149.012,
+     "handshake_done_sent_ms": 4138.71,
+     "last_rx_ms": 4171.239,
+     "late_probes": 0,
+     "local_closes": [
+      {
+       "code": 0,
+       "space": "transport"
+      }
+     ],
+     "local_initial_max_streams_bidi": 100,
+     "longest_wait_in_flight_ms": 19525.753,
+     "max_answer_ms": 11.239999999999782,
+     "max_stream_copies": 3,
+     "max_streams_bidi_sent": 0,
+     "our_streams_unfinished": 0,
+     "our_unacked_streams": [
+      {
+       "final_size": 1024,
+       "min_sends_of_unacked": 3,
+       "ptos_that_left_it_out": 0,
+       "reset_by_us": false,
+       "sent_whole": true,
+       "stream_id": 0,
+       "unacked_bytes": 1024,
+       "unacked_ranges": [
+        [
+         0,
+         1024
+        ]
+       ]
+      }
+     ],
+     "path_challenges_rx": 0,
+     "path_challenges_tx": 0,
+     "path_responses_rx": 0,
+     "path_responses_tx": 0,
+     "peer_bidi_streams_opened": 1,
+     "peer_closes": [],
+     "peer_gave_up_requests": 1,
+     "peer_handshake_timeouts": [],
+     "peer_resets": [],
+     "peer_source_cid_lengths": [
+      16
+     ],
+     "peer_stateless_resets": {
+      "datagrams": 0,
+      "id_seqs": []
+     },
+     "peer_unasked_retirements": 0,
+     "peer_unfinished_streams": 0,
+     "probes_missing_a_space": 0,
+     "pto_expiries_after_last_tx": 0,
+     "qlog": "quiche-server-0b5ff702979440ab576d20e70a61f6bc.sqlog",
+     "qlog_end": "whole",
+     "remote_active_connection_id_limit": 3,
+     "remote_disable_active_migration": false,
+     "rx_0rtt_packets": 0,
+     "rx_handshake_acks": 1,
+     "rx_handshake_crypto": 1,
+     "rx_initial_acks": 0,
+     "rx_initial_crypto": 2,
+     "rx_initial_crypto_end": 502,
+     "rx_initial_unlogged": 0,
+     "rx_packets": 5,
+     "tx_after_last_rx": 4,
+     "tx_crypto": 10,
+     "wire": {
+      "ours_delivered_after_last_rx": 1,
+      "ours_sent": 11,
+      "ours_sent_after_last_rx": 3,
+      "peer_delivered_after_last_rx": 0,
+      "peer_packets_unread": 0,
+      "peer_sent_after_last_rx": 1,
+      "port": 45251
+     }
+    }
+   ],
+   "exits": {
+    "client": 1
+   },
+   "migrations": [],
+   "peer_unanswered_requests": 1,
+   "runner": {}
+  }
+ }
+}

@@ -1569,7 +1569,7 @@
       },
       "handshakeloss": {
         "flaky": {
-          "why": "peer and simulator: the s2n-quic client's request is lost once and its probes never carry it again (RFC 9002 §6.2.4): while our HANDSHAKE_DONE copies are lost (three, our PTO from a 3.1 s first RTT sample) it re-sends only its Finished, which our server, its handshake complete, can no longer read (RFC 9001 §4.9.2), and our server idles out; or, once a HANDSHAKE_DONE gets through, its next copy of the request is lost too and it sends only PINGs until its own idle timeout, so the one connection of ours that never received a request is the one it reports giving up on (run 44694699576, both attempts)",
+          "why": "peer and simulator: the s2n-quic client's request is lost once and its probes never carry it again (RFC 9002 §6.2.4): while our HANDSHAKE_DONE copies are lost (three, our PTO from a 3.1 s first RTT sample) it re-sends only its Finished, which our server, its handshake complete, can no longer read (RFC 9001 §4.9.2), and our server idles out; or, once a HANDSHAKE_DONE gets through, its next copy of the request is lost too and it sends only PINGs until its own idle timeout, so the one connection of ours that never received a request is the one it reports giving up on (run 44694699576, both attempts); or the handshake the simulator delayed 4.1 s gives us a 3.1 s first RTT sample and a 10.6 s PTO, the answer to the request that arrived with it, both PTO copies of it and the client's acknowledgement of our last packet are lost, and the client, nothing in flight, gives up after 30 s while our idle timeout (at least three PTOs, RFC 9000 §10.1) is later and the runner stops our server first (run 48623658461)",
           "signature": {
             "kind": "any-of",
             "signatures": [
@@ -1580,6 +1580,10 @@
               },
               {
                 "kind": "peer-move-never-reached-us",
+                "ended_by": "peer-gave-up"
+              },
+              {
+                "kind": "peer-packets-lost-while-we-probed-on-time",
                 "ended_by": "peer-gave-up"
               }
             ]

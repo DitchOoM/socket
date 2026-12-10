@@ -707,6 +707,13 @@ check_conn "s2n-quic's request lost, its probes only its Finished, our HANDSHAKE
 check_conn "s2n-quic's request lost twice, then only PINGs until it gave up on this connection" "$fx/our-server-s2n-request-lost.evidence.json" '{"kind":"peer-move-never-reached-us","ended_by":"peer-gave-up"}' '' Matched Matched
 check_conn "a connection we closed with an error is not one the peer gave up on" "$fx/our-server-s2n-request-lost.evidence.json" '{"kind":"peer-move-never-reached-us","ended_by":"peer-gave-up"}' 'c["local_closes"] = [{"space": "transport", "code": 10}]' NotMatched Matched
 check_conn "data of ours in flight before our close is not the peer's move" "$fx/our-server-s2n-request-lost.evidence.json" '{"kind":"peer-move-never-reached-us","ended_by":"peer-gave-up"}' 'c["bytes_in_flight_before_close"] = 1200' NotMatched NotMatched
+# Run 48623658461: the handshake took 4.1 s, so our first RTT sample was 3.1 s and our PTO 10.6 s; the answer, both PTO
+# copies and the client's acknowledgement of our last packet were lost, the s2n-quic client gave up at 30 s and the
+# runner stopped our server (a close with code 0) before our own idle timeout, which RFC 9000 §10.1 holds past 3 PTOs.
+check_conn "s2n-quic gave up on a connection whose answer was lost on every probe of ours (run 48623658461)" "$fx/our-server-s2n-response-lost-server-stopped.evidence.json" "$gaveup" '' Matched Matched
+check_conn "the same connection closed with an error of ours is not the peer giving up" "$fx/our-server-s2n-response-lost-server-stopped.evidence.json" "$gaveup" 'c["local_closes"] = [{"space": "transport", "code": 10}]' NotMatched Matched
+check_conn "the same connection with a probe of ours held back a doubling" "$fx/our-server-s2n-response-lost-server-stopped.evidence.json" "$gaveup" 'c["late_probes"] = 1' NotMatched Matched
+check_conn "the same connection with the peer's packet reaching us" "$fx/our-server-s2n-response-lost-server-stopped.evidence.json" "$gaveup" 'c["wire"]["peer_delivered_after_last_rx"] = 1' NotMatched Matched
 # Run 44712666803 (#991): every copy of our request to s2n-quic and every acknowledgement it sent back were lost.
 check_conn "our request to s2n-quic lost on all five PTO copies (run 44712666803)" "$tmp/fx-our-client-s2n-request-lost.json" "$probed" '' Matched Matched
 check_conn "the same connection with our request held back a doubling" "$tmp/fx-our-client-s2n-request-lost.json" "$probed" 'c["late_probes"] = 1' NotMatched Matched
