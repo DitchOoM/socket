@@ -1,0 +1,24 @@
+sim     | Forwarding 1200 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 97/368 (26.4%)
+sim     | Corrupting 38 bytes 193.167.100.100:443 -> 193.167.0.100:48541 offset 26 0xb0 -> 0x52, corrupted 67/250 (26.8%)
+sim     | Corrupting 1200 bytes 193.167.100.100:443 -> 193.167.0.100:56493 offset 1 0x0 -> 0xf0, corrupted 68/251 (27.1%)
+sim     | Forwarding 30 bytes 193.167.0.100:48541 -> 193.167.100.100:443, corrupted 97/369 (26.3%)
+sim     | Packets: 619 Packets: 550 Forwarding 30 bytes 193.167.0.100:48541 -> 193.167.100.100:443, corrupted 97/370 (26.2%)
+sim     | Packets: 626 Packets: 560 Forwarding 1200 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 97/371 (26.1%)
+sim     | Forwarding 1200 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 97/372 (26.1%)
+sim     | Corrupting 1200 bytes 193.167.100.100:443 -> 193.167.0.100:56493 offset 39 0x23 -> 0x76, corrupted 69/252 (27.4%)
+sim     | Forwarding 1200 bytes 193.167.100.100:443 -> 193.167.0.100:56493, corrupted 69/253 (27.3%)
+sim     | Forwarding 1200 bytes 193.167.100.100:443 -> 193.167.0.100:56493, corrupted 69/254 (27.2%)
+sim     | Forwarding 849 bytes 193.167.100.100:443 -> 193.167.0.100:56493, corrupted 69/255 (27.1%)
+sim     | Forwarding 55 bytes 193.167.100.100:443 -> 193.167.0.100:56493, corrupted 69/256 (27.0%)
+sim     | Corrupting 1200 bytes 193.167.0.100:56493 -> 193.167.100.100:443 offset 50 0x4f -> 0x96, corrupted 98/373 (26.3%)
+sim     | Forwarding 55 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 98/374 (26.2%)
+sim     | Corrupting 60 bytes 193.167.0.100:56493 -> 193.167.100.100:443 offset 40 0x74 -> 0xa5, corrupted 99/375 (26.4%)
+sim     | Packets: 627 Packets: 561 Packets: 635 Packets: 568 Corrupting 114 bytes 193.167.0.100:56493 -> 193.167.100.100:443 offset 41 0x21 -> 0x78, corrupted 100/376 (26.6%)
+sim     | Forwarding 60 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 100/377 (26.5%)
+sim     | Packets: 636 Packets: 569 Packets: 637 Corrupting 114 bytes 193.167.0.100:56493 -> 193.167.100.100:443 offset 44 0xd1 -> 0x2a, corrupted 101/378 (26.7%)
+sim     | Forwarding 60 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 101/379 (26.6%)
+sim     | Packets: 638 Packets: 570 Packets: 639 Corrupting 114 bytes 193.167.0.100:56493 -> 193.167.100.100:443 offset 15 0x37 -> 0x9f, corrupted 102/380 (26.8%)
+sim     | Forwarding 60 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 102/381 (26.8%)
+sim     | Packets: 640 Packets: 571 Packets: 641 Packets: 642 Packets: 644 Corrupting 114 bytes 193.167.0.100:56493 -> 193.167.100.100:443 offset 18 0x82 -> 0xdc, corrupted 103/382 (27.0%)
+sim     | Forwarding 60 bytes 193.167.0.100:56493 -> 193.167.100.100:443, corrupted 103/383 (26.9%)
+2026-12-10 00:23:28,411 Container exits: b'\x1b[Kclient exited with code 1'

@@ -578,7 +578,7 @@ expect "the extractor reads a rebinding test's handshake count" "$ev" "{'expecte
 # we did right on that connection; every negative below is a look-alike in which we did something wrong, and each
 # is first shown to match the symptom alone (the naive check), so the kind is what keeps it red.
 fx="$here/fixtures/quic-interop-handshake"
-for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy our-client-aioquic-finished-corrupted:our-client:aioquic our-server-lsquic-handshake-timeout:our-server:lsquic; do
+for cell in our-server-quinn:our-server:quinn our-server-quiche:our-server:quiche our-server-quiche-answer-lost:our-server:quiche our-server-quiche-request-lost:our-server:quiche our-server-xquic:our-server:xquic our-client-quiche:our-client:quiche our-client-quiche-anti-deadlock:our-client:quiche our-client-kwik:our-client:kwik our-client-s2n-request-lost:our-client:s2n-quic our-client-haproxy:our-client:haproxy our-client-aioquic-finished-corrupted:our-client:aioquic our-client-haproxy-finished-corrupted:our-client:haproxy our-server-lsquic-handshake-timeout:our-server:lsquic; do
   IFS=: read -r name direction peer <<<"$cell"
   python3 -I "$extract" "$fx/$name/logs" "$direction" "$peer" "$tmp/fx-$name.json"
   expect_rc "the extractor reads the $name capture" $? 0
@@ -851,6 +851,17 @@ check_conn "that connection with a probe later than its PTO, doubled per expiry"
 check_conn "that connection with a probe that left its Handshake space out" "$af" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
 check_conn "that connection is not one where the peer's move was missing: our Finished was in flight" "$af" "$move" '' NotMatched NotMatched
 expect "aioquic handshakecorruption expects our lost Finished as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["aioquic"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-move-never-reached-us', 'peer-packets-lost-while-we-probed-on-time', 'sim-lost-every-datagram-to-us']"
+# Run 48436401450, our client against haproxy, handshakecorruption: haproxy's first flight arrived whole on its third
+# copy; the simulator then corrupted all five datagrams carrying our Finished (the first, then every PTO probe of ours,
+# 1.0, 2.0, 4.0 and 8.0 s apart, the next due after our 30 s idle timeout) while the 1-RTT datagrams arrived and
+# haproxy, having no Finished, could not read them. Nothing of its was owed.
+hf="$tmp/fx-our-client-haproxy-finished-corrupted.json"
+check_conn "our Finished to haproxy corrupted on all five copies while our probes ran on time (run 48436401450)" "$hf" "$probed" 'assert c["bytes_in_flight_before_close"] > 0 and c["rx_handshake_acks"] == 0 and c["wire"]["peer_sent_after_last_rx"] == 0 and c["tx_after_last_rx"] == 10' Matched Matched
+check_conn "that connection with a probe later than its PTO, doubled per expiry" "$hf" "$probed" 'c["late_probes"] = 1' NotMatched Matched
+check_conn "that connection with a probe that left its Handshake space out" "$hf" "$probed" 'c["probes_missing_a_space"] = 1' NotMatched Matched
+check_conn "that connection with a datagram of haproxy's that reached us unread" "$hf" "$probed" 'c["wire"]["peer_packets_unread"] = 1' NotMatched Matched
+check_conn "that connection is not one where the peer's move was missing: our Finished was in flight" "$hf" "$move" '' NotMatched NotMatched
+expect "haproxy handshakecorruption expects our lost Finished as well" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["our-client"]["haproxy"]["handshakecorruption"]["flaky"]["signature"]; print(sorted(x["kind"] for x in s["signatures"]))' "$here/../../../test-harness/quic-interop/expectations.json")" "['peer-backend-closed-idle-request', 'peer-move-never-reached-us', 'peer-packets-lost-while-we-probed-on-time', 'peer-reset-duplicated-request']"
 
 # A failed cell is judged on every attempt that failed: a first attempt that shows the signature does not excuse a
 # retry that does not.
