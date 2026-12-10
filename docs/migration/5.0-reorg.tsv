@@ -122,9 +122,9 @@ member	com.ditchoom.socket.androidOrNull	com.ditchoom.network.androidOrNull
 member	com.ditchoom.socket.apple	com.ditchoom.network.apple
 member	com.ditchoom.socket.canRouteOffLink	com.ditchoom.network.canRouteOffLink
 member	com.ditchoom.socket.create	com.ditchoom.network.create
-member	com.ditchoom.socket.default	com.ditchoom.network.default
+member	com.ditchoom.socket.default	com.ditchoom.network.open
 member	com.ditchoom.socket.defaultJvmNetworkMonitor	com.ditchoom.network.defaultJvmNetworkMonitor
-member	com.ditchoom.socket.enumerateNetworkInterfaces	com.ditchoom.network.enumerateNetworkInterfaces
+member	com.ditchoom.socket.enumerateNetworkInterfaces	com.ditchoom.network.listNetworkInterfaces
 member	com.ditchoom.socket.hasAndroidApplicationContext	com.ditchoom.network.hasAndroidApplicationContext
 member	com.ditchoom.socket.installAndroidApplicationContext	com.ditchoom.network.installAndroidApplicationContext
 member	com.ditchoom.socket.installAndroidContext	com.ditchoom.network.installAndroidContext
@@ -138,7 +138,7 @@ member	com.ditchoom.socket.ownerOf	com.ditchoom.network.ownerOf
 member	com.ditchoom.socket.pathChanges	com.ditchoom.network.pathChanges
 member	com.ditchoom.socket.permits	com.ditchoom.network.permits
 member	com.ditchoom.socket.polling	com.ditchoom.network.polling
-member	com.ditchoom.socket.processDefault	com.ditchoom.network.processDefault
+member	com.ditchoom.socket.processDefault	com.ditchoom.network.shared
 member	com.ditchoom.socket.resetAndroidContextForTesting	com.ditchoom.network.resetAndroidContextForTesting
 member	com.ditchoom.socket.resolveJvmNetworkState	com.ditchoom.network.resolveJvmNetworkState
 member	com.ditchoom.socket.shared	com.ditchoom.network.shared
