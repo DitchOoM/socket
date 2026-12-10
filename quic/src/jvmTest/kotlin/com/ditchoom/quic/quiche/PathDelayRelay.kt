@@ -109,13 +109,12 @@ internal class PathDelayRelay(
                 continue
             }
             held.poll()
+            // Recorded before the send: a client may read the datagram before send() returns here.
+            if (next.from === listen) {
+                towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, System.nanoTime()))
+            }
             try {
                 next.from.send(next.packet)
-                if (next.from ===
-                    listen
-                ) {
-                    towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, System.nanoTime()))
-                }
             } catch (_: SocketException) {
                 // That leg closed while the datagram was held: it had nowhere to go.
             }
