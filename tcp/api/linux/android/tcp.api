@@ -87,10 +87,10 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	protected final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
 	public fun getMaxFrameBytes ()I
 	protected final fun getReadBufferSource ()Lcom/ditchoom/transport/ReadBufferSource;
-	public fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
+	public fun getReadPolicy ()Lcom/ditchoom/transport/Deadline;
 	protected final fun getSocket ()Ljava/nio/channels/NetworkChannel;
 	public fun getTls ()Lcom/ditchoom/tcp/Tls;
-	public fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
+	public fun getWritePolicy ()Lcom/ditchoom/transport/Deadline;
 	protected final fun initTls-zkXUZaI (Ljava/lang/String;ILcom/ditchoom/tcp/TlsConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun isOpen ()Z
 	protected final fun isSocketInitialized ()Z
@@ -98,9 +98,9 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
 	public fun toString ()Ljava/lang/String;
-	public fun write-egxuoLU (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-OVV_2m0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGathered-egxuoLU (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun write (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun writeGathered-ogkYw7w (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/nio/SelectorServerSocket : com/ditchoom/tcp/ServerSocket {

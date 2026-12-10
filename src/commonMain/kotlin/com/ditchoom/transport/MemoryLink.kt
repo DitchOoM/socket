@@ -105,7 +105,7 @@ class MemoryLink(
     fun finish() = ends(Outcome.failed(End.PeerFinished), null)
 
     /** After what was enqueued, the peer resets: [com.ditchoom.outcome.End.PeerReset]. Sends fail from then on. */
-    fun reset() = ends(Outcome.failed(End.PeerReset(EndCode.None)), SocketClosedException.ConnectionReset("The peer reset the connection."))
+    fun reset() = ends(Outcome.failed(LinkFailures.peerReset), SocketClosedException.ConnectionReset("The peer reset the connection."))
 
     /**
      * After what was enqueued, the link is lost for [kind], any [LossKind]: reads and sends end with [com.ditchoom.outcome.End.Lost].

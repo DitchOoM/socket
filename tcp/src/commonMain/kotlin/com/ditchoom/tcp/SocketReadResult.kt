@@ -41,7 +41,7 @@ internal suspend inline fun translateRead(read: () -> ReadBuffer): Outcome<ReadB
             Outcome.ok(buffer)
         }
     } catch (_: SocketClosedException.ConnectionReset) {
-        Outcome.failed(End.PeerReset(EndCode.None))
+        Outcome.failed(LinkFailures.peerReset)
     } catch (_: SocketClosedException.EndOfStream) {
         Outcome.failed(End.PeerFinished)
     } catch (expired: SocketTimeoutException) {

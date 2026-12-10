@@ -160,7 +160,7 @@ internal abstract class ScopedUnreadTests(
         runTest {
             rig.send("ab")
             link.read { }.value()
-            rig.end(End.PeerReset(EndCode.None))
+            rig.end(LinkFailures.peerReset)
             assertEquals("ab", link.read { it.readString() }.value())
             assertSame<Any>(LinkFailures.peerReset, link.read { }.failure())
         }

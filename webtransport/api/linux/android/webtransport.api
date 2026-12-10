@@ -47,7 +47,7 @@ public final class com/ditchoom/webtransport/TransportKind : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/webtransport/TransportKind;
 }
 
-public final class com/ditchoom/webtransport/WebTransportByteStreamMux : com/ditchoom/buffer/flow/ByteStreamMux {
+public final class com/ditchoom/webtransport/WebTransportByteStreamMux : com/ditchoom/transport/ByteStreamMux {
 	public fun <init> (Lcom/ditchoom/webtransport/WebTransportSession;Lkotlinx/coroutines/CoroutineScope;)V
 	public fun acceptBidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun acceptUnidirectional (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

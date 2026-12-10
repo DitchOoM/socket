@@ -203,7 +203,7 @@ class LinkReads(
         when (turn.now) {
             ReadTurn.State.Reading -> throw ReadInProgress()
             ReadTurn.State.Keeping -> if (turn.start()) Kept.Answer(copyKept()) else Kept.None
-            ReadTurn.State.Free -> if (ending is Ending.OfBytes) Kept.Answer(Outcome.failed(End.PeerReset(EndCode.None))) else Kept.None
+            ReadTurn.State.Free -> if (ending is Ending.OfBytes) Kept.Answer(Outcome.failed(LinkFailures.peerReset)) else Kept.None
             ReadTurn.State.Ending, ReadTurn.State.Closed -> Kept.None
         }
 

@@ -166,13 +166,13 @@ final class com.ditchoom.http.client/PoolLimits { // com.ditchoom.http.client/Po
     final val maxConnections // com.ditchoom.http.client/PoolLimits.maxConnections|{}maxConnections[0]
         final fun <get-maxConnections>(): kotlin/Int // com.ditchoom.http.client/PoolLimits.maxConnections.<get-maxConnections>|<get-maxConnections>(){}[0]
     final val wait // com.ditchoom.http.client/PoolLimits.wait|{}wait[0]
-        final fun <get-wait>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.http.client/PoolLimits.wait.<get-wait>|<get-wait>(){}[0]
+        final fun <get-wait>(): com.ditchoom.transport/Deadline // com.ditchoom.http.client/PoolLimits.wait.<get-wait>|<get-wait>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http.client/PoolLimits.toString|toString(){}[0]
     final fun withIdleFor(kotlin.time/Duration): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/PoolLimits.withIdleFor|withIdleFor(kotlin.time.Duration){}[0]
     final fun withLifetime(com.ditchoom.http.client/Lifetime): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/PoolLimits.withLifetime|withLifetime(com.ditchoom.http.client.Lifetime){}[0]
     final fun withMaxConnections(kotlin/Int): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/PoolLimits.withMaxConnections|withMaxConnections(kotlin.Int){}[0]
-    final fun withWait(com.ditchoom.buffer.flow/WritePolicy): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/PoolLimits.withWait|withWait(com.ditchoom.buffer.flow.WritePolicy){}[0]
+    final fun withWait(com.ditchoom.transport/Deadline): com.ditchoom.http.client/PoolLimits // com.ditchoom.http.client/PoolLimits.withWait|withWait(com.ditchoom.transport.Deadline){}[0]
 
     final object Companion { // com.ditchoom.http.client/PoolLimits.Companion|null[0]
         final val Default // com.ditchoom.http.client/PoolLimits.Companion.Default|{}Default[0]

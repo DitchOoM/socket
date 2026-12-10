@@ -320,7 +320,7 @@ class ScopedReadsTests {
     @Test
     fun aResetIsThePeersWithNoCode() =
         runTest {
-            chunks.end(End.PeerReset(EndCode.None))
+            chunks.end(LinkFailures.peerReset)
             assertSame<Any>(LinkFailures.peerReset, link.read { }.failure())
         }
 }

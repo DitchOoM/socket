@@ -2586,14 +2586,14 @@ final class com.ditchoom.testkit/NetworkMonitorRecorder { // com.ditchoom.testki
 }
 
 open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.tcp/ClientSocket { // com.ditchoom.testkit/FakeClientSocket|null[0]
-    constructor <init>(com.ditchoom.buffer.flow/ReadPolicy = ..., com.ditchoom.buffer.flow/WritePolicy = ...) // com.ditchoom.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.buffer.flow.ReadPolicy;com.ditchoom.buffer.flow.WritePolicy){}[0]
+    constructor <init>(com.ditchoom.transport/Deadline = ..., com.ditchoom.transport/Deadline = ...) // com.ditchoom.testkit/FakeClientSocket.<init>|<init>(com.ditchoom.transport.Deadline;com.ditchoom.transport.Deadline){}[0]
 
     final val readPolicy // com.ditchoom.testkit/FakeClientSocket.readPolicy|{}readPolicy[0]
-        final fun <get-readPolicy>(): com.ditchoom.buffer.flow/ReadPolicy // com.ditchoom.testkit/FakeClientSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
+        final fun <get-readPolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.testkit/FakeClientSocket.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val sent // com.ditchoom.testkit/FakeClientSocket.sent|{}sent[0]
         final fun <get-sent>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.testkit/FakeClientSocket.sent.<get-sent>|<get-sent>(){}[0]
     final val writePolicy // com.ditchoom.testkit/FakeClientSocket.writePolicy|{}writePolicy[0]
-        final fun <get-writePolicy>(): com.ditchoom.buffer.flow/WritePolicy // com.ditchoom.testkit/FakeClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
+        final fun <get-writePolicy>(): com.ditchoom.transport/Deadline // com.ditchoom.testkit/FakeClientSocket.writePolicy.<get-writePolicy>|<get-writePolicy>(){}[0]
     open val isOpen // com.ditchoom.testkit/FakeClientSocket.isOpen|{}isOpen[0]
         open fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.testkit/FakeClientSocket.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     open val scopedReads // com.ditchoom.testkit/FakeClientSocket.scopedReads|{}scopedReads[0]
@@ -2616,7 +2616,7 @@ open class com.ditchoom.testkit/FakeClientSocket : com.ditchoom.tcp/ClientSocket
     open suspend fun close() // com.ditchoom.testkit/FakeClientSocket.close|close(){}[0]
     open suspend fun localPort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.localPort|localPort(){}[0]
     open suspend fun remotePort(): kotlin/Int // com.ditchoom.testkit/FakeClientSocket.remotePort|remotePort(){}[0]
-    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.buffer.flow/BytesWritten // com.ditchoom.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+    open suspend fun write(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.transport/WriteResult // com.ditchoom.testkit/FakeClientSocket.write|write(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 }
 
 final object com.ditchoom.testkit.echo/EchoCorruption { // com.ditchoom.testkit.echo/EchoCorruption|null[0]
@@ -2760,7 +2760,7 @@ final fun com.ditchoom.testkit.skip/recordSkip(kotlin/String, com.ditchoom.testk
 final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.trace/TraceEvent>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.trace.TraceEvent>){}[0]
 final fun com.ditchoom.testkit/testTimeScale(): kotlin/Double // com.ditchoom.testkit/testTimeScale|testTimeScale(){}[0]
 final fun com.ditchoom.testkit/weakestCapabilityFor(kotlin.collections/List<com.ditchoom.network/NetworkState>): com.ditchoom.network/MonitorCapability // com.ditchoom.testkit/weakestCapabilityFor|weakestCapabilityFor(kotlin.collections.List<com.ditchoom.network.NetworkState>){}[0]
-final suspend fun (com.ditchoom.buffer.flow/ByteSink).com.ditchoom.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.testkit.echo/EchoWrite // com.ditchoom.testkit.echo/writeEcho|writeEcho@com.ditchoom.buffer.flow.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
+final suspend fun (com.ditchoom.transport/ByteSink).com.ditchoom.testkit.echo/writeEcho(com.ditchoom.buffer/ReadBuffer, kotlin.time/Duration): com.ditchoom.testkit.echo/EchoWrite // com.ditchoom.testkit.echo/writeEcho|writeEcho@com.ditchoom.transport.ByteSink(com.ditchoom.buffer.ReadBuffer;kotlin.time.Duration){}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/failOnBlocking(kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.testkit.flight/failOnBlocking|failOnBlocking(kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js, wasmJs]
