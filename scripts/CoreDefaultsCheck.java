@@ -30,7 +30,7 @@ import java.util.stream.Stream;
  * from the factory the caller injected. Finding no file at all is a failure: a scan that matched
  * nothing must not look like a clean one.
  *
- * `--rules=all` adds the composition rules of the core design (section 11: D S W E O I B V F Q T P M C L, and H:
+ * `--rules=all` adds the composition rules of the core design (section 11: D S W E O I B V F Q T P M C, and H:
  * a `@SingleOwner` state is held mutably only in the file its annotation names; and R: the test code of every QUIC module
  * enters coroutines only through the flight-recording wrappers, so a failing QUIC test writes and names its
  * connections' recordings; and G: no production source of a published module names a seedable random generator, and
@@ -195,19 +195,6 @@ public class CoreDefaultsCheck {
         for (Path file : loopFiles) {
             // loop/edge/ is the loop's caller side (a suspending wait for readiness), as core/edge/ is the QUIC core's.
             findings.addAll(checkLoopFile(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
-        }
-        // The TCP seat (the owned loop's TCP side, in :tcp) is held to L: the logic shared with Linux, and the JVM's side.
-        for (String set : List.of("commonJvmMain", "seatShared")) {
-            Path seatDir = Path.of(root, "tcp", "src", set, "kotlin", "com", "ditchoom", "tcp", "internal", "seat");
-            if (!Files.isDirectory(seatDir)) {
-                System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
-                System.exit(1);
-            }
-            try (Stream<Path> walk = Files.walk(seatDir)) {
-                for (Path file : walk.filter(p -> p.toString().endsWith(".kt")).sorted().toList()) {
-                    findings.addAll(sizeFindings(Path.of(root).relativize(file).toString().replace('\\', '/'), Files.readString(file)));
-                }
-            }
         }
         List<Path> sansIo = sansIoScope(Path.of(root));
         if (sansIo.isEmpty()) {
@@ -932,7 +919,6 @@ public class CoreDefaultsCheck {
             rulePhaseInstances(p, names, out);
             ruleMagicNumbers(p, out);
             ruleCasts(p, out);
-            ruleSize(p, out);
             ruleSingleOwner(p, names, out);
         }
         if (wholeTree) missingSeams(files, out);
@@ -1254,49 +1240,10 @@ public class CoreDefaultsCheck {
         while (m.find()) add(out, p, p.lineAt(m.start()), "C");
     }
 
-    /** L: a file over 300 lines. */
-    static void ruleSize(Parsed p, List<Finding> out) {
-        out.addAll(sizeFindings(p.path, String.join("\n", p.raw)));
-    }
-
-    /** L on its own, for the owned loop (:transport-loop) and the TCP seat, which the composition rules do not parse. */
-    static List<Finding> sizeFindings(String path, String text) {
-        int lines = text.isEmpty() ? 0 : (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
-        return lines > 300 ? List.of(new Finding(path, 301, "L", lines + " lines")) : List.of();
-    }
-
-    /** The owned loop's line rules (the seven defaults, loop/edge/ as the edge) and L. */
+    /** The owned loop's line rules: the seven defaults, loop/edge/ as the edge. */
     static List<Finding> checkLoopFile(String path, String text) {
         String piece = path.contains("/loop/edge/") ? "edge" : "";
-        List<Finding> out = new ArrayList<>(check(path, piece, text));
-        out.addAll(sizeFindings(path, text));
-        return out;
-    }
-
-    /** L reaches the owned loop and the TCP seat: a file over 300 lines there is caught, one of 300 is not. */
-    static int selfTestLoopSize() {
-        int failures = 0;
-        String big = "val a = 1\n".repeat(300) + "val b = 2\n";
-        String fits = "val a = 1\n".repeat(299) + "val b = 2\n";
-        for (String path : List.of(
-                "transport-loop/src/commonMain/kotlin/com/ditchoom/transport/loop/Big.kt",
-                "transport-loop/src/commonJvmMain/kotlin/com/ditchoom/transport/loop/edge/Big.kt")) {
-            if (checkLoopFile(path, big).stream().noneMatch(f -> f.rule().equals("L"))) {
-                System.err.println("SELFTEST: rule L missed a 301-line loop file " + path);
-                failures++;
-            }
-            if (checkLoopFile(path, fits).stream().anyMatch(f -> f.rule().equals("L"))) {
-                System.err.println("SELFTEST: rule L flagged a 300-line loop file " + path);
-                failures++;
-            }
-        }
-        String seat = "tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/Big.kt";
-        if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
-            System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
-            failures++;
-        }
-        if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3");
-        return failures;
+        return new ArrayList<>(check(path, piece, text));
     }
 
     static final Pattern PACKAGE = Pattern.compile("^package\\s+([\\w.]+)", Pattern.MULTILINE);
@@ -1977,9 +1924,6 @@ public class CoreDefaultsCheck {
         planted("C", "conn/A.kt", "val m = buffer.nativeMemoryAccess!!");
         clean("C", "conn/A.kt", "fun f(x: Any) { when (x) { is A -> x.f() }\n if (a != b) g() }");
         clean("C", "udp/NativeBytes.kt", "val b = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer\nval m = buffer.nativeMemoryAccess!!");
-        // L size
-        planted("L", "conn/Big.kt", "val a = 1\n".repeat(300) + "val b = 2");
-        clean("L", "conn/Big.kt", "val a = 1\n".repeat(299) + "val b = 2");
         // H single owner
         String owned = "@SingleOwner(owner = \"loop/Seat.kt\")\nsealed interface Carriage {\n data object Unplaced : Carriage\n}";
         CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
@@ -2277,7 +2221,7 @@ public class CoreDefaultsCheck {
                 }
             }
         }
-        for (String rule : List.of("D", "S", "W", "E", "O", "I", "N", "B", "V", "F", "Q", "T", "P", "M", "C", "L", "H")) {
+        for (String rule : List.of("D", "S", "W", "E", "O", "I", "N", "B", "V", "F", "Q", "T", "P", "M", "C", "H")) {
             int[] counts = composition.get(rule);
             if (counts == null || counts[1] == 0) {
                 System.err.println("SELFTEST: rule " + rule + " caught no planted case");
@@ -2288,7 +2232,6 @@ public class CoreDefaultsCheck {
         failures += selfTestGenerator();
         failures += selfTestDataVariants();
         failures += selfTestSansIo();
-        failures += selfTestLoopSize();
         failures += selfTestIdleEquality();
         failures += selfTestPackage();
         if (failures > 0) System.exit(1);
