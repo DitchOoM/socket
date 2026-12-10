@@ -1981,11 +1981,12 @@ apply(from = "gradle/runtime-graph.gradle.kts")
 // it always exits 0 and is deliberately NOT wired into `check`.
 //
 // It reads the jvmJar outputs (the jar files) and so depends on those tasks; it builds nothing of its own.
-val reportSplitPackages = tasks.register("reportSplitPackages") {
-    group = "verification"
-    description = "Reports Java packages that appear in more than one published module's jvm jar"
-    outputs.upToDateWhen { false }
-}
+val reportSplitPackages =
+    tasks.register("reportSplitPackages") {
+        group = "verification"
+        description = "Reports Java packages that appear in more than one published module's jvm jar"
+        outputs.upToDateWhen { false }
+    }
 gradle.projectsEvaluated {
     val jarTasks =
         allprojects
