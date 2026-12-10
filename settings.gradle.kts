@@ -160,7 +160,6 @@ if (providers.gradleProperty("socket.skipNativeMetadata").orNull == "true") {
             "compileNativeMainKotlinMetadata",
             "compileAppleMainKotlinMetadata",
             "compileIosMainKotlinMetadata",
-            "compileMacosMainKotlinMetadata",
             "compileTvosMainKotlinMetadata",
             "compileWatchosMainKotlinMetadata",
             "compileQuicheNativeMainKotlinMetadata",
