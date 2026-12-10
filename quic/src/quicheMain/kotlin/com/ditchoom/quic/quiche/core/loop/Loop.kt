@@ -63,7 +63,8 @@ internal class Loop(
     handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
 ) {
     val counts = LoopCounts()
-    val flight = LoopFlight(clock.now())
+    private val made = clock.now()
+    val flight = LoopFlight(made)
     val callerCounts = CallerCounts()
     val port = loopPort(poller, callerCounts)
     val life = LoopLifeCell().also { listForFailures(this) }
@@ -96,6 +97,7 @@ internal class Loop(
         try {
             // A reading after the pass times the wait; one after the wait is the next pass's time.
             var began = clock.now()
+            counts.started(began.value - made.value)
             while (true) {
                 val next = pass(began)
                 val ended = clock.now()

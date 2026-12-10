@@ -48,6 +48,10 @@ data class LoopTally(
     /** Datagrams larger than a receive slot: dropped, never handed to quiche. */
     val datagramsTruncated: Long,
     val lanesCut: Long,
+    /** Nanoseconds from the loop's making to its thread's first pass: a loop whose thread started late shows it here. */
+    val startedAfterNanos: Long = 0L,
+    /** Nanoseconds of the loop's longest single pass: a pass that blocked shows it here. */
+    val longestPassNanos: Long = 0L,
 )
 
 /**

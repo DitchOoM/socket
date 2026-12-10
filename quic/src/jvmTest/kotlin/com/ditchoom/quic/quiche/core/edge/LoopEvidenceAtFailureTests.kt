@@ -55,6 +55,10 @@ class LoopEvidenceAtFailureTests {
         assertTrue(text.startsWith("running at the failure: read from its own thread\n"), text.take(300))
         assertTrue(Regex("^counts passes=[1-9]", RegexOption.MULTILINE).containsMatchIn(text), "the loop's counts: ${text.take(300)}")
         assertTrue(paths.any { it.endsWith(".$SERVER_THREAD.loop") }, "the server loop is written: $paths")
+        assertTrue(
+            Regex("startedAfterNanos=\\d+ longestPassNanos=[1-9]\\d*").containsMatchIn(text),
+            "the loop's file says when its thread started and how long its longest pass ran: ${text.take(300)}",
+        )
         val sockets = File(paths.single { it.endsWith(".sockets.txt") }).readText()
         assertTrue("client :" in sockets && "server :" in sockets, sockets)
         assertTrue(Regex("receive buffer asked \\d+ B, granted \\d+ B").containsMatchIn(sockets), sockets)

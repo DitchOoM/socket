@@ -107,6 +107,14 @@ internal class LoopCounts {
     var lanesCut = 0L
         private set
 
+    /** Nanoseconds from the loop's making to its thread's first pass; zero for a loop its caller drives. */
+    var startedAfterNanos = 0L
+        private set
+
+    fun started(afterNanos: Long) {
+        startedAfterNanos = afterNanos
+    }
+
     fun cutLanes() {
         lanesCut++
     }
@@ -126,6 +134,8 @@ internal class LoopCounts {
             receiveFailures = receiveFailures,
             datagramsTruncated = datagramsTruncated,
             lanesCut = lanesCut,
+            startedAfterNanos = startedAfterNanos,
+            longestPassNanos = longestPassNanos,
         )
 
     companion object {

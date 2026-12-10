@@ -225,7 +225,7 @@ class TestFlightsTests {
         assertEquals(
             listOf(
                 "closed",
-                "counts passes=9 waits=7 received=5 sent=4 refused=3 receiveFailures=2 truncated=6 lanesCut=1",
+                "counts passes=9 waits=7 received=5 sent=4 refused=3 receiveFailures=2 truncated=6 lanesCut=1 startedAfterNanos=0 longestPassNanos=0",
                 gate.toString(),
                 wake.toString(),
                 handed.toString(),
