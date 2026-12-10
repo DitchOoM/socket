@@ -34,15 +34,6 @@ public inline fun <R> Fields.first(
     return absent()
 }
 
-/** Runs [action] for the index of every field named [name], in order. */
-@ExperimentalHttpApi
-public inline fun Fields.forEachNamed(
-    name: FieldName,
-    action: (index: Int) -> Unit,
-) {
-    for (i in 0 until size) if (nameIs(i, name)) action(i)
-}
-
 /** How many fields are named [name]. */
 @ExperimentalHttpApi
 public fun Fields.count(name: FieldName): Int {
