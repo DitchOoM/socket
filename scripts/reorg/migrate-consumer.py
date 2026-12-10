@@ -31,7 +31,9 @@ def load():
             continue
         kind, old, new = line.rstrip("\n").split("\t")
         if kind == "artifact":
-            artifacts[old] = new
+            # The map may explain a row after the coordinate ("com.ditchoom:transport (folded; …)"); only the
+            # coordinate goes into a build file.
+            artifacts[old] = new.split(" (", 1)[0]
         elif kind == "builder":
             # com.ditchoom.socket.TransportConfig(connectTimeout = )	TransportConfig.Default.withConnectTimeout()
             m = re.match(r"^[\w.]*?(\w+)\((\w+) = \)$", old)

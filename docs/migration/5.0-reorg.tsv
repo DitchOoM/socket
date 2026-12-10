@@ -554,6 +554,8 @@ artifact	com.ditchoom:socket-trace	com.ditchoom:trace
 artifact	com.ditchoom:socket-testkit	com.ditchoom:testkit
 artifact	com.ditchoom:socket-testsuite	com.ditchoom:testsuite
 artifact	com.ditchoom:socket-webtransport	com.ditchoom:webtransport
+artifact	com.ditchoom:socket-tcp	com.ditchoom:tcp
+artifact	com.ditchoom:socket-udp	com.ditchoom:udp
 artifact	com.ditchoom:socket-quic-trace-tools	com.ditchoom:quic-trace-tools
 artifact	com.ditchoom:socket-bom	com.ditchoom:socket-bom (kept)
 type	com.ditchoom.http.whole.ConnectionCut	com.ditchoom.http.client.whole.ConnectionCut
@@ -1346,6 +1348,7 @@ member	com.ditchoom.socket.tcp.bind	com.ditchoom.tcp.bind
 member	com.ditchoom.socket.tcp.connect	com.ditchoom.tcp.connect
 member	com.ditchoom.socket.tcp.listenSuspend	com.ditchoom.tcp.listenSuspend
 member	com.ditchoom.socket.tcp.networkCapabilities	com.ditchoom.tcp.networkCapabilities
+member	com.ditchoom.socket.transport	com.ditchoom.tcp.transport
 member	com.ditchoom.socket.tcp.transport	com.ditchoom.tcp.transport
 member	com.ditchoom.socket.tcp.write	com.ditchoom.tcp.write
 member	com.ditchoom.socket.testkit.TEST_TIME_SCALE_ENV	com.ditchoom.testkit.TEST_TIME_SCALE_ENV
