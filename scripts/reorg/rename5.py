@@ -197,7 +197,7 @@ FOLDS = [("socket-network", "."), ("socket-http3", "http3")]
 # Package names that no Kotlin file declares: cinterop packages (`package =` in a .def), Android test application ids.
 # Longest first; each is rewritten wherever it is written as a dotted name or as the path a/b/c.
 TEXT_PACKAGES = [
-    ("com.ditchoom.socket.quic.quiche.test", "com.ditchoom.quic.quiche.test"),
+    ("com.ditchoom.socket.quic.quiche.test", "com.ditchoom.quic.test"),
     ("com.ditchoom.socket.quic.harness", "com.ditchoom.quic.quiche.harness"),
     ("com.ditchoom.socket.quic.netctrl", "com.ditchoom.quic.quiche.netctrl"),
     ("com.ditchoom.socket.harness", "com.ditchoom.tcp.harness"),

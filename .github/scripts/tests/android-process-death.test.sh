@@ -16,7 +16,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 out=$(named_process_deaths "$fixtures/logcat.txt")
-for want in 'com.ditchoom.quic.quiche.test' 'SIGABRT' 'quic-loop-0' 'pid 3757' \
+for want in 'com.ditchoom.quic.test' 'SIGABRT' 'quic-loop-0' 'pid 3757' \
   'mark_sweep.cc:413] Tried to mark 0xebadde09 not contained by any spaces' \
   'theServersRoutingTableIsAProjectionOfQuichesSourceIds(com.ditchoom.quic.quiche.AndroidSourceIdReadbackTests)'; do
   if grep -qF -- "$want" <<<"$out"; then ok "the report names: $want"; else bad "the report lacks: $want" "$out"; fi
@@ -31,7 +31,7 @@ if [ "$(wc -l <<<"$out" | tr -d ' ')" = "1" ]; then ok "one death is one line"; 
 # A death with no native crash recorded (killed from outside): named, with no signal claimed.
 grep -v 'Fatal signal\|DEBUG' "$fixtures/logcat.txt" >"$tmp/killed.txt"
 out=$(named_process_deaths "$tmp/killed.txt")
-if grep -qF 'com.ditchoom.quic.quiche.test' <<<"$out" && grep -qF 'no native crash' <<<"$out" && ! grep -qF SIG <<<"$out"; then
+if grep -qF 'com.ditchoom.quic.test' <<<"$out" && grep -qF 'no native crash' <<<"$out" && ! grep -qF SIG <<<"$out"; then
   ok "a death without a native crash says so and claims no signal"
 else
   bad "a death without a native crash was misreported" "$out"
@@ -61,7 +61,7 @@ if [ "$out" = "$want" ]; then ok "the Bluetooth stack's exit is kind other"; els
 gh_escape() { printf '%s' "$1"; }
 out=$(report_process_deaths "$fixtures/logcat.txt" 24)
 status=$?
-if [ "$status" = "1" ] && grep -qF '::error title=Our process died (API 24)::com.ditchoom.quic.quiche.test crashed with SIGABRT' <<<"$out"; then
+if [ "$status" = "1" ] && grep -qF '::error title=Our process died (API 24)::com.ditchoom.quic.test crashed with SIGABRT' <<<"$out"; then
   ok "a crash of our test process fails the run"
 else
   bad "a crash of our test process did not fail the run (status $status)" "$out"
