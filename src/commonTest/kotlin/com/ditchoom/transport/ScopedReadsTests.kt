@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.bufferOrNull

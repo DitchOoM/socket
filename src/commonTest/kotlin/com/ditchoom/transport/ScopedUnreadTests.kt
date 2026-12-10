@@ -4,7 +4,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
 import com.ditchoom.outcome.Outcome

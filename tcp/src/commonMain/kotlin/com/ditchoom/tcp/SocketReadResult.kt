@@ -3,7 +3,6 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.LinkFailures
 import com.ditchoom.transport.SocketClosedException

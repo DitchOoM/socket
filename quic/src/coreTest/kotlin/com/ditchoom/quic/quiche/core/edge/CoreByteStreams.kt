@@ -86,8 +86,7 @@ internal class CoreStream(
     override val isOpen: Boolean get() = stream.receive.isOpen()
 
     // The half's answer is taken in this frame: a layer that only forwarded an Outcome would cost a frame and a box of its own.
-    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
-        resultOf(stream.receive.take(deadline), currentCoroutineContext())
+    override suspend fun read(deadline: Duration): Outcome<ReadBuffer> = resultOf(stream.receive.take(deadline), currentCoroutineContext())
 
     override suspend fun write(
         buffer: ReadBuffer,
