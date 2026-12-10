@@ -373,15 +373,16 @@ kotlin {
     applyDefaultHierarchyTemplate()
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.buffer)
+            // The byte contract (ReadBuffer, the codecs the byte verbs take) and the coroutines every suspend verb names.
+            api(libs.buffer)
+            api(libs.buffer.codec)
+            api(libs.kotlinx.coroutines.core)
             // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
             // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
             api(project(":outcome"))
             // transport.network bridges the network monitor to a TransportConfig.
             api(project(":network-monitor"))
-            api(libs.buffer.flow)
-            implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

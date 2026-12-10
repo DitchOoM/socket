@@ -1,8 +1,8 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
 import kotlin.time.Duration
 
@@ -16,7 +16,7 @@ interface ChunkReads {
     fun now(): Any = NotNow
 
     /** The next bytes, waiting at most [deadline]; throws as the link's reads do. */
-    suspend fun next(deadline: Duration): ReadResult
+    suspend fun next(deadline: Duration): Outcome<ReadBuffer>
 
     /** After [next] was cancelled: the bytes it had got by then, once; empty when none. */
     fun late(): ReadBuffer = ReadBuffer.EMPTY_BUFFER
@@ -32,7 +32,7 @@ object NotNow
 /** The bytes a link's owned read ([read]) answers, freed once read. */
 @InternalSocketApi
 class OwnedChunks(
-    private val read: suspend (Duration) -> ReadResult,
+    private val read: suspend (Duration) -> Outcome<ReadBuffer>,
 ) : ChunkReads {
-    override suspend fun next(deadline: Duration): ReadResult = read(deadline)
+    override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = read(deadline)
 }

@@ -1,8 +1,9 @@
 package com.ditchoom.testkit.echo
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSinkStalledException
+import com.ditchoom.transport.ByteSink
+import com.ditchoom.transport.WriteResult
+import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,15 +24,20 @@ public suspend fun ByteSink.writeEcho(
 ): EchoWrite {
     val total = buffer.remaining()
     var accepted = 0
+    var stalled = false
     try {
         withTimeout(deadline) {
-            while (buffer.remaining() > 0) {
+            while (buffer.remaining() > 0 && !stalled) {
                 val before = buffer.position()
-                val written = write(buffer, deadline).count
-                if (written <= 0) throw ByteSinkStalledException(accepted = written, pending = buffer.remaining())
-                accepted += written
-                val resumeAt = before + written
-                if (buffer.position() != resumeAt) buffer.position(resumeAt)
+                when (val result = write(buffer, deadline)) {
+                    is WriteResult.Wrote -> {
+                        accepted += result.count
+                        val resumeAt = before + result.count
+                        if (buffer.position() != resumeAt) buffer.position(resumeAt)
+                    }
+                    is WriteResult.TimedOut -> stalled = true
+                    is WriteResult.Ended -> throw result.end.asWriteException(deadline)
+                }
             }
         }
     } catch (e: TimeoutCancellationException) {
@@ -39,5 +45,6 @@ public suspend fun ByteSink.writeEcho(
         currentCoroutineContext().ensureActive()
         return if (accepted == 0) EchoWrite.TimedOut else EchoWrite.Torn(accepted, total - accepted)
     }
+    if (stalled) return if (accepted == 0) EchoWrite.TimedOut else EchoWrite.Torn(accepted, total - accepted)
     return EchoWrite.Written
 }

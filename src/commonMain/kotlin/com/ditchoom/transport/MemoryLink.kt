@@ -5,9 +5,10 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.transport.io.ChunkReads
 import com.ditchoom.transport.io.NotNow
@@ -55,7 +56,7 @@ class MemoryLink(
 
     /** The hold the reader has reached and not yet passed. */
     private var holding: Step.Hold? = null
-    private val ends = Channel<ReadResult>(Channel.UNLIMITED)
+    private val ends = Channel<Outcome<ReadBuffer>>(Channel.UNLIMITED)
     private val outgoing = AtomicReference<List<ReadBuffer>>(emptyList())
 
     /** How sends go: at once, or after [stallSends] only once [resumeSends]. */
@@ -101,10 +102,10 @@ class MemoryLink(
     }
 
     /** After what was enqueued, the peer finishes: [com.ditchoom.outcome.End.PeerFinished]. */
-    fun finish() = ends(ReadResult.End, null)
+    fun finish() = ends(Outcome.failed(End.PeerFinished), null)
 
     /** After what was enqueued, the peer resets: [com.ditchoom.outcome.End.PeerReset]. Sends fail from then on. */
-    fun reset() = ends(ReadResult.Reset, SocketClosedException.ConnectionReset("The peer reset the connection."))
+    fun reset() = ends(Outcome.failed(End.PeerReset(EndCode.None)), SocketClosedException.ConnectionReset("The peer reset the connection."))
 
     /**
      * After what was enqueued, the link is lost for [kind], any [LossKind]: reads and sends end with [com.ditchoom.outcome.End.Lost].
@@ -178,10 +179,10 @@ class MemoryLink(
     }
 
     /** The deprecated owned read, over the same bytes. */
-    suspend fun read(deadline: Duration): ReadResult =
+    suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
         linkReads.owned {
             try {
-                reads.next(deadline).also { if (it is ReadResult.Data) linkReads.counted(it.buffer) }
+                reads.next(deadline).also { read -> read.fold({ linkReads.counted(it) }, {}) }
             } catch (cancelled: CancellationException) {
                 val late = reads.late()
                 if (late.hasRemaining()) linkReads.keep(late)
@@ -193,10 +194,10 @@ class MemoryLink(
     suspend fun write(
         bytes: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = writes.take(bytes, deadline)
+    ): WriteResult = writes.take(bytes, deadline)
 
     private fun ends(
-        end: ReadResult,
+        end: Outcome<ReadBuffer>,
         gone: SocketException?,
     ) {
         if (gone != null) peerGone.store(gone).also { resumeSends() }
@@ -219,7 +220,7 @@ class MemoryLink(
             }
         }
 
-        override suspend fun next(deadline: Duration): ReadResult {
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> {
             val got =
                 withTimeoutOrNull<ChannelResult<Step>>(deadline) {
                     while (true) {
@@ -236,11 +237,11 @@ class MemoryLink(
                 }
             val late = if (got == null) late() else ReadBuffer.EMPTY_BUFFER
             return when {
-                late.hasRemaining() -> ReadResult.Data(late)
+                late.hasRemaining() -> Outcome.ok(late)
                 got == null -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
                 got.exceptionOrNull() is SocketException -> throw got.exceptionOrNull()!!
                 got.isClosed -> ends.receive().also { ends.trySend(it) }
-                else -> ReadResult.Data((got.getOrThrow() as Step.Chunk).bytes)
+                else -> Outcome.ok((got.getOrThrow() as Step.Chunk).bytes)
             }
         }
 
@@ -265,7 +266,7 @@ class MemoryLink(
         suspend fun take(
             bytes: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten {
+        ): WriteResult {
             val count = bytes.remaining()
             val held = sends.load()
             if (held is Sends.Stalled) {
@@ -276,7 +277,7 @@ class MemoryLink(
             }
             peerGone.load()?.let { throw it }
             record(bytes)
-            return BytesWritten(count)
+            return WriteResult.Wrote.of(count, 0)
         }
     }
 

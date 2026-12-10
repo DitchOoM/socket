@@ -17,7 +17,7 @@ public interface Unavailable : Failure
 /** Will never work as sent: fix the call. Each module adds ONE sealed parent under it (`HttpRejected`...). */
 public interface Rejected : Failure
 
-/** A [ReadPolicy]-style bound passed after [bytesTaken] bytes; the stream is still open and can be read again. */
+/** A Read bound passed after [bytesTaken] bytes; the stream is still open and can be read again. */
 public class DeadlinePassed(
     public val bytesTaken: Long,
 ) : Unavailable {

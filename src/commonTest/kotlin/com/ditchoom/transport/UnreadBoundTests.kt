@@ -10,7 +10,6 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.PeekResult
 import com.ditchoom.buffer.codec.WireSize
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -63,7 +62,7 @@ internal class UnreadBoundTests {
     private class Linked(
         val memory: MemoryLink,
     ) : ByteIn {
-        override val readPolicy: ReadPolicy = ReadPolicy.UntilClosed
+        override val readPolicy: Deadline = Deadline.UntilClosed
         override val maxFrameBytes: Int get() = memory.maxFrameBytes
         override val scopedReads: ScopedReads get() = memory.scopedReads
     }

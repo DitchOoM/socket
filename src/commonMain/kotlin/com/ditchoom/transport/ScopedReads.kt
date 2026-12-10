@@ -2,7 +2,6 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.io.NotNow
 
@@ -26,7 +25,7 @@ abstract class ScopedReads internal constructor() {
 
     /** After [takeNow] answered [isNotNow]: the same, waiting as [policy] allows. Never [isNotNow]. */
     abstract suspend fun takeWaiting(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: Int,
     ): Any
 
@@ -46,7 +45,7 @@ abstract class ScopedReads internal constructor() {
     abstract suspend fun <D> frameWaiting(
         decoder: D,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector
 
     /** The receive's block is done: the frame is dropped, and what came after it is the next read's. */

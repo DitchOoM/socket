@@ -5,7 +5,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -139,7 +138,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
         }
 
     final override suspend fun takeWaiting(
-        policy: ReadPolicy,
+        policy: Deadline,
         atLeast: Int,
     ): Any {
         val scope = scoped()
@@ -150,7 +149,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
         }
         // A wait at the end was cancelled part way: the rest is still to come.
         if (scope.rest.hasRemaining()) return restOf(atLeast)
-        val got = settle(ask(need, policy.toDeadline()))
+        val got = settle(ask(need, policy.toDuration()))
         return when {
             got is ReadBuffer && got.remaining() >= need -> lendMore(got)
             got is Failure -> ended(got)
@@ -163,7 +162,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
         first: Any,
         atLeast: Int,
         need: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): Any {
         val left = Left(policy)
         var got = first
@@ -219,10 +218,10 @@ abstract class InPlaceReads<A : Any> protected constructor(
     final override suspend fun <D> frameWaiting(
         decoder: D,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
         if (scoped().rest.hasRemaining()) return restOfFrames(decoder, maxFrameBytes)
-        var got = settle(ask(1, policy.toDeadline()))
+        var got = settle(ask(1, policy.toDuration()))
         if (got is ReadBuffer) {
             got = frameIn(got, decoder, maxFrameBytes)
             if (got !== NotNow) return got
@@ -235,7 +234,7 @@ abstract class InPlaceReads<A : Any> protected constructor(
         first: Any,
         decoder: D,
         maxFrameBytes: Int,
-        policy: ReadPolicy,
+        policy: Deadline,
     ): Any where D : Decoder<*>, D : FrameDetector {
         val left = Left(policy)
         var got = first
@@ -387,9 +386,9 @@ abstract class InPlaceReads<A : Any> protected constructor(
 
     /** What is left of a [policy]'s bound, from now. */
     private class Left(
-        policy: ReadPolicy,
+        policy: Deadline,
     ) {
-        private val bound = policy.toDeadline()
+        private val bound = policy.toDuration()
         private val began = TimeSource.Monotonic.markNow()
 
         fun now(): Duration = if (bound.isInfinite()) bound else maxOf(bound - began.elapsedNow(), Duration.ZERO)

@@ -5,7 +5,6 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.transport.io.NotNow
 import com.ditchoom.transport.io.NowWrite
 import com.ditchoom.transport.io.Staging
@@ -19,11 +18,11 @@ class LinkSends(
 ) : ScopedSends() {
     override fun sendNow(
         bytes: ReadBuffer,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any =
         when {
             !bytes.hasRemaining() -> Unit
-            policy == WritePolicy.UntilClosed -> {
+            policy == Deadline.UntilClosed -> {
                 counted(bytes)
                 settled(route.now(bytes))
             }
@@ -33,14 +32,14 @@ class LinkSends(
     override suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any =
         try {
             if (now is NowWrite) {
                 now.await()
             } else {
                 counted(bytes)
-                route.write(bytes, policy.toDeadline())
+                route.write(bytes, policy.toDuration())
             }
             Unit
         } catch (e: SocketException) {
@@ -56,7 +55,7 @@ class LinkSends(
     override suspend fun <T> valueWaiting(
         value: T,
         encoder: Encoder<T>,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any = NotNow
 
     override fun sendDone(bytes: PlatformBuffer) = Staging.giveBack(bytes)

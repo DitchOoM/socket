@@ -1,16 +1,15 @@
 package com.ditchoom.testkit
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.ClientSocket
 import com.ditchoom.tcp.Tls
+import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
+import com.ditchoom.transport.WriteResult
 import kotlin.time.Duration
 
 /**
@@ -32,13 +31,13 @@ import kotlin.time.Duration
  */
 @OptIn(InternalSocketApi::class)
 open class FakeClientSocket internal constructor(
-    final override val readPolicy: ReadPolicy,
-    final override val writePolicy: WritePolicy,
+    final override val readPolicy: Deadline,
+    final override val writePolicy: Deadline,
     private val link: MemoryLink,
 ) : ClientSocket {
     constructor(
-        readPolicy: ReadPolicy = ReadPolicy.UntilClosed,
-        writePolicy: WritePolicy = WritePolicy.UntilClosed,
+        readPolicy: Deadline = Deadline.UntilClosed,
+        writePolicy: Deadline = Deadline.UntilClosed,
     ) : this(readPolicy, writePolicy, MemoryLink())
 
     private var open = true
@@ -87,7 +86,7 @@ open class FakeClientSocket internal constructor(
     override suspend fun write(
         buffer: ReadBuffer,
         deadline: Duration,
-    ): BytesWritten = link.write(buffer, deadline)
+    ): WriteResult = link.write(buffer, deadline)
 
     override suspend fun close() {
         open = false

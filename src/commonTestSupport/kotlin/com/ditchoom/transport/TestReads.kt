@@ -4,7 +4,6 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
@@ -13,7 +12,7 @@ import kotlin.time.Duration
 // Tests of one chunk at a time: the lent read, copied out inside its block, and answered as the exceptions the
 // tests catch. Production code has no such helper: it reads in the block.
 
-private fun policyOf(deadline: Duration): ReadPolicy = if (deadline.isInfinite()) ReadPolicy.UntilClosed else ReadPolicy.Bounded(deadline)
+private fun policyOf(deadline: Duration): Deadline = if (deadline.isInfinite()) Deadline.UntilClosed else Deadline.Within(deadline)
 
 /** The next chunk, copied; the caller frees it. Throws [SocketClosedException] when the link ended, a timeout when the deadline passed. */
 suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformBuffer =
@@ -46,12 +45,12 @@ suspend fun ByteIn.readInto(
 
 private fun ByteIn.defaultDeadline(): Duration =
     when (val policy = readPolicy) {
-        is ReadPolicy.Bounded -> policy.deadline
-        ReadPolicy.UntilClosed -> Duration.INFINITE
+        is Deadline.Within -> policy.duration
+        Deadline.UntilClosed -> Duration.INFINITE
     }
 
 /** The next chunk, copied (the caller frees it), or null once the link has ended or [policy] ran out. */
-suspend fun ByteIn.readCopyOrNull(policy: ReadPolicy = ReadPolicy.UntilClosed): PlatformBuffer? =
+suspend fun ByteIn.readCopyOrNull(policy: Deadline = Deadline.UntilClosed): PlatformBuffer? =
     read(policy) { it.copy() }.fold({ it }, { null })
 
 /** Reads and drops what the block was lent, answering how many bytes that was; bytes a block leaves are the next read's. */

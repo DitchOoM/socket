@@ -3,13 +3,10 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.ReadResult
-import com.ditchoom.buffer.flow.lines
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -19,34 +16,26 @@ import kotlin.time.Duration
 /*
  * Convenience helpers over the byte trichotomy (ByteSource / ByteSink).
  *
- * They are plain extensions — not part of the type — and they bridge the ReadResult trichotomy back
- * to the exception-throwing
- * shape (SocketClosedException on clean EOF / reset) that string- and flow-oriented callers expect.
+ * They are plain extensions — not part of the type — and they bridge the Outcome of a read back to the exception-throwing shape (SocketClosedException on clean EOF / reset) that string- and flow-oriented callers expect.
  *
  * Each overload defaults its deadline to the receiver's injected policy (readPolicy / writePolicy),
- * so a persistent stream's ReadPolicy.UntilClosed is honored automatically.
+ * so a persistent stream's Deadline.UntilClosed is honored automatically.
  */
 
 /**
  * Reads the next chunk as a [ReadBuffer], throwing [SocketClosedException] on clean EOF or reset.
  * Preserves the pre-v6 `read(): ReadBuffer` semantics for callers that prefer exceptions to
- * [ReadResult] branching.
+ * [Outcome] branching.
  */
 @Throws(CancellationException::class, SocketClosedException::class)
-suspend fun ByteSource.readBuffer(deadline: Duration = readPolicy.toDeadline()): ReadBuffer =
-    when (val result = read(deadline)) {
-        is ReadResult.Data -> result.buffer
-        // Preserve the historical exception subtypes so `catch`/`is` checks keep working:
-        // clean EOF → EndOfStream, peer reset → ConnectionReset.
-        ReadResult.End -> throw SocketClosedException.EndOfStream("Stream reached end of input")
-        ReadResult.Reset -> throw SocketClosedException.ConnectionReset("Stream reset by peer")
-    }
+suspend fun ByteSource.readBuffer(deadline: Duration = readPolicy.toDuration()): ReadBuffer =
+    read(deadline).fold({ it }, { throw it.asReadException(deadline) })
 
 /** Reads a single chunk and decodes it as a string. Throws [SocketClosedException] on EOF/reset. */
 @Throws(CancellationException::class, SocketClosedException::class)
 suspend fun ByteSource.readString(
     charset: Charset = Charset.UTF8,
-    deadline: Duration = readPolicy.toDeadline(),
+    deadline: Duration = readPolicy.toDuration(),
 ): String {
     val buffer = readBuffer(deadline)
     return try {
@@ -63,7 +52,7 @@ suspend fun ByteSource.readString(
 @Throws(CancellationException::class, SocketClosedException::class)
 suspend fun ByteSource.readInto(
     buffer: WriteBuffer,
-    deadline: Duration = readPolicy.toDeadline(),
+    deadline: Duration = readPolicy.toDuration(),
 ): Int {
     val readBuffer = readBuffer(deadline)
     return try {
@@ -80,7 +69,7 @@ suspend fun ByteSource.readInto(
  * the source: a close between reads or during one ends the flow quietly too. A connection that ends
  * any other way fails the flow with the transport's typed close (on QUIC, a `QuicCloseException`).
  */
-fun ByteSource.readFlow(deadline: Duration = readPolicy.toDeadline()): Flow<ReadBuffer> =
+fun ByteSource.readFlow(deadline: Duration = readPolicy.toDuration()): Flow<ReadBuffer> =
     flow {
         while (isOpen) {
             val result =
@@ -91,18 +80,17 @@ fun ByteSource.readFlow(deadline: Duration = readPolicy.toDeadline()): Flow<Read
                     if (!isOpen) return@flow
                     throw e
                 }
-            when (result) {
-                is ReadResult.Data -> emit(result.buffer)
-                ReadResult.End -> return@flow
-                ReadResult.Reset -> return@flow
-            }
+            result.fold({ emit(it) }, {
+                if (it is End.PeerFinished || it is End.PeerReset) return@flow
+                throw it.asReadException(deadline)
+            })
         }
     }
 
 /** Emits decoded strings until EOF/reset. */
 fun ByteSource.readFlowString(
     charset: Charset = Charset.UTF8,
-    deadline: Duration = readPolicy.toDeadline(),
+    deadline: Duration = readPolicy.toDuration(),
 ): Flow<String> =
     readFlow(deadline).map {
         try {
@@ -115,7 +103,7 @@ fun ByteSource.readFlowString(
 /** Emits decoded lines until EOF/reset. */
 fun ByteSource.readFlowLines(
     charset: Charset = Charset.UTF8,
-    deadline: Duration = readPolicy.toDeadline(),
+    deadline: Duration = readPolicy.toDuration(),
 ): Flow<String> = readFlowString(charset, deadline).lines()
 
 /** Encodes [string] and writes it. */
@@ -123,10 +111,10 @@ fun ByteSource.readFlowLines(
 suspend fun ByteSink.writeString(
     string: String,
     charset: Charset = Charset.UTF8,
-    deadline: Duration = writePolicy.toDeadline(),
-): BytesWritten = write(string.toReadBuffer(charset), deadline)
+    deadline: Duration = writePolicy.toDuration(),
+): BytesWritten = writeFully(string.toReadBuffer(charset), deadline).fold({ it }, { throw it.asWriteException(deadline) })
 
-/** Frees the buffer wrapped by a [ReadResult.Data], if any. No-op for [ReadResult.End]/[ReadResult.Reset]. */
-fun ReadResult.freeIfData() {
-    if (this is ReadResult.Data) buffer.freeIfNeeded()
+/** Frees the buffer of a read that got bytes; nothing to free for an end or a deadline. */
+fun Outcome<ReadBuffer>.freeIfData() {
+    fold({ it.freeIfNeeded() }, {})
 }

@@ -4,9 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSink
-import com.ditchoom.buffer.flow.BytesWritten
-import com.ditchoom.buffer.flow.WritePolicy
+import com.ditchoom.transport.ByteSink
+import com.ditchoom.transport.Deadline
+import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -27,16 +27,16 @@ class EchoWriteFullyTests {
         private val script = ArrayDeque(script.toList())
         val received = StringBuilder()
         override val isOpen: Boolean = true
-        override val writePolicy: WritePolicy get() = error("unused")
+        override val writePolicy: Deadline get() = error("unused")
 
         override suspend fun write(
             buffer: ReadBuffer,
             deadline: Duration,
-        ): BytesWritten {
+        ): WriteResult {
             val take = script.removeFirstOrNull() ?: awaitCancellation()
             val n = minOf(take, buffer.remaining())
             received.append(buffer.readString(n, Charset.UTF8))
-            return BytesWritten(n)
+            return WriteResult.Wrote.of(n, 0)
         }
     }
 

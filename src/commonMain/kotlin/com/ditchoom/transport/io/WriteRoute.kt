@@ -1,10 +1,12 @@
 package com.ditchoom.transport.io
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ByteSinkStalledException
-import com.ditchoom.buffer.flow.BytesWritten
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SocketWriteStalledException
+import com.ditchoom.transport.LocalStall
+import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.WriteResult
+import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
@@ -28,21 +30,22 @@ interface WriteRoute {
 /** A link whose own [write] takes a buffer whole and orders its callers. */
 @InternalSocketApi
 class OrderedWrites(
-    private val write: suspend (ReadBuffer, Duration) -> BytesWritten,
+    private val write: suspend (ReadBuffer, Duration) -> WriteResult,
 ) : WriteRoute {
     override suspend fun write(
         bytes: ReadBuffer,
         deadline: Duration,
     ) {
-        write.invoke(bytes, deadline)
-        if (bytes.hasRemaining()) throw stalled(bytes)
+        if (!bytes.hasRemaining()) return
+        write.invoke(bytes, deadline).settle(deadline)
+        if (bytes.hasRemaining()) throw notTaken(deadline)
     }
 }
 
 /** A link whose [write] may take part of a buffer, or must not be called twice at once: one caller at a time, to its end. */
 @InternalSocketApi
 class OneWriteAtATime(
-    private val write: suspend (ReadBuffer, Duration) -> BytesWritten,
+    private val write: suspend (ReadBuffer, Duration) -> WriteResult,
 ) : WriteRoute {
     private val order = Mutex()
 
@@ -50,10 +53,20 @@ class OneWriteAtATime(
         bytes: ReadBuffer,
         deadline: Duration,
     ) = order.withLock {
-        while (bytes.hasRemaining()) if (write.invoke(bytes, deadline).count == 0) throw stalled(bytes)
+        while (bytes.hasRemaining()) write.invoke(bytes, deadline).settle(deadline)
     }
 }
 
-/** A link that took none of [bytes], and has not failed. */
+/** Nothing happens for a write that took bytes; a write that took none throws what it ended with or timed out as. */
 @InternalSocketApi
-fun stalled(bytes: ReadBuffer) = SocketWriteStalledException(ByteSinkStalledException(accepted = 0, pending = bytes.remaining()))
+fun WriteResult.settle(deadline: Duration) {
+    when (this) {
+        is WriteResult.Wrote -> Unit
+        is WriteResult.TimedOut -> throw notTaken(deadline)
+        is WriteResult.Ended -> throw end.asWriteException(deadline)
+    }
+}
+
+/** A link that took none of the bytes of a write within [deadline], and has not failed. */
+@InternalSocketApi
+fun notTaken(deadline: Duration) = SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)

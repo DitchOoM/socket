@@ -6,10 +6,10 @@ import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.PeekResult
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.io.ChunkReads
 import com.ditchoom.transport.io.LeaseTable
 import org.jetbrains.lincheck.LincheckAssertionError
@@ -94,7 +94,7 @@ class ScopedReadsModel : TurnModel() {
                 given += Chunk(it)
             }
 
-        override suspend fun next(deadline: Duration): ReadResult = error("a chunk is always there")
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = error("a chunk is always there")
 
         override fun giveBack(bytes: ReadBuffer) {
             given.single { it.bytes === bytes }.returns.incrementAndGet()
@@ -200,7 +200,7 @@ class ScopedBoundaryModel : BoundaryModel() {
                 it.resetForRead()
             }
 
-        override suspend fun next(deadline: Duration): ReadResult = error("a chunk is always there")
+        override suspend fun next(deadline: Duration): Outcome<ReadBuffer> = error("a chunk is always there")
 
         override fun giveBack(bytes: ReadBuffer) = Unit
     }

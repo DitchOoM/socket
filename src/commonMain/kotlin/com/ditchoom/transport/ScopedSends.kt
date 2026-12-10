@@ -3,7 +3,6 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.Encoder
-import com.ditchoom.buffer.flow.WritePolicy
 import com.ditchoom.outcome.Failure
 
 /**
@@ -15,14 +14,14 @@ abstract class ScopedSends protected constructor() {
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(
         bytes: ReadBuffer,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any
 
     /** After [sendNow] answered neither: the rest of it, waiting as [policy] allows. */
     abstract suspend fun sendWaiting(
         now: Any,
         bytes: ReadBuffer,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any
 
     /**
@@ -38,7 +37,7 @@ abstract class ScopedSends protected constructor() {
     abstract suspend fun <T> valueWaiting(
         value: T,
         encoder: Encoder<T>,
-        policy: WritePolicy,
+        policy: Deadline,
     ): Any
 
     /** The send of [bytes] answered [Unit]: nothing reads them any more. After any other answer the link may still, so they are left to the collector. */

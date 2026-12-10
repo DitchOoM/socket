@@ -4,10 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
-import com.ditchoom.buffer.flow.ByteSource
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -27,14 +26,14 @@ class ByteStreamSugarPoolTests {
         val pool: BufferPool,
     ) : ByteSource {
         override val isOpen: Boolean = true
-        override val readPolicy: ReadPolicy = ReadPolicy.Bounded(10.seconds)
+        override val readPolicy: Deadline = Deadline.Within(10.seconds)
 
-        override suspend fun read(deadline: Duration): ReadResult {
+        override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
             val buffer = pool.acquire(16) as PlatformBuffer
             buffer.writeByte('h'.code.toByte())
             buffer.writeByte('i'.code.toByte())
             buffer.resetForRead()
-            return ReadResult.Data(buffer)
+            return Outcome.ok(buffer)
         }
     }
 

@@ -3,12 +3,13 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.testkit.bufferOrNull
+import com.ditchoom.testkit.isPeerFinished
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -142,7 +143,7 @@ class ScopedReadsTests {
             inBlock.await()
             assertFailsWith<ReadInProgress> { link.read { } }
             assertFailsWith<ReadInProgress> { link.receive(TextCodec) { _: String -> } }
-            assertFailsWith<ReadInProgress> { link.scopedReads.owned { ReadResult.End } }
+            assertFailsWith<ReadInProgress> { link.scopedReads.owned { Outcome.failed(End.PeerFinished) } }
             letGo.complete(Unit)
             assertEquals("abc", first.await().value())
             assertEquals("def", link.read { it.readString() }.value())
@@ -216,7 +217,7 @@ class ScopedReadsTests {
     fun theDeadlineBoundsTheWaitAndNotTheBlock() =
         runTest {
             chunks.send("abc")
-            val bounded = ReadPolicy.Bounded(1.seconds)
+            val bounded = Deadline.Within(1.seconds)
             val read =
                 link.read(bounded) {
                     delay(5.seconds)
@@ -229,7 +230,7 @@ class ScopedReadsTests {
     fun aDeadlineThatPassesKeepsWhatArrivedAndTheLinkReadsOn() =
         runTest {
             chunks.send("ab")
-            val bounded = ReadPolicy.Bounded(1.seconds)
+            val bounded = Deadline.Within(1.seconds)
             assertIs<DeadlinePassed>(link.read(atLeast = 3, policy = bounded) { }.failure())
             chunks.send("c")
             assertEquals("abc", link.read(atLeast = 3, policy = bounded) { it.readString() }.value())
@@ -265,9 +266,9 @@ class ScopedReadsTests {
         runTest {
             chunks.send("abc")
             link.read { it.readByte() }.value()
-            val kept = assertIs<ReadResult.Data>(link.scopedReads.owned { ReadResult.End })
-            assertEquals("bc", kept.buffer.readString(2))
-            assertEquals(ReadResult.End, link.scopedReads.owned { ReadResult.End })
+            val kept = assertIs<ReadBuffer>(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.bufferOrNull())
+            assertEquals("bc", kept.readString(2))
+            assertTrue(link.scopedReads.owned { Outcome.failed(End.PeerFinished) }.isPeerFinished())
         }
 
     @Test
@@ -275,7 +276,7 @@ class ScopedReadsTests {
         runTest {
             chunks.send("ab")
             chunks.send("cd")
-            chunks.end(ReadResult.End)
+            chunks.end(End.PeerFinished)
             val got = BufferFactory.Default.allocate(8)
             assertEquals(End.PeerFinished, link.readEach { it.readInto(got) })
             got.resetForRead()
@@ -286,7 +287,7 @@ class ScopedReadsTests {
     @Test
     fun theLoopsIdleBoundEndsItAndTheLinkStaysOpen() =
         runTest {
-            val idle = ReadPolicy.Bounded(1.seconds)
+            val idle = Deadline.Within(1.seconds)
             assertSame<Any>(LinkFailures.idle, link.readEach(idle) { })
             assertSame<Any>(LinkFailures.idle, link.receiveEach(TextCodec, policy = idle) { _: String -> })
             chunks.send("abc")
@@ -296,7 +297,7 @@ class ScopedReadsTests {
     @Test
     fun aLoopGivenNoBoundOutwaitsTheLinksReadPolicyAndAOneOffReadDoesNot() =
         runTest {
-            val bounded = ScriptedIn(chunks, ReadPolicy.Bounded(1.seconds))
+            val bounded = ScriptedIn(chunks, Deadline.Within(1.seconds))
             assertIs<DeadlinePassed>(bounded.read { }.failure())
             assertIs<DeadlinePassed>(bounded.receive(TextCodec) { _: String -> }.failure())
             val got = mutableListOf<String>()
@@ -304,14 +305,14 @@ class ScopedReadsTests {
             delay(60.seconds)
             chunks.send("abc")
             delay(60.seconds)
-            chunks.end(ReadResult.End)
+            chunks.end(End.PeerFinished)
             assertEquals(End.PeerFinished, loop.await())
             assertEquals(listOf("abc"), got)
-            val messages = ScriptedIn(readPolicy = ReadPolicy.Bounded(1.seconds))
+            val messages = ScriptedIn(readPolicy = Deadline.Within(1.seconds))
             val receiving = async { messages.receiveEach(TextCodec) { text: String -> got += text } }
             delay(60.seconds)
             messages.chunks.send(framed("late"))
-            messages.chunks.end(ReadResult.End)
+            messages.chunks.end(End.PeerFinished)
             assertEquals<Any>(End.PeerFinished, receiving.await())
             assertEquals(listOf("abc", "late"), got)
         }
@@ -319,7 +320,7 @@ class ScopedReadsTests {
     @Test
     fun aResetIsThePeersWithNoCode() =
         runTest {
-            chunks.end(ReadResult.Reset)
+            chunks.end(End.PeerReset(EndCode.None))
             assertSame<Any>(LinkFailures.peerReset, link.read { }.failure())
         }
 }

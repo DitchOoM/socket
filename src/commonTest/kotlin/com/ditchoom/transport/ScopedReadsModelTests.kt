@@ -1,8 +1,8 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.flow.ReadPolicy
-import com.ditchoom.buffer.flow.ReadResult
+import com.ditchoom.outcome.End
+import com.ditchoom.testkit.bufferOrNull
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -46,11 +46,11 @@ class ScopedReadsModelTests {
 
         override suspend fun send(text: String) = rig.send(text)
 
-        override suspend fun end() = rig.end(ReadResult.End)
+        override suspend fun end() = rig.end(End.PeerFinished)
 
         override suspend fun owned(): ReadBuffer =
-            when (val read = rig.owned()) {
-                is ReadResult.Data -> read.buffer
+            when (val read = rig.owned().bufferOrNull()) {
+                is ReadBuffer -> read
                 else -> ReadBuffer.EMPTY_BUFFER
             }
     }
@@ -59,7 +59,7 @@ class ScopedReadsModelTests {
         private val link = ScriptedInPlace()
         override val input =
             object : ByteIn {
-                override val readPolicy = ReadPolicy.UntilClosed
+                override val readPolicy = Deadline.UntilClosed
                 override val scopedReads = link
             }
         override val takes get() = TAKES
