@@ -1,0 +1,74 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 70f2d0e3e..77059078a 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -44,6 +44,10 @@ Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)
+ 
+ ## Architecture
+ 
++### Modules (5.0 names)
++
++`transport` (root, packages `com.ditchoom.transport`, plus `ClientSocket`/`ServerSocket`/TLS in `com.ditchoom.tcp` and the network-monitor bridge in `.network`), `tcp`, `udp`, `quic` (contract `com.ditchoom.quic`, engine `com.ditchoom.quic.quiche`; one module, the physical split is open), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `transport-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
++
+ ### expect/actual Pattern
+ 
+ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific socket allocation:
+diff --git a/README.md b/README.md
+index e3a811bc7..21b37013a 100644
+--- a/README.md
++++ b/README.md
+@@ -21,13 +21,27 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
+ | **Coroutines** | Wrap callbacks in `suspendCancellableCoroutine` | Native suspend functions |
+ | **Cleanup** | try-finally everywhere | Lambda-scoped connections |
+ 
++## Modules (5.0 names)
++
++| Layer | Artifact | Package | Holds |
++|-------|----------|---------|-------|
++| Contracts | `transport` | `com.ditchoom.transport` | byte links, config, failures, observer, resolver, the network-monitor bridge (`.network`), the sans-io pump (`.sansio`) |
++| Contracts | `network-monitor`, `outcome`, `sans-io` | `com.ditchoom.network`, `.outcome`, `.sansio` | unchanged |
++| Transports | `tcp`, `udp` | `com.ditchoom.tcp`, `com.ditchoom.udp` | `ClientSocket`, `ServerSocket`, TLS; datagram channels |
++| Transports | `quic` | `com.ditchoom.quic` (contract) and `.quiche` (engine) | QUIC client and server; one artifact for now, see below |
++| Engines | `transport-loop`, `quic-quiche-natives-<host>` | `com.ditchoom.transport.loop` | the shared selector loops; quiche binaries per host |
++| Protocols | `http1`, `http2`, `http3`, `http`, `webtransport` | `com.ditchoom.http.h1/.h2/.h3/.client`, `.webtransport` | `http3` also holds HTTP/3's client, server and WebTransport side (`.h3.client/.server/.webtransport`) |
++| Tooling | `trace`, `testkit`, `testsuite`, `quic-trace-tools` | `com.ditchoom.trace`, `.testkit`, `.testsuite`, `.quic.trace.tools` | flight recorder, test kit, conformance harness |
++
++`ClientSocket`, `ServerSocket` and TLS are in package `com.ditchoom.tcp` and `SocketAddress` is in `com.ditchoom.transport`, but they ship inside the `transport` and `udp` artifacts until the multiplexed-connection design step moves them.
++
+ ## Installation
+ 
+ [![Maven Central](https://img.shields.io/maven-central/v/com.ditchoom/socket.svg)](https://central.sonatype.com/artifact/com.ditchoom/socket)
+ 
+ ```kotlin
+ dependencies {
+-    // TCP and its TLS (api-depends on the shared transport base, com.ditchoom:socket)
++    // TCP and its TLS (api-depends on the shared contracts, com.ditchoom:transport)
+     implementation("com.ditchoom:tcp:<latest-version>")
+     // Buffer v4 — required (BufferFactory API, deterministic allocation, scatter-gather)
+     implementation("com.ditchoom:buffer:4.0.0")
+@@ -40,22 +54,18 @@ dependencies {
+ 
+ Find the latest versions on [Maven Central](https://central.sonatype.com/search?q=com.ditchoom).
+ 
+-### Extension: `transport`
++### The network monitor (`transport`)
+ 
+-A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you, and the core `socket` module carries no network monitor. Add `transport` and set it on the config: a session waiting to dial again then redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials.
++A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you. Set a network monitor on the config and a session waiting to dial again redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials. The monitor's bridge (`withNetworkMonitor`) is in the `transport` artifact, which `tcp` brings; it was the separate `socket-network` artifact before 5.0.
+ 
+ ```kotlin
+-dependencies {
+-    implementation("com.ditchoom:transport:<latest-version>")
+-}
+-
+ val config = TransportConfig.Default.withNetworkMonitor()
+ val transport = ClientSocket.transport("broker.example.com", 1883, config)
+ ```
+ 
+ ### Sister module: `quic`
+ 
+-QUIC client and server live in a separate artifact so the core `socket` module stays small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
++QUIC client and server live in a separate artifact so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
+ 
+ ```kotlin
+ dependencies {

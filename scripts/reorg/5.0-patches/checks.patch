@@ -1,0 +1,105 @@
+diff --git a/scripts/CoreDefaultsCheck.java b/scripts/CoreDefaultsCheck.java
+index 383f908f0..f660c9304 100644
+--- a/scripts/CoreDefaultsCheck.java
++++ b/scripts/CoreDefaultsCheck.java
+@@ -198,7 +198,7 @@ public class CoreDefaultsCheck {
+         }
+         // The TCP seat (the owned loop's TCP side, in :tcp) is held to L: the logic shared with Linux, and the JVM's side.
+         for (String set : List.of("commonJvmMain", "seatShared")) {
+-            Path seatDir = Path.of(root, "tcp", "src", set, "kotlin", "com", "ditchoom", "socket", "internal", "seat");
++            Path seatDir = Path.of(root, "tcp", "src", set, "kotlin", "com", "ditchoom", "tcp", "internal", "seat");
+             if (!Files.isDirectory(seatDir)) {
+                 System.err.println("CoreDefaultsCheck: no TCP seat source found under " + seatDir + "; refusing to pass an empty scan");
+                 System.exit(1);
+@@ -218,7 +218,9 @@ public class CoreDefaultsCheck {
+             String path = Path.of(root).relativize(file).toString().replace('\\', '/');
+             findings.addAll(checkSansIo(path, Files.readString(file)));
+         }
+-        List<Path> http3 = mainSources(Path.of(root), "http3");
++        // The module holds the wire (the files it had as the pure codec module) and the runtime on QUIC: only the wire is pure.
++        List<Path> http3 = mainSources(Path.of(root), "http3").stream()
++            .filter(p -> HTTP3_WIRE.contains(p.getFileName().toString())).toList();
+         if (http3.isEmpty()) {
+             System.err.println("CoreDefaultsCheck: no http3 production source found under " + root + "; refusing to pass an empty scan");
+             System.exit(1);
+@@ -623,7 +625,7 @@ public class CoreDefaultsCheck {
+ 
+     static final Set<String> GENERIC_QUICHE_NAMES = Set.of("accept", "retry");
+ 
+-    static final Pattern CORE_REF = Pattern.compile("com\\.ditchoom\\.socket\\.quic\\.core\\.([a-z]\\w*)\\.");
++    static final Pattern CORE_REF = Pattern.compile("com\\.ditchoom\\.quic\\.quiche\\.core\\.([a-z]\\w*)\\.");
+     static final Pattern DECL_WORD = Pattern.compile("\\b(var|val|fun)\\b");
+     static final Pattern CLASS_WORD = Pattern.compile("(?<!::)\\b(class|object|interface)\\s+([A-Za-z_]\\w*)");
+     static final Pattern HEADER_KEYWORD = Pattern.compile("(?<!::)\\b(class|object|interface|fun)\\b");
+@@ -1334,6 +1336,21 @@ public class CoreDefaultsCheck {
+      * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
+      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
+      */
++    /**
++     * Packages two modules hold on purpose until the multiplexed-connection design step: ClientSocket, ServerSocket and TLS
++     * are `tcp` by name but sit in the root module because TransportConfig (transport) names TlsConfig, TcpOption and
++     * KernelBuffer; the SocketAddress family is `transport` by name and sits in the udp module.
++     */
++    /** The files :http3 had before :socket-http3 merged into it: frames, error codes, field sections and QPACK's state. */
++    static final Set<String> HTTP3_WIRE = Set.of(
++        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
++        "Http3LengthCodec.kt", "Http3StreamId.kt", "Http3Violation.kt", "Qpack.kt", "QpackAcknowledgments.kt",
++        "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
++        "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
++        "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt");
++
++    static final Set<String> SPLIT_PACKAGES = Set.of("com.ditchoom.tcp", "com.ditchoom.transport");
++
+     static List<Finding> rulePackage(List<Source> sources) {
+         List<Finding> out = new ArrayList<>();
+         Map<String, String> owners = new HashMap<>();
+@@ -1346,7 +1363,7 @@ public class CoreDefaultsCheck {
+             int line = 1 + (int) code.substring(0, named.start()).chars().filter(c -> c == '\n').count();
+             String module = source.path().startsWith("src/") ? "the root module" : source.path().substring(0, source.path().indexOf('/'));
+             String owner = owners.putIfAbsent(pkg, module);
+-            if (owner != null && !owner.equals(module)) {
++            if (owner != null && !owner.equals(module) && !SPLIT_PACKAGES.contains(pkg)) {
+                 out.add(new Finding(source.path(), line, "package", pkg + " is also a package of " + owner));
+             }
+             if (!HIDDEN_PACKAGE.matcher(pkg).find()) continue;
+diff --git a/scripts/EntryPointIsolationCheck.java b/scripts/EntryPointIsolationCheck.java
+index a0824fb4c..9e28a40ff 100644
+--- a/scripts/EntryPointIsolationCheck.java
++++ b/scripts/EntryPointIsolationCheck.java
+@@ -47,7 +47,7 @@ public class EntryPointIsolationCheck {
+         "^(?:public\\s+|open\\s+|abstract\\s+|sealed\\s+|data\\s+|enum\\s+|value\\s+|inline\\s+|const\\s+|expect\\s+|actual\\s+|annotation\\s+|suspend\\s+|tailrec\\s+|operator\\s+)*"
+             + "(?:class|object|interface|typealias|fun|val|var)\\b");
+     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+-    static final Pattern CORE_REFERENCE = Pattern.compile("\\bquic\\s*\\.\\s*core\\b");
++    static final Pattern CORE_REFERENCE = Pattern.compile("\\bquiche\\s*\\.\\s*core\\b");
+ 
+     public static void main(String[] args) throws IOException {
+         if (args.length == 1 && args[0].equals("--selftest")) {
+diff --git a/scripts/Http3CodecIsolationCheck.java b/scripts/Http3CodecIsolationCheck.java
+index cf15e844b..17ef71398 100644
+--- a/scripts/Http3CodecIsolationCheck.java
++++ b/scripts/Http3CodecIsolationCheck.java
+@@ -27,15 +27,21 @@ import java.util.stream.Stream;
+ public class Http3CodecIsolationCheck {
+     static final String MODULE = "http3";
+     static final List<String> QUIC_MODULES = List.of("quic");
+-    static final String QUIC_DIR = "/com/ditchoom/quic/quiche/";
++    static final String QUIC_DIR = "/com/ditchoom/quic/";
+     static final Set<String> CODEC_FILES = Set.of(
++        // the wire the module had before :socket-http3 merged into it
++        "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
++        "Http3LengthCodec.kt", "Http3StreamId.kt", "Http3Violation.kt", "Qpack.kt", "QpackAcknowledgments.kt",
++        "QpackBlockedStreams.kt", "QpackDecoder.kt", "QpackDynamicTable.kt", "QpackEncoder.kt", "QpackFieldSectionCodec.kt",
++        "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
++        "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt",
+         "Http3Request.kt", "QpackDecoderDriver.kt", "QpackDecoderStream.kt", "QpackEncoderDriver.kt",
+         "WebTransportAdvertisement.kt", "WebTransportCapsuleParse.kt", "WebTransportFailure.kt",
+         "WebTransportPeerSupport.kt", "WebTransportStreamCode.kt", "WebTransportSubprotocol.kt", "WebTransportWire.kt");
+ 
+     static final Pattern TOP_LEVEL_TYPE = Pattern.compile("^((?:[a-z]+\\s+)*)(?:class|object|interface|typealias)\\s+`?(\\w+)`?");
+     static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+-    static final Pattern QUIC_PACKAGE = Pattern.compile("\\bsocket\\s*\\.\\s*quic\\b");
++    static final Pattern QUIC_PACKAGE = Pattern.compile("\\bditchoom\\s*\\.\\s*quic\\b");
+ 
+     public static void main(String[] args) throws IOException {
+         if (args.length == 1 && args[0].equals("--selftest")) {

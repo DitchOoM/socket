@@ -1,0 +1,33 @@
+diff --git a/http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt b/http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt
+index dbc01544b..4375e7883 100644
+--- a/http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt
++++ b/http3/src/loopbackShared/kotlin/com/ditchoom/http/h3/Http3LoopbackTestSuite.kt
+@@ -8,7 +8,6 @@ import com.ditchoom.buffer.deterministic
+ import com.ditchoom.buffer.freeIfNeeded
+ import com.ditchoom.http.h3.client.H3
+ import com.ditchoom.http.h3.client.Http3Connection
+-import com.ditchoom.http.h3.client.Http3ConnectionTests
+ import com.ditchoom.http.h3.client.Http3Request
+ import com.ditchoom.http.h3.client.forHttp3Client
+ import com.ditchoom.http.h3.client.forHttp3Server
+@@ -73,7 +72,7 @@ import kotlin.time.Duration.Companion.seconds
+  * In-process HTTP/3 **loopback** suite: a real [withHttp3Connection] client talking to a minimal
+  * HTTP/3 server ([Http3LoopbackServer]) we hand-roll from the same codecs, both ends over a real
+  * [QuicListener.bind] / [QuicConnection.connect] QUIC connection on `localhost`. This is the deterministic
+- * end-to-end exercise the scripted [Http3ConnectionTests] and the gated
++ * end-to-end exercise the scripted `Http3ConnectionTests` and the gated
+  * [Http3PublicEndpointInteropTests] (real internet) can't be: it proves request → HEADERS/DATA →
+  * half-close → response HEADERS/DATA → FIN over genuine QUIC streams, with no network dependency.
+  *
+diff --git a/quic/src/commonMain/kotlin/com/ditchoom/quic/QuicDialFailures.kt b/quic/src/commonMain/kotlin/com/ditchoom/quic/QuicDialFailures.kt
+index daad6a46a..54fe28d63 100644
+--- a/quic/src/commonMain/kotlin/com/ditchoom/quic/QuicDialFailures.kt
++++ b/quic/src/commonMain/kotlin/com/ditchoom/quic/QuicDialFailures.kt
+@@ -3,7 +3,6 @@ package com.ditchoom.quic
+ import com.ditchoom.outcome.Failure
+ import com.ditchoom.outcome.Rejected
+ import com.ditchoom.outcome.Unavailable
+-import com.ditchoom.quic.quiche.refusal
+ import com.ditchoom.quic.session.QuicEarlyDataChange
+ import com.ditchoom.quic.session.QuicEarlyDataRejection
+ import com.ditchoom.transport.ApplicationProtocol

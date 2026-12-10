@@ -19,7 +19,9 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], cwd=HERE, text=True).strip()
 # Recorded evidence and generated dumps keep the names they were made with.
-FROZEN = re.compile(r"^docs/(reorg|migration|rfc)/|^docs/perf-log|^scripts/reorg/|\.api$|/resources/|/fixtures/|\.trace$|package-lock")
+FROZEN_ALWAYS = re.compile(r"^docs/(reorg|migration|rfc)/|^docs/perf-log|^scripts/reorg/|\.api$|^\.github/scripts/tests/migrate-consumer")
+FROZEN_DATA = re.compile(r"/resources/|/fixtures/|\.trace$|package-lock")
+FROZEN = type("Frozen", (), {"search": staticmethod(lambda path: bool(FROZEN_ALWAYS.search(path)) or (bool(FROZEN_DATA.search(path)) and not path.endswith(".kt") and "/META-INF/services/" not in path))})
 MODIFIERS = (r"(?:(?:public|internal|private|protected|expect|actual|sealed|abstract|open|final|value|data|enum|annotation|"
              r"inline|suspend|fun|const|lateinit|external|tailrec|operator|infix|override)\s+|@[\w.:]+(?:\([^()\n]*\))?\s+)*")
 DECL = re.compile(r"^(" + MODIFIERS + r")(class|interface|object|fun|val|var|typealias)\s+(.*)$")
@@ -111,7 +113,7 @@ def split_decls(rows):
     """Cuts the `decl` rows' declarations into files of their own in the old package; they then move as files do."""
     made = {}
     for module, pkg, (file, name), new, target in rows:
-        src = next(p for p in tracked() if os.path.basename(p) == file and f"{module}/" in p + "/" and "Main/" in p
+        src = next(p for p in tracked() if os.path.basename(p) == file and (p.startswith("src/") if module == "." else f"{module}/" in p + "/") and "Main/" in p
                    and re.search(r"^package " + re.escape(pkg) + "$", open(os.path.join(ROOT, p)).read(), re.M))
         text = open(os.path.join(ROOT, src)).read()
         rest, body = cut(text, name)
@@ -134,13 +136,13 @@ def identifiers(text):
     doc = " ".join(re.findall(r"\[([A-Za-z_][\w.]*)\]", body))
     code = re.sub(r"/\*.*?\*/", " ", body, flags=re.S)
     code = re.sub(r"(?<!:)//.*", " ", code) + " " + doc
-    return set(re.findall(r"(?<![\w.@])(?:@)?`?([A-Za-z_]\w*)", code)) | set(re.findall(r"@(?:file:|get:|field:)?([A-Za-z_]\w*)", code)) \
+    return set(re.findall(r"(?<![\w@])(?<![^.]\.)(?:@)?`?([A-Za-z_]\w*)", code)) | set(re.findall(r"@(?:file:|get:|field:)?([A-Za-z_]\w*)", code)) \
         | set(re.findall(r"::([A-Za-z_]\w*)", code)), set(re.findall(r"\.\s*([A-Za-z_]\w*)", code))
 
 
 def load(steps):
     rows = []
-    for line in open(os.path.join(HERE, "packages.tsv")):
+    for line in open(os.environ.get("PACKAGES_TSV") or os.path.join(HERE, "packages.tsv")):
         if line.startswith("#") or not line.strip():
             continue
         step, kind, module, pkg, what, new, *target = line.rstrip("\n").split("\t")
@@ -211,12 +213,19 @@ def rewrite_kotlin(f, table, packages):
             changed |= moved != path
             new.append((moved, alias))
     bare, dotted = identifiers(f.text)
-    for name in sorted((bare | dotted) - simple):
+    for name in sorted((bare | dotted) - simple - {d.name for d in f.decls}):
         wanted = set()
         for module, test, target, d in visible(table.get((f.pkg, name), []), f):
             # An extension on a companion is called on the type's name, so a file without that name calls something else.
             companion = d.receiver.endswith(".Companion") and d.receiver.split(".")[0] not in bare
-            if name in (dotted if d.receiver else bare) and not companion:
+            # An extension is called on an explicit receiver (dotted) or, inside a lambda or class with that receiver, by
+            # its bare name as a call.
+            implicit = bool(d.receiver) and name in bare and re.search(r"(?<![\w.])" + re.escape(name) + r"\s*[({]", f.text) \
+                and not re.search(r"\b(?:val|var|fun)\s+" + re.escape(name) + r"\b", f.text)
+            # A member of the file's own class that shares the extension's name is not a use of the extension.
+            member = d.callable and name not in dotted and not re.search(r"(?<![\w])" + re.escape(name) + r"\s*\(", f.text) \
+                and re.search(r"\b(?:val|var)\s+" + re.escape(name) + r"\b", f.text)
+            if (name in (dotted if d.receiver else bare) or implicit) and not companion and not member:
                 wanted.add(target)
         for target in wanted - {f.new}:
             new.append((f"{target}.{name}", ""))
@@ -251,8 +260,10 @@ def qualified(table, files):
             alt = "|".join(sorted(map(re.escape, moved), key=len, reverse=True))
             to = lambda sep, moved=moved: lambda m: moved[m.group(2)].replace(".", sep) + m.group(1) + m.group(2)
             # ktlint wraps a long qualified name before a dot.
-            out.append((re.compile(r"(?<![\w.])" + re.escape(pkg) + rf"(\s*\.)({alt})(?!\w)"), to(".")))
+            out.append((re.compile(r"(?<![\w])(?<![^.]\.)" + re.escape(pkg) + rf"(\s*\.)({alt})(?!\w)"), to(".")))
             out.append((re.compile(r"(?<![a-z])" + re.escape(pkg.replace(".", "/")) + rf"(/)({alt})(?!\w)"), to("/")))
+            # JNI symbol names (Java_com_ditchoom_..._Class_method) spell the package with underscores.
+            out.append((re.compile(r"(?<![a-z])" + re.escape(pkg.replace(".", "_")) + rf"(_)({alt})(?![A-Za-z0-9])"), to("_")))
     return out
 
 
@@ -280,6 +291,24 @@ def main():
     files, table = plan(rows)
     packages = {f.pkg for f in files}
     names = qualified(table, files)
+    # A package that moved whole is also rewritten where only the package is named (a test filter, a build script, a
+    # proguard rule): a.b.* and a/b/ . Packages split over several targets are left to the names above.
+    where = defaultdict(set)
+    for f in files:
+        where[f.pkg].add(f.new)
+    whole = sorted((p for p, n in where.items() if len(n) == 1 and n != {p} and p.startswith("com.ditchoom.")), key=len, reverse=True)
+    target = {p: next(iter(where[p])) for p in whole}
+    if whole:
+        dotted = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, whole)) + r")(?![\w])")
+        slashed = re.compile(r"(?<![\w.])(" + "|".join(re.escape(p.replace(".", "/")) for p in whole) + r")(?![\w])")
+        names.append((dotted, lambda m: target[m.group(1)]))
+        names.append((slashed, lambda m: target[m.group(1).replace("/", ".")].replace(".", "/")))
+    clash = defaultdict(set)
+    for f in files:
+        clash[f.new, f.base, f.test].add(f.module)
+    for (pkg, base, _), mods in sorted(clash.items()):
+        if len(mods) > 1 and pkg != "":
+            print(f"CLASH: {pkg}/{base} in {sorted(mods)}", file=sys.stderr)
     kotlin = {f.path: f for f in files}
     for path in tracked():
         full = os.path.join(ROOT, path)
@@ -311,4 +340,5 @@ def main():
     print(f"{len(moved)} files, {sum(1 for f in moved if not f.test for d in f.decls if d.vis == 'public' and not d.callable)} public types")
 
 
-main()
+if __name__ == "__main__":
+    main()

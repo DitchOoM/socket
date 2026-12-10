@@ -1,0 +1,24 @@
+diff --git a/scripts/CoreDefaultsCheck.java b/scripts/CoreDefaultsCheck.java
+index f660c9304..2f112134c 100644
+--- a/scripts/CoreDefaultsCheck.java
++++ b/scripts/CoreDefaultsCheck.java
+@@ -1471,12 +1471,19 @@ public class CoreDefaultsCheck {
+     static final Pattern RAW_RUNNER = Pattern.compile(
+         "(?:(?<![.\\w])|(?<=kotlinx\\.coroutines\\.)|(?<=kotlinx\\.coroutines\\.test\\.))(runBlocking|runTest)\\b");
+ 
++    /**
++     * Tests the module :http3 had before :socket-http3 merged into it: they drive QPACK's pure state machines under
++     * kotlinx's virtual time, with no QUIC connection and no clock to record.
++     */
++    static final Set<String> RECORDED_EXEMPT = Set.of("http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackReferenceTests.kt");
++
+     /**
+      * Whether [path] (relative to the repository root) is QUIC test code: any source set of a QUIC module that is not a
+      * production one (`*Main`), and :testsuite's commonMain, which holds the shared suites.
+      */
+     static boolean inRecordedScope(String path) {
+         String[] parts = path.replace('\\', '/').split("/");
++        if (RECORDED_EXEMPT.contains(path)) return false;
+         if (parts.length < 4 || !QUIC_MODULES.contains(parts[0]) || !parts[1].equals("src") || !path.endsWith(".kt")) return false;
+         String set = parts[2];
+         if (set.endsWith("Main")) return parts[0].equals("testsuite") && set.equals("commonMain");

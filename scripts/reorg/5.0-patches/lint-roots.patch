@@ -1,0 +1,24 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index ef2e486f0..78f3895dd 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -583,6 +583,10 @@ allprojects {
+     plugins.withId("org.jlleitschuh.gradle.ktlint") {
+         plugins.withId("org.jetbrains.kotlin.multiplatform") {
+             val buildDir = layout.buildDirectory.get().asFile
++            val rootBuildDir =
++                rootProject.layout.buildDirectory
++                    .get()
++                    .asFile
+             extensions
+                 .getByType<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension>()
+                 .sourceSets
+@@ -593,7 +597,7 @@ allprojects {
+                         .withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>()
+                         .matching { it.name == "runKtlintCheckOver$suffix" || it.name == "runKtlintFormatOver$suffix" }
+                         .configureEach {
+-                            setSource(files(Callable { dirs.srcDirs.filterNot { it.startsWith(buildDir) } }))
++                            setSource(files(Callable { dirs.srcDirs.filterNot { it.startsWith(buildDir) || it.startsWith(rootBuildDir) } }))
+                         }
+                 }
+         }

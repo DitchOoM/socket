@@ -1,0 +1,25 @@
+--- a/.github/scripts/tests/migrate-consumer.test.sh
++++ b/.github/scripts/tests/migrate-consumer.test.sh
+@@ -88,16 +88,16 @@
+ kt=$(cat "$tmp/app/src/A.kt")
+ expect "a type's import" "$kt" "import com.ditchoom.network.NetworkMonitor"
+ expect "an extension's import" "$kt" "import com.ditchoom.network.open"
+-expect "an alias stays" "$kt" "import com.ditchoom.socket.quic.tuning.FlowControl as Window"
++expect "an alias stays" "$kt" "import com.ditchoom.quic.tuning.FlowControl as Window"
+ expect "a nested name" "$kt" "import com.ditchoom.network.NetworkId.Link"
+ expect "an alpha05 sans-io end moved to outcome" "$kt" "import com.ditchoom.outcome.End"
+-expect "transport()" "$kt" "import com.ditchoom.socket.tcp.transport"
+-expect "a qualified name in code" "$kt" "val x: com.ditchoom.socket.trace.TraceSink"
+-expect "what did not move stays" "$kt" "import com.ditchoom.socket.ClientSocket"
++expect "transport()" "$kt" "import com.ditchoom.tcp.transport"
++expect "a qualified name in code" "$kt" "val x: com.ditchoom.trace.TraceSink"
++expect "what did not move stays" "$kt" "import com.ditchoom.tcp.ClientSocket"
+ expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitorOfMine"
+-expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic:5.0.0"'
++expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:quic:5.0.0"'
+ expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
+-expect "TCP left the root artifact" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-tcp:4.30.0"'
++expect "TCP left the root artifact" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:tcp:4.30.0"'
+ expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"
+ expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.socket.ClientSocket.connect (TransportConfig.withTls for TLS)"
+ expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"
