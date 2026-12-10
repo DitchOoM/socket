@@ -3,11 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.read
-import java.io.File
 import java.net.InetAddress
 import java.net.SocketException
-import java.security.KeyStore
-import java.security.cert.CertificateFactory
 import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
@@ -45,25 +42,6 @@ class TlsResumptionTests {
                 )
             }
         }
-
-    private suspend fun trusting(
-        pem: String,
-        block: suspend () -> Unit,
-    ) {
-        val file = File.createTempFile("resumption-trust", ".p12")
-        val keys = listOf("javax.net.ssl.trustStore" to file.path, "javax.net.ssl.trustStorePassword" to "changeit")
-        val before = keys.map { (key, _) -> key to System.getProperty(key) }
-        val store = KeyStore.getInstance("PKCS12").apply { load(null, null) }
-        store.setCertificateEntry("test", CertificateFactory.getInstance("X.509").generateCertificate(pem.byteInputStream()))
-        file.outputStream().use { store.store(it, "changeit".toCharArray()) }
-        keys.forEach { (key, value) -> System.setProperty(key, value) }
-        try {
-            block()
-        } finally {
-            before.forEach { (key, value) -> if (value == null) System.clearProperty(key) else System.setProperty(key, value) }
-            file.delete()
-        }
-    }
 }
 
 internal actual suspend fun startSessionTlsServer(

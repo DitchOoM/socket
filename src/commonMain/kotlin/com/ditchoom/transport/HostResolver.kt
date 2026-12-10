@@ -117,8 +117,7 @@ sealed interface NameResolution {
 
     /**
      * The given resolver's candidates, one attempt per address in the order given, on every
-     * platform. On Apple a TLS connect through a literal address is refused, because
-     * Network.framework verifies the certificate against the endpoint it was given.
+     * platform. TLS sends the name, not the address, and checks the certificate against it.
      */
     data class Via(
         val resolver: HostResolver,

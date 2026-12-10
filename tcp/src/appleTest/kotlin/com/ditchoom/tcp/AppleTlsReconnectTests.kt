@@ -29,4 +29,24 @@ class AppleTlsReconnectTests {
                 server.close()
             }
         }
+
+    /**
+     * Network.framework keeps sessions by the address connected to, not the name TLS sends: one made under one name must
+     * not be offered under another, whose certificate check it would skip.
+     */
+    @Test
+    fun aSessionIsNotOfferedUnderAnotherNameAtTheSameAddress() =
+        runTestNoTimeSkipping(timeout = 60.seconds) {
+            if (isRunningInSimulator()) return@runTestNoTimeSkipping
+            val server = startSessionTlsServer(TlsVersion.Tls12, emptyList(), SessionsHeld.ByTheServer)
+            try {
+                val seen =
+                    listOf("localhost", "other.test").map {
+                        NWClientSocketWrapper(anyNameIsLoopback(TlsConfig.Insecure)).handshakeAs(it, server.port)
+                    }
+                assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Full), seen)
+            } finally {
+                server.close()
+            }
+        }
 }

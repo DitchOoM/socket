@@ -343,6 +343,10 @@ class NodeClientSocket internal constructor(
                 // Half-open: the peer's end ends our reads only, and ours is sent by shutdownWrite or close.
                 options.asDynamic().allowHalfOpen = true
                 if (useTls && rejectUnauthorized) trust.checkWith(options)
+                // The chain is still checked against the trust; the name is not.
+                if (tls?.certificateCheck == CertificateCheck.Required(HostnameCheck.Skipped)) {
+                    options.asDynamic().checkServerIdentity = { _: String, _: dynamic -> undefined }
+                }
                 // Read with no suspension before the connect: both then see one trust.
                 val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(host, port, it)) }
                 sessions?.offerOn(options)

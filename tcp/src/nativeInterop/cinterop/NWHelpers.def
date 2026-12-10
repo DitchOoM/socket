@@ -84,78 +84,129 @@ static nw_privacy_context_t _Nonnull unchecked_context(void)
     return context;
 }
 
+// Where Network.framework keeps the TLS sessions of connections that check the chain but not the name.
+static nw_privacy_context_t _Nonnull chain_only_context(void)
+{
+    static nw_privacy_context_t context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = nw_privacy_context_create("TLS without a name check"); });
+    return context;
+}
+
+// [anchors] (DER NSData) as SecCertificates, or NULL for none; the caller releases a non-NULL result.
+static CFArrayRef _Nullable copy_anchor_certificates(NSArray<NSData *> * _Nullable anchors)
+{
+    if (anchors == nil) return NULL;
+    CFMutableArrayRef certificates = CFArrayCreateMutable(NULL, (CFIndex)anchors.count, &kCFTypeArrayCallBacks);
+    for (NSData *der in anchors) {
+        SecCertificateRef certificate = SecCertificateCreateWithData(NULL, (__bridge CFDataRef)der);
+        if (certificate == NULL) continue;
+        CFArrayAppendValue(certificates, certificate);
+        CFRelease(certificate);
+    }
+    return certificates;
+}
+
+// Has [sec_options] verify the server's chain, and its name when [security] is ConnectionSecurityTlsChainAndName.
+static void check_chain(sec_protocol_options_t _Nonnull sec_options, int32_t security, NSArray<NSData *> * _Nullable anchors)
+{
+    // The trust Network.framework hands the block holds the SSL policy for the server name. Chain-only swaps in the SSL
+    // policy with no name: unlike the basic X.509 policy it keeps the TLS server rules (extended key usage, Apple's TLS
+    // server certificate requirements), which is what the other platforms check of a chain without its name.
+    bool check_name = security == ConnectionSecurityTlsChainAndName;
+    // iOS Simulator workaround: on macOS and real iOS devices the evaluation works. On the iOS Simulator,
+    // SecTrustEvaluateWithError returns errSecInternal (-26276) for all trust evaluations from non-app processes spawned
+    // via `xcrun simctl spawn`; there a non-empty peer certificate chain is accepted. Built for the simulator only:
+    // elsewhere the error refuses the connection.
+    sec_protocol_options_set_verify_block(sec_options,
+        ^(sec_protocol_metadata_t _Nonnull metadata,
+          sec_trust_t _Nonnull trust,
+          sec_protocol_verify_complete_t _Nonnull completion) {
+            SecTrustRef secTrust = sec_trust_copy_ref(trust);
+            if (!check_name) {
+                SecPolicyRef nameless = SecPolicyCreateSSL(true, NULL);
+                SecTrustSetPolicies(secTrust, nameless);
+                CFRelease(nameless);
+            }
+            CFArrayRef anchor_certificates = copy_anchor_certificates(anchors);
+            if (anchor_certificates != NULL) {
+                SecTrustSetAnchorCertificates(secTrust, anchor_certificates);
+                SecTrustSetAnchorCertificatesOnly(secTrust, true);
+                CFRelease(anchor_certificates);
+            }
+            CFErrorRef cfError = NULL;
+            bool result = SecTrustEvaluateWithError(secTrust, &cfError);
+            CFRelease(secTrust);
+            if (result) {
+                completion(true);
+                return;
+            }
+#if TARGET_OS_SIMULATOR
+            if (cfError != NULL && CFErrorGetCode(cfError) == -26276) {
+                __block bool has_peer_certs = false;
+                sec_protocol_metadata_access_peer_certificate_chain(metadata,
+                    ^(sec_certificate_t _Nonnull cert) {
+                        has_peer_certs = true;
+                    });
+                if (cfError) CFRelease(cfError);
+                completion(has_peer_certs);
+                return;
+            }
+#endif
+            if (cfError) CFRelease(cfError);
+            completion(false);
+        },
+        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+}
+
 static nw_parameters_t _Nonnull create_tcp_parameters(
-    bool use_tls, bool verify_certs, int32_t timeout_seconds, bool no_delay, NSArray<NSString *> * _Nullable alpn)
+    NSString * _Nullable sni_override,
+    int32_t security,
+    NSArray<NSData *> * _Nullable anchors,
+    int32_t timeout_seconds,
+    bool no_delay,
+    NSArray<NSString *> * _Nullable alpn)
 {
     nw_parameters_t params;
-    if (use_tls) {
-        params = nw_parameters_create_secure_tcp(
-            ^(nw_protocol_options_t _Nonnull tls_options) {
-                sec_protocol_options_t sec_options =
-                    nw_tls_copy_sec_protocol_options(tls_options);
-                for (NSString *protocol in alpn) {
-                    sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
-                }
-                // Resuming: off unless asked for, and TLS 1.2 only (1.3 is never resumed without early data).
-                sec_protocol_options_set_tls_tickets_enabled(sec_options, true);
-                if (verify_certs) {
-                    // Custom verify block with iOS Simulator workaround.
-                    //
-                    // On macOS and real iOS devices, the default TLS verification
-                    // works correctly. On the iOS Simulator, SecTrustEvaluateWithError
-                    // returns errSecInternal (-26276) for all trust evaluations from
-                    // non-app processes spawned via `xcrun simctl spawn`.
-                    //
-                    // Workaround: when we get -26276, verify that a non-empty peer
-                    // certificate chain was received and accept the connection. Built
-                    // for the simulator only: elsewhere the error refuses it.
-                    sec_protocol_options_set_verify_block(sec_options,
-                        ^(sec_protocol_metadata_t _Nonnull metadata,
-                          sec_trust_t _Nonnull trust,
-                          sec_protocol_verify_complete_t _Nonnull completion) {
-                            SecTrustRef secTrust = sec_trust_copy_ref(trust);
-                            CFErrorRef cfError = NULL;
-                            bool result = SecTrustEvaluateWithError(secTrust, &cfError);
-                            CFRelease(secTrust);
-                            if (result) {
-                                completion(true);
-                                return;
-                            }
-#if TARGET_OS_SIMULATOR
-                            // Check for errSecInternal (-26276) — iOS Simulator limitation
-                            if (cfError != NULL && CFErrorGetCode(cfError) == -26276) {
-                                __block bool has_peer_certs = false;
-                                sec_protocol_metadata_access_peer_certificate_chain(metadata,
-                                    ^(sec_certificate_t _Nonnull cert) {
-                                        has_peer_certs = true;
-                                    });
-                                if (cfError) CFRelease(cfError);
-                                completion(has_peer_certs);
-                                return;
-                            }
-#endif
-                            if (cfError) CFRelease(cfError);
-                            completion(false);
-                        },
-                        dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
-                } else {
-                    sec_protocol_options_set_peer_authentication_required(sec_options, false);
-                }
-            },
-            ^(nw_protocol_options_t _Nonnull tcp_options) {
-                nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
-                nw_tcp_options_set_no_delay(tcp_options, no_delay);
-            });
-        // A resumed session's certificate is not looked at again, and the verify block above is not called. Sessions
-        // are kept by privacy context, host and port, so one made unchecked must not be in the checked connections'.
-        if (!verify_certs) nw_parameters_set_privacy_context(params, unchecked_context());
-    } else {
+    if (security == ConnectionSecurityPlain) {
         params = nw_parameters_create_secure_tcp(
             NW_PARAMETERS_DISABLE_PROTOCOL,
             ^(nw_protocol_options_t _Nonnull tcp_options) {
                 nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
                 nw_tcp_options_set_no_delay(tcp_options, no_delay);
             });
+        return params;
+    }
+    params = nw_parameters_create_secure_tcp(
+        ^(nw_protocol_options_t _Nonnull tls_options) {
+            sec_protocol_options_t sec_options =
+                nw_tls_copy_sec_protocol_options(tls_options);
+            for (NSString *protocol in alpn) {
+                sec_protocol_options_add_tls_application_protocol(sec_options, protocol.UTF8String);
+            }
+            if (sni_override != nil) sec_protocol_options_set_tls_server_name(sec_options, sni_override.UTF8String);
+            // Resuming: off unless asked for, and TLS 1.2 only (1.3 is never resumed without early data).
+            sec_protocol_options_set_tls_tickets_enabled(sec_options, true);
+            if (security == ConnectionSecurityTlsUnchecked) {
+                sec_protocol_options_set_peer_authentication_required(sec_options, false);
+            } else {
+                check_chain(sec_options, security, anchors);
+            }
+        },
+        ^(nw_protocol_options_t _Nonnull tcp_options) {
+            nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
+            nw_tcp_options_set_no_delay(tcp_options, no_delay);
+        });
+    // A resumed session's certificate is not looked at again, and the verify block is not called. Sessions are kept by
+    // privacy context, endpoint host and port, so each set of checks keeps its own: one made with fewer checks must not be
+    // resumed by a connection that makes more. The server name is no part of that key, so a connection to an address
+    // under a name of its own keeps its sessions to itself, as does one given its own anchors.
+    if (anchors != nil || sni_override != nil) {
+        nw_parameters_set_privacy_context(params, nw_privacy_context_create("TLS of one connection"));
+    } else if (security == ConnectionSecurityTlsUnchecked) {
+        nw_parameters_set_privacy_context(params, unchecked_context());
+    } else if (security == ConnectionSecurityTlsChainOnly) {
+        nw_parameters_set_privacy_context(params, chain_only_context());
     }
     return params;
 }
@@ -167,16 +218,18 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
 nw_connection_t _Nullable nw_helper_create_tcp_connection(
     const char * _Nonnull host,
     uint16_t port,
-    NSNumber * _Nonnull use_tls,
-    NSNumber * _Nonnull verify_certs,
+    const char * _Nonnull server_name,
+    int32_t security,
+    NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
     NSNumber * _Nonnull no_delay,
     NSArray<NSString *> * _Nullable alpn)
 {
     nw_endpoint_t endpoint = nw_endpoint_create_host(host,
         [[NSString stringWithFormat:@"%u", port] UTF8String]);
+    NSString *sni_override = strcmp(host, server_name) == 0 ? nil : [NSString stringWithUTF8String:server_name];
     nw_parameters_t params = create_tcp_parameters(
-        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, no_delay.boolValue, alpn);
+        sni_override, security, anchor_certificates, timeout_seconds, no_delay.boolValue, alpn);
     return nw_connection_create(endpoint, params);
 }
 
@@ -205,8 +258,7 @@ int32_t nw_helper_tls_negotiated_version(nw_connection_t _Nonnull conn)
 
 nw_connection_t _Nullable nw_helper_create_ws_connection(
     const char * _Nonnull url,
-    NSNumber * _Nonnull use_tls,
-    NSNumber * _Nonnull verify_certs,
+    int32_t security,
     NSNumber * _Nonnull auto_reply_ping,
     NSArray * _Nullable subprotocols,
     int32_t timeout_seconds)
@@ -216,8 +268,7 @@ nw_connection_t _Nullable nw_helper_create_ws_connection(
 
     // no_delay=false: keep the platform default for the NW-managed WebSocket stack;
     // framing/batching is the framework's concern on this path.
-    nw_parameters_t params = create_tcp_parameters(
-        use_tls.boolValue, verify_certs.boolValue, timeout_seconds, false, nil);
+    nw_parameters_t params = create_tcp_parameters(nil, security, nil, timeout_seconds, false, nil);
 
     // Add WebSocket protocol to the stack
     nw_protocol_options_t ws_options = nw_ws_create_options(nw_ws_version_13);

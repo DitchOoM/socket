@@ -5,6 +5,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.read
 import kotlinx.coroutines.runBlocking
 import org.conscrypt.Conscrypt
@@ -13,6 +14,7 @@ import java.nio.channels.SocketChannel
 import javax.net.ssl.SSLContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 /** [TlsReconnectTests] through Android's TLS engine. On the JVM alone: elsewhere Conscrypt is the platform's own. */
@@ -22,6 +24,31 @@ class TlsResumptionConscryptTests {
 
     @Test
     fun reconnectingResumesTheSessionOnTls12() = reconnectingResumes("TLSv1.2")
+
+    /** Resuming skips the certificate: a session made without the name check is no use to a connection that checks it. */
+    @Test
+    fun aSessionMadeWithoutTheNameCheckIsNotResumedByOneThatChecksIt() =
+        runBlocking {
+            val contexts = TlsClientContexts { SSLContext.getInstance("TLSv1.3", Conscrypt.newProvider()) }
+            val chainOnly = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+            trusting(AlpnTestCertificate.CERT_PEM) {
+                SessionServer("TLSv1.3").use { server ->
+                    fun connect() = SocketChannel.open(InetSocketAddress("127.0.0.1", server.port))
+                    assertEquals("Full", connect().use { say(it, server.port, contexts, chainOnly, "other.test") })
+                    assertFailsWith<SSLSocketException> {
+                        connect().use {
+                            say(
+                                it,
+                                server.port,
+                                contexts,
+                                TlsConfig.Default,
+                                "other.test",
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
     private fun reconnectingResumes(protocol: String) =
         runBlocking {
@@ -37,11 +64,13 @@ class TlsResumptionConscryptTests {
         channel: SocketChannel,
         port: Int,
         contexts: TlsClientContexts,
+        config: TlsConfig = TlsConfig.Insecure,
+        hostname: String = "127.0.0.1",
     ): String {
         val client =
             JvmTlsHandler(
-                config = TlsConfig.Insecure,
-                hostname = "127.0.0.1",
+                config = config,
+                hostname = hostname,
                 port = port,
                 rawRead = { buffer, _ -> channel.read(buffer.byteBuffer) },
                 rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer) },
