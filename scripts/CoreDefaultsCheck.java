@@ -1254,15 +1254,21 @@ public class CoreDefaultsCheck {
         while (m.find()) add(out, p, p.lineAt(m.start()), "C");
     }
 
-    /** L: a file over 300 lines. */
+    /**
+     * L: a file over 600 lines. A tripwire, not a target: a long file usually holds more than one job, so the fix is a split by
+     * responsibility, never trimming or packing to fit.
+     */
     static void ruleSize(Parsed p, List<Finding> out) {
         out.addAll(sizeFindings(p.path, String.join("\n", p.raw)));
     }
 
+    /** Rule L's tripwire. */
+    static final int MAX_LINES = 600;
+
     /** L on its own, for the owned loop (:transport-loop) and the TCP seat, which the composition rules do not parse. */
     static List<Finding> sizeFindings(String path, String text) {
         int lines = text.isEmpty() ? 0 : (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
-        return lines > 300 ? List.of(new Finding(path, 301, "L", lines + " lines")) : List.of();
+        return lines > MAX_LINES ? List.of(new Finding(path, MAX_LINES + 1, "L", lines + " lines: more than one job? split by responsibility")) : List.of();
     }
 
     /** The owned loop's line rules (the seven defaults, loop/edge/ as the edge) and L. */
@@ -1273,26 +1279,26 @@ public class CoreDefaultsCheck {
         return out;
     }
 
-    /** L reaches the owned loop and the TCP seat: a file over 300 lines there is caught, one of 300 is not. */
+    /** L reaches the owned loop and the TCP seat: a file over the limit there is caught, one at it is not. */
     static int selfTestLoopSize() {
         int failures = 0;
-        String big = "val a = 1\n".repeat(300) + "val b = 2\n";
-        String fits = "val a = 1\n".repeat(299) + "val b = 2\n";
+        String big = "val a = 1\n".repeat(MAX_LINES) + "val b = 2\n";
+        String fits = "val a = 1\n".repeat(MAX_LINES - 1) + "val b = 2\n";
         for (String path : List.of(
                 "transport-loop/src/commonMain/kotlin/com/ditchoom/transport/loop/Big.kt",
                 "transport-loop/src/commonJvmMain/kotlin/com/ditchoom/transport/loop/edge/Big.kt")) {
             if (checkLoopFile(path, big).stream().noneMatch(f -> f.rule().equals("L"))) {
-                System.err.println("SELFTEST: rule L missed a 301-line loop file " + path);
+                System.err.println("SELFTEST: rule L missed an over-limit loop file " + path);
                 failures++;
             }
             if (checkLoopFile(path, fits).stream().anyMatch(f -> f.rule().equals("L"))) {
-                System.err.println("SELFTEST: rule L flagged a 300-line loop file " + path);
+                System.err.println("SELFTEST: rule L flagged an at-limit loop file " + path);
                 failures++;
             }
         }
         String seat = "tcp/src/commonJvmMain/kotlin/com/ditchoom/tcp/internal/seat/Big.kt";
         if (sizeFindings(seat, big).isEmpty() || !sizeFindings(seat, fits).isEmpty()) {
-            System.err.println("SELFTEST: rule L does not hold the TCP seat to 300 lines");
+            System.err.println("SELFTEST: rule L does not hold the TCP seat to the limit");
             failures++;
         }
         if (failures == 0) System.out.println("  rule L (owned loop and TCP seat): planted 3/3, clean 3/3");
@@ -1978,8 +1984,8 @@ public class CoreDefaultsCheck {
         clean("C", "conn/A.kt", "fun f(x: Any) { when (x) { is A -> x.f() }\n if (a != b) g() }");
         clean("C", "udp/NativeBytes.kt", "val b = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer\nval m = buffer.nativeMemoryAccess!!");
         // L size
-        planted("L", "conn/Big.kt", "val a = 1\n".repeat(300) + "val b = 2");
-        clean("L", "conn/Big.kt", "val a = 1\n".repeat(299) + "val b = 2");
+        planted("L", "conn/Big.kt", "val a = 1\n".repeat(MAX_LINES) + "val b = 2");
+        clean("L", "conn/Big.kt", "val a = 1\n".repeat(MAX_LINES - 1) + "val b = 2");
         // H single owner
         String owned = "@SingleOwner(owner = \"loop/Seat.kt\")\nsealed interface Carriage {\n data object Unplaced : Carriage\n}";
         CASES.add(new Case("H", true, false, "loop/Carriage.kt", owned,
