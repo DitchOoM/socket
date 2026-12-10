@@ -5,96 +5,52 @@ import com.ditchoom.transport.InvalidApplicationProtocol
 import com.ditchoom.transport.InvalidApplicationProtocolException
 
 /**
- * Configuration for TLS client connections: how the server's certificate is checked, and which
+ * Configuration for TLS client connections: how the server's certificate is checked ([certificateCheck]), and which
  * [applicationProtocols] the client offers (RFC 7301 ALPN).
  *
- * By default, all security validations are enabled and nothing is offered. For development and
- * testing, use [Insecure] to disable certificate validation.
+ * By default the certificate chain and name are checked and nothing is offered. For development and testing,
+ * use [Insecure] or [withCertificateCheck] to relax the check.
  *
  * **Warning:** Never use [Insecure] in production environments.
  */
 class TlsConfig private constructor(
-    /** Verify server certificate against trusted CAs. */
-    val verifyCertificates: Boolean,
-    /** Verify that the certificate hostname matches the connection hostname. */
-    val verifyHostname: Boolean,
-    /** Allow connections to servers with expired certificates. */
-    val allowExpiredCertificates: Boolean,
-    /** Allow connections to servers with self-signed certificates. */
-    val allowSelfSigned: Boolean,
+    /** How the server's certificate is checked. */
+    val certificateCheck: CertificateCheck,
     /**
      * The protocols the client offers, most preferred first. Empty offers none: the handshake carries
      * no ALPN extension and a connection's [ClientSocket.tls] reports [ProtocolNegotiation.NotOffered].
      */
     val applicationProtocols: List<ApplicationProtocol>,
 ) {
-    @Deprecated(
-        "Start from TlsConfig.Default or TlsConfig.Insecure and use with…; a sealed trust policy replaces these flags",
-        ReplaceWith("TlsConfig.Default"),
-    )
-    constructor(
-        verifyCertificates: Boolean = true,
-        verifyHostname: Boolean = true,
-        allowExpiredCertificates: Boolean = false,
-        allowSelfSigned: Boolean = false,
-    ) : this(verifyCertificates, verifyHostname, allowExpiredCertificates, allowSelfSigned, emptyList())
+    /** This config checking the server's certificate as [check] says. */
+    fun withCertificateCheck(check: CertificateCheck): TlsConfig = TlsConfig(check, applicationProtocols)
 
     /**
      * This config offering [protocols], most preferred first. Throws [InvalidApplicationProtocolException]
      * with [InvalidApplicationProtocol.OfferTooLong] when their encoded list cannot fit a ClientHello.
      */
     fun withApplicationProtocols(protocols: List<ApplicationProtocol>): TlsConfig =
-        TlsConfig(
-            verifyCertificates,
-            verifyHostname,
-            allowExpiredCertificates,
-            allowSelfSigned,
-            ApplicationProtocol.checkedOffer(protocols.toList()),
-        )
+        TlsConfig(certificateCheck, ApplicationProtocol.checkedOffer(protocols.toList()))
 
-    /** Returns `true` if any security validation is disabled. */
-    fun isInsecure(): Boolean = !verifyCertificates || !verifyHostname || allowExpiredCertificates || allowSelfSigned
+    /** Returns `true` if the certificate or its name goes unchecked. */
+    fun isInsecure(): Boolean =
+        when (val check = certificateCheck) {
+            CertificateCheck.Skipped -> true
+            is CertificateCheck.Required -> check.hostname == HostnameCheck.Skipped
+        }
 
     override fun equals(other: Any?): Boolean =
-        other is TlsConfig &&
-            verifyCertificates == other.verifyCertificates &&
-            verifyHostname == other.verifyHostname &&
-            allowExpiredCertificates == other.allowExpiredCertificates &&
-            allowSelfSigned == other.allowSelfSigned &&
-            applicationProtocols == other.applicationProtocols
+        other is TlsConfig && certificateCheck == other.certificateCheck && applicationProtocols == other.applicationProtocols
 
-    override fun hashCode(): Int {
-        var h = verifyCertificates.hashCode()
-        h = 31 * h + verifyHostname.hashCode()
-        h = 31 * h + allowExpiredCertificates.hashCode()
-        h = 31 * h + allowSelfSigned.hashCode()
-        return 31 * h + applicationProtocols.hashCode()
-    }
+    override fun hashCode(): Int = 31 * certificateCheck.hashCode() + applicationProtocols.hashCode()
 
-    override fun toString(): String =
-        "TlsConfig(verifyCertificates=$verifyCertificates, verifyHostname=$verifyHostname, " +
-            "allowExpiredCertificates=$allowExpiredCertificates, allowSelfSigned=$allowSelfSigned, " +
-            "applicationProtocols=$applicationProtocols)"
+    override fun toString(): String = "TlsConfig(certificateCheck=$certificateCheck, applicationProtocols=$applicationProtocols)"
 
     companion object {
-        /** All security validation enabled; no application protocol offered. */
-        val Default: TlsConfig =
-            TlsConfig(
-                verifyCertificates = true,
-                verifyHostname = true,
-                allowExpiredCertificates = false,
-                allowSelfSigned = false,
-                applicationProtocols = emptyList(),
-            )
+        /** Chain and name checked; no application protocol offered. */
+        val Default: TlsConfig = TlsConfig(CertificateCheck.Required(), emptyList())
 
-        /** All validation disabled; no application protocol offered. For development/testing only. */
-        val Insecure: TlsConfig =
-            TlsConfig(
-                verifyCertificates = false,
-                verifyHostname = false,
-                allowExpiredCertificates = true,
-                allowSelfSigned = true,
-                applicationProtocols = emptyList(),
-            )
+        /** Nothing checked; no application protocol offered. For development/testing only. */
+        val Insecure: TlsConfig = TlsConfig(CertificateCheck.Skipped, emptyList())
     }
 }

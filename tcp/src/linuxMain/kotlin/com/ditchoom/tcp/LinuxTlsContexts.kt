@@ -146,7 +146,7 @@ internal class LinuxTlsContext(
     private val holders = AtomicInt(1)
 
     init {
-        ssl_ctx_set_verify_peer(pointer, if (config.verifyCertificates && !config.allowSelfSigned) 1 else 0)
+        ssl_ctx_set_verify_peer(pointer, if (config.certificateCheck is CertificateCheck.Required) 1 else 0)
         SSL_CTX_set_session_cache_mode(pointer, SSL_SESS_CACHE_CLIENT)
         SSL_CTX_sess_set_new_cb(pointer, staticCFunction(::sessionMade))
     }

@@ -313,7 +313,7 @@ class NodeClientSocket internal constructor(
     ) {
         val tls = config.tls
         val useTls = tls != null
-        val rejectUnauthorized = tls?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
+        val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
         val host = hostname ?: "localhost"
         val endpoints =
             when (val resolution = config.nameResolution) {

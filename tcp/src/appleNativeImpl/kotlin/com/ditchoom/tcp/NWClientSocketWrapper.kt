@@ -120,7 +120,7 @@ class NWClientSocketWrapper(
     ): nw_connection_t {
         val tlsConfig = config.tls
         val useTls = tlsConfig != null
-        val verifyCertificates = tlsConfig?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
+        val verifyCertificates = tlsConfig?.let { it.certificateCheck is CertificateCheck.Required } ?: true
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
         trace.mark("create begun")
         val conn =

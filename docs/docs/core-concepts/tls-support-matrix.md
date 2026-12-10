@@ -42,10 +42,17 @@ val negotiated = socket.tls as Tls.Negotiated
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `verifyCertificates` | `true` | Verify server certificate against trusted CA store |
-| `verifyHostname` | `true` | Verify certificate hostname matches connection hostname |
-| `allowExpiredCertificates` | `false` | Allow expired certificates (testing only) |
-| `allowSelfSigned` | `false` | Allow self-signed certificates (testing only) |
+| `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
+| `applicationProtocols` | none | ALPN protocols offered, most preferred first |
+
+```kotlin
+// Chain checked, name not
+TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+// Nothing checked (a self-signed or expired certificate is accepted)
+TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped)
+```
+
+A name check without a certificate check is not expressible: an unverified certificate names whatever its sender chooses.
 
 ### Presets
 
@@ -108,9 +115,8 @@ Browser environments only support WebSocket connections. Direct TCP/TLS sockets 
 
 ### Certificate Validation Caveats
 
-1. **Self-signed certificates** require `allowSelfSigned = true`
-2. **Expired certificates** require `allowExpiredCertificates = true`
-3. **Hostname mismatch** requires `verifyHostname = false`
+1. **Self-signed and expired certificates** require `CertificateCheck.Skipped`
+2. **Hostname mismatch** requires `CertificateCheck.Required(HostnameCheck.Skipped)` (honoured on JVM, Android and Linux; Apple and Node.js check the name whenever the chain is checked)
 
 ### Platform-Specific Behaviors
 

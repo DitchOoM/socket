@@ -52,11 +52,10 @@ class LinuxTlsReconnectTests {
         }
 
     /** A session of a connection that did not check the name is no use to one that does, whose name the certificate lacks. */
-    @Suppress("DEPRECATION")
     @Test
     fun theNameIsCheckedWhenTheSessionsConnectionDidNotCheckIt() =
         trusting(TlsVersion.Tls13) { server, trust ->
-            val anyName = TlsConfig(verifyHostname = false)
+            val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
             assertEquals(HandshakeSeen.Full, trust.handshakeWith(server.port, "other.test", anyName))
             assertEquals(HandshakeSeen.Resumed, trust.handshakeWith(server.port, "other.test", anyName))
             assertFailsWith<ServerCertificateRejectedException> { trust.handshakeWith(server.port, "other.test") }

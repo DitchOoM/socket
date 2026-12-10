@@ -32,15 +32,12 @@ class TlsSessionsTests {
         assertEquals(listOf(1), taken(peer()))
     }
 
-    @Suppress("DEPRECATION")
     @Test
     fun everyCheckTurnedOffIsAnotherPeer() {
         val oneOff =
             listOf(
-                TlsConfig(verifyCertificates = false),
-                TlsConfig(verifyHostname = false),
-                TlsConfig(allowExpiredCertificates = true),
-                TlsConfig(allowSelfSigned = true),
+                TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped),
+                TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped)),
             )
         for (config in oneOff) assertNotEquals(peer(), peer(config = config), "$config")
         assertEquals(oneOff.size, oneOff.map { peer(config = it) }.toSet().size)

@@ -162,7 +162,8 @@ internal class JvmTlsHandler(
         if (hostname != null || standard != null) {
             val sslParams = engine.sslParameters
             if (hostname != null) {
-                if (config.verifyHostname) {
+                val check = config.certificateCheck
+                if (check is CertificateCheck.Required && check.hostname == HostnameCheck.Required) {
                     sslParams.endpointIdentificationAlgorithm = "HTTPS"
                 }
                 if (!hostname.isIpLiteral()) {

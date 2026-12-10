@@ -16,7 +16,7 @@ import javax.net.ssl.X509TrustManager
  * reconnect resumes only through the context the earlier connection used.
  *
  * Resuming skips the server's certificate, so a context is shared only by connections that trust the same: one for the
- * system's trust as it stands now, and one for each set of checks a [TlsConfig] turns off. Lock-free.
+ * system's trust as it stands now, and one for the checks a [TlsConfig] turns off. Lock-free.
  */
 internal class TlsClientContexts(
     /** Seam for tests: an uninitialised context. */
@@ -62,10 +62,8 @@ private sealed interface TlsTrust {
     /** What to initialise a context with; null is the provider's own choice. */
     fun managers(): Array<TrustManager>?
 
-    /** Every chain. [checks] is the config's flags alone: verifyHostname still counts (JSSE checks the name itself). */
-    data class Unchecked(
-        val checks: TlsConfig,
-    ) : TlsTrust {
+    /** Every chain. */
+    data object Unchecked : TlsTrust {
         override fun managers(): Array<TrustManager> = arrayOf(InsecureTrustManager())
     }
 
@@ -97,7 +95,7 @@ private sealed interface TlsTrust {
         private const val JDK = "SunJSSE"
 
         fun of(config: TlsConfig): TlsTrust {
-            if (config.isInsecure()) return Unchecked(config.withApplicationProtocols(emptyList()))
+            if (config.certificateCheck == CertificateCheck.Skipped) return Unchecked
             val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             factory.init(null as KeyStore?)
             val extended = factory.trustManagers.firstOrNull { it is X509ExtendedTrustManager } as X509ExtendedTrustManager?
