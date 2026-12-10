@@ -3,15 +3,7 @@
 package com.ditchoom.tcp
 
 import platform.Foundation.NSData
-import platform.Foundation.NSString
-import platform.Foundation.NSTemporaryDirectory
-import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
-import platform.Foundation.stringWithContentsOfFile
-import platform.posix.remove
-import platform.posix.rmdir
-import platform.posix.system
-import kotlin.random.Random
 
 /**
  * Security.framework refuses [AlpnTestCertificate] under every TLS server policy ("not standards compliant": a 100-year
@@ -32,38 +24,11 @@ internal class TestCertificate(
 )
 
 /**
- * A self-signed P-256 certificate for `localhost` / `127.0.0.1` / `::1` that Apple's TLS server requirements accept: valid
- * for 30 days from when the test run made it (with the system's LibreSSL), serverAuth only.
+ * A self-signed P-256 certificate for `localhost` / `127.0.0.1` / `::1` that Apple's TLS server requirements accept: 30 days,
+ * serverAuth only, made each week by the build ([CompliantTestCertificatePem]).
  */
 internal object CompliantTestCertificate {
-    val made: TestCertificate by lazy { make() }
-
-    private fun make(): TestCertificate {
-        val directory = "${NSTemporaryDirectory()}compliant-cert-${Random.nextLong().toULong()}"
-        val config = "$directory/req.cnf"
-        val key = "$directory/key.pem"
-        val cert = "$directory/cert.pem"
-        val script =
-            """
-            set -e
-            mkdir -p '$directory'
-            printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' '[dn]' 'CN = localhost' \
-              '[ext]' 'subjectAltName = DNS:localhost,IP:127.0.0.1,IP:::1' 'extendedKeyUsage = serverAuth' \
-              'basicConstraints = critical,CA:FALSE' 'keyUsage = critical,digitalSignature' > '$config'
-            /usr/bin/openssl ecparam -name prime256v1 -genkey -noout -out '$key'
-            /usr/bin/openssl req -x509 -new -key '$key' -days 30 -sha256 -config '$config' -out '$cert' 2>/dev/null
-            """.trimIndent()
-        check(system(script) == 0) { "openssl could not make a certificate in $directory" }
-        try {
-            return TestCertificate(read(cert), read(key))
-        } finally {
-            listOf(config, key, cert).forEach { remove(it) }
-            rmdir(directory)
-        }
-    }
-
-    private fun read(path: String): String =
-        NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null) ?: error("cannot read $path")
+    val made: TestCertificate = TestCertificate(CompliantTestCertificatePem.CERT, CompliantTestCertificatePem.KEY)
 }
 
 /** The DER bytes of a one-certificate [pem]. */

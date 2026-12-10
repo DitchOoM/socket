@@ -1,5 +1,7 @@
+import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -176,6 +178,84 @@ val generateIoUring by tasks.registering(Sync::class) {
 }
 val generateIoUringTest by tasks.registering(Sync::class) {
     ioUringCopy("src/linuxIoUringSharedTest", "generated/ioUringTest/kotlin")
+}
+
+/**
+ * A self-signed P-256 certificate for `localhost` / `127.0.0.1` / `::1` that Apple's TLS server requirements accept (30 days,
+ * serverAuth only), made with the macOS build host's LibreSSL and compiled into the Apple tests as a constant: a test
+ * process on iOS, tvOS or watchOS can run no other program. Made again each week, so it is never near its end.
+ */
+abstract class AppleTestCertificate
+    @Inject
+    constructor(
+        private val exec: ExecOperations,
+    ) : DefaultTask() {
+        @get:Input
+        abstract val week: Property<Long>
+
+        @get:OutputDirectory
+        abstract val outputDir: DirectoryProperty
+
+        @TaskAction
+        fun make() {
+            val work = temporaryDir
+            val config = File(work, "req.cnf")
+            val key = File(work, "key.pem")
+            val cert = File(work, "cert.pem")
+            config.writeText(
+                listOf(
+                    "[req]",
+                    "distinguished_name = dn",
+                    "x509_extensions = ext",
+                    "prompt = no",
+                    "[dn]",
+                    "CN = localhost",
+                    "[ext]",
+                    "subjectAltName = DNS:localhost,IP:127.0.0.1,IP:::1",
+                    "extendedKeyUsage = serverAuth",
+                    "basicConstraints = critical,CA:FALSE",
+                    "keyUsage = critical,digitalSignature",
+                ).joinToString("\n", postfix = "\n"),
+            )
+            exec.exec { commandLine("/usr/bin/openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key.path) }
+            exec.exec {
+                commandLine(
+                    "/usr/bin/openssl",
+                    "req",
+                    "-x509",
+                    "-new",
+                    "-key",
+                    key.path,
+                    "-days",
+                    "30",
+                    "-sha256",
+                    "-config",
+                    config.path,
+                    "-out",
+                    cert.path,
+                )
+            }
+            val out =
+                outputDir
+                    .get()
+                    .asFile
+                    .resolve("com/ditchoom/tcp")
+                    .apply { mkdirs() }
+            val q = "\"\"\""
+            File(out, "CompliantTestCertificatePem.kt").writeText(
+                "package com.ditchoom.tcp\n\n" +
+                    "/** Made by the build's generateAppleTestCertificate task (tcp/build.gradle.kts). */\n" +
+                    "internal object CompliantTestCertificatePem {\n" +
+                    "    const val CERT: String = $q${cert.readText()}$q\n\n" +
+                    "    const val KEY: String = $q${key.readText()}$q\n" +
+                    "}\n",
+            )
+        }
+    }
+
+val generateAppleTestCertificate by tasks.registering(AppleTestCertificate::class) {
+    week.set(providers.provider { System.currentTimeMillis() / (7L * 24 * 60 * 60 * 1000) })
+    outputDir.set(layout.buildDirectory.dir("generated/appleTestCertificate/kotlin"))
 }
 
 kotlin {
@@ -413,6 +493,7 @@ kotlin {
                 findByName(sourceSetName)?.kotlin?.srcDir(posixNativeImplDir)
             }
             findByName("appleTest")?.kotlin?.srcDir(posixNativeTestDir)
+            findByName("appleTest")?.kotlin?.srcDir(generateAppleTestCertificate)
         }
 
         // Linux implementation uses standard KMP hierarchy:

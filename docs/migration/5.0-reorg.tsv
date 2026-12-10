@@ -1526,4 +1526,7 @@ member	com.ditchoom.socket.TlsConfig.verifyCertificates	com.ditchoom.tcp.TlsConf
 member	com.ditchoom.socket.TlsConfig.verifyHostname	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Required(HostnameCheck.Skipped) for false; true is the default)
 member	com.ditchoom.socket.TlsConfig.allowExpiredCertificates	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Skipped for true; false is the default)
 member	com.ditchoom.socket.TlsConfig.allowSelfSigned	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Skipped for true; false is the default)
-builder	com.ditchoom.socket.TlsConfig(verifyCertificates = , verifyHostname = , allowExpiredCertificates = , allowSelfSigned = )	TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped) or .withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+builder	com.ditchoom.socket.TlsConfig(verifyCertificates = )	certificateCheck: CertificateCheck.Required for true, CertificateCheck.Skipped for false, through TlsConfig.Default.withCertificateCheck(…)
+builder	com.ditchoom.socket.TlsConfig(verifyHostname = )	certificateCheck: CertificateCheck.Required(HostnameCheck.Skipped) for false (true is the default), through TlsConfig.Default.withCertificateCheck(…)
+builder	com.ditchoom.socket.TlsConfig(allowExpiredCertificates = )	certificateCheck: CertificateCheck.Skipped for true (false is the default), through TlsConfig.Default.withCertificateCheck(…)
+builder	com.ditchoom.socket.TlsConfig(allowSelfSigned = )	certificateCheck: CertificateCheck.Skipped for true (false is the default), through TlsConfig.Default.withCertificateCheck(…)
