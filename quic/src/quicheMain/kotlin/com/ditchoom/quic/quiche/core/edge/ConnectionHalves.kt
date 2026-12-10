@@ -20,8 +20,11 @@ internal class ConnectionHalves(
 
     suspend fun openSendOnly(): SendHalf = SendHalf(connection, connection.open(StreamKind.Unidirectional))
 
-    /** Both halves of the bidirectional stream [id], which this side opened. */
-    fun openedBoth(id: QuicStreamId): BidiStream = both(id)
+    /** The sending half of the bidirectional stream [id], which this side opened. */
+    fun openedSend(id: QuicStreamId): SendHalf = SendHalf(connection, id)
+
+    /** The receiving half of the bidirectional stream [id], which this side opened. */
+    fun openedReceive(id: QuicStreamId): ReceiveHalf = ReceiveHalf(connection, id, readPolicy, maxFrameBytes)
 
     /** The sending half of the unidirectional stream [id], which this side opened. */
     fun openedSendOnly(id: QuicStreamId): SendHalf = SendHalf(connection, id)
@@ -46,5 +49,5 @@ internal class ConnectionHalves(
     private fun receiveOnly(peer: PeerStream) =
         IncomingStream.ReceiveOnly(ReceiveHalf(connection, QuicStreamId(peer.id), readPolicy, maxFrameBytes), peer.arrival)
 
-    private fun both(id: QuicStreamId) = BidiStream(SendHalf(connection, id), ReceiveHalf(connection, id, readPolicy, maxFrameBytes))
+    private fun both(id: QuicStreamId) = BidiStream(openedSend(id), openedReceive(id))
 }

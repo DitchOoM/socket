@@ -67,9 +67,16 @@ internal class PublicStreams(
     fun both(
         stream: BidiStream,
         arrival: Arrival,
+    ): CoreBidiStream = both(stream.send, stream.receive, arrival)
+
+    /** The two halves of a stream this side opened, wrapped without a [BidiStream] to hold them between. */
+    fun both(
+        sendHalf: SendHalf,
+        receiveHalf: ReceiveHalf,
+        arrival: Arrival,
     ): CoreBidiStream {
-        val send = CoreSendStream(connection, stream.send, codes)
-        return CoreBidiStream(send, CoreReceiveStream(connection, stream.receive, arrival, codes, send.outbox))
+        val send = CoreSendStream(connection, sendHalf, codes)
+        return CoreBidiStream(send, CoreReceiveStream(connection, receiveHalf, arrival, codes, send.outbox))
     }
 
     fun incoming(stream: IncomingStream): CoreIncoming =
@@ -235,7 +242,7 @@ internal class CoreQuicConnection(
  */
 internal suspend inline fun PublicStreams.openBoth(core: CoreConnection): StreamOpen<CoreBidiStream> =
     core.opening(StreamKind.Bidirectional, kotlinx.coroutines.currentCoroutineContext()).settled(
-        { id -> StreamOpen.opened(both(core.halves.openedBoth(id), Arrival.Confirmed)) },
+        { id -> StreamOpen.opened(both(core.halves.openedSend(id), core.halves.openedReceive(id), Arrival.Confirmed)) },
         { StreamOpen.notOpened(notOpened(it)) },
     )
 

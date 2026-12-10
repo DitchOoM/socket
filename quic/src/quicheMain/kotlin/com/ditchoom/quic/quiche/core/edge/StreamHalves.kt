@@ -14,7 +14,6 @@ import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.currentCoroutineContext
@@ -155,10 +154,7 @@ internal class SendHalf(
     }
 
     internal fun addressOf(buffer: ReadBuffer): Long =
-        when (val at = NativeBytes.addressOf(buffer)) {
-            is ReadAddress.At -> at.address
-            is ReadAddress.NotAddressable -> raise(Raised.NotNative(id, buffer), QuicCloseCircumstance.Ended)
-        }
+        NativeBytes.addressing(buffer, { it }, { raise(Raised.NotNative(id, buffer), QuicCloseCircumstance.Ended) })
 
     /** Resets this half with [code] (RESET_STREAM), finished or not; once only. */
     fun reset(code: QuicAppErrorCode) {

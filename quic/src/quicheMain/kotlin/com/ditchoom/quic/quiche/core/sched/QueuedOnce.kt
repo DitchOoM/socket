@@ -16,15 +16,20 @@ internal enum class ItemQueued { No, Yes }
  */
 @Queue
 internal class QueuedOnce<T>(
-    private val item: T,
-    private val queue: (T) -> Unit,
+    val item: T,
 ) {
     private val state = AtomicReference(ItemQueued.No)
 
-    /** Any thread: queues the item, unless it is queued and its run, still to come, does what this hand asks. */
-    fun hand() {
-        if (state.compareAndSet(ItemQueued.No, ItemQueued.Yes)) queue(item)
+    /**
+     * Any thread: calls [queue] with the item, unless it is queued and its run, still to come, does what this hand asks.
+     * Inline, so a [queue] naming a method is no object made for each owner of a [QueuedOnce].
+     */
+    inline fun hand(queue: (T) -> Unit) {
+        if (claims()) queue(item)
     }
+
+    /** Whether this hand queues the item: it was not queued, and now is. */
+    fun claims(): Boolean = state.compareAndSet(ItemQueued.No, ItemQueued.Yes)
 
     /** The item's run, first: a hand from here on queues it again. */
     fun running() = state.store(ItemQueued.No)
