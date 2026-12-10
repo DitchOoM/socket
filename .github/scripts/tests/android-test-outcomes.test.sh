@@ -77,7 +77,7 @@ socket-legacy/src/androidInstrumentedTest/java/com/ditchoom/LegacyTest.java
 webtransport/src/androidInstrumentedTest/resources/certs/cert.crt
 webtransport/src/androidInstrumentedTest/resources/certs/cert.key"
 check "modules with test sources are listed, the root as '.', a resources-only set is not" \
-  ". socket-legacy quic" \
+  ". quic socket-legacy" \
   "$(modules_with_instrumented_tests <<<"$tracked" | tr '\n' ' ' | sed 's/ $//')"
 
 echo "---"

@@ -61,7 +61,7 @@
 04:19:22.004 end   pid=18602 rc=0 116ms
 04:19:22.028 start pid=18622 caller=java(18314) adb -s emulator-5554 shell pm list packages androidx.test.services
 04:19:22.141 end   pid=18622 rc=0 114ms
-04:19:22.163 start pid=18642 caller=java(18314) adb -s emulator-5554 shell am instrument -r -w -e netCtrlPort 35985 -e netCtrlHost 127.0.0.1 -e deviceKind emulator com.ditchoom.socket.quic.quiche.test/androidx.test.runner.AndroidJUnitRunner
+04:19:22.163 start pid=18642 caller=java(18314) adb -s emulator-5554 shell am instrument -r -w -e netCtrlPort 35985 -e netCtrlHost 127.0.0.1 -e deviceKind emulator com.ditchoom.quic.test/androidx.test.runner.AndroidJUnitRunner
 04:20:55.044 start pid=19828 caller=java(10707) adb -s emulator-5554 shell su 0 id
 04:20:55.108 end   pid=19828 rc=0 64ms
 04:20:55.241 start pid=19851 caller=java(10707) adb -s emulator-5554 shell su 0 settings put global airplane_mode_on 1
@@ -73,10 +73,10 @@
 04:21:35.161 end   pid=21394 rc=0 110ms
 04:21:35.182 start pid=21414 caller=java(18314) adb -s emulator-5554 shell content query --uri content://media/external/file --projection _data --where "_data LIKE '%/Android'"
 04:21:35.293 end   pid=21414 rc=0 112ms
-04:21:35.312 start pid=21434 caller=java(18314) adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.socket.quic.quiche.test/additional_test_output
-04:21:35.324 end   pid=21434 rc=1 9ms FAILED adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.socket.quic.quiche.test/additional_test_output | stderr: 
+04:21:35.312 start pid=21434 caller=java(18314) adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.quic.test/additional_test_output
+04:21:35.324 end   pid=21434 rc=1 9ms FAILED adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.quic.test/additional_test_output | stderr: 
 04:21:35.341 start pid=21457 caller=java(18314) adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.socket.quic.quiche/additional_test_output
 04:21:35.351 end   pid=21457 rc=255 9ms FAILED adb -s emulator-5554 shell test -d /sdcard/Android/media/com.ditchoom.socket.quic.quiche/additional_test_output | stderr: 
-04:21:35.375 start pid=21498 caller=java(18314) adb -s emulator-5554 uninstall com.ditchoom.socket.quic.quiche.test
+04:21:35.375 start pid=21498 caller=java(18314) adb -s emulator-5554 uninstall com.ditchoom.quic.test
 04:21:35.425 end   pid=21498 rc=0 50ms
 04:21:35.441 end   pid=18508 rc=143 137733ms FAILED adb -s emulator-5554 logcat -v threadtime -b main -b crash -T 11-11 04:19:17.000 | stderr: 
