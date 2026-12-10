@@ -41,6 +41,7 @@ import com.ditchoom.http.h3.abandonStalledStream
 import com.ditchoom.http.h3.alreadyGone
 import com.ditchoom.http.h3.checkFieldSectionSendable
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
@@ -48,6 +49,9 @@ import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.webtransport.StreamRouted
+import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
+import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
+import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
@@ -58,6 +62,7 @@ import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -93,6 +98,8 @@ class Http3ServerConnection internal constructor(
     private val replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
     // Whether client streams naming a WebTransport session are routed to it (draft-ietf-webtrans-http3-17 §4).
     private val webTransport: WebTransportRouting = WebTransportRouting.Off,
+    // Answers each WebTransport CONNECT when [webTransport] is on.
+    private val onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     // Where a push whose body threw is reported, with its push id, after its stream is reset: the push's own end, as
     // the QUIC core reports a stream handler that threw (HandlerObservation.Failed) on a sink that is nowhere by default.
     private val pushThrew: (pushId: Long, end: End.Threw) -> Unit = { _, _ -> },
@@ -115,6 +122,9 @@ class Http3ServerConnection internal constructor(
         } else {
             null
         }
+
+    // The client's SETTINGS, once they arrived: a WebTransport CONNECT is judged against them.
+    private val clientSettings = CompletableDeferred<Http3Settings>()
 
     // The client's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
     // names none, what it will take is unbounded.
@@ -179,6 +189,11 @@ class Http3ServerConnection internal constructor(
                 is Http3TransportFailure.NeverThis.TooLarge,
                 -> throw e
             }
+        }
+        when (val wt = webTransport) {
+            WebTransportRouting.Off -> Unit
+            is WebTransportRouting.On ->
+                scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
         }
         return link.handleStreams { stream -> serveStream(stream) }
     }
@@ -437,6 +452,7 @@ class Http3ServerConnection internal constructor(
                     // Reject duplicate / reserved-HTTP2 setting ids (H3_SETTINGS_ERROR) before using them.
                     val clientSettings = validatePeerSettings(first.entries)
                     clientSettings.maxFieldSectionSize?.let { clientFieldSectionLimit = it }
+                    this.clientSettings.complete(clientSettings)
                     if (qpackCapacity > 0) {
                         val clientMax = clientSettings.qpackMaxTableCapacity
                         if (clientMax > 0) {
@@ -592,7 +608,7 @@ class Http3ServerConnection internal constructor(
             if (pseudoOrNull(fields, ":method") == "CONNECT") {
                 pseudo(fields, ":authority")
                 awaitHandshakeConfirmed(stream)
-                refuseConnect(stream)
+                if (serveWebTransport(stream, reader, fields) == ConnectServed.NotWebTransport) refuseConnect(stream)
                 return
             }
             val request =
@@ -679,6 +695,18 @@ class Http3ServerConnection internal constructor(
                     throw Http3StreamException(Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.REQUEST_HEAD))
             }
         }
+    }
+
+    /** Serves an Extended CONNECT for WebTransport when WebTransport is on and its `:protocol` is WebTransport's. */
+    private suspend fun serveWebTransport(
+        stream: H3Stream,
+        reader: Http3StreamReader,
+        fields: List<QpackHeaderField>,
+    ): ConnectServed {
+        val wt = webTransport as? WebTransportRouting.On ?: return ConnectServed.NotWebTransport
+        val protocol = pseudoOrNull(fields, ":protocol") ?: return ConnectServed.NotWebTransport
+        return WebTransportServing(wt.endpoint, config, clientSettings, onWebTransport)
+            .serve(stream, reader, fields, protocol) { encodeSection(it, stream.streamId.toHttp3StreamId()) }
     }
 
     /** Answers a CONNECT with `501` and ends the stream's sending direction with the response. */
@@ -848,6 +876,11 @@ class Http3ServerConnection internal constructor(
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, if (qpackCapacity > 0) BLOCKED_STREAMS else 0L),
                 Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
+        when (val wt = webTransport) {
+            WebTransportRouting.Off -> Unit
+            is WebTransportRouting.On ->
+                entries += WebTransportAdvertisement.server(wt.endpoint.sessionLimit, WebTransportEndpoint.LocalReliableReset)
+        }
         val settings = Http3Frame.Settings(entries)
         Http3StreamWriter.writeStreamType(control, Http3StreamType.CONTROL)
         Http3StreamWriter.writeFrame(control, settings)

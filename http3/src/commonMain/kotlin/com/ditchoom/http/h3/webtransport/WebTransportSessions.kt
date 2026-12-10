@@ -114,6 +114,9 @@ internal class WebTransportSessions(
             }
         }
 
+    /** The sessions in the table now. */
+    fun live(): List<WebTransportSessionCore> = slots.load().values.mapNotNull { (it as? Slot.Live)?.session }
+
     /** The session whose CONNECT stream is [id], or whether one was and left. */
     fun find(id: QuicStreamId): SessionLookup =
         when (val slot = slots.load()[id.id]) {

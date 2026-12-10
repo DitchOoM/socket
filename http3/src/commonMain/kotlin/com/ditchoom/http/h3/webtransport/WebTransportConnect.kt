@@ -1,19 +1,138 @@
 package com.ditchoom.http.h3.webtransport
 
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicStreamId
+import kotlin.jvm.JvmInline
 
-/** What [Http3Connection.connectWebTransport] answered. */
-sealed interface WebTransportConnect {
-    /** No session was opened, for [refusal]; nothing was sent. */
-    data class Refused(
-        val refusal: WebTransportRefusal,
-    ) : WebTransportConnect {
-        override fun toString(): String = "Refused($refusal)"
-    }
+/** A client's ask for one WebTransport session: the Extended CONNECT's target and what it offers. */
+class WebTransportRequest(
+    val authority: String,
+    val path: String = "/",
+    /** Offered in `WT-Available-Protocols`, in preference order; empty offers none. */
+    val subprotocols: List<String> = emptyList(),
+    /** Extra request fields, sent after the pseudo-headers. */
+    val headers: List<QpackHeaderField> = emptyList(),
+    /** How the session's received datagrams reach the application. */
+    val datagrams: WebTransportDatagramDelivery = WebTransportDatagramDelivery.Queued,
+)
+
+/** How a session's received datagrams reach the application. */
+sealed interface WebTransportDatagramDelivery {
+    /** Copied into the session's bounded queue and read with [SessionDatagrams.Queued.receive]. */
+    data object Queued : WebTransportDatagramDelivery
+
+    /**
+     * Lent to [receiver] on the connection's datagram reader, with no copy: it must not suspend, block or keep the bytes.
+     * The session's datagrams are then [SessionDatagrams.Direct], which only send.
+     */
+    data class Direct(
+        val receiver: (ReadBuffer) -> Unit,
+    ) : WebTransportDatagramDelivery
 }
 
-/** Why no WebTransport session was opened. */
+/** A session's id: the id of the stream its CONNECT went on. */
+@JvmInline
+value class WebTransportSessionId(
+    val connectStream: QuicStreamId,
+)
+
+/** What both ends settled for a session when it was established. */
+class WebTransportFacts(
+    val id: WebTransportSessionId,
+    val version: WebTransportVersion,
+    val subprotocol: WebTransportSubprotocol,
+) {
+    override fun toString(): String = "WebTransportFacts(${id.connectStream}, $version, $subprotocol)"
+}
+
+/** What [Http3Connection.connectWebTransport] came to: the session (or its block's value), or why there is none. */
+sealed interface WebTransportConnect<out T> {
+    /** The session was established, as [facts] says; [value] is the session, or what the block made of it. */
+    data class Established<out T>(
+        val value: T,
+        val facts: WebTransportFacts,
+    ) : WebTransportConnect<T> {
+        override fun toString(): String = "Established($facts)"
+    }
+
+    /** No session came of the call. */
+    sealed interface NotEstablished : WebTransportConnect<Nothing>
+
+    /** Nothing was sent, for [refusal]. */
+    data class Refused(
+        val refusal: WebTransportRefusal,
+    ) : NotEstablished
+
+    /** The CONNECT was sent and no session came of it, for [failure]. */
+    data class Failed(
+        val failure: WebTransportConnectFailure,
+    ) : NotEstablished
+}
+
+/** Why a client sent no CONNECT. */
 sealed interface WebTransportRefusal {
-    /** This release carries HTTP/3 without WebTransport: neither role advertises or opens WebTransport sessions. */
-    data object NotInThisRelease : WebTransportRefusal
+    /** This connection was made with [WebTransportUse.Off]. */
+    data object NotEnabledLocally : WebTransportRefusal
+
+    /** The server's SETTINGS or transport parameters lack every one of [missing]. */
+    data class PeerLacks(
+        val missing: Set<WebTransportRequirement>,
+    ) : WebTransportRefusal
+
+    /** [open] sessions are open on the connection and neither end's limit allows another. */
+    data class SessionLimit(
+        val open: UInt,
+    ) : WebTransportRefusal
+
+    /** The server sent GOAWAY: a new session needs a new connection. */
+    data object ConnectionGoingAway : WebTransportRefusal
+
+    /** The server's SETTINGS did not arrive within the connection's read deadline. */
+    data object SettingsDeadlinePassed : WebTransportRefusal
+
+    /** An offered subprotocol, [name], has a character a Structured Field String cannot carry. */
+    data class SubprotocolUnencodable(
+        val name: String,
+    ) : WebTransportRefusal
+
+    /** The connection ended, as [end] says. */
+    data class ConnectionEnded(
+        val end: QuicConnectionEnd,
+    ) : WebTransportRefusal
+}
+
+/** Why a CONNECT that was sent made no session. */
+sealed interface WebTransportConnectFailure {
+    /** The server answered [status], not 2xx, with [headers]. */
+    data class Rejected(
+        val status: Int,
+        val headers: List<QpackHeaderField>,
+    ) : WebTransportConnectFailure
+
+    /** The server chose [answered], which was not offered; the session was closed with `WT_ALPN_ERROR`. */
+    data class SubprotocolMismatch(
+        val answered: String,
+    ) : WebTransportConnectFailure
+
+    /** The server reset the CONNECT stream with the HTTP/3 error [code] before answering. */
+    data class StreamReset(
+        val code: Long,
+    ) : WebTransportConnectFailure
+
+    /** The server's answer broke HTTP/3's rules, as [violation] says. */
+    data class MalformedResponse(
+        val violation: Http3Violation,
+    ) : WebTransportConnectFailure
+
+    /** No answer came within the connection's read deadline; the CONNECT stream was reset. */
+    data object DeadlinePassed : WebTransportConnectFailure
+
+    /** The connection ended before the answer, as [end] says. */
+    data class ConnectionEnded(
+        val end: QuicConnectionEnd,
+    ) : WebTransportConnectFailure
 }

@@ -29,7 +29,7 @@ import kotlin.jvm.JvmInline
  * The largest payload one datagram carries, as this session last learned it. The core has no accessor for it, because it
  * moves with the path MTU: it is learned from a refusal ([WebTransportNeverThis.TooLarge]).
  */
-internal sealed interface MaxPayload {
+sealed interface MaxPayload {
     /** No send has been refused for size yet, so the limit has not been seen. */
     data object Unknown : MaxPayload
 
@@ -43,7 +43,7 @@ internal sealed interface MaxPayload {
  * What one send of a session's datagram came to: [Sent], or a [WebTransportGone], [WebTransportNotNow] or
  * [WebTransportNeverThis] reason. None is an exception.
  */
-internal sealed interface WebTransportDatagramSend {
+sealed interface WebTransportDatagramSend {
     /** Queued to be sent; a datagram is never retransmitted. */
     data object Sent : WebTransportDatagramSend
 
@@ -79,53 +79,59 @@ internal class SessionPrefixed<T>(
  * nothing for its answer; a primitive the block returns is boxed as any generic value is.
  */
 @JvmInline
-internal value class WebTransportDatagramReceive<out R>(
-    val held: Any?,
-) {
-    /** [received] of the block's value, or [notReceived] of why there was none. */
-    inline fun <T> fold(
-        received: (R) -> T,
-        notReceived: (NotReceived) -> T,
-    ): T =
-        when (val now = held) {
-            is NotReceived -> notReceived(now)
-            is Kept -> {
-                @Suppress("UNCHECKED_CAST")
-                received(now.value as R)
+value class WebTransportDatagramReceive<out R>
+    @PublishedApi
+    internal constructor(
+        @PublishedApi internal val held: Any?,
+    ) {
+        /** [received] of the block's value, or [notReceived] of why there was none. */
+        inline fun <T> fold(
+            received: (R) -> T,
+            notReceived: (NotReceived) -> T,
+        ): T =
+            when (val now = held) {
+                is NotReceived -> notReceived(now)
+                is Kept -> {
+                    @Suppress("UNCHECKED_CAST")
+                    received(now.value as R)
+                }
+                else -> {
+                    @Suppress("UNCHECKED_CAST")
+                    received(now as R)
+                }
             }
-            else -> {
-                @Suppress("UNCHECKED_CAST")
-                received(now as R)
-            }
+
+        /** Why a receive had no datagram. */
+        sealed interface NotReceived
+
+        /** The session is over, as [end] says; nothing is queued for it any more. */
+        data class SessionEnded(
+            val end: WebTransportSessionEnd,
+        ) : NotReceived
+
+        /** Another receive of this session is under way: a session's datagrams have one reader at a time. */
+        data object ReceiverBusy : NotReceived
+
+        /** A block's value that is itself a [NotReceived], or a ring marker, kept apart from the reason a receive had none. */
+        @PublishedApi
+        internal class Kept(
+            val value: Any?,
+        )
+
+        companion object {
+            /** A receive whose block made [value]. */
+            @PublishedApi
+            internal fun <R> received(value: R): WebTransportDatagramReceive<R> =
+                WebTransportDatagramReceive(if (value is NotReceived || value is RingLook) Kept(value) else value)
+
+            /** A receive that had no datagram, for [why]. */
+            @PublishedApi
+            internal fun notReceived(why: NotReceived): WebTransportDatagramReceive<Nothing> = WebTransportDatagramReceive(why)
         }
-
-    /** Why a receive had no datagram. */
-    sealed interface NotReceived
-
-    /** The session is over, as [end] says; nothing is queued for it any more. */
-    class SessionEnded(
-        val end: WebTransportSessionEnd,
-    ) : NotReceived
-
-    /** Another receive of this session is under way: a session's datagrams have one reader at a time. */
-    data object ReceiverBusy : NotReceived
-
-    /** A block's value that is itself a [NotReceived], or a ring marker, kept apart from the reason a receive had none. */
-    class Kept(
-        val value: Any?,
-    )
-
-    companion object {
-        /** A receive whose block made [value]. */
-        fun <R> received(value: R): WebTransportDatagramReceive<R> =
-            WebTransportDatagramReceive(if (value is NotReceived || value is RingLook) Kept(value) else value)
-
-        /** A receive that had no datagram, for [why]. */
-        fun notReceived(why: NotReceived): WebTransportDatagramReceive<Nothing> = WebTransportDatagramReceive(why)
     }
-}
 
 /** What one look at a queued session's slot ring found when it found no datagram, before any wait. */
+@PublishedApi
 internal enum class RingLook {
     /** Nothing is queued: the reader waits for an arrival. */
     Empty,
@@ -157,8 +163,9 @@ internal enum class Delivery {
  * either [Queued] (copied into its slot ring, `receive` suspends) or [Direct] (the lent bytes, valid only inside the
  * callback), so a session asking for the one cannot call the other.
  */
-internal sealed class SessionDatagrams(
-    protected val core: WebTransportSessionCore,
+sealed class SessionDatagrams(
+    @PublishedApi
+    internal val core: WebTransportSessionCore,
     private val link: QuicLink,
 ) {
     /** The session's id on the wire: the CONNECT stream's id. */
@@ -238,12 +245,13 @@ internal sealed class SessionDatagrams(
      * A session whose datagrams are copied into its slot ring and read with [receive], one reader at a time: a datagram
      * costs a copy and no allocation.
      */
-    class Queued internal constructor(
-        core: WebTransportSessionCore,
-        link: QuicLink,
-        factory: BufferFactory,
-        bound: DatagramQueueBound,
-    ) : SessionDatagrams(core, link) {
+    data class Queued internal constructor(
+        private val sessionCore: WebTransportSessionCore,
+        private val quicLink: QuicLink,
+        private val factory: BufferFactory,
+        private val bound: DatagramQueueBound,
+    ) : SessionDatagrams(sessionCore, quicLink) {
+        @PublishedApi
         internal val ring = SessionDatagramRing(bound, factory)
         private val receiving = AtomicInt(FREE)
 
@@ -274,11 +282,14 @@ internal sealed class SessionDatagrams(
         }
 
         /** Takes the reader's place for [receive]; false when another receive holds it. */
+        @PublishedApi
         internal fun claimReader(): Boolean = receiving.compareAndSet(FREE, TAKEN)
 
         /** Gives the reader's place back once [receive] has its answer, or was cancelled. */
+        @PublishedApi
         internal fun releaseReader() = receiving.store(FREE)
 
+        @PublishedApi
         internal suspend fun sessionEnded(): WebTransportDatagramReceive<Nothing> =
             WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.SessionEnded(core.awaitEnd()))
 
@@ -302,11 +313,11 @@ internal sealed class SessionDatagrams(
     }
 
     /** A session whose datagrams are lent to [receiver] on the connection's reader: it must not suspend or keep the bytes. */
-    class Direct internal constructor(
-        core: WebTransportSessionCore,
-        link: QuicLink,
+    data class Direct internal constructor(
+        private val sessionCore: WebTransportSessionCore,
+        private val quicLink: QuicLink,
         private val receiver: (ReadBuffer) -> Unit,
-    ) : SessionDatagrams(core, link) {
+    ) : SessionDatagrams(sessionCore, quicLink) {
         override fun deliver(lent: ReadBuffer): Delivery {
             when (core.state()) {
                 // Nothing buffers for a receiver: the draft lets a datagram before the 2xx be dropped.

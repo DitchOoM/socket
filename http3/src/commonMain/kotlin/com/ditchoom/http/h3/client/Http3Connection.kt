@@ -57,11 +57,14 @@ import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
 import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.StreamRouted
+import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
+import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
 import com.ditchoom.http.h3.webtransport.WebTransportPeer
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
-import com.ditchoom.http.h3.webtransport.WebTransportRefusal
+import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportRouting
+import com.ditchoom.http.h3.webtransport.WebTransportSession
 import com.ditchoom.http.h3.webtransport.WebTransportStreamRouter
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.trySend
@@ -85,6 +88,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.time.Duration
@@ -171,8 +175,8 @@ internal fun validatePeerSettings(entries: List<Http3Setting>): Http3Settings {
  */
 class Http3Connection private constructor(
     private val scope: CoroutineScope,
-    private val link: QuicLink,
-    private val config: TransportConfig,
+    internal val link: QuicLink,
+    internal val config: TransportConfig,
     private val controlStream: H3Stream,
     private val qpackEncoderStream: H3Stream,
     private val qpackDecoderStream: H3Stream,
@@ -352,16 +356,86 @@ class Http3Connection private constructor(
     }
 
     /**
-     * Asks for a WebTransport session (RFC 9220 Extended CONNECT) to [authority]/[path]. This release carries HTTP/3
-     * without WebTransport, so the answer is [WebTransportConnect.Refused] with
-     * [WebTransportRefusal.NotInThisRelease], at once, and nothing is sent.
+     * Opens a WebTransport session (RFC 9220 Extended CONNECT, draft-ietf-webtrans-http3) as [request] asks and runs
+     * [block] on it; the session is closed when [block] ends, cleanly after a return. Answers [block]'s value with the
+     * session's facts, or why no session was established; what [block] throws ends the session and reaches the caller.
+     * Waits for the server's SETTINGS first, within the connection's read deadline.
      */
-    @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
-    suspend fun connectWebTransport(
-        authority: String,
-        path: String,
-        headers: List<QpackHeaderField> = emptyList(),
-    ): WebTransportConnect = WebTransportConnect.Refused(WebTransportRefusal.NotInThisRelease)
+    suspend fun <R> connectWebTransport(
+        request: WebTransportRequest,
+        block: suspend (WebTransportSession) -> R,
+    ): WebTransportConnect<R> = webTransportClient().connect(request, block)
+
+    /**
+     * Opens a WebTransport session as [request] asks and answers it, or why none was established. The caller closes the
+     * session; it ends with the connection at the latest.
+     */
+    suspend fun connectWebTransport(request: WebTransportRequest): WebTransportConnect<WebTransportSession> =
+        webTransportClient().connect(request, scope)
+
+    private fun webTransportClient(): WebTransportClient =
+        when (val wt = webTransport) {
+            WebTransportRouting.Off -> WebTransportClient.Off
+            is WebTransportRouting.On -> WebTransportClient.On(this, wt.endpoint)
+        }
+
+    /** Whether the server has sent GOAWAY. */
+    internal val goingAway: Boolean get() = _goAway.value != null
+
+    /** The server's SETTINGS within the read deadline, or why there are none. */
+    internal suspend fun awaitPeerSettings(): PeerSettingsSeen =
+        try {
+            withTimeoutOrNull(config.readPolicy.toDeadline()) { PeerSettingsSeen.Got(peerSettings()) } ?: PeerSettingsSeen.DeadlinePassed
+        } catch (_: Http3StreamException) {
+            PeerSettingsSeen.ConnectionEnded
+        }
+
+    /** Closes the connection for [violation], the server's. */
+    internal suspend fun abortFor(violation: Http3Violation) = abortConnection(Http3StreamException(violation))
+
+    /** Raises the violation that keeps [fields] from being sent as a request, if one does. */
+    internal fun checkRequestSendable(fields: List<QpackHeaderField>) {
+        refuseIfAborted()
+        Http3MessageRules.checkSendable(fields, request = true)
+        checkFieldSectionSendable(fields, peerFieldSectionLimit)
+    }
+
+    /** Writes [fields] as the HEADERS of the request on [stream], which stays open for what follows. */
+    internal suspend fun writeRequestHead(
+        stream: H3Stream,
+        fields: List<QpackHeaderField>,
+    ) = writeHeadersFrame(stream, fields, SendEnd.More)
+
+    /**
+     * Reads the final response head of a CONNECT on [stream] with [reader]: its status and fields other than pseudo-headers.
+     * Interim responses are skipped; a frame out of place or a field section HTTP/3 refuses raises its violation.
+     */
+    internal suspend fun readConnectHead(
+        stream: H3Stream,
+        reader: Http3StreamReader,
+    ): ConnectHead {
+        while (true) {
+            when (val frame = reader.nextFrame(config.readPolicy.toDeadline())) {
+                null -> throw Http3StreamException(Http3Violation.StreamEndedBeforeHeaders(Http3FrameContext.BEFORE_RESPONSE_HEADERS))
+                is Http3Frame.Headers -> {
+                    val decoded = decoder.decodeSection(frame.encodedFieldSection, stream.streamId.toHttp3StreamId(), pool, reader)
+                    val status = parseStatus(decoded)
+                    Http3MessageRules.response(decoded, status, "CONNECT")
+                    if (status in 100..199) continue
+                    return ConnectHead(status, decoded.filterNot { it.name.startsWith(":") })
+                }
+                is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
+                else ->
+                    throw Http3StreamException(Http3Violation.UnexpectedFrame(frame.wireType, Http3FrameContext.BEFORE_RESPONSE_HEADERS))
+            }
+        }
+    }
+
+    /** Reacts to [error], raised reading the head on [stream], as a response's would be. */
+    internal suspend fun reactToConnectError(
+        stream: H3Stream,
+        error: Http3StreamException,
+    ) = reactToResponseError(stream, error)
 
     /**
      * Refuse to open a stream on a connection this endpoint has already aborted.
@@ -598,6 +672,10 @@ class Http3Connection private constructor(
         if (maxPushId >= 0) writeControlFrame(Http3Frame.MaxPushId(maxPushId))
         startRouter()
         startEncoderSetup()
+        when (val wt = webTransport) {
+            WebTransportRouting.Off -> Unit
+            is WebTransportRouting.On -> scope.launch { wt.endpoint.routeDatagrams { abortConnection(Http3StreamException(it)) } }
+        }
     }
 
     /** Write a frame on the client control stream after its header (MAX_PUSH_ID / CANCEL_PUSH). */
@@ -643,6 +721,10 @@ class Http3Connection private constructor(
                 Http3Setting(Http3SettingId.QPACK_BLOCKED_STREAMS, QPACK_BLOCKED_STREAMS),
                 Http3Setting(Http3SettingId.MAX_FIELD_SECTION_SIZE, DEFAULT_MAX_FIELD_SECTION_SIZE),
             )
+        when (webTransport) {
+            WebTransportRouting.Off -> Unit
+            is WebTransportRouting.On -> entries += WebTransportAdvertisement.client(WebTransportEndpoint.LocalReliableReset)
+        }
         val settings = Http3Frame.Settings(entries)
         Http3StreamWriter.writeStreamType(controlStream, Http3StreamType.CONTROL)
         Http3StreamWriter.writeFrame(controlStream, settings)
@@ -968,8 +1050,13 @@ class Http3Connection private constructor(
                 }
                 // GOAWAY (RFC 9114 §7.2.6): the server is going away; surface the last processable
                 // stream id. Ids are non-increasing across repeated GOAWAYs — keep the lowest.
-                is Http3Frame.GoAway ->
+                is Http3Frame.GoAway -> {
                     _goAway.update { current -> if (current == null) frame.id else minOf(current, frame.id) }
+                    when (val wt = webTransport) {
+                        WebTransportRouting.Off -> Unit
+                        is WebTransportRouting.On -> wt.endpoint.connectionGoingAway()
+                    }
+                }
                 // CANCEL_PUSH from the server withdraws a push it promised (RFC 9114 §7.2.3): fail the
                 // matching push so an awaiting Http3ServerPush.response() unblocks.
                 is Http3Frame.CancelPush -> onServerCancelPush(frame.pushId)

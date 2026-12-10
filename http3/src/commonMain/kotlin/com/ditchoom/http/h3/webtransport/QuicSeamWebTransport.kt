@@ -1,15 +1,21 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
+import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
+import com.ditchoom.quic.NotNow
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamOpen
 
 // The WebTransport half of the one place HTTP/3 touches QUIC (QuicSeam.kt is the other): a stream handed past HTTP/3's
@@ -82,3 +88,50 @@ internal fun <T> QuicLink.sendDatagram(
  */
 internal suspend fun QuicLink.receiveDatagrams(each: (ReadBuffer) -> Unit): DatagramReceive.NotReceived =
     connection.datagrams.receiveEach(each)
+
+/** What the connection's datagram channel says of the peer's `max_datagram_frame_size`. */
+internal sealed interface PeerDatagramRoom {
+    /** Both ends negotiated datagrams; one carries at most [maxBytes] now. */
+    class Negotiated(
+        val maxBytes: Int,
+    ) : PeerDatagramRoom
+
+    /** This end or the peer offered none. */
+    data object NotNegotiated : PeerDatagramRoom
+
+    /** The connection ended, as [end] says. */
+    class ConnectionEnded(
+        val end: QuicConnectionEnd,
+    ) : PeerDatagramRoom
+}
+
+/**
+ * Asks the core whether datagrams were negotiated, with a send it always refuses for size before it encodes or queues
+ * anything: nothing is sent, and the refusal carries the largest datagram the connection takes now.
+ */
+internal fun QuicLink.peerDatagramRoom(): PeerDatagramRoom =
+    when (val sent = connection.datagrams.send(Unit, NeverFits)) {
+        is NeverThis.TooLarge -> PeerDatagramRoom.Negotiated(sent.maxBytes)
+        Gone.NotNegotiated -> PeerDatagramRoom.NotNegotiated
+        is Gone.ConnectionEnded -> PeerDatagramRoom.ConnectionEnded(sent.end)
+        // Only a size check precedes the queue: a full queue means the channel is up.
+        is NotNow.QueueFull -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE)
+        DatagramSend.Sent -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE)
+    }
+
+// A value no datagram carries: its stated size is refused before it is encoded.
+private object NeverFits : SizedEncoder<Unit> {
+    override fun encode(
+        buffer: WriteBuffer,
+        value: Unit,
+        context: EncodeContext,
+    ) = Unit
+
+    override fun encodedBytes(
+        value: Unit,
+        context: EncodeContext,
+    ): Int = NEVER_FITS_BYTES
+}
+
+// Under Int.MAX_VALUE: the core reads a stated size as size + 1, which the largest Int would wrap to "unstated".
+private const val NEVER_FITS_BYTES: Int = Int.MAX_VALUE - 1

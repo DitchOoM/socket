@@ -26,10 +26,12 @@ internal sealed interface WebTransportRouting {
     /** It does not: a 0x54 stream is drained as any unknown type, a client bidi stream is a request. */
     data object Off : WebTransportRouting
 
-    /** Streams naming a session go to it through [router]. */
+    /** Streams naming a session go to it through [endpoint]'s router. */
     class On(
-        val router: WebTransportStreamRouter,
-    ) : WebTransportRouting
+        val endpoint: WebTransportEndpoint,
+    ) : WebTransportRouting {
+        val router: WebTransportStreamRouter get() = endpoint.router
+    }
 }
 
 /** What routing one WebTransport stream came to. */

@@ -4,6 +4,10 @@ import com.ditchoom.http.h3.Http3ReplaySafety
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Server
+import com.ditchoom.http.h3.webtransport.WebTransportOffer
+import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.routing
+import com.ditchoom.http.h3.webtransport.transport
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -41,6 +45,9 @@ class Http3Server internal constructor(
  * With [QuicOptions.earlyData], a request that arrived as 0-RTT runs at once when [replaySafety]
  * says replaying it is harmless, and after the handshake is confirmed otherwise.
  * The server offers the `h3` ALPN; the default host `::` binds both families.
+ *
+ * With [WebTransportUse.On] the server advertises WebTransport, turns QUIC datagrams on, and hands every WebTransport
+ * CONNECT to [onWebTransport] as a [WebTransportOffer]; with [WebTransportUse.Off] such a CONNECT is answered 501.
  */
 suspend fun <R> withHttp3Server(
     port: Int = 0,
@@ -50,11 +57,13 @@ suspend fun <R> withHttp3Server(
     connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
+    webTransport: WebTransportUse = WebTransportUse.Off,
+    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
 ): Outcome<R> =
-    QuicListener.bind(port, H3, tlsConfig, quicOptions.forHttp3Server(), host) {
-        runHttp3Server(connectionOptions, qpackCapacity, replaySafety, onRequest, block)
+    QuicListener.bind(port, H3, tlsConfig, quicOptions.forHttp3Server(webTransport.transport()), host) {
+        runHttp3Server(connectionOptions, qpackCapacity, replaySafety, Http3WebTransport(webTransport, onWebTransport), onRequest, block)
     }
 
 /**
@@ -70,15 +79,18 @@ suspend fun <R> withHttp3Server(
     connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
+    webTransport: WebTransportUse = WebTransportUse.Off,
+    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
 ): Outcome<R> {
     val listener =
         certificate
-            .withPemFiles { tls -> QuicListener.bind(port, H3, tls, quicOptions.forHttp3Server(), host) }
+            .withPemFiles { tls -> QuicListener.bind(port, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), host) }
             .orReturn { return Outcome.failed(it) }
+    val wt = Http3WebTransport(webTransport, onWebTransport)
     return try {
-        Outcome.ok(listener.runHttp3Server(connectionOptions, qpackCapacity, replaySafety, onRequest, block))
+        Outcome.ok(listener.runHttp3Server(connectionOptions, qpackCapacity, replaySafety, wt, onRequest, block))
     } finally {
         withContext(NonCancellable) { listener.close() }
     }
@@ -89,6 +101,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
     connectionOptions: TransportConfig,
     qpackCapacity: Long,
     replaySafety: Http3ReplaySafety,
+    webTransport: Http3WebTransport,
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
 ): R {
@@ -96,7 +109,9 @@ private suspend fun <R> QuicListener.runHttp3Server(
     return coroutineScope {
         val serving =
             launch {
-                listener.serve { serveHttp3(connectionOptions, qpackCapacity, replaySafety, onRequest) }
+                listener.serve {
+                    serveHttp3(QuicLink(this, connectionOptions), connectionOptions, qpackCapacity, replaySafety, webTransport, onRequest)
+                }
             }
         try {
             Http3Server(listener).block()
@@ -125,7 +140,9 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * Bootstraps the server control + (optionally) QPACK streams and hands each request stream to [onRequest].
  * HTTP/3 handles every stream the client opens, so the connection is HTTP/3's from here. Returns how the
  * connection ended, once it has and every request handler has returned. Because the caller binds the
- * listener, keep [ApplicationProtocol.H3] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams.
+ * listener, keep [ApplicationProtocol.H3] in its [com.ditchoom.quic.Alpn] and let the client open unidirectional streams;
+ * with [WebTransportUse.On], also turn the listener's datagrams on, or every session is refused for want of them.
+ * [onWebTransport] answers each WebTransport CONNECT when [webTransport] is on.
  *
  * @throws com.ditchoom.quic.QuicStreamsAlreadyHandledException when another call handles the
  *   connection's streams.
@@ -134,8 +151,28 @@ suspend fun QuicConnection.serveHttp3(
     connectionOptions: TransportConfig = TransportConfig.Default,
     qpackCapacity: Long = 0,
     replaySafety: Http3ReplaySafety = Http3ReplaySafety.SafeMethods,
+    webTransport: WebTransportUse = WebTransportUse.Off,
+    onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Unit,
-): QuicConnectionEnd = serveHttp3(QuicLink(this, connectionOptions), connectionOptions, qpackCapacity, replaySafety, onRequest)
+): QuicConnectionEnd =
+    serveHttp3(
+        QuicLink(this, connectionOptions),
+        connectionOptions,
+        qpackCapacity,
+        replaySafety,
+        Http3WebTransport(webTransport, onWebTransport),
+        onRequest,
+    )
+
+/** A server's WebTransport use and the handler that answers its CONNECTs. */
+internal class Http3WebTransport(
+    val use: WebTransportUse,
+    val onWebTransport: suspend (WebTransportOffer) -> Unit,
+) {
+    companion object {
+        val Off = Http3WebTransport(WebTransportUse.Off) {}
+    }
+}
 
 /** The server role over [link]. */
 internal suspend fun serveHttp3(
@@ -143,11 +180,21 @@ internal suspend fun serveHttp3(
     connectionOptions: TransportConfig,
     qpackCapacity: Long,
     replaySafety: Http3ReplaySafety,
+    webTransport: Http3WebTransport = Http3WebTransport.Off,
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): QuicConnectionEnd =
     try {
         coroutineScope {
-            Http3ServerConnection(this, link, connectionOptions, qpackCapacity, onRequest, replaySafety).serve()
+            Http3ServerConnection(
+                this,
+                link,
+                connectionOptions,
+                qpackCapacity,
+                onRequest,
+                replaySafety,
+                webTransport.use.routing(link, connectionOptions),
+                webTransport.onWebTransport,
+            ).serve()
         }
     } finally {
         // After the scope: every stream handler of the connection has returned its buffers by now.

@@ -537,6 +537,22 @@ public sealed interface Http3Violation {
 
         override fun describe(): String = "a server-initiated bidirectional stream began 0x${firstVarInt.toString(16)}, not WT_STREAM"
     }
+
+    /** An HTTP Datagram ended inside, or before, its Quarter Stream ID (RFC 9297 §2.1). */
+    public data object DatagramTooShort : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.DATAGRAM_ERROR
+
+        override fun describe(): String = "an HTTP Datagram ended inside its Quarter Stream ID"
+    }
+
+    /** An HTTP Datagram named Quarter Stream ID [quarter], over 2^60-1 (RFC 9297 §2.1). */
+    public data class DatagramQuarterIdTooLarge(
+        val quarter: Long,
+    ) : Http3Violation {
+        override val errorCode: Long get() = Http3ErrorCode.DATAGRAM_ERROR
+
+        override fun describe(): String = "an HTTP Datagram named Quarter Stream ID $quarter, over 2^60-1"
+    }
 }
 
 /**

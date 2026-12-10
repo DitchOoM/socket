@@ -2,22 +2,15 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.H3
-import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.client.withHttp3Connection
-import com.ditchoom.http.h3.server.Http3Server
-import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.http.h3.server.withHttp3Server
-import com.ditchoom.http.h3.webtransport.WebTransportConnect
-import com.ditchoom.http.h3.webtransport.WebTransportRefusal
 import com.ditchoom.http.h3.webtransport.receive
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.outcome.getOrElse
@@ -28,43 +21,31 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.bind
 import com.ditchoom.quic.connect
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.readEach
-import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.tuning.FlowControl
-import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestResult
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -103,71 +84,7 @@ import kotlin.time.Duration.Companion.seconds
  * The delays that remain are the ones that are NOT stand-ins for an observable condition — see
  * [settleClientControlStream] — plus the poll intervals inside bounded reactive waits.
  */
-abstract class Http3LoopbackTestSuite {
-    /** Server cert + key for the in-process loopback server (platform-specific path resolution). */
-    abstract fun testTlsConfig(): QuicTlsConfig
-
-    /** Skip-on-missing-native-lib hook; JVM overrides to translate `UnsatisfiedLinkError` to a skip. */
-    protected open suspend fun wrapTestBody(block: suspend () -> Unit): Unit = block()
-
-    /**
-     * Per-test failure diagnostics. Fresh per test (kotlin.test constructs the class per test method),
-     * dumped by [runHttp3LoopbackTest] on any failure and silent otherwise — see
-     * [Http3LoopbackDiagnostics] for why this exists.
-     */
-    internal val diagnostics = Http3LoopbackDiagnostics()
-
-    /**
-     * Where [Http3LoopbackDiagnostics.report] goes on a failure. `println` reaches the test XML's
-     * `system-out` on every host platform, which CI already uploads. Android overrides this: an
-     * instrumented test's stdout does NOT reach the Gradle-side test XML, so there the report goes to
-     * logcat, which the emulator workflow captures.
-     */
-    internal open fun emitDiagnostics(report: String) = println(report)
-
-    // `.forHttp3Server()` / `.forHttp3Client()` are applied to match exactly what the production
-    // withHttp3Server / withHttp3Connection entry points apply at their boundary: the loopback SERVER
-    // here is built on a raw QuicListener.bind, so without it it would run a transport config production never
-    // uses (no incoming unidirectional streams on a client, QUIC's abort codes instead of HTTP/3's).
-    //
-    // trace: deterministic-replay capture (RFC_DETERMINISTIC_SIMULATION.md §5) into
-    // [diagnostics]'s in-memory ring, dumped only when a test fails. BOTH ends are captured because
-    // the failure this answers — a client-side connection close carrying the
-    // NoError fallback (API-35 emulator, run 31027926910) — is exactly the question "did the client
-    // die on its own, or did the server tear it down?". The single-sink convenience constructor is
-    // deliberate on the server: every accepted connection interleaves onto one buffer, which is
-    // aggregate diagnostics rather than per-connection replay, and interleaving is what shows which
-    // end stopped first.
-    private val serverQuicOptions =
-        QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(
-                IdleTimeout.After(10.seconds.scaled),
-            ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.serverSink)))
-            .forHttp3Server()
-
-    private val clientQuicOptions =
-        QuicOptions.Default
-            .withPeerVerification(PeerVerification.Skipped)
-            .withIdleTimeout(
-                IdleTimeout.After(10.seconds.scaled),
-            ).withTrace(Tracing.Captured(QuicTraceCapture(diagnostics.clientSink)))
-            .forHttp3Client()
-
-    // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,
-    // BufferFactory.Default allocates heap (no native memory), so frame/body buffers MUST come from
-    // a native-memory-backed factory (deterministic()) — the same choice QuicServerTestSuite and the
-    // live interop test make. Both the client (withHttp3Connection's bootstrap + request frames) and
-    // the server (Http3LoopbackServer) allocate through this.
-    private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
-
-    /** A native-memory (zero-copy-safe) buffer holding [s] as UTF-8, positioned for reading. */
-    private fun textBuffer(s: String): PlatformBuffer =
-        BufferFactory.deterministic().allocate(s.length.coerceAtLeast(1)).apply {
-            writeText(s, Utf8.Strict)
-            resetForRead()
-        }
-
+abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
     /**
      * The one beat in this suite that is genuinely irreducible (issue #305 category 3): time for the
      * client's own **control / QPACK-encoder stream** bytes — MAX_PUSH_ID (RFC 9114 §7.2.7) or the
@@ -189,79 +106,6 @@ abstract class Http3LoopbackTestSuite {
      * until it observes the push rather than budgeting for the round trip.
      */
     private suspend fun settleClientControlStream() = delay(100.milliseconds.scaled)
-
-    /**
-     * Hold the client's HTTP/3 connection open until the server-side [signal] the test asserts on has
-     * actually arrived, or until a bounded deadline expires (issue #305).
-     *
-     * Replaces a fixed `delay(300) // let the WT_CLOSE_SESSION capsule + FIN flush before teardown`.
-     * The call sites sit at the end of a `withHttp3Connection` block, and leaving that block tears the
-     * QUIC connection down — so a capsule the session has queued but whose datagram the driver has not
-     * flushed yet dies with the connection, and the server never sees the close. The `CompletableDeferred`
-     * the assertion already reads is exactly the "it arrived" evidence, so wait for THAT instead of
-     * guessing how long a loaded runner needs to flush.
-     *
-     * The timeout is swallowed **on purpose**: the assertion after the block does its own bounded
-     * `serverClose.await()`, so a genuinely lost capsule fails exactly as it did before this change,
-     * while the common case now costs a round trip instead of a flat 300 ms.
-     */
-    private suspend fun awaitServerObserved(signal: CompletableDeferred<*>) {
-        withTimeoutOrNull(5.seconds.scaled) { signal.await() }
-    }
-
-    // --- the 5.0 entry points as this suite calls them: a connect or serve that answers why not fails the test ---
-
-    /** [com.ditchoom.http.h3.client.withHttp3Connection], its block's value, or the test fails with why there is none. */
-    private suspend fun <R> withHttp3Connection(
-        hostname: String,
-        port: Int,
-        quicOptions: QuicOptions,
-        connectionOptions: TransportConfig,
-        timeout: Duration,
-        maxPushId: Long = -1,
-        block: suspend Http3Connection.() -> R,
-    ): R =
-        com.ditchoom.http.h3.client
-            .withHttp3Connection(hostname, port, quicOptions, connectionOptions.withConnectTimeout(timeout), maxPushId, block)
-            .getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
-
-    /** [com.ditchoom.http.h3.server.withHttp3Server], its block's value, or the test fails with why nothing is served. */
-    private suspend fun <R> withHttp3Server(
-        port: Int,
-        tlsConfig: QuicTlsConfig,
-        quicOptions: QuicOptions,
-        connectionOptions: TransportConfig,
-        qpackCapacity: Long = 0,
-        onRequest: suspend Http3ServerExchange.() -> Unit,
-        block: suspend Http3Server.() -> R,
-    ): R =
-        com.ditchoom.http.h3.server
-            .withHttp3Server(
-                port = port,
-                tlsConfig = tlsConfig,
-                quicOptions = quicOptions,
-                connectionOptions = connectionOptions,
-                qpackCapacity = qpackCapacity,
-                onRequest = onRequest,
-                block = block,
-            ).getOrElse { fail("HTTP/3 server not serving: $it") }
-
-    /**
-     * A raw QUIC server on [port] (both families) whose [LoopbackQuicServer.connections] hands every connection to
-     * a handler, while [block] runs; the listener closes when [block] ends.
-     */
-    private suspend fun <R> withLoopbackQuicServer(
-        port: Int,
-        tlsConfig: QuicTlsConfig,
-        quicOptions: QuicOptions,
-        alpn: Alpn = H3,
-        block: suspend LoopbackQuicServer.() -> R,
-    ): R =
-        QuicListener
-            .bind(port, alpn, tlsConfig, quicOptions) {
-                val listener = this
-                coroutineScope { LoopbackQuicServer(listener, this).block() }
-            }.getOrElse { fail("QUIC server not serving: $it") }
 
     @Test
     fun getRoundTripsThroughInProcessServer() =
@@ -1140,47 +984,6 @@ abstract class Http3LoopbackTestSuite {
             }
         }
 
-    // --- WebTransport: refused, typed, in this release ---
-
-    /**
-     * WebTransport is not in this release: a client's [Http3Connection.connectWebTransport] answers
-     * [WebTransportConnect.Refused] with [WebTransportRefusal.NotInThisRelease] at once and sends nothing, and
-     * the connection serves its next request as if it had never been asked.
-     */
-    @Test
-    fun webTransport_isRefusedTypedAndTheConnectionServesOn() =
-        runHttp3LoopbackTest {
-            wrapTestBody {
-                withHttp3Server(
-                    port = 0,
-                    tlsConfig = testTlsConfig(),
-                    quicOptions = serverQuicOptions,
-                    connectionOptions = connectionOptions,
-                    onRequest = { response.send(204) },
-                ) {
-                    val (answer, status) =
-                        withHttp3Connection(
-                            "localhost",
-                            port,
-                            quicOptions = clientQuicOptions,
-                            connectionOptions = connectionOptions,
-                            timeout = 15.seconds.scaled,
-                        ) {
-                            val answer = connectWebTransport(authority = "localhost", path = "/wt")
-                            val response = request(Http3Request(method = "GET", authority = "localhost", path = "/after"))
-                            try {
-                                answer to response.status
-                            } finally {
-                                response.close()
-                            }
-                        }
-                    val refused = assertIs<WebTransportConnect.Refused>(answer)
-                    assertEquals(WebTransportRefusal.NotInThisRelease, refused.refusal)
-                    assertEquals(204, status, "the connection serves on after the refusal")
-                }
-            }
-        }
-
     // --- Composable server middleware (Http3RequestFilter + then) over the existing onRequest handler ---
 
     @Test
@@ -1373,17 +1176,6 @@ abstract class Http3LoopbackTestSuite {
         }
 }
 
-/** A raw QUIC listener as [Http3LoopbackTestSuite]'s tests drive it: its port, and its connections to a handler. */
-private class LoopbackQuicServer(
-    private val listener: QuicListener,
-    scope: CoroutineScope,
-) : CoroutineScope by scope {
-    val port: Int get() = listener.port
-
-    /** Runs [handler] for every connection until the listener closes. */
-    suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.serve(handler)
-}
-
 /** Result holder for the production server-role test (the block returns GET + POST results). */
 private data class ServerRoleResult(
     val getStatus: Int,
@@ -1401,49 +1193,3 @@ private data class PushResult(
     val pushBody: String,
     val pushContentType: String?,
 )
-
-/**
- * HTTP/3 loopback test runner with a wall-clock timeout, mirroring `:quic`'s `runQuicTest`:
- * [runTest] gives the right per-platform [TestResult] shape (Unit on JVM/K-N), and the body runs on
- * [Dispatchers.Default] so real QUIC I/O and real timing work (no virtual-time fast-forward).
- *
- * On ANY failure it emits [Http3LoopbackDiagnostics.report] before rethrowing, so the failure carries
- * the step it reached and both ends' QUIC traces instead of a bare
- * a bare connection close. On host platforms that lands in the test XML's
- * `system-out`; on Android [Http3LoopbackTestSuite.emitDiagnostics] routes it to logcat instead.
- */
-private fun Http3LoopbackTestSuite.runHttp3LoopbackTest(
-    timeout: Duration = 30.seconds.scaled,
-    block: suspend CoroutineScope.() -> Unit,
-): TestResult =
-    recordedTest(timeout = timeout + 15.seconds.scaled) {
-        withContext(Dispatchers.Default) {
-            try {
-                withTimeout(timeout) { block() }
-                // A body that passed can still be a failed test: a harness coroutine under a
-                // SupervisorJob that died uncaught fails runTest at its END, after this try, with a
-                // bare stack — the 2026-08-20 API-29 shape, where the report existed and was never
-                // printed. The harness records those (Http3LoopbackDiagnostics.recordUncaught), so
-                // fail HERE, through the report, before runTest's collector gets to.
-                if (diagnostics.hasUncaught) {
-                    throw AssertionError("the test body passed, but a harness coroutine died uncaught — see the report")
-                }
-            } catch (t: Throwable) {
-                val report = diagnostics.report(t)
-                // Emitted AND folded into the exception, because those two land in different places and
-                // only one of them survives CI. emitDiagnostics writes to system-out (logcat on
-                // Android), which reaches the test XML — but a CI job log shows the exception, and the
-                // XML is clobbered outright by the JNI->FFM re-run. A WebTransport timeout on the Linux
-                // lane was diagnosed from nothing but `TimeoutCancellationException at
-                // JvmHttp3LoopbackTest.kt:34` for exactly this reason: the report existed and nobody
-                // could see it. Same fix `withTracedQuicConnection` already applies in :testsuite.
-                emitDiagnostics(report)
-                // AssertionError, not the original: a TimeoutCancellationException IS a
-                // CancellationException, and rethrowing one here lets the surrounding machinery treat a
-                // real failure as an ordinary cancellation. At the outermost test boundary a
-                // cancellation is a failure, so naming it as one costs nothing and keeps the report
-                // attached to the thing CI prints. The original stays as the cause.
-                throw AssertionError(report, t)
-            }
-        }
-    }

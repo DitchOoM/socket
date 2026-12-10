@@ -1,7 +1,7 @@
 package com.ditchoom.http.h3
 
 /** How many datagrams one session holds, unread, before the oldest is dropped. At least 1. */
-internal class DatagramQueueBound private constructor(
+class DatagramQueueBound private constructor(
     val datagrams: Int,
 ) {
     override fun toString(): String = "DatagramQueueBound($datagrams)"
@@ -17,14 +17,14 @@ internal class DatagramQueueBound private constructor(
 }
 
 /** What [DatagramQueueBound.of] made. */
-internal sealed interface DatagramQueueBoundOf {
+sealed interface DatagramQueueBoundOf {
     /** The bound, [bound]. */
-    class Made(
+    data class Made(
         val bound: DatagramQueueBound,
     ) : DatagramQueueBoundOf
 
     /** [asked] was under 1. */
-    class NotPositive(
+    data class NotPositive(
         val asked: Int,
     ) : DatagramQueueBoundOf
 }

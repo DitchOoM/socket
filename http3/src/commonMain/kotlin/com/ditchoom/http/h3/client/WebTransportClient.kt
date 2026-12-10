@@ -1,0 +1,306 @@
+package com.ditchoom.http.h3.client
+
+import com.ditchoom.http.h3.H3Stream
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3StreamException
+import com.ditchoom.http.h3.Http3StreamReader
+import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.h3.Http3TransportFailure
+import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.StreamFrames
+import com.ditchoom.http.h3.resetQuietly
+import com.ditchoom.http.h3.webtransport.PeerTransportSeen
+import com.ditchoom.http.h3.webtransport.SessionAdmit
+import com.ditchoom.http.h3.webtransport.SessionDatagrams
+import com.ditchoom.http.h3.webtransport.SettingsSender
+import com.ditchoom.http.h3.webtransport.SubprotocolEncoding
+import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
+import com.ditchoom.http.h3.webtransport.WebTransportBlockRun
+import com.ditchoom.http.h3.webtransport.WebTransportConnect
+import com.ditchoom.http.h3.webtransport.WebTransportConnectFailure
+import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
+import com.ditchoom.http.h3.webtransport.WebTransportFacts
+import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
+import com.ditchoom.http.h3.webtransport.WebTransportRefusal
+import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.http.h3.webtransport.WebTransportSession
+import com.ditchoom.http.h3.webtransport.WebTransportSessionControl
+import com.ditchoom.http.h3.webtransport.WebTransportSessionCore
+import com.ditchoom.http.h3.webtransport.WebTransportSessionId
+import com.ditchoom.http.h3.webtransport.WebTransportSubprotocolResolution
+import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
+import com.ditchoom.http.h3.webtransport.WebTransportVersion
+import com.ditchoom.http.h3.webtransport.WebTransportWire
+import com.ditchoom.http.h3.webtransport.handOverBoth
+import com.ditchoom.http.h3.webtransport.run
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** What waiting for the server's SETTINGS came to. */
+internal sealed interface PeerSettingsSeen {
+    class Got(
+        val settings: Http3Settings,
+    ) : PeerSettingsSeen
+
+    data object DeadlinePassed : PeerSettingsSeen
+
+    data object ConnectionEnded : PeerSettingsSeen
+}
+
+/** A CONNECT's final response head: its status and its fields other than pseudo-headers. */
+internal class ConnectHead(
+    val status: Int,
+    val headers: List<QpackHeaderField>,
+)
+
+/** A client's WebTransport sessions on one connection, or none when the connection was made without them. */
+internal sealed interface WebTransportClient {
+    suspend fun <R> connect(
+        request: WebTransportRequest,
+        block: suspend (WebTransportSession) -> R,
+    ): WebTransportConnect<R>
+
+    suspend fun connect(
+        request: WebTransportRequest,
+        scope: CoroutineScope,
+    ): WebTransportConnect<WebTransportSession>
+
+    data object Off : WebTransportClient {
+        override suspend fun <R> connect(
+            request: WebTransportRequest,
+            block: suspend (WebTransportSession) -> R,
+        ): WebTransportConnect<R> = WebTransportConnect.Refused(WebTransportRefusal.NotEnabledLocally)
+
+        override suspend fun connect(
+            request: WebTransportRequest,
+            scope: CoroutineScope,
+        ): WebTransportConnect<WebTransportSession> = WebTransportConnect.Refused(WebTransportRefusal.NotEnabledLocally)
+    }
+
+    class On(
+        private val connection: Http3Connection,
+        private val endpoint: WebTransportEndpoint,
+    ) : WebTransportClient {
+        override suspend fun <R> connect(
+            request: WebTransportRequest,
+            block: suspend (WebTransportSession) -> R,
+        ): WebTransportConnect<R> =
+            when (val opened = establish(request)) {
+                is Establish.NotEstablished -> opened.why
+                is Establish.Open -> {
+                    val run = WebTransportBlockRun<R>()
+                    opened.run { session -> run.run { block(session) } }
+                    run.after { WebTransportConnect.Established(it, opened.session.facts) }
+                }
+            }
+
+        override suspend fun connect(
+            request: WebTransportRequest,
+            scope: CoroutineScope,
+        ): WebTransportConnect<WebTransportSession> =
+            when (val opened = establish(request)) {
+                is Establish.NotEstablished -> opened.why
+                is Establish.Open -> {
+                    // The session runs in the connection's scope until the caller closes it or the connection ends.
+                    scope.launch { opened.run { it.awaitEnd() } }
+                    WebTransportConnect.Established(opened.session, opened.session.facts)
+                }
+            }
+
+        // Sends the CONNECT and reads its answer: the session, handed its stream but not yet run, or why there is none.
+        private suspend fun establish(request: WebTransportRequest): Establish {
+            val settings =
+                when (val seen = connection.awaitPeerSettings()) {
+                    is PeerSettingsSeen.Got -> seen.settings
+                    PeerSettingsSeen.DeadlinePassed -> return refused(WebTransportRefusal.SettingsDeadlinePassed)
+                    PeerSettingsSeen.ConnectionEnded -> return refused(ended())
+                }
+            if (connection.goingAway) return refused(WebTransportRefusal.ConnectionGoingAway)
+            val transport =
+                when (val seen = endpoint.peerTransport()) {
+                    is PeerTransportSeen.Seen -> seen.transport
+                    is PeerTransportSeen.ConnectionEnded -> return refused(WebTransportRefusal.ConnectionEnded(seen.room.end))
+                }
+            val version =
+                when (val support = settings.webTransport(SettingsSender.Server, WebTransportEndpoint.LocalReliableReset, transport)) {
+                    is WebTransportPeerSupport.Supported -> support.version
+                    is WebTransportPeerSupport.Lacking -> return refused(WebTransportRefusal.PeerLacks(support.missing))
+                    is WebTransportPeerSupport.Malformed -> {
+                        connection.abortFor(support.violation)
+                        return refused(ended())
+                    }
+                }
+            val open = endpoint.sessions.size.toUInt()
+            if (open >= sessionLimit(settings)) return refused(WebTransportRefusal.SessionLimit(open))
+            val fields =
+                when (val built = requestFields(request, version)) {
+                    is RequestFields.Built -> built.fields
+                    is RequestFields.Unencodable -> return refused(WebTransportRefusal.SubprotocolUnencodable(built.name))
+                }
+            connection.checkRequestSendable(fields)
+            val stream =
+                try {
+                    connection.link.openStream()
+                } catch (gone: Http3TransportException) {
+                    return refused(endedBy(gone.failure))
+                }
+            val core =
+                when (val admitted = endpoint.sessions.admit(stream.streamId)) {
+                    is SessionAdmit.Admitted -> admitted.session
+                    SessionAdmit.OverLimit -> {
+                        stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                        return refused(WebTransportRefusal.SessionLimit(endpoint.sessions.size.toUInt()))
+                    }
+                }
+            // Registered before the CONNECT goes out: a datagram the server sends on answering it is already routed.
+            val datagrams = endpoint.datagramsOf(core, request.datagrams)
+            return try {
+                answer(request, version, stream, core, datagrams, fields)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) {
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                    core.notEstablished(stream)
+                }
+                throw cancelled
+            }
+        }
+
+        // Writes the CONNECT on [stream] and reads its answer.
+        private suspend fun answer(
+            request: WebTransportRequest,
+            version: WebTransportVersion,
+            stream: H3Stream,
+            core: WebTransportSessionCore,
+            datagrams: SessionDatagrams,
+            fields: List<QpackHeaderField>,
+        ): Establish {
+            val reader = Http3StreamReader(stream, StreamFrames.Message)
+            val head =
+                try {
+                    connection.writeRequestHead(stream, fields)
+                    connection.readConnectHead(stream, reader)
+                } catch (violated: Http3StreamException) {
+                    reader.release()
+                    connection.reactToConnectError(stream, violated)
+                    core.notEstablished(stream)
+                    return failed(
+                        when (val violation = violated.violation) {
+                            is Http3Violation.StreamResetByPeer -> WebTransportConnectFailure.StreamReset(violation.code)
+                            else -> WebTransportConnectFailure.MalformedResponse(violation)
+                        },
+                    )
+                } catch (gone: Http3TransportException) {
+                    reader.release()
+                    core.notEstablished(stream)
+                    return failed(failureOf(gone.failure, stream))
+                } catch (late: TimeoutCancellationException) {
+                    reader.release()
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                    core.notEstablished(stream)
+                    return failed(WebTransportConnectFailure.DeadlinePassed)
+                }
+            if (head.status !in 200..299) {
+                reader.release()
+                stream.resetQuietly(Http3ErrorCode.NO_ERROR)
+                core.notEstablished(stream)
+                return failed(WebTransportConnectFailure.Rejected(head.status, head.headers))
+            }
+            val subprotocol =
+                when (val resolved = WebTransportSubprotocols.resolve(request.subprotocols, head.headers)) {
+                    is WebTransportSubprotocolResolution.Agreed -> resolved.subprotocol
+                    is WebTransportSubprotocolResolution.Mismatch -> {
+                        reader.release()
+                        stream.resetQuietly(WebTransportWire.WT_ALPN_ERROR)
+                        core.notEstablished(stream)
+                        return failed(WebTransportConnectFailure.SubprotocolMismatch(resolved.answered))
+                    }
+                }
+            reader.release()
+            val raw = stream.handOverBoth()
+            val facts = WebTransportFacts(WebTransportSessionId(stream.streamId), version, subprotocol)
+            val session = WebTransportSession(WebTransportSessionControl(core), facts, datagrams)
+            return Establish.Open(session) { block -> core.run(raw, endpoint.link.pool, connection.config) { block(session) } }
+        }
+
+        // The fewer of this end's limit and the server's; a server that enabled sessions without stating a limit allows one.
+        private fun sessionLimit(settings: Http3Settings): UInt =
+            minOf(endpoint.sessionLimit, settings.wtMaxSessions.coerceIn(1L, UInt.MAX_VALUE.toLong()).toUInt())
+
+        private suspend fun ended(): WebTransportRefusal = WebTransportRefusal.ConnectionEnded(connection.link.awaitEnd())
+
+        private suspend fun endedBy(failure: Http3TransportFailure): WebTransportRefusal =
+            when (failure) {
+                is Http3TransportFailure.Gone.ConnectionEnded -> WebTransportRefusal.ConnectionEnded(failure.end)
+                else -> ended()
+            }
+
+        private suspend fun failureOf(
+            failure: Http3TransportFailure,
+            stream: H3Stream,
+        ): WebTransportConnectFailure =
+            when (failure) {
+                is Http3TransportFailure.Gone.ConnectionEnded -> WebTransportConnectFailure.ConnectionEnded(failure.end)
+                is Http3TransportFailure.NotNow.ReadDeadlinePassed -> {
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                    WebTransportConnectFailure.DeadlinePassed
+                }
+                else -> WebTransportConnectFailure.ConnectionEnded(connection.link.awaitEnd())
+            }
+    }
+}
+
+/** What sending a CONNECT came to before the session runs. */
+private sealed interface Establish {
+    class NotEstablished(
+        val why: WebTransportConnect.NotEstablished,
+    ) : Establish
+
+    /** The session is established; [run] runs it with a block until it ends. */
+    class Open(
+        val session: WebTransportSession,
+        val run: suspend (suspend (WebTransportSession) -> Unit) -> Unit,
+    ) : Establish
+}
+
+private fun refused(refusal: WebTransportRefusal): Establish = Establish.NotEstablished(WebTransportConnect.Refused(refusal))
+
+private fun failed(failure: WebTransportConnectFailure): Establish = Establish.NotEstablished(WebTransportConnect.Failed(failure))
+
+/** A CONNECT's fields, or the offered subprotocol that cannot be encoded. */
+private sealed interface RequestFields {
+    class Built(
+        val fields: List<QpackHeaderField>,
+    ) : RequestFields
+
+    class Unencodable(
+        val name: String,
+    ) : RequestFields
+}
+
+private fun requestFields(
+    request: WebTransportRequest,
+    version: WebTransportVersion,
+): RequestFields {
+    val offered =
+        when (val encoded = WebTransportSubprotocols.encodeAvailable(request.subprotocols)) {
+            is SubprotocolEncoding.Encoded -> listOf(QpackHeaderField(WebTransportSubprotocols.AVAILABLE_PROTOCOLS_FIELD, encoded.value))
+            SubprotocolEncoding.NothingToOffer -> emptyList()
+            is SubprotocolEncoding.Unencodable -> return RequestFields.Unencodable(encoded.name)
+        }
+    return RequestFields.Built(
+        buildList {
+            add(QpackHeaderField(":method", "CONNECT"))
+            add(QpackHeaderField(":protocol", WebTransportAdvertisement.protocolToken(version)))
+            add(QpackHeaderField(":scheme", "https"))
+            add(QpackHeaderField(":authority", request.authority))
+            add(QpackHeaderField(":path", request.path))
+            addAll(offered)
+            addAll(request.headers)
+        },
+    )
+}

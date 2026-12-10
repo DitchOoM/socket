@@ -3,10 +3,13 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.http.h3.ConnectStreamPeer
 import com.ditchoom.http.h3.DatagramQueueBound
 import com.ditchoom.http.h3.DatagramQueueBoundOf
 import com.ditchoom.http.h3.FakeDatagrams
 import com.ditchoom.http.h3.FakeQuicConnection
+import com.ditchoom.http.h3.FakeStream
+import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.QuicConnectionEnd
@@ -237,6 +240,17 @@ class WebTransportDatagramDemuxTests {
             rig.datagrams.endWith(ended)
             rig.demux.run()
             assertEquals(1, rig.demux.unrouted)
+        }
+
+    @Test
+    fun aSessionWhoseConnectWasRefusedLeavesTheDemux() =
+        recordedTest {
+            val rig = rig()
+            val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
+            rig.demux.registerQueued(core)
+            assertEquals(1, rig.demux.registered)
+            core.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), BufferFactory.Default, TransportConfig.Default))
+            assertEquals(0, rig.demux.registered, "a refused session never ends, so its refusal removes it")
         }
 }
 

@@ -11,7 +11,7 @@ import com.ditchoom.quic.StreamWrite
 // What a WebTransport session is and how it ends (draft-ietf-webtrans-http3-17 §6): every way is a value, none a string.
 
 /** A session's application close: a 32-bit [code] and a [reason] of at most 1024 UTF-8 bytes. */
-internal class WebTransportClose private constructor(
+class WebTransportClose private constructor(
     val code: UInt,
     val reason: String,
     /** The UTF-8 length of [reason], which the capsule's Length counts. */
@@ -43,7 +43,7 @@ internal class WebTransportClose private constructor(
 }
 
 /** What [WebTransportClose.of] made. */
-internal sealed interface WebTransportCloseOf {
+sealed interface WebTransportCloseOf {
     /** The close, [close]. */
     data class Made(
         val close: WebTransportClose,
@@ -56,7 +56,7 @@ internal sealed interface WebTransportCloseOf {
 }
 
 /** How a WebTransport session ended. Set once: the first end wins and every later call answers it. */
-internal sealed interface WebTransportSessionEnd {
+sealed interface WebTransportSessionEnd {
     /** The peer sent WT_CLOSE_SESSION, or finished the CONNECT stream with none ([WebTransportClose.Clean]). */
     data class ByPeer(
         val close: WebTransportClose,
@@ -89,7 +89,7 @@ internal sealed interface WebTransportSessionEnd {
 }
 
 /** Why this side reset a session's CONNECT stream. */
-internal sealed interface WebTransportAbort {
+sealed interface WebTransportAbort {
     /** The session's block threw [thrown]. */
     data class HandlerFailed(
         val thrown: Throwable,
@@ -114,7 +114,7 @@ internal sealed interface WebTransportAbort {
 }
 
 /** A rule of the session's CONNECT stream the peer broke. */
-internal sealed interface WebTransportViolation {
+sealed interface WebTransportViolation {
     /** A WT_CLOSE_SESSION whose value was [bytes] long, under the 4-byte code. */
     data class CloseTooShort(
         val bytes: Long,
@@ -158,6 +158,7 @@ internal fun WebTransportViolation.resetCode(): Long =
     }
 
 /** Where a session is in its life. */
+@PublishedApi
 internal sealed interface SessionState {
     /** Its CONNECT is not answered yet: nothing on its CONNECT stream is read. */
     data object Pending : SessionState
@@ -180,7 +181,7 @@ internal sealed interface SessionState {
 }
 
 /** Who asked a session to wind down. */
-internal enum class DrainBy {
+enum class DrainBy {
     /** This side sent WT_DRAIN_SESSION. */
     Local,
 
@@ -192,7 +193,7 @@ internal enum class DrainBy {
 }
 
 /** What asking to drain answered. */
-internal sealed interface WebTransportDrainAsk {
+sealed interface WebTransportDrainAsk {
     /** This call asked: WT_DRAIN_SESSION will be sent. */
     data object Asked : WebTransportDrainAsk
 
@@ -206,7 +207,7 @@ internal sealed interface WebTransportDrainAsk {
 }
 
 /** What waiting for a drain came to. */
-internal sealed interface WebTransportDrain {
+sealed interface WebTransportDrain {
     /** [by] asked to drain. */
     data class Asked(
         val by: DrainBy,
@@ -219,7 +220,7 @@ internal sealed interface WebTransportDrain {
 }
 
 /** What closing a session answered. */
-internal sealed interface WebTransportCloseOutcome {
+sealed interface WebTransportCloseOutcome {
     /** This call ended the session; QUIC took the WT_CLOSE_SESSION capsule and the CONNECT stream's FIN. */
     data object Closed : WebTransportCloseOutcome
 
@@ -235,7 +236,7 @@ internal sealed interface WebTransportCloseOutcome {
 }
 
 /** Why a close's capsule did not go out. */
-internal sealed interface CloseUnsent {
+sealed interface CloseUnsent {
     /** QUIC refused the write, as [refusal] says. */
     data class Refused(
         val refusal: StreamWrite.NotWritten,
