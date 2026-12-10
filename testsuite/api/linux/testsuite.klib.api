@@ -1,0 +1,524 @@
+// Klib ABI Dump
+// Targets: [linuxArm64, linuxX64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:testsuite>
+final enum class com.ditchoom.testsuite.harness/RelayDirection : kotlin/Enum<com.ditchoom.testsuite.harness/RelayDirection> { // com.ditchoom.testsuite.harness/RelayDirection|null[0]
+    enum entry ClientToServer // com.ditchoom.testsuite.harness/RelayDirection.ClientToServer|null[0]
+    enum entry ServerToClient // com.ditchoom.testsuite.harness/RelayDirection.ServerToClient|null[0]
+
+    final val entries // com.ditchoom.testsuite.harness/RelayDirection.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.testsuite.harness/RelayDirection> // com.ditchoom.testsuite.harness/RelayDirection.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wire // com.ditchoom.testsuite.harness/RelayDirection.wire|{}wire[0]
+        final fun <get-wire>(): kotlin/String // com.ditchoom.testsuite.harness/RelayDirection.wire.<get-wire>|<get-wire>(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.testsuite.harness/RelayDirection // com.ditchoom.testsuite.harness/RelayDirection.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.testsuite.harness/RelayDirection> // com.ditchoom.testsuite.harness/RelayDirection.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.testsuite.harness/TlsScenario : kotlin/Enum<com.ditchoom.testsuite.harness/TlsScenario> { // com.ditchoom.testsuite.harness/TlsScenario|null[0]
+    enum entry EXPIRED // com.ditchoom.testsuite.harness/TlsScenario.EXPIRED|null[0]
+    enum entry SELF_SIGNED // com.ditchoom.testsuite.harness/TlsScenario.SELF_SIGNED|null[0]
+    enum entry TLS13_ONLY // com.ditchoom.testsuite.harness/TlsScenario.TLS13_ONLY|null[0]
+    enum entry UNTRUSTED // com.ditchoom.testsuite.harness/TlsScenario.UNTRUSTED|null[0]
+    enum entry VALID // com.ditchoom.testsuite.harness/TlsScenario.VALID|null[0]
+    enum entry WRONG_HOST // com.ditchoom.testsuite.harness/TlsScenario.WRONG_HOST|null[0]
+
+    final val entries // com.ditchoom.testsuite.harness/TlsScenario.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.testsuite.harness/TlsScenario> // com.ditchoom.testsuite.harness/TlsScenario.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val manifestKey // com.ditchoom.testsuite.harness/TlsScenario.manifestKey|{}manifestKey[0]
+        final fun <get-manifestKey>(): kotlin/String // com.ditchoom.testsuite.harness/TlsScenario.manifestKey.<get-manifestKey>|<get-manifestKey>(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.testsuite.harness/TlsScenario // com.ditchoom.testsuite.harness/TlsScenario.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.testsuite.harness/TlsScenario> // com.ditchoom.testsuite.harness/TlsScenario.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.testsuite.quic/ImpairDirection : kotlin/Enum<com.ditchoom.testsuite.quic/ImpairDirection> { // com.ditchoom.testsuite.quic/ImpairDirection|null[0]
+    enum entry ClientToServer // com.ditchoom.testsuite.quic/ImpairDirection.ClientToServer|null[0]
+    enum entry ServerToClient // com.ditchoom.testsuite.quic/ImpairDirection.ServerToClient|null[0]
+
+    final val entries // com.ditchoom.testsuite.quic/ImpairDirection.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.testsuite.quic/ImpairDirection> // com.ditchoom.testsuite.quic/ImpairDirection.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.testsuite.quic/ImpairDirection // com.ditchoom.testsuite.quic/ImpairDirection.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.testsuite.quic/ImpairDirection> // com.ditchoom.testsuite.quic/ImpairDirection.values|values#static(){}[0]
+}
+
+abstract fun interface com.ditchoom.testsuite.quic/ImpairmentPolicy { // com.ditchoom.testsuite.quic/ImpairmentPolicy|null[0]
+    abstract fun actionFor(com.ditchoom.testsuite.quic/ImpairDirection, kotlin/Int): com.ditchoom.testsuite.quic/ImpairAction // com.ditchoom.testsuite.quic/ImpairmentPolicy.actionFor|actionFor(com.ditchoom.testsuite.quic.ImpairDirection;kotlin.Int){}[0]
+}
+
+abstract fun interface com.ditchoom.testsuite.quic/StallDump { // com.ditchoom.testsuite.quic/StallDump|null[0]
+    abstract fun disarm() // com.ditchoom.testsuite.quic/StallDump.disarm|disarm(){}[0]
+}
+
+abstract interface com.ditchoom.testsuite.quic/ImpairingProxy { // com.ditchoom.testsuite.quic/ImpairingProxy|null[0]
+    abstract val delayedCount // com.ditchoom.testsuite.quic/ImpairingProxy.delayedCount|{}delayedCount[0]
+        abstract fun <get-delayedCount>(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairingProxy.delayedCount.<get-delayedCount>|<get-delayedCount>(){}[0]
+    abstract val droppedCount // com.ditchoom.testsuite.quic/ImpairingProxy.droppedCount|{}droppedCount[0]
+        abstract fun <get-droppedCount>(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairingProxy.droppedCount.<get-droppedCount>|<get-droppedCount>(){}[0]
+    abstract val duplicatedCount // com.ditchoom.testsuite.quic/ImpairingProxy.duplicatedCount|{}duplicatedCount[0]
+        abstract fun <get-duplicatedCount>(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairingProxy.duplicatedCount.<get-duplicatedCount>|<get-duplicatedCount>(){}[0]
+    abstract val proxyPort // com.ditchoom.testsuite.quic/ImpairingProxy.proxyPort|{}proxyPort[0]
+        abstract fun <get-proxyPort>(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairingProxy.proxyPort.<get-proxyPort>|<get-proxyPort>(){}[0]
+    abstract val reorderedCount // com.ditchoom.testsuite.quic/ImpairingProxy.reorderedCount|{}reorderedCount[0]
+        abstract fun <get-reorderedCount>(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairingProxy.reorderedCount.<get-reorderedCount>|<get-reorderedCount>(){}[0]
+
+    abstract fun arm() // com.ditchoom.testsuite.quic/ImpairingProxy.arm|arm(){}[0]
+    abstract suspend fun close() // com.ditchoom.testsuite.quic/ImpairingProxy.close|close(){}[0]
+}
+
+abstract interface com.ditchoom.testsuite.quic/RebindingProxy { // com.ditchoom.testsuite.quic/RebindingProxy|null[0]
+    abstract val proxyPort // com.ditchoom.testsuite.quic/RebindingProxy.proxyPort|{}proxyPort[0]
+        abstract fun <get-proxyPort>(): kotlin/Int // com.ditchoom.testsuite.quic/RebindingProxy.proxyPort.<get-proxyPort>|<get-proxyPort>(){}[0]
+
+    abstract fun rebind() // com.ditchoom.testsuite.quic/RebindingProxy.rebind|rebind(){}[0]
+    abstract suspend fun close() // com.ditchoom.testsuite.quic/RebindingProxy.close|close(){}[0]
+}
+
+sealed interface com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.testsuite.quic/ImpairAction|null[0]
+    final class ForwardAfter : com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.<init>|<init>(kotlin.Long){}[0]
+
+        final val delayMs // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.delayMs|{}delayMs[0]
+            final fun <get-delayMs>(): kotlin/Long // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.delayMs.<get-delayMs>|<get-delayMs>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/ImpairAction.ForwardAfter.toString|toString(){}[0]
+    }
+
+    final object Drop : com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.testsuite.quic/ImpairAction.Drop|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/ImpairAction.Drop.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairAction.Drop.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/ImpairAction.Drop.toString|toString(){}[0]
+    }
+
+    final object Forward : com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.testsuite.quic/ImpairAction.Forward|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/ImpairAction.Forward.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairAction.Forward.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/ImpairAction.Forward.toString|toString(){}[0]
+    }
+
+    final object ForwardTwice : com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.testsuite.quic/ImpairAction.ForwardTwice|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/ImpairAction.ForwardTwice.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairAction.ForwardTwice.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/ImpairAction.ForwardTwice.toString|toString(){}[0]
+    }
+
+    final object HoldUntilNext : com.ditchoom.testsuite.quic/ImpairAction { // com.ditchoom.testsuite.quic/ImpairAction.HoldUntilNext|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/ImpairAction.HoldUntilNext.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/ImpairAction.HoldUntilNext.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/ImpairAction.HoldUntilNext.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.testsuite.quic/QuicHarnessAvailability { // com.ditchoom.testsuite.quic/QuicHarnessAvailability|null[0]
+    final class Unavailable : com.ditchoom.testsuite.quic/QuicHarnessAvailability { // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable|null[0]
+        constructor <init>(com.ditchoom.testkit.skip/SkipReason) // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.<init>|<init>(com.ditchoom.testkit.skip.SkipReason){}[0]
+
+        final val reason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.reason|{}reason[0]
+            final fun <get-reason>(): com.ditchoom.testkit.skip/SkipReason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): com.ditchoom.testkit.skip/SkipReason // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.component1|component1(){}[0]
+        final fun copy(com.ditchoom.testkit.skip/SkipReason = ...): com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.copy|copy(com.ditchoom.testkit.skip.SkipReason){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Unavailable.toString|toString(){}[0]
+    }
+
+    final object Available : com.ditchoom.testsuite.quic/QuicHarnessAvailability { // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Available|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Available.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Available.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testsuite.quic/QuicHarnessAvailability.Available.toString|toString(){}[0]
+    }
+}
+
+abstract class com.ditchoom.testsuite.harness/NetworkHarnessTestSuite { // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.<init>|<init>(){}[0]
+
+    final fun blackholeAccessorConnectTimesOut() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.blackholeAccessorConnectTimesOut|blackholeAccessorConnectTimesOut(){}[0]
+    final fun impairedLatencyRoundTripMeasurablySlower() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.impairedLatencyRoundTripMeasurablySlower|impairedLatencyRoundTripMeasurablySlower(){}[0]
+    final fun manifestResolvesAndEchoRoundTrips() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.manifestResolvesAndEchoRoundTrips|manifestResolvesAndEchoRoundTrips(){}[0]
+    final fun quicEchoAccessorStreamRoundTrips() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.quicEchoAccessorStreamRoundTrips|quicEchoAccessorStreamRoundTrips(){}[0]
+    final fun rstAccessorSurfacesSocketClosedException() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.rstAccessorSurfacesSocketClosedException|rstAccessorSurfacesSocketClosedException(){}[0]
+    final fun skipsCleanlyWhenControllerUnreachable() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.skipsCleanlyWhenControllerUnreachable|skipsCleanlyWhenControllerUnreachable(){}[0]
+    final fun tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure() // com.ditchoom.testsuite.harness/NetworkHarnessTestSuite.tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure|tlsAccessorRejectsExpiredCertAndAcceptsValidWithInsecure(){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite { // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.<init>|<init>(){}[0]
+
+    abstract fun fixtureLeafHash(kotlin/String): com.ditchoom.quic.trust/CertificateHash // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureLeafHash|fixtureLeafHash(kotlin.String){}[0]
+    abstract fun fixtureTlsConfig(kotlin/String): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.fixtureTlsConfig|fixtureTlsConfig(kotlin.String){}[0]
+    final fun acceptsGeneratedPeerCertificate() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.acceptsGeneratedPeerCertificate|acceptsGeneratedPeerCertificate(){}[0]
+    final fun acceptsMatchingLeafHash() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.acceptsMatchingLeafHash|acceptsMatchingLeafHash(){}[0]
+    final fun rejectsExpiredGeneratedPeerCertificate() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.rejectsExpiredGeneratedPeerCertificate|rejectsExpiredGeneratedPeerCertificate(){}[0]
+    final fun rejectsExpiredLeaf() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.rejectsExpiredLeaf|rejectsExpiredLeaf(){}[0]
+    final fun rejectsNonP256KeyLeaf() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.rejectsNonP256KeyLeaf|rejectsNonP256KeyLeaf(){}[0]
+    final fun rejectsOverlyLongValidityLeaf() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.rejectsOverlyLongValidityLeaf|rejectsOverlyLongValidityLeaf(){}[0]
+    final fun rejectsWrongLeafHash() // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.rejectsWrongLeafHash|rejectsWrongLeafHash(){}[0]
+    open fun enforcesW3cConstraints(): kotlin/Boolean // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.enforcesW3cConstraints|enforcesW3cConstraints(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicCertificateHashPinningTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite { // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.<init>|<init>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun manyConcurrentStreamsHighConcurrencyRoundTrip() // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.manyConcurrentStreamsHighConcurrencyRoundTrip|manyConcurrentStreamsHighConcurrencyRoundTrip(){}[0]
+    final fun manyConcurrentStreamsOnOneConnectionRoundTrip() // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.manyConcurrentStreamsOnOneConnectionRoundTrip|manyConcurrentStreamsOnOneConnectionRoundTrip(){}[0]
+    final fun manyConnectionsConcurrentlyRoundTrip() // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.manyConnectionsConcurrentlyRoundTrip|manyConnectionsConcurrentlyRoundTrip(){}[0]
+    final fun manyConnectionsHighConcurrencyRoundTrip() // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.manyConnectionsHighConcurrencyRoundTrip|manyConnectionsHighConcurrencyRoundTrip(){}[0]
+    final fun sustainedEchoLoopHasNoPerOperationLeak() // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.sustainedEchoLoopHasNoPerOperationLeak|sustainedEchoLoopHasNoPerOperationLeak(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicConcurrencySoakTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicDatagramTestSuite { // com.ditchoom.testsuite.quic/QuicDatagramTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.<init>|<init>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun datagramRoundTrip() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramRoundTrip|datagramRoundTrip(){}[0]
+    final fun datagramTooLargeThrows() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramTooLargeThrows|datagramTooLargeThrows(){}[0]
+    final fun datagramsDisabledByDefault() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.datagramsDisabledByDefault|datagramsDisabledByDefault(){}[0]
+    final fun sendTakesABufferOfAnyMemory() // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.sendTakesABufferOfAnyMemory|sendTakesABufferOfAnyMemory(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicDatagramTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite { // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.<init>|<init>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation|aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation(){}[0]
+    final fun aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation|aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation(){}[0]
+    final fun aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout|aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout(){}[0]
+    final fun activityKeepsConnectionAlivePastIdleTimeout() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.activityKeepsConnectionAlivePastIdleTimeout|activityKeepsConnectionAlivePastIdleTimeout(){}[0]
+    final fun idleTimeoutFailsAPendingReadWithTheTypedClose() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.idleTimeoutFailsAPendingReadWithTheTypedClose|idleTimeoutFailsAPendingReadWithTheTypedClose(){}[0]
+    final fun keepAliveSurvivesManyIdleTimeoutWindows() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.keepAliveSurvivesManyIdleTimeoutWindows|keepAliveSurvivesManyIdleTimeoutWindows(){}[0]
+    final fun oneSidedStreamSilenceStarvesTheDefaultReadPolicy() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.oneSidedStreamSilenceStarvesTheDefaultReadPolicy|oneSidedStreamSilenceStarvesTheDefaultReadPolicy(){}[0]
+    final fun untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline|untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicImpairmentTestSuite { // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.<init>|<init>(){}[0]
+
+    abstract fun createImpairingProxy(kotlin/Int, com.ditchoom.testsuite.quic/ImpairmentPolicy): com.ditchoom.testsuite.quic/ImpairingProxy // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.createImpairingProxy|createImpairingProxy(kotlin.Int;com.ditchoom.testsuite.quic.ImpairmentPolicy){}[0]
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun streamStallsUnderTotalBlackhole() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.streamStallsUnderTotalBlackhole|streamStallsUnderTotalBlackhole(){}[0]
+    final fun streamSurvivesBurstLossThenRecovery() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.streamSurvivesBurstLossThenRecovery|streamSurvivesBurstLossThenRecovery(){}[0]
+    final fun streamSurvivesDeterministicLoss() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.streamSurvivesDeterministicLoss|streamSurvivesDeterministicLoss(){}[0]
+    final fun streamSurvivesDuplication() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.streamSurvivesDuplication|streamSurvivesDuplication(){}[0]
+    final fun streamSurvivesLatencyAndJitter() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.streamSurvivesLatencyAndJitter|streamSurvivesLatencyAndJitter(){}[0]
+    final fun streamSurvivesReordering() // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.streamSurvivesReordering|streamSurvivesReordering(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+
+    final object Companion // com.ditchoom.testsuite.quic/QuicImpairmentTestSuite.Companion|null[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite { // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.<init>|<init>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun largePayloadTransfersIntactOnOneStream() // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.largePayloadTransfersIntactOnOneStream|largePayloadTransfersIntactOnOneStream(){}[0]
+    final fun largePayloadTransfersIntactThroughProductionWriteFully() // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.largePayloadTransfersIntactThroughProductionWriteFully|largePayloadTransfersIntactThroughProductionWriteFully(){}[0]
+    final fun multipleInterleavedStreamsTransferIntact() // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.multipleInterleavedStreamsTransferIntact|multipleInterleavedStreamsTransferIntact(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+
+    final enum class WritePath : kotlin/Enum<com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath> { // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath|null[0]
+        enum entry Manual // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath.Manual|null[0]
+        enum entry Production // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath.Production|null[0]
+
+        final val entries // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath> // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath> // com.ditchoom.testsuite.quic/QuicLargePayloadTestSuite.WritePath.values|values#static(){}[0]
+    }
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite { // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.<init>|<init>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    abstract suspend fun sendRawDatagram(kotlin/Int, kotlin/ByteArray) // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.sendRawDatagram|sendRawDatagram(kotlin.Int;kotlin.ByteArray){}[0]
+    final fun liveConnectionSurvivesMalformedDatagrams() // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.liveConnectionSurvivesMalformedDatagrams|liveConnectionSurvivesMalformedDatagrams(){}[0]
+    final fun serverSurvivesMalformedDatagramsThenServesLegitClient() // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.serverSurvivesMalformedDatagramsThenServesLegitClient|serverSurvivesMalformedDatagramsThenServesLegitClient(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+
+    final object Companion // com.ditchoom.testsuite.quic/QuicMalformedPacketTestSuite.Companion|null[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite { // com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite.<init>|<init>(){}[0]
+
+    abstract fun createRebindingProxy(kotlin/Int): com.ditchoom.testsuite.quic/RebindingProxy // com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite.createRebindingProxy|createRebindingProxy(kotlin.Int){}[0]
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun streamSurvivesPassiveSourceRebind() // com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite.streamSurvivesPassiveSourceRebind|streamSurvivesPassiveSourceRebind(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicPassiveMigrationTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite { // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.<init>|<init>(){}[0]
+
+    final val testQuicOptions // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testQuicOptions|{}testQuicOptions[0]
+        final fun <get-testQuicOptions>(): com.ditchoom.quic/QuicOptions // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testQuicOptions.<get-testQuicOptions>|<get-testQuicOptions>(){}[0]
+
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    final fun closeWhileConnectionsBlockingDoesNotDeadlock() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.closeWhileConnectionsBlockingDoesNotDeadlock|closeWhileConnectionsBlockingDoesNotDeadlock(){}[0]
+    final fun multipleBindCloseCyclesCompletePromptly() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.multipleBindCloseCyclesCompletePromptly|multipleBindCloseCyclesCompletePromptly(){}[0]
+    final fun serverCloseReturnsWithinTwoSeconds() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.serverCloseReturnsWithinTwoSeconds|serverCloseReturnsWithinTwoSeconds(){}[0]
+    final fun streamsFlowCompletesWhenConnectionCloses() // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.streamsFlowCompletesWhenConnectionCloses|streamsFlowCompletesWhenConnectionCloses(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicServerLifecycleTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/QuicServerTestSuite { // com.ditchoom.testsuite.quic/QuicServerTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/QuicServerTestSuite.<init>|<init>(){}[0]
+
+    final val testQuicOptions // com.ditchoom.testsuite.quic/QuicServerTestSuite.testQuicOptions|{}testQuicOptions[0]
+        final fun <get-testQuicOptions>(): com.ditchoom.quic/QuicOptions // com.ditchoom.testsuite.quic/QuicServerTestSuite.testQuicOptions.<get-testQuicOptions>|<get-testQuicOptions>(){}[0]
+
+    abstract fun localhostCertPem(): kotlin/String // com.ditchoom.testsuite.quic/QuicServerTestSuite.localhostCertPem|localhostCertPem(){}[0]
+    abstract fun localhostTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicServerTestSuite.localhostTlsConfig|localhostTlsConfig(){}[0]
+    abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicServerTestSuite.testTlsConfig|testTlsConfig(){}[0]
+    abstract fun unrelatedCaPem(): kotlin/String // com.ditchoom.testsuite.quic/QuicServerTestSuite.unrelatedCaPem|unrelatedCaPem(){}[0]
+    final fun aWildcardServerAnswersFromTheAddressEachClientDialled() // com.ditchoom.testsuite.quic/QuicServerTestSuite.aWildcardServerAnswersFromTheAddressEachClientDialled|aWildcardServerAnswersFromTheAddressEachClientDialled(){}[0]
+    final fun alpnDemux_twoProtocolsShareOneListener() // com.ditchoom.testsuite.quic/QuicServerTestSuite.alpnDemux_twoProtocolsShareOneListener|alpnDemux_twoProtocolsShareOneListener(){}[0]
+    final fun clientResetStreamIsObservedByServer() // com.ditchoom.testsuite.quic/QuicServerTestSuite.clientResetStreamIsObservedByServer|clientResetStreamIsObservedByServer(){}[0]
+    final fun echoSingleStream() // com.ditchoom.testsuite.quic/QuicServerTestSuite.echoSingleStream|echoSingleStream(){}[0]
+    final fun halfCloseAllowsReadAfterSendFin() // com.ditchoom.testsuite.quic/QuicServerTestSuite.halfCloseAllowsReadAfterSendFin|halfCloseAllowsReadAfterSendFin(){}[0]
+    final fun halfCloseReplyIsDeliveredAfterPeerConnectionClose() // com.ditchoom.testsuite.quic/QuicServerTestSuite.halfCloseReplyIsDeliveredAfterPeerConnectionClose|halfCloseReplyIsDeliveredAfterPeerConnectionClose(){}[0]
+    final fun multipleConnections() // com.ditchoom.testsuite.quic/QuicServerTestSuite.multipleConnections|multipleConnections(){}[0]
+    final fun peerStreamResetSurfacesAsStreamErrorAndConnectionStaysUsable() // com.ditchoom.testsuite.quic/QuicServerTestSuite.peerStreamResetSurfacesAsStreamErrorAndConnectionStaysUsable|peerStreamResetSurfacesAsStreamErrorAndConnectionStaysUsable(){}[0]
+    final fun pinnedCorrectCaAnchorHandshakeAndEchoSucceed() // com.ditchoom.testsuite.quic/QuicServerTestSuite.pinnedCorrectCaAnchorHandshakeAndEchoSucceed|pinnedCorrectCaAnchorHandshakeAndEchoSucceed(){}[0]
+    final fun pinnedWrongCaAnchorRejectsPeer() // com.ditchoom.testsuite.quic/QuicServerTestSuite.pinnedWrongCaAnchorRejectsPeer|pinnedWrongCaAnchorRejectsPeer(){}[0]
+    final fun rapidBindConnectCloseCyclesAreClean() // com.ditchoom.testsuite.quic/QuicServerTestSuite.rapidBindConnectCloseCyclesAreClean|rapidBindConnectCloseCyclesAreClean(){}[0]
+    final fun serverAcceptsConnection() // com.ditchoom.testsuite.quic/QuicServerTestSuite.serverAcceptsConnection|serverAcceptsConnection(){}[0]
+    final fun serverBindsAndReportsPort() // com.ditchoom.testsuite.quic/QuicServerTestSuite.serverBindsAndReportsPort|serverBindsAndReportsPort(){}[0]
+    final fun serverCloseIsClean() // com.ditchoom.testsuite.quic/QuicServerTestSuite.serverCloseIsClean|serverCloseIsClean(){}[0]
+    final fun sharedPort_aClientCanRideAPortItDoesNotOwn() // com.ditchoom.testsuite.quic/QuicServerTestSuite.sharedPort_aClientCanRideAPortItDoesNotOwn|sharedPort_aClientCanRideAPortItDoesNotOwn(){}[0]
+    final fun sharedPort_quicAndANonQuicProtocolCoexist() // com.ditchoom.testsuite.quic/QuicServerTestSuite.sharedPort_quicAndANonQuicProtocolCoexist|sharedPort_quicAndANonQuicProtocolCoexist(){}[0]
+    final fun writeTakesABufferOfAnyMemory() // com.ditchoom.testsuite.quic/QuicServerTestSuite.writeTakesABufferOfAnyMemory|writeTakesABufferOfAnyMemory(){}[0]
+    open fun assertConnectionCloseErrorObservedByPeer(com.ditchoom.quic/QuicConnectionEnd) // com.ditchoom.testsuite.quic/QuicServerTestSuite.assertConnectionCloseErrorObservedByPeer|assertConnectionCloseErrorObservedByPeer(com.ditchoom.quic.QuicConnectionEnd){}[0]
+    open fun assertResetObservedByPeer(com.ditchoom.quic/ScopedRead<kotlin/Int>) // com.ditchoom.testsuite.quic/QuicServerTestSuite.assertResetObservedByPeer|assertResetObservedByPeer(com.ditchoom.quic.ScopedRead<kotlin.Int>){}[0]
+    open fun connectionCloseWithErrorIsObservedByPeer() // com.ditchoom.testsuite.quic/QuicServerTestSuite.connectionCloseWithErrorIsObservedByPeer|connectionCloseWithErrorIsObservedByPeer(){}[0]
+    open fun hostInterfaceAddresses(): kotlin.collections/List<kotlin/String> // com.ditchoom.testsuite.quic/QuicServerTestSuite.hostInterfaceAddresses|hostInterfaceAddresses(){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicServerTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+abstract class com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite { // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite|null[0]
+    constructor <init>() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.<init>|<init>(){}[0]
+
+    abstract fun twoCertificateChainPem(): kotlin/String // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.twoCertificateChainPem|twoCertificateChainPem(){}[0]
+    abstract fun twoCertificateChainTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.twoCertificateChainTlsConfig|twoCertificateChainTlsConfig(){}[0]
+    final fun aChainThePlatformRefusesNeverReachesTheVerifier() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.aChainThePlatformRefusesNeverReachesTheVerifier|aChainThePlatformRefusesNeverReachesTheVerifier(){}[0]
+    final fun aRejectionFailsTheConnectBeforeTheBlockRuns() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.aRejectionFailsTheConnectBeforeTheBlockRuns|aRejectionFailsTheConnectBeforeTheBlockRuns(){}[0]
+    final fun aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget|aVerifierThatNeverAnswersEndsTheConnectAtTheHandshakeBudget(){}[0]
+    final fun theVerifierSeesTheWholeChainLeafFirst() // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.theVerifierSeesTheWholeChainLeafFirst|theVerifierSeesTheWholeChainLeafFirst(){}[0]
+    open suspend fun connectOneCandidate(com.ditchoom.quic/QuicEndpoint, kotlin/String, com.ditchoom.quic/QuicOptions, com.ditchoom.transport/TransportConfig, kotlin.time/Duration): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.connectOneCandidate|connectOneCandidate(com.ditchoom.quic.QuicEndpoint;kotlin.String;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.time.Duration){}[0]
+    open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/ServerCertVerifierTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/HarnessEndpoint { // com.ditchoom.testsuite.harness/HarnessEndpoint|null[0]
+    constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.testsuite.harness/HarnessEndpoint.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+    final val host // com.ditchoom.testsuite.harness/HarnessEndpoint.host|{}host[0]
+        final fun <get-host>(): kotlin/String // com.ditchoom.testsuite.harness/HarnessEndpoint.host.<get-host>|<get-host>(){}[0]
+    final val port // com.ditchoom.testsuite.harness/HarnessEndpoint.port|{}port[0]
+        final fun <get-port>(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessEndpoint.port.<get-port>|<get-port>(){}[0]
+
+    final fun component1(): kotlin/String // com.ditchoom.testsuite.harness/HarnessEndpoint.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessEndpoint.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/HarnessEndpoint.copy|copy(kotlin.String;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/HarnessEndpoint.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessEndpoint.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/HarnessEndpoint.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/HarnessManifest { // com.ditchoom.testsuite.harness/HarnessManifest|null[0]
+    final val scenarios // com.ditchoom.testsuite.harness/HarnessManifest.scenarios|{}scenarios[0]
+        final fun <get-scenarios>(): kotlin.collections/Map<kotlin/String, com.ditchoom.testsuite.harness/HarnessEndpoint> // com.ditchoom.testsuite.harness/HarnessManifest.scenarios.<get-scenarios>|<get-scenarios>(){}[0]
+    final val toxiproxy // com.ditchoom.testsuite.harness/HarnessManifest.toxiproxy|{}toxiproxy[0]
+        final fun <get-toxiproxy>(): com.ditchoom.testsuite.harness/ToxiproxyPorts? // com.ditchoom.testsuite.harness/HarnessManifest.toxiproxy.<get-toxiproxy>|<get-toxiproxy>(){}[0]
+    final val udpToxi // com.ditchoom.testsuite.harness/HarnessManifest.udpToxi|{}udpToxi[0]
+        final fun <get-udpToxi>(): com.ditchoom.testsuite.harness/UdpToxiPorts? // com.ditchoom.testsuite.harness/HarnessManifest.udpToxi.<get-udpToxi>|<get-udpToxi>(){}[0]
+    final val version // com.ditchoom.testsuite.harness/HarnessManifest.version|{}version[0]
+        final fun <get-version>(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessManifest.version.<get-version>|<get-version>(){}[0]
+
+    final fun scenario(kotlin/String): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/HarnessManifest.scenario|scenario(kotlin.String){}[0]
+    final fun scenarioOrNull(kotlin/String): com.ditchoom.testsuite.harness/HarnessEndpoint? // com.ditchoom.testsuite.harness/HarnessManifest.scenarioOrNull|scenarioOrNull(kotlin.String){}[0]
+
+    final object Companion // com.ditchoom.testsuite.harness/HarnessManifest.Companion|null[0]
+}
+
+final class com.ditchoom.testsuite.harness/HarnessUnavailable : kotlin/IllegalStateException { // com.ditchoom.testsuite.harness/HarnessUnavailable|null[0]
+    constructor <init>(com.ditchoom.testsuite.harness/HarnessUnavailable.Reason, kotlin/String) // com.ditchoom.testsuite.harness/HarnessUnavailable.<init>|<init>(com.ditchoom.testsuite.harness.HarnessUnavailable.Reason;kotlin.String){}[0]
+
+    final val detail // com.ditchoom.testsuite.harness/HarnessUnavailable.detail|{}detail[0]
+        final fun <get-detail>(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.detail.<get-detail>|<get-detail>(){}[0]
+    final val reason // com.ditchoom.testsuite.harness/HarnessUnavailable.reason|{}reason[0]
+        final fun <get-reason>(): com.ditchoom.testsuite.harness/HarnessUnavailable.Reason // com.ditchoom.testsuite.harness/HarnessUnavailable.reason.<get-reason>|<get-reason>(){}[0]
+
+    final enum class Reason : kotlin/Enum<com.ditchoom.testsuite.harness/HarnessUnavailable.Reason> { // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason|null[0]
+        enum entry ScenarioNotInManifest // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.ScenarioNotInManifest|null[0]
+        enum entry SidecarRejectedRequest // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.SidecarRejectedRequest|null[0]
+
+        final val entries // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.entries|#static{}entries[0]
+            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.testsuite.harness/HarnessUnavailable.Reason> // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.entries.<get-entries>|<get-entries>#static(){}[0]
+
+        final fun valueOf(kotlin/String): com.ditchoom.testsuite.harness/HarnessUnavailable.Reason // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.valueOf|valueOf#static(kotlin.String){}[0]
+        final fun values(): kotlin/Array<com.ditchoom.testsuite.harness/HarnessUnavailable.Reason> // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.values|values#static(){}[0]
+    }
+}
+
+final class com.ditchoom.testsuite.harness/LegStats { // com.ditchoom.testsuite.harness/LegStats|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // com.ditchoom.testsuite.harness/LegStats.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+    final val delivered // com.ditchoom.testsuite.harness/LegStats.delivered|{}delivered[0]
+        final fun <get-delivered>(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.delivered.<get-delivered>|<get-delivered>(){}[0]
+    final val dropped // com.ditchoom.testsuite.harness/LegStats.dropped|{}dropped[0]
+        final fun <get-dropped>(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.dropped.<get-dropped>|<get-dropped>(){}[0]
+
+    final fun component1(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.component2|component2(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/LegStats.copy|copy(kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/LegStats.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/LegStats.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/LegStats.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/NetworkHarnessScope { // com.ditchoom.testsuite.harness/NetworkHarnessScope|null[0]
+    final val controllerHost // com.ditchoom.testsuite.harness/NetworkHarnessScope.controllerHost|{}controllerHost[0]
+        final fun <get-controllerHost>(): kotlin/String // com.ditchoom.testsuite.harness/NetworkHarnessScope.controllerHost.<get-controllerHost>|<get-controllerHost>(){}[0]
+    final val manifest // com.ditchoom.testsuite.harness/NetworkHarnessScope.manifest|{}manifest[0]
+        final fun <get-manifest>(): com.ditchoom.testsuite.harness/HarnessManifest // com.ditchoom.testsuite.harness/NetworkHarnessScope.manifest.<get-manifest>|<get-manifest>(){}[0]
+
+    final fun echo(): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/NetworkHarnessScope.echo|echo(){}[0]
+    final fun http(): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/NetworkHarnessScope.http|http(){}[0]
+    final fun quicEcho(): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/NetworkHarnessScope.quicEcho|quicEcho(){}[0]
+    final fun rst(): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/NetworkHarnessScope.rst|rst(){}[0]
+    final fun tls(com.ditchoom.testsuite.harness/TlsScenario): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/NetworkHarnessScope.tls|tls(com.ditchoom.testsuite.harness.TlsScenario){}[0]
+    final fun udpEcho(): com.ditchoom.testsuite.harness/HarnessEndpoint // com.ditchoom.testsuite.harness/NetworkHarnessScope.udpEcho|udpEcho(){}[0]
+    final suspend fun blackhole(kotlin.coroutines/SuspendFunction1<com.ditchoom.testsuite.harness/HarnessEndpoint, kotlin/Unit>) // com.ditchoom.testsuite.harness/NetworkHarnessScope.blackhole|blackhole(kotlin.coroutines.SuspendFunction1<com.ditchoom.testsuite.harness.HarnessEndpoint,kotlin.Unit>){}[0]
+    final suspend fun impaired(kotlin.time/Duration, kotlin.time/Duration? = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testsuite.harness/HarnessEndpoint, kotlin/Unit>) // com.ditchoom.testsuite.harness/NetworkHarnessScope.impaired|impaired(kotlin.time.Duration;kotlin.time.Duration?;kotlin.coroutines.SuspendFunction1<com.ditchoom.testsuite.harness.HarnessEndpoint,kotlin.Unit>){}[0]
+    final suspend fun impairedQuic(com.ditchoom.testkit.fault/FaultSchedule, com.ditchoom.testkit.fault/FaultSchedule = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testsuite.harness/HarnessEndpoint, kotlin/Unit>) // com.ditchoom.testsuite.harness/NetworkHarnessScope.impairedQuic|impairedQuic(com.ditchoom.testkit.fault.FaultSchedule;com.ditchoom.testkit.fault.FaultSchedule;kotlin.coroutines.SuspendFunction1<com.ditchoom.testsuite.harness.HarnessEndpoint,kotlin.Unit>){}[0]
+    final suspend fun impairedUdp(com.ditchoom.testkit.fault/FaultSchedule, com.ditchoom.testkit.fault/FaultSchedule = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testsuite.harness/HarnessEndpoint, kotlin/Unit>) // com.ditchoom.testsuite.harness/NetworkHarnessScope.impairedUdp|impairedUdp(com.ditchoom.testkit.fault.FaultSchedule;com.ditchoom.testkit.fault.FaultSchedule;kotlin.coroutines.SuspendFunction1<com.ditchoom.testsuite.harness.HarnessEndpoint,kotlin.Unit>){}[0]
+    final suspend fun peerReset(kotlin.coroutines/SuspendFunction1<com.ditchoom.testsuite.harness/HarnessEndpoint, kotlin/Unit>) // com.ditchoom.testsuite.harness/NetworkHarnessScope.peerReset|peerReset(kotlin.coroutines.SuspendFunction1<com.ditchoom.testsuite.harness.HarnessEndpoint,kotlin.Unit>){}[0]
+    final suspend fun quicRelayStats(): com.ditchoom.testsuite.harness/RelayStats // com.ditchoom.testsuite.harness/NetworkHarnessScope.quicRelayStats|quicRelayStats(){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/RelayStats { // com.ditchoom.testsuite.harness/RelayStats|null[0]
+    constructor <init>(com.ditchoom.testsuite.harness/LegStats, com.ditchoom.testsuite.harness/LegStats) // com.ditchoom.testsuite.harness/RelayStats.<init>|<init>(com.ditchoom.testsuite.harness.LegStats;com.ditchoom.testsuite.harness.LegStats){}[0]
+
+    final val clientToServer // com.ditchoom.testsuite.harness/RelayStats.clientToServer|{}clientToServer[0]
+        final fun <get-clientToServer>(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.clientToServer.<get-clientToServer>|<get-clientToServer>(){}[0]
+    final val serverToClient // com.ditchoom.testsuite.harness/RelayStats.serverToClient|{}serverToClient[0]
+        final fun <get-serverToClient>(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.serverToClient.<get-serverToClient>|<get-serverToClient>(){}[0]
+
+    final fun component1(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.testsuite.harness/LegStats // com.ditchoom.testsuite.harness/RelayStats.component2|component2(){}[0]
+    final fun copy(com.ditchoom.testsuite.harness/LegStats = ..., com.ditchoom.testsuite.harness/LegStats = ...): com.ditchoom.testsuite.harness/RelayStats // com.ditchoom.testsuite.harness/RelayStats.copy|copy(com.ditchoom.testsuite.harness.LegStats;com.ditchoom.testsuite.harness.LegStats){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/RelayStats.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/RelayStats.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/RelayStats.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/ToxiproxyClient { // com.ditchoom.testsuite.harness/ToxiproxyClient|null[0]
+    constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.testsuite.harness/ToxiproxyClient.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+    final suspend fun addLatencyToxic(kotlin/String, kotlin/Long, kotlin/Long = ..., kotlin/String = ..., kotlin/String = ...) // com.ditchoom.testsuite.harness/ToxiproxyClient.addLatencyToxic|addLatencyToxic(kotlin.String;kotlin.Long;kotlin.Long;kotlin.String;kotlin.String){}[0]
+    final suspend fun addResetPeerToxic(kotlin/String, kotlin/Long = ..., kotlin/String = ...) // com.ditchoom.testsuite.harness/ToxiproxyClient.addResetPeerToxic|addResetPeerToxic(kotlin.String;kotlin.Long;kotlin.String){}[0]
+    final suspend fun addSlicerToxic(kotlin/String, kotlin/Int = ..., kotlin/Long = ..., kotlin/String = ...) // com.ditchoom.testsuite.harness/ToxiproxyClient.addSlicerToxic|addSlicerToxic(kotlin.String;kotlin.Int;kotlin.Long;kotlin.String){}[0]
+    final suspend fun clearToxics(kotlin/String) // com.ditchoom.testsuite.harness/ToxiproxyClient.clearToxics|clearToxics(kotlin.String){}[0]
+    final suspend fun disableProxy(kotlin/String) // com.ditchoom.testsuite.harness/ToxiproxyClient.disableProxy|disableProxy(kotlin.String){}[0]
+    final suspend fun enableProxy(kotlin/String) // com.ditchoom.testsuite.harness/ToxiproxyClient.enableProxy|enableProxy(kotlin.String){}[0]
+    final suspend fun isAvailable(): kotlin/Boolean // com.ditchoom.testsuite.harness/ToxiproxyClient.isAvailable|isAvailable(){}[0]
+    final suspend fun upsertProxy(kotlin/String, kotlin/String, kotlin/String) // com.ditchoom.testsuite.harness/ToxiproxyClient.upsertProxy|upsertProxy(kotlin.String;kotlin.String;kotlin.String){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/ToxiproxyPorts { // com.ditchoom.testsuite.harness/ToxiproxyPorts|null[0]
+    constructor <init>(kotlin/String, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int) // com.ditchoom.testsuite.harness/ToxiproxyPorts.<init>|<init>(kotlin.String;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val api // com.ditchoom.testsuite.harness/ToxiproxyPorts.api|{}api[0]
+        final fun <get-api>(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.api.<get-api>|<get-api>(){}[0]
+    final val echo // com.ditchoom.testsuite.harness/ToxiproxyPorts.echo|{}echo[0]
+        final fun <get-echo>(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.echo.<get-echo>|<get-echo>(){}[0]
+    final val host // com.ditchoom.testsuite.harness/ToxiproxyPorts.host|{}host[0]
+        final fun <get-host>(): kotlin/String // com.ditchoom.testsuite.harness/ToxiproxyPorts.host.<get-host>|<get-host>(){}[0]
+    final val http // com.ditchoom.testsuite.harness/ToxiproxyPorts.http|{}http[0]
+        final fun <get-http>(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.http.<get-http>|<get-http>(){}[0]
+    final val tls // com.ditchoom.testsuite.harness/ToxiproxyPorts.tls|{}tls[0]
+        final fun <get-tls>(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.tls.<get-tls>|<get-tls>(){}[0]
+
+    final fun component1(): kotlin/String // com.ditchoom.testsuite.harness/ToxiproxyPorts.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/ToxiproxyPorts // com.ditchoom.testsuite.harness/ToxiproxyPorts.copy|copy(kotlin.String;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/ToxiproxyPorts.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/ToxiproxyPorts.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/ToxiproxyPorts.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/UdpToxiClient { // com.ditchoom.testsuite.harness/UdpToxiClient|null[0]
+    constructor <init>(kotlin/String, kotlin/Int) // com.ditchoom.testsuite.harness/UdpToxiClient.<init>|<init>(kotlin.String;kotlin.Int){}[0]
+
+    final suspend fun clearSchedules(kotlin/String) // com.ditchoom.testsuite.harness/UdpToxiClient.clearSchedules|clearSchedules(kotlin.String){}[0]
+    final suspend fun isAvailable(): kotlin/Boolean // com.ditchoom.testsuite.harness/UdpToxiClient.isAvailable|isAvailable(){}[0]
+    final suspend fun relayStats(kotlin/String): com.ditchoom.testsuite.harness/RelayStats // com.ditchoom.testsuite.harness/UdpToxiClient.relayStats|relayStats(kotlin.String){}[0]
+    final suspend fun setSchedule(kotlin/String, com.ditchoom.testsuite.harness/RelayDirection, com.ditchoom.testkit.fault/FaultSchedule) // com.ditchoom.testsuite.harness/UdpToxiClient.setSchedule|setSchedule(kotlin.String;com.ditchoom.testsuite.harness.RelayDirection;com.ditchoom.testkit.fault.FaultSchedule){}[0]
+    final suspend fun upsertRelay(kotlin/String, kotlin/Int, kotlin/String) // com.ditchoom.testsuite.harness/UdpToxiClient.upsertRelay|upsertRelay(kotlin.String;kotlin.Int;kotlin.String){}[0]
+}
+
+final class com.ditchoom.testsuite.harness/UdpToxiPorts { // com.ditchoom.testsuite.harness/UdpToxiPorts|null[0]
+    constructor <init>(kotlin/String, kotlin/Int, kotlin/Int) // com.ditchoom.testsuite.harness/UdpToxiPorts.<init>|<init>(kotlin.String;kotlin.Int;kotlin.Int){}[0]
+
+    final val api // com.ditchoom.testsuite.harness/UdpToxiPorts.api|{}api[0]
+        final fun <get-api>(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.api.<get-api>|<get-api>(){}[0]
+    final val data // com.ditchoom.testsuite.harness/UdpToxiPorts.data|{}data[0]
+        final fun <get-data>(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.data.<get-data>|<get-data>(){}[0]
+    final val host // com.ditchoom.testsuite.harness/UdpToxiPorts.host|{}host[0]
+        final fun <get-host>(): kotlin/String // com.ditchoom.testsuite.harness/UdpToxiPorts.host.<get-host>|<get-host>(){}[0]
+
+    final fun component1(): kotlin/String // com.ditchoom.testsuite.harness/UdpToxiPorts.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin/Int = ...): com.ditchoom.testsuite.harness/UdpToxiPorts // com.ditchoom.testsuite.harness/UdpToxiPorts.copy|copy(kotlin.String;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/UdpToxiPorts.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/UdpToxiPorts.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/UdpToxiPorts.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testsuite.quic/TrackingBufferFactory : com.ditchoom.buffer/BufferFactory { // com.ditchoom.testsuite.quic/TrackingBufferFactory|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.testsuite.quic/TrackingBufferFactory.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
+
+    final val liveCount // com.ditchoom.testsuite.quic/TrackingBufferFactory.liveCount|{}liveCount[0]
+        final fun <get-liveCount>(): kotlin/Int // com.ditchoom.testsuite.quic/TrackingBufferFactory.liveCount.<get-liveCount>|<get-liveCount>(){}[0]
+
+    final fun allocate(kotlin/Int, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.testsuite.quic/TrackingBufferFactory.allocate|allocate(kotlin.Int;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun assertLiveCount(kotlin/Int) // com.ditchoom.testsuite.quic/TrackingBufferFactory.assertLiveCount|assertLiveCount(kotlin.Int){}[0]
+    final fun assertNoLeaks() // com.ditchoom.testsuite.quic/TrackingBufferFactory.assertNoLeaks|assertNoLeaks(){}[0]
+    final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.testsuite.quic/TrackingBufferFactory.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
+}
+
+final const val com.ditchoom.testsuite.harness/DEFAULT_CONTROLLER_HOST // com.ditchoom.testsuite.harness/DEFAULT_CONTROLLER_HOST|{}DEFAULT_CONTROLLER_HOST[0]
+    final fun <get-DEFAULT_CONTROLLER_HOST>(): kotlin/String // com.ditchoom.testsuite.harness/DEFAULT_CONTROLLER_HOST.<get-DEFAULT_CONTROLLER_HOST>|<get-DEFAULT_CONTROLLER_HOST>(){}[0]
+final const val com.ditchoom.testsuite.harness/DEFAULT_CONTROLLER_PORT // com.ditchoom.testsuite.harness/DEFAULT_CONTROLLER_PORT|{}DEFAULT_CONTROLLER_PORT[0]
+    final fun <get-DEFAULT_CONTROLLER_PORT>(): kotlin/Int // com.ditchoom.testsuite.harness/DEFAULT_CONTROLLER_PORT.<get-DEFAULT_CONTROLLER_PORT>|<get-DEFAULT_CONTROLLER_PORT>(){}[0]
+
+final fun com.ditchoom.testsuite.quic/armStallDump(kotlin.time/Duration, kotlin/String): com.ditchoom.testsuite.quic/StallDump // com.ditchoom.testsuite.quic/armStallDump|armStallDump(kotlin.time.Duration;kotlin.String){}[0]
+final fun com.ditchoom.testsuite.quic/isAppleKNative(): kotlin/Boolean // com.ditchoom.testsuite.quic/isAppleKNative|isAppleKNative(){}[0]
+final fun com.ditchoom.testsuite.quic/isKotlinNative(): kotlin/Boolean // com.ditchoom.testsuite.quic/isKotlinNative|isKotlinNative(){}[0]
+final fun com.ditchoom.testsuite.quic/quicHarnessAvailability(): com.ditchoom.testsuite.quic/QuicHarnessAvailability // com.ditchoom.testsuite.quic/quicHarnessAvailability|quicHarnessAvailability(){}[0]
+final fun com.ditchoom.testsuite.quic/readHarnessCaCertPem(kotlin/String): kotlin/String? // com.ditchoom.testsuite.quic/readHarnessCaCertPem|readHarnessCaCertPem(kotlin.String){}[0]
+final fun com.ditchoom.testsuite.quic/runQuicTest(kotlin.time/Duration = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines/CoroutineScope, kotlin/Unit>) // com.ditchoom.testsuite.quic/runQuicTest|runQuicTest(kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.CoroutineScope,kotlin.Unit>){}[0]
+final fun com.ditchoom.testsuite.quic/testTimeScale(): kotlin/Double // com.ditchoom.testsuite.quic/testTimeScale|testTimeScale(){}[0]
+final suspend fun (com.ditchoom.tcp/ClientSocket).com.ditchoom.testsuite.harness/readText(kotlin.time/Duration): kotlin/String // com.ditchoom.testsuite.harness/readText|readText@com.ditchoom.tcp.ClientSocket(kotlin.time.Duration){}[0]
+final suspend fun com.ditchoom.testsuite.harness/withNetworkHarness(kotlin/String = ..., kotlin/Int = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.testsuite.harness/NetworkHarnessScope, kotlin/Unit>): kotlin/Boolean // com.ditchoom.testsuite.harness/withNetworkHarness|withNetworkHarness(kotlin.String;kotlin.Int;kotlin.coroutines.SuspendFunction1<com.ditchoom.testsuite.harness.NetworkHarnessScope,kotlin.Unit>){}[0]
+final suspend fun com.ditchoom.testsuite.quic/awaitUntil(kotlin.time/Duration, kotlin/String, kotlin/Function0<kotlin/Boolean>) // com.ditchoom.testsuite.quic/awaitUntil|awaitUntil(kotlin.time.Duration;kotlin.String;kotlin.Function0<kotlin.Boolean>){}[0]

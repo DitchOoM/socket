@@ -1,0 +1,584 @@
+public final class com/ditchoom/transport/loop/Began : java/lang/Enum {
+	public static final field Armed Lcom/ditchoom/transport/loop/Began;
+	public static final field Busy Lcom/ditchoom/transport/loop/Began;
+	public static final field MustArm Lcom/ditchoom/transport/loop/Began;
+	public static final field Shut Lcom/ditchoom/transport/loop/Began;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/loop/Began;
+	public static fun values ()[Lcom/ditchoom/transport/loop/Began;
+}
+
+public final class com/ditchoom/transport/loop/ChannelLoop : java/lang/Runnable {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun attach (Lcom/ditchoom/transport/loop/SocketRef;ILcom/ditchoom/transport/loop/ChannelSeat;)Lcom/ditchoom/transport/loop/SeatKey;
+	public final fun detach (Lcom/ditchoom/transport/loop/SeatKey;)V
+	public final fun getClock ()Lcom/ditchoom/transport/loop/LoopClock;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getOnLoop ()Z
+	public final fun getPort ()Lcom/ditchoom/transport/loop/LoopPort;
+	public final fun getWakes ()J
+	public final fun isRunning ()Z
+	public final fun lateness ()Lcom/ditchoom/transport/loop/LoopLateness;
+	public final fun now-KYWvCFU ()J
+	public fun run ()V
+	public final fun start ()V
+	public final fun submit (Lcom/ditchoom/transport/loop/LoopTask;)V
+}
+
+public final class com/ditchoom/transport/loop/ChannelLoopGroup {
+	public static final field Companion Lcom/ditchoom/transport/loop/ChannelLoopGroup$Companion;
+	public fun <init> (ILjava/lang/String;)V
+	public final fun getSize ()I
+	public final fun next ()Lcom/ditchoom/transport/loop/ChannelLoop;
+}
+
+public final class com/ditchoom/transport/loop/ChannelLoopGroup$Companion {
+	public final fun defaultSize ()I
+	public final fun getShared ()Lcom/ditchoom/transport/loop/ChannelLoopGroup;
+}
+
+public final class com/ditchoom/transport/loop/ChannelLoopSeam_jvmKt {
+	public static final fun attach (Lcom/ditchoom/transport/loop/ChannelLoop;Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/transport/loop/ChannelSeat;)Lcom/ditchoom/transport/loop/SeatKey;
+	public static final fun hostProcessors ()I
+	public static final fun hostSetting (Ljava/lang/String;)Lcom/ditchoom/transport/loop/HostSetting;
+	public static final fun monotonicNanos ()J
+	public static final fun newSeatPoller ()Lcom/ditchoom/transport/loop/SelectorPoller;
+	public static final fun selectedKeysOfThisRuntime ()Lcom/ditchoom/transport/loop/SelectedKeys;
+}
+
+public abstract interface class com/ditchoom/transport/loop/ChannelSeat {
+	public abstract fun loopStopped (Lcom/ditchoom/transport/loop/LoopStopped;)V
+	public abstract fun ready (I)V
+}
+
+public final class com/ditchoom/transport/loop/ConsumerScan {
+	public fun <init> (Ljava/nio/channels/Selector;Ljava/util/function/Consumer;)V
+	public final fun forever ()I
+	public final fun now ()I
+	public final fun timed (J)I
+}
+
+public abstract interface class com/ditchoom/transport/loop/DeadlineFired {
+	public abstract fun fired (J)V
+}
+
+public abstract class com/ditchoom/transport/loop/DeadlineNode : com/ditchoom/transport/loop/StateCell, com/ditchoom/transport/loop/DeadlineQueue$Inbox, com/ditchoom/transport/loop/NodeState, kotlinx/coroutines/DisposableHandle {
+	public fun <init> (Lcom/ditchoom/transport/loop/DeadlineQueue;J)V
+	public final fun disarm ()Z
+	public fun dispose ()V
+	protected abstract fun fire ()V
+	public final fun getDueNanos ()J
+	protected fun release ()V
+}
+
+public final class com/ditchoom/transport/loop/DeadlineNodeKt {
+	public static final fun runGuarded (Lkotlin/jvm/functions/Function0;)V
+}
+
+public final class com/ditchoom/transport/loop/DeadlineQueue {
+	public static final field COMPACT_MIN I
+	public static final field Companion Lcom/ditchoom/transport/loop/DeadlineQueue$Companion;
+	public static final field STALE_HORIZON_NANOS J
+	public fun <init> ()V
+	public fun <init> (ILcom/ditchoom/transport/loop/LatenessCell;)V
+	public synthetic fun <init> (ILcom/ditchoom/transport/loop/LatenessCell;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun arm (JLjava/lang/Runnable;)Lcom/ditchoom/transport/loop/DeadlineNode;
+	public final fun arm (Lcom/ditchoom/transport/loop/DeadlineNode;)V
+	public final fun fireDue (J)V
+	public final fun getMadeTotal ()J
+	public final fun getSize ()I
+	public final fun hasInbox ()Z
+	public final fun needsSweep ()Z
+	public final fun nextDue-sOMbhuw (JJ)J
+	public static synthetic fun nextDue-sOMbhuw$default (Lcom/ditchoom/transport/loop/DeadlineQueue;JJILjava/lang/Object;)J
+	public final fun node (JLjava/lang/Runnable;)Lcom/ditchoom/transport/loop/DeadlineNode;
+}
+
+public final class com/ditchoom/transport/loop/DeadlineQueue$Companion {
+}
+
+public abstract interface class com/ditchoom/transport/loop/DeadlineQueue$Inbox {
+}
+
+public final class com/ditchoom/transport/loop/DeadlineQueue$Inbox$End : com/ditchoom/transport/loop/DeadlineQueue$Inbox {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/DeadlineQueue$Inbox$End;
+}
+
+public final class com/ditchoom/transport/loop/HeapSlot {
+	public static final field Companion Lcom/ditchoom/transport/loop/HeapSlot$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/transport/loop/HeapSlot;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public final fun getIndex ()I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/transport/loop/HeapSlot$Companion {
+	public final fun at-DP6JlXc (I)I
+	public final fun getUnqueued-GYb0g0Q ()I
+}
+
+public abstract interface class com/ditchoom/transport/loop/HostSetting {
+}
+
+public final class com/ditchoom/transport/loop/HostSetting$Set : com/ditchoom/transport/loop/HostSetting {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/loop/HostSetting$Unset : com/ditchoom/transport/loop/HostSetting {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/HostSetting$Unset;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/ditchoom/transport/loop/InboxItem : com/ditchoom/transport/loop/InboxLink {
+	public fun <init> ()V
+	public abstract fun self ()Lcom/ditchoom/transport/loop/InboxItem;
+}
+
+public abstract interface class com/ditchoom/transport/loop/InboxLink {
+}
+
+public final class com/ditchoom/transport/loop/InboxLink$End : com/ditchoom/transport/loop/InboxLink {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/InboxLink$End;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/ditchoom/transport/loop/InternalSocketLoopApi : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/transport/loop/LatenessCell {
+	public fun <init> ()V
+	public final fun fired (JJ)V
+	public final fun passBegan (J)V
+	public final fun passEnded ()V
+	public final fun read-P7CyxU8 (J)Lcom/ditchoom/transport/loop/LoopLateness;
+}
+
+public abstract interface class com/ditchoom/transport/loop/LoopClock {
+	public abstract fun nanos ()J
+}
+
+public final class com/ditchoom/transport/loop/LoopClock$System : com/ditchoom/transport/loop/LoopClock {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/LoopClock$System;
+	public fun nanos ()J
+}
+
+public final class com/ditchoom/transport/loop/LoopLateness {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLateFires ()J
+	public final fun getLatest-UwyO8pc ()J
+	public final fun getPassRunningFor-UwyO8pc ()J
+	public final fun getWorst-UwyO8pc ()J
+}
+
+public final class com/ditchoom/transport/loop/LoopPort {
+	public fun <init> (Lcom/ditchoom/transport/loop/Poller;Lcom/ditchoom/transport/loop/WakeCounter;Lcom/ditchoom/transport/loop/PortWork;)V
+	public final fun arm (Lcom/ditchoom/transport/loop/DeadlineNode;)V
+	public final fun arm-Htuu374 (Lcom/ditchoom/transport/loop/Rearmable;J)V
+	public final fun arm-mCg0cXk (JLjava/lang/Runnable;)Lcom/ditchoom/transport/loop/DeadlineNode;
+	public final fun beginSleep-TQwFEaY (J)Lcom/ditchoom/transport/loop/SleepPlan;
+	public final fun deadlinesMade ()J
+	public final fun endPass ()V
+	public final fun endSleep ()V
+	public final fun fireDue-P7CyxU8 (J)V
+	public final fun lateness-P7CyxU8 (J)Lcom/ditchoom/transport/loop/LoopLateness;
+	public final fun nextDue-ImYlRXg (J)J
+	public final fun node-mCg0cXk (JLjava/lang/Runnable;)Lcom/ditchoom/transport/loop/DeadlineNode;
+	public final fun poke ()V
+	public final fun rearmable (Lcom/ditchoom/transport/loop/DeadlineFired;)Lcom/ditchoom/transport/loop/Rearmable;
+	public final fun rearmsTaken ()J
+	public final fun runWork ()I
+	public final fun stop (Ljava/lang/Object;)I
+	public final fun submit (Lcom/ditchoom/transport/loop/InboxItem;)V
+}
+
+public final class com/ditchoom/transport/loop/LoopStopped {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+}
+
+public abstract class com/ditchoom/transport/loop/LoopTask : com/ditchoom/transport/loop/InboxItem {
+	public fun <init> ()V
+	public abstract fun gone (Lcom/ditchoom/transport/loop/LoopStopped;)V
+	public abstract fun run (Lcom/ditchoom/transport/loop/ChannelLoop;)V
+	public synthetic fun self ()Lcom/ditchoom/transport/loop/InboxItem;
+	public final fun self ()Lcom/ditchoom/transport/loop/LoopTask;
+}
+
+public final class com/ditchoom/transport/loop/LoopThread {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Runnable;)V
+	public final fun isCurrent ()Z
+	public final fun start ()V
+}
+
+public final class com/ditchoom/transport/loop/Nanos {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/transport/loop/Nanos;
+	public static final fun compareTo-P7CyxU8 (JJ)I
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public static final fun minus-P7CyxU8 (JJ)J
+	public static final fun plus-kbJ17wc (JJ)J
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/transport/loop/NanosKt {
+	public static final fun since-t64ZoU8 (JJ)J
+}
+
+public final class com/ditchoom/transport/loop/NextDue {
+	public static final field Companion Lcom/ditchoom/transport/loop/NextDue$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/transport/loop/NextDue;
+	public static final fun dueNanos-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/transport/loop/NextDue$Companion {
+	public final fun at-CRUAbLI (J)J
+	public final fun getNone-O3J9PIs ()J
+}
+
+public abstract interface class com/ditchoom/transport/loop/NodeState {
+}
+
+public final class com/ditchoom/transport/loop/NodeState$Disarmed : com/ditchoom/transport/loop/NodeState {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/NodeState$Disarmed;
+}
+
+public final class com/ditchoom/transport/loop/NodeState$Fired : com/ditchoom/transport/loop/NodeState {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/NodeState$Fired;
+}
+
+public final class com/ditchoom/transport/loop/Ops {
+	public static final field ACCEPT I
+	public static final field CONNECT I
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/Ops;
+	public static final field READ I
+	public static final field WRITE I
+}
+
+public abstract interface class com/ditchoom/transport/loop/PollHandle {
+}
+
+public final class com/ditchoom/transport/loop/PollHandle$Descriptor : com/ditchoom/transport/loop/PollHandle {
+	public fun <init> (I)V
+	public final fun getFd ()I
+}
+
+public final class com/ditchoom/transport/loop/PollHandle$NotPolled : com/ditchoom/transport/loop/PollHandle {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/PollHandle$NotPolled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/loop/Poller {
+	public abstract fun add (Lcom/ditchoom/transport/loop/SocketRef;I)V
+	public abstract fun await-muWw6i4 (JLcom/ditchoom/transport/loop/ReadyTokens;J)Lcom/ditchoom/transport/loop/WakeCause;
+	public abstract fun close ()V
+	public abstract fun interest (ILcom/ditchoom/transport/loop/WriteInterest;)V
+	public abstract fun remove (I)V
+	public abstract fun wake ()V
+}
+
+public abstract interface class com/ditchoom/transport/loop/PortWork {
+	public abstract fun gone (Lcom/ditchoom/transport/loop/InboxItem;Ljava/lang/Object;)V
+	public abstract fun run (Lcom/ditchoom/transport/loop/InboxItem;Lcom/ditchoom/transport/loop/LoopPort;)V
+}
+
+public abstract interface class com/ditchoom/transport/loop/PostLink {
+}
+
+public final class com/ditchoom/transport/loop/PostLink$End : com/ditchoom/transport/loop/PostLink {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/PostLink$End;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/loop/Pushed {
+}
+
+public final class com/ditchoom/transport/loop/Pushed$Open : com/ditchoom/transport/loop/Pushed {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/Pushed$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/loop/Readiness : java/lang/Enum {
+	public static final field Closed Lcom/ditchoom/transport/loop/Readiness;
+	public static final field Ready Lcom/ditchoom/transport/loop/Readiness;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/loop/Readiness;
+	public static fun values ()[Lcom/ditchoom/transport/loop/Readiness;
+}
+
+public final class com/ditchoom/transport/loop/ReadinessWait {
+	public fun <init> (Lkotlin/jvm/functions/Function2;)V
+	public final fun abandon (Ljava/lang/Object;)V
+	public final fun begin (Ljava/lang/Object;)Lcom/ditchoom/transport/loop/Began;
+	public final fun getNow ()Lcom/ditchoom/transport/loop/WaitState;
+	public final fun ready ()V
+	public final fun shut ()V
+}
+
+public final class com/ditchoom/transport/loop/ReadyTokens {
+	public fun <init> (I)V
+	public final fun add (I)V
+	public final fun add (II)V
+	public final fun clear ()V
+	public final fun getCount ()I
+	public final fun opsAt (I)I
+	public final fun tokenAt (I)I
+}
+
+public final class com/ditchoom/transport/loop/Rearmable : com/ditchoom/transport/loop/PostLink {
+	public final fun arm (J)V
+	public final fun disarm ()V
+	public final fun wanted-6JdSQk0 ()J
+}
+
+public final class com/ditchoom/transport/loop/Rearmables {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/transport/loop/LatenessCell;)V
+	public synthetic fun <init> (Lcom/ditchoom/transport/loop/LatenessCell;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun fireDue (J)V
+	public final fun getPostsTaken ()J
+	public final fun getSize ()I
+	public final fun hasInbox ()Z
+	public final fun make (Lcom/ditchoom/transport/loop/DeadlineFired;)Lcom/ditchoom/transport/loop/Rearmable;
+	public final fun nextDue-O3J9PIs ()J
+}
+
+public final class com/ditchoom/transport/loop/ReportOnThisThread_jvmKt {
+	public static final fun reportOnThisThread (Ljava/lang/Throwable;)V
+}
+
+public final class com/ditchoom/transport/loop/ResumeOffThreadKt {
+	public static final fun resumeOffThisThread (Lkotlinx/coroutines/CancellableContinuation;Ljava/lang/Object;)V
+}
+
+public final class com/ditchoom/transport/loop/SeatKey {
+	public final fun getInterest ()I
+	public final fun isValid ()Z
+	public final fun setInterest (I)V
+}
+
+public final class com/ditchoom/transport/loop/SelectedKeys : java/lang/Enum {
+	public static final field ByConsumer Lcom/ditchoom/transport/loop/SelectedKeys;
+	public static final field BySet Lcom/ditchoom/transport/loop/SelectedKeys;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/loop/SelectedKeys;
+	public static fun values ()[Lcom/ditchoom/transport/loop/SelectedKeys;
+}
+
+public final class com/ditchoom/transport/loop/SelectorPoller : com/ditchoom/transport/loop/Poller {
+	public fun <init> (Lcom/ditchoom/transport/loop/SelectedKeys;)V
+	public fun add (Lcom/ditchoom/transport/loop/SocketRef;I)V
+	public fun await-muWw6i4 (JLcom/ditchoom/transport/loop/ReadyTokens;J)Lcom/ditchoom/transport/loop/WakeCause;
+	public fun close ()V
+	public fun interest (ILcom/ditchoom/transport/loop/WriteInterest;)V
+	public fun remove (I)V
+	public final fun seat (Lcom/ditchoom/transport/loop/SocketRef;II)Lcom/ditchoom/transport/loop/SeatKey;
+	public final fun unseat (Lcom/ditchoom/transport/loop/SeatKey;)I
+	public fun wake ()V
+}
+
+public final class com/ditchoom/transport/loop/SetScan {
+	public fun <init> (Ljava/nio/channels/Selector;Ljava/util/function/Consumer;)V
+	public final fun forever ()I
+	public final fun now ()I
+	public final fun timed (J)I
+}
+
+public final class com/ditchoom/transport/loop/Shut : com/ditchoom/transport/loop/InboxLink, com/ditchoom/transport/loop/Pushed {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getEnd ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/loop/SleepPlan : java/lang/Enum {
+	public static final field Await Lcom/ditchoom/transport/loop/SleepPlan;
+	public static final field Skip Lcom/ditchoom/transport/loop/SleepPlan;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/loop/SleepPlan;
+	public static fun values ()[Lcom/ditchoom/transport/loop/SleepPlan;
+}
+
+public abstract interface class com/ditchoom/transport/loop/SocketHandle {
+}
+
+public final class com/ditchoom/transport/loop/SocketHandle$Channel : com/ditchoom/transport/loop/SocketHandle {
+	public fun <init> (Ljava/util/function/Supplier;)V
+	public final fun getCurrent ()Ljava/util/function/Supplier;
+}
+
+public final class com/ditchoom/transport/loop/SocketHandle$Descriptor : com/ditchoom/transport/loop/SocketHandle {
+	public fun <init> (Ljava/util/function/IntSupplier;)V
+	public final fun getCurrent ()Ljava/util/function/IntSupplier;
+}
+
+public final class com/ditchoom/transport/loop/SocketHandle$NotPolled : com/ditchoom/transport/loop/SocketHandle {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/SocketHandle$NotPolled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/loop/SocketRef {
+	public static final field Companion Lcom/ditchoom/transport/loop/SocketRef$Companion;
+	public fun <init> (Ljava/nio/channels/SelectableChannel;)V
+	public fun <init> (Ljava/util/function/IntSupplier;)V
+	public fun <init> (Ljava/util/function/Supplier;)V
+	public final fun getHandle ()Lcom/ditchoom/transport/loop/SocketHandle;
+}
+
+public final class com/ditchoom/transport/loop/SocketRef$Companion {
+	public final fun getNotPolled ()Lcom/ditchoom/transport/loop/SocketRef;
+}
+
+public final class com/ditchoom/transport/loop/SocketRef_jvmKt {
+	public static final fun notPolledRef ()Lcom/ditchoom/transport/loop/SocketRef;
+	public static final fun pollHandle (Lcom/ditchoom/transport/loop/SocketRef;)Lcom/ditchoom/transport/loop/PollHandle;
+}
+
+public final class com/ditchoom/transport/loop/Span {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/transport/loop/Span;
+	public static final fun compareTo-L4HRA0s (JJ)I
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getNanos ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public abstract class com/ditchoom/transport/loop/StateCell : java/util/concurrent/atomic/AtomicReference {
+	public fun <init> ()V
+	protected final fun loadState ()Lcom/ditchoom/transport/loop/NodeState;
+	protected final fun setInitial (Lcom/ditchoom/transport/loop/NodeState;)V
+	protected final fun swapState (Lcom/ditchoom/transport/loop/NodeState;Lcom/ditchoom/transport/loop/NodeState;)Z
+}
+
+public abstract interface class com/ditchoom/transport/loop/WaitState {
+}
+
+public final class com/ditchoom/transport/loop/WaitState$Abandoned : com/ditchoom/transport/loop/WaitState {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/WaitState$Abandoned;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/loop/WaitState$Idle : com/ditchoom/transport/loop/WaitState {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/WaitState$Idle;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/loop/WaitState$Shut : com/ditchoom/transport/loop/WaitState {
+	public static final field INSTANCE Lcom/ditchoom/transport/loop/WaitState$Shut;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/loop/WaitState$Waiting : com/ditchoom/transport/loop/WaitState {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getWaiter ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/loop/WakeCause : java/lang/Enum {
+	public static final field Deadline Lcom/ditchoom/transport/loop/WakeCause;
+	public static final field Readable Lcom/ditchoom/transport/loop/WakeCause;
+	public static final field Woken Lcom/ditchoom/transport/loop/WakeCause;
+	public static final field Writable Lcom/ditchoom/transport/loop/WakeCause;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/loop/WakeCause;
+	public static fun values ()[Lcom/ditchoom/transport/loop/WakeCause;
+}
+
+public abstract interface class com/ditchoom/transport/loop/WakeCounter {
+	public abstract fun woke ()V
+}
+
+public final class com/ditchoom/transport/loop/Wanted {
+	public static final field Companion Lcom/ditchoom/transport/loop/Wanted$Companion;
+	public static final fun atNanos-impl (J)J
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/transport/loop/Wanted;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+	public static final fun word-impl (J)J
+}
+
+public final class com/ditchoom/transport/loop/Wanted$Companion {
+	public final fun at-KR9Ku7Q (J)J
+	public final fun getNone-6JdSQk0 ()J
+	public final fun ofWord-KR9Ku7Q (J)J
+}
+
+public final class com/ditchoom/transport/loop/WorkInbox {
+	public fun <init> ()V
+	public final fun drain (Lkotlin/jvm/functions/Function1;)I
+	public final fun looksEmpty ()Z
+	public final fun push (Lcom/ditchoom/transport/loop/InboxItem;)Lcom/ditchoom/transport/loop/Pushed;
+	public final fun shut (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)I
+}
+
+public final class com/ditchoom/transport/loop/WriteInterest : java/lang/Enum {
+	public static final field None Lcom/ditchoom/transport/loop/WriteInterest;
+	public static final field Wanted Lcom/ditchoom/transport/loop/WriteInterest;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/loop/WriteInterest;
+	public static fun values ()[Lcom/ditchoom/transport/loop/WriteInterest;
+}
+
+public final class com/ditchoom/transport/loop/edge/ConcurrentWait : java/lang/IllegalStateException {
+	public fun <init> ()V
+}
+
+public final class com/ditchoom/transport/loop/edge/ReadinessSeat : com/ditchoom/transport/loop/ChannelSeat {
+	public fun <init> (Ljava/nio/channels/SelectableChannel;Lcom/ditchoom/transport/loop/ChannelLoop;Lkotlin/jvm/functions/Function1;)V
+	public final fun awaitIncoming (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitWritable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun close ()V
+	public fun loopStopped (Lcom/ditchoom/transport/loop/LoopStopped;)V
+	public fun ready (I)V
+}
+

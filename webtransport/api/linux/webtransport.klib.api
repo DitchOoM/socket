@@ -1,0 +1,327 @@
+// Klib ABI Dump
+// Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.ditchoom:webtransport>
+final enum class com.ditchoom.webtransport/TransportKind : kotlin/Enum<com.ditchoom.webtransport/TransportKind> { // com.ditchoom.webtransport/TransportKind|null[0]
+    enum entry QUIC // com.ditchoom.webtransport/TransportKind.QUIC|null[0]
+    enum entry TCP // com.ditchoom.webtransport/TransportKind.TCP|null[0]
+    enum entry WEB_SOCKET // com.ditchoom.webtransport/TransportKind.WEB_SOCKET|null[0]
+    enum entry WEB_TRANSPORT // com.ditchoom.webtransport/TransportKind.WEB_TRANSPORT|null[0]
+
+    final val entries // com.ditchoom.webtransport/TransportKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/TransportKind.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.webtransport/TransportKind // com.ditchoom.webtransport/TransportKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/TransportKind.values|values#static(){}[0]
+}
+
+abstract interface com.ditchoom.webtransport/MultiplexedWebTransport { // com.ditchoom.webtransport/MultiplexedWebTransport|null[0]
+    abstract suspend fun close() // com.ditchoom.webtransport/MultiplexedWebTransport.close|close(){}[0]
+    abstract suspend fun openSession(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ...): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/MultiplexedWebTransport.openSession|openSession(kotlin.String;com.ditchoom.webtransport.WebTransportOptions){}[0]
+}
+
+abstract interface com.ditchoom.webtransport/WebTransportSession { // com.ditchoom.webtransport/WebTransportSession|null[0]
+    abstract val closeInfo // com.ditchoom.webtransport/WebTransportSession.closeInfo|{}closeInfo[0]
+        abstract fun <get-closeInfo>(): com.ditchoom.webtransport/WebTransportCloseInfo? // com.ditchoom.webtransport/WebTransportSession.closeInfo.<get-closeInfo>|<get-closeInfo>(){}[0]
+    abstract val datagrams // com.ditchoom.webtransport/WebTransportSession.datagrams|{}datagrams[0]
+        abstract fun <get-datagrams>(): kotlinx.coroutines.flow/Flow<com.ditchoom.buffer/ReadBuffer> // com.ditchoom.webtransport/WebTransportSession.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+    abstract val incomingBidiStreams // com.ditchoom.webtransport/WebTransportSession.incomingBidiStreams|{}incomingBidiStreams[0]
+        abstract fun <get-incomingBidiStreams>(): kotlinx.coroutines.flow/Flow<com.ditchoom.buffer.flow/ByteStream> // com.ditchoom.webtransport/WebTransportSession.incomingBidiStreams.<get-incomingBidiStreams>|<get-incomingBidiStreams>(){}[0]
+    abstract val incomingUniStreams // com.ditchoom.webtransport/WebTransportSession.incomingUniStreams|{}incomingUniStreams[0]
+        abstract fun <get-incomingUniStreams>(): kotlinx.coroutines.flow/Flow<com.ditchoom.buffer.flow/ByteSource> // com.ditchoom.webtransport/WebTransportSession.incomingUniStreams.<get-incomingUniStreams>|<get-incomingUniStreams>(){}[0]
+    abstract val isClosed // com.ditchoom.webtransport/WebTransportSession.isClosed|{}isClosed[0]
+        abstract fun <get-isClosed>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportSession.isClosed.<get-isClosed>|<get-isClosed>(){}[0]
+
+    abstract suspend fun awaitClosed(): com.ditchoom.webtransport/WebTransportCloseInfo // com.ditchoom.webtransport/WebTransportSession.awaitClosed|awaitClosed(){}[0]
+    abstract suspend fun close(kotlin/UInt = ..., kotlin/String = ...) // com.ditchoom.webtransport/WebTransportSession.close|close(kotlin.UInt;kotlin.String){}[0]
+    abstract suspend fun openBidiStream(): com.ditchoom.buffer.flow/ByteStream // com.ditchoom.webtransport/WebTransportSession.openBidiStream|openBidiStream(){}[0]
+    abstract suspend fun openUniStream(): com.ditchoom.buffer.flow/ByteSink // com.ditchoom.webtransport/WebTransportSession.openUniStream|openUniStream(){}[0]
+    abstract suspend fun sendDatagram(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.webtransport/WebTransportSession.sendDatagram|sendDatagram(com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
+abstract interface com.ditchoom.webtransport/WebTransportSupport { // com.ditchoom.webtransport/WebTransportSupport|null[0]
+    abstract suspend fun connect(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ...): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/WebTransportSupport.connect|connect(kotlin.String;com.ditchoom.webtransport.WebTransportOptions){}[0]
+
+    abstract interface Multiplexed : com.ditchoom.webtransport/WebTransportSupport { // com.ditchoom.webtransport/WebTransportSupport.Multiplexed|null[0]
+        abstract suspend fun connectMultiplexed(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ...): com.ditchoom.webtransport/MultiplexedWebTransport // com.ditchoom.webtransport/WebTransportSupport.Multiplexed.connectMultiplexed|connectMultiplexed(kotlin.String;com.ditchoom.webtransport.WebTransportOptions){}[0]
+    }
+}
+
+sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure|null[0]
+    abstract fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.describe|describe(){}[0]
+
+    final class ConnectRejected : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.<init>|<init>(kotlin.Int){}[0]
+
+        final val status // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.status|{}status[0]
+            final fun <get-status>(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.status.<get-status>|<get-status>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.webtransport/WebTransportFailure.ConnectRejected // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.copy|copy(kotlin.Int){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.ConnectRejected.toString|toString(){}[0]
+    }
+
+    final class SessionError : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.SessionError|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.SessionError.<init>|<init>(kotlin.String){}[0]
+
+        final val detail // com.ditchoom.webtransport/WebTransportFailure.SessionError.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionError.detail.<get-detail>|<get-detail>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionError.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.webtransport/WebTransportFailure.SessionError // com.ditchoom.webtransport/WebTransportFailure.SessionError.copy|copy(kotlin.String){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionError.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.SessionError.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.SessionError.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.SessionError.toString|toString(){}[0]
+    }
+
+    final class StreamAborted : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.StreamAborted|null[0]
+        constructor <init>(kotlin/UInt) // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.<init>|<init>(kotlin.UInt){}[0]
+
+        final val errorCode // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/UInt // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+
+        final fun component1(): kotlin/UInt // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.component1|component1(){}[0]
+        final fun copy(kotlin/UInt = ...): com.ditchoom.webtransport/WebTransportFailure.StreamAborted // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.copy|copy(kotlin.UInt){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.StreamAborted.toString|toString(){}[0]
+    }
+
+    final class TlsHandshake : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake|null[0]
+        constructor <init>(kotlin/Boolean, kotlin/String) // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.<init>|<init>(kotlin.Boolean;kotlin.String){}[0]
+
+        final val badCertificate // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.badCertificate|{}badCertificate[0]
+            final fun <get-badCertificate>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.badCertificate.<get-badCertificate>|<get-badCertificate>(){}[0]
+        final val detail // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.detail|{}detail[0]
+            final fun <get-detail>(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.detail.<get-detail>|<get-detail>(){}[0]
+
+        final fun component1(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.component2|component2(){}[0]
+        final fun copy(kotlin/Boolean = ..., kotlin/String = ...): com.ditchoom.webtransport/WebTransportFailure.TlsHandshake // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.copy|copy(kotlin.Boolean;kotlin.String){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.TlsHandshake.toString|toString(){}[0]
+    }
+
+    final object DatagramsNotEnabled : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.DatagramsNotEnabled|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DatagramsNotEnabled.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.DatagramsNotEnabled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.DatagramsNotEnabled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.DatagramsNotEnabled.toString|toString(){}[0]
+    }
+
+    final object NotEnabledLocally : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.NotEnabledLocally.toString|toString(){}[0]
+    }
+
+    final object PeerDoesNotSupport : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.PeerDoesNotSupport.toString|toString(){}[0]
+    }
+
+    final object StreamAbortedWithoutCode : com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure.StreamAbortedWithoutCode|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.StreamAbortedWithoutCode.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportFailure.StreamAbortedWithoutCode.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportFailure.StreamAbortedWithoutCode.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportFailure.StreamAbortedWithoutCode.toString|toString(){}[0]
+    }
+}
+
+final class com.ditchoom.webtransport/NetworkCapabilities { // com.ditchoom.webtransport/NetworkCapabilities|null[0]
+    constructor <init>(kotlin.collections/Set<com.ditchoom.webtransport/TransportKind>) // com.ditchoom.webtransport/NetworkCapabilities.<init>|<init>(kotlin.collections.Set<com.ditchoom.webtransport.TransportKind>){}[0]
+
+    final val transports // com.ditchoom.webtransport/NetworkCapabilities.transports|{}transports[0]
+        final fun <get-transports>(): kotlin.collections/Set<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/NetworkCapabilities.transports.<get-transports>|<get-transports>(){}[0]
+
+    final fun component1(): kotlin.collections/Set<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/NetworkCapabilities.component1|component1(){}[0]
+    final fun contains(com.ditchoom.webtransport/TransportKind): kotlin/Boolean // com.ditchoom.webtransport/NetworkCapabilities.contains|contains(com.ditchoom.webtransport.TransportKind){}[0]
+    final fun copy(kotlin.collections/Set<com.ditchoom.webtransport/TransportKind> = ...): com.ditchoom.webtransport/NetworkCapabilities // com.ditchoom.webtransport/NetworkCapabilities.copy|copy(kotlin.collections.Set<com.ditchoom.webtransport.TransportKind>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/NetworkCapabilities.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/NetworkCapabilities.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.webtransport/NetworkCapabilities.toString|toString(){}[0]
+}
+
+final class com.ditchoom.webtransport/WebTransportByteStreamMux : com.ditchoom.buffer.flow/ByteStreamMux { // com.ditchoom.webtransport/WebTransportByteStreamMux|null[0]
+    constructor <init>(com.ditchoom.webtransport/WebTransportSession, kotlinx.coroutines/CoroutineScope) // com.ditchoom.webtransport/WebTransportByteStreamMux.<init>|<init>(com.ditchoom.webtransport.WebTransportSession;kotlinx.coroutines.CoroutineScope){}[0]
+
+    final suspend fun acceptBidirectional(): com.ditchoom.buffer.flow/ByteStream // com.ditchoom.webtransport/WebTransportByteStreamMux.acceptBidirectional|acceptBidirectional(){}[0]
+    final suspend fun acceptUnidirectional(): com.ditchoom.buffer.flow/ByteSource // com.ditchoom.webtransport/WebTransportByteStreamMux.acceptUnidirectional|acceptUnidirectional(){}[0]
+    final suspend fun openBidirectional(): com.ditchoom.buffer.flow/ByteStream // com.ditchoom.webtransport/WebTransportByteStreamMux.openBidirectional|openBidirectional(){}[0]
+    final suspend fun openUnidirectional(): com.ditchoom.buffer.flow/ByteSink // com.ditchoom.webtransport/WebTransportByteStreamMux.openUnidirectional|openUnidirectional(){}[0]
+}
+
+final class com.ditchoom.webtransport/WebTransportCertificateHash { // com.ditchoom.webtransport/WebTransportCertificateHash|null[0]
+    constructor <init>(com.ditchoom.buffer/ReadBuffer, kotlin/String = ...) // com.ditchoom.webtransport/WebTransportCertificateHash.<init>|<init>(com.ditchoom.buffer.ReadBuffer;kotlin.String){}[0]
+
+    final val algorithm // com.ditchoom.webtransport/WebTransportCertificateHash.algorithm|{}algorithm[0]
+        final fun <get-algorithm>(): kotlin/String // com.ditchoom.webtransport/WebTransportCertificateHash.algorithm.<get-algorithm>|<get-algorithm>(){}[0]
+    final val value // com.ditchoom.webtransport/WebTransportCertificateHash.value|{}value[0]
+        final fun <get-value>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.webtransport/WebTransportCertificateHash.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportCertificateHash.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportCertificateHash.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportCertificateHash.toString|toString(){}[0]
+}
+
+final class com.ditchoom.webtransport/WebTransportCloseInfo { // com.ditchoom.webtransport/WebTransportCloseInfo|null[0]
+    constructor <init>(kotlin/UInt = ..., kotlin/String = ...) // com.ditchoom.webtransport/WebTransportCloseInfo.<init>|<init>(kotlin.UInt;kotlin.String){}[0]
+
+    final val code // com.ditchoom.webtransport/WebTransportCloseInfo.code|{}code[0]
+        final fun <get-code>(): kotlin/UInt // com.ditchoom.webtransport/WebTransportCloseInfo.code.<get-code>|<get-code>(){}[0]
+    final val reason // com.ditchoom.webtransport/WebTransportCloseInfo.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // com.ditchoom.webtransport/WebTransportCloseInfo.reason.<get-reason>|<get-reason>(){}[0]
+
+    final fun component1(): kotlin/UInt // com.ditchoom.webtransport/WebTransportCloseInfo.component1|component1(){}[0]
+    final fun component2(): kotlin/String // com.ditchoom.webtransport/WebTransportCloseInfo.component2|component2(){}[0]
+    final fun copy(kotlin/UInt = ..., kotlin/String = ...): com.ditchoom.webtransport/WebTransportCloseInfo // com.ditchoom.webtransport/WebTransportCloseInfo.copy|copy(kotlin.UInt;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportCloseInfo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportCloseInfo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportCloseInfo.toString|toString(){}[0]
+}
+
+final class com.ditchoom.webtransport/WebTransportOptions { // com.ditchoom.webtransport/WebTransportOptions|null[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin.collections/List<com.ditchoom.webtransport/WebTransportCertificateHash> = ...) // com.ditchoom.webtransport/WebTransportOptions.<init>|<init>(kotlin.Boolean;kotlin.collections.List<com.ditchoom.webtransport.WebTransportCertificateHash>){}[0]
+
+    final val allowPooling // com.ditchoom.webtransport/WebTransportOptions.allowPooling|{}allowPooling[0]
+        final fun <get-allowPooling>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportOptions.allowPooling.<get-allowPooling>|<get-allowPooling>(){}[0]
+    final val serverCertificateHashes // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes|{}serverCertificateHashes[0]
+        final fun <get-serverCertificateHashes>(): kotlin.collections/List<com.ditchoom.webtransport/WebTransportCertificateHash> // com.ditchoom.webtransport/WebTransportOptions.serverCertificateHashes.<get-serverCertificateHashes>|<get-serverCertificateHashes>(){}[0]
+
+    final fun component1(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportOptions.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<com.ditchoom.webtransport/WebTransportCertificateHash> // com.ditchoom.webtransport/WebTransportOptions.component2|component2(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin.collections/List<com.ditchoom.webtransport/WebTransportCertificateHash> = ...): com.ditchoom.webtransport/WebTransportOptions // com.ditchoom.webtransport/WebTransportOptions.copy|copy(kotlin.Boolean;kotlin.collections.List<com.ditchoom.webtransport.WebTransportCertificateHash>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.webtransport/WebTransportOptions.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.webtransport/WebTransportOptions.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportOptions.toString|toString(){}[0]
+}
+
+final class com.ditchoom.webtransport/WebTransportStreamAbortedWithoutCodeException : com.ditchoom.webtransport/WebTransportStreamAbortException { // com.ditchoom.webtransport/WebTransportStreamAbortedWithoutCodeException|null[0]
+    constructor <init>(kotlin/Throwable? = ...) // com.ditchoom.webtransport/WebTransportStreamAbortedWithoutCodeException.<init>|<init>(kotlin.Throwable?){}[0]
+}
+
+final class com.ditchoom.webtransport/WebTransportStreamException : com.ditchoom.webtransport/WebTransportStreamAbortException { // com.ditchoom.webtransport/WebTransportStreamException|null[0]
+    constructor <init>(kotlin/UInt, kotlin/Throwable? = ...) // com.ditchoom.webtransport/WebTransportStreamException.<init>|<init>(kotlin.UInt;kotlin.Throwable?){}[0]
+
+    final val errorCode // com.ditchoom.webtransport/WebTransportStreamException.errorCode|{}errorCode[0]
+        final fun <get-errorCode>(): kotlin/UInt // com.ditchoom.webtransport/WebTransportStreamException.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+}
+
+open class com.ditchoom.webtransport/WebTransportException : kotlin/Exception { // com.ditchoom.webtransport/WebTransportException|null[0]
+    constructor <init>(com.ditchoom.webtransport/WebTransportFailure, kotlin/Throwable? = ...) // com.ditchoom.webtransport/WebTransportException.<init>|<init>(com.ditchoom.webtransport.WebTransportFailure;kotlin.Throwable?){}[0]
+    constructor <init>(kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.webtransport/WebTransportException.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+
+    final val failure // com.ditchoom.webtransport/WebTransportException.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.webtransport/WebTransportFailure // com.ditchoom.webtransport/WebTransportException.failure.<get-failure>|<get-failure>(){}[0]
+}
+
+sealed class com.ditchoom.webtransport/WebTransportStreamAbortException : com.ditchoom.webtransport/WebTransportException // com.ditchoom.webtransport/WebTransportStreamAbortException|null[0]
+
+final fun com.ditchoom.webtransport/networkCapabilities(): com.ditchoom.webtransport/NetworkCapabilities // com.ditchoom.webtransport/networkCapabilities|networkCapabilities(){}[0]
+final fun com.ditchoom.webtransport/webTransportSupport(): com.ditchoom.webtransport/WebTransportSupport // com.ditchoom.webtransport/webTransportSupport|webTransportSupport(){}[0]
+
+// Targets: [linux]
+final class com.ditchoom.webtransport/Http3WebTransportConfig { // com.ditchoom.webtransport/Http3WebTransportConfig|null[0]
+    constructor <init>(com.ditchoom.quic/QuicOptions? = ..., com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.webtransport/Http3WebTransportConfig.<init>|<init>(com.ditchoom.quic.QuicOptions?;com.ditchoom.transport.TransportConfig){}[0]
+
+    final val connectionOptions // com.ditchoom.webtransport/Http3WebTransportConfig.connectionOptions|{}connectionOptions[0]
+        final fun <get-connectionOptions>(): com.ditchoom.transport/TransportConfig // com.ditchoom.webtransport/Http3WebTransportConfig.connectionOptions.<get-connectionOptions>|<get-connectionOptions>(){}[0]
+    final val quicOptions // com.ditchoom.webtransport/Http3WebTransportConfig.quicOptions|{}quicOptions[0]
+        final fun <get-quicOptions>(): com.ditchoom.quic/QuicOptions? // com.ditchoom.webtransport/Http3WebTransportConfig.quicOptions.<get-quicOptions>|<get-quicOptions>(){}[0]
+}
+
+// Targets: [linux]
+final suspend fun (com.ditchoom.webtransport/WebTransportSupport).com.ditchoom.webtransport/connect(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/connect|connect@com.ditchoom.webtransport.WebTransportSupport(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig){}[0]
+
+// Targets: [linux]
+final suspend fun (com.ditchoom.webtransport/WebTransportSupport.Multiplexed).com.ditchoom.webtransport/connectMultiplexed(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig): com.ditchoom.webtransport/MultiplexedWebTransport // com.ditchoom.webtransport/connectMultiplexed|connectMultiplexed@com.ditchoom.webtransport.WebTransportSupport.Multiplexed(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig){}[0]
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/ReadChunkJs { // com.ditchoom.webtransport/ReadChunkJs|null[0]
+    abstract val done // com.ditchoom.webtransport/ReadChunkJs.done|{}done[0]
+        abstract fun <get-done>(): kotlin/Boolean // com.ditchoom.webtransport/ReadChunkJs.done.<get-done>|<get-done>(){}[0]
+    abstract val value // com.ditchoom.webtransport/ReadChunkJs.value|{}value[0]
+        abstract fun <get-value>(): dynamic // com.ditchoom.webtransport/ReadChunkJs.value.<get-value>|<get-value>(){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/ReadableStreamDefaultReaderJs { // com.ditchoom.webtransport/ReadableStreamDefaultReaderJs|null[0]
+    abstract fun cancel(dynamic = ...): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/ReadableStreamDefaultReaderJs.cancel|cancel(<dynamic>){}[0]
+    abstract fun read(): kotlin.js/Promise<com.ditchoom.webtransport/ReadChunkJs> // com.ditchoom.webtransport/ReadableStreamDefaultReaderJs.read|read(){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/ReadableStreamJs { // com.ditchoom.webtransport/ReadableStreamJs|null[0]
+    abstract fun getReader(): com.ditchoom.webtransport/ReadableStreamDefaultReaderJs // com.ditchoom.webtransport/ReadableStreamJs.getReader|getReader(){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/WebTransportBidirectionalStreamJs { // com.ditchoom.webtransport/WebTransportBidirectionalStreamJs|null[0]
+    abstract val readable // com.ditchoom.webtransport/WebTransportBidirectionalStreamJs.readable|{}readable[0]
+        abstract fun <get-readable>(): com.ditchoom.webtransport/ReadableStreamJs // com.ditchoom.webtransport/WebTransportBidirectionalStreamJs.readable.<get-readable>|<get-readable>(){}[0]
+    abstract val writable // com.ditchoom.webtransport/WebTransportBidirectionalStreamJs.writable|{}writable[0]
+        abstract fun <get-writable>(): com.ditchoom.webtransport/WritableStreamJs // com.ditchoom.webtransport/WebTransportBidirectionalStreamJs.writable.<get-writable>|<get-writable>(){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/WebTransportCloseInfoJs { // com.ditchoom.webtransport/WebTransportCloseInfoJs|null[0]
+    abstract val closeCode // com.ditchoom.webtransport/WebTransportCloseInfoJs.closeCode|{}closeCode[0]
+        abstract fun <get-closeCode>(): kotlin/Int // com.ditchoom.webtransport/WebTransportCloseInfoJs.closeCode.<get-closeCode>|<get-closeCode>(){}[0]
+    abstract val reason // com.ditchoom.webtransport/WebTransportCloseInfoJs.reason|{}reason[0]
+        abstract fun <get-reason>(): kotlin/String // com.ditchoom.webtransport/WebTransportCloseInfoJs.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/WebTransportDatagramDuplexStream { // com.ditchoom.webtransport/WebTransportDatagramDuplexStream|null[0]
+    abstract val readable // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.readable|{}readable[0]
+        abstract fun <get-readable>(): com.ditchoom.webtransport/ReadableStreamJs // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.readable.<get-readable>|<get-readable>(){}[0]
+    abstract val writable // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.writable|{}writable[0]
+        abstract fun <get-writable>(): com.ditchoom.webtransport/WritableStreamJs // com.ditchoom.webtransport/WebTransportDatagramDuplexStream.writable.<get-writable>|<get-writable>(){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/WritableStreamDefaultWriterJs { // com.ditchoom.webtransport/WritableStreamDefaultWriterJs|null[0]
+    abstract fun abort(dynamic = ...): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.abort|abort(<dynamic>){}[0]
+    abstract fun close(): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.close|close(){}[0]
+    abstract fun write(dynamic): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WritableStreamDefaultWriterJs.write|write(<dynamic>){}[0]
+}
+
+// Targets: [js]
+abstract interface com.ditchoom.webtransport/WritableStreamJs { // com.ditchoom.webtransport/WritableStreamJs|null[0]
+    abstract fun getWriter(): com.ditchoom.webtransport/WritableStreamDefaultWriterJs // com.ditchoom.webtransport/WritableStreamJs.getWriter|getWriter(){}[0]
+}
+
+// Targets: [js]
+final class com.ditchoom.webtransport/WebTransport { // com.ditchoom.webtransport/WebTransport|null[0]
+    constructor <init>(kotlin/String, dynamic = ...) // com.ditchoom.webtransport/WebTransport.<init>|<init>(kotlin.String;<dynamic>){}[0]
+
+    final val closed // com.ditchoom.webtransport/WebTransport.closed|{}closed[0]
+        final fun <get-closed>(): kotlin.js/Promise<com.ditchoom.webtransport/WebTransportCloseInfoJs> // com.ditchoom.webtransport/WebTransport.closed.<get-closed>|<get-closed>(){}[0]
+    final val datagrams // com.ditchoom.webtransport/WebTransport.datagrams|{}datagrams[0]
+        final fun <get-datagrams>(): com.ditchoom.webtransport/WebTransportDatagramDuplexStream // com.ditchoom.webtransport/WebTransport.datagrams.<get-datagrams>|<get-datagrams>(){}[0]
+    final val incomingBidirectionalStreams // com.ditchoom.webtransport/WebTransport.incomingBidirectionalStreams|{}incomingBidirectionalStreams[0]
+        final fun <get-incomingBidirectionalStreams>(): com.ditchoom.webtransport/ReadableStreamJs // com.ditchoom.webtransport/WebTransport.incomingBidirectionalStreams.<get-incomingBidirectionalStreams>|<get-incomingBidirectionalStreams>(){}[0]
+    final val incomingUnidirectionalStreams // com.ditchoom.webtransport/WebTransport.incomingUnidirectionalStreams|{}incomingUnidirectionalStreams[0]
+        final fun <get-incomingUnidirectionalStreams>(): com.ditchoom.webtransport/ReadableStreamJs // com.ditchoom.webtransport/WebTransport.incomingUnidirectionalStreams.<get-incomingUnidirectionalStreams>|<get-incomingUnidirectionalStreams>(){}[0]
+    final val ready // com.ditchoom.webtransport/WebTransport.ready|{}ready[0]
+        final fun <get-ready>(): kotlin.js/Promise<kotlin/Unit> // com.ditchoom.webtransport/WebTransport.ready.<get-ready>|<get-ready>(){}[0]
+
+    final fun close(dynamic = ...) // com.ditchoom.webtransport/WebTransport.close|close(<dynamic>){}[0]
+    final fun createBidirectionalStream(): kotlin.js/Promise<com.ditchoom.webtransport/WebTransportBidirectionalStreamJs> // com.ditchoom.webtransport/WebTransport.createBidirectionalStream|createBidirectionalStream(){}[0]
+    final fun createUnidirectionalStream(): kotlin.js/Promise<com.ditchoom.webtransport/WritableStreamJs> // com.ditchoom.webtransport/WebTransport.createUnidirectionalStream|createUnidirectionalStream(){}[0]
+}
