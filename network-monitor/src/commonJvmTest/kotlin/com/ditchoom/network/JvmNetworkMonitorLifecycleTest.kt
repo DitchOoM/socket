@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Lifecycle smoke for the JVM (and Android) [NetworkMonitor]s reachable from the test classpath —
- * [PollingNetworkMonitor] and whatever [NetworkMonitor.default] resolves to here.
+ * [PollingNetworkMonitor] and whatever [NetworkMonitor.open] resolves to here.
  *
  * These assert the boring-but-load-bearing invariants: the monitor *seeds* [NetworkMonitor.state] from a
  * real interface scan on startup, its [NetworkId] respects the sealed contract (never a bare string/null;
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
  * its own declared [MonitorCapability] permits, and [close] tears the polling scope down without throwing.
  * Host-independent — a link may or may not exist on the runner.
  *
- * Note: which monitor [NetworkMonitor.default] returns here is deliberately NOT asserted. The reactive
+ * Note: which monitor [NetworkMonitor.open] returns here is deliberately NOT asserted. The reactive
  * FFM routing-socket monitors (`NetlinkNetworkMonitor`/`RouteNetworkMonitor`) are compiled by the
  * `java21` compilation and ship shadowed under the multi-release JAR's `META-INF/versions/21`, so which
  * one `defaultJvmNetworkMonitor()` selects depends on whether the run resolves the *assembled* JAR or
