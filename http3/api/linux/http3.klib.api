@@ -1446,8 +1446,6 @@ final class com.ditchoom.http.h3.client/Http3Settings { // com.ditchoom.http.h3.
 
     final val enableConnectProtocol // com.ditchoom.http.h3.client/Http3Settings.enableConnectProtocol|{}enableConnectProtocol[0]
         final fun <get-enableConnectProtocol>(): kotlin/Boolean // com.ditchoom.http.h3.client/Http3Settings.enableConnectProtocol.<get-enableConnectProtocol>|<get-enableConnectProtocol>(){}[0]
-    final val enableWebTransportLegacy // com.ditchoom.http.h3.client/Http3Settings.enableWebTransportLegacy|{}enableWebTransportLegacy[0]
-        final fun <get-enableWebTransportLegacy>(): kotlin/Boolean // com.ditchoom.http.h3.client/Http3Settings.enableWebTransportLegacy.<get-enableWebTransportLegacy>|<get-enableWebTransportLegacy>(){}[0]
     final val entries // com.ditchoom.http.h3.client/Http3Settings.entries|{}entries[0]
         final fun <get-entries>(): kotlin.collections/List<com.ditchoom.http.h3/Http3Setting> // com.ditchoom.http.h3.client/Http3Settings.entries.<get-entries>|<get-entries>(){}[0]
     final val h3DatagramEnabled // com.ditchoom.http.h3.client/Http3Settings.h3DatagramEnabled|{}h3DatagramEnabled[0]

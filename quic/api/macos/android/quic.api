@@ -3189,13 +3189,6 @@ public final class com/ditchoom/quic/ServerCertificateConstraintSupport$Enforced
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/ServerCertificateConstraintSupport$LeafHashOnly : com/ditchoom/quic/ServerCertificateConstraintSupport {
-	public static final field INSTANCE Lcom/ditchoom/quic/ServerCertificateConstraintSupport$LeafHashOnly;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/quic/ServerCertificateConstraintSupport$NoQuicEngine : com/ditchoom/quic/ServerCertificateConstraintSupport {
 	public static final field INSTANCE Lcom/ditchoom/quic/ServerCertificateConstraintSupport$NoQuicEngine;
 	public fun equals (Ljava/lang/Object;)Z

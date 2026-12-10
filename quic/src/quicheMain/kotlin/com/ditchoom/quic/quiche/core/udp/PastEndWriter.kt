@@ -8,40 +8,26 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.quic.quiche.core.observe.CallerSide
 
 /**
- * The [WriteBuffer] a caller's encoder writes one value through: bytes that fall within the first [room] bytes from
- * [start] in [into] are kept there; a write that would pass [room] keeps nothing and is only counted. So an encoder meets
- * no limit it could reach, and a value too large for the room is known by its count, [needed], with no exception thrown.
- * Positions are the value's own, from zero. [aim] points it at other memory, so one writer serves every value of its
+ * The [WriteBuffer] a caller's encoder writes one value through: bytes that fall within the first [room] bytes of [into]
+ * are kept there; a write that would pass [room] keeps nothing and is only counted. So an encoder meets no limit it could
+ * reach, and a value too large for the room is known by its count, [needed], with no exception thrown. Positions are the
+ * value's own, from zero; [restart] begins the next value in the same memory, so one writer serves every value of its
  * sender.
  */
 @CallerSide
 internal class PastEndWriter(
-    private var into: PlatformBuffer,
+    private val into: PlatformBuffer,
     private var room: Int,
 ) : WriteBuffer {
-    private var start = 0
     private var at = 0
     private var reach = 0
-
-    /** Points the writer at [room] bytes of [into] from [start], for the next value. */
-    fun aim(
-        into: PlatformBuffer,
-        start: Int,
-        room: Int,
-    ) {
-        this.into = into
-        this.start = start
-        this.room = room
-        at = 0
-        reach = 0
-    }
 
     /** The bytes the value needs: where the encoder left the position, or the furthest any write reached. */
     fun needed(): Int = maxOf(reach, at)
 
     /** Leaves [into] holding the value's bytes, from its start to where the encoder ended, ready to be read. */
     fun flip() {
-        into.position(start + at)
+        into.position(at)
         into.resetForRead()
     }
 
@@ -61,7 +47,7 @@ internal class PastEndWriter(
     private fun zeroUpTo(index: Int) {
         if (index <= reach) return
         // Past the room nothing is kept, so there is nothing to zero.
-        for (gap in reach until minOf(index, room)) into[start + gap] = 0
+        for (gap in reach until minOf(index, room)) into[gap] = 0
         reach = index
     }
 
@@ -81,7 +67,6 @@ internal class PastEndWriter(
     /** Starts the next value at the start of [into], which it may take [room] bytes of, at most its capacity. */
     fun restart(room: Int) {
         this.room = room
-        start = 0
         into.resetForWrite()
         resetForWrite()
     }
@@ -91,7 +76,7 @@ internal class PastEndWriter(
         val end = at + length
         if (end > reach) reach = end
         val fits = if (end <= room) Placement.Kept else Placement.Counted
-        if (fits == Placement.Kept) into.position(start + at)
+        if (fits == Placement.Kept) into.position(at)
         at = end
         return fits
     }
@@ -134,7 +119,7 @@ internal class PastEndWriter(
     ): WriteBuffer {
         zeroUpTo(index)
         if (index + 1 > reach) reach = index + 1
-        if (index < room) into[start + index] = byte
+        if (index < room) into[index] = byte
         return this
     }
 
@@ -160,7 +145,7 @@ internal class PastEndWriter(
         val most = if (charset == Charset.UTF8) utf8Bytes(text) else (text.length * charset.maxBytesPerChar).toInt()
         when (takes(most)) {
             // A platform may write fewer than counted (a lone surrogate): the position is where the string ended.
-            Placement.Kept -> at = into.writeString(text, charset).position() - start
+            Placement.Kept -> at = into.writeString(text, charset).position()
             Placement.Counted -> Unit
         }
         return this

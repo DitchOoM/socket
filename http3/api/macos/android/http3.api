@@ -1725,7 +1725,6 @@ public final class com/ditchoom/http/h3/client/Http3Settings {
 	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/client/Http3Settings;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/http/h3/client/Http3Settings;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEnableConnectProtocol ()Z
-	public final fun getEnableWebTransportLegacy ()Z
 	public final fun getEntries ()Ljava/util/List;
 	public final fun getH3DatagramEnabled ()Z
 	public final fun getMaxFieldSectionSize ()Ljava/lang/Long;

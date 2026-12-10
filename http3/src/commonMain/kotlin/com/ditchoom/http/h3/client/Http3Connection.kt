@@ -115,14 +115,6 @@ data class Http3Settings(
      * accept (`WEBTRANSPORT_MAX_SESSIONS`); 0 / absent means it accepts none.
      */
     val wtMaxSessions: Long get() = value(Http3SettingId.WEBTRANSPORT_MAX_SESSIONS) ?: 0L
-
-    /**
-     * Legacy draft-02 WebTransport toggle (`SETTINGS_ENABLE_WEBTRANSPORT = 1`). Superseded by
-     * [wtMaxSessions], but still the *only* WebTransport setting some widely-deployed reference stacks
-     * advertise (e.g. aioquic 1.3.0); to interop with those peers a WebTransport client must also
-     * *accept* the legacy one.
-     */
-    val enableWebTransportLegacy: Boolean get() = value(Http3SettingId.ENABLE_WEBTRANSPORT) == 1L
 }
 
 /** These settings, sent by [sender], judged against the local and peer transport (see [WebTransportPeer.evaluate]). */

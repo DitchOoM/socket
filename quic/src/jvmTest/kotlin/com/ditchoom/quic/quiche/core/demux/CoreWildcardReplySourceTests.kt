@@ -7,6 +7,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.network
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
+import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.coreConnect
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
@@ -46,7 +47,9 @@ class CoreWildcardReplySourceTests {
         assumeWildcardRepliesLeaveFromArrival(CoreWildcardReplySourceTests::class)
         recordedBlocking {
             val dialed = anotherLocalAddress()
+            lateinit var served: CoreServer
             withCoreEchoServer(bind = wildcardV4()) { server ->
+                served = server
                 val client =
                     coreConnect(
                         host = dialed,
@@ -74,6 +77,11 @@ class CoreWildcardReplySourceTests {
                     assertEquals(0L, server.counts.socketsRefused)
                 }
             }
+            assertEquals(
+                served.counts.socketsOpened,
+                served.counts.socketsRetired,
+                "every socket opened beside the listener retired with it",
+            )
         }
     }
 }

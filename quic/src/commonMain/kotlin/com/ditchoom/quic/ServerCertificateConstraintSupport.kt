@@ -15,7 +15,6 @@ package com.ditchoom.quic
  * Current producers, by platform:
  *  - [Enforced] — JVM/Android (`java.security`), Linux (BoringSSL), macOS and iOS (the shared structural
  *    DER walk in `quicheMain`, held to a differential test against `java.security`).
- *  - [LeafHashOnly] — **none**; see its own doc.
  *  - [NoQuicEngine] — tvOS/watchOS and JS/wasmJs, which route to a platform with no QUIC.
  */
 sealed interface ServerCertificateConstraintSupport {
@@ -24,22 +23,6 @@ sealed interface ServerCertificateConstraintSupport {
      * ECDSA P-256) are enforced — native accepts exactly the certificates a browser would.
      */
     data object Enforced : ServerCertificateConstraintSupport
-
-    /**
-     * There **is** a QUIC engine and it enforces the leaf-hash pin, but the W3C certificate constraints
-     * are not checked on this platform: a pinned leaf that hash-matches connects even if it is expired,
-     * longer-lived than 14 days, or not ECDSA P-256. Trust is still established by the pin — the platform
-     * is merely more permissive than a browser about the leaf's validity period and key type.
-     *
-     * **This case currently has no producer.** Every platform that ships a QUIC engine supplies a
-     * leaf-field parser, so all of them report [Enforced]; the platforms without an engine report
-     * [NoQuicEngine], not this. It is kept because the state is genuinely reachable in the backend
-     * contract — `quicheMain`'s `verifyServerCertificateHashes` takes a nullable
-     * `parseLeafFields`, so a future backend there can deliberately be hash-only, and any third-party
-     * QUIC stack is free to check the hash and nothing else — and because a type that cannot express
-     * that would force such a backend to misreport itself as one of the other two.
-     */
-    data object LeafHashOnly : ServerCertificateConstraintSupport
 
     /**
      * There is **no QUIC engine on this platform**, so no pin of any kind is enforced — not the leaf hash

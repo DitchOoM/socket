@@ -15,8 +15,7 @@ import kotlin.native.Platform
  *  - **tvOS and watchOS** report [ServerCertificateConstraintSupport.NoQuicEngine].
  *    `:quic` builds no engine for tvOS/watchOS (`unsupportedAppleMain`): those
  *    families have no QUIC, so `connect()` throws before any certificate exists: not even
- *    the leaf hash is checked there, because no leaf is ever presented. Reporting `LeafHashOnly` would
- *    claim a pin check that nothing performs.
+ *    the leaf hash is checked there, because no leaf is ever presented.
  *
  * This value is load-bearing: a caller may skip its own validity check on the strength of what it
  * advertises, so it must never claim a check the connect path does not run. The shared

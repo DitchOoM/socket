@@ -64,8 +64,7 @@ abstract class QuicCertificateHashPinningTestSuite {
      * Whether this platform enforces the W3C certificate constraints — driven by the modeled
      * [serverCertificateConstraintSupport] capability rather than a hand-maintained per-backend flag. The
      * constraint-reject tests are gated open on a [ServerCertificateConstraintSupport.Enforced] platform
-     * and skipped on [ServerCertificateConstraintSupport.NoQuicEngine] or on the currently unproduced
-     * [ServerCertificateConstraintSupport.LeafHashOnly]. The accept + wrong-hash tests run regardless.
+     * and skipped on [ServerCertificateConstraintSupport.NoQuicEngine]. The accept + wrong-hash tests run regardless.
      *
      * Where that actually resolves today, per concrete member (there are four: JVM, Android, Linux,
      * Apple):

@@ -7,7 +7,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toHexString
 import com.ditchoom.quic.CertificateHashVerification
-import com.ditchoom.quic.ServerCertificateConstraintSupport
 import com.ditchoom.quic.X509PinFields
 import com.ditchoom.quic.checkServerCertificatePinConstraints
 import com.ditchoom.quic.trust.CertificateHash
@@ -41,21 +40,17 @@ private const val MAX_PEER_CERT_CAPACITY = MAX_CERT_CAPACITY
  * off (see [applyQuicOptions]); this leaf-hash match is the sole trust check, matching the browser.
  *
  * Once the hash matches, the W3C `serverCertificateHashes` certificate constraints (validity ≤ 14 days,
- * currently valid, ECDSA P-256) are enforced — but only when [parseLeafFields] is supplied. Every quiche
- * backend now supplies one: `java.security` on JVM/Android ([parsePinnedLeafFieldsJvm]), BoringSSL via
- * cinterop on Linux (`parsePinnedLeafFieldsLinux`), and the shared structural DER walk
- * ([parsePinnedLeafFieldsDer]) on Apple, which has no usable native X.509 parser. The parameter stays
- * nullable because the *type* must still model "constraints not checked here" — see
- * [ServerCertificateConstraintSupport] — but a `null` is now a deliberate hash-only choice, not an
- * unwired backend. A non-null parser that returns `null` on a leaf that already hash-matched is a
- * fail-closed [CertificateHashPinningFailure.CertificateParseFailed].
+ * currently valid, ECDSA P-256) are enforced with [parseLeafFields]: `java.security` on JVM/Android
+ * ([parsePinnedLeafFieldsJvm]), BoringSSL via cinterop on Linux (`parsePinnedLeafFieldsLinux`), and the shared
+ * structural DER walk ([parsePinnedLeafFieldsDer]) on Apple. A parser that returns `null` on a leaf that already
+ * hash-matched is a fail-closed [CertificateHashPinningFailure.CertificateParseFailed].
  */
 internal suspend fun verifyServerCertificateHashes(
     pinned: List<CertificateHash>,
     bufferFactory: BufferFactory,
     readPeerCertDer: suspend (der: PlatformBuffer, capacity: Int) -> Int,
     closeConnection: suspend () -> Unit,
-    parseLeafFields: ((der: ReadBuffer) -> X509PinFields?)? = null,
+    parseLeafFields: (der: ReadBuffer) -> X509PinFields?,
     now: Instant = Clock.System.now(),
 ) {
     if (pinned.isEmpty()) return
@@ -90,16 +85,14 @@ internal suspend fun verifyServerCertificateHashes(
                         // The leaf is the operator's own pinned cert; enforce the W3C constraints on it so
                         // native accepts exactly what a browser would. `matchLeafHash` is non-consuming;
                         // rewind to the DER start (position 0) — keeping the limit at `len` — before parsing.
-                        if (parseLeafFields != null) {
-                            derBuf.position(0)
-                            val fields =
-                                parseLeafFields(derBuf)
-                                    ?: throw CertificateHashPinningException(
-                                        CertificateHashPinningFailure.CertificateParseFailed("native X.509 parser returned no fields"),
-                                    )
-                            checkServerCertificatePinConstraints(fields, now)?.let {
-                                throw CertificateHashPinningException(it)
-                            }
+                        derBuf.position(0)
+                        val fields =
+                            parseLeafFields(derBuf)
+                                ?: throw CertificateHashPinningException(
+                                    CertificateHashPinningFailure.CertificateParseFailed("native X.509 parser returned no fields"),
+                                )
+                        checkServerCertificatePinConstraints(fields, now)?.let {
+                            throw CertificateHashPinningException(it)
                         }
                         return
                     }

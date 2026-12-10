@@ -3621,12 +3621,6 @@ sealed interface com.ditchoom.quic/ServerCertificateConstraintSupport { // com.d
         final fun toString(): kotlin/String // com.ditchoom.quic/ServerCertificateConstraintSupport.Enforced.toString|toString(){}[0]
     }
 
-    final object LeafHashOnly : com.ditchoom.quic/ServerCertificateConstraintSupport { // com.ditchoom.quic/ServerCertificateConstraintSupport.LeafHashOnly|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerCertificateConstraintSupport.LeafHashOnly.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerCertificateConstraintSupport.LeafHashOnly.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/ServerCertificateConstraintSupport.LeafHashOnly.toString|toString(){}[0]
-    }
-
     final object NoQuicEngine : com.ditchoom.quic/ServerCertificateConstraintSupport { // com.ditchoom.quic/ServerCertificateConstraintSupport.NoQuicEngine|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/ServerCertificateConstraintSupport.NoQuicEngine.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/ServerCertificateConstraintSupport.NoQuicEngine.hashCode|hashCode(){}[0]
