@@ -336,6 +336,9 @@ internal class FakeSend(
     override val id: QuicStreamId = QuicStreamId(id)
     override val writePolicy: Deadline = Deadline.Within(15.seconds)
 
+    /** Completed by a test to let the writes it holds go: until then every write waits, as one QUIC has no room for does. */
+    var writeGate: CompletableDeferred<Unit>? = null
+
     /** What the next write answers instead of taking the bytes, when a test makes the peer refuse them. */
     var refuseWith: StreamWrite.NotWritten? = null
     var finishRefusal: StreamWrite.NotWritten? = null
@@ -346,6 +349,7 @@ internal class FakeSend(
         end: SendEnd,
         policy: Deadline,
     ): StreamWrite {
+        writeGate?.await()
         // The real stream reads the caller's bytes in place; the fake reads them through and puts the position back.
         val at = bytes.position()
         return try {

@@ -23,6 +23,9 @@ internal class WebTransportSessionCore internal constructor(
 ) {
     private val state = AtomicReference<SessionState>(SessionState.Pending)
 
+    /** Whether the end this session settled on is still being put on its CONNECT stream's wire. */
+    private val wire = AtomicReference<WireEnd>(WireEnd.Idle)
+
     /** The session's data streams: those it opened and those the peer opened, and who handles the peer's. */
     internal val streams = WebTransportSessionStreams(this)
 
@@ -71,6 +74,7 @@ internal class WebTransportSessionCore internal constructor(
                 is SessionState.Ended -> return Settled.Lost(now.end)
                 SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining ->
                     if (state.compareAndSet(now, SessionState.Ended(end))) {
+                        if (now.isRunning() && wire.compareAndSet(WireEnd.Idle, WireEnd.Owed)) table.finishingBegan()
                         // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
                         streams.sessionGone(end)
                         ended.complete(end)
@@ -122,9 +126,29 @@ internal class WebTransportSessionCore internal constructor(
         connect.close()
     }
 
+    /** The wire end of an ended session is done or abandoned: [WebTransportSessions.awaitNoneFinishing] no longer waits for it. */
+    internal fun wireFinished() {
+        if (wire.compareAndSet(WireEnd.Owed, WireEnd.Done)) table.finishingEnded()
+    }
+
     /** Takes the session out of its connection's table. */
     internal fun leaveTable() = table.remove(this, SessionLeft.Ended)
 }
+
+// Whether an ended session still owes its CONNECT stream's wire an end. Only a session that ran owes one.
+private sealed interface WireEnd {
+    data object Idle : WireEnd
+
+    data object Owed : WireEnd
+
+    data object Done : WireEnd
+}
+
+private fun SessionState.isRunning(): Boolean =
+    when (this) {
+        SessionState.Open, is SessionState.Draining -> true
+        SessionState.Pending, SessionState.NotEstablished, is SessionState.Ended -> false
+    }
 
 /** Whether a [WebTransportSessionCore.settle] set the end. */
 internal sealed interface Settled {

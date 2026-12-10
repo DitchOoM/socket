@@ -112,8 +112,22 @@ internal sealed interface WebTransportClient {
                 }
             }
 
-        // Sends the CONNECT and reads its answer: the session, handed its stream but not yet run, or why there is none.
+        // Sends the CONNECT and reads its answer. A server that carries one session and still counts an earlier one answers
+        // a CONNECT that raced that session's end with H3_REQUEST_REJECTED, which RFC 9114 §8.1 says is safe to send again:
+        // it is sent again once every session this connection ended has put its end on the wire, up to MAX_REJECTED_RETRIES.
         private suspend fun establish(request: WebTransportRequest): Establish {
+            var rejected = 0
+            while (true) {
+                val answered = attempt(request)
+                if (!answered.wasRequestRejected()) return answered
+                rejected++
+                if (rejected > MAX_REJECTED_RETRIES) return failed(WebTransportConnectFailure.PeerSessionLimit(rejected))
+                endpoint.sessions.awaitNoneFinishing()
+            }
+        }
+
+        // One CONNECT and its answer: the session, handed its stream but not yet run, or why there is none.
+        private suspend fun attempt(request: WebTransportRequest): Establish {
             val settings =
                 when (val seen = connection.awaitPeerSettings()) {
                     is PeerSettingsSeen.Got -> seen.settings
@@ -245,6 +259,7 @@ internal sealed interface WebTransportClient {
         ): WebTransportConnectFailure =
             when (failure) {
                 is Http3TransportFailure.Gone.ConnectionEnded -> WebTransportConnectFailure.ConnectionEnded(failure.end)
+                is Http3TransportFailure.Gone.PeerStopped -> WebTransportConnectFailure.StreamReset(failure.code.value)
                 is Http3TransportFailure.NotNow.ReadDeadlinePassed -> {
                     stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
                     WebTransportConnectFailure.DeadlinePassed
@@ -252,6 +267,15 @@ internal sealed interface WebTransportClient {
                 else -> WebTransportConnectFailure.ConnectionEnded(connection.link.awaitEnd())
             }
     }
+}
+
+/** How many times a CONNECT the server rejected with `H3_REQUEST_REJECTED` is sent again before the peer's session limit is reported. */
+private const val MAX_REJECTED_RETRIES = 3
+
+/** Whether the server reset this CONNECT with `H3_REQUEST_REJECTED`: it did not process it. */
+private fun Establish.wasRequestRejected(): Boolean {
+    val failure = ((this as? Establish.NotEstablished)?.why as? WebTransportConnect.Failed)?.failure
+    return failure is WebTransportConnectFailure.StreamReset && failure.code == Http3ErrorCode.REQUEST_REJECTED
 }
 
 /** What sending a CONNECT came to before the session runs. */

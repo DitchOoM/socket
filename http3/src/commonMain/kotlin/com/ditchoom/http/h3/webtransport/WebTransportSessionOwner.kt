@@ -80,6 +80,7 @@ internal suspend fun WebTransportSessionCore.run(
             val end = writeUntilEnded(wire)
             reader.cancelAndJoin()
             closeSent.complete(wire.afterEnd(end))
+            wireFinished()
             leaveTable()
             app.join()
             end
@@ -93,8 +94,12 @@ internal suspend fun WebTransportSessionCore.run(
             },
         )
         closeSent.complete(WebTransportCloseOutcome.ClosedUnsent(CloseUnsent.Cancelled))
+        wireFinished()
         leaveTable()
         throw cancelled
+    } finally {
+        // Whatever ended this, the wire end is no longer owed: a CONNECT waiting on it must not wait for ever.
+        wireFinished()
     }
 }
 

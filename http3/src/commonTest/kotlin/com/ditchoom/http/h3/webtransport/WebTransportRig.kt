@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.FakeSend
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.HandwrittenHttp3FrameCodec
 import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.NoDatagrams
 import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QuicLink
@@ -20,6 +21,7 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.varint
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -117,10 +119,11 @@ internal suspend fun TestScope.clientRig(
     config: TransportConfig = TransportConfig.Default,
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     bidi: List<QuicStream> = emptyList(),
+    datagrams: QuicDatagrams = NoDatagrams,
 ): Pair<WebTransportRig, Http3Connection> {
     val peerStreams = Channel<QuicIncomingStream>(Channel.UNLIMITED)
     val outgoing = ArrayDeque<QuicSendStream>(listOf(2L, 6L, 10L).map { FakeSend(it, StalledStream(emptyList())) })
-    val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi))
+    val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi), datagrams = datagrams)
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
     val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
