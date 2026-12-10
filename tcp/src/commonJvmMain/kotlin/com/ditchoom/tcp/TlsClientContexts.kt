@@ -15,8 +15,8 @@ import javax.net.ssl.X509TrustManager
  * The [SSLContext]s client connections share. A client's TLS sessions live in its context, kept by host and port, so a
  * reconnect resumes only through the context the earlier connection used.
  *
- * Resuming skips the server's certificate, so a context is shared only by connections that trust the same: one for the
- * system's trust as it stands now, and one for each set of checks a [TlsConfig] turns off. Lock-free.
+ * Resuming skips the server's certificate, so a context is shared only by connections that check the same: one for the
+ * system's trust as it stands now with the name checked, one with it not, and one for no check at all. Lock-free.
  */
 internal class TlsClientContexts(
     /** Seam for tests: an uninitialised context. */
@@ -37,7 +37,7 @@ internal class TlsClientContexts(
             now[trust]?.let { return it }
             val made = initialised(trust)
             // System trust that changed replaces what it was, sessions and all.
-            val kept = if (trust is TlsTrust.System) now.filterKeys { it !is TlsTrust.System } else now
+            val kept = if (trust is TlsTrust.System) now.filterKeys { !(it is TlsTrust.System && it.hostname == trust.hostname) } else now
             if (shared.compareAndSet(now, kept + (trust to made))) return made
         }
     }
@@ -62,20 +62,20 @@ private sealed interface TlsTrust {
     /** What to initialise a context with; null is the provider's own choice. */
     fun managers(): Array<TrustManager>?
 
-    /** Every chain. [checks] is the config's flags alone: verifyHostname still counts (JSSE checks the name itself). */
-    data class Unchecked(
-        val checks: TlsConfig,
-    ) : TlsTrust {
+    /** Every chain. */
+    data object Unchecked : TlsTrust {
         override fun managers(): Array<TrustManager> = arrayOf(InsecureTrustManager())
     }
 
     /**
-     * The system's trust. The same when it is the same manager (Android's is one per app), or the JDK's own over the same
-     * anchors (it is made anew each time). Equal anchors say nothing about another provider's manager.
+     * The system's trust, the name checked as [hostname] says. The same when it is the same manager (Android's is one per
+     * app), or the JDK's own over the same anchors (it is made anew each time), and the same name check: Conscrypt resumes
+     * a session whatever check made it. Equal anchors say nothing about another provider's manager.
      */
     class System(
         private val manager: X509ExtendedTrustManager,
         private val provider: String,
+        val hostname: HostnameCheck,
     ) : TlsTrust {
         private val anchors: Array<X509Certificate> by lazy(LazyThreadSafetyMode.PUBLICATION) { manager.acceptedIssuers }
 
@@ -83,9 +83,10 @@ private sealed interface TlsTrust {
 
         override fun equals(other: Any?): Boolean =
             other is System &&
+                hostname == other.hostname &&
                 (manager === other.manager || (provider == JDK && other.provider == JDK && anchors.contentEquals(other.anchors)))
 
-        override fun hashCode(): Int = 1
+        override fun hashCode(): Int = hostname.hashCode()
     }
 
     /** The provider's own, which cannot be compared: its context is not shared. */
@@ -97,11 +98,11 @@ private sealed interface TlsTrust {
         private const val JDK = "SunJSSE"
 
         fun of(config: TlsConfig): TlsTrust {
-            if (config.isInsecure()) return Unchecked(config.withApplicationProtocols(emptyList()))
+            val check = config.certificateCheck as? CertificateCheck.Required ?: return Unchecked
             val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             factory.init(null as KeyStore?)
             val extended = factory.trustManagers.firstOrNull { it is X509ExtendedTrustManager } as X509ExtendedTrustManager?
-            return extended?.let { System(it, factory.provider.name) } ?: Unknown
+            return extended?.let { System(it, factory.provider.name, check.hostname) } ?: Unknown
         }
     }
 }

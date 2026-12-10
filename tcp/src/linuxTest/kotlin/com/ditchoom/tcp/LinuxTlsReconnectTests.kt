@@ -10,12 +10,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import platform.posix.getpid
-import platform.posix.mkdir
-import platform.posix.remove
-import platform.posix.rename
-import platform.posix.rmdir
-import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -52,11 +46,10 @@ class LinuxTlsReconnectTests {
         }
 
     /** A session of a connection that did not check the name is no use to one that does, whose name the certificate lacks. */
-    @Suppress("DEPRECATION")
     @Test
     fun theNameIsCheckedWhenTheSessionsConnectionDidNotCheckIt() =
         trusting(TlsVersion.Tls13) { server, trust ->
-            val anyName = TlsConfig(verifyHostname = false)
+            val anyName = TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
             assertEquals(HandshakeSeen.Full, trust.handshakeWith(server.port, "other.test", anyName))
             assertEquals(HandshakeSeen.Resumed, trust.handshakeWith(server.port, "other.test", anyName))
             assertFailsWith<ServerCertificateRejectedException> { trust.handshakeWith(server.port, "other.test") }
@@ -125,35 +118,6 @@ class LinuxTlsReconnectTests {
         } finally {
             trust.close()
             server.close()
-        }
-    }
-
-    private class TestTrust {
-        private val directory = "/tmp/tls-trust-${getpid()}-${Random.nextLong().toULong()}"
-        private val file = "$directory/ca.pem"
-        private val hashed = "$directory/certs"
-        val contexts = LinuxTlsContexts(listOf(CaLocation(file, hashed)))
-
-        init {
-            check(mkdir(directory, 0x1C0u) == 0 && mkdir(hashed, 0x1C0u) == 0) { "cannot make $directory" }
-            replaceCaFile(AlpnTestCertificate.CERT_PEM)
-        }
-
-        fun replaceCaFile(pem: String) {
-            writeFile("$file.new", pem + "\n")
-            check(rename("$file.new", file) == 0)
-        }
-
-        suspend fun handshakeWith(
-            port: Int,
-            host: String = "localhost",
-            tls: TlsConfig = TlsConfig.Default,
-        ): HandshakeSeen = LinuxClientSocket(anyNameIsLoopback(tls), contexts).handshakeAs(host, port)
-
-        fun close() {
-            remove(file)
-            rmdir(hashed)
-            rmdir(directory)
         }
     }
 }

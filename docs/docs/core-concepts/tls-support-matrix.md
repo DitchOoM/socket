@@ -42,10 +42,17 @@ val negotiated = socket.tls as Tls.Negotiated
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `verifyCertificates` | `true` | Verify server certificate against trusted CA store |
-| `verifyHostname` | `true` | Verify certificate hostname matches connection hostname |
-| `allowExpiredCertificates` | `false` | Allow expired certificates (testing only) |
-| `allowSelfSigned` | `false` | Allow self-signed certificates (testing only) |
+| `certificateCheck` | `CertificateCheck.Required()` | `Required(hostname)`: the chain must lead to a trusted root and be unexpired, and the name is checked unless `hostname` is `HostnameCheck.Skipped`. `Skipped`: any certificate is accepted (testing only) |
+| `applicationProtocols` | none | ALPN protocols offered, most preferred first |
+
+```kotlin
+// Chain checked, name not
+TlsConfig.Default.withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))
+// Nothing checked (a self-signed or expired certificate is accepted)
+TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped)
+```
+
+A name check without a certificate check is not expressible: an unverified certificate names whatever its sender chooses.
 
 ### Presets
 
@@ -90,14 +97,15 @@ Supported CA certificate locations:
 
 - **Implementation**: Network.framework (`NWConnection` with `NWProtocolTLS`)
 - **Trust Store**: System Keychain
-- **Certificate Validation**: Configurable via `sec_protocol_options_set_peer_authentication_required()`
-- **SNI**: Automatic based on hostname
+- **Certificate Validation**: `SecTrustEvaluateWithError` in a verify block; without the name check, against the SSL policy with no host name. `Skipped` turns peer authentication off
+- **SNI**: The hostname, also when `NameResolution.Via` resolved it
+- **Session resumption**: TLS 1.2 only. Network.framework keeps sessions by address, so a connection whose name `NameResolution.Via` resolved resumes none
 
 ### Node.js
 
 - **Implementation**: Node.js `tls` module
 - **Trust Store**: System CA store or bundled Mozilla CA bundle
-- **Certificate Validation**: Configurable via `rejectUnauthorized` option
+- **Certificate Validation**: Configurable via `rejectUnauthorized` option; without the name check, a `checkServerIdentity` that accepts any name
 - **SNI**: Configurable via `servername` option
 
 ### Browser
@@ -108,9 +116,8 @@ Browser environments only support WebSocket connections. Direct TCP/TLS sockets 
 
 ### Certificate Validation Caveats
 
-1. **Self-signed certificates** require `allowSelfSigned = true`
-2. **Expired certificates** require `allowExpiredCertificates = true`
-3. **Hostname mismatch** requires `verifyHostname = false`
+1. **Self-signed and expired certificates** require `CertificateCheck.Skipped`
+2. **Hostname mismatch** requires `CertificateCheck.Required(HostnameCheck.Skipped)`; the chain is still checked
 
 ### Platform-Specific Behaviors
 

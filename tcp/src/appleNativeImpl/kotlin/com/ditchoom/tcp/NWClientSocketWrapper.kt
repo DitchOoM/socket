@@ -1,5 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
+import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainAndName
+import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainOnly
+import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsUnchecked
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_tcp_connection
 import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
@@ -32,10 +36,13 @@ import kotlin.concurrent.AtomicInt
  * TLS is derived from [TransportConfig.tls] in [open].
  */
 @OptIn(ExperimentalForeignApi::class)
-class NWClientSocketWrapper(
-    config: TransportConfig = TransportConfig.Default,
+class NWClientSocketWrapper internal constructor(
+    config: TransportConfig,
+    private val anchors: TrustAnchors,
 ) : NWSocketWrapper(config),
     ClientToServerSocket {
+    constructor(config: TransportConfig = TransportConfig.Default) : this(config, TrustAnchors.System)
+
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
     internal var handshake: Tls = Tls.None
         private set
@@ -53,20 +60,14 @@ class NWClientSocketWrapper(
             when (val resolution = config.nameResolution) {
                 // Network.framework resolves the name and races the families itself (RFC 8305).
                 NameResolution.Platform -> connectTo(host, port, host)
-                is NameResolution.Via -> {
-                    if (config.tls != null) {
-                        throw UnsupportedOperationException(
-                            "NameResolution.Via with TLS is not supported on Apple: Network.framework verifies the " +
-                                "certificate against the endpoint it is given, and a resolved literal is not the name",
-                        )
-                    }
+                // TLS sends the name, not the literal, and checks the certificate against it.
+                is NameResolution.Via ->
                     connectRace(
                         candidates = resolution.candidatesFor(host),
                         pacing = config.connectPacing,
                         verdict = AttemptVerdict::of,
                         close = { nw_helper_force_cancel(it) },
                     ) { candidate -> connectTo(candidate.ip, port, host) }
-                }
             }
         config.tls?.let { tls ->
             handshake =
@@ -110,8 +111,8 @@ class NWClientSocketWrapper(
     }
 
     /**
-     * One connect to [endpoint], a name or a literal; [hostname] is what errors name. The ready
-     * connection is returned, not adopted; one that failed or was cancelled is cancelled here.
+     * One connect to [endpoint], a name or a literal; [hostname] is the name TLS sends and checks, and what errors name.
+     * The ready connection is returned, not adopted; one that failed or was cancelled is cancelled here.
      */
     private suspend fun connectTo(
         endpoint: String,
@@ -120,15 +121,19 @@ class NWClientSocketWrapper(
     ): nw_connection_t {
         val tlsConfig = config.tls
         val useTls = tlsConfig != null
-        val verifyCertificates = tlsConfig?.let { it.verifyCertificates && !it.allowSelfSigned } ?: true
         val trace = NwStateTrace("NW TCP connect to $endpoint:$port (tls=$useTls)")
         trace.mark("create begun")
         val conn =
             nw_helper_create_tcp_connection(
                 host = endpoint,
                 port = port.toUShort(),
-                use_tls = NSNumber(bool = useTls),
-                verify_certs = NSNumber(bool = verifyCertificates),
+                server_name = hostname,
+                security = connectionSecurity(tlsConfig),
+                anchor_certificates =
+                    when (anchors) {
+                        TrustAnchors.System -> null
+                        is TrustAnchors.Only -> anchors.certificates
+                    },
                 timeout_seconds = config.connectTimeout.inWholeSeconds.toInt(),
                 // Honor TcpOption.NoDelay like the JVM/Node/Linux paths do.
                 // null (unset) keeps the platform default (Nagle on).
@@ -206,3 +211,19 @@ class NWClientSocketWrapper(
 
 /** Security's errSSLFatalAlert (SecBase.h): the peer sent a fatal alert Security has no code of its own for. */
 private const val ERR_SSL_FATAL_ALERT = -9802
+
+/** The shim's ConnectionSecurity constant for a connection with [tls], or none. */
+@OptIn(ExperimentalForeignApi::class)
+private fun connectionSecurity(tls: TlsConfig?): Int =
+    if (tls == null) {
+        ConnectionSecurityPlain
+    } else {
+        when (val check = tls.certificateCheck) {
+            CertificateCheck.Skipped -> ConnectionSecurityTlsUnchecked
+            is CertificateCheck.Required ->
+                when (check.hostname) {
+                    HostnameCheck.Required -> ConnectionSecurityTlsChainAndName
+                    HostnameCheck.Skipped -> ConnectionSecurityTlsChainOnly
+                }
+        }
+    }

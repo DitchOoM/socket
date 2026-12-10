@@ -1522,3 +1522,8 @@ facade	com.ditchoom.socket.webtransport.WebTransportSupportBrowser_jsKt	com.ditc
 facade	com.ditchoom.socket.webtransport.WebTransportSupportBrowser_wasmJsKt	com.ditchoom.webtransport.WebTransportSupportBrowser_wasmJsKt
 facade	com.ditchoom.socket.webtransport.WebTransportSupportHttp3Kt	com.ditchoom.webtransport.WebTransportSupportHttp3Kt
 facade	com.ditchoom.socket.webtransport.WebTransportSupportKt	com.ditchoom.webtransport.WebTransportSupportKt
+member	com.ditchoom.socket.TlsConfig.verifyCertificates	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Required for true, CertificateCheck.Skipped for false)
+member	com.ditchoom.socket.TlsConfig.verifyHostname	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Required(HostnameCheck.Skipped) for false; true is the default)
+member	com.ditchoom.socket.TlsConfig.allowExpiredCertificates	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Skipped for true; false is the default)
+member	com.ditchoom.socket.TlsConfig.allowSelfSigned	com.ditchoom.tcp.TlsConfig.certificateCheck (CertificateCheck.Skipped for true; false is the default)
+builder	com.ditchoom.socket.TlsConfig(verifyCertificates = , verifyHostname = , allowExpiredCertificates = , allowSelfSigned = )	TlsConfig.Default.withCertificateCheck(CertificateCheck.Skipped) or .withCertificateCheck(CertificateCheck.Required(HostnameCheck.Skipped))

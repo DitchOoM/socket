@@ -29,16 +29,17 @@ internal actual suspend fun startSessionTlsServer(
 /** Where a TLS 1.2 server keeps its sessions (TLS 1.3 has tickets only). */
 internal enum class SessionsHeld { InTickets, ByTheServer }
 
-/** One Node TLS server in a child process, fed by two listeners. It exits by itself after 60 s. */
+/** One Node TLS server in a child process presenting [certificate], fed by two listeners. It exits by itself after 60 s. */
 internal suspend fun startSessionTlsServer(
     version: TlsVersion,
     alpn: List<String>,
     held: SessionsHeld,
+    certificate: TestCertificate = TestCertificate(AlpnTestCertificate.CERT_PEM, AlpnTestCertificate.KEY_PEM),
 ): SessionTlsServer =
     withContext(Dispatchers.IO) {
         val script = "${NSTemporaryDirectory()}session-tls-server-${Random.nextLong().toULong()}.js"
         val file = fopen(script, "w") ?: error("cannot write $script")
-        fputs(nodeSessionServer(version, alpn, held), file)
+        fputs(nodeSessionServer(version, alpn, held, certificate), file)
         fclose(file)
         val child = popen("exec node '$script' 2>&1", "r") ?: error("popen(node) failed")
         val line =
@@ -77,6 +78,7 @@ private fun nodeSessionServer(
     version: TlsVersion,
     alpn: List<String>,
     held: SessionsHeld,
+    certificate: TestCertificate,
 ): String {
     val protocol = if (version == TlsVersion.Tls13) "TLSv1.3" else "TLSv1.2"
     val protocols = if (alpn.isEmpty()) "" else ", ALPNProtocols: [" + alpn.joinToString { "'$it'" } + "]"
@@ -91,7 +93,7 @@ private fun nodeSessionServer(
     return """
         const tls = require('tls'), net = require('net'), held = {};
         const server = tls.createServer(
-            { key: `${AlpnTestCertificate.KEY_PEM}`, cert: `${AlpnTestCertificate.CERT_PEM}`,
+            { key: `${certificate.keyPem}`, cert: `${certificate.certPem}`,
               minVersion: '$protocol', maxVersion: '$protocol'$protocols$noTickets },
             (peer) => {
                 peer.on('error', () => {});
