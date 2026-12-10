@@ -53,7 +53,6 @@ class CoreFailureTierTests {
                     val op =
                         ReadOp(
                             broken.streamId,
-                            Duration.INFINITE,
                             connection.deadlines,
                             rig.conn,
                             // An edge of its own: the planted buffer the read keeps must not reach the other stream's reads.
@@ -63,9 +62,8 @@ class CoreFailureTierTests {
                                 TicketHome.NotKept,
                                 ChainHome.NotKept,
                             ),
-                            ThrowingFactory(planted),
                             StreamReads(),
-                        )
+                        ).arm(Duration.INFINITE, ThrowingFactory(planted))
                     rig.conn.submit(op)
                     op.answer()
                 }

@@ -9,6 +9,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.Published
 import kotlinx.coroutines.InternalCoroutinesApi
@@ -33,11 +34,47 @@ internal sealed interface HandPhase<in A : HandAnswer> {
     /** Not answered; the caller has not suspended. */
     data object Out : HandPhase<HandAnswer>
 
+    /** The caller that owns the hand is arming it for its next operation: no operation is on it yet. */
+    data object Arming : HandPhase<HandAnswer>
+
     /** Not answered; the caller is suspended in [caller]. */
     class Waiting<A : HandAnswer>(
         val caller: Continuation<A>,
     ) : HandPhase<A>
+
+    /**
+     * Not answered; the caller is suspended. Work that runs again and again makes one of these and sets the caller of
+     * each wait before the wait begins, so a wait makes none.
+     */
+    @CallerSide
+    class SharedWait<A : HandAnswer>(
+        caller: Continuation<A>,
+    ) : HandPhase<A>,
+        SharedWaitMade<A> {
+        private var suspended: Continuation<A> = caller
+
+        /** The caller whose wait begins now. */
+        fun waits(caller: Continuation<A>) {
+            suspended = caller
+        }
+
+        /** Resumes the caller that waits with [answer]. */
+        fun resume(answer: A) = suspended.resume(answer)
+
+        /** The wait is over and its caller took the answer: the phase holds no coroutine. */
+        fun forget(none: Continuation<A>) {
+            suspended = none
+        }
+    }
 }
+
+/** Whether work that runs again and again has made the [HandPhase.SharedWait] its waits share. */
+internal sealed interface SharedWaitMade<out A : HandAnswer> {
+    data object Not : SharedWaitMade<Nothing>
+}
+
+/** Whether [Hand.claim] gave the caller the hand. */
+internal enum class Owned { Got, Busy }
 
 /** What an operation came to, set once; the caller turns it into its result on its own thread. */
 internal sealed interface HandAnswer : HandPhase<HandAnswer>
@@ -57,11 +94,22 @@ internal value class Hand<A : HandAnswer> private constructor(
 ) {
     constructor() : this(AtomicReference(HandPhase.Out))
 
+    internal companion object {
+        /** A hand its maker owns and is about to [open]. */
+        fun <A : HandAnswer> claimed(): Hand<A> = Hand(AtomicReference(HandPhase.Arming))
+    }
+
+    /** A caller that finds this hand idle, its last answer taken, owns it from here until it takes the next answer. */
+    fun claim(): Owned = if (phase.compareAndSet(AnswerTaken, HandPhase.Arming)) Owned.Got else Owned.Busy
+
+    /** The owner, starting an operation on the hand it owns: no answer has landed yet. */
+    fun open() = phase.store(HandPhase.Out)
+
     /** Whether no answer has landed yet. */
     fun isOpen(): Boolean =
         when (phase.load()) {
-            is HandPhase.Out, is HandPhase.Waiting -> true
-            is HandAnswer -> false
+            is HandPhase.Out, is HandPhase.Waiting, is HandPhase.SharedWait -> true
+            is HandPhase.Arming, is HandAnswer -> false
         }
 
     /**
@@ -75,7 +123,39 @@ internal value class Hand<A : HandAnswer> private constructor(
         while (true) {
             when (val now = phase.load()) {
                 is HandAnswer -> return now
-                is HandPhase.Out, is HandPhase.Waiting -> if (phase.compareAndSet(HandPhase.Out, waiting)) return COROUTINE_SUSPENDED
+                is HandPhase.Arming -> Unit
+                is HandPhase.Out, is HandPhase.Waiting, is HandPhase.SharedWait ->
+                    if (phase.compareAndSet(
+                            HandPhase.Out,
+                            waiting,
+                        )
+                    ) {
+                        return COROUTINE_SUSPENDED
+                    }
+            }
+        }
+    }
+
+    /** [take] on a [waiting] phase the caller keeps, so the wait allocates nothing. */
+    fun take(
+        caller: Continuation<A>,
+        waiting: HandPhase.SharedWait<A>,
+    ): Any {
+        val first = phase.load()
+        if (first is HandAnswer) return first
+        waiting.waits(caller.intercepted())
+        while (true) {
+            when (val now = phase.load()) {
+                is HandAnswer -> return now
+                is HandPhase.Arming -> Unit
+                is HandPhase.Out, is HandPhase.Waiting, is HandPhase.SharedWait ->
+                    if (phase.compareAndSet(
+                            HandPhase.Out,
+                            waiting,
+                        )
+                    ) {
+                        return COROUTINE_SUSPENDED
+                    }
             }
         }
     }
@@ -84,11 +164,16 @@ internal value class Hand<A : HandAnswer> private constructor(
     fun answer(answer: A): Landed {
         while (true) {
             when (val now = phase.load()) {
-                is HandAnswer -> return Landed.Late
+                is HandAnswer, is HandPhase.Arming -> return Landed.Late
                 is HandPhase.Out -> if (phase.compareAndSet(now, answer)) return Landed.First
                 is HandPhase.Waiting ->
                     if (phase.compareAndSet(now, answer)) {
                         now.caller.resume(answer)
+                        return Landed.First
+                    }
+                is HandPhase.SharedWait ->
+                    if (phase.compareAndSet(now, answer)) {
+                        now.resume(answer)
                         return Landed.First
                     }
             }
@@ -105,7 +190,7 @@ internal value class Hand<A : HandAnswer> private constructor(
     ): Landed {
         while (true) {
             when (val now = phase.load()) {
-                is HandAnswer -> return Landed.Late
+                is HandAnswer, is HandPhase.Arming -> return Landed.Late
                 is HandPhase.Out ->
                     if (phase.compareAndSet(now, answer)) {
                         ahead()
@@ -117,6 +202,15 @@ internal value class Hand<A : HandAnswer> private constructor(
                             ahead()
                         } finally {
                             now.caller.resume(answer)
+                        }
+                        return Landed.First
+                    }
+                is HandPhase.SharedWait ->
+                    if (phase.compareAndSet(now, answer)) {
+                        try {
+                            ahead()
+                        } finally {
+                            now.resume(answer)
                         }
                         return Landed.First
                     }
@@ -147,6 +241,24 @@ internal suspend inline fun <A : HandAnswer> Hand<A>.await(
     val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelled() } ?: NonDisposableHandle
     try {
         return suspendCoroutineUninterceptedOrReturn { take(it) }
+    } finally {
+        watch.dispose()
+    }
+}
+
+/**
+ * [await] for work that runs again and again: its one [HandedWork.waiting] phase serves every wait. The caller's job is
+ * watched while it waits, and [cancelled] runs on the cancelling thread if the job is cancelled.
+ */
+@OptIn(InternalCoroutinesApi::class)
+internal suspend inline fun <A : HandAnswer> HandedWork<A>.awaited(
+    context: CoroutineContext,
+    crossinline cancelled: () -> Unit,
+): A {
+    if (!hand.isOpen()) return suspendCoroutineUninterceptedOrReturn { hand.take(it, waiting()) }
+    val watch = context[Job]?.invokeOnCompletion(onCancelling = true) { _ -> cancelled() } ?: NonDisposableHandle
+    try {
+        return suspendCoroutineUninterceptedOrReturn { hand.take(it, waiting()) }
     } finally {
         watch.dispose()
     }

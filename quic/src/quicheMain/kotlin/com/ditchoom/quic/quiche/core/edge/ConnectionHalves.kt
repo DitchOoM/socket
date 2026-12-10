@@ -14,18 +14,17 @@ internal class ConnectionHalves(
     private val connection: CoreConnection,
     private val edge: EdgeState,
     private val readPolicy: Deadline,
-    private val writePolicy: Deadline,
     private val maxFrameBytes: Int = DEFAULT_MAX_FRAME_BYTES,
 ) {
     suspend fun openBidirectional(): BidiStream = both(connection.open(StreamKind.Bidirectional))
 
-    suspend fun openSendOnly(): SendHalf = SendHalf(connection, connection.open(StreamKind.Unidirectional), writePolicy)
+    suspend fun openSendOnly(): SendHalf = SendHalf(connection, connection.open(StreamKind.Unidirectional))
 
     /** Both halves of the bidirectional stream [id], which this side opened. */
     fun openedBoth(id: QuicStreamId): BidiStream = both(id)
 
     /** The sending half of the unidirectional stream [id], which this side opened. */
-    fun openedSendOnly(id: QuicStreamId): SendHalf = SendHalf(connection, id, writePolicy)
+    fun openedSendOnly(id: QuicStreamId): SendHalf = SendHalf(connection, id)
 
     /** The next stream the peer opened, of either kind. */
     suspend fun accept(): IncomingStream = incomingOf(edge.incoming.receiveAny())
@@ -47,6 +46,5 @@ internal class ConnectionHalves(
     private fun receiveOnly(peer: PeerStream) =
         IncomingStream.ReceiveOnly(ReceiveHalf(connection, QuicStreamId(peer.id), readPolicy, maxFrameBytes), peer.arrival)
 
-    private fun both(id: QuicStreamId) =
-        BidiStream(SendHalf(connection, id, writePolicy), ReceiveHalf(connection, id, readPolicy, maxFrameBytes))
+    private fun both(id: QuicStreamId) = BidiStream(SendHalf(connection, id), ReceiveHalf(connection, id, readPolicy, maxFrameBytes))
 }

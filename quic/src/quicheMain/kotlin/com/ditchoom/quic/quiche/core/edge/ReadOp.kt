@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.Landed
+import com.ditchoom.quic.quiche.core.observe.OpId
 import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpMark
 import com.ditchoom.quic.quiche.core.stream.InHand
@@ -43,21 +44,21 @@ import kotlin.time.Duration
 @Confined
 internal class ReadOp(
     private val stream: QuicStreamId,
-    private val bound: Duration,
     private val deadlines: OpDeadlines,
     private val conn: Conn,
     private val edge: EdgeState,
-    factory: BufferFactory,
     private val streamReads: StreamReads,
-) : ConnWork(),
+) : HandedWork<ReadAnswer>(),
     Waiter,
-    Bounded {
-    private val idle = edge.reads
-    private val asked = streamReads.chunk
-    private var spare: Spare = idle.take(asked.bytes, factory)
+    Bounded,
+    ReadShelved {
+    private var asked = streamReads.chunk
+    private var spare: Spare = Spare.None
     private var lease: Lease = Lease.None
-    internal val hand = Hand<ReadAnswer>()
-    private val id = conn.ops.id()
+    private var bound: Duration = Duration.ZERO
+    private var id = OpId(0)
+
+    private val idle get() = edge.reads
 
     /** This operation's mark in its connection's trail. */
     internal val mark: OpMark get() = id.of(OpKind.Read)
@@ -65,12 +66,29 @@ internal class ReadOp(
     // ---- the caller's side ----
 
     /**
+     * Starts a read that waits at most [bound] for the caller that owns this read: its buffer is taken now, on the
+     * caller's thread. The read is the caller's until its answer is taken.
+     */
+    fun arm(
+        bound: Duration,
+        factory: BufferFactory,
+    ): ReadOp {
+        this.bound = bound
+        asked = streamReads.chunk
+        spare = idle.take(asked.bytes, factory)
+        id = conn.ops.id()
+        arm()
+        return this
+    }
+
+    /**
      * The read's result once the connection answered it; a read answered while it ran in place does not suspend. The
      * caller's job is watched while the read waits.
      */
     suspend fun answer(): Outcome<ReadBuffer> {
         val context = currentCoroutineContext()
-        val answer = hand.await(context) { cancelled() }
+        val armed = turn()
+        val answer = awaited(context) { cancelled(armed) }
         conn.ops.took(mark, stream.id, answer)
         try {
             when (answer) {
@@ -80,8 +98,7 @@ internal class ReadOp(
             }
             return resultOf(answer, context)
         } finally {
-            hand.taken()
-            edge.returned(stream)
+            finished()
         }
     }
 
@@ -91,7 +108,8 @@ internal class ReadOp(
      */
     suspend inline fun taken(): ReadAnswer {
         val context = currentCoroutineContext()
-        return took(hand.await(context) { cancelled() }, context)
+        val armed = turn()
+        return took(awaited(context) { cancelled(armed) }, context)
     }
 
     /** The caller, once [answer] landed for its read: the stream's read count moves, and the answer is the caller's. */
@@ -108,21 +126,21 @@ internal class ReadOp(
             }
             return liveOr(answer, context)
         } finally {
-            hand.taken()
-            edge.returned(stream)
+            finished()
         }
+    }
+
+    /** The caller took the answer: the stream's read count moves, and this read can run the stream's next. */
+    private fun finished() {
+        answerTaken()
+        edge.returned(stream)
     }
 
     /** Any thread: whether the caller still has to take bytes this read handed it. */
     override fun inHand(): InHand = if (hand.current() is ReadAnswer.Data) InHand.Yes else InHand.No
 
-    /**
-     * The cancelling thread: a read not answered yet is answered Cancelled and handed back to the connection,
-     * ahead of anything its caller does once it resumes.
-     */
-    internal fun cancelled() {
-        hand.answer(ReadAnswer.Cancelled, conn.ops, mark, stream.id) { conn.submit(Withdraw(), CallerPlace.HandToLoop) }
-    }
+    /** The cancelling thread: the connection takes the read of [of] back from inside, and answers it Cancelled there. */
+    internal fun cancelled(of: Turn) = conn.submit(Withdraw(of), CallerPlace.HandToLoop)
 
     // ---- the connection's side, inside ----
 
@@ -132,7 +150,6 @@ internal class ReadOp(
                 is Streams.Ended -> return connectionEnded(state.end)
                 is Streams.Live -> Unit
             }
-            if (hand.landed(ReadAnswer.Cancelled)) return release()
             if (inside.streams.isSpent(stream)) {
                 release()
                 settle(ReadAnswer.End)
@@ -151,12 +168,7 @@ internal class ReadOp(
     override fun retry(table: StreamTable): Retry {
         var answer = Retry.Settled
         guarded(::failed) {
-            if (hand.landed(ReadAnswer.Cancelled)) {
-                lease = deadlines.disarm(lease)
-                return@guarded release()
-            }
             answer = attempt(table, table.entry(stream))
-            if (answer == Retry.Settled) lease = deadlines.disarm(lease)
         }
         return answer
     }
@@ -220,7 +232,6 @@ internal class ReadOp(
                     settle(ReadAnswer.Failed(Raised.ReadRefused(stream, code), QuicCloseCircumstance.Ended))
                 },
             )
-        if (answer == Retry.Settled) spare = Spare.None
         return answer
     }
 
@@ -231,6 +242,8 @@ internal class ReadOp(
     ): Retry {
         into.buffer.position(0)
         into.buffer.setLimit(read)
+        spare = Spare.None
+        lease = deadlines.disarm(lease)
         when (hand.answer(into, conn.ops, mark, stream.id)) {
             Landed.First -> edge.handed.add(stream, this)
             Landed.Late -> into.buffer.freeIfNeeded()
@@ -250,8 +263,14 @@ internal class ReadOp(
         return settle(result)
     }
 
-    /** Hands [result] to the caller; a caller cancelled first never sees it, so the buffer of a [ReadAnswer.Data] is freed. */
+    /**
+     * Hands [result] to the caller; a caller cancelled first never sees it, so the buffer of a [ReadAnswer.Data] is freed.
+     * The read lets go of what it holds first: once the answer lands the caller may run this read again, so nothing here
+     * is touched after it.
+     */
     private fun settle(result: ReadAnswer): Retry {
+        spare = Spare.None
+        lease = deadlines.disarm(lease)
         when (hand.answer(result, conn.ops, mark, stream.id)) {
             Landed.First -> Unit
             Landed.Late ->
@@ -289,13 +308,21 @@ internal class ReadOp(
         settle(ReadAnswer.Failed(OpFailure.DeadlinePassed(bound), QuicCloseCircumstance.Ended))
     }
 
-    private inner class Withdraw : ConnWork() {
+    /** Takes back the read of one turn whose caller was cancelled, then answers it; a read answered or run again since is left alone. */
+    private inner class Withdraw(
+        private val of: Turn,
+    ) : ConnWork() {
         override fun run(inside: Inside) {
+            if (!inFlight(of)) return
             unpark(inside.streams)
-            lease = deadlines.disarm(lease)
             release()
+            settle(ReadAnswer.Cancelled)
         }
 
-        override fun gone(end: ConnEnd) = Unit
+        override fun gone(end: ConnEnd) {
+            if (!inFlight(of)) return
+            release()
+            settle(ReadAnswer.Cancelled)
+        }
     }
 }

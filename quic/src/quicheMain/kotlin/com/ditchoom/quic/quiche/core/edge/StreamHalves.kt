@@ -10,6 +10,7 @@ import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.quiche.core.conn.Arrival
+import com.ditchoom.quic.quiche.core.observe.CallerSide
 import com.ditchoom.quic.quiche.core.observe.Published
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -17,6 +18,7 @@ import com.ditchoom.quic.quiche.core.udp.ReadAddress
 import com.ditchoom.transport.Deadline
 import com.ditchoom.transport.WriteResult
 import kotlinx.coroutines.currentCoroutineContext
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -45,13 +47,31 @@ internal enum class Stopping { Now, Already }
  * The sending half of a stream of a [CoreConnection]: what a send-only stream is, and half of a bidirectional one. It
  * writes, ends with our FIN, or resets; it cannot read.
  */
-@Published
+@CallerSide
 internal class SendHalf(
     internal val connection: CoreConnection,
     val id: QuicStreamId,
-    val writePolicy: Deadline,
 ) {
+    /** The connection's write policy. */
+    val writePolicy: Deadline get() = connection.writePolicy
+
     private val use = AtomicReference(Sending.Open)
+
+    /** The write op this half runs its writes on, or none yet; one that is out is not on it. */
+    @Volatile
+    private var shelved: WriteShelved = WriteShelved.Empty
+
+    /**
+     * A write op that is the caller's alone: the half's own when it is idle, else, when a write is already out on it, one
+     * made for this write. The half keeps the first it made.
+     */
+    private fun idleOp(): WriteOp {
+        val kept = shelved
+        if (kept is WriteOp && kept.claim() == Owned.Got) return kept
+        val made = connection.newWriteOp(id)
+        if (kept is WriteShelved.Empty) shelved = made
+        return made
+    }
 
     /** Whether this half still takes bytes: neither finished nor reset. */
     fun isOpen(): Boolean = use.load() == Sending.Open
@@ -67,11 +87,15 @@ internal class SendHalf(
         if (use.load() != Sending.Open) raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
         val address = addressOf(buffer)
         if (buffer.remaining() == 0) return WriteResult.NothingToWrite
-        val op = connection.submitted(id, WriteSource.Bytes(buffer, address, WriteEnd.More), deadline)
-        return when (val answer = op.settled()) {
-            is WriteAnswer.Written -> WriteResult.Wrote.of(op.taken(), buffer.remaining())
-            is WriteAnswer.Failed -> raiseFailure(answer.failure, answer.during)
-            is WriteAnswer.Cancelled -> raiseCancelled(currentCoroutineContext())
+        val op = connection.submittedBytes(idleOp(), id, buffer, address, WriteEnd.More, deadline)
+        try {
+            return when (val answer = op.settled()) {
+                is WriteAnswer.Written -> WriteResult.Wrote.of(op.taken(), buffer.remaining())
+                is WriteAnswer.Failed -> raiseFailure(answer.failure, answer.during)
+                is WriteAnswer.Cancelled -> raiseCancelled(currentCoroutineContext())
+            }
+        } finally {
+            op.finished()
         }
     }
 
@@ -89,8 +113,13 @@ internal class SendHalf(
         if (!use.compareAndSet(Sending.Open, Sending.Finishing)) {
             raise(Raised.StreamClosed(id, QuicStreamSide.Write), QuicCloseCircumstance.Ended)
         }
-        val source = if (buffer.remaining() == 0) WriteSource.FinOnly else WriteSource.Bytes(buffer, address, WriteEnd.Finish)
-        return finishing(source, deadline)
+        val op =
+            if (buffer.remaining() == 0) {
+                connection.submittedFin(idleOp(), id, deadline)
+            } else {
+                connection.submittedBytes(idleOp(), id, buffer, address, WriteEnd.Finish, deadline)
+            }
+        return finishing(op)
     }
 
     /**
@@ -99,25 +128,23 @@ internal class SendHalf(
      */
     suspend fun finish() {
         if (use.compareAndSet(Sending.Open, Sending.Finishing)) {
-            finishing(WriteSource.FinOnly, deadlineOf(writePolicy))
+            finishing(connection.submittedFin(idleOp(), id, deadlineOf(writePolicy)))
         } else {
             use.compareAndSet(Sending.Finishing, Sending.FinishAsked)
         }
     }
 
     /**
-     * Sends [source], ending this half, while it is [Sending.Finishing]; the half then stands where quiche left it.
-     * Inline, so a finish waits in its caller's suspend frame.
+     * Waits for [op], a write that ends this half, while it is [Sending.Finishing]; the half then stands where quiche
+     * left it. Inline, so a finish waits in its caller's suspend frame.
      */
-    private suspend inline fun finishing(
-        source: WriteSource,
-        deadline: Duration,
-    ): Finished {
-        val op = connection.submitted(id, source, deadline)
+    private suspend inline fun finishing(op: WriteOp): Finished {
         try {
             return op.finishAnswer()
         } finally {
-            settled(op.fin())
+            val fin = op.fin()
+            op.finished()
+            settled(fin)
         }
     }
 

@@ -728,3 +728,20 @@ seen. A 1 KiB echo is the same (A 91, new 88-90 in the quiet rounds).
 
 **Rig:** Mac Studio, JDK 25, loopback, under bench-guard and bench-window. Base `4f2c393f2`, new `4f2c393f2` + the deletion.
 `ManyConnectionEcho` (hundreds of connections) is not run on the Studio; its read loop is the same change.
+
+## 2026-12-10: stream-owned reusable read and write ops
+
+**Question:** how many bytes does a stream's read and write path allocate when each half owns one reusable op and hand-off slot instead of making them per call?
+
+**Result:** `coreAllocationTest`, caller B/echo, base `7849e2286` against new.
+
+| Gate | base | new |
+|---|---|---|
+| one stream, caller total | 815.9 | 615.9 |
+| new stream per echo, caller total | 2184.7 | 2063.8 |
+| handler, reads once (pin 1530) | 1512 | 1546 (over the pin) |
+| handler, closes (pin 1080) | 1057 | 1066 |
+| receiver, new stream per echo (pin 1700) | 1687.6 | 1711.7 (over the pin) |
+
+A stream that reads or writes once now pays for its op (hand cell and fields) without reusing it, so single-use streams cost 20 to 35 B more.
+Throughput A/B (interleaved base/new): not run. Pins not lowered.

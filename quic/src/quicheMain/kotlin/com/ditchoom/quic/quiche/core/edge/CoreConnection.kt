@@ -30,6 +30,7 @@ import com.ditchoom.quic.quiche.core.observe.ConnCounts
 import com.ditchoom.quic.quiche.core.observe.OpPlace
 import com.ditchoom.quic.quiche.core.observe.withDatagramCounts
 import com.ditchoom.quic.quiche.core.stream.StreamKind
+import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.trace.TraceSink
 import com.ditchoom.transport.Deadline
@@ -55,7 +56,7 @@ import kotlin.time.Duration
  * connection is free.
  */
 internal class CoreConnection(
-    private val conn: Conn,
+    internal val conn: Conn,
     internal val edge: EdgeState,
     override val bufferFactory: BufferFactory,
     val remoteAddress: SocketAddress,
@@ -128,7 +129,7 @@ internal class CoreConnection(
     }
 
     /** This connection's streams in the core's own shapes: a send half, a receive half, or both. */
-    internal val halves = ConnectionHalves(this, edge, readPolicy, writePolicy, maxFrameBytes)
+    internal val halves = ConnectionHalves(this, edge, readPolicy, maxFrameBytes)
 
     /** The close point is this call's place in the order of work; once it returns, what no read took is freed. */
     suspend fun close(error: QuicError) {
@@ -242,18 +243,42 @@ internal class CoreConnection(
         streamReads: StreamReads,
         caller: CoroutineContext,
     ): ReadOp =
-        ReadOp(stream, deadline, deadlines, conn, edge, bufferFactory, streamReads).also {
+        streamReads.idleOp(this, stream).arm(deadline, bufferFactory).also {
             conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
         }
 
-    /** A write handed to the connection; its caller takes the answer. */
-    internal suspend fun submitted(
+    /** A read op for [stream], made for its caller alone. */
+    internal fun newReadOp(
         stream: QuicStreamId,
-        source: WriteSource,
+        streamReads: StreamReads,
+    ): ReadOp = ReadOp(stream, deadlines, conn, edge, streamReads)
+
+    /** A write op for [stream], made for its caller alone. */
+    internal fun newWriteOp(stream: QuicStreamId): WriteOp = WriteOp(stream, this)
+
+    /** A write of [buffer] handed to the connection on [op], which the caller owns; the caller takes the answer. */
+    internal suspend fun submittedBytes(
+        op: WriteOp,
+        stream: QuicStreamId,
+        buffer: ReadBuffer,
+        address: Long,
+        end: WriteEnd,
         deadline: Duration,
     ): WriteOp {
         val caller = currentCoroutineContext()
-        return WriteOp(stream, source, deadline, deadlines, conn, caller).also {
+        return op.armBytes(buffer, address, end, deadline, caller).also {
+            conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
+        }
+    }
+
+    /** A write of our FIN alone handed to the connection on [op], which the caller owns; the caller takes the answer. */
+    internal suspend fun submittedFin(
+        op: WriteOp,
+        stream: QuicStreamId,
+        deadline: Duration,
+    ): WriteOp {
+        val caller = currentCoroutineContext()
+        return op.armFin(deadline, caller).also {
             conn.ops.submitted(it.mark, stream.id) { conn.placed(it, placeOf(caller)) }
         }
     }
