@@ -57,6 +57,19 @@ class WebTransportSessionTableTests {
         }
 
     @Test
+    fun aSessionThatHasEndedNoLongerCountsAgainstTheLimitWhileItsOwnerIsStillWritingTheClose() =
+        recordedTest {
+            val table = testSessions()
+            val first = assertIs<SessionAdmit.Admitted>(table.admit(QuicStreamId(0))).session
+
+            // The peer's close was seen; the owner has not yet written the reply, so it has not left the table itself.
+            first.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
+
+            assertEquals(SessionLookup.Gone(SessionLeft.Ended), table.find(QuicStreamId(0)))
+            assertIs<SessionAdmit.Admitted>(table.admitConnect(connectStream(4, ConnectStreamPeer())))
+        }
+
+    @Test
     fun capsulesSentBeforeTheAnswerAreHeldUnreadAndProcessedOnceTheSessionRuns() =
         recordedTest {
             val table = testSessions()

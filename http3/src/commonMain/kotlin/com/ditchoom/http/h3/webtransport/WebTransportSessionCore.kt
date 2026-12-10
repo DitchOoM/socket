@@ -61,8 +61,9 @@ internal class WebTransportSessionCore internal constructor(
     fun connectionGoingAway() = drained(DrainBy.PeerConnection)
 
     /**
-     * Ends the session with [end] unless it has ended already. The end is in [state] before [ended] completes, so a
-     * caller that saw [ended] sees it there too.
+     * Ends the session with [end] unless it has ended already, and takes it out of the table: an ended session no
+     * longer counts against the connection's limit, so a peer that saw it end may open the next at once. The end is in
+     * [state] before [ended] completes, so a caller that saw [ended] sees it there too.
      */
     internal fun settle(end: WebTransportSessionEnd): Settled {
         while (true) {
@@ -73,7 +74,7 @@ internal class WebTransportSessionCore internal constructor(
                         // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
                         streams.sessionGone(end)
                         ended.complete(end)
-                        table.signal()
+                        leaveTable()
                         return Settled.Won
                     }
             }
