@@ -5,8 +5,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramMaxAge
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramOverflow
@@ -233,6 +237,35 @@ class CoreDatagramSendTests {
         }
 
     @Test
+    fun aBufferSentThroughAnEncoderArrivesAsItWasAfterAnEncodersOwnPrefix() =
+        VirtualPair.with(options(DatagramOptions())) { pair ->
+            val serverSide = pair.accept()
+            val client = pair.client.connection.coreDatagrams
+            val payload = payloadOf(SMALL, seed = 1)
+            assertSame(DatagramSend.Sent, client.send(payload, PrefixedBytes))
+            pair.runFor(pair.oneWay * 2)
+            val got = async(start = CoroutineStart.UNDISPATCHED) { serverSide.coreDatagrams.receiveDatagram() }
+            pair.runUntil { got.isCompleted }
+            val buffer = assertIs<SingleDatagramReceive.Received>(got.await()).buffer
+            assertEquals(PREFIX, buffer.readByte(), "the prefix the encoder wrote before the buffer")
+            assertEquals(List(SMALL) { (it + 1).toByte() }, List(buffer.remaining()) { buffer.readByte() }, "the buffer's own bytes")
+            buffer.freeIfNeeded()
+            payload.freeIfNeeded()
+        }
+
+    /** A value that is a prefix byte, then a buffer's bytes: what a protocol's datagram frame is. */
+    private object PrefixedBytes : Encoder<ReadBuffer> {
+        override fun encode(
+            buffer: WriteBuffer,
+            value: ReadBuffer,
+            context: EncodeContext,
+        ) {
+            buffer.writeByte(PREFIX)
+            Bytes.encode(buffer, value, context)
+        }
+    }
+
+    @Test
     fun anOverrunRefusingSenderAndASlowReceiverAccountForEveryDatagram() =
         accountsForEveryDatagram(DatagramOptions(sendQueueLen = DEPTH, recvQueueLen = RECEIVE_DEPTH))
 
@@ -343,6 +376,7 @@ class CoreDatagramSendTests {
         const val QUEUED = DEPTH
         const val RECEIVE_DEPTH = 8
         const val SMALL = 64
+        const val PREFIX: Byte = 0x7a
         const val WARM_ROUNDS = 3
 
         /** Rounds of each measured window; a once-per-class allocation on the sending thread falls in one of them. */
