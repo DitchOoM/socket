@@ -729,19 +729,35 @@ seen. A 1 KiB echo is the same (A 91, new 88-90 in the quiet rounds).
 **Rig:** Mac Studio, JDK 25, loopback, under bench-guard and bench-window. Base `4f2c393f2`, new `4f2c393f2` + the deletion.
 `ManyConnectionEcho` (hundreds of connections) is not run on the Studio; its read loop is the same change.
 
-## 2026-12-10: stream-owned reusable read and write ops
+## 2026-12-10: stream-owned reusable read and write ops, kept from a half's third operation
 
-**Question:** how many bytes does a stream's read and write path allocate when each half owns one reusable op and hand-off slot instead of making them per call?
+**Question:** how many bytes does a stream's read and write path allocate, and does the QUIC round trip or throughput move, when a stream half keeps one reusable op and hand-off slot for its later operations instead of making them per call?
 
-**Result:** `coreAllocationTest`, caller B/echo, base `7849e2286` against new.
+**Design:** a half's first two operations each run on an op made for them alone (as cheap as before); the third makes the op the half keeps, and later ones run on it while it is idle. The first attempt kept the op from the second operation and made the op bigger for every stream: single-use streams cost 20 to 35 B more than the base (handler reads once 1546 against pin 1530, receiver 1711.7 against 1700). Keeping from the second operation still cost a stream that runs twice the kept op and its slot (about 40 B), so the keep moved to the third.
 
-| Gate | base | new |
-|---|---|---|
-| one stream, caller total | 815.9 | 615.9 |
-| new stream per echo, caller total | 2184.7 | 2063.8 |
-| handler, reads once (pin 1530) | 1512 | 1546 (over the pin) |
-| handler, closes (pin 1080) | 1057 | 1066 |
-| receiver, new stream per echo (pin 1700) | 1687.6 | 1711.7 (over the pin) |
+**Allocation:** `coreAllocationTest`, caller B/echo, base `7849e2286` against new (final code).
 
-A stream that reads or writes once now pays for its op (hand cell and fields) without reusing it, so single-use streams cost 20 to 35 B more.
-Throughput A/B (interleaved base/new): not run. Pins not lowered.
+| Gate | base | new | pin before -> after |
+|---|---|---|---|
+| one stream, caller total | 815.8 | 632.0 | 950 -> 736 |
+| new stream per echo, caller total | 2184.1 | 2175.9 | 2400 -> 2391 |
+| handler, reads once (pool B/stream) | 1512 to 1514 | 1507 | 1530 -> 1525 |
+| handler, closes (pool B/stream) | 1057 to 1058 | 1051 | 1080 -> 1074 |
+| receiver, new stream per echo | 1687.9 or 1712.0 | 1712.0 to 1712.3 | 1700, not lowered |
+
+The receiver row reads 1688 or 1712 on the base itself, run to run (1711.9, 1687.9, 1712.0 on `7849e2286`; alone or in the whole suite), and the new code read 1712 in eight runs. The base fails its own pin about as often as not on this Mac Studio; it is unchanged by this work.
+Rejected on the way: keeping the op from the second operation (above); keeping the bytes of a write in fields of the write op, which made the op of a FIN-only write 16 B bigger (handler closes 1074 against 1058 on the base).
+
+**Throughput and latency A/B:** `benchmarks/jvm` JMH, FFM backend, one fork, 3 warm-up and 5 measured 1 s iterations, four rounds each of base `7849e2286` and new run as base, new, base, new, base, new, base, new. A temporary `quicab` configuration of only the four QUIC benchmark classes (not committed). Mac Studio, JDK 21 launcher, loopback, machine otherwise idle but without bench-guard. p50 in microseconds per round (SampleTime), bulk in MiB/s.
+
+| Benchmark | base, per round | new, per round | medians base / new |
+|---|---|---|---|
+| long-lived stream round trip, 64 B | 43.71 44.03 43.78 44.61 | 43.65 44.22 43.78 44.93 | 43.90 / 44.00 |
+| long-lived stream round trip, 1 KiB | 44.29 44.42 44.86 45.57 | 44.74 45.50 44.48 45.31 | 44.64 / 45.02 |
+| round trip beside a blocking handler | 43.97 44.16 42.62 45.25 | 44.99 44.03 44.03 43.84 | 44.06 / 44.03 |
+| stream per request (open, write, FIN, read, close) | 106.37 106.37 106.50 106.50 | 107.65 106.62 106.88 106.50 | 106.43 / 106.75 |
+| bulk throughput, MiB/s | 1334.6 1321.6 1307.8 1376.5 | 1328.4 1342.1 1328.0 1353.4 | 1328.1 / 1335.2 |
+
+Every new median is inside the base's range of rounds; the largest difference is the 1 KiB round trip, +0.4 us (0.9%), within the base's own 1.3 us spread. The p99 columns show the same (base 57.6 to 77.7, new 59.1 to 71.8 us). No regression; no gain either, as the round trip is dominated by the loop's wake-ups, not by the op.
+An earlier four-round run of the first (not final) code gave the same medians within 0.7% (stream per request 106.62 against 106.37).
+
