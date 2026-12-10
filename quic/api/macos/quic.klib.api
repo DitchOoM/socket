@@ -2592,21 +2592,6 @@ sealed interface com.ditchoom.quic/QuicError : com.ditchoom.udp/DatagramCloseRea
         final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.PlatformError.toString|toString(){}[0]
     }
 
-    final class SendRejected : com.ditchoom.quic/QuicError { // com.ditchoom.quic/QuicError.SendRejected|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.quic/QuicError.SendRejected.<init>|<init>(kotlin.Int){}[0]
-
-        final val backendCode // com.ditchoom.quic/QuicError.SendRejected.backendCode|{}backendCode[0]
-            final fun <get-backendCode>(): kotlin/Int // com.ditchoom.quic/QuicError.SendRejected.backendCode.<get-backendCode>|<get-backendCode>(){}[0]
-        final val code // com.ditchoom.quic/QuicError.SendRejected.code|{}code[0]
-            final fun <get-code>(): kotlin/Long // com.ditchoom.quic/QuicError.SendRejected.code.<get-code>|<get-code>(){}[0]
-
-        final fun component1(): kotlin/Int // com.ditchoom.quic/QuicError.SendRejected.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.quic/QuicError.SendRejected // com.ditchoom.quic/QuicError.SendRejected.copy|copy(kotlin.Int){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicError.SendRejected.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicError.SendRejected.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic/QuicError.SendRejected.toString|toString(){}[0]
-    }
-
     final class StreamStateError : com.ditchoom.quic/QuicTransportError { // com.ditchoom.quic/QuicError.StreamStateError|null[0]
         constructor <init>(com.ditchoom.quic/QuicStreamId) // com.ditchoom.quic/QuicError.StreamStateError.<init>|<init>(com.ditchoom.quic.QuicStreamId){}[0]
 

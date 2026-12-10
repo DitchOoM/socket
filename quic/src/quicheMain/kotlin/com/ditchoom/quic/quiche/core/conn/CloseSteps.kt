@@ -11,8 +11,6 @@ import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.LifeStep
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.Refusal
-import com.ditchoom.quic.quiche.core.life.errorCode
-import com.ditchoom.quic.quiche.core.life.flightCode
 import com.ditchoom.quic.quiche.core.life.refusalOf
 import com.ditchoom.quic.quiche.core.path.Outgoing
 import com.ditchoom.quic.quiche.core.stream.Side
@@ -191,7 +189,7 @@ internal fun ConnParts.recordEnd(
     end: ConnEnd,
 ) {
     ticketAtEnd()
-    flight.ended(now, end.flightCode(), end.errorCode())
+    flight.ended(now, end)
     flight.keepEnded(role, end)
 }
 

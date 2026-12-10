@@ -128,6 +128,27 @@ class ConnCloseTests {
     }
 
     @Test
+    fun anEndedConnectionsTraceSaysHowItEnded() {
+        val recorded = CopyOnWriteArrayList<TraceEvent>()
+        val stub =
+            StubQuicheApi().apply {
+                emitOneDatagramOnClose = true
+                connTimeout = DRAIN.nanoseconds
+            }
+        val traced =
+            ConnRig(stub, io = BoundedIo(Int.MAX_VALUE), capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it })))
+        traced.pass(0)
+        traced.conn.submit(CloseWork(QuicError.NoError))
+        traced.pass(AT)
+        stub.timedOut = true
+        stub.closed = true
+        traced.pass(AT + DRAIN)
+        assertIs<Life.Ended>(traced.conn.life())
+        val ends = recorded.filterIsInstance<TraceEvent.Error>().filter { it.type == END_TYPE }
+        assertEquals(listOf("local: NoError (0x0)"), ends.map { it.message }, "the trace's last word on the connection: $recorded")
+    }
+
+    @Test
     fun theLingerEndsAtQuichesDrainingTimeThroughAnIdleTimeoutAndThenTheSocketCloses() {
         rig.pass(0)
         rig.conn.submit(CloseWork(QuicError.NoError))
@@ -206,6 +227,7 @@ class ConnCloseTests {
         const val DRAIN = 180_000_000L
         const val DATAGRAM = 64
         const val LATE = 10
+        const val END_TYPE = "com.ditchoom.quic.QuicConnectionEnd"
         const val APP_CODE = 7L
         val PEER = PathKey(4, 443, 0L, 0x7F000001L)
     }

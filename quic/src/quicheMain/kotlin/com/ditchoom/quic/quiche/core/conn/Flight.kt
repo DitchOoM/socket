@@ -3,13 +3,14 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.life.errorCode
+import com.ditchoom.quic.quiche.core.life.flightCode
 import com.ditchoom.quic.quiche.core.observe.Confined
 import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.OpRecord
 import com.ditchoom.quic.quiche.core.observe.OpTrail
-import com.ditchoom.quic.quiche.core.observe.sendAt
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -79,6 +80,9 @@ internal class ConnFlight(
     /** The datagrams out since the last pass was recorded. */
     private var passOut = 0
 
+    /** How the connection ended, as its trace line says it, once it has. */
+    private var endLine: EndLine = EndLine.Running
+
     fun datagramIn(
         now: Nanos,
         bytes: NativeBytes,
@@ -145,11 +149,14 @@ internal class ConnFlight(
         mark: PathMark,
     ) = ring.event(FlightKind.QuichePathEvent, now.value, mark.ordinal, 0, peerId, 0L, 0L)
 
+    /** The connection ended as [end]: recorded with its codes, and written to the trace as an error line naming it. */
     fun ended(
         now: Nanos,
-        code: Int,
-        error: Long,
-    ) = ring.ended(now.value, code, error)
+        end: ConnEnd,
+    ) {
+        endLine = EndLine.Ended(end.describe())
+        ring.ended(now.value, end.flightCode(), end.errorCode())
+    }
 
     /**
      * The connection ended: when [FlightEvidence] is keeping, the whole recording is handed to it while the payload is
@@ -243,27 +250,13 @@ internal class ConnFlight(
             val i = (n - oldest).toInt()
             while (op < opRecords.size && opRecords[op].nanos <= ring.nanosAt(i)) emit.emit(opAt(opRecords[op++]))
             val at = sinceOrigin(i)
-            when (val kind = ring.kindAt(i)) {
-                FlightKind.DatagramIn, FlightKind.DatagramOut -> {
-                    val length = ring.lengthAt(i)
-                    when (val read = arena.hex(ring.aAt(i), length)) {
-                        is ArenaRead.Hex -> emitDatagram(kind, i, length, read.text, emit)
-                        is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(at, directionOf(kind), length, path))
-                    }
+            val kind = ring.kindAt(i)
+            ring.emitLine(kind, i, at, endLine, emit) {
+                val length = ring.lengthAt(i)
+                when (val read = arena.hex(ring.aAt(i), length)) {
+                    is ArenaRead.Hex -> emitDatagram(kind, i, length, read.text, emit)
+                    is ArenaRead.Overwritten -> emit.emit(TraceEvent.DgramOverwritten(at, directionOf(kind), length, path))
                 }
-                FlightKind.NetworkEvent -> emit.emit(TraceEvent.PathState(at, NetworkChange.entries[ring.subAt(i)].name, null, 0))
-                FlightKind.TimerFire -> emit.emit(TraceEvent.TimerFired(at))
-                FlightKind.QuichePathEvent -> emit.emit(TraceEvent.PathState(at, PathMark.entries[ring.subAt(i)].name, null, 0))
-                FlightKind.DatagramDropped -> emit.emit(ring.droppedAt(i, at))
-                FlightKind.PacingClockMismatch -> emit.emit(ring.mismatchAt(i, at))
-                FlightKind.HandOff, FlightKind.SendGate -> emit.emit(ring.sendAt(i, at))
-                FlightKind.StreamWrite -> emit.emit(ring.streamWriteAt(i, at))
-                FlightKind.CloseAsked -> emit.emit(ring.closeAskedAt(i, at))
-                FlightKind.PassEnded -> emit.emit(ring.passAt(i, at))
-                FlightKind.IdIssued -> emit.emit(ring.idIssuedAt(i, at))
-                FlightKind.TimerArm, FlightKind.OpSubmit, FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume, FlightKind.OpComplete,
-                FlightKind.OpEnd, FlightKind.ConnEnd, FlightKind.Wake, FlightKind.HandlerHeld, FlightKind.HandlerMoved,
-                -> Unit
             }
         }
         while (op < opRecords.size) emit.emit(opAt(opRecords[op++]))

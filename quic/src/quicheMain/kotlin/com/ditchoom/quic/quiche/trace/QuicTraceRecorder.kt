@@ -4,7 +4,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicPathStats
@@ -150,11 +149,6 @@ internal class QuicTraceRecorder(
     /** A datagram dropped on purpose, for [reason] — an expected disposition, never a failure. */
     fun drop(reason: Throwable) {
         record(TraceEvent.Drop(now(), reason::class.qualifiedName ?: "Throwable", reason.message ?: ""))
-    }
-
-    /** Record a typed QUIC close reason (ERROR) — the sealed class's **qualified** name + [QuicError.describe]. */
-    fun closeError(error: QuicError) {
-        record(TraceEvent.Error(now(), error::class.qualifiedName ?: "QuicError", error.describe()))
     }
 
     /** Record a path-stats snapshot (STATS), projecting [QuicPathStats] onto the neutral [TracePathStats]. */

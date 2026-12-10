@@ -1,10 +1,13 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.quiche.core.observe.CloseSpace
+import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
+import com.ditchoom.quic.quiche.core.observe.sendAt
 import com.ditchoom.quic.quiche.core.path.AtLimit
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.trace.TraceEvent
+import com.ditchoom.trace.TraceSink
 import kotlin.time.Duration
 
 /** The trace's [TraceEvent.Error.type] for a [PacingClockMismatch]: its qualified name. */
@@ -53,3 +56,50 @@ internal fun FlightRing.idIssuedAt(
     i: Int,
     at: Duration,
 ) = TraceEvent.IdIssued(at, aAt(i), AtLimit.entries[subAt(i)].name)
+
+/** A connection's end as its trace says it: not yet, or the line naming it. */
+internal sealed interface EndLine {
+    object Running : EndLine
+
+    class Ended(
+        val text: String,
+    ) : EndLine
+}
+
+/** The trace's [TraceEvent.Error.type] for a connection's end: the public type the line describes. */
+internal const val END_TYPE = "com.ditchoom.quic.QuicConnectionEnd"
+
+/**
+ * Emits record [i], of [kind], at [at], as its trace line says it: [end] names how the connection ended for its end
+ * record; a datagram's line needs the arena, so [datagram] writes it. Stages of operations are written from the trail.
+ */
+internal inline fun FlightRing.emitLine(
+    kind: FlightKind,
+    i: Int,
+    at: Duration,
+    end: EndLine,
+    emit: TraceSink,
+    datagram: () -> Unit,
+) {
+    when (kind) {
+        FlightKind.NetworkEvent -> emit.emit(TraceEvent.PathState(at, NetworkChange.entries[subAt(i)].name, null, 0))
+        FlightKind.TimerFire -> emit.emit(TraceEvent.TimerFired(at))
+        FlightKind.QuichePathEvent -> emit.emit(TraceEvent.PathState(at, PathMark.entries[subAt(i)].name, null, 0))
+        FlightKind.DatagramDropped -> emit.emit(droppedAt(i, at))
+        FlightKind.PacingClockMismatch -> emit.emit(mismatchAt(i, at))
+        FlightKind.HandOff, FlightKind.SendGate -> emit.emit(sendAt(i, at))
+        FlightKind.StreamWrite -> emit.emit(streamWriteAt(i, at))
+        FlightKind.CloseAsked -> emit.emit(closeAskedAt(i, at))
+        FlightKind.PassEnded -> emit.emit(passAt(i, at))
+        FlightKind.IdIssued -> emit.emit(idIssuedAt(i, at))
+        FlightKind.ConnEnd ->
+            when (val line = end) {
+                is EndLine.Ended -> emit.emit(TraceEvent.Error(at, END_TYPE, line.text))
+                EndLine.Running -> Unit
+            }
+        FlightKind.TimerArm, FlightKind.OpSubmit, FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume, FlightKind.OpComplete,
+        FlightKind.OpEnd, FlightKind.Wake, FlightKind.HandlerHeld, FlightKind.HandlerMoved,
+        -> Unit
+        FlightKind.DatagramIn, FlightKind.DatagramOut -> datagram()
+    }
+}
