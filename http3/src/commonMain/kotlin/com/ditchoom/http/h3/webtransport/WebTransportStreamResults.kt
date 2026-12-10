@@ -14,7 +14,7 @@ import kotlin.jvm.JvmInline
 // one declaration per reason, shared by a stream's try-send and write and a session's datagram send.
 
 /** Stop sending: nothing more goes this way, ever. */
-internal sealed interface WebTransportGone {
+sealed interface WebTransportGone {
     /** The stream's sending direction is over: every later send answers the same, and a wait for room wakes to it. */
     sealed interface Over :
         WebTransportGone,
@@ -54,12 +54,12 @@ internal sealed interface WebTransportGone {
 }
 
 /** Wait or retry: nothing was taken, and the direction goes on. */
-internal sealed interface WebTransportNotNow {
+sealed interface WebTransportNotNow {
     /** Another call sends on this stream, which has one sender at a time: nothing was taken. */
     data object SenderBusy : WebTransportNotNow, WebTransportSend.NotSent, WebTransportWrite.NotWritten
 
     /** The stream's send queue had no room for all of the value: nothing was taken. Wait with [awaitRoom] and send it again. */
-    class WindowFull internal constructor(
+    data class WindowFull internal constructor(
         private val core: NotNow.WindowFull,
         private val stream: WebTransportSendStream,
     ) : WebTransportNotNow,
@@ -76,7 +76,7 @@ internal sealed interface WebTransportNotNow {
     }
 
     /** The connection's datagram send queue is full: wait with [awaitRoom] and send again, or drop. */
-    class QueueFull(
+    data class QueueFull(
         /** The core's own answer. */
         val full: NotNow.QueueFull,
     ) : WebTransportNotNow,
@@ -87,7 +87,7 @@ internal sealed interface WebTransportNotNow {
 }
 
 /** Never this value as it is: split it, then send again. The direction goes on. */
-internal sealed interface WebTransportNeverThis {
+sealed interface WebTransportNeverThis {
     /**
      * The value needs [neededBytes], more than the [maxBytes] one carries: a stream's value, or a datagram's payload after
      * the session's id. Nothing was taken.
@@ -105,7 +105,7 @@ internal sealed interface WebTransportNeverThis {
  * What a try-send on a session's stream came to, as the core's `StreamSend`: [Sent], or a [WebTransportGone],
  * [WebTransportNotNow] or [WebTransportNeverThis] reason. Each answer but a too-large one is one object per stream.
  */
-internal sealed interface WebTransportSend {
+sealed interface WebTransportSend {
     /** All of the value was queued, or the FIN was. */
     data object Sent : WebTransportSend
 
@@ -113,7 +113,7 @@ internal sealed interface WebTransportSend {
 }
 
 /** What [WebTransportNotNow.WindowFull.awaitRoom] came to: [Room], [DeadlinePassed], or the [WebTransportGone.Over] that ended the direction. */
-internal sealed interface WebTransportRoom {
+sealed interface WebTransportRoom {
     /** The send queue has room: send again. */
     data object Room : WebTransportRoom
 
@@ -125,7 +125,7 @@ internal sealed interface WebTransportRoom {
  * What a send or write to a session's stream came to: [Written], or a [WebTransportGone], [WebTransportNotNow] or
  * [WebTransportNeverThis] reason. A [WebTransportGone] ends the sending direction.
  */
-internal sealed interface WebTransportWrite {
+sealed interface WebTransportWrite {
     /** QUIC took every byte (and the FIN, for a finishing send). */
     data object Written : WebTransportWrite
 
@@ -137,72 +137,77 @@ internal sealed interface WebTransportWrite {
  * core's `ScopedRead` is shaped, so a read that returns a value allocates nothing for it.
  */
 @JvmInline
-internal value class WebTransportRead<out R>(
-    val held: Any?,
-) {
-    /** [data] of the block's value, or [noData] of why the read had no bytes. */
-    inline fun <T> fold(
-        data: (R) -> T,
-        noData: (NoData) -> T,
-    ): T =
-        when (val now = held) {
-            is NoData -> noData(now)
-            is Kept -> {
-                @Suppress("UNCHECKED_CAST")
-                data(now.value as R)
+value class WebTransportRead<out R>
+    @PublishedApi
+    internal constructor(
+        @PublishedApi internal val held: Any?,
+    ) {
+        /** [data] of the block's value, or [noData] of why the read had no bytes. */
+        inline fun <T> fold(
+            data: (R) -> T,
+            noData: (NoData) -> T,
+        ): T =
+            when (val now = held) {
+                is NoData -> noData(now)
+                is Kept -> {
+                    @Suppress("UNCHECKED_CAST")
+                    data(now.value as R)
+                }
+                else -> {
+                    @Suppress("UNCHECKED_CAST")
+                    data(now as R)
+                }
             }
-            else -> {
-                @Suppress("UNCHECKED_CAST")
-                data(now as R)
-            }
+
+        /** Why a read gave its block no bytes. */
+        sealed interface NoData
+
+        /** The stream gives no more bytes. */
+        sealed interface End : NoData {
+            /** The peer finished the stream, and every byte it sent was read. */
+            data object PeerFinished : End
+
+            /** The peer reset the stream with [code]. */
+            data class PeerReset(
+                val code: WebTransportStreamCode,
+            ) : End
+
+            /** The stream's session ended, as [end] says; the stream was stopped with `WT_SESSION_GONE`. */
+            data class SessionEnded(
+                val end: WebTransportSessionEnd,
+            ) : End
         }
 
-    /** Why a read gave its block no bytes. */
-    sealed interface NoData
+        /** The read's deadline passed with no bytes. The stream can still be read. */
+        data object DeadlinePassed : NoData
 
-    /** The stream gives no more bytes. */
-    sealed interface End : NoData {
-        /** The peer finished the stream, and every byte it sent was read. */
-        data object PeerFinished : End
+        /**
+         * A frame a receive took broke its rule as [failure] says. The stream was stopped with the core's
+         * [com.ditchoom.quic.QuicAbortCodes.brokenFrame], not a WebTransport code, and gives no more.
+         */
+        data class Broken(
+            val failure: QuicFrameFailure,
+        ) : NoData
 
-        /** The peer reset the stream with [code]. */
-        data class PeerReset(
-            val code: WebTransportStreamCode,
-        ) : End
+        /** A block's value that is itself a [NoData], kept apart from the reason a read had none. */
+        @PublishedApi
+        internal class Kept(
+            val value: Any?,
+        )
 
-        /** The stream's session ended, as [end] says; the stream was stopped with `WT_SESSION_GONE`. */
-        data class SessionEnded(
-            val end: WebTransportSessionEnd,
-        ) : End
+        companion object {
+            /** A read whose block returned [value]. */
+            @PublishedApi
+            internal fun <R> data(value: R): WebTransportRead<R> = WebTransportRead(if (value is NoData) Kept(value) else value)
+
+            /** A read that had no bytes, for [why]. */
+            @PublishedApi
+            internal fun noData(why: NoData): WebTransportRead<Nothing> = WebTransportRead(why)
+        }
     }
-
-    /** The read's deadline passed with no bytes. The stream can still be read. */
-    data object DeadlinePassed : NoData
-
-    /**
-     * A frame a receive took broke its rule as [failure] says. The stream was stopped with the core's
-     * [com.ditchoom.quic.QuicAbortCodes.brokenFrame], not a WebTransport code, and gives no more.
-     */
-    data class Broken(
-        val failure: QuicFrameFailure,
-    ) : NoData
-
-    /** A block's value that is itself a [NoData], kept apart from the reason a read had none. */
-    class Kept(
-        val value: Any?,
-    )
-
-    companion object {
-        /** A read whose block returned [value]. */
-        fun <R> data(value: R): WebTransportRead<R> = WebTransportRead(if (value is NoData) Kept(value) else value)
-
-        /** A read that had no bytes, for [why]. */
-        fun noData(why: NoData): WebTransportRead<Nothing> = WebTransportRead(why)
-    }
-}
 
 /** What opening a stream in a session came to. */
-internal sealed interface WebTransportStreamOpen<out S> {
+sealed interface WebTransportStreamOpen<out S> {
     /** The stream, [stream]. A stream's header goes out with its first send, in front of the value. */
     data class Opened<out S>(
         val stream: S,
@@ -220,7 +225,7 @@ internal sealed interface WebTransportStreamOpen<out S> {
 }
 
 /** What registering a session's stream handler came to. */
-internal sealed interface WebTransportStreamsHandled {
+sealed interface WebTransportStreamsHandled {
     /** The session ended as [end] says, and every handler run for it has returned. */
     data class Ended(
         val end: WebTransportSessionEnd,

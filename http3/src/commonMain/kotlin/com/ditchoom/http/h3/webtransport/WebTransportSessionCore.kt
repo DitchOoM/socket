@@ -14,6 +14,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * reads capsules and writes them) and callers on any thread. Every transition is a compare-and-set on [state]; the end
  * is set once, before anything acts on it, so every later call answers it.
  */
+@PublishedApi
 internal class WebTransportSessionCore internal constructor(
     /** The session id: its CONNECT stream's id. */
     val id: QuicStreamId,
@@ -27,6 +28,9 @@ internal class WebTransportSessionCore internal constructor(
 
     /** Completed with the end once [state] holds it. */
     internal val ended = CompletableDeferred<WebTransportSessionEnd>()
+
+    /** Completed when the CONNECT was refused or could not be answered: the session never was. */
+    internal val refused = CompletableDeferred<Unit>()
 
     /** Completed once this side asks to drain; the owner writes WT_DRAIN_SESSION for it once. */
     internal val drainAsked = CompletableDeferred<Unit>()
@@ -105,6 +109,7 @@ internal class WebTransportSessionCore internal constructor(
     suspend fun notEstablished(connect: H3Stream) {
         state.compareAndSet(SessionState.Pending, SessionState.NotEstablished)
         table.remove(this, SessionLeft.NeverEstablished)
+        refused.complete(Unit)
         connect.close()
     }
 

@@ -107,7 +107,7 @@ internal fun TestScope.serverRig(
     val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi))
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
-    val routing = WebTransportRouting.On(WebTransportStreamRouter(sessions, holds, config))
+    val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
     launch { Http3ServerConnection(this, link, config, 0, onRequest, webTransport = routing).serve() }
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool)
 }
@@ -123,7 +123,7 @@ internal suspend fun TestScope.clientRig(
     val connection = FakeQuicConnection(outgoing, peerStreams.receiveAsFlow(), ArrayDeque(bidi))
     val link = QuicLink(connection, config)
     val sessions = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
-    val routing = WebTransportRouting.On(WebTransportStreamRouter(sessions, holds, config))
+    val routing = WebTransportRouting.On(WebTransportEndpoint(sessions, holds, config))
     val client = Http3Connection.bootstrap(this, link, config, -1, routing)
     return WebTransportRig(connection, peerStreams, sessions, holds, link.pool) to client
 }

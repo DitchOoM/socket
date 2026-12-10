@@ -13,6 +13,7 @@ import com.ditchoom.quic.SizedEncoder
 // type or signal, then the session id. It is encoded in front of the stream's first value, in that value's one send.
 
 /** Whether a session stream's sending direction still owes the peer the stream's header. */
+@PublishedApi
 internal sealed interface HeaderDue {
     /** How a sending direction starts: owing its header, or owing none. */
     sealed interface Initial : HeaderDue
@@ -42,6 +43,7 @@ internal sealed interface HeaderDue {
 }
 
 /** [owed]'s header in front of the stream's first value, which [inner] encodes: its size stated as an Int when [inner]'s is. */
+@PublishedApi
 internal fun <T> headerFirst(
     owed: HeaderDue.Owed,
     inner: Encoder<T>,
@@ -97,6 +99,7 @@ internal class SizedHeaderFirst<T>(
 }
 
 /** The header alone: what finishing a stream that never sent a value sends, with its FIN. */
+@PublishedApi
 internal object HeaderOnly : SizedEncoder<HeaderDue.Owed> {
     override fun encode(
         buffer: WriteBuffer,

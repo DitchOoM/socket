@@ -42,6 +42,9 @@ internal class WebTransportDatagramDemux(
     private val sessions = AtomicReference<Array<SessionDatagrams>>(emptyArray())
     private val unroutedCount = AtomicLong(0)
 
+    /** How many sessions are registered to receive. */
+    internal val registered: Int get() = sessions.load().size
+
     /** Datagrams dropped here: for a session that is unknown, ended, or cannot take one yet. */
     val unrouted: Long get() = unroutedCount.load()
 
@@ -66,13 +69,16 @@ internal class WebTransportDatagramDemux(
             if (sessions.compareAndSet(now, now + session)) break
         }
         // Registered before the handler: a session that ended already runs it at once and removes what was just added.
-        core.ended.invokeOnCompletion {
+        val leave = {
             session.ended()
             while (true) {
                 val now = sessions.load()
                 if (sessions.compareAndSet(now, now.filter { it !== session }.toTypedArray())) break
             }
         }
+        core.ended.invokeOnCompletion { leave() }
+        // A session whose CONNECT was refused never ends, so it leaves here.
+        core.refused.invokeOnCompletion { leave() }
         return session
     }
 

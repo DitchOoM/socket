@@ -561,17 +561,17 @@ internal class FakeQuicConnection(
     }
 }
 
-/** The datagrams of a connection HTTP/3 alone runs: it sends and receives none. */
+/** The datagrams of a connection made without them, answering as the core does when this end turned them off. */
 internal object NoDatagrams : QuicDatagrams {
-    override fun send(payload: ReadBuffer): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
+    override fun send(payload: ReadBuffer): DatagramSend = Gone.NotNegotiated
 
     override fun <T> send(
         value: T,
         encoder: Encoder<T>,
-    ): DatagramSend = throw UnsupportedOperationException("HTTP/3 sends no datagrams")
+    ): DatagramSend = Gone.NotNegotiated
 
     override suspend fun <R> receive(block: (QuicDatagramBatch) -> R): DatagramReceive<R> =
-        throw UnsupportedOperationException("HTTP/3 receives no datagrams")
+        DatagramReceive.NotReceived.Unavailable.NotNegotiated
 }
 
 /** The client role bootstrapped over [connection] in [scope], as [withHttp3] does, without the block's close. */

@@ -33,7 +33,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 // stopped or reset stream.
 
 /** A stream the peer opened in a session: both directions, or the receiving one alone. */
-internal sealed interface WebTransportIncomingStream {
+sealed interface WebTransportIncomingStream {
     val id: QuicStreamId
 }
 
@@ -41,6 +41,7 @@ internal sealed interface WebTransportIncomingStream {
  * One stream of a session as the session tracks it while either direction is open: [abandon] is how the session's end
  * reaches it, and each direction says when it is left. Once both are, the session forgets it.
  */
+@PublishedApi
 internal class LiveStream(
     val session: WebTransportSessionCore,
     private val raw: RawStream,
@@ -67,6 +68,9 @@ internal class LiveStream(
         }
     }
 
+    /** Whether [side] ([SEND] or [RECEIVE]) is still open. */
+    fun isOpen(side: Int): Boolean = open.load() and side != 0
+
     /** Resets the sending direction and stops the receiving one with the HTTP/3 [code]. */
     fun abandon(code: Long) {
         val quic = QuicAppErrorCode(code)
@@ -87,6 +91,7 @@ internal class LiveStream(
 }
 
 /** The session's end when it has one, else [otherwise]. */
+@PublishedApi
 internal inline fun WebTransportSessionCore.endOr(otherwise: () -> WebTransportSessionEnd): WebTransportSessionEnd =
     when (val now = state()) {
         is SessionState.Ended -> now.end
@@ -101,11 +106,14 @@ internal fun WebTransportAppErrorCode.toQuic(): QuicAppErrorCode = QuicAppErrorC
  * session ended answers its end. A stream this side opened owes its header ([HeaderDue.Owed]) until its first send, which
  * carries it in front of the value, in one send: no call sends the header alone but a finish with nothing before it.
  */
-internal class WebTransportSendStream(
+class WebTransportSendStream internal constructor(
+    @PublishedApi
     internal val quic: QuicSendSeam,
+    @PublishedApi
     internal val live: LiveStream,
     header: HeaderDue.Initial,
 ) {
+    @PublishedApi
     internal val header = AtomicReference<HeaderDue>(header)
     private val full = AtomicReference<FullAnswer>(FullAnswer.NotSeen)
 
@@ -184,6 +192,7 @@ internal class WebTransportSendStream(
      * Runs [plain] once the header is clear; else claims the header for [first] and is clear after when [took] says the
      * header left with its answer. A call made while another holds the header answers [busy]: one sender at a time.
      */
+    @PublishedApi
     internal inline fun <R> headed(
         busy: R,
         took: (R) -> Boolean,
@@ -279,6 +288,7 @@ internal class WebTransportSendStream(
 
     // A write the core refused ends the direction, save one refused for another call's write or as too large; once the
     // session has ended, its end is the answer.
+    @PublishedApi
     internal suspend inline fun answer(
         end: SendEnd,
         write: () -> StreamWrite,
@@ -309,6 +319,7 @@ internal class WebTransportSendStream(
         }
     }
 
+    @PublishedApi
     internal fun refused(written: StreamWrite.NotWritten): WebTransportWrite.NotWritten =
         when (val now = live.session.state()) {
             is SessionState.Ended -> WebTransportGone.SessionEnded(now.end)
@@ -335,14 +346,16 @@ internal class WebTransportSendStream(
 }
 
 /** [WebTransportSendStream.trySend] of [bytes] whole, read in place and never moved. */
-internal fun WebTransportSendStream.trySend(
+fun WebTransportSendStream.trySend(
     bytes: ReadBuffer,
     end: SendEnd = SendEnd.More,
 ): WebTransportSend = trySend(bytes, Bytes, end)
 
 /** The receiving direction of a session's stream. A read after the session ended answers its end. */
-internal class WebTransportReceiveStream(
+data class WebTransportReceiveStream internal constructor(
+    @PublishedApi
     internal val quic: QuicReadSeam,
+    @PublishedApi
     internal val live: LiveStream,
 ) : WebTransportIncomingStream {
     override val id: QuicStreamId get() = quic.id
@@ -354,7 +367,8 @@ internal class WebTransportReceiveStream(
      * What [read] is inlined over: the [ReadBuffer] the next bytes are in, which [read] hands to [readDone], or the
      * [WebTransportRead.NoData] that says why none came, answered as a plain reference so no read allocates for it.
      */
-    suspend fun readNext(policy: ReadPolicy): Any {
+    @PublishedApi
+    internal suspend fun readNext(policy: ReadPolicy): Any {
         when (val now = live.session.state()) {
             is SessionState.Ended -> return WebTransportRead.End.SessionEnded(now.end)
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
@@ -369,14 +383,17 @@ internal class WebTransportReceiveStream(
     }
 
     /** What [read] is inlined over: its block is done with [bytes]. */
-    fun readDone(bytes: ReadBuffer) = quic.readDone(bytes)
+    @PublishedApi
+    internal fun readDone(bytes: ReadBuffer) = quic.readDone(bytes)
 
     /** What [receive] is inlined over when the core refused a read of a stopped stream: the session's end, else [closed]. */
-    fun closed(closed: QuicStreamClosedException): WebTransportRead.NoData =
+    @PublishedApi
+    internal fun closed(closed: QuicStreamClosedException): WebTransportRead.NoData =
         WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
 
     /** What [receive] is inlined over: its block is done with the frame the core answered. */
-    fun receiveDone() = quic.receiveDone()
+    @PublishedApi
+    internal fun receiveDone() = quic.receiveDone()
 
     /** Reads no more and asks the peer to stop sending, with the application's [code] (STOP_SENDING). */
     fun stop(code: WebTransportAppErrorCode) {
@@ -384,6 +401,7 @@ internal class WebTransportReceiveStream(
         live.left(LiveStream.RECEIVE)
     }
 
+    @PublishedApi
     internal fun noData(why: ScopedRead.NoData): WebTransportRead.NoData =
         when (why) {
             ScopedRead.DeadlinePassed -> WebTransportRead.DeadlinePassed
@@ -407,7 +425,7 @@ internal class WebTransportReceiveStream(
  * Waits for the stream's next bytes and runs [block] on them, as the core's `read`: the buffer is the stream's own, valid
  * only while [block] runs, and bytes it leaves unread are dropped.
  */
-internal suspend inline fun <R> WebTransportReceiveStream.read(
+suspend inline fun <R> WebTransportReceiveStream.read(
     policy: ReadPolicy = readPolicy,
     block: (ReadBuffer) -> R,
 ): WebTransportRead<R> {
@@ -426,7 +444,7 @@ internal suspend inline fun <R> WebTransportReceiveStream.read(
  * valid here and only here. The frame is held in one piece up to [maxFrameBytes]; a frame the core refuses is
  * [WebTransportRead.Broken], and the stream gives no more.
  */
-internal suspend inline fun <T, R> WebTransportReceiveStream.receive(
+suspend inline fun <T, R> WebTransportReceiveStream.receive(
     decoder: Decoder<T>,
     framing: FrameDetector,
     maxFrameBytes: Int,
@@ -455,20 +473,16 @@ internal suspend inline fun <T, R> WebTransportReceiveStream.receive(
 }
 
 /** The stream's next whole frame as an owned value of [codec], which finds the frame's end too; see [receive]. */
-internal suspend inline fun <T> WebTransportReceiveStream.receive(
+suspend inline fun <T> WebTransportReceiveStream.receive(
     codec: Codec<T>,
     maxFrameBytes: Int,
     policy: ReadPolicy = readPolicy,
 ): WebTransportRead<T> = receive(codec, codec, maxFrameBytes, policy) { it }
 
 /** A bidirectional stream of a session: its two directions, each used on its own. */
-internal class WebTransportStream(
+data class WebTransportStream internal constructor(
     val send: WebTransportSendStream,
     val receive: WebTransportReceiveStream,
 ) : WebTransportIncomingStream {
     override val id: QuicStreamId get() = receive.id
-
-    operator fun component1(): WebTransportSendStream = send
-
-    operator fun component2(): WebTransportReceiveStream = receive
 }

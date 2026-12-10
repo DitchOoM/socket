@@ -15,6 +15,42 @@ public final class com/ditchoom/http/h3/CriticalStreamType : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/http/h3/CriticalStreamType;
 }
 
+public final class com/ditchoom/http/h3/DatagramQueueBound {
+	public static final field Companion Lcom/ditchoom/http/h3/DatagramQueueBound$Companion;
+	public final fun getDatagrams ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/DatagramQueueBound$Companion {
+	public final fun getDefault ()Lcom/ditchoom/http/h3/DatagramQueueBound;
+	public final fun of (I)Lcom/ditchoom/http/h3/DatagramQueueBoundOf;
+}
+
+public abstract interface class com/ditchoom/http/h3/DatagramQueueBoundOf {
+}
+
+public final class com/ditchoom/http/h3/DatagramQueueBoundOf$Made : com/ditchoom/http/h3/DatagramQueueBoundOf {
+	public fun <init> (Lcom/ditchoom/http/h3/DatagramQueueBound;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/DatagramQueueBound;
+	public final fun copy (Lcom/ditchoom/http/h3/DatagramQueueBound;)Lcom/ditchoom/http/h3/DatagramQueueBoundOf$Made;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/DatagramQueueBoundOf$Made;Lcom/ditchoom/http/h3/DatagramQueueBound;ILjava/lang/Object;)Lcom/ditchoom/http/h3/DatagramQueueBoundOf$Made;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBound ()Lcom/ditchoom/http/h3/DatagramQueueBound;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/DatagramQueueBoundOf$NotPositive : com/ditchoom/http/h3/DatagramQueueBoundOf {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/http/h3/DatagramQueueBoundOf$NotPositive;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/DatagramQueueBoundOf$NotPositive;IILjava/lang/Object;)Lcom/ditchoom/http/h3/DatagramQueueBoundOf$NotPositive;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsked ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/Http3ErrorCode {
 	public static final field CLOSED_CRITICAL_STREAM J
 	public static final field CONNECT_ERROR J
@@ -805,6 +841,28 @@ public final class com/ditchoom/http/h3/Http3Violation$ControlStreamError : com/
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCause ()Ljava/lang/Throwable;
+	public fun getErrorCode ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$DatagramQuarterIdTooLarge : com/ditchoom/http/h3/Http3Violation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/Http3Violation$DatagramQuarterIdTooLarge;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/Http3Violation$DatagramQuarterIdTooLarge;JILjava/lang/Object;)Lcom/ditchoom/http/h3/Http3Violation$DatagramQuarterIdTooLarge;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getErrorCode ()J
+	public final fun getQuarter ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/Http3Violation$DatagramTooShort : com/ditchoom/http/h3/Http3Violation {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3Violation$DatagramTooShort;
+	public fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun getErrorCode ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1667,8 +1725,8 @@ public final class com/ditchoom/http/h3/VarIntCodec : com/ditchoom/buffer/codec/
 public final class com/ditchoom/http/h3/client/Http3Connection {
 	public static final field Companion Lcom/ditchoom/http/h3/client/Http3Connection$Companion;
 	public final fun awaitConnectionError (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun connectWebTransport (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/http/h3/client/Http3Connection;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun connectWebTransport (Lcom/ditchoom/http/h3/webtransport/WebTransportRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun connectWebTransport (Lcom/ditchoom/http/h3/webtransport/WebTransportRequest;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun getConnectionError ()Lcom/ditchoom/http/h3/Http3StreamException;
 	public final fun getGoAway ()Lkotlinx/coroutines/flow/StateFlow;
@@ -1736,10 +1794,10 @@ public final class com/ditchoom/http/h3/client/Http3Settings {
 }
 
 public final class com/ditchoom/http/h3/client/WithHttp3ConnectionKt {
-	public static final fun withHttp3 (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun withHttp3$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun withHttp3Connection (Ljava/lang/String;ILcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Connection$default (Ljava/lang/String;ILcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withHttp3 (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withHttp3$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withHttp3Connection (Ljava/lang/String;ILcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Connection$default (Ljava/lang/String;ILcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/http/h3/server/Http3PromisedRequest {
@@ -1808,12 +1866,364 @@ public final class com/ditchoom/http/h3/server/Http3ServerResponse {
 }
 
 public final class com/ditchoom/http/h3/server/WithHttp3ServerKt {
-	public static final fun serveHttp3 (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun serveHttp3$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun withHttp3Server (ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun withHttp3Server (ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun serveHttp3 (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serveHttp3$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun withHttp3Server (ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun withHttp3Server (ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/quic/QuicTlsConfig;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun withHttp3Server$default (ILcom/ditchoom/quic/trust/PeerCertificate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLcom/ditchoom/http/h3/Http3ReplaySafety;Lcom/ditchoom/http/h3/webtransport/WebTransportUse;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/CloseUnsent {
+}
+
+public final class com/ditchoom/http/h3/webtransport/CloseUnsent$Cancelled : com/ditchoom/http/h3/webtransport/CloseUnsent {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/CloseUnsent$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/CloseUnsent$Refused : com/ditchoom/http/h3/webtransport/CloseUnsent {
+	public fun <init> (Lcom/ditchoom/quic/StreamWrite$NotWritten;)V
+	public final fun component1 ()Lcom/ditchoom/quic/StreamWrite$NotWritten;
+	public final fun copy (Lcom/ditchoom/quic/StreamWrite$NotWritten;)Lcom/ditchoom/http/h3/webtransport/CloseUnsent$Refused;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/CloseUnsent$Refused;Lcom/ditchoom/quic/StreamWrite$NotWritten;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/CloseUnsent$Refused;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRefusal ()Lcom/ditchoom/quic/StreamWrite$NotWritten;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/DrainBy : java/lang/Enum {
+	public static final field Local Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public static final field PeerConnection Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public static final field PeerSession Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public static fun values ()[Lcom/ditchoom/http/h3/webtransport/DrainBy;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/HeaderDue {
+}
+
+public final class com/ditchoom/http/h3/webtransport/HeaderDue$Clear : com/ditchoom/http/h3/webtransport/HeaderDue$Initial {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/HeaderDue$Clear;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/HeaderDue$Initial : com/ditchoom/http/h3/webtransport/HeaderDue {
+}
+
+public final class com/ditchoom/http/h3/webtransport/HeaderDue$Owed : com/ditchoom/http/h3/webtransport/HeaderDue$Initial {
+	public fun <init> (JJ)V
+	public final fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/buffer/codec/EncodeContext;)V
+	public final fun getBytes ()I
+	public final fun getSessionId ()J
+	public final fun getType ()J
+}
+
+public final class com/ditchoom/http/h3/webtransport/HeaderDue$Placing : com/ditchoom/http/h3/webtransport/HeaderDue {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/HeaderDue$Placing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/HeaderOnly : com/ditchoom/quic/SizedEncoder {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/HeaderOnly;
+	public fun encode (Lcom/ditchoom/buffer/WriteBuffer;Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)V
+	public synthetic fun encode (Lcom/ditchoom/buffer/WriteBuffer;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)V
+	public fun encodedBytes (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun encodedBytes (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun sizeHint (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun sizeHint (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public fun wireSize-fFbuUVc (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+	public synthetic fun wireSize-fFbuUVc (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/EncodeContext;)I
+}
+
+public final class com/ditchoom/http/h3/webtransport/LiveStream {
+	public static final field Companion Lcom/ditchoom/http/h3/webtransport/LiveStream$Companion;
+	public static final field RECEIVE I
+	public static final field SEND I
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/webtransport/RawStream;)V
+	public final fun abandon (J)V
+	public final fun getSession ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;
+	public final fun isOpen (I)Z
+	public final fun left (I)V
+}
+
+public final class com/ditchoom/http/h3/webtransport/LiveStream$Companion {
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/MaxPayload {
+}
+
+public final class com/ditchoom/http/h3/webtransport/MaxPayload$Known : com/ditchoom/http/h3/webtransport/MaxPayload {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;IILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/MaxPayload$Known;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/MaxPayload$Unknown : com/ditchoom/http/h3/webtransport/MaxPayload {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/MaxPayload$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/RingLook : java/lang/Enum {
+	public static final field Empty Lcom/ditchoom/http/h3/webtransport/RingLook;
+	public static final field Ended Lcom/ditchoom/http/h3/webtransport/RingLook;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/RingLook;
+	public static fun values ()[Lcom/ditchoom/http/h3/webtransport/RingLook;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/RingParts {
+}
+
+public final class com/ditchoom/http/h3/webtransport/RingParts$Made : com/ditchoom/http/h3/webtransport/RingParts {
+	public fun <init> ([Lcom/ditchoom/http/h3/webtransport/RingSlot;)V
+	public final fun getSlots ()[Lcom/ditchoom/http/h3/webtransport/RingSlot;
+}
+
+public final class com/ditchoom/http/h3/webtransport/RingParts$Unmade : com/ditchoom/http/h3/webtransport/RingParts {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/RingParts$Unmade;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/RingSlot {
+	public fun <init> (JLcom/ditchoom/buffer/PlatformBuffer;)V
+	public final fun getBytes ()Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun getLength ()I
+	public final fun getSequence ()Ljava/util/concurrent/atomic/AtomicLong;
+	public final fun setBytes (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public final fun setLength (I)V
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionDatagramRing {
+	public fun <init> (Lcom/ditchoom/http/h3/DatagramQueueBound;Lcom/ditchoom/buffer/BufferFactory;)V
+	public final fun awaitArrival (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun claimHead (J)Z
+	public final fun close ()V
+	public final fun enter ()Z
+	public final fun getCapacity ()I
+	public final fun getDropped ()J
+	public final fun headNow ()J
+	public final fun isFreed ()Z
+	public final fun leave ()V
+	public final fun lend (Lcom/ditchoom/http/h3/webtransport/RingSlot;)Lcom/ditchoom/buffer/ReadBuffer;
+	public final fun offer (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h3/webtransport/RingOffer;
+	public final fun partsNow ()Lcom/ditchoom/http/h3/webtransport/RingParts;
+	public final fun slotIndex (J)I
+	public final fun take (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+}
+
+public abstract class com/ditchoom/http/h3/webtransport/SessionDatagrams {
+	public synthetic fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/QuicLink;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCore ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;
+	public final fun getSessionId ()J
+	public final fun maxPayload ()Lcom/ditchoom/http/h3/webtransport/MaxPayload;
+	public final fun send (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend;
+	public final fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend;
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionDatagrams$Direct : com/ditchoom/http/h3/webtransport/SessionDatagrams {
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/QuicLink;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/http/h3/webtransport/SessionDatagrams$Direct;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/SessionDatagrams$Direct;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/QuicLink;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/SessionDatagrams$Direct;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionDatagrams$Queued : com/ditchoom/http/h3/webtransport/SessionDatagrams {
+	public final fun claimReader ()Z
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h3/DatagramQueueBound;)Lcom/ditchoom/http/h3/webtransport/SessionDatagrams$Queued;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/SessionDatagrams$Queued;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lcom/ditchoom/http/h3/QuicLink;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h3/DatagramQueueBound;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/SessionDatagrams$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDropped ()J
+	public final fun getRing ()Lcom/ditchoom/http/h3/webtransport/SessionDatagramRing;
+	public fun hashCode ()I
+	public final fun receive-jmFx2lA (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun releaseReader ()V
+	public final fun sessionEnded-ixu_oaM (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/SessionState {
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionState$Draining : com/ditchoom/http/h3/webtransport/SessionState {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/DrainBy;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/DrainBy;)Lcom/ditchoom/http/h3/webtransport/SessionState$Draining;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/SessionState$Draining;Lcom/ditchoom/http/h3/webtransport/DrainBy;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/SessionState$Draining;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionState$Ended : com/ditchoom/http/h3/webtransport/SessionState {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/SessionState$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/SessionState$Ended;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/SessionState$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionState$NotEstablished : com/ditchoom/http/h3/webtransport/SessionState {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/SessionState$NotEstablished;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionState$Open : com/ditchoom/http/h3/webtransport/SessionState {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/SessionState$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/SessionState$Pending : com/ditchoom/http/h3/webtransport/SessionState {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/SessionState$Pending;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportAbort {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$Cancelled : com/ditchoom/http/h3/webtransport/WebTransportAbort {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge : com/ditchoom/http/h3/webtransport/WebTransportAbort {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;IIILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$CapsuleTooLarge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxBytes ()I
+	public final fun getNeededBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$ControlStreamBusy : com/ditchoom/http/h3/webtransport/WebTransportAbort {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$ControlStreamBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$HandlerFailed : com/ditchoom/http/h3/webtransport/WebTransportAbort {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun component1 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/Throwable;)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$HandlerFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$HandlerFailed;Ljava/lang/Throwable;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$HandlerFailed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getThrown ()Ljava/lang/Throwable;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAbort$WriteDeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportAbort {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$WriteDeadlinePassed;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$WriteDeadlinePassed;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAbort$WriteDeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesTaken ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportAccept {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAccept$AlreadyAnswered : com/ditchoom/http/h3/webtransport/WebTransportAccept$NotServed {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$AlreadyAnswered;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAccept$AnswerUnsendable : com/ditchoom/http/h3/webtransport/WebTransportAccept$NotServed {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3Violation;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3Violation;
+	public final fun copy (Lcom/ditchoom/http/h3/Http3Violation;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$AnswerUnsendable;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$AnswerUnsendable;Lcom/ditchoom/http/h3/Http3Violation;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$AnswerUnsendable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getViolation ()Lcom/ditchoom/http/h3/Http3Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAccept$ClientGone : com/ditchoom/http/h3/webtransport/WebTransportAccept$NotServed {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3TransportFailure;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3TransportFailure;
+	public final fun copy (Lcom/ditchoom/http/h3/Http3TransportFailure;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$ClientGone;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$ClientGone;Lcom/ditchoom/http/h3/Http3TransportFailure;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$ClientGone;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/http/h3/Http3TransportFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportAccept$NotServed : com/ditchoom/http/h3/webtransport/WebTransportAccept {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAccept$Served : com/ditchoom/http/h3/webtransport/WebTransportAccept {
+	public fun <init> (Ljava/lang/Object;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun component2 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Ljava/lang/Object;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$Served;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$Served;Ljava/lang/Object;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$Served;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAccept$SubprotocolNotOffered : com/ditchoom/http/h3/webtransport/WebTransportAccept$NotServed {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$SubprotocolNotOffered;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$SubprotocolNotOffered;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportAccept$SubprotocolNotOffered;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportAnswer {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSubprotocol;Ljava/util/List;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSubprotocol;Ljava/util/List;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDatagrams ()Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getSubprotocol ()Lcom/ditchoom/http/h3/webtransport/WebTransportSubprotocol;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportAppErrorCode {
@@ -1828,6 +2238,22 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportAppErrorCode {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (I)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportClose {
+	public static final field Companion Lcom/ditchoom/http/h3/webtransport/WebTransportClose$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode-pVg5ArA ()I
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getReasonBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportClose$Companion {
+	public final fun getClean ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public final fun of-qim9Vi0 (ILjava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf;
+	public static synthetic fun of-qim9Vi0$default (Lcom/ditchoom/http/h3/webtransport/WebTransportClose$Companion;ILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportCloseInfo {
@@ -1845,10 +2271,94 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportCloseInfo {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportCloseOf {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOf$Made : com/ditchoom/http/h3/webtransport/WebTransportCloseOf {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$Made;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$Made;Lcom/ditchoom/http/h3/webtransport/WebTransportClose;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$Made;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClose ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong : com/ditchoom/http/h3/webtransport/WebTransportCloseOf {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOf$ReasonTooLong;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$Closed : com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$Closed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$ClosedUnsent : com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/CloseUnsent;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/CloseUnsent;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/CloseUnsent;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$ClosedUnsent;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$ClosedUnsent;Lcom/ditchoom/http/h3/webtransport/CloseUnsent;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$ClosedUnsent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/http/h3/webtransport/CloseUnsent;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$EndedFirst : com/ditchoom/http/h3/webtransport/WebTransportCloseOutcome {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$EndedFirst;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$EndedFirst;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportCloseOutcome$EndedFirst;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportConnect {
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportConnect$Refused : com/ditchoom/http/h3/webtransport/WebTransportConnect {
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnect$Established : com/ditchoom/http/h3/webtransport/WebTransportConnect {
+	public fun <init> (Ljava/lang/Object;Lcom/ditchoom/http/h3/webtransport/WebTransportFacts;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun component2 ()Lcom/ditchoom/http/h3/webtransport/WebTransportFacts;
+	public final fun copy (Ljava/lang/Object;Lcom/ditchoom/http/h3/webtransport/WebTransportFacts;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Established;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Established;Ljava/lang/Object;Lcom/ditchoom/http/h3/webtransport/WebTransportFacts;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Established;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFacts ()Lcom/ditchoom/http/h3/webtransport/WebTransportFacts;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnect$Failed : com/ditchoom/http/h3/webtransport/WebTransportConnect$NotEstablished {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Failed;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Failed;Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportConnect$NotEstablished : com/ditchoom/http/h3/webtransport/WebTransportConnect {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnect$Refused : com/ditchoom/http/h3/webtransport/WebTransportConnect$NotEstablished {
 	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal;)V
 	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal;
 	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnect$Refused;
@@ -1856,6 +2366,214 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportConnect$Refused
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getRefusal ()Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal;
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$ConnectionEnded : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$ConnectionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$ConnectionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$DeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$DeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$MalformedResponse : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3Violation;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3Violation;
+	public final fun copy (Lcom/ditchoom/http/h3/Http3Violation;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$MalformedResponse;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$MalformedResponse;Lcom/ditchoom/http/h3/Http3Violation;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$MalformedResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getViolation ()Lcom/ditchoom/http/h3/Http3Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$Rejected : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public fun <init> (ILjava/util/List;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (ILjava/util/List;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$Rejected;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$Rejected;ILjava/util/List;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$Rejected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$StreamReset : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$StreamReset;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$StreamReset;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$StreamReset;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportConnectFailure$SubprotocolMismatch : com/ditchoom/http/h3/webtransport/WebTransportConnectFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$SubprotocolMismatch;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$SubprotocolMismatch;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportConnectFailure$SubprotocolMismatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswered ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery$Direct : com/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun component1 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery$Direct;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery$Direct;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery$Direct;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReceiver ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery$Queued : com/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive {
+	public static final field Companion Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$Companion {
+	public final fun notReceived-ixu_oaM (Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived;)Ljava/lang/Object;
+	public final fun received-ixu_oaM (Ljava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$Kept {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$ReceiverBusy : com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$ReceiverBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$NotReceived {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$SessionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$SessionEnded;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramReceive$SessionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Sent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDrain {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDrain$Asked : com/ditchoom/http/h3/webtransport/WebTransportDrain {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/DrainBy;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/DrainBy;)Lcom/ditchoom/http/h3/webtransport/WebTransportDrain$Asked;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportDrain$Asked;Lcom/ditchoom/http/h3/webtransport/DrainBy;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDrain$Asked;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDrain$Ended : com/ditchoom/http/h3/webtransport/WebTransportDrain {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportDrain$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportDrain$Ended;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDrain$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDrainAsk {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDrainAsk$AlreadyAsked : com/ditchoom/http/h3/webtransport/WebTransportDrainAsk {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk$AlreadyAsked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDrainAsk$Asked : com/ditchoom/http/h3/webtransport/WebTransportDrainAsk {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk$Asked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDrainAsk$Ended : com/ditchoom/http/h3/webtransport/WebTransportDrainAsk {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk$Ended;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportFacts {
+	public synthetic fun <init> (JLcom/ditchoom/http/h3/webtransport/WebTransportVersion;Lcom/ditchoom/http/h3/webtransport/WebTransportSubprotocol;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getId-_CnkweE ()J
+	public final fun getSubprotocol ()Lcom/ditchoom/http/h3/webtransport/WebTransportSubprotocol;
+	public final fun getVersion ()Lcom/ditchoom/http/h3/webtransport/WebTransportVersion;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1903,14 +2621,404 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportFailure$PeerDoe
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportGone {
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$NotInThisRelease : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$NotInThisRelease;
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$DeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportGone, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportGone$DeadlinePassed;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportGone$DeadlinePassed;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportGone$DeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesTaken ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$Finished : com/ditchoom/http/h3/webtransport/WebTransportGone$Over {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportGone$Finished;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$NotNegotiated : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportGone {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportGone$NotNegotiated;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportGone$Over : com/ditchoom/http/h3/webtransport/WebTransportGone, com/ditchoom/http/h3/webtransport/WebTransportRoom, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$PeerStopped : com/ditchoom/http/h3/webtransport/WebTransportGone$Over {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;)Lcom/ditchoom/http/h3/webtransport/WebTransportGone$PeerStopped;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportGone$PeerStopped;Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportGone$PeerStopped;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportGone$Over {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportGone$SessionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportGone$SessionEnded;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportGone$SessionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportGone$SessionNotEstablished : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportGone {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportGone$SessionNotEstablished;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportIncomingStream {
+	public abstract fun getId-_eCsS1Y ()J
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportLife {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportLife$Draining : com/ditchoom/http/h3/webtransport/WebTransportLife {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/DrainBy;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/DrainBy;)Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Draining;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Draining;Lcom/ditchoom/http/h3/webtransport/DrainBy;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Draining;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lcom/ditchoom/http/h3/webtransport/DrainBy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportLife$Ended : com/ditchoom/http/h3/webtransport/WebTransportLife {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Ended;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportLife$Open : com/ditchoom/http/h3/webtransport/WebTransportLife {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportLife$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportLimits {
+	public fun <init> ()V
+	public synthetic fun <init> (IILcom/ditchoom/http/h3/DatagramQueueBound;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IILcom/ditchoom/http/h3/DatagramQueueBound;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDatagramQueue ()Lcom/ditchoom/http/h3/DatagramQueueBound;
+	public final fun getHeldStreams-pVg5ArA ()I
+	public final fun getSessions-pVg5ArA ()I
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportNeverThis {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportNeverThis, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;IIILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportNeverThis$TooLarge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxBytes ()I
+	public final fun getNeededBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportNotNow {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$QueueFull : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportNotNow {
+	public fun <init> (Lcom/ditchoom/quic/NotNow$QueueFull;)V
+	public final fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun component1 ()Lcom/ditchoom/quic/NotNow$QueueFull;
+	public final fun copy (Lcom/ditchoom/quic/NotNow$QueueFull;)Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$QueueFull;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$QueueFull;Lcom/ditchoom/quic/NotNow$QueueFull;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$QueueFull;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFull ()Lcom/ditchoom/quic/NotNow$QueueFull;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$SenderBusy : com/ditchoom/http/h3/webtransport/WebTransportNotNow, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent, com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$SenderBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull : com/ditchoom/http/h3/webtransport/WebTransportNotNow, com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent {
+	public final fun awaitRoom (Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitRoom$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun copy (Lcom/ditchoom/quic/NotNow$WindowFull;Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;)Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;Lcom/ditchoom/quic/NotNow$WindowFull;Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportNotNow$WindowFull;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportOffer {
+	public final fun accept (Lcom/ditchoom/http/h3/webtransport/WebTransportAnswer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun accept$default (Lcom/ditchoom/http/h3/webtransport/WebTransportOffer;Lcom/ditchoom/http/h3/webtransport/WebTransportAnswer;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getAuthority ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getOfferedSubprotocols ()Ljava/util/List;
+	public final fun getOrigin ()Lcom/ditchoom/http/h3/webtransport/WebTransportOrigin;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun reject (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun reject$default (Lcom/ditchoom/http/h3/webtransport/WebTransportOffer;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportOrigin {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportOrigin$Absent : com/ditchoom/http/h3/webtransport/WebTransportOrigin {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportOrigin$Absent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportOrigin$Present : com/ditchoom/http/h3/webtransport/WebTransportOrigin {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportOrigin$Present;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportOrigin$Present;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportOrigin$Present;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead {
+	public static final field Companion Lcom/ditchoom/http/h3/webtransport/WebTransportRead$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead;
+	public static fun constructor-impl (Ljava/lang/Object;)Ljava/lang/Object;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/Object;Ljava/lang/Object;)Z
+	public static final fun fold-impl (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/Object;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/Object;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$Broken : com/ditchoom/http/h3/webtransport/WebTransportRead$NoData {
+	public fun <init> (Lcom/ditchoom/quic/QuicFrameFailure;)V
+	public final fun component1 ()Lcom/ditchoom/quic/QuicFrameFailure;
+	public final fun copy (Lcom/ditchoom/quic/QuicFrameFailure;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$Broken;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRead$Broken;Lcom/ditchoom/quic/QuicFrameFailure;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$Broken;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/quic/QuicFrameFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$Companion {
+	public final fun data-53Wsg7c (Ljava/lang/Object;)Ljava/lang/Object;
+	public final fun noData-53Wsg7c (Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$DeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportRead$NoData {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRead$DeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRead$End : com/ditchoom/http/h3/webtransport/WebTransportRead$NoData {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$End$PeerFinished : com/ditchoom/http/h3/webtransport/WebTransportRead$End {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$PeerFinished;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$End$PeerReset : com/ditchoom/http/h3/webtransport/WebTransportRead$End {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$PeerReset;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$PeerReset;Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$PeerReset;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Lcom/ditchoom/http/h3/webtransport/WebTransportStreamCode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$End$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportRead$End {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$SessionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$SessionEnded;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$End$SessionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRead$Kept {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRead$NoData {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportReceiveStream : com/ditchoom/http/h3/webtransport/WebTransportIncomingStream {
+	public final fun closed (Lcom/ditchoom/quic/QuicStreamClosedException;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;
+	public final fun copy (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/http/h3/webtransport/LiveStream;)Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/http/h3/webtransport/LiveStream;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId-_eCsS1Y ()J
+	public final fun getLive ()Lcom/ditchoom/http/h3/webtransport/LiveStream;
+	public final fun getQuic ()Lcom/ditchoom/quic/QuicReadSeam;
+	public final fun getReadPolicy ()Lcom/ditchoom/buffer/flow/ReadPolicy;
+	public fun hashCode ()I
+	public final fun noData (Lcom/ditchoom/quic/ScopedRead$NoData;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;
+	public final fun readDone (Lcom/ditchoom/buffer/ReadBuffer;)V
+	public final fun readNext (Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun receiveDone ()V
+	public final fun stop-MBJLQcw (I)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$ConnectionEnded : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$ConnectionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$ConnectionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$ConnectionGoingAway : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$ConnectionGoingAway;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$NotEnabledLocally : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$NotEnabledLocally;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$PeerLacks : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public fun <init> (Ljava/util/Set;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$PeerLacks;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$PeerLacks;Ljava/util/Set;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$PeerLacks;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMissing ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$SessionLimit : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-pVg5ArA ()I
+	public final fun copy-WZ4Q5Ns (I)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SessionLimit;
+	public static synthetic fun copy-WZ4Q5Ns$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SessionLimit;IILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SessionLimit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOpen-pVg5ArA ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$SettingsDeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SettingsDeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRefusal$SubprotocolUnencodable : com/ditchoom/http/h3/webtransport/WebTransportRefusal {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SubprotocolUnencodable;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SubprotocolUnencodable;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportRefusal$SubprotocolUnencodable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportReject {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportReject$AlreadyAnswered : com/ditchoom/http/h3/webtransport/WebTransportReject {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportReject$AlreadyAnswered;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportReject$ClientGone : com/ditchoom/http/h3/webtransport/WebTransportReject {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3TransportFailure;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3TransportFailure;
+	public final fun copy (Lcom/ditchoom/http/h3/Http3TransportFailure;)Lcom/ditchoom/http/h3/webtransport/WebTransportReject$ClientGone;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReject$ClientGone;Lcom/ditchoom/http/h3/Http3TransportFailure;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportReject$ClientGone;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/http/h3/Http3TransportFailure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportReject$NotAnErrorStatus : com/ditchoom/http/h3/webtransport/WebTransportReject {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/ditchoom/http/h3/webtransport/WebTransportReject$NotAnErrorStatus;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReject$NotAnErrorStatus;IILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportReject$NotAnErrorStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStatus ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportReject$Rejected : com/ditchoom/http/h3/webtransport/WebTransportReject {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportReject$Rejected;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRequest {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAuthority ()Ljava/lang/String;
+	public final fun getDatagrams ()Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramDelivery;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getSubprotocols ()Ljava/util/List;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportRequirement : java/lang/Enum {
@@ -1922,6 +3030,178 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportRequirement : j
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportRequirement;
 	public static fun values ()[Lcom/ditchoom/http/h3/webtransport/WebTransportRequirement;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRoom {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRoom$DeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportRoom {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRoom$DeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportRoom$Room : com/ditchoom/http/h3/webtransport/WebTransportRoom {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportRoom$Room;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSend {
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportSend {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSend$Sent : com/ditchoom/http/h3/webtransport/WebTransportSend {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportSend$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSendStream {
+	public final fun answer (Lcom/ditchoom/quic/SendEnd;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getHeader ()Ljava/util/concurrent/atomic/AtomicReference;
+	public final fun getId-_eCsS1Y ()J
+	public final fun getLive ()Lcom/ditchoom/http/h3/webtransport/LiveStream;
+	public final fun getQuic ()Lcom/ditchoom/quic/QuicSendSeam;
+	public final fun getWritePolicy ()Lcom/ditchoom/buffer/flow/WritePolicy;
+	public final fun headed (Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public final fun refused (Lcom/ditchoom/quic/StreamWrite$NotWritten;)Lcom/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten;
+	public final fun reset-MBJLQcw (I)V
+	public final fun send (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun tryFinish ()Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
+	public final fun trySend (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
+	public static synthetic fun trySend$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
+	public final fun write (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun write$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;Lcom/ditchoom/buffer/flow/WritePolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSession {
+	public final fun awaitDrain (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun close (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun close$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSession;Lcom/ditchoom/http/h3/webtransport/WebTransportClose;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun drain ()Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk;
+	public final fun getDatagrams ()Lcom/ditchoom/http/h3/webtransport/SessionDatagrams;
+	public final fun getFacts ()Lcom/ditchoom/http/h3/webtransport/WebTransportFacts;
+	public final fun handleStreams (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun life ()Lcom/ditchoom/http/h3/webtransport/WebTransportLife;
+	public final fun openSendStream (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openSendStream (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openStream (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openStream (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionCore {
+	public final fun awaitDrain (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun connectionGoingAway ()V
+	public final fun getId-_eCsS1Y ()J
+	public final fun notEstablished (Lcom/ditchoom/http/h3/H3Stream;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun state ()Lcom/ditchoom/http/h3/webtransport/SessionState;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByLocal : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportAbort;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportAbort;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByLocal;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByLocal;Lcom/ditchoom/http/h3/webtransport/WebTransportAbort;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByLocal;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Lcom/ditchoom/http/h3/webtransport/WebTransportAbort;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByPeer : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-ZfUltVU ()J
+	public final fun copy-OqLjwTk (J)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByPeer;
+	public static synthetic fun copy-OqLjwTk$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByPeer;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$AbortedByPeer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode-ZfUltVU ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByLocal : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByLocal;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByLocal;Lcom/ditchoom/http/h3/webtransport/WebTransportClose;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByLocal;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClose ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByPeer : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportClose;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByPeer;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByPeer;Lcom/ditchoom/http/h3/webtransport/WebTransportClose;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ByPeer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClose ()Lcom/ditchoom/http/h3/webtransport/WebTransportClose;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ConnectionEnded : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+	public fun <init> (Lcom/ditchoom/quic/QuicConnectionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public final fun copy (Lcom/ditchoom/quic/QuicConnectionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ConnectionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ConnectionEnded;Lcom/ditchoom/quic/QuicConnectionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$ConnectionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/quic/QuicConnectionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionEnd$PeerViolated : com/ditchoom/http/h3/webtransport/WebTransportSessionEnd {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportViolation;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$PeerViolated;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$PeerViolated;Lcom/ditchoom/http/h3/webtransport/WebTransportViolation;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd$PeerViolated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getViolation ()Lcom/ditchoom/http/h3/webtransport/WebTransportViolation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionId {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionId;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getConnectStream-_eCsS1Y ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStream : com/ditchoom/http/h3/webtransport/WebTransportIncomingStream {
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;
+	public final fun component2 ()Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;)Lcom/ditchoom/http/h3/webtransport/WebTransportStream;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportStream;Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportStream;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId-_eCsS1Y ()J
+	public final fun getReceive ()Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;
+	public final fun getSend ()Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamCode {
@@ -1961,6 +3241,78 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportStreamCode$Sess
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamHeaderKt {
+	public static final fun headerFirst (Lcom/ditchoom/http/h3/webtransport/HeaderDue$Owed;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/buffer/codec/Encoder;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamOpen {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamOpen$DeadlinePassed : com/ditchoom/http/h3/webtransport/WebTransportStreamOpen$NotOpened {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$DeadlinePassed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamOpen$NotOpened : com/ditchoom/http/h3/webtransport/WebTransportStreamOpen {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamOpen$Opened : com/ditchoom/http/h3/webtransport/WebTransportStreamOpen {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$Opened;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$Opened;Ljava/lang/Object;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$Opened;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStream ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamOpen$SessionEnded : com/ditchoom/http/h3/webtransport/WebTransportStreamOpen$NotOpened {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$SessionEnded;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$SessionEnded;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportStreamOpen$SessionEnded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamsHandled {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$AlreadyHandled : com/ditchoom/http/h3/webtransport/WebTransportStreamsHandled {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$AlreadyHandled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$Ended : com/ditchoom/http/h3/webtransport/WebTransportStreamsHandled {
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$Ended;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$Ended;Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportStreamsHandled$Ended;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamsKt {
+	public static final fun endOr (Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;Lkotlin/jvm/functions/Function0;)Lcom/ditchoom/http/h3/webtransport/WebTransportSessionEnd;
+	public static final fun read (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun receive (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Codec;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun receive$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;ILcom/ditchoom/buffer/flow/ReadPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun trySend (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
+	public static synthetic fun trySend$default (Lcom/ditchoom/http/h3/webtransport/WebTransportSendStream;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportSend;
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSubprotocol {
@@ -2009,11 +3361,119 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSubprotocolReso
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportUse {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportUse$Off : com/ditchoom/http/h3/webtransport/WebTransportUse {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportUse$Off;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportUse$On : com/ditchoom/http/h3/webtransport/WebTransportUse {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;
+	public final fun copy (Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;)Lcom/ditchoom/http/h3/webtransport/WebTransportUse$On;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportUse$On;Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportUse$On;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLimits ()Lcom/ditchoom/http/h3/webtransport/WebTransportLimits;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/h3/webtransport/WebTransportVersion : java/lang/Enum {
 	public static final field Draft17 Lcom/ditchoom/http/h3/webtransport/WebTransportVersion;
 	public static final field Legacy Lcom/ditchoom/http/h3/webtransport/WebTransportVersion;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h3/webtransport/WebTransportVersion;
 	public static fun values ()[Lcom/ditchoom/http/h3/webtransport/WebTransportVersion;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportViolation {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$BytesAfterClose : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$BytesAfterClose;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CapsuleTruncated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$CloseTooShort;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$FrameOnConnectStream : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$FrameOnConnectStream;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$FrameOnConnectStream;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$FrameOnConnectStream;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWireType ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$Framing : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public fun <init> (Lcom/ditchoom/http/h3/Http3Violation;)V
+	public final fun component1 ()Lcom/ditchoom/http/h3/Http3Violation;
+	public final fun copy (Lcom/ditchoom/http/h3/Http3Violation;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$Framing;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$Framing;Lcom/ditchoom/http/h3/Http3Violation;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$Framing;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getViolation ()Lcom/ditchoom/http/h3/Http3Violation;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonNotUtf8 : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonNotUtf8;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong : com/ditchoom/http/h3/webtransport/WebTransportViolation {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;
+	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;JILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportViolation$ReasonTooLong;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportWrite {
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportWrite$NotWritten : com/ditchoom/http/h3/webtransport/WebTransportWrite {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportWrite$Written : com/ditchoom/http/h3/webtransport/WebTransportWrite {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportWrite$Written;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 

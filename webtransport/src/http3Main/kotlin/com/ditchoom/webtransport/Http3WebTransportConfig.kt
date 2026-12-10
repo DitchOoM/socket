@@ -17,10 +17,8 @@ import com.ditchoom.transport.TransportConfig
  * cross-platform trust uses [WebTransportOptions] (and, once landed, its neutral
  * `serverCertificateHashes`); native code that needs more reaches for this.
  *
- * @property quicOptions full QUIC transport configuration. When null, a default is used
- *   (`h3` ALPN + DATAGRAM support). When provided, it is used **as given** — so it MUST keep `ApplicationProtocol.H3` in
- *   [QuicOptions.applicationProtocols] (WebTransport requires HTTP/3) and should enable
- *   [QuicOptions.datagrams] if the session will use datagrams.
+ * @property quicOptions full QUIC transport configuration. When null, [QuicOptions.Default] is
+ *   used. Either way http3 widens it for WebTransport: datagrams on, and peer-opened bidirectional streams accepted.
  * @property connectionOptions HTTP/3 connection options (buffer factory, read/write policies). The
  *   buffer factory matters on Kotlin/Native, where QUIC stream I/O reads each buffer's native address,
  *   so a native-memory-backed factory is required for zero-copy correctness.
