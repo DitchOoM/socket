@@ -4,6 +4,7 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -561,6 +562,24 @@ mavenPublishing {
             connection.set(gitUrl)
             developerConnection.set(gitUrl)
             url.set(siteUrl)
+        }
+    }
+}
+
+// ─── Automatic-Module-Name on every published module's jvm jar ─────────────────────────────────
+//
+// A consumer that puts these jars on the JPMS module path needs a stable module name per jar. Stamp
+// the jvm target jar — `jvmJar` for the multiplatform modules, `jar` for the pure-JVM ones — of every
+// module that publishes with `com.ditchoom.<project name, '-' -> '.'>`. The attribute is additive, so
+// the multi-release jars keep `Multi-Release: true` and anything else already on the manifest.
+allprojects {
+    val automaticModuleName = "com.ditchoom." + name.replace("-", ".")
+    plugins.withId("maven-publish") {
+        tasks.withType(Jar::class).configureEach {
+            if (name != "jvmJar" && name != "jar") return@configureEach
+            manifest {
+                attributes("Automatic-Module-Name" to automaticModuleName)
+            }
         }
     }
 }
@@ -1953,3 +1972,51 @@ allprojects {
 
 // Per published artifact, the checked-in list of its published runtime dependencies, run by `check`.
 apply(from = "gradle/runtime-graph.gradle.kts")
+
+// ─── reportSplitPackages ────────────────────────────────────────────────────────────────────────
+//
+// A read-only report of the Java packages that more than one published module's jvm jar ships. A split
+// package is a JPMS no-go (the module path cannot merge two jars that own the same package), so this is
+// the standing inventory of what a future `module-info` move has to untangle. It is a report, not a gate:
+// it always exits 0 and is deliberately NOT wired into `check`.
+//
+// It reads the jvmJar outputs (the jar files) and so depends on those tasks; it builds nothing of its own.
+val reportSplitPackages = tasks.register("reportSplitPackages") {
+    group = "verification"
+    description = "Reports Java packages that appear in more than one published module's jvm jar"
+    outputs.upToDateWhen { false }
+}
+gradle.projectsEvaluated {
+    val jarTasks =
+        allprojects
+            .filter { it.plugins.hasPlugin("maven-publish") }
+            .mapNotNull { p -> (p.tasks.findByName("jvmJar") ?: p.tasks.findByName("jar")) as? Jar }
+    val jarFiles = jarTasks.map { it.archiveFile.get().asFile }
+    reportSplitPackages.configure {
+        dependsOn(jarTasks.map { "${it.project.path}:${it.name}" })
+        inputs.files(jarFiles)
+        doLast {
+            val packagesToJars = linkedMapOf<String, MutableList<String>>()
+            for (jar in jarFiles) {
+                if (!jar.exists()) continue
+                val packages = linkedSetOf<String>()
+                ZipFile(jar).use { zip ->
+                    zip.entries().asSequence().forEach { entry ->
+                        if (entry.isDirectory) return@forEach
+                        val path = entry.name
+                        if (path.startsWith("META-INF/")) return@forEach
+                        if (!path.endsWith(".class")) return@forEach
+                        val slash = path.lastIndexOf('/')
+                        if (slash >= 0) packages += path.substring(0, slash).replace('/', '.')
+                    }
+                }
+                for (pkg in packages) {
+                    packagesToJars.getOrPut(pkg) { mutableListOf() } += jar.name
+                }
+            }
+            for ((pkg, jars) in packagesToJars) {
+                if (jars.size > 1) logger.lifecycle("split: $pkg in ${jars.joinToString(", ")}")
+            }
+        }
+    }
+}
